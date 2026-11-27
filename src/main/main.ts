@@ -96,6 +96,8 @@ import {
   DEV_NAI_API_BASE_WARNING,
   normalizeDevNaiApiBase,
 } from '../shared/naiEndpoints';
+import { setupAgentPreview } from './agent';
+import { AGENT_CONNECTION_FILE } from './agent/connectionStore';
 
 interface DataBaseConns {
   tagDBId: number;
@@ -447,6 +449,18 @@ if (devNaiApiBase) {
   );
 }
 ipcMain.handle(DEV_NAI_API_BASE_CHANNEL, async () => devNaiApiBase);
+
+// AI 에이전트 A0 — 읽기 전용 MCP 실험(src/main/agent). 환경 변수 SDSTUDIO_AGENT_PREVIEW=1 이 없으면 접속점을 열지 않고
+// IPC 는 「없음」만 답한다(shared/agentPreview.ts). 상태 파일은 데이터 루트 밖 userData(google-drive-auth.json 과 같은 자리).
+setupAgentPreview({
+  ipcMain,
+  app,
+  BrowserWindow,
+  log,
+  env: process.env,
+  appVersion: app.getVersion(),
+  stateFilePath: path.join(app.getPath('userData'), AGENT_CONNECTION_FILE),
+});
 
 // 런타임 진단(트랙2 WebP): 감지 코어 수와 실효 libuv 스레드풀 크기(=동시 인코딩
 // 상한)를 노출한다. 환경설정 시스템 탭에서 병렬 상한이 실제로 코어 수로 잡혔는지

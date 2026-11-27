@@ -88,6 +88,13 @@ import { FilePicker } from '@capawesome/capacitor-file-picker';
 import { Share } from '@capacitor/share';
 import { Clipboard } from '@capacitor/clipboard';
 import { WordTag } from '../models/Tags';
+import {
+  AGENT_UNAVAILABLE_STATUS,
+  type AgentConnectionInfo,
+  type AgentStatus,
+  type AgentToolCallRequest,
+  type AgentToolCallResponse,
+} from '../../shared/agentPreview';
 
 const APP_DIR = '.SDStudio';
 let config: Config = {};
@@ -1228,6 +1235,31 @@ export class AndroidBackend extends Backend {
     const data = await Filesystem.readFile({ path: filePath });
     return data.data.toString();
   }
+
+  // ─── AI 에이전트 A0 — MCP 길은 PC 전용. 던지지 않고 「없음」을 돌려주는 의도된 no-op ───
+  async agentStatus(): Promise<AgentStatus> {
+    return AGENT_UNAVAILABLE_STATUS;
+  }
+
+  async agentSetEnabled(_enabled: boolean): Promise<AgentStatus> {
+    return AGENT_UNAVAILABLE_STATUS;
+  }
+
+  async agentRegenerateToken(): Promise<AgentStatus> {
+    return AGENT_UNAVAILABLE_STATUS;
+  }
+
+  async agentConnectionInfo(): Promise<AgentConnectionInfo | null> {
+    return null;
+  }
+
+  async agentBridgeReady(): Promise<void> {}
+
+  onAgentToolCall(_callback: (request: AgentToolCallRequest) => void): () => void {
+    return () => {};
+  }
+
+  async agentSendToolResult(_response: AgentToolCallResponse): Promise<void> {}
 
   async searchTags(word: string, category?: number): Promise<any> {
     await this.tagDatabaseLoadPromise;

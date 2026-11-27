@@ -49,6 +49,14 @@ import {
   isDriveUploadErrorCode,
 } from '../../shared/googleDrive';
 import { DEV_NAI_API_BASE_CHANNEL } from '../../shared/naiEndpoints';
+import {
+  AGENT_CHANNEL,
+  AGENT_UNAVAILABLE_STATUS,
+  type AgentConnectionInfo,
+  type AgentStatus,
+  type AgentToolCallRequest,
+  type AgentToolCallResponse,
+} from '../../shared/agentPreview';
 
 // { ok:false, code, detail } IPC 결과 → DriveUploadError(모르는 코드는 unknown).
 function driveFileError(res: any): DriveUploadError {
@@ -430,6 +438,35 @@ export class ElectornBackend extends Backend {
     options?: CheckWritableOptions,
   ): Promise<CheckWritableResult> {
     return await invoke('check-writable', absolutePath, options);
+  }
+
+  // ─── AI 에이전트 A0 — main IPC 위임(스위치가 없으면 main 이 「없음」만 답한다) ───
+  async agentStatus(): Promise<AgentStatus> {
+    return (await invoke(AGENT_CHANNEL.status)) ?? AGENT_UNAVAILABLE_STATUS;
+  }
+
+  async agentSetEnabled(enabled: boolean): Promise<AgentStatus> {
+    return (await invoke(AGENT_CHANNEL.setEnabled, enabled)) ?? AGENT_UNAVAILABLE_STATUS;
+  }
+
+  async agentRegenerateToken(): Promise<AgentStatus> {
+    return (await invoke(AGENT_CHANNEL.regenerateToken)) ?? AGENT_UNAVAILABLE_STATUS;
+  }
+
+  async agentConnectionInfo(): Promise<AgentConnectionInfo | null> {
+    return (await invoke(AGENT_CHANNEL.connectionInfo)) ?? null;
+  }
+
+  async agentBridgeReady(): Promise<void> {
+    await invoke(AGENT_CHANNEL.bridgeReady);
+  }
+
+  onAgentToolCall(callback: (request: AgentToolCallRequest) => void): () => void {
+    return window.electron.ipcRenderer.on(AGENT_CHANNEL.toolCall, callback);
+  }
+
+  async agentSendToolResult(response: AgentToolCallResponse): Promise<void> {
+    await invoke(AGENT_CHANNEL.toolResult, response);
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

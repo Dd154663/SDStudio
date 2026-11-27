@@ -106,7 +106,14 @@ export type Channels =
   | 'delegate-complete'
   | 'delegate-queue-snapshot'
   | 'notify-session-op'
-  | 'session-op';
+  | 'session-op'
+  | 'agent-status'
+  | 'agent-set-enabled'
+  | 'agent-regenerate-token'
+  | 'agent-connection-info'
+  | 'agent-bridge-ready'
+  | 'agent-tool-call'
+  | 'agent-tool-result';
 
 const electronHandler = {
   ipcRenderer: {

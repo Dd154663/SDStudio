@@ -1,0 +1,105 @@
+/**
+ * @jest-environment node
+ */
+// AI 에이전트 A0 — 공식 MCP SDK(@modelcontextprotocol/sdk, devDependency 전용 — 배포물에 없음)의 클라이언트가
+// 우리 직접 구현 처리기에 실제로 접속해 initialize → tools/list → tools/call 을 하는 호환 검사.
+// 렌더러 쪽 실제 도구 정의·처리기(agentBridge.handleAgentToolCall)를 IPC 대신 바로 이어 끝에서 끝까지 확인한다.
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { createMcpHttpServer, McpHttpServer } from '../agent/mcpHttpServer';
+import { AGENT_SERVER_INSTRUCTIONS } from '../agent/mcpProtocol';
+import { handleAgentToolCall } from '../../renderer/models/agent/agentBridge';
+import type { AgentReadDeps } from '../../renderer/models/agent/agentReadTools';
+
+const TOKEN = 'c'.repeat(64);
+
+function scene(name: string, mains: string[] = []) {
+  return {
+    type: 'scene' as const,
+    name,
+    resolution: 'portrait',
+    mains,
+    slots: [[{ id: 'p1', prompt: '1girl, smile' }]],
+    meta: new Map(),
+    sceneUC: '',
+    sceneCharacterPrompts: [],
+  };
+}
+
+const session = {
+  name: '테스트 프로젝트',
+  scenes: new Map([
+    ['a', scene('a', ['x.png'])],
+    ['b', scene('b')],
+    ['c', scene('c')],
+  ]),
+  inpaints: new Map(),
+};
+
+const deps: AgentReadDeps = {
+  getSession: () => session as any,
+  getOutputs: (_s, sc) => (sc.name === 'a' ? ['x.png', 'y.png'] : []),
+  queue: () => ({ running: false, done: 0, total: 0, projectRemains: {}, runningProject: null }),
+  modelVersion: async () => '5-full',
+  modelLabel: () => 'V5 Full',
+  isV5Model: () => true,
+  workflowTitle: () => undefined,
+  searchTags: async () => [],
+  lookupTag: async () => undefined,
+};
+
+let server: McpHttpServer;
+
+beforeEach(async () => {
+  server = createMcpHttpServer({
+    port: 0,
+    getToken: () => TOKEN,
+    serverInfo: { name: 'sdstudio', title: 'SDStudio', version: '0.0.0-test' },
+    instructions: AGENT_SERVER_INSTRUCTIONS,
+    relay: async (method, params) => {
+      const res = await handleAgentToolCall({ id: 'r', method, params }, deps);
+      return res.ok ? { ok: true, result: res.result } : { ok: false, error: res.error };
+    },
+  });
+  await server.start();
+});
+
+afterEach(async () => {
+  await server.close();
+});
+
+function transport(token = TOKEN) {
+  return new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  });
+}
+
+test('SDK 클라이언트: initialize → tools/list → tools/call', async () => {
+  const client = new Client({ name: 'sdk-compat-test', version: '1.0.0' });
+  await client.connect(transport());
+  expect(client.getServerVersion()?.name).toBe('sdstudio');
+  expect(client.getInstructions()).toMatch(/read-only/);
+
+  const { tools } = await client.listTools();
+  expect(tools.map((t) => t.name).sort()).toEqual(['project_overview', 'scene_detail', 'scene_list', 'tag_search']);
+  expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+
+  const list: any = await client.callTool({ name: 'scene_list', arguments: { limit: 2 } });
+  expect(list.isError).toBeFalsy();
+  expect(list.structuredContent.total).toBe(3);
+  expect(list.structuredContent.nextOffset).toBe(2);
+
+  const overview: any = await client.callTool({ name: 'project_overview', arguments: {} });
+  expect(overview.structuredContent.scenes).toEqual({ count: 3, images: 2, favorites: 1 });
+
+  const missing: any = await client.callTool({ name: 'scene_detail', arguments: { name: '없음' } });
+  expect(missing.isError).toBe(true);
+
+  await expect(client.ping()).resolves.toBeDefined();
+  await client.close();
+});
+
+test('SDK 클라이언트: 틀린 토큰이면 연결 실패', async () => {
+  const client = new Client({ name: 'sdk-compat-test', version: '1.0.0' });
+  await expect(client.connect(transport('d'.repeat(64)))).rejects.toThrow();
+});

@@ -40,6 +40,7 @@ import {
 import { formatBytes } from '../models/googleDrive';
 import ModalOverlay, { DIALOG_DANGER_BTN, DIALOG_PRIMARY_BTN, DIALOG_SECONDARY_BTN } from './ModalOverlay';
 import { SettingCheckRow, SettingField, SettingGroup } from './SettingControls';
+import AgentConnectionSection from './ConfigAgentSection';
 
 /* ── 폴더 정리 공통 컴포넌트 ── */
 const FolderCleanupSection = ({ folder, label, description }: { folder: string; label: string; description?: string }) => {
@@ -768,6 +769,8 @@ const SystemTab = ({
           </button>
         </SettingField>
       </SettingGroup>
+      {/* 에이전트 연결(실험) — 숨김 스위치로 띄운 PC 앱에서만 스스로 그린다(그 밖에는 DOM 없음) */}
+      <AgentConnectionSection />
       {showRickroll && (
         <ModalOverlay
           isOpen={true}

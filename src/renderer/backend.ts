@@ -7,6 +7,12 @@ import type {
 import { Config } from '../main/config';
 import type { DriveAuthStatus } from '../shared/googleDriveAuth';
 import type {
+  AgentConnectionInfo,
+  AgentStatus,
+  AgentToolCallRequest,
+  AgentToolCallResponse,
+} from '../shared/agentPreview';
+import type {
   DriveBackupItem,
   DriveDownloadProgress,
   DriveFileMeta,
@@ -183,6 +189,18 @@ export abstract class Backend {
     absolutePath: string,
     options?: CheckWritableOptions,
   ): Promise<CheckWritableResult>;
+  // ─── AI 에이전트 A0 — 읽기 전용 MCP 실험(shared/agentPreview.ts) ───
+  // PC = main IPC. 숨김 스위치(SDSTUDIO_AGENT_PREVIEW=1)가 없으면 main 이 「없음」(available:false)·null 만 답한다.
+  // Android 는 MCP 길이 없다(PC 전용) — 던지지 않고 「없음」을 돌려주는 의도된 no-op.
+  abstract agentStatus(): Promise<AgentStatus>;
+  abstract agentSetEnabled(enabled: boolean): Promise<AgentStatus>;
+  abstract agentRegenerateToken(): Promise<AgentStatus>;
+  abstract agentConnectionInfo(): Promise<AgentConnectionInfo | null>;
+  // 이 창의 도구 다리가 준비됐음을 main 에 알린다(대상 창 후보로 등록).
+  abstract agentBridgeReady(): Promise<void>;
+  // main → 이 창 도구 호출 수신. 반환 = 구독 해제.
+  abstract onAgentToolCall(callback: (request: AgentToolCallRequest) => void): () => void;
+  abstract agentSendToolResult(response: AgentToolCallResponse): Promise<void>;
   abstract searchTags(word: string, category?: number): Promise<any>;
   abstract lookupTag(word: string): Promise<any>;
   abstract loadPiecesDB(pieces: string[]): Promise<void>;
