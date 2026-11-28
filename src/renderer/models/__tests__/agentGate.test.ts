@@ -290,7 +290,7 @@ describe('등록 검사', () => {
     ).toThrow(ActionRegistryError);
   });
 
-  test('실제 등록부 = 읽기 넷(read·확인 없음·none-needed), 이름 순서 고정', () => {
+  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed), 이름 순서 고정', () => {
     expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES]);
     for (const d of AGENT_ACTIONS.defs) {
       expect(d.kind).toBe('read');
@@ -338,7 +338,7 @@ describe('접속점 노출 규칙', () => {
     expect(direct).toEqual({ content: [{ type: 'text', text: 'Unknown tool: fake_edit' }], isError: true });
   });
 
-  test('실제 등록부: 읽기 넷만 이름으로 부를 수 있음', () => {
+  test('실제 등록부: 읽기 일곱만 이름으로 부를 수 있음', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
   });
@@ -392,7 +392,7 @@ describe('접속점 노출 규칙', () => {
   });
 });
 
-describe('도구 목록 불변(A0 와 글자 하나까지 같음)', () => {
+describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파트 2 의 셋은 그 뒤)', () => {
   const before = () => ({ tools: AGENT_TOOL_DEFS.map((d) => ({ ...d })) });
 
   test('listAgentTools = A0 의 결과(값·키 순서)', () => {
@@ -402,7 +402,15 @@ describe('도구 목록 불변(A0 와 글자 하나까지 같음)', () => {
 
   test('이름·순서·항목 키·annotations 고정', () => {
     const { tools } = listAgentTools();
-    expect(tools.map((t) => t.name)).toEqual(['project_overview', 'scene_list', 'scene_detail', 'tag_search']);
+    expect(tools.map((t) => t.name)).toEqual([
+      'project_overview',
+      'scene_list',
+      'scene_detail',
+      'tag_search',
+      'preset_detail',
+      'piece_list',
+      'prompt_preview',
+    ]);
     for (const t of tools) {
       expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
       expect(t.annotations).toEqual({
@@ -413,13 +421,32 @@ describe('도구 목록 불변(A0 와 글자 하나까지 같음)', () => {
         title: t.title,
       });
     }
-    expect(tools.map((t) => t.title)).toEqual(['프로젝트 개요', '씬 목록', '씬 상세', '태그 찾기']);
+    expect(tools.map((t) => t.title)).toEqual([
+      '프로젝트 개요',
+      '씬 목록',
+      '씬 상세',
+      '태그 찾기',
+      '사전 세팅 상세',
+      '프롬프트 조각 목록',
+      '프롬프트 미리보기',
+    ]);
     expect(tools.map((t) => Object.keys((t.inputSchema as any).properties))).toEqual([
       [],
       ['type', 'offset', 'limit', 'query'],
       ['type', 'name'],
       ['query', 'category', 'limit'],
+      ['workflow', 'name'],
+      ['scope', 'group', 'query', 'offset', 'limit'],
+      ['type', 'name', 'limit'],
     ]);
-    expect(tools.map((t) => (t.inputSchema as any).required ?? null)).toEqual([null, null, ['name'], ['query']]);
+    expect(tools.map((t) => (t.inputSchema as any).required ?? null)).toEqual([
+      null,
+      null,
+      ['name'],
+      ['query'],
+      null,
+      null,
+      ['name'],
+    ]);
   });
 });

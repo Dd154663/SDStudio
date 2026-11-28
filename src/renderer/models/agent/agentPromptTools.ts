@@ -1,0 +1,550 @@
+// AI 에이전트 A2 파트 2 — 새 읽기 도구 셋(preset_detail·piece_list·prompt_preview)의 처리기. 앱 상태는 deps 로만 받는다.
+//
+// 읽기 전용 보장(agentReadTools.ts 와 같은 규칙): deps 의 조회 함수만 부르고, 세션·씬·프리셋·조각 객체에서는 읽기만 한다.
+// prompt_preview 는 씬 편집 창 미리보기(SceneEditor runPreview)와 같은 함수(createPrompts·createCharacterPrompts)를 쓰되,
+// 조합을 전부 만들지 않도록 「한 조합만 든 씬 보기」(singleCombinationScene — 쓰기를 막은 Proxy)를 조합마다 넘긴다.
+// 테스트: agentPromptTools.test.ts, 소스 검사는 agentReadTools.test.ts.
+
+import { ActionInputError, optInt, optString, readArgs } from './agentActions';
+import { AgentToolResult, toolError } from './agentEndpoint';
+import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject, sanitizeForAgent, sceneTypeOf } from './agentReadShared';
+import { presetRevision } from './agentRevision';
+import {
+  AGENT_RESULT_MAX_BYTES,
+  PIECE_GROUP_MAX_LENGTH,
+  PIECE_LIST_DEFAULT_LIMIT,
+  PIECE_LIST_MAX_LIMIT,
+  PIECE_QUERY_MAX_LENGTH,
+  PRESET_NAME_MAX_LENGTH,
+  PROMPT_PREVIEW_DEFAULT_LIMIT,
+  PROMPT_PREVIEW_MAX_LIMIT,
+  SCENE_NAME_MAX_LENGTH,
+  WORKFLOW_TYPE_MAX_LENGTH,
+} from './agentToolDefs';
+import type {
+  AgentCombinationSegmentView,
+  AgentPieceLibraryView,
+  AgentReadDeps,
+  AgentSceneView,
+  AgentSessionView,
+  AgentWorkflowDefView,
+} from './agentReadTools';
+
+function requireSession(deps: AgentReadDeps): AgentSessionView {
+  const s = deps.getSession();
+  if (!s) throw new ActionInputError(NO_PROJECT);
+  return s;
+}
+
+function nonEmptyString(obj: Record<string, unknown>, key: string, maxLength: number): string | undefined {
+  const v = optString(obj, key, maxLength);
+  if (v !== undefined && v.length === 0) throw new ActionInputError(`${key} 는 비어 있으면 안 됩니다(생략하거나 1자 이상).`);
+  return v;
+}
+
+function mapEntries<V>(map: ReadonlyMap<string, V> | undefined): [string, V][] {
+  return map ? Array.from(map.entries()) : [];
+}
+
+// ── 1. 사전 세팅 상세 ──
+
+interface PresetDetailInput {
+  workflow: string | undefined;
+  name: string | undefined;
+}
+
+export function parsePresetDetail(args: unknown): PresetDetailInput {
+  const obj = readArgs(args, ['workflow', 'name']);
+  return {
+    workflow: nonEmptyString(obj, 'workflow', WORKFLOW_TYPE_MAX_LENGTH),
+    name: nonEmptyString(obj, 'name', PRESET_NAME_MAX_LENGTH),
+  };
+}
+
+type FieldSource = 'preset' | 'shared' | 'session';
+
+interface EditorField {
+  kind: 'inline' | 'extraPrompt';
+  field: string;
+  fieldType?: string;
+  label: string;
+}
+
+/** 편집 칸 트리(WFIElement)를 화면 순서대로 훑어 입력 칸(inline)과 추가 프롬프트 칸을 모은다. */
+function editorFields(el: unknown, depth = 0): EditorField[] {
+  if (!el || typeof el !== 'object' || depth > 20) return [];
+  const e = el as any;
+  switch (e.type) {
+    case 'inline':
+      return typeof e.field === 'string'
+        ? [{ kind: 'inline', field: e.field, fieldType: e.fieldType, label: String(e.label ?? e.field) }]
+        : [];
+    case 'extraPrompt':
+      return [{ kind: 'extraPrompt', field: 'extraPrompt', label: String(e.label ?? 'extraPrompt') }];
+    case 'stack':
+    case 'group':
+      return (Array.isArray(e.inputs) ? e.inputs : []).reduce(
+        (acc: EditorField[], child: unknown) => acc.concat(editorFields(child, depth + 1)),
+        [] as EditorField[],
+      );
+    case 'ifIn':
+    case 'sceneOnly':
+      return editorFields(e.element, depth + 1);
+    default:
+      return [];
+  }
+}
+
+/** 프롬프트 칸 판정 = 워크플로 정의의 변수 종류('prompt' = addPromptVar, 'characterPrompts' = 캐릭터 프롬프트 목록). */
+const PROMPT_VAR_TYPES = new Set(['prompt', 'characterPrompts']);
+
+function promptFieldsOf(
+  def: AgentWorkflowDefView,
+  preset: any,
+  shared: any,
+  extraPrompt: string | undefined,
+) {
+  const fields = editorFields(def.editor).concat(editorFields(def.innerEditor));
+  const labelOf = (field: string, source: FieldSource) =>
+    fields.find((f) => f.kind === 'inline' && f.field === field && f.fieldType === source)?.label ??
+    fields.find((f) => f.kind === 'inline' && f.field === field)?.label ??
+    field;
+  const varsOf = (source: 'preset' | 'shared') => (source === 'preset' ? def.presetVars : def.sharedVars);
+  const holderOf = (source: 'preset' | 'shared') => (source === 'preset' ? preset : shared);
+
+  const entryOf = (field: string, source: 'preset' | 'shared', varType: string) => {
+    const holder = holderOf(source);
+    const label = labelOf(field, source);
+    if (varType === 'characterPrompts') {
+      const list: any[] = Array.isArray(holder?.[field]) ? holder[field] : [];
+      return {
+        field,
+        label,
+        source,
+        kind: 'characters',
+        characters: list.map((c, index) => ({
+          index,
+          prompt: typeof c?.prompt === 'string' ? c.prompt : '',
+          uc: typeof c?.uc === 'string' ? c.uc : '',
+          enabled: c?.enabled !== false,
+          ...(typeof c?.fromPreset === 'string' && c.fromPreset ? { fromPreset: c.fromPreset } : {}),
+        })),
+      };
+    }
+    const v = holder?.[field];
+    return { field, label, source, kind: 'text', value: typeof v === 'string' ? v : '' };
+  };
+
+  const seen = new Set<string>();
+  let out: Record<string, unknown>[] = [];
+  const take = (source: 'preset' | 'shared', field: string) => {
+    const key = `${source}:${field}`;
+    if (seen.has(key) || !holderOf(source)) return;
+    const v = varsOf(source).find((x) => x.name === field);
+    if (!v || !PROMPT_VAR_TYPES.has(v.type)) return;
+    seen.add(key);
+    out = out.concat([entryOf(field, source, v.type)]);
+  };
+  // 화면 순서
+  for (const f of fields) {
+    if (f.kind === 'extraPrompt') {
+      if (!seen.has('session:extraPrompt')) {
+        seen.add('session:extraPrompt');
+        out = out.concat([
+          { field: 'extraPrompt', label: f.label, source: 'session', kind: 'text', value: extraPrompt ?? '' },
+        ]);
+      }
+    } else if (f.fieldType === 'preset' || f.fieldType === 'shared') {
+      take(f.fieldType, f.field);
+    }
+  }
+  // 화면에 칸이 없는 프롬프트 변수(예: 캐릭터 프리셋이 들어가는 공용 캐릭터 목록)는 정의 순서로 뒤에
+  for (const source of ['preset', 'shared'] as const) {
+    for (const v of varsOf(source)) take(source, v.name);
+  }
+  return { prompts: out, taken: seen };
+}
+
+function restValues(plain: unknown, source: 'preset' | 'shared', taken: ReadonlySet<string>) {
+  if (!plain || typeof plain !== 'object') return null;
+  const rest: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(plain as Record<string, unknown>)) {
+    if (!taken.has(`${source}:${k}`)) rest[k] = v;
+  }
+  return sanitizeForAgent(rest, source);
+}
+
+/** 프로젝트에 있는 작업 종류(프리셋·공용 값이 있는 것 + 지금 고른 것) */
+function workflowsOf(session: AgentSessionView, deps: AgentReadDeps) {
+  const types = Array.from(
+    new Set(
+      mapEntries(session.presets)
+        .map(([k]) => k)
+        .concat(mapEntries(session.presetShareds).map(([k]) => k))
+        .concat(session.selectedWorkflow ? [session.selectedWorkflow.workflowType] : []),
+    ),
+  );
+  return types.map((type) => {
+    const def = deps.workflowDef(type);
+    return {
+      type,
+      title: def?.title ?? type,
+      variant: !!def?.i2i,
+      presetNames: presetNamesOf(session, type),
+    };
+  });
+}
+
+function presetNamesOf(session: AgentSessionView, type: string): string[] {
+  const list = session.presets?.get(type) ?? [];
+  return list.map((p) => p?.name).filter((n): n is string => typeof n === 'string');
+}
+
+export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const session = requireSession(deps);
+  const sel = session.selectedWorkflow;
+  const workflows = workflowsOf(session, deps);
+  const typeList = workflows.map((w) => w.type).join(', ') || '없음';
+  const type = input.workflow ?? sel?.workflowType;
+  if (!type) return toolError(`지금 고른 작업 종류가 없습니다. workflow 를 지정하세요(있는 것: ${typeList}).`);
+  const def = deps.workflowDef(type);
+  if (!def) return toolError(`「${type}」 은 알 수 없는 작업 종류입니다(있는 것: ${typeList}).`);
+  if (def.i2i) {
+    return toolError(
+      `「${def.title}」 은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_detail(type 'inpaint')로 그 씬의 preset 을 읽으세요.`,
+    );
+  }
+  const names = presetNamesOf(session, type);
+  if (input.name !== undefined && !names.includes(input.name)) {
+    return toolError(
+      `「${def.title}」 에 「${input.name}」 프리셋이 없습니다(있는 것: ${names.join(', ') || '없음'}). (Preset not found.)`,
+    );
+  }
+  const presetName = input.name ?? (sel && sel.workflowType === type ? sel.presetName : names[0]);
+  const { preset, shared } = deps.commonSetup(session, { workflowType: type, presetName });
+  const presetPlain = preset ? plainOfWorkflowObject(preset) : undefined;
+  const sharedPlain = shared ? plainOfWorkflowObject(shared) : undefined;
+  const { prompts, taken } = promptFieldsOf(def, presetPlain, sharedPlain, session.extraPrompt);
+  const data = {
+    project: session.name,
+    workflow: type,
+    workflowTitle: def.title,
+    presetName: presetPlain ? presetName ?? null : null,
+    presetNames: names,
+    selected: { workflow: sel?.workflowType ?? null, presetName: sel?.presetName ?? null },
+    workflows,
+    prompts,
+    values: {
+      preset: restValues(presetPlain, 'preset', taken),
+      shared: restValues(sharedPlain, 'shared', taken),
+    },
+    revision: presetRevision(
+      { id: session.id, name: session.name },
+      {
+        workflowType: type,
+        presetName: presetPlain ? presetName : undefined,
+        preset: presetPlain,
+        shared: sharedPlain,
+        extraPrompt: session.extraPrompt,
+      },
+    ),
+  };
+  const { result, bytes } = okResult(data);
+  if (bytes > AGENT_RESULT_MAX_BYTES * 4) {
+    return toolError(`이 사전 세팅의 값이 약 ${Math.ceil(bytes / 1000)}KB 로 너무 커서 보내지 않았습니다. (Preset detail too large.)`);
+  }
+  return result;
+}
+
+// ── 2. 프롬프트 조각 목록 ──
+
+type PieceScope = 'project' | 'global' | 'all';
+
+interface PieceListInput {
+  scope: PieceScope;
+  group: string | undefined;
+  query: string | undefined;
+  offset: number;
+  limit: number;
+}
+
+export function parsePieceList(args: unknown): PieceListInput {
+  const obj = readArgs(args, ['scope', 'group', 'query', 'offset', 'limit']);
+  const scope = obj.scope === undefined ? 'all' : obj.scope;
+  if (scope !== 'project' && scope !== 'global' && scope !== 'all') {
+    throw new ActionInputError("scope 는 'project'·'global'·'all' 중 하나여야 합니다.");
+  }
+  return {
+    scope,
+    group: nonEmptyString(obj, 'group', PIECE_GROUP_MAX_LENGTH),
+    query: optString(obj, 'query', PIECE_QUERY_MAX_LENGTH)?.trim().toLowerCase() || undefined,
+    offset: optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER),
+    limit: optInt(obj, 'limit', PIECE_LIST_DEFAULT_LIMIT, 1, PIECE_LIST_MAX_LIMIT),
+  };
+}
+
+interface PieceItem {
+  scope: 'project' | 'global';
+  group: string;
+  name: string;
+  reference: string;
+  prompt: string;
+  multi: boolean;
+  shadowed: boolean;
+  alsoInGlobal?: boolean;
+}
+
+function hasPiece(lib: AgentPieceLibraryView | undefined, name: string): boolean {
+  return !!lib && lib.pieces.some((p) => p.name === name);
+}
+
+/** 프롬프트에서 쓰이는 순서(PromptService.tryExpandPiece — 프로젝트 그룹에서 먼저 찾고 없으면 전역, 같은 그룹 안에서는 앞의 것). */
+function pieceItems(
+  scope: 'project' | 'global',
+  libs: [string, AgentPieceLibraryView][],
+  local: ReadonlyMap<string, AgentPieceLibraryView> | undefined,
+  global: ReadonlyMap<string, AgentPieceLibraryView>,
+): PieceItem[] {
+  return libs.reduce((acc, [group, lib]) => {
+    const pieces = lib?.pieces ?? [];
+    return acc.concat(
+      pieces.map((p, i) => {
+        const firstInGroup = pieces.findIndex((x) => x.name === p.name) === i;
+        const hiddenByProject = scope === 'global' && hasPiece(local?.get(group), p.name);
+        return {
+          scope,
+          group,
+          name: p.name,
+          reference: `<${group}.${p.name}>`,
+          prompt: p.prompt ?? '',
+          multi: !!p.multi,
+          shadowed: !firstInGroup || hiddenByProject,
+          ...(scope === 'project' && hasPiece(global.get(group), p.name) ? { alsoInGlobal: true } : {}),
+        };
+      }),
+    );
+  }, [] as PieceItem[]);
+}
+
+export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const { scope, group, query, offset, limit } = input;
+  const session = scope === 'global' ? deps.getSession() : requireSession(deps);
+  const local = session?.library;
+  const global = deps.globalPieceLibrary();
+  let list: PieceItem[] = [];
+  if (scope !== 'global') list = list.concat(pieceItems('project', mapEntries(local), local, global));
+  if (scope !== 'project') list = list.concat(pieceItems('global', mapEntries(global), local, global));
+  if (group !== undefined) list = list.filter((p) => p.group === group);
+  if (query) {
+    list = list.filter((p) => p.name.toLowerCase().includes(query) || p.prompt.toLowerCase().includes(query));
+  }
+  const page = list.slice(offset, offset + limit);
+  const nextOffset = offset + page.length < list.length ? offset + page.length : null;
+  const { result, bytes } = okResult({
+    project: session?.name ?? null,
+    scope,
+    total: list.length,
+    offset,
+    nextOffset,
+    items: page,
+    note: 'reference 를 프롬프트에 그대로 쓰면 그 조각의 글로 펼쳐집니다. shadowed = 같은 <그룹.이름> 의 다른 조각(프로젝트 것, 또는 같은 그룹의 앞 조각)이 먼저 쓰여 이 조각은 쓰이지 않음.',
+  });
+  if (bytes > AGENT_RESULT_MAX_BYTES) {
+    if (page.length <= 1) {
+      return toolError(
+        `조각 하나(offset ${offset})의 글이 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. 다음 조각은 offset ${offset + 1} 부터 읽으세요. (Single piece too large.)`,
+      );
+    }
+    return pageTooLarge(bytes, limit, offset);
+  }
+  return result;
+}
+
+// ── 3. 프롬프트 미리보기 ──
+
+interface PromptPreviewInput {
+  type: 'scene' | 'inpaint';
+  name: string;
+  limit: number;
+}
+
+export function parsePromptPreview(args: unknown): PromptPreviewInput {
+  const obj = readArgs(args, ['type', 'name', 'limit']);
+  const type = sceneTypeOf(obj);
+  const name = optString(obj, 'name', SCENE_NAME_MAX_LENGTH);
+  if (!name) throw new ActionInputError('name(씬 이름)이 필요합니다.');
+  const limit = optInt(obj, 'limit', PROMPT_PREVIEW_DEFAULT_LIMIT, 1, PROMPT_PREVIEW_MAX_LIMIT);
+  return { type, name, limit };
+}
+
+export const PROMPT_PREVIEW_VARIANT_UNSUPPORTED =
+  '변형 씬(I2I·인페인트·미러)의 프롬프트 미리보기는 아직 지원하지 않습니다 — 변형 씬은 전송 때 다른 길(조합 전개·단일 프롬프트)로 프롬프트를 만듭니다. scene_detail 의 preset 과 slots 를 읽으세요. (Not supported for variant scenes yet.)';
+
+export const PROMPT_PREVIEW_NOTE =
+  '품질 태그는 전송 직전에 설정(품질 태그·모델)에 따라 프롬프트 끝에, 네거티브 프리셋(UC 프리셋)은 네거티브 앞에 더 붙으며 여기에는 들어 있지 않습니다(V5 Medium 은 네거티브가 고정 프리셋 문구로 바뀝니다). 퍼리 모드면 프롬프트 앞에 fur dataset 이 붙고, 프롬프트가 비면 1girl 로 보냅니다. {a|b} 나 multi 조각 같은 무작위 요소는 부를 때마다 다시 고르는 표본입니다.';
+
+/** 미리보기 한 번의 시간 예산(도구 호출 시간 초과 30초보다 짧게). 넘으면 거기서 멈추고 stoppedEarly 로 알린다. */
+const PROMPT_PREVIEW_BUDGET_MS = 15_000;
+
+/** 한 조합만 든 씬 보기 — slots 만 [[그 조합의 조각], …] 로 보이고 나머지는 원래 씬 그대로 읽힌다. 쓰기는 막는다. */
+function singleCombinationScene(
+  scene: AgentSceneView,
+  combo: readonly AgentCombinationSegmentView[],
+): AgentSceneView {
+  const slots = combo.map((seg) => [seg.piece]);
+  const deny = () => {
+    throw new Error('미리보기용 씬 보기는 읽기 전용입니다.');
+  };
+  return new Proxy(scene, {
+    get: (target, key) => (key === 'slots' ? slots : Reflect.get(target, key, target)),
+    set: deny,
+    deleteProperty: deny,
+    defineProperty: deny,
+  });
+}
+
+/** `{a|b}` 처럼 중괄호 안에 `|` 가 있으면 인라인 무작위(PromptService.expandInlineRandom 의 규칙). */
+export function hasInlineRandom(text: string): boolean {
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '{') depth++;
+    else if (ch === '}') depth = Math.max(0, depth - 1);
+    else if (ch === '|' && depth > 0) return true;
+  }
+  return false;
+}
+
+/** 프롬프트 노드(PromptNode)에 무작위 요소가 있는가 — random 노드(multi 조각) 또는 인라인 무작위 글. */
+function nodeHasRandom(node: unknown, depth = 0): boolean {
+  if (!node || typeof node !== 'object' || depth > 200) return false;
+  const n = node as any;
+  if (n.type === 'random') return true;
+  if (n.type === 'text') return hasInlineRandom(String(n.text ?? ''));
+  return Array.isArray(n.children) && n.children.some((c: unknown) => nodeHasRandom(c, depth + 1));
+}
+
+/** 노드를 거치지 않는 글(네거티브)의 무작위 요소 — 인라인 무작위, 또는 multi 조각을 (중첩해서라도) 참조. */
+function textHasRandom(
+  text: string,
+  local: ReadonlyMap<string, AgentPieceLibraryView> | undefined,
+  global: ReadonlyMap<string, AgentPieceLibraryView>,
+  visited: ReadonlySet<string> = new Set(),
+  depth = 0,
+): boolean {
+  if (!text) return false;
+  if (hasInlineRandom(text)) return true;
+  if (depth > 50) return false;
+  const refs = Array.from(text.matchAll(/<([^<>]+)>/g)).map((m) => m[1]);
+  return refs.some((inner) => {
+    const parts = inner.split('.');
+    if (parts.length !== 2 || visited.has(inner)) return false;
+    const piece =
+      local?.get(parts[0])?.pieces.find((x) => x.name === parts[1]) ??
+      global.get(parts[0])?.pieces.find((x) => x.name === parts[1]);
+    if (!piece) return false;
+    if (piece.multi) return true;
+    return textHasRandom(piece.prompt, local, global, new Set([...Array.from(visited), inner]), depth + 1);
+  });
+}
+
+export async function promptPreview(input: PromptPreviewInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const { type, name, limit } = input;
+  const session = requireSession(deps);
+  const scene = (type === 'scene' ? session.scenes : session.inpaints).get(name);
+  if (!scene) {
+    return toolError(
+      `「${name}」 ${type === 'scene' ? '생성' : '변형'} 씬이 이 프로젝트(${session.name})에 없습니다. scene_list 로 이름을 확인하세요. (Scene not found.)`,
+    );
+  }
+  if (type === 'inpaint') return toolError(PROMPT_PREVIEW_VARIANT_UNSUPPORTED);
+  const sel = session.selectedWorkflow;
+  if (!sel) return toolError('이 프로젝트에 고른 사전 세팅이 없어 미리보기를 만들 수 없습니다.');
+  const { type: workflow, preset, shared } = deps.commonSetup(session, sel);
+  const def = deps.workflowDef(workflow);
+  if (!def || typeof def.createPrompt !== 'function') {
+    return toolError(`지금 고른 작업 종류(${def?.title ?? workflow})는 프롬프트 미리보기를 지원하지 않습니다.`);
+  }
+  if (!preset) return toolError('지금 고른 프리셋을 찾지 못해 미리보기를 만들 수 없습니다. preset_detail 로 확인하세요.');
+
+  const total = deps.combinationCount(scene);
+  const combos = total === 0 ? [] : deps.enumerateCombinations(scene, limit);
+  const local = session.library;
+  const global = deps.globalPieceLibrary();
+  const started = Date.now();
+  let items: Record<string, unknown>[] = [];
+  let hasRandom = false;
+  let stoppedEarly = false;
+  for (let index = 0; index < combos.length; index++) {
+    if (Date.now() - started > PROMPT_PREVIEW_BUDGET_MS) {
+      stoppedEarly = true;
+      break;
+    }
+    const combo = combos[index];
+    const pieces = combo.map((seg) => ({ column: seg.columnIndex, ...(seg.piece.name ? { name: seg.piece.name } : {}) }));
+    try {
+      const view = singleCombinationScene(scene, combo);
+      const prompts = await deps.createPrompts(workflow, session, view, preset, shared);
+      const prompt = prompts[0];
+      if (prompt === undefined) continue;
+      const characterNodes =
+        typeof def.createCharacterPrompts === 'function'
+          ? ((await deps.createCharacterPrompts(workflow, session, view, preset, shared))[0] ?? [])
+          : [];
+      const job = deps.buildImageGenJob(workflow, view, prompt, characterNodes, preset, shared);
+      if (!job) {
+        return toolError(`지금 고른 작업 종류(${def.title})는 프롬프트 미리보기를 지원하지 않습니다.`);
+      }
+      const characters = job.characterPrompts.map((c) => ({
+        prompt: deps.lowerPromptNode(c.prompt),
+        uc: deps.expandPieces(c.uc ?? '', session, scene),
+      }));
+      hasRandom =
+        hasRandom ||
+        nodeHasRandom(prompt) ||
+        job.characterPrompts.some((c) => nodeHasRandom(c.prompt) || textHasRandom(c.uc ?? '', local, global)) ||
+        textHasRandom(job.uc ?? '', local, global);
+      items = items.concat([
+        {
+          index,
+          pieces,
+          prompt: deps.lowerPromptNode(prompt),
+          characterPrompts: characters,
+          negative: deps.expandPieces(job.uc ?? '', session, scene),
+        },
+      ]);
+    } catch (e: any) {
+      items = items.concat([{ index, pieces, error: e?.message || String(e) }]);
+    }
+  }
+  const data = {
+    project: session.name,
+    scene: scene.name,
+    workflow,
+    workflowTitle: def.title,
+    presetName: sel.presetName ?? null,
+    total,
+    shown: items.length,
+    combinations: items,
+    hasRandom,
+    ...(stoppedEarly ? { stoppedEarly: true } : {}),
+    missingPieces: deps.findMissingPieces(session, scene).map((m) => ({
+      library: m.library,
+      piece: m.piece,
+      reference: `<${m.library}.${m.piece}>`,
+    })),
+    note: PROMPT_PREVIEW_NOTE,
+  };
+  const { result, bytes } = okResult(data);
+  if (bytes > AGENT_RESULT_MAX_BYTES) {
+    if (limit <= 1) {
+      return toolError(
+        `조합 하나의 프롬프트가 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. (Single combination too large.)`,
+      );
+    }
+    const suggested = Math.max(1, Math.floor((limit * AGENT_RESULT_MAX_BYTES) / bytes) - 1);
+    return toolError(
+      `결과가 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. limit 을 ${suggested} 이하로 줄여 다시 부르세요. (Result too large — call again with a smaller limit.)`,
+    );
+  }
+  return result;
+}

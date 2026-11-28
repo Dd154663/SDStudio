@@ -1,9 +1,18 @@
-// AI 에이전트 A0 — 읽기 도구 넷의 정의(MCP tools/list 에 그대로 실린다). 순수 데이터.
+// AI 에이전트 A0 — 읽기 도구의 정의(MCP tools/list 에 그대로 실린다). 순수 데이터.
+// A0 의 넷(이름·제목·설명·스키마·순서 불변) 뒤에 A2 파트 2 의 셋(사전 세팅·조각·프롬프트 미리보기)을 이 순서로 더했다.
 //
 // 호환(까다로운 호스트 대비): 입력 스키마는 평평하게 — $ref·oneOf·nullable 조합 없음, additionalProperties: false.
 // 이름은 영문(MCP 권장 문자 집합), title·description 은 한국어. 모두 읽기 전용 표시(readOnlyHint — 호스트가 승인을 줄일 수 있게).
 
-export const AGENT_TOOL_NAMES = ['project_overview', 'scene_list', 'scene_detail', 'tag_search'] as const;
+export const AGENT_TOOL_NAMES = [
+  'project_overview',
+  'scene_list',
+  'scene_detail',
+  'tag_search',
+  'preset_detail',
+  'piece_list',
+  'prompt_preview',
+] as const;
 export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number];
 
 export const SCENE_LIST_DEFAULT_LIMIT = 30;
@@ -12,6 +21,14 @@ export const TAG_SEARCH_DEFAULT_LIMIT = 15;
 export const TAG_SEARCH_MAX_LIMIT = 30;
 export const TAG_QUERY_MAX_LENGTH = 80;
 export const SCENE_NAME_MAX_LENGTH = 300;
+export const WORKFLOW_TYPE_MAX_LENGTH = 100;
+export const PRESET_NAME_MAX_LENGTH = 300;
+export const PIECE_LIST_DEFAULT_LIMIT = 30;
+export const PIECE_LIST_MAX_LIMIT = 100;
+export const PIECE_QUERY_MAX_LENGTH = 100;
+export const PIECE_GROUP_MAX_LENGTH = 300;
+export const PROMPT_PREVIEW_DEFAULT_LIMIT = 3;
+export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
 
@@ -133,5 +150,75 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
       },
     },
     ['query'],
+  ),
+  def(
+    'preset_detail',
+    '사전 세팅 상세',
+    '열린 프로젝트의 사전 세팅 하나(그림체 프리셋 값·공용 값·추가 프롬프트). 프롬프트 칸(상위·하위·네거티브, 이지 모드의 캐릭터·배경·밴 리스트, 캐릭터 프롬프트, 추가 프롬프트)은 prompts 에 칸 이름·화면 이름·값·소속(preset·shared·session)으로 따로 모으고, 나머지 값(샘플링 등)은 values 에 줍니다. workflow·name 을 생략하면 지금 고른 것. 변형 씬의 사전 세팅은 씬마다 따로 있어 scene_detail 로 읽습니다. 이미지·참조 이미지는 싣지 않고 있음 여부·개수만 줍니다.',
+    {
+      workflow: {
+        type: 'string',
+        minLength: 1,
+        maxLength: WORKFLOW_TYPE_MAX_LENGTH,
+        description: '작업 종류(예: SDImageGen·SDImageGenEasy — 결과의 workflows 목록). 생략 = 지금 고른 것.',
+      },
+      name: {
+        type: 'string',
+        minLength: 1,
+        maxLength: PRESET_NAME_MAX_LENGTH,
+        description: '프리셋 이름(결과의 presetNames 목록). 생략 = 지금 고른 것.',
+      },
+    },
+  ),
+  def(
+    'piece_list',
+    '프롬프트 조각 목록',
+    `프롬프트 조각(프롬프트에 <그룹.이름> 으로 넣는 글 묶음) 목록. scope = project(이 프로젝트)·global(전역)·all(기본, 프로젝트 먼저). 같은 <그룹.이름> 이 양쪽에 있으면 프로젝트 것이 쓰이고 가려진 쪽은 shadowed 가 true 입니다. multi 가 true 인 조각은 부를 때마다 줄 하나를 무작위로 고릅니다. 쪽을 나눠 읽습니다 — offset 부터 limit 개, 다음 쪽은 nextOffset(없으면 null). 결과가 약 ${Math.round(AGENT_RESULT_MAX_BYTES / 1000)}KB 를 넘으면 자르지 않고 limit 을 줄이라는 오류를 돌려줍니다.`,
+    {
+      scope: {
+        type: 'string',
+        enum: ['project', 'global', 'all'],
+        description: "'project' = 이 프로젝트의 조각, 'global' = 전역 조각(모든 프로젝트 공용), 'all' = 둘 다. 기본 'all'.",
+      },
+      group: {
+        type: 'string',
+        minLength: 1,
+        maxLength: PIECE_GROUP_MAX_LENGTH,
+        description: '그룹 이름(정확히 일치). 선택.',
+      },
+      query: {
+        type: 'string',
+        maxLength: PIECE_QUERY_MAX_LENGTH,
+        description: '조각 이름·내용 부분 일치(대소문자 무시). 선택.',
+      },
+      offset: { type: 'integer', minimum: 0, description: '건너뛸 개수. 기본 0.' },
+      limit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: PIECE_LIST_MAX_LIMIT,
+        description: `가져올 개수. 기본 ${PIECE_LIST_DEFAULT_LIMIT}, 최대 ${PIECE_LIST_MAX_LIMIT}.`,
+      },
+    },
+  ),
+  def(
+    'prompt_preview',
+    '프롬프트 미리보기',
+    '생성 씬 하나가 실제로 보낼 프롬프트를 씬 편집 창의 미리보기와 같은 방법으로 만들어, 조합 앞에서부터 limit 개를 보여 줍니다(조각 참조를 펼친 최종 글자·캐릭터 프롬프트·네거티브). 품질 태그와 네거티브 프리셋은 전송 직전에 설정에 따라 더 붙으며 여기에는 없습니다. {a|b} 나 multi 조각 같은 무작위 요소는 부를 때마다 달라지는 표본입니다. 변형 씬은 아직 지원하지 않습니다.',
+    {
+      type: SCENE_TYPE_PROP,
+      name: {
+        type: 'string',
+        minLength: 1,
+        maxLength: SCENE_NAME_MAX_LENGTH,
+        description: '씬 이름(scene_list 의 name 그대로).',
+      },
+      limit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: PROMPT_PREVIEW_MAX_LIMIT,
+        description: `보여 줄 조합 수. 기본 ${PROMPT_PREVIEW_DEFAULT_LIMIT}, 최대 ${PROMPT_PREVIEW_MAX_LIMIT}.`,
+      },
+    },
+    ['name'],
   ),
 ];

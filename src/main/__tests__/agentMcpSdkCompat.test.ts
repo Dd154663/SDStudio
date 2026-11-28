@@ -46,6 +46,17 @@ const deps: AgentReadDeps = {
   workflowTitle: () => undefined,
   searchTags: async () => [],
   lookupTag: async () => undefined,
+  workflowDef: () => undefined,
+  commonSetup: () => ({ type: 'SDImageGen', preset: undefined, shared: undefined }),
+  combinationCount: () => 1,
+  enumerateCombinations: () => [],
+  findMissingPieces: () => [],
+  globalPieceLibrary: () => new Map(),
+  createPrompts: async () => [],
+  createCharacterPrompts: async () => [],
+  lowerPromptNode: () => '',
+  expandPieces: (t) => t,
+  buildImageGenJob: () => undefined,
 };
 
 let server: McpHttpServer;
@@ -81,7 +92,15 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(client.getInstructions()).toMatch(/read-only/);
 
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name).sort()).toEqual(['project_overview', 'scene_detail', 'scene_list', 'tag_search']);
+  expect(tools.map((t) => t.name)).toEqual([
+    'project_overview',
+    'scene_list',
+    'scene_detail',
+    'tag_search',
+    'preset_detail',
+    'piece_list',
+    'prompt_preview',
+  ]);
   expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
 
   const list: any = await client.callTool({ name: 'scene_list', arguments: { limit: 2 } });

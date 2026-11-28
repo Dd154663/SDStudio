@@ -1,0 +1,437 @@
+// AI 에이전트 A2 파트 2 — 새 읽기 셋(preset_detail·piece_list·prompt_preview)과 scene_detail 의 보강 칸을
+// 실제 배선(agentRuntimeDeps)·실제 클래스(Session·Scene·PieceLibrary)·실제 워크플로 정의·실제 프롬프트 함수로 확인한다.
+// 무거운 index.ts(전 서비스 배선)는 mock 으로 우회하고, 쓰는 서비스만 실제 것을 넣는다.
+//   · MobX spy 로 도구 호출 중 상태 변경(update·add·delete·splice)이 하나도 없는지
+//   · prompt_preview 가 조합을 전부 만들지 않고(한 조합만 든 씬 보기) 생성 경로와 같은 글을 내는지
+
+jest.mock('..', () => ({
+  isMobile: false,
+  backend: { lookupTag: async () => undefined, getConfig: async () => ({}), searchTags: async () => [] },
+  gameService: { getOutputs: () => [] },
+  imageService: {},
+  taskQueueService: {},
+  promptService: {},
+  globalPieceService: { library: new Map() },
+  workFlowService: {},
+}));
+jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
+jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
+jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
+
+import { spy } from 'mobx';
+import { PieceLibrary, Scene, Session, InpaintScene } from '../types';
+import { createSDPrompts, lowerPromptNode, PromptService } from '../PromptService';
+import { WorkFlowService, WorkFlowCategoryFlag as WFF } from '../workflows/WorkFlowService';
+import { SDI2IDef, SDImageGenDef, SDImageGenEasyDef, SDInpaintDef, SDMirrorDef } from '../workflows/SDWorkFlow';
+import { agentRuntimeDeps } from '../agent/agentRuntime';
+import { runAgentTool } from '../agent/agentReadTools';
+import { AGENT_RESULT_MAX_BYTES } from '../agent/agentToolDefs';
+
+const index = jest.requireMock('..');
+const appStateMock = jest.requireMock('../AppService').appState;
+
+const svc = new WorkFlowService();
+svc.addWorkFlow(WFF.General, SDImageGenEasyDef);
+svc.addWorkFlow(WFF.General, SDImageGenDef);
+svc.addWorkFlow(WFF.I2I, SDInpaintDef);
+svc.addWorkFlow(WFF.I2I, SDI2IDef);
+svc.addWorkFlow(WFF.I2I, SDMirrorDef);
+index.workFlowService = svc;
+index.promptService = new PromptService();
+
+const data = (r: any) => r.structuredContent as any;
+
+function piece(prompt: string, extra: Record<string, unknown> = {}) {
+  return { prompt, characterPrompts: [], id: `id-${prompt}`, ...extra };
+}
+
+function makeSession() {
+  const s = new Session();
+  s.name = '프로젝트';
+  s.id = 'uuid-test';
+  const preset = svc.buildPreset('SDImageGen');
+  preset.name = '기본';
+  preset.frontPrompt = '1girl, <style.main>';
+  preset.backPrompt = 'best quality';
+  preset.uc = 'lowres';
+  preset.steps = 23;
+  preset.characterPrompts = [
+    { id: 'c1', prompt: 'girl, red hair', uc: 'bad hands', position: { x: 0.5, y: 0.5 }, enabled: true },
+  ];
+  const other = svc.buildPreset('SDImageGen');
+  other.name = '두번째';
+  const shared = svc.buildShared('SDImageGen');
+  const easy = svc.buildPreset('SDImageGenEasy');
+  easy.name = '이지';
+  const easyShared = svc.buildShared('SDImageGenEasy');
+  easyShared.characterPrompt = 'hatsune miku';
+  easyShared.backgroundPrompt = 'city';
+  easyShared.uc = 'text';
+  s.presets = new Map<string, any[]>([
+    ['SDImageGen', [preset, other]],
+    ['SDImageGenEasy', [easy]],
+  ]);
+  s.presetShareds = new Map<string, any>([
+    ['SDImageGen', shared],
+    ['SDImageGenEasy', easyShared],
+  ]);
+  s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '기본' };
+  s.extraPrompt = 'night';
+  s.library = new Map([
+    [
+      'style',
+      PieceLibrary.fromJSON({
+        version: 1,
+        name: 'style',
+        pieces: [
+          { name: 'main', prompt: 'watercolor' },
+          { name: 'rand', prompt: 'red\nblue', multi: true },
+          { name: 'main', prompt: '가려진 같은 이름' },
+        ],
+      }),
+    ],
+  ]);
+  const sc = Scene.fromJSON({
+    type: 'scene',
+    name: 'S',
+    resolution: 'portrait',
+    slots: [
+      [piece('smile', { characterPrompts: ['waving'] }), piece('cry')],
+      [piece('outdoors'), piece('indoors'), piece('off', { enabled: false })],
+    ],
+    meta: {},
+    imageMap: [],
+    mains: [],
+    sceneUC: 'blurry',
+  } as any);
+  s.scenes = new Map([['S', sc]]);
+  const inp = InpaintScene.fromJSON({
+    type: 'inpaint',
+    name: 'V',
+    workflowType: 'SDI2I',
+    resolution: 'portrait',
+    slots: [],
+    meta: {},
+    imageMap: [],
+    mains: [],
+    preset: { ...svc.buildPreset('SDI2I').toJSON(), prompt: 'standing', image: 'vibes/x.png' },
+  } as any);
+  s.inpaints = new Map([["V", inp!]]);
+  index.globalPieceService.library = new Map([
+    [
+      'style',
+      PieceLibrary.fromJSON({
+        version: 1,
+        name: 'style',
+        pieces: [
+          { name: 'main', prompt: '전역 쪽은 가려짐' },
+          { name: 'global_only', prompt: 'sparkle' },
+        ],
+      }),
+    ],
+    ['pose', PieceLibrary.fromJSON({ version: 1, name: 'pose', pieces: [{ name: 'sit', prompt: 'sitting' }] })],
+  ]);
+  appStateMock.curSession = s;
+  return { s, sc, preset, inp };
+}
+
+const run = (name: any, args: unknown) => runAgentTool(name, args, agentRuntimeDeps());
+
+describe('preset_detail', () => {
+  test('지금 고른 사전 세팅 — 프롬프트 칸은 화면 순서로 따로, 나머지 값은 values, 이미지·참조는 표시만', async () => {
+    makeSession();
+    const r = await run('preset_detail', {});
+    expect(r.isError).toBeFalsy();
+    const d = data(r);
+    expect(d).toMatchObject({
+      project: '프로젝트',
+      workflow: 'SDImageGen',
+      workflowTitle: '이미지 생성',
+      presetName: '기본',
+      presetNames: ['기본', '두번째'],
+      selected: { workflow: 'SDImageGen', presetName: '기본' },
+    });
+    expect(d.workflows.map((w: any) => w.type)).toEqual(['SDImageGen', 'SDImageGenEasy']);
+    expect(d.prompts.map((p: any) => [p.source, p.field, p.label])).toEqual([
+      ['preset', 'frontPrompt', '상위 프롬프트'],
+      ['session', 'extraPrompt', '추가 프롬프트'],
+      ['preset', 'backPrompt', '하위 프롬프트'],
+      ['preset', 'uc', '네거티브 프롬프트'],
+      ['preset', 'characterPrompts', '캐릭터 프롬프트'],
+      ['shared', 'characterPrompts', '캐릭터 프롬프트'],
+    ]);
+    expect(d.prompts[0]).toMatchObject({ kind: 'text', value: '1girl, <style.main>' });
+    expect(d.prompts[1].value).toBe('night');
+    expect(d.prompts[4].characters).toEqual([
+      { index: 0, prompt: 'girl, red hair', uc: 'bad hands', enabled: true },
+    ]);
+    expect(d.values.preset.steps).toBe(23);
+    expect(d.values.preset).not.toHaveProperty('frontPrompt');
+    expect(d.values.preset).not.toHaveProperty('characterPrompts');
+    expect(d.values.shared.vibes).toEqual({ omitted: 'references', count: 0 });
+    expect(d.revision).toMatch(/^r1\./);
+  });
+
+  test('이지 모드 — 공용 값의 캐릭터·배경·밴 리스트 칸과 안쪽 편집 칸의 상위·하위·네거티브', async () => {
+    makeSession();
+    const d = data(await run('preset_detail', { workflow: 'SDImageGenEasy' }));
+    expect(d.presetName).toBe('이지');
+    const labels = Object.fromEntries(d.prompts.map((p: any) => [`${p.source}:${p.field}`, p.label]));
+    expect(labels).toMatchObject({
+      'shared:characterPrompt': '캐릭터 관련 태그',
+      'shared:backgroundPrompt': '배경 관련 태그',
+      'shared:uc': '태그 밴 리스트',
+      'preset:frontPrompt': '상위 프롬프트',
+      'preset:backPrompt': '하위 프롬프트',
+      'preset:uc': '네거티브 프롬프트',
+      'session:extraPrompt': '추가 프롬프트',
+    });
+    expect(d.prompts.find((p: any) => p.field === 'characterPrompt').value).toBe('hatsune miku');
+  });
+
+  test('다른 프리셋 이름, 개정 번호는 값이 바뀔 때만 바뀐다', async () => {
+    const { preset } = makeSession();
+    const r1 = data(await run('preset_detail', {})).revision;
+    expect(data(await run('preset_detail', {})).revision).toBe(r1);
+    expect(data(await run('preset_detail', { name: '두번째' })).revision).not.toBe(r1);
+    preset.frontPrompt = 'changed';
+    expect(data(await run('preset_detail', {})).revision).not.toBe(r1);
+  });
+
+  test('없는 작업 종류·변형 작업 종류·없는 프리셋·빈 입력·열린 프로젝트 없음', async () => {
+    makeSession();
+    expect((await run('preset_detail', { workflow: 'Nope' })).content[0].text).toMatch(/알 수 없는 작업 종류/);
+    expect((await run('preset_detail', { workflow: 'SDInpaint' })).content[0].text).toMatch(/scene_detail/);
+    expect((await run('preset_detail', { name: '없음' })).content[0].text).toMatch(/기본, 두번째/);
+    expect((await run('preset_detail', { name: '' })).isError).toBe(true);
+    expect((await run('preset_detail', { workflow: 3 })).isError).toBe(true);
+    expect((await run('preset_detail', { foo: 1 })).isError).toBe(true);
+    appStateMock.curSession = undefined;
+    expect((await run('preset_detail', {})).content[0].text).toMatch(/열린 프로젝트가 없습니다/);
+  });
+});
+
+describe('piece_list', () => {
+  test('프로젝트 먼저 → 전역, 가려진 조각 표시, multi, 표기', async () => {
+    makeSession();
+    const d = data(await run('piece_list', {}));
+    expect(d.total).toBe(6);
+    expect(d.items.map((p: any) => [p.scope, p.reference, p.shadowed])).toEqual([
+      ['project', '<style.main>', false],
+      ['project', '<style.rand>', false],
+      ['project', '<style.main>', true],
+      ['global', '<style.main>', true],
+      ['global', '<style.global_only>', false],
+      ['global', '<pose.sit>', false],
+    ]);
+    expect(d.items[0]).toEqual({
+      scope: 'project',
+      group: 'style',
+      name: 'main',
+      reference: '<style.main>',
+      prompt: 'watercolor',
+      multi: false,
+      shadowed: false,
+      alsoInGlobal: true,
+    });
+    expect(d.items[1].multi).toBe(true);
+  });
+
+  test('scope·group·query·쪽 나누기', async () => {
+    makeSession();
+    expect(data(await run('piece_list', { scope: 'project' })).total).toBe(3);
+    expect(data(await run('piece_list', { scope: 'global', group: 'pose' })).items.map((p: any) => p.name)).toEqual(['sit']);
+    expect(data(await run('piece_list', { query: 'SPARK' })).items.map((p: any) => p.name)).toEqual(['global_only']);
+    const first = data(await run('piece_list', { limit: 4 }));
+    expect(first.items).toHaveLength(4);
+    expect(first.nextOffset).toBe(4);
+    const last = data(await run('piece_list', { offset: 4, limit: 4 }));
+    expect(last.items).toHaveLength(2);
+    expect(last.nextOffset).toBeNull();
+    for (const bad of [{ scope: 'x' }, { limit: 0 }, { limit: 101 }, { offset: -1 }, { group: '' }, { query: 1 }, { x: 1 }]) {
+      expect((await run('piece_list', bad)).isError).toBe(true);
+    }
+  });
+
+  test('전역만은 열린 프로젝트 없이도, project·all 은 프로젝트 필요', async () => {
+    makeSession();
+    appStateMock.curSession = undefined;
+    const g = data(await run('piece_list', { scope: 'global' }));
+    expect(g.project).toBeNull();
+    expect(g.items.every((p: any) => p.shadowed === false)).toBe(true);
+    expect((await run('piece_list', {})).content[0].text).toMatch(/열린 프로젝트가 없습니다/);
+  });
+
+  test('크기 상한 — 자르지 않고 limit 을 줄이라는 오류, 조각 하나가 넘으면 다음 offset 안내', async () => {
+    const { s } = makeSession();
+    s.library = new Map([
+      [
+        'big',
+        PieceLibrary.fromJSON({
+          version: 1,
+          name: 'big',
+          pieces: Array.from({ length: 30 }, (_, i) => ({ name: `p${i}`, prompt: 'x, '.repeat(1000) })),
+        }),
+      ],
+    ]);
+    const r = await run('piece_list', { scope: 'project', limit: 30 });
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toMatch(/limit 을 \d+ 이하로 줄여/);
+    s.library = new Map([
+      ['huge', PieceLibrary.fromJSON({ version: 1, name: 'huge', pieces: [{ name: 'h', prompt: 'y'.repeat(AGENT_RESULT_MAX_BYTES + 10) }] })],
+    ]);
+    expect((await run('piece_list', { scope: 'project' })).content[0].text).toMatch(/offset 1 부터/);
+  });
+});
+
+describe('scene_detail 보강 칸·scene_list 개정 번호', () => {
+  test('조합 정보·없는 조각·개정 번호(scene_list 와 같은 값)', async () => {
+    const { sc } = makeSession();
+    sc.slots[0][1].prompt = 'cry, <nope.x>';
+    const d = data(await run('scene_detail', { name: 'S' }));
+    expect(d.combination).toMatchObject({
+      columns: [
+        { index: 0, pieces: 2, enabled: 2 },
+        { index: 1, pieces: 3, enabled: 2 },
+      ],
+      total: 4,
+    });
+    expect(d.combination.note).toMatch(/바깥 배열/);
+    expect(d.missingPieces).toEqual([{ library: 'nope', piece: 'x', reference: '<nope.x>' }]);
+    const list = data(await run('scene_list', {}));
+    expect(list.items[0].revision).toBe(d.revision);
+    // 조합을 쓰지 않는 변형 씬은 combination 이 null
+    const v = data(await run('scene_detail', { type: 'inpaint', name: 'V' }));
+    expect(v.combination).toBeNull();
+    expect(v.revision).toMatch(/^r1\./);
+  });
+
+  test('씬 편집 창의 자동 보정(meta 채우기·조각 id 채우기)으로 개정 번호가 바뀌지 않고, 값을 고치면 바뀐다', async () => {
+    const { sc } = makeSession();
+    const before = data(await run('scene_detail', { name: 'S' })).revision;
+    sc.meta.set('SDImageGen', svc.buildMeta('SDImageGen'));
+    sc.slots[0][0].id = '';
+    sc.slots[1][0].id = 'new-id';
+    expect(data(await run('scene_detail', { name: 'S' })).revision).toBe(before);
+    sc.slots[1][0].enabled = false;
+    expect(data(await run('scene_detail', { name: 'S' })).revision).not.toBe(before);
+  });
+});
+
+describe('prompt_preview', () => {
+  test('생성 경로와 같은 글(상위 → 추가 → 중간 → 하위, 조각 펼침, 캐릭터, 네거티브)', async () => {
+    const { s, sc, preset } = makeSession();
+    const r = await run('prompt_preview', { name: 'S' });
+    expect(r.isError).toBeFalsy();
+    const d = data(r);
+    expect(d.total).toBe(4);
+    expect(d.shown).toBe(3);
+    expect(d.combinations[0]).toEqual({
+      index: 0,
+      pieces: [{ column: 0 }, { column: 1 }],
+      prompt: '1girl, watercolor, night, smile, outdoors, best quality',
+      characterPrompts: [{ prompt: 'girl, red hair, waving', uc: 'bad hands' }],
+      negative: 'lowres, blurry',
+    });
+    expect(d.hasRandom).toBe(false);
+    expect(d.note).toMatch(/품질 태그/);
+    // 생성 경로(전체 열거)의 앞 3개와 같다
+    const full = await createSDPrompts(s, preset, s.presetShareds.get('SDImageGen'), sc);
+    expect(d.combinations.map((c: any) => c.prompt)).toEqual(full.slice(0, 3).map((n) => lowerPromptNode(n)));
+  });
+
+  test('조합이 수천이어도 전부 만들지 않는다 — 조합마다 한 조합만 든 씬 보기로 부른다', async () => {
+    const { sc } = makeSession();
+    sc.slots = Array.from({ length: 3 }, (_, c) =>
+      Array.from({ length: 20 }, (_, i) => Scene.fromJSON({ slots: [[piece(`c${c}p${i}`)]] } as any).slots[0][0]),
+    );
+    const seen: number[][] = [];
+    const orig = svc.createPrompts.bind(svc);
+    const spyCreate = jest.spyOn(svc, 'createPrompts').mockImplementation(async (t, ses, scene, p, sh) => {
+      seen.push((scene as any).slots.map((slot: any[]) => slot.length));
+      return orig(t, ses, scene, p, sh);
+    });
+    const d = data(await run('prompt_preview', { name: 'S', limit: 10 }));
+    spyCreate.mockRestore();
+    expect(d.total).toBe(8000);
+    expect(d.shown).toBe(10);
+    expect(seen).toHaveLength(10);
+    expect(seen.every((cols) => cols.length === 3 && cols.every((n) => n === 1))).toBe(true);
+    expect(d.combinations[9].prompt).toContain('c0p0, c1p0, c2p9');
+  });
+
+  test('무작위 요소 표시(multi 조각·{a|b})·없는 조각은 조합별 오류와 missingPieces', async () => {
+    const { sc } = makeSession();
+    sc.slots[0][0].prompt = 'smile, <style.rand>';
+    expect(data(await run('prompt_preview', { name: 'S', limit: 1 })).hasRandom).toBe(true);
+    sc.slots[0][0].prompt = 'smile';
+    sc.sceneUC = '{blurry|noisy}';
+    expect(data(await run('prompt_preview', { name: 'S', limit: 1 })).hasRandom).toBe(true);
+    sc.sceneUC = '';
+    sc.slots[0][0].prompt = '<nope.x>';
+    const d = data(await run('prompt_preview', { name: 'S', limit: 4 }));
+    expect(d.combinations[0].error).toMatch(/nope/);
+    expect(d.combinations[2].prompt).toContain('cry');
+    expect(d.missingPieces).toEqual([{ library: 'nope', piece: 'x', reference: '<nope.x>' }]);
+  });
+
+  test('켜진 조각이 없는 열이면 조합 0, 변형 씬은 아직 지원하지 않음, 입력 오류', async () => {
+    const { sc } = makeSession();
+    sc.slots[1].forEach((p) => (p.enabled = false));
+    const zero = data(await run('prompt_preview', { name: 'S' }));
+    expect(zero.total).toBe(0);
+    expect(zero.combinations).toEqual([]);
+    expect((await run('prompt_preview', { type: 'inpaint', name: 'V' })).content[0].text).toMatch(/아직 지원하지 않습니다/);
+    expect((await run('prompt_preview', { name: '없음' })).content[0].text).toMatch(/없습니다/);
+    for (const bad of [{}, { name: 'S', limit: 0 }, { name: 'S', limit: 11 }, { name: 'S', type: 'x' }, { name: 'S', x: 1 }]) {
+      expect((await run('prompt_preview', bad)).isError).toBe(true);
+    }
+  });
+
+  test('미리보기를 지원하지 않는 작업 종류·고른 프리셋 없음', async () => {
+    const { s } = makeSession();
+    s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '없는 이름' };
+    expect((await run('prompt_preview', { name: 'S' })).content[0].text).toMatch(/프리셋을 찾지 못해/);
+    s.selectedWorkflow = { workflowType: 'SDInpaint', presetName: undefined };
+    expect((await run('prompt_preview', { name: 'S' })).content[0].text).toMatch(/지원하지 않습니다/);
+  });
+});
+
+describe('읽기 전용(실제 MobX 객체)', () => {
+  test('대조: spy 가 이 환경에서 실제 변경을 잡는다', () => {
+    const { s, sc } = makeSession();
+    const changes: string[] = [];
+    const dispose = spy((ev: any) => {
+      if (['update', 'add', 'delete', 'splice'].includes(ev.type)) changes.push(ev.type);
+    });
+    s.extraPrompt = 'changed';
+    sc.meta.set('k', 1);
+    dispose();
+    expect(changes.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('새 셋·보강된 칸이 세션·씬·프리셋·조각 라이브러리를 바꾸지 않는다(MobX spy + 직렬화 비교)', async () => {
+    const { s } = makeSession();
+    const before = JSON.stringify(s.toJSON());
+    const globalBefore = JSON.stringify(Array.from(index.globalPieceService.library.entries()));
+    const changes: string[] = [];
+    const dispose = spy((ev: any) => {
+      if (['update', 'add', 'delete', 'splice'].includes(ev.type)) changes.push(`${ev.type}:${ev.debugObjectName ?? ev.name}`);
+    });
+    try {
+      await run('scene_list', {});
+      await run('scene_detail', { name: 'S' });
+      await run('scene_detail', { type: 'inpaint', name: 'V' });
+      await run('preset_detail', {});
+      await run('preset_detail', { workflow: 'SDImageGenEasy' });
+      await run('piece_list', {});
+      await run('prompt_preview', { name: 'S', limit: 10 });
+      await run('prompt_preview', { type: 'inpaint', name: 'V' });
+    } finally {
+      dispose();
+    }
+    expect(changes).toEqual([]);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(JSON.stringify(Array.from(index.globalPieceService.library.entries()))).toBe(globalBefore);
+  });
+});

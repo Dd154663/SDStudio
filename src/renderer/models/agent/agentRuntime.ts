@@ -4,16 +4,32 @@
 // gameService.getOutputs(이미 만든 목록을 읽기만 — refreshList 를 부르지 않는다), taskQueueService 의 통계 조회,
 // backend.getConfig(설정 읽기)·searchTags·lookupTag, workFlowService.getDef(정의 표 읽기).
 // 쓰기·저장·삭제·세션 열기 계열은 여기서도 부르지 않는다(agentReadTools.test.ts 의 소스 검사가 이 폴더 전체를 본다).
+//
+// A2 파트 2 에서 더한 조회(모두 읽기만 — 근거는 각 함수의 본문):
+//   Session.getCommonSetup(프리셋 목록에서 찾기·공용 값 Map 읽기·getDef), PromptService 의 combinationCount·
+//   enumerateCombinations(순수)·findMissingPieces(라이브러리 읽기)·lowerPromptNode·expandPieces(새 글을 만들 뿐),
+//   globalPieceService.library(이미 메모리에 있는 Map — load·save 를 부르지 않는다),
+//   workFlowService.createPrompts·createCharacterPrompts(씬 편집 창 미리보기와 같은 함수),
+//   buildSDImageGenJob(새 잡 객체를 만들 뿐 — 이미지생성 핸들러를 쓰는 작업 종류만).
 
-import { backend, gameService, isMobile, taskQueueService, workFlowService } from '..';
+import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, workFlowService } from '..';
 import { appState } from '../AppService';
 import { MODEL_VERSION_LABELS } from '../imageDetailInfo';
+import {
+  combinationCount,
+  enumerateCombinations,
+  expandPieces,
+  lowerPromptNode,
+} from '../PromptService';
+import type { PromptNode, Session } from '../types';
+import { buildSDImageGenJob, SDImageGenDef } from '../workflows/SDWorkFlow';
 import { isV5ModelVersion } from '../../backends/genVendors/naiModelCapabilities';
 import type { ModelVersion } from '../../backends/imageGen';
 import { startAgentBridge } from './agentBridge';
-import type { AgentReadDeps, AgentSessionView } from './agentReadTools';
+import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
-function realDeps(): AgentReadDeps {
+/** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
+export function agentRuntimeDeps(): AgentReadDeps {
   return {
     getSession: () => appState.curSession as unknown as AgentSessionView | undefined,
     getOutputs: (session, scene) => gameService.getOutputs(session as any, scene as any) ?? [],
@@ -47,10 +63,43 @@ function realDeps(): AgentReadDeps {
       return Array.isArray(res) ? res : [];
     },
     lookupTag: (word) => backend.lookupTag(word),
+    workflowDef: (type) => {
+      try {
+        return workFlowService.getDef(type) as unknown as AgentWorkflowDefView | undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    commonSetup: (session, flow) => {
+      const [type, preset, shared] = (session as unknown as Session).getCommonSetup(flow);
+      return { type, preset, shared };
+    },
+    combinationCount: (scene) => combinationCount(scene as any),
+    enumerateCombinations: (scene, limit) => enumerateCombinations(scene as any, limit),
+    findMissingPieces: (session, scene) => promptService.findMissingPieces(session as any, scene as any),
+    globalPieceLibrary: () => globalPieceService.library,
+    createPrompts: (type, session, scene, preset, shared) =>
+      workFlowService.createPrompts(type, session as any, scene as any, preset, shared),
+    createCharacterPrompts: (type, session, scene, preset, shared) =>
+      workFlowService.createCharacterPrompts(type, session as any, scene as any, preset, shared),
+    lowerPromptNode: (node) => lowerPromptNode(node as PromptNode),
+    expandPieces: (text, session, scene) => expandPieces(text, session as any, scene as any),
+    buildImageGenJob: (type, scene, prompt, characterPrompts, preset, shared) => {
+      // 이미지생성 핸들러(SDImageGenHandler — 일반·이지 모드)를 쓰는 작업 종류만 그 잡 조립 규칙이 실제 전송 규칙이다.
+      if (workFlowService.getDef(type)?.handler !== SDImageGenDef.handler) return undefined;
+      const job = buildSDImageGenJob(
+        scene as any,
+        prompt as PromptNode,
+        characterPrompts as PromptNode[],
+        preset,
+        shared,
+      );
+      return { uc: job.uc, characterPrompts: job.characterPrompts };
+    },
   };
 }
 
 /** 스위치가 있을 때만 다리를 건다(없으면 상태 조회 한 번으로 끝 — Android 는 그것도 안 함). */
 export function startAgentRuntime(): Promise<boolean> {
-  return startAgentBridge({ backend, isMobile, getDeps: realDeps });
+  return startAgentBridge({ backend, isMobile, getDeps: agentRuntimeDeps });
 }

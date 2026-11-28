@@ -1,4 +1,5 @@
 // AI 에이전트 A0 — 읽기 도구 넷(정상·쪽 나누기·크기 상한·없는 씬·열린 프로젝트 없음·입력 검증)과 읽기 전용 보장.
+// A2 파트 2: 도구 일곱(새 셋의 상세 검사는 agentPromptTools.test.ts·개정 번호는 agentRevision.test.ts).
 import fs from 'fs';
 import path from 'path';
 import {
@@ -53,6 +54,18 @@ function makeDeps(session: AgentSessionView | undefined, over: Partial<AgentRead
     workflowTitle: (t) => (t === 'SDInpaint' ? '인페인트' : undefined),
     searchTags,
     lookupTag: async () => undefined,
+    workflowDef: () => undefined,
+    commonSetup: () => ({ type: 'SDImageGen', preset: undefined, shared: undefined }),
+    combinationCount: (sc) =>
+      (sc.slots ?? []).reduce((n, slot) => n * slot.filter((p) => p.enabled !== false).length, 1),
+    enumerateCombinations: () => [],
+    findMissingPieces: () => [],
+    globalPieceLibrary: () => new Map(),
+    createPrompts: async () => [],
+    createCharacterPrompts: async () => [],
+    lowerPromptNode: () => '',
+    expandPieces: (t) => t,
+    buildImageGenJob: () => undefined,
     ...over,
   };
   return { deps, searchTags };
@@ -69,9 +82,17 @@ function sessionOf(scenes: AgentSceneView[], inpaints: AgentSceneView[] = []): A
 const data = (r: any) => r.structuredContent as any;
 
 describe('정의', () => {
-  test('넷, 평평한 스키마(additionalProperties false·$ref/oneOf/nullable 없음), 읽기 전용 표시', () => {
+  test('일곱(A0 의 넷 + A2 파트 2 의 셋), 평평한 스키마(additionalProperties false·$ref/oneOf/nullable 없음), 읽기 전용 표시', () => {
     const { tools } = listAgentTools();
-    expect(tools.map((t) => t.name)).toEqual(['project_overview', 'scene_list', 'scene_detail', 'tag_search']);
+    expect(tools.map((t) => t.name)).toEqual([
+      'project_overview',
+      'scene_list',
+      'scene_detail',
+      'tag_search',
+      'preset_detail',
+      'piece_list',
+      'prompt_preview',
+    ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
       expect(t.inputSchema.additionalProperties).toBe(false);
@@ -135,6 +156,7 @@ describe('scene_list', () => {
       images: 0,
       favorites: 0,
       slotCount: 1,
+      revision: expect.stringMatching(/^r1\.[0-9a-z]+\.[0-9a-z]+$/),
     });
     const last = data(await runAgentTool('scene_list', { offset: 30, limit: 30 }, deps));
     expect(last.items).toHaveLength(15);
@@ -354,7 +376,7 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    expect(list.ok && (list.result as any).tools).toHaveLength(4);
+    expect(list.ok && (list.result as any).tools).toHaveLength(7);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);
@@ -380,6 +402,10 @@ describe('읽기 전용', () => {
     await runAgentTool('scene_detail', { name: 'a' }, deps);
     await runAgentTool('scene_detail', { type: 'inpaint', name: 'v' }, deps);
     await runAgentTool('tag_search', { query: 'a' }, deps);
+    await runAgentTool('preset_detail', {}, deps);
+    await runAgentTool('piece_list', {}, deps);
+    await runAgentTool('prompt_preview', { name: 'a' }, deps);
+    await runAgentTool('prompt_preview', { type: 'inpaint', name: 'v' }, deps);
     expect(calls).toEqual([]);
     expect(scenesSet).not.toHaveBeenCalled();
     expect(scenesDelete).not.toHaveBeenCalled();
@@ -396,7 +422,10 @@ describe('읽기 전용', () => {
       'agentEndpoint.ts',
       'agentGate.ts',
       'agentPermission.ts',
+      'agentPromptTools.ts',
+      'agentReadShared.ts',
       'agentReadTools.ts',
+      'agentRevision.ts',
       'agentRuntime.ts',
       'agentToolDefs.ts',
       'promptStyleCheck.ts',

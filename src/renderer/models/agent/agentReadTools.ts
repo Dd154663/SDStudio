@@ -7,8 +7,12 @@
 //
 // A2 파트 1: 도구마다 parse(입력 검증)와 run(결과 만들기)으로 나눠 행동 정의(agentActions.ts)로 등록하고,
 // 접속점 규칙·실행 순서(agentEndpoint.ts)와 관문(agentGate.ts)을 거친다. 바깥 동작(목록·결과·오류 문구)은 A0 와 같다.
+//
+// A2 파트 2: scene_list·scene_detail 에 개정 번호(revision — agentRevision.ts)를, scene_detail 에 조합 정보·없는 조각을 더했고
+// (기존 칸의 이름·뜻은 그대로), 새 읽기 셋(preset_detail·piece_list·prompt_preview)은 agentPromptTools.ts 에 있다.
 
 import type { WordTag } from '../Tags';
+import { isComboVariant } from '../comboMode';
 import { autocompleteTagCategory, trimAutocompleteWord } from '../promptAutocomplete';
 import { resolutionMap } from '../../backends/imageGen';
 import {
@@ -42,6 +46,24 @@ import {
   TAG_SEARCH_MAX_LIMIT,
   TagCategoryName,
 } from './agentToolDefs';
+import {
+  NO_PROJECT,
+  okResult,
+  pageTooLarge,
+  plainOfWorkflowObject,
+  sanitizeForAgent,
+  sceneTypeOf,
+  utf8ByteLength,
+} from './agentReadShared';
+import { sceneRevision } from './agentRevision';
+import {
+  parsePieceList,
+  parsePresetDetail,
+  parsePromptPreview,
+  pieceList,
+  presetDetail,
+  promptPreview,
+} from './agentPromptTools';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -78,10 +100,55 @@ export interface AgentSceneView {
   comboMode?: unknown;
 }
 
+/** 프롬프트 조각 그룹(PieceLibrary) — 조각 하나 = 이름·글·multi(줄 하나 무작위). */
+export interface AgentPieceLibraryView {
+  name?: string;
+  pieces: readonly { name: string; prompt: string; multi?: boolean }[];
+}
+
+export interface AgentSelectedWorkflowView {
+  workflowType: string;
+  presetName?: string;
+}
+
 export interface AgentSessionView {
   name: string;
+  /** Session.id — 읽기만(발급은 SessionService 의 로드·등록 경로). */
+  id?: string;
   scenes: ReadonlyMap<string, AgentSceneView>;
   inpaints: ReadonlyMap<string, AgentSceneView>;
+  selectedWorkflow?: AgentSelectedWorkflowView;
+  /** 작업 종류 → 그 종류의 그림체 프리셋 목록 */
+  presets?: ReadonlyMap<string, readonly any[]>;
+  /** 작업 종류 → 공용 값 */
+  presetShareds?: ReadonlyMap<string, any>;
+  extraPrompt?: string;
+  /** 프로젝트 조각: 그룹 이름 → 그룹 */
+  library?: ReadonlyMap<string, AgentPieceLibraryView>;
+}
+
+/** 워크플로 정의(WorkFlowDef)에서 읽는 칸만. 변수 종류 'prompt' = addPromptVar 로 만든 프롬프트 칸. */
+export interface AgentWorkflowDefView {
+  title: string;
+  i2i?: boolean;
+  presetVars: readonly { name: string; type: string }[];
+  sharedVars: readonly { name: string; type: string }[];
+  /** 편집 칸 트리(WFIElement) — 화면 이름(label)을 여기서 읽는다 */
+  editor?: unknown;
+  innerEditor?: unknown;
+  createPrompt?: unknown;
+  createCharacterPrompts?: unknown;
+}
+
+export interface AgentCombinationSegmentView {
+  columnIndex: number;
+  piece: AgentPieceView;
+}
+
+/** 이미지생성 잡 조립(buildSDImageGenJob)의 결과 중 미리보기가 읽는 칸 */
+export interface AgentImageGenJobView {
+  uc: string;
+  characterPrompts: readonly { prompt: unknown; uc?: string }[];
 }
 
 export interface AgentQueueView {
@@ -105,51 +172,59 @@ export interface AgentReadDeps {
   workflowTitle(type: string): string | undefined;
   searchTags(word: string, category?: number): Promise<WordTag[]>;
   lookupTag(word: string): Promise<WordTag | undefined>;
+  // ── A2 파트 2(모두 조회 전용 — agentRuntime.ts 가 실제 함수를 넣는다) ──
+  /** workFlowService.getDef — 정의 표 읽기. 모르는 종류면 undefined. */
+  workflowDef(type: string): AgentWorkflowDefView | undefined;
+  /** Session.getCommonSetup(flow) 의 [type, preset, shared] — 프리셋 찾기·공용 값 읽기만. */
+  commonSetup(session: AgentSessionView, flow: AgentSelectedWorkflowView): { type: string; preset: any; shared: any };
+  /** PromptService.combinationCount — 켜진 조각 수의 곱(빈 slots = 1, 켜진 것이 없는 열 = 0). */
+  combinationCount(scene: AgentSceneView): number;
+  /** PromptService.enumerateCombinations(scene, limit) — 생성 DFS 와 같은 순서, limit 개에서 멈춘다. */
+  enumerateCombinations(scene: AgentSceneView, limit: number): readonly (readonly AgentCombinationSegmentView[])[];
+  /** promptService.findMissingPieces — 씬이 참조하는데 없는 조각(부작용 없음). */
+  findMissingPieces(session: AgentSessionView, scene: AgentSceneView): readonly { library: string; piece: string }[];
+  /** globalPieceService.library — 이미 메모리에 있는 전역 조각(로드·저장 안 함). */
+  globalPieceLibrary(): ReadonlyMap<string, AgentPieceLibraryView>;
+  /** workFlowService.createPrompts — 씬 편집 창 미리보기와 같은 함수(조합마다 PromptNode). */
+  createPrompts(type: string, session: AgentSessionView, scene: AgentSceneView, preset: any, shared: any): Promise<readonly unknown[]>;
+  /** workFlowService.createCharacterPrompts — 조합마다 캐릭터별 PromptNode. */
+  createCharacterPrompts(
+    type: string,
+    session: AgentSessionView,
+    scene: AgentSceneView,
+    preset: any,
+    shared: any,
+  ): Promise<readonly (readonly unknown[])[]>;
+  /** PromptService.lowerPromptNode — 노드를 최종 글자로(무작위 요소는 이때 고른다). */
+  lowerPromptNode(node: unknown): string;
+  /** PromptService.expandPieces — 네거티브처럼 노드를 거치지 않는 글의 조각 펼치기. */
+  expandPieces(text: string, session: AgentSessionView, scene: AgentSceneView): string;
+  /**
+   * 이 작업 종류가 이미지생성 잡 조립(buildSDImageGenJob)을 쓰면 그 결과, 아니면 undefined.
+   * 새 잡 객체를 만들 뿐 씬·프리셋·공용 값은 바꾸지 않는다(SDWorkFlow.ts).
+   */
+  buildImageGenJob(
+    type: string,
+    scene: AgentSceneView,
+    prompt: unknown,
+    characterPrompts: readonly unknown[],
+    preset: any,
+    shared: any,
+  ): AgentImageGenJobView | undefined;
 }
 
 // ── 결과 모양(접속점 공용 — agentEndpoint.ts) ──
 
 export type { AgentToolResult };
-export { toolError };
-
-/** UTF-8 바이트 수(jsdom 에 TextEncoder 가 없을 수 있어 직접 센다). */
-export function utf8ByteLength(text: string): number {
-  let n = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c <= 0xdbff) {
-      n += 4;
-      i++;
-    } else n += 3;
-  }
-  return n;
-}
-
-function okResult(data: Record<string, unknown>): { result: AgentToolResult; bytes: number } {
-  const text = JSON.stringify(data);
-  return {
-    result: { content: [{ type: 'text', text }], structuredContent: data },
-    bytes: utf8ByteLength(text),
-  };
-}
+export { toolError, sanitizeForAgent, utf8ByteLength };
 
 // ── 입력 검증(agentActions.ts 의 도우미) ──
 
 const InputError = ActionInputError;
 
-function sceneTypeOf(obj: Record<string, unknown>): 'scene' | 'inpaint' {
-  const v = obj.type;
-  if (v === undefined) return 'scene';
-  if (v !== 'scene' && v !== 'inpaint') throw new InputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
-  return v;
-}
 
 // ── 공용 조각 ──
 
-const NO_PROJECT =
-  '열린 프로젝트가 없습니다. SDStudio 창에서 프로젝트를 먼저 열어 달라고 사용자에게 알려 주세요. (No project is open in the SDStudio window.)';
 
 function requireSession(deps: AgentReadDeps): AgentSessionView {
   const s = deps.getSession();
@@ -231,7 +306,32 @@ function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: Age
   } else {
     base.slotCount = scene.slots?.length ?? 0;
   }
+  base.revision = revisionOfScene(session, scene);
   return base;
+}
+
+/** 씬 개정 번호(agentRevision.ts — 저장하지 않고 지금 값에서 계산). */
+export function revisionOfScene(session: AgentSessionView, scene: AgentSceneView): string {
+  const presetValue = scene.type === 'inpaint' && scene.preset ? plainOfWorkflowObject(scene.preset) : undefined;
+  return sceneRevision({ id: session.id, name: session.name }, scene, presetValue);
+}
+
+const COMBINATION_NOTE =
+  'slots 의 바깥 배열 = 조합 열, 안쪽 배열 = 그 열의 대안 조각입니다. 열마다 켜진 조각을 하나씩 골라 이은 조합 하나가 각각 한 장의 프롬프트가 됩니다(total = 열마다 켜진 수의 곱, 켜진 조각이 없는 열이 있으면 0, 열이 없으면 1).';
+
+/** 조합 정보 — 생성 씬과 조합을 쓰는 변형 씬(미러·조합 모드). 조합을 쓰지 않는 변형 씬은 null. */
+function combinationOf(deps: AgentReadDeps, scene: AgentSceneView) {
+  if (scene.type === 'inpaint' && !isComboVariant(scene)) return null;
+  return {
+    columns: (scene.slots ?? []).map((slot, index) => ({
+      index,
+      pieces: slot.length,
+      // PromptService.combinationCount 와 같은 판정(enabled 가 undefined 이거나 참이면 켜짐)
+      enabled: slot.filter((p) => p.enabled === undefined || !!p.enabled).length,
+    })),
+    total: deps.combinationCount(scene),
+    note: COMBINATION_NOTE,
+  };
 }
 
 interface SceneListInput {
@@ -265,93 +365,11 @@ async function sceneList(input: SceneListInput, deps: AgentReadDeps): Promise<Ag
     nextOffset,
     items: page.map((s) => sceneSummary(deps, session, s)),
   });
-  if (bytes > AGENT_RESULT_MAX_BYTES) {
-    const suggested = Math.max(1, Math.floor((limit * AGENT_RESULT_MAX_BYTES) / bytes) - 1);
-    return toolError(
-      `결과가 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. limit 을 ${suggested} 이하로 줄여 같은 offset(${offset})부터 다시 부르세요. (Result too large — call again with a smaller limit.)`,
-    );
-  }
+  if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, limit, offset);
   return result;
 }
 
 // ── 3. 씬 상세 ──
-
-const IMAGE_VALUE_KEYS = new Set(['image', 'mask', 'sourceImage', 'mirrorImage']);
-const REFERENCE_LIST_KEYS = new Set(['vibes', 'characterReferences']);
-const MAX_PLAIN_STRING = 20_000;
-const MAX_DEPTH = 8;
-
-function looksLikeBinary(text: string): boolean {
-  if (text.startsWith('data:')) return true;
-  return text.length > 2_000 && /^[A-Za-z0-9+/=\r\n]+$/.test(text);
-}
-
-interface MapLike {
-  entries(): Iterable<[unknown, unknown]>;
-}
-interface SetLike {
-  values(): Iterable<unknown>;
-}
-function isMapLike(value: object): value is MapLike {
-  if (value instanceof Map) return true;
-  const v = value as any;
-  return (
-    typeof v.entries === 'function' &&
-    typeof v.get === 'function' &&
-    typeof v.has === 'function' &&
-    typeof v.forEach === 'function' &&
-    typeof v.size === 'number'
-  );
-}
-function isSetLike(value: object): value is SetLike {
-  if (value instanceof Set) return true;
-  const v = value as any;
-  return (
-    typeof v.values === 'function' &&
-    typeof v.has === 'function' &&
-    typeof v.forEach === 'function' &&
-    typeof v.size === 'number' &&
-    typeof v.get !== 'function'
-  );
-}
-
-/** 큰 이진 값·이미지 경로·참조 이미지 목록을 빼고 개수·있음 여부만 남긴다. 원본은 건드리지 않는다(새 값을 만든다). */
-export function sanitizeForAgent(value: unknown, key = '', depth = 0): unknown {
-  if (IMAGE_VALUE_KEYS.has(key)) {
-    return { omitted: 'image', present: typeof value === 'string' ? value.length > 0 : value != null };
-  }
-  if (REFERENCE_LIST_KEYS.has(key) && Array.isArray(value)) {
-    return { omitted: 'references', count: value.length };
-  }
-  if (typeof value === 'string') {
-    if (looksLikeBinary(value) || value.length > MAX_PLAIN_STRING) {
-      return { omitted: 'large', length: value.length };
-    }
-    return value;
-  }
-  if (value === null || typeof value !== 'object') {
-    return typeof value === 'function' ? undefined : value;
-  }
-  if (depth >= MAX_DEPTH) return { omitted: 'nested' };
-  if (Array.isArray(value)) return value.map((v) => sanitizeForAgent(v, '', depth + 1));
-  // Map 꼴 — 진짜 Map 뿐 아니라 MobX 의 ObservableMap 도(instanceof Map 이 아니라서 그대로 두면 observers_·hasMap_ 같은
-  // 내부 관리 칸이 펼쳐져 나온다 — 2026-11-27 실기 제보). 모양으로 판정해 항목만 꺼낸다(mobx 를 들이지 않는다).
-  if (isMapLike(value)) {
-    const plain: Record<string, unknown> = {};
-    for (const [k, v] of Array.from(value.entries())) plain[String(k)] = v;
-    return sanitizeForAgent(plain, key, depth);
-  }
-  // Set 꼴(진짜 Set·ObservableSet) — 값 목록으로
-  if (isSetLike(value)) {
-    return Array.from(value.values()).map((v) => sanitizeForAgent(v, '', depth + 1));
-  }
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    const s = sanitizeForAgent(v, k, depth + 1);
-    if (s !== undefined) out[k] = s;
-  }
-  return out;
-}
 
 function slotsOf(scene: AgentSceneView) {
   return (scene.slots ?? []).map((slot) =>
@@ -377,6 +395,13 @@ function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: 
     counts: countsOf(deps, session, scene),
     slots: slotsOf(scene),
     ...(meta ? { meta } : {}),
+    revision: revisionOfScene(session, scene),
+    combination: combinationOf(deps, scene),
+    missingPieces: deps.findMissingPieces(session, scene).map((m) => ({
+      library: m.library,
+      piece: m.piece,
+      reference: `<${m.library}.${m.piece}>`,
+    })),
   };
   if (scene.type === 'scene') {
     return {
@@ -538,12 +563,15 @@ function readAction<I>(
   };
 }
 
-/** 실제 등록부(읽기 넷, AGENT_TOOL_NAMES 순서). 쓰기 행동은 A2 파트 4 에서 여기에 더한다. */
+/** 실제 등록부(읽기 일곱, AGENT_TOOL_NAMES 순서). 쓰기 행동은 A2 파트 4 에서 여기에 더한다. */
 export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   readAction('project_overview', parseProjectOverview, projectOverview),
   readAction('scene_list', parseSceneList, sceneList),
   readAction('scene_detail', parseSceneDetail, sceneDetail),
   readAction('tag_search', parseTagSearch, tagSearch),
+  readAction('preset_detail', parsePresetDetail, presetDetail),
+  readAction('piece_list', parsePieceList, pieceList),
+  readAction('prompt_preview', parsePromptPreview, promptPreview),
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */
