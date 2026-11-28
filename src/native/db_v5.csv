@@ -871,9 +871,9 @@ feet out of frame,0,222825,null
 구도/초점/얼굴~발목만,0,222825,feet out of frame
 tree,0,220954,null
 trees,0,220954,tree
-peace sign,0,220868,v
-v,0,220868,null
-v sign,0,220868,v
+peace sign,0,220868,null
+v,0,220868,peace sign
+v sign,0,220868,peace sign
 fake animal ears,0,220064,null
 no human,0,219688,no humans
 no humans,0,219688,null
@@ -2074,7 +2074,8 @@ sukumizu,0,73224,school swimsuit
 의상/수영복/스쿨 수영복,0,73224,school swimsuit
 의상/학교 수영복,0,73224,school swimsuit
 spoken heart,0,73220,null
-tachi-e,0,72897,null
+character image,0,72897,null
+tachi-e,0,72897,character image
 butterflies,0,72675,butterfly
 butterfly,0,72675,null
 shoulderless dress,0,72625,strapless dress
@@ -3077,8 +3078,8 @@ watch,0,40480,null
 의상/허리/시계,0,40480,watch
 pixiv commission,5,40374,null
 pixiv request,5,40374,pixiv commission
-double peace,0,40224,double v
-double v,0,40224,null
+double peace,0,40224,null
+double v,0,40224,double peace
 doggy style,0,40196,doggystyle
 doggystyle,0,40196,null
 성인/체위/후배위,0,40196,doggystyle
@@ -4117,8 +4118,9 @@ feather in hair,0,25228,feather hair ornament
 hair feather,0,25228,feather hair ornament
 hair feathers,0,25228,feather hair ornament
 3koma,0,25196,null
-| |,0,25162,null
-|| ||,0,25162,| |
+| |,0,25162,bar eyes
+|| ||,0,25162,bar eyes
+bar eyes,0,25162,null
 surrounded by penises,0,25162,null
 bodystocking,0,25122,null
 bodystocking under clothes,0,25122,bodystocking
@@ -5918,7 +5920,8 @@ planets,0,13664,planet
 상황/장소/행성,0,13664,planet
 black mask,0,13662,null
 median furrow,0,13659,null
-:|,0,13647,null
+:|,0,13647,neutral face
+neutral face,0,13647,null
 official ad,5,13647,promotional art
 promotional art,5,13647,null
 rio (blue archive),4,13643,null
@@ -7566,9 +7569,9 @@ holding strap,0,8737,null
 hololive dev is,3,8734,null
 medical eyepatch,0,8732,null
 pubic hair peek,0,8729,null
-\||/,0,8728,null
-middle and ring fingers together,0,8728,\||/
-open \m/,0,8728,\||/
+\||/,0,8728,open \m/
+middle and ring fingers together,0,8728,open \m/
+open \m/,0,8728,null
 kaito,4,8723,kaito (vocaloid)
 kaito (vocaloid),4,8723,null
 drawing (object),0,8711,null
@@ -8884,7 +8887,8 @@ unaligned breasts,0,6520,null
 birthday cake,0,6518,null
 spitroast,0,6518,null
 성인/체위/스핏로스트,0,6518,spitroast
-eyepatch bikini,0,6514,null
+eyepatch bikini,0,6514,square bikini
+square bikini,0,6514,null
 bat print,0,6513,null
 의상/문양/박쥐 문양,0,6513,bat print
 green hoodie,0,6511,null
@@ -15707,7 +15711,8 @@ knotted penis,0,2229,null
 yuugumo (kancolle),4,2229,null
 yuugumo (kantai collection),4,2229,yuugumo (kancolle)
 상황/직업/우주비행사,0,2229,astronaut
-<|> <|>,0,2228,null
+<|> <|>,0,2228,neco-arc eyes
+neco-arc eyes,0,2228,null
 white shawl,0,2228,null
 elizabeth rose bloodflame,4,2227,null
 kino makoto,4,2227,null
@@ -49704,7 +49709,7 @@ wd (1106592840),1,297,null
 xian qishui,1,297,null
 yoellim5,1,297,null
 yur oc like this (meme),0,297,pec pov (meme)
-;|,0,296,null
+;|,0,296,neutral face
 alien (1979),3,296,null
 alien (movie),3,296,alien (1979)
 amaichi esora,1,296,null

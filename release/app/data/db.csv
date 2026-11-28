@@ -859,9 +859,9 @@ hand on hip,0,166791,hand on own hip
 hand on waist,0,166791,hand on own hip
 hand on own hip,0,166791,null
 toes,0,165936,null
-peace sign,0,165909,v
-v sign,0,165909,v
-v,0,165909,null
+peace sign,0,165909,null
+v sign,0,165909,peace sign
+v,0,165909,peace sign
 vocaloid 2,3,165715,vocaloid
 vocaloid 3,3,165715,vocaloid
 vocaloid,3,165715,null
@@ -3108,8 +3108,8 @@ injuries,0,30005,injury
 wounded,0,30005,injury
 wounds,0,30005,injury
 injury,0,30005,null
-double peace,0,29995,double v
-double v,0,29995,null
+double peace,0,29995,null
+double v,0,29995,double peace
 eyeliner,0,29978,null
 hair spread out,0,29942,null
 layered sleeves,0,29918,null
@@ -3663,7 +3663,8 @@ lip licking,0,23465,licking lips
 licking lips,0,23465,null
 성인/장난감/딜도,0,23434,dildo
 dildo,0,23434,null
-tachi-e,0,23386,null
+character image,0,23386,null
+tachi-e,0,23386,character image
 fate/extra,3,23375,null
 blindfolded,0,23342,blindfold
 성인/BDSM/의상/안대,0,23342,blindfold
@@ -3741,8 +3742,9 @@ ragnarok online,3,22500,null
 star-shaped pupils,0,22490,null
 head out of frame,0,22488,null
 mecha pilot suit,0,22463,null
-|| ||,0,22417,| |
-| |,0,22417,null
+|| ||,0,22417,bar eyes
+bar eyes,0,22417,null
+| |,0,22417,bar eyes
 big ass,0,22415,huge ass
 big butt,0,22415,huge ass
 thick ass,0,22415,huge ass
@@ -5874,7 +5876,8 @@ bare tree,0,10416,null
 furina (genshin impact),4,10409,null
 akatsuki (kantai collection),4,10407,akatsuki (kancolle)
 akatsuki (kancolle),4,10407,null
-:|,0,10406,null
+neutral face,0,10406,null
+:|,0,10406,neutral face
 heart cutout,0,10399,null
 blue sleeves,0,10395,null
 two-tone eyes,0,10394,null
@@ -8312,9 +8315,9 @@ single spaulder,0,5485,single pauldron
 single pauldron,0,5485,null
 egyptian,0,5482,ancient egyptian
 ancient egyptian,0,5482,null
-middle and ring fingers together,0,5482,\||/
-open \m/,0,5482,\||/
-\||/,0,5482,null
+middle and ring fingers together,0,5482,open \m/
+open \m/,0,5482,null
+\||/,0,5482,open \m/
 kiana kaslana,4,5481,null
 shide,0,5480,null
 bleeding,0,5478,null
@@ -8729,7 +8732,8 @@ e.g.o (project moon),0,5051,null
 scrunchie in mouth,0,5050,hair tie in mouth
 hair tie in mouth,0,5050,null
 shijou takane,4,5050,null
-eyepatch bikini,0,5049,null
+square bikini,0,5049,null
+eyepatch bikini,0,5049,square bikini
 gintama,3,5046,null
 employee uniform,0,5044,null
 sheep girl,0,5041,null
@@ -16186,7 +16190,8 @@ dress shoes,0,1570,null
 nekomusume,4,1569,null
 multiple monochrome,0,1569,null
 yuigahama yui,4,1569,null
-<|> <|>,0,1568,null
+neco-arc eyes,0,1568,null
+<|> <|>,0,1568,neco-arc eyes
 side slit shorts,0,1568,null
 hanten (clothes),0,1568,null
 shinda sekai sensen uniform,0,1568,null
@@ -46734,7 +46739,7 @@ a.k.i. (street fighter),4,248,null
 moriforest1040,1,248,null
 action taimanin,3,248,null
 karibuchi hikari,4,248,null
-;|,0,248,null
+;|,0,248,neutral face
 app filter,5,248,null
 character hat,0,248,null
 charlotte katakuri,4,248,null

@@ -40,8 +40,33 @@ const OUTPUT_FILES = [
   path.join(ROOT, 'release', 'app', 'data', 'db_v5.csv'),
 ];
 
+const LEGACY_OUTPUT_FILES = [
+  path.join(ROOT, 'assets', 'db.txt'),
+  path.join(ROOT, 'src', 'native', 'db.csv'),
+  path.join(ROOT, 'release', 'app', 'data', 'db.csv'),
+];
+
 const LOCAL_ALIAS_RE = /[\u3040-\u30ff\u3131-\u3163\uac00-\ud7af]/;
 const VALID_CATEGORIES = new Set([0, 1, 3, 4, 5]);
+
+/**
+ * NovelAI \uac00 Danbooru \uc640 \ub2e4\ub978 \uc774\ub984\uc73c\ub85c \ud559\uc2b5\ud55c \ud0dc\uadf8.
+ * \ucd9c\ucc98: NovelAI \uacf5\uc2dd \ubb38\uc11c \u300cRenamed Tags\u300d(https://docs.novelai.net/en/image/tags/, 2026-11-28 \ud655\uc778).
+ * \ud0a4 = Danbooru \uc6d0\ubcf8 \uc774\ub984, \uac12 = NovelAI \ud504\ub86c\ud504\ud2b8\uc5d0 \uc368\uc57c \ud558\ub294 \uc774\ub984.
+ * \uc0ac\uc804\uc5d0\uc11c\ub294 NovelAI \uc774\ub984\uc774 \ub300\ud45c \ud0dc\uadf8\uac00 \ub418\uace0, Danbooru \uc774\ub984\uc740 \uadf8\ucabd\uc73c\ub85c \uac00\ub294 \ubcc4\uce6d\uc774 \ub41c\ub2e4.
+ * (\uac19\uc740 \ud45c\ub97c \ub454 \uc120\ud589 \uad6c\ud604: NAI Studio \uc758 tag-lookup.ts \u2014 \uc81c\uc791\uc790 \ud5c8\ub77d\uc744 \ubc1b\uc544 \ub300\uc870)
+ */
+const NAI_RENAMED_TAGS = new Map([
+  ['v', 'peace sign'],
+  ['double_v', 'double peace'],
+  ['|_|', 'bar eyes'],
+  ['\\||/', 'open \\m/'],
+  [':|', 'neutral face'],
+  [';|', 'neutral face'],
+  ['<|>_<|>', 'neco-arc eyes'],
+  ['eyepatch_bikini', 'square bikini'],
+  ['tachi-e', 'character image'],
+]);
 
 function parseCsvLine(line) {
   const fields = [];
@@ -141,16 +166,46 @@ function buildDatabase(tags, localAliases) {
     rows.push({ word, category, count, redirect });
   };
 
+  // NovelAI 개명 태그: 대표 행의 게시물 수는 원본들 가운데 큰 값(neutral face 는 원본이 둘).
+  const renamedCount = new Map();
   for (const tag of tags) {
-    const canonical = displayName(tag.name);
+    const renamed = NAI_RENAMED_TAGS.get(tag.name);
+    if (!renamed) continue;
+    renamedCount.set(renamed, Math.max(renamedCount.get(renamed) || 0, tag.count));
+  }
+  for (const [source, renamed] of NAI_RENAMED_TAGS) {
+    if (!canonicalNames.has(source)) {
+      console.warn(`개명 표의 원본 태그가 입력에 없습니다(건너뜀): ${source}`);
+    }
+    if (canonicalNames.has(renamed.replace(/ /g, '_'))) {
+      throw new Error(`NovelAI 이름이 Danbooru 의 다른 태그와 겹칩니다: ${renamed}`);
+    }
+  }
+
+  for (const tag of tags) {
+    const own = displayName(tag.name);
+    const renamed = NAI_RENAMED_TAGS.get(tag.name);
+    const canonical = renamed || own;
     for (const alias of tag.aliases) {
       if (alias.startsWith('/') || canonicalNames.has(alias)) continue;
-      addRow(displayName(alias), tag.category, tag.count, canonical);
+      const word = displayName(alias);
+      // Danbooru 별칭이 NovelAI 이름과 같으면(peace sign 등) 그것이 대표 행이 된다.
+      if (word === canonical) continue;
+      addRow(word, tag.category, tag.count, canonical);
     }
-    for (const alias of localAliases.get(tag.name) || []) {
+    // 기존 DB 의 한글 별칭 — 개명 뒤의 DB 에서는 대상이 NovelAI 이름으로 적혀 있으므로 양쪽 키를 다 본다.
+    const locals = (localAliases.get(tag.name) || []).concat(
+      renamed ? localAliases.get(renamed.replace(/ /g, '_')) || [] : [],
+    );
+    for (const alias of locals) {
       addRow(alias, tag.category, tag.count, canonical);
     }
-    addRow(canonical, tag.category, tag.count, 'null');
+    if (renamed) {
+      addRow(own, tag.category, tag.count, renamed);
+      addRow(renamed, tag.category, renamedCount.get(renamed), 'null');
+    } else {
+      addRow(canonical, tag.category, tag.count, 'null');
+    }
   }
 
   rows.sort(
@@ -165,6 +220,62 @@ function buildDatabase(tags, localAliases) {
         `${word},${category},${count},${redirect}`,
     )
     .join('\n')}\n`;
+}
+
+/**
+ * 기존 DB(V4.5 이하용 db.txt)에 NovelAI 개명 표를 반영한다. 생성 원본이 없는 파일이라 행을 직접 고친다.
+ * - NovelAI 이름 행 = 대표(redirect null), Danbooru 이름 행 = NovelAI 이름으로 가는 별칭,
+ *   Danbooru 이름을 가리키던 별칭(영문·한글)도 NovelAI 이름을 가리키게.
+ * - 여러 번 돌려도 결과가 같다. 표의 원본 태그가 파일에 없으면 그 쌍은 건너뛴다.
+ */
+function patchLegacyDatabase(content) {
+  const eol = content.includes('\r\n') ? '\r\n' : '\n';
+  const lines = content.split(/\r?\n/);
+  const renamedByOld = new Map(
+    [...NAI_RENAMED_TAGS].map(([source, renamed]) => [displayName(source), renamed]),
+  );
+  const renamedNames = new Set(renamedByOld.values());
+
+  // NovelAI 이름별 분류·게시물 수(원본 행 가운데 큰 값)
+  const info = new Map();
+  for (const line of lines) {
+    const fields = line.split(',');
+    if (fields.length !== 4) continue;
+    const renamed = renamedByOld.get(fields[0]);
+    if (!renamed) continue;
+    const count = Number(fields[2]);
+    const prev = info.get(renamed);
+    if (!prev || count > prev.count) info.set(renamed, { category: fields[1], count });
+  }
+
+  const emitted = new Set();
+  const out = [];
+  const emitCanonical = (renamed) => {
+    if (emitted.has(renamed)) return;
+    emitted.add(renamed);
+    const { category, count } = info.get(renamed);
+    out.push(`${renamed},${category},${count},null`);
+  };
+  for (const line of lines) {
+    const fields = line.split(',');
+    if (fields.length !== 4) {
+      out.push(line);
+      continue;
+    }
+    const [word, category, count, redirect] = fields;
+    if (renamedNames.has(word) && info.has(word)) {
+      emitCanonical(word); // 종전의 별칭 행(peace sign → v)이 대표 행이 된다
+    } else if (renamedByOld.has(word) && info.has(renamedByOld.get(word))) {
+      const renamed = renamedByOld.get(word);
+      emitCanonical(renamed);
+      out.push(`${word},${category},${count},${renamed}`);
+    } else if (renamedByOld.has(redirect) && info.has(renamedByOld.get(redirect))) {
+      out.push(`${word},${category},${count},${renamedByOld.get(redirect)}`);
+    } else {
+      out.push(line);
+    }
+  }
+  return out.join(eol);
 }
 
 function sha256(content) {
@@ -186,7 +297,18 @@ function main() {
   ) {
     throw new Error('2026-06-01 원본 CSV의 SHA-256이 예상값과 다릅니다.');
   }
-  const legacy = fs.readFileSync(LEGACY_DB_FILE, 'utf8');
+  let legacy = fs.readFileSync(LEGACY_DB_FILE, 'utf8');
+  // 기본 경로로 돌릴 때만 기존 DB(V4.5 이하용) 세 벌에도 NovelAI 개명 표를 반영한다.
+  if (LEGACY_DB_FILE === LEGACY_OUTPUT_FILES[0]) {
+    const patched = patchLegacyDatabase(legacy);
+    if (patched !== legacy) {
+      for (const legacyFile of LEGACY_OUTPUT_FILES) {
+        fs.writeFileSync(legacyFile, patched, 'utf8');
+        console.log(`기존 DB 개명 반영: ${legacyFile}`);
+      }
+      legacy = patched;
+    }
+  }
   const tags = readSourceTags(source);
   const localAliases = readLocalAliases(legacy);
   const output = buildDatabase(tags, localAliases);
