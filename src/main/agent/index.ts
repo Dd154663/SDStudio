@@ -12,6 +12,7 @@ import {
   AGENT_MCP_PORT,
   AGENT_UNAVAILABLE_STATUS,
   AgentConnectionInfo,
+  AgentDesktopExtensionResult,
   AgentStatus,
   agentMcpUrl,
   isAgentPreviewEnabled,
@@ -23,6 +24,7 @@ import {
   readConnectionRecord,
   writeConnectionRecord,
 } from './connectionStore';
+import { createDesktopExtension } from './desktopExtension';
 import { createMcpHttpServer, McpHttpServer } from './mcpHttpServer';
 import { AGENT_SERVER_INSTRUCTIONS } from './mcpProtocol';
 import { AgentToolRelay, pickAgentTarget, RelayWindow } from './toolRelay';
@@ -47,7 +49,22 @@ export interface AgentPreviewDeps {
   /** 테스트용 — 기본 AGENT_MCP_PORT. */
   port?: number;
   timeoutMs?: number;
+  /**
+   * Claude 데스크톱 확장 만들기(연결 실험)에 쓰는 경로·셸. 함수로 받는다 — main.ts 에서 getAssetPath 가 이 호출보다
+   * 아래에 정의돼 있어(TDZ) 누를 때 꺼내 쓴다. 없으면 「쓸 수 없음」으로 답한다.
+   */
+  desktopExtension?: {
+    outputDir: () => string;
+    fallbackDir: () => string;
+    relaySourcePath: () => string;
+    iconPath?: () => string;
+    openPath: (file: string) => Promise<string>;
+    showItemInFolder: (file: string) => void;
+  };
 }
+
+export const DESKTOP_EXTENSION_UNAVAILABLE =
+  '이 실행에서는 Claude 데스크톱 확장을 만들 수 없습니다(SDSTUDIO_AGENT_PREVIEW=1 로 실행한 PC 앱에서만).';
 
 export interface AgentPreviewHandle {
   available: boolean;
@@ -74,6 +91,10 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
     ipcMain.handle(AGENT_CHANNEL.connectionInfo, async () => null);
     ipcMain.handle(AGENT_CHANNEL.bridgeReady, async () => false);
     ipcMain.handle(AGENT_CHANNEL.toolResult, async () => false);
+    ipcMain.handle(
+      AGENT_CHANNEL.createDesktopExtension,
+      async (): Promise<AgentDesktopExtensionResult> => ({ ok: false, error: DESKTOP_EXTENSION_UNAVAILABLE }),
+    );
     return {
       available: false,
       status: () => AGENT_UNAVAILABLE_STATUS,
@@ -223,6 +244,32 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
 
   ipcMain.handle(AGENT_CHANNEL.toolResult, async (event: any, response: unknown) =>
     relay.handleResult(event?.sender?.id, response),
+  );
+
+  ipcMain.handle(AGENT_CHANNEL.createDesktopExtension, () =>
+    serial(async (): Promise<AgentDesktopExtensionResult> => {
+      const ext = deps.desktopExtension;
+      if (!ext) return { ok: false, error: DESKTOP_EXTENSION_UNAVAILABLE };
+      try {
+        return await createDesktopExtension({
+          listTools: () => relay.call('tools/list', {}),
+          version: deps.appVersion,
+          url: status().url!,
+          stateFile: deps.stateFilePath,
+          instructions: AGENT_SERVER_INSTRUCTIONS,
+          relaySourcePath: ext.relaySourcePath(),
+          iconPath: ext.iconPath?.(),
+          outputDir: ext.outputDir(),
+          fallbackDir: ext.fallbackDir(),
+          openPath: ext.openPath,
+          showItemInFolder: ext.showItemInFolder,
+          log: deps.log,
+        });
+      } catch (e: any) {
+        deps.log.warn(`[agent] 확장 파일을 만들지 못함: ${e?.code || 'unknown'}`);
+        return { ok: false, error: `확장 파일을 만들지 못했습니다(${e?.code || 'unknown'}).` };
+      }
+    }),
   );
 
   deps.app.on('browser-window-focus', (_e: unknown, win: BrowserWindowType) => {

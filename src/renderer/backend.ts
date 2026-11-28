@@ -8,6 +8,7 @@ import { Config } from '../main/config';
 import type { DriveAuthStatus } from '../shared/googleDriveAuth';
 import type {
   AgentConnectionInfo,
+  AgentDesktopExtensionResult,
   AgentStatus,
   AgentToolCallRequest,
   AgentToolCallResponse,
@@ -201,6 +202,8 @@ export abstract class Backend {
   // main → 이 창 도구 호출 수신. 반환 = 구독 해제.
   abstract onAgentToolCall(callback: (request: AgentToolCallRequest) => void): () => void;
   abstract agentSendToolResult(response: AgentToolCallResponse): Promise<void>;
+  // Claude 데스크톱 확장(.mcpb) 파일을 만들어 연다(연결 실험, PC 전용 — Android 는 「쓸 수 없음」).
+  abstract agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult>;
   abstract searchTags(word: string, category?: number): Promise<any>;
   abstract lookupTag(word: string): Promise<any>;
   abstract loadPiecesDB(pieces: string[]): Promise<void>;

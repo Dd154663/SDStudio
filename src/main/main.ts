@@ -460,6 +460,15 @@ setupAgentPreview({
   env: process.env,
   appVersion: app.getVersion(),
   stateFilePath: path.join(app.getPath('userData'), AGENT_CONNECTION_FILE),
+  // Claude 데스크톱 확장(.mcpb) 만들기 — getAssetPath 는 아래쪽 const 라 누를 때 부르는 함수로 넘긴다(TDZ 회피).
+  desktopExtension: {
+    outputDir: () => app.getPath('downloads'),
+    fallbackDir: () => app.getPath('userData'),
+    relaySourcePath: () => getAssetPath('agent', 'mcpb-relay.js'),
+    iconPath: () => getAssetPath('icon.png'),
+    openPath: (file) => shell.openPath(file),
+    showItemInFolder: (file) => shell.showItemInFolder(file),
+  },
 });
 
 // 런타임 진단(트랙2 WebP): 감지 코어 수와 실효 libuv 스레드풀 크기(=동시 인코딩

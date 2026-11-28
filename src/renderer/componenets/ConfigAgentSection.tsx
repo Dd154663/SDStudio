@@ -32,6 +32,14 @@ export const AGENT_SECTION_TEXT = {
   token: '접속 토큰',
   copyToken: '토큰 복사',
   regenerate: '토큰 다시 만들기',
+  connectDesktop: 'Claude 데스크톱에 연결',
+  connectDesktopNote:
+    '확장 파일을 만들어 엽니다. Claude 데스크톱의 설치 창에서 설치를 누르세요. 토큰을 붙여 넣을 필요가 없습니다.',
+  desktopOpened: (filePath: string) =>
+    `Claude 데스크톱 확장 파일을 만들어 열었습니다: ${filePath} — Claude 데스크톱의 설치 창에서 설치를 누르세요.`,
+  desktopNotOpened: (filePath: string) =>
+    `Claude 데스크톱 확장 파일을 만들었습니다: ${filePath} — 파일을 Claude 데스크톱의 설정 > 확장 프로그램 창에 끌어다 놓으세요.`,
+  desktopFailed: 'Claude 데스크톱 확장 파일을 만들지 못했습니다.',
   copyCommand: 'Claude Code 연결 명령 복사',
   commandNote: '터미널에 붙여 넣어 실행하세요. 토큰이 들어 있으니 다른 사람에게 보여 주지 마세요.',
   copiedToken: '접속 토큰을 복사했습니다.',
@@ -106,6 +114,27 @@ const AgentConnectionSection = () => {
     await run(() => backend.agentSetEnabled(checked));
   };
 
+  const onConnectDesktop = async () => {
+    setBusy(true);
+    try {
+      const res = await backend.agentCreateDesktopExtension();
+      if (res?.ok) {
+        appState.pushMessage(
+          res.opened
+            ? AGENT_SECTION_TEXT.desktopOpened(res.filePath)
+            : AGENT_SECTION_TEXT.desktopNotOpened(res.filePath),
+          'success',
+        );
+      } else {
+        appState.pushMessage(res?.error || AGENT_SECTION_TEXT.desktopFailed, 'error');
+      }
+    } catch {
+      appState.pushMessage(AGENT_SECTION_TEXT.desktopFailed, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onRegenerate = async () => {
     const ok = await appState.confirmAsync({
       text: AGENT_SECTION_TEXT.regenerateConfirm,
@@ -176,7 +205,19 @@ const AgentConnectionSection = () => {
           <div className="space-y-1">
             <button
               type="button"
-              className="px-3 py-1.5 text-sm back-sky rounded clickable"
+              className="px-3 py-1.5 text-sm back-sky rounded clickable disabled:opacity-50"
+              data-agent-connect-desktop
+              disabled={busy}
+              onClick={() => void onConnectDesktop()}
+            >
+              {AGENT_SECTION_TEXT.connectDesktop}
+            </button>
+            <p className="text-xs text-faint">{AGENT_SECTION_TEXT.connectDesktopNote}</p>
+          </div>
+          <div className="space-y-1">
+            <button
+              type="button"
+              className="btn text-xs back-gray px-2 py-0.5 rounded"
               data-agent-copy-command
               onClick={() =>
                 void copyText(

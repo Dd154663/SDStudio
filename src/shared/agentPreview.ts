@@ -55,6 +55,8 @@ export const AGENT_CHANNEL = {
   toolCall: 'agent-tool-call',
   /** 렌더러 → main: 도구 호출 응답(AgentToolCallResponse) */
   toolResult: 'agent-tool-result',
+  /** 렌더러 → main: Claude 데스크톱 확장(.mcpb) 파일을 만들어 연다 → AgentDesktopExtensionResult */
+  createDesktopExtension: 'agent-create-desktop-extension',
 } as const;
 
 /** 접속점 상태(토큰 값은 싣지 않는다). */
@@ -98,3 +100,8 @@ export interface AgentToolCallRequest {
 export type AgentToolCallResponse =
   | { id: string; ok: true; result: unknown }
   | { id: string; ok: false; error: { code: number; message: string } };
+
+/** Claude 데스크톱 확장(.mcpb) 만들기 결과(연결 실험). opened=false 면 파일 탐색기에서 파일을 보여 줬다. */
+export type AgentDesktopExtensionResult =
+  | { ok: true; filePath: string; opened: boolean }
+  | { ok: false; error: string };

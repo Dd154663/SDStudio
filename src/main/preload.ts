@@ -113,7 +113,8 @@ export type Channels =
   | 'agent-connection-info'
   | 'agent-bridge-ready'
   | 'agent-tool-call'
-  | 'agent-tool-result';
+  | 'agent-tool-result'
+  | 'agent-create-desktop-extension';
 
 const electronHandler = {
   ipcRenderer: {

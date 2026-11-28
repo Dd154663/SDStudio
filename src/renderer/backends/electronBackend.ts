@@ -53,6 +53,7 @@ import {
   AGENT_CHANNEL,
   AGENT_UNAVAILABLE_STATUS,
   type AgentConnectionInfo,
+  type AgentDesktopExtensionResult,
   type AgentStatus,
   type AgentToolCallRequest,
   type AgentToolCallResponse,
@@ -467,6 +468,15 @@ export class ElectornBackend extends Backend {
 
   async agentSendToolResult(response: AgentToolCallResponse): Promise<void> {
     await invoke(AGENT_CHANNEL.toolResult, response);
+  }
+
+  async agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult> {
+    return (
+      (await invoke(AGENT_CHANNEL.createDesktopExtension)) ?? {
+        ok: false,
+        error: 'Claude 데스크톱 확장을 만들 수 없습니다.',
+      }
+    );
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

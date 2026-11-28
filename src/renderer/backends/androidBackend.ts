@@ -91,6 +91,7 @@ import { WordTag } from '../models/Tags';
 import {
   AGENT_UNAVAILABLE_STATUS,
   type AgentConnectionInfo,
+  type AgentDesktopExtensionResult,
   type AgentStatus,
   type AgentToolCallRequest,
   type AgentToolCallResponse,
@@ -1260,6 +1261,10 @@ export class AndroidBackend extends Backend {
   }
 
   async agentSendToolResult(_response: AgentToolCallResponse): Promise<void> {}
+
+  async agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult> {
+    return { ok: false, error: 'Claude 데스크톱 확장은 PC 에서만 만들 수 있습니다.' };
+  }
 
   async searchTags(word: string, category?: number): Promise<any> {
     await this.tagDatabaseLoadPromise;

@@ -170,6 +170,61 @@ describe('환경설정 구역', () => {
     expect(mockBackend.agentRegenerateToken).toHaveBeenCalledTimes(1);
   });
 
+  test('스위치 없음 → 「Claude 데스크톱에 연결」 버튼도 없음', async () => {
+    mockBackend.agentStatus = jest.fn(async () => AGENT_UNAVAILABLE_STATUS);
+    mockBackend.agentCreateDesktopExtension = jest.fn();
+    await act(async () => root.render(<AgentConnectionSection />));
+    expect(q('[data-agent-connect-desktop]')).toBeNull();
+    expect(mockBackend.agentCreateDesktopExtension).not.toHaveBeenCalled();
+  });
+
+  test('「Claude 데스크톱에 연결」 = 구역의 유일한 색 버튼, 누르면 만들기 호출·결과 알림', async () => {
+    mockBackend.agentStatus = jest.fn(async () => ON);
+    mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
+    mockBackend.agentCreateDesktopExtension = jest.fn(async () => ({
+      ok: true,
+      filePath: 'C:/tmp/SDStudio-Claude-Desktop.mcpb',
+      opened: true,
+    }));
+    await act(async () => root.render(<AgentConnectionSection />));
+    const btn = q('[data-agent-connect-desktop]')!;
+    expect(btn.textContent).toBe(AGENT_SECTION_TEXT.connectDesktop);
+    const sky = container.querySelectorAll('.back-sky');
+    expect(sky).toHaveLength(1);
+    expect(sky[0]).toBe(btn);
+    expect(q('[data-agent-copy-command]')!.className).toContain('back-gray');
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.connectDesktopNote);
+
+    await act(async () => Simulate.click(btn));
+    expect(mockBackend.agentCreateDesktopExtension).toHaveBeenCalledTimes(1);
+    expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(
+      AGENT_SECTION_TEXT.desktopOpened('C:/tmp/SDStudio-Claude-Desktop.mcpb'),
+      'success',
+    );
+
+    mockBackend.agentCreateDesktopExtension.mockResolvedValueOnce({ ok: true, filePath: 'C:/x.mcpb', opened: false });
+    await act(async () => Simulate.click(btn));
+    expect(mockAppState.pushMessage.mock.calls.at(-1)[0]).toContain('확장 프로그램 창에 끌어다 놓으세요');
+
+    mockBackend.agentCreateDesktopExtension.mockResolvedValueOnce({ ok: false, error: '도구 목록을 받지 못해' });
+    await act(async () => Simulate.click(btn));
+    expect(mockAppState.pushMessage).toHaveBeenLastCalledWith('도구 목록을 받지 못해', 'error');
+    expect(container.textContent).not.toContain(TOKEN);
+  });
+
+  test('만드는 동안 버튼 비활성', async () => {
+    mockBackend.agentStatus = jest.fn(async () => ON);
+    mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
+    let release: (v: any) => void = () => {};
+    mockBackend.agentCreateDesktopExtension = jest.fn(() => new Promise((r) => (release = r)));
+    await act(async () => root.render(<AgentConnectionSection />));
+    const btn = q('[data-agent-connect-desktop]') as HTMLButtonElement;
+    await act(async () => Simulate.click(btn));
+    expect(btn.disabled).toBe(true);
+    await act(async () => release({ ok: false, error: 'x' }));
+    expect(btn.disabled).toBe(false);
+  });
+
   test('열지 못함 + 사유', async () => {
     mockBackend.agentStatus = jest.fn(async () => ({ ...ON, state: 'error', error: '포트 39217 를 다른 프로그램이 쓰고 있어 열지 못했습니다.' }));
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
