@@ -40,6 +40,7 @@ import {
   FaColumns,
   FaPen,
   FaGoogleDrive,
+  FaRobot,
 } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { useBackLayer } from '../models/BackStackService';
@@ -56,6 +57,7 @@ import DriveSettingsTab from './DriveSettingsTab';
 import KeyBindingsTab from './ConfigKeyBindingsTab';
 import PersonalTab from './ConfigPersonalTab';
 import SystemTab from './ConfigSystemTab';
+import ConfigAgentTab from './ConfigAgentTab';
 import StorageImageTab, { CUSTOM_IMAGE_EDITOR_TEXT, RecoveryTab, resolveImageEditorChoice } from './ConfigStorageTab';
 import { platform } from '../models/platform';
 import CustomizationTab from './ConfigThemeTab';
@@ -790,13 +792,15 @@ const LoginTab = ({
 
 const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
   const { curSession } = appState;
-  const [activeTab, setActiveTab] = useState(0);
+  // 고른 탭은 key 로 기억한다(2026-11-28) — 「에이전트」 탭이 상태 조회 뒤에 끼어들어도 보던 탭이 바뀌지 않게.
+  // 표시용 번호(activeTab)는 아래 tabs 배열에서 key 로 찾는다(첫 탭 login 이 기본).
+  const [activeTabKey, setActiveTabKey] = useState('login');
   // 탭 전환 = 본문 스크롤 맨 위로(2026-11-11 실기 피드백 1 ③). 탭 패널은 늘 마운트·visibility 전환이라
   // 스크롤되는 요소는 패널이 아니라 그 바깥 본문 — PC = ModalOverlay 본문 슬롯, 모바일 = 옛 창의 스크롤 영역.
   const tabPanelsRef = useRef<HTMLDivElement>(null);
   const mobileBodyRef = useRef<HTMLDivElement>(null);
-  const selectTab = (i: number) => {
-    setActiveTab(i);
+  const selectTab = (key: string) => {
+    setActiveTabKey(key);
     if (mobileBodyRef.current) mobileBodyRef.current.scrollTop = 0;
     else scrollOverlayBodyToTop(tabPanelsRef.current);
   };
@@ -809,6 +813,23 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     hint: tabScrollHint,
     onScroll: updateTabScrollHint,
   } = useHScrollHint<HTMLDivElement>();
+
+  // 「에이전트」 탭(PC 전용, 숨김 스위치 SDSTUDIO_AGENT_PREVIEW=1 — 2026-11-28): 화면이 열릴 때 한 번 조회해
+  // available 일 때만 탭을 끼운다. 조회 실패·기능 없음(구 backend·Android)은 「없음」.
+  const [agentTabAvailable, setAgentTabAvailable] = useState(false);
+  useEffect(() => {
+    if (isMobile) return;
+    let alive = true;
+    Promise.resolve()
+      .then(() => backend.agentStatus())
+      .then((s) => {
+        if (alive) setAgentTabAvailable(s?.available === true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // state
   const [imageEditor, setImageEditor] = useState('');
@@ -1270,8 +1291,11 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     { key: 'personal', label: '커스텀', icon: <FaSlidersH size={14} /> },
     // 복구는 모바일 전용 탭(데스크탑은 '저장경로' 탭 안에 동일 기능 존재)
     ...(mobileMode ? [{ key: 'recovery', label: '복구', icon: <FaWrench size={14} /> }] : []),
+    // 에이전트(PC 전용, 숨김 스위치가 있을 때만 — 위 agentTabAvailable). 자리 = 커스텀 뒤·단축키 앞.
+    ...(!mobileMode && agentTabAvailable ? [{ key: 'agent', label: '에이전트', icon: <FaRobot size={14} /> }] : []),
     ...(!mobileMode ? [{ key: 'keybindings', label: '단축키', icon: <FaKeyboard size={14} /> }] : []),
   ];
+  const activeTab = Math.max(0, tabs.findIndex((t) => t.key === activeTabKey));
 
   const getTabContent = (tabIdx: number) => {
     const key = tabs[tabIdx]?.key;
@@ -1294,6 +1318,8 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
         return <LayoutTab {...{ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, setUiMobileV2Parts, setModernExitReset, uiPresetIconRow, setUiPresetIconRow, uiToolbarButtonNames, setUiToolbarButtonNames, showShortcutHelpOnStartup, setShowShortcutHelpOnStartup, uiZoomPercent, setUiZoomPercent, uiToolbar, setUiToolbar, quickMenu: quickMenuCfg, setQuickMenu: setQuickMenuCfg, quickMenuButton, setQuickMenuButton, uiFloatViewMode, setUiFloatViewMode, mobileMode, onClose: requestClose }} />;
       case 'recovery':
         return <RecoveryTab />;
+      case 'agent':
+        return <ConfigAgentTab active={activeTab === tabIdx} />;
       case 'keybindings':
         return <KeyBindingsTab />;
       default:
@@ -1370,7 +1396,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     }}>
       {tabs.map((tab, i) => (
         <div
-          key={i}
+          key={tab.key}
           style={{
             gridRow: 1,
             gridColumn: 1,
@@ -1422,7 +1448,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
                     ? 'bg-sky-50 dark:bg-sky-900/30 text-[color:var(--c-link)] dark:text-sky-400'
                     : 'text-muted hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-slate-700/50')
                 }
-                onClick={() => selectTab(i)}
+                onClick={() => selectTab(tab.key)}
               >
                 <span className="flex-none w-4 flex justify-center">{tab.icon}</span>
                 {tab.label}
@@ -1523,7 +1549,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
                     ? 'border-sky-500 text-[color:var(--c-link)] dark:text-sky-400'
                     : 'border-transparent text-muted hover:text-gray-700 dark:hover:text-gray-200')
                 }
-                onClick={() => selectTab(i)}
+                onClick={() => selectTab(tab.key)}
               >
                 {tab.icon}
                 {tab.label}

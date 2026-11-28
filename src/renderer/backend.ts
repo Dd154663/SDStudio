@@ -10,6 +10,7 @@ import type {
   AgentConnectionInfo,
   AgentDesktopExtensionResult,
   AgentStatus,
+  AgentStdioConfigsResult,
   AgentToolCallRequest,
   AgentToolCallResponse,
 } from '../shared/agentPreview';
@@ -204,6 +205,8 @@ export abstract class Backend {
   abstract agentSendToolResult(response: AgentToolCallResponse): Promise<void>;
   // Claude 데스크톱 확장(.mcpb) 파일을 만들어 연다(연결 실험, PC 전용 — Android 는 「쓸 수 없음」).
   abstract agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult>;
+  // 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안(토큰 없음, PC 전용 — Android 는 「쓸 수 없음」).
+  abstract agentStdioConfigs(): Promise<AgentStdioConfigsResult>;
   abstract searchTags(word: string, category?: number): Promise<any>;
   abstract lookupTag(word: string): Promise<any>;
   abstract loadPiecesDB(pieces: string[]): Promise<void>;

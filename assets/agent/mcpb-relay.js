@@ -1,6 +1,8 @@
-// SDStudio — Claude 데스크톱 확장(.mcpb)의 서버(server/index.js) 단일 출처(연결 실험, 2026-11-28).
-//
-// 이 파일은 그대로 확장 안의 server/index.js 로 복사된다(src/main/agent/desktopExtension.ts).
+// SDStudio — stdio 중계기 단일 출처(연결 실험, 2026-11-28). 두 가지로 쓰인다.
+//   1) Claude 데스크톱 확장(.mcpb)의 server/index.js — 이 파일이 바이트 그대로 복사된다(src/main/agent/desktopExtension.ts).
+//      인자 없이 실행되며 옆의 config.json 을 읽는다.
+//   2) 다른 도구(Codex·mcpServers 형식)의 stdio 서버 — SDStudio 실행 파일을 ELECTRON_RUN_AS_NODE=1 로 띄워 이 파일을
+//      그대로 실행하고, 첫 인자로 config.json 경로(userData/agent-relay/config.json)를 준다(src/main/agent/stdioBridge.ts).
 // 하는 일: stdio(줄 단위 JSON-RPC) ↔ SDStudio 로컬 접속점(HTTP POST, Bearer 토큰) 중계.
 //   - initialize·ping 은 SDStudio 없이 여기서 답한다. tools/list 는 접속점이 안 되면 만들 때 찍어 둔 목록으로 답한다.
 //   - 토큰은 확장 파일에 넣지 않는다. 요청마다 SDStudio 의 상태 파일(config.stateFile)을 다시 읽는다.
@@ -21,7 +23,9 @@ function logErr(message) {
 }
 
 function loadConfig() {
-  const file = path.join(__dirname, 'config.json');
+  // 첫 인자 = 설정 파일 경로(다른 도구용), 없으면 이 파일 옆의 config.json(확장).
+  const arg = process.argv[2];
+  const file = typeof arg === 'string' && arg ? path.resolve(arg) : path.join(__dirname, 'config.json');
   const config = JSON.parse(fs.readFileSync(file, 'utf8'));
   const url = new URL(config.url);
   if (url.protocol !== 'http:' || (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost')) {
@@ -50,7 +54,7 @@ let negotiatedVersion = versions[0];
 
 const REASON = {
   off:
-    'SDStudio 의 「에이전트 연결」이 꺼져 있습니다. SDStudio 환경설정 > 시스템 > 에이전트 연결(실험)에서 켜 주세요. ' +
+    'SDStudio 의 「에이전트 연결」이 꺼져 있습니다. SDStudio 환경설정 > 에이전트 > 연결에서 켜 주세요. ' +
     '(The SDStudio agent connection is turned off. Turn it on in SDStudio settings.)',
   unreachable:
     'SDStudio 에 연결하지 못했습니다. SDStudio 가 실행 중이 아니거나, 미리 보기 스위치(SDSTUDIO_AGENT_PREVIEW=1) 없이 실행됐거나, 에이전트 연결이 꺼져 있습니다. ' +

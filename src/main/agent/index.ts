@@ -14,6 +14,7 @@ import {
   AgentConnectionInfo,
   AgentDesktopExtensionResult,
   AgentStatus,
+  AgentStdioConfigsResult,
   agentMcpUrl,
   isAgentPreviewEnabled,
 } from '../../shared/agentPreview';
@@ -28,6 +29,7 @@ import { createDesktopExtension } from './desktopExtension';
 import { createMcpHttpServer, McpHttpServer } from './mcpHttpServer';
 import { AGENT_SERVER_INSTRUCTIONS } from './mcpProtocol';
 import { AgentToolRelay, pickAgentTarget, RelayWindow } from './toolRelay';
+import { prepareStdioConfigs, STDIO_BRIDGE_TEXT } from './stdioBridge';
 
 interface Logger {
   info: (...a: any[]) => void;
@@ -60,6 +62,15 @@ export interface AgentPreviewDeps {
     iconPath?: () => string;
     openPath: (file: string) => Promise<string>;
     showItemInFolder: (file: string) => void;
+  };
+  /**
+   * 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안 — 실행 파일·중계기·설정 폴더 경로. 위와 같은 이유로 함수로 받는다.
+   * 없으면 「쓸 수 없음」으로 답한다.
+   */
+  stdioBridge?: {
+    execPath: () => string;
+    relayScriptPath: () => string;
+    configDir: () => string;
   };
 }
 
@@ -94,6 +105,10 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
     ipcMain.handle(
       AGENT_CHANNEL.createDesktopExtension,
       async (): Promise<AgentDesktopExtensionResult> => ({ ok: false, error: DESKTOP_EXTENSION_UNAVAILABLE }),
+    );
+    ipcMain.handle(
+      AGENT_CHANNEL.stdioConfigs,
+      async (): Promise<AgentStdioConfigsResult> => ({ ok: false, error: STDIO_BRIDGE_TEXT.unavailable }),
     );
     return {
       available: false,
@@ -268,6 +283,29 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
       } catch (e: any) {
         deps.log.warn(`[agent] 확장 파일을 만들지 못함: ${e?.code || 'unknown'}`);
         return { ok: false, error: `확장 파일을 만들지 못했습니다(${e?.code || 'unknown'}).` };
+      }
+    }),
+  );
+
+  ipcMain.handle(AGENT_CHANNEL.stdioConfigs, () =>
+    serial(async (): Promise<AgentStdioConfigsResult> => {
+      const bridge = deps.stdioBridge;
+      if (!bridge) return { ok: false, error: STDIO_BRIDGE_TEXT.unavailable };
+      try {
+        return await prepareStdioConfigs({
+          listTools: () => relay.call('tools/list', {}),
+          version: deps.appVersion,
+          url: status().url!,
+          stateFile: deps.stateFilePath,
+          instructions: AGENT_SERVER_INSTRUCTIONS,
+          execPath: bridge.execPath(),
+          relayScriptPath: bridge.relayScriptPath(),
+          configDir: bridge.configDir(),
+          log: deps.log,
+        });
+      } catch (e: any) {
+        deps.log.warn(`[agent] 다른 도구용 설정을 만들지 못함: ${e?.code || 'unknown'}`);
+        return { ok: false, error: `다른 도구용 설정을 만들지 못했습니다(${e?.code || 'unknown'}).` };
       }
     }),
   );

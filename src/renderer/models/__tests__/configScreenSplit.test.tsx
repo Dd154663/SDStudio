@@ -1034,3 +1034,86 @@ test('6-테마: 템플릿 격자는 2단 안(PC)에서 1열 규칙 대상, 알�
   const css = require('fs').readFileSync(require('path').join(__dirname, '../../componenets/App.css'), 'utf8');
   expect(css).toMatch(/\.cfg-two-col \[data-theme-template-grid\]\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);/);
 });
+
+// ─── 「에이전트」 탭(2026-11-28, PC 전용·숨김 스위치가 있을 때만) ───
+describe('에이전트 탭', () => {
+  const AGENT_ON = {
+    available: true,
+    enabled: true,
+    state: 'on',
+    url: 'http://127.0.0.1:39217/mcp',
+    port: 39217,
+    hasToken: true,
+  };
+  const AGENT_TOKEN = 'ab'.repeat(32);
+  const b = backend as any;
+  const installAgent = (status: () => Promise<any>) => {
+    b.agentStatus = jest.fn(status);
+    b.agentConnectionInfo = jest.fn(async () => ({ url: AGENT_ON.url, token: AGENT_TOKEN }));
+    b.agentStdioConfigs = jest.fn(async () => ({ ok: true, codexToml: '[mcp_servers.sdstudio]', mcpServersJson: '{}' }));
+  };
+  afterEach(() => {
+    delete b.agentStatus;
+    delete b.agentConnectionInfo;
+    delete b.agentStdioConfigs;
+  });
+  const PC_TABS_WITH_AGENT = ['로그인', '테마', '레이아웃', '저장·이미지', '드라이브', '시스템', '커스텀', '에이전트', '단축키'];
+  const selectedLabel = () =>
+    tabButtons().find((x) => x.getAttribute('aria-selected') === 'true')?.textContent;
+  const visiblePanelIndex = () => panels().findIndex((p) => p.style.visibility === 'visible');
+
+  test('PC + 기능 있음 → 커스텀 뒤·단축키 앞에 「에이전트」, 시스템 탭에는 에이전트 구역 없음, 한 단', async () => {
+    installAgent(async () => AGENT_ON);
+    await open(false);
+    expect(tabLabels()).toEqual(PC_TABS_WITH_AGENT);
+    expect(panels()).toHaveLength(PC_TABS_WITH_AGENT.length);
+    const agentPanel = panels()[PC_TABS_WITH_AGENT.indexOf('에이전트')];
+    expect(agentPanel.querySelector('[data-agent-tab]')).not.toBeNull();
+    expect(agentPanel.querySelector('[data-cfg-two-col]')).toBeNull();
+    expect(agentPanel.querySelectorAll('.back-sky')).toHaveLength(1);
+    const systemPanel = panels()[PC_TABS_WITH_AGENT.indexOf('시스템')];
+    expect(systemPanel.querySelector('#agent-connection-enabled')).toBeNull();
+    expect(systemPanel.querySelector('[data-agent-tab]')).toBeNull();
+    expect(container.querySelectorAll('#agent-connection-enabled')).toHaveLength(1);
+    // 숨은 탭이면 문안을 만들지 않고, 탭을 열면 만든다
+    expect(b.agentStdioConfigs).not.toHaveBeenCalled();
+    await selectTab('에이전트');
+    await flush();
+    expect(b.agentStdioConfigs).toHaveBeenCalledTimes(1);
+  });
+
+  test('PC + 스위치 없음(available false)·조회 실패 → 탭 목록 그대로', async () => {
+    installAgent(async () => ({ available: false, enabled: false, state: 'off' }));
+    await open(false);
+    expect(tabLabels()).toEqual(PC_TABS);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    installAgent(async () => {
+      throw new Error('x');
+    });
+    await open(false);
+    expect(tabLabels()).toEqual(PC_TABS);
+  });
+
+  test('모바일 → 기능이 있다고 답해도 탭 없음, 조회도 하지 않음', async () => {
+    installAgent(async () => AGENT_ON);
+    await open(true);
+    expect(tabLabels()).toEqual(MOBILE_TABS);
+    expect(b.agentStatus).not.toHaveBeenCalled();
+  });
+
+  test('탭이 늦게 끼어들어도 보던 탭(단축키)이 그대로', async () => {
+    let release: (v: any) => void = () => {};
+    installAgent(() => new Promise((r) => (release = r)));
+    await open(false);
+    expect(tabLabels()).toEqual(PC_TABS);
+    await selectTab('단축키');
+    expect(selectedLabel()).toBe('단축키');
+    expect(visiblePanelIndex()).toBe(PC_TABS.indexOf('단축키'));
+    await act(async () => release(AGENT_ON));
+    await flush();
+    expect(tabLabels()).toEqual(PC_TABS_WITH_AGENT);
+    expect(selectedLabel()).toBe('단축키');
+    expect(visiblePanelIndex()).toBe(PC_TABS_WITH_AGENT.indexOf('단축키'));
+  });
+});

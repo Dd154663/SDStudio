@@ -55,6 +55,7 @@ import {
   type AgentConnectionInfo,
   type AgentDesktopExtensionResult,
   type AgentStatus,
+  type AgentStdioConfigsResult,
   type AgentToolCallRequest,
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
@@ -475,6 +476,15 @@ export class ElectornBackend extends Backend {
       (await invoke(AGENT_CHANNEL.createDesktopExtension)) ?? {
         ok: false,
         error: 'Claude 데스크톱 확장을 만들 수 없습니다.',
+      }
+    );
+  }
+
+  async agentStdioConfigs(): Promise<AgentStdioConfigsResult> {
+    return (
+      (await invoke(AGENT_CHANNEL.stdioConfigs)) ?? {
+        ok: false,
+        error: '다른 도구용 설정을 만들 수 없습니다.',
       }
     );
   }

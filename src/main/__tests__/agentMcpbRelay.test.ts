@@ -107,8 +107,8 @@ interface Relay {
   exit: Promise<number | null>;
 }
 
-function startRelay(script: string): Relay {
-  const child = spawn(process.execPath, [script], { stdio: 'pipe' });
+function startRelay(script: string, extraArgs: string[] = []): Relay {
+  const child = spawn(process.execPath, [script, ...extraArgs], { stdio: 'pipe' });
   children.push(child);
   const lines: string[] = [];
   let err = '';
@@ -319,4 +319,37 @@ test('공식 SDK StdioClientTransport + Client 로 listTools·callTool', async (
   } finally {
     await client.close();
   }
+});
+
+test('첫 인자로 받은 설정 파일을 읽는다(다른 도구용 — 스크립트 옆에 config.json 이 없어도)', async () => {
+  const url = await startUpstream();
+  await writeState(true, TOKEN_A);
+  // 한글·공백이 든 다른 폴더에 설정, 스크립트는 자산 원본 그대로(옆에 config.json 없음)
+  const cfgDir = path.join(dir, 'agent relay 설정');
+  await fs.mkdir(cfgDir, { recursive: true });
+  const cfgPath = path.join(cfgDir, 'config.json');
+  await fs.writeFile(
+    cfgPath,
+    JSON.stringify({
+      ...buildDesktopExtensionConfig({ url, stateFile, version: '0.0.0-argv', instructions: 'argv', tools: SNAPSHOT }),
+      timeoutMs: 5000,
+    }),
+  );
+  await expect(fs.stat(path.join(path.dirname(RELAY_SOURCE), 'config.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  const r = startRelay(RELAY_SOURCE, [cfgPath]);
+  const init = await r.request({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+  expect(init.result.serverInfo.version).toBe('0.0.0-argv');
+  expect(init.result.instructions).toBe('argv');
+  expect((await r.request(call(2, 'project_overview'))).result.content[0].text).toBe('called project_overview');
+  expectNoToken(r);
+});
+
+test('인자가 없으면 스크립트 옆 config.json(확장과 같은 동작), 인자 파일이 없으면 시작하지 않는다', async () => {
+  // 자산 원본 옆에는 config.json 이 없다 → 인자 없이 띄우면 exit 1
+  const bare = startRelay(RELAY_SOURCE);
+  expect(await bare.exit).toBe(1);
+  expect(bare.stderr()).toContain('cannot start');
+  const missing = startRelay(RELAY_SOURCE, [path.join(dir, 'none.json')]);
+  expect(await missing.exit).toBe(1);
+  expect(missing.lines).toEqual([]);
 });

@@ -57,6 +57,8 @@ export const AGENT_CHANNEL = {
   toolResult: 'agent-tool-result',
   /** 렌더러 → main: Claude 데스크톱 확장(.mcpb) 파일을 만들어 연다 → AgentDesktopExtensionResult */
   createDesktopExtension: 'agent-create-desktop-extension',
+  /** 렌더러 → main: 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안 → AgentStdioConfigsResult */
+  stdioConfigs: 'agent-stdio-configs',
 } as const;
 
 /** 접속점 상태(토큰 값은 싣지 않는다). */
@@ -105,3 +107,81 @@ export type AgentToolCallResponse =
 export type AgentDesktopExtensionResult =
   | { ok: true; filePath: string; opened: boolean }
   | { ok: false; error: string };
+
+// ─── 다른 도구용 stdio 설정 문안(2026-11-28) ───
+// SDStudio 실행 파일을 ELECTRON_RUN_AS_NODE=1 로 띄우면 평범한 Node 로 돈다 — 사용자가 Node 를 따로 깔 필요가 없다.
+// 중계기(assets/agent/mcpb-relay.js)는 첫 인자로 받은 config.json 을 읽고, 토큰은 요청마다 상태 파일에서 읽는다.
+// 그래서 아래 문안에는 토큰이 들어가지 않는다(토큰을 다시 만들어도 다시 붙여 넣을 필요 없음).
+
+/** 문안에 쓰는 서버 이름(Codex 표 이름·mcpServers 키). */
+export const AGENT_STDIO_SERVER_NAME = 'sdstudio';
+/** Codex 시작 대기(초) — 기본 10초. 디스크·백신 검사로 Electron 첫 실행이 느릴 수 있어 넉넉히. */
+export const AGENT_CODEX_STARTUP_TIMEOUT_SEC = 20;
+/** Codex 도구 호출 대기(초) — 중계기 한도(40초)보다 길게. Codex 기본값과 같다. */
+export const AGENT_CODEX_TOOL_TIMEOUT_SEC = 60;
+
+/** stdio 실행 기술(명령·인자·환경 변수). */
+export interface AgentStdioLaunch {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+export type AgentStdioConfigsResult =
+  | { ok: true; codexToml: string; mcpServersJson: string }
+  | { ok: false; error: string };
+
+/** TOML 기본 문자열("...") — 역슬래시·따옴표·제어 문자를 이스케이프한다(한글 등 비 ASCII 는 그대로, TOML 은 UTF-8). */
+export function tomlBasicString(value: string): string {
+  let out = '"';
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    if (ch === '\\') out += '\\\\';
+    else if (ch === '"') out += '\\"';
+    else if (ch === '\b') out += '\\b';
+    else if (ch === '\t') out += '\\t';
+    else if (ch === '\n') out += '\\n';
+    else if (ch === '\f') out += '\\f';
+    else if (ch === '\r') out += '\\r';
+    else if (code < 0x20 || code === 0x7f) out += '\\u' + code.toString(16).toUpperCase().padStart(4, '0');
+    else out += ch;
+  }
+  return out + '"';
+}
+
+/** TOML 키 — 맨 키(A-Za-z0-9_-)는 그대로, 그 밖에는 따옴표 키. */
+function tomlKey(key: string): string {
+  return /^[A-Za-z0-9_-]+$/.test(key) ? key : tomlBasicString(key);
+}
+
+/**
+ * Codex(~/.codex/config.toml) 문안. 형식 근거: Codex 공식 문서 MCP·설정 참조
+ * (`[mcp_servers.<id>]` · command string · args array<string> · env map<string,string> ·
+ * startup_timeout_sec / tool_timeout_sec number, 기본 10초/60초).
+ */
+export function buildCodexConfigToml(launch: AgentStdioLaunch): string {
+  const env = Object.entries(launch.env)
+    .map(([k, v]) => `${tomlKey(k)} = ${tomlBasicString(v)}`)
+    .join(', ');
+  return [
+    `[mcp_servers.${AGENT_STDIO_SERVER_NAME}]`,
+    `command = ${tomlBasicString(launch.command)}`,
+    `args = [${launch.args.map(tomlBasicString).join(', ')}]`,
+    `env = { ${env} }`,
+    `startup_timeout_sec = ${AGENT_CODEX_STARTUP_TIMEOUT_SEC}`,
+    `tool_timeout_sec = ${AGENT_CODEX_TOOL_TIMEOUT_SEC}`,
+  ].join('\n');
+}
+
+/** `mcpServers` 형식(JSON) 문안 — 들여쓰기 2칸. */
+export function buildMcpServersJson(launch: AgentStdioLaunch): string {
+  return JSON.stringify(
+    {
+      mcpServers: {
+        [AGENT_STDIO_SERVER_NAME]: { command: launch.command, args: [...launch.args], env: { ...launch.env } },
+      },
+    },
+    null,
+    2,
+  );
+}

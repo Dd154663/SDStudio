@@ -93,6 +93,7 @@ import {
   type AgentConnectionInfo,
   type AgentDesktopExtensionResult,
   type AgentStatus,
+  type AgentStdioConfigsResult,
   type AgentToolCallRequest,
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
@@ -1264,6 +1265,10 @@ export class AndroidBackend extends Backend {
 
   async agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult> {
     return { ok: false, error: 'Claude 데스크톱 확장은 PC 에서만 만들 수 있습니다.' };
+  }
+
+  async agentStdioConfigs(): Promise<AgentStdioConfigsResult> {
+    return { ok: false, error: '다른 도구용 설정은 PC 에서만 만들 수 있습니다.' };
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

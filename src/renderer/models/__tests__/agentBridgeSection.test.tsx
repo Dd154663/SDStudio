@@ -1,4 +1,4 @@
-// AI 에이전트 A0 — 도구 다리 등록 조건(스위치 없으면 미등록)과 환경설정 「에이전트 연결(실험)」 구역 렌더.
+// AI 에이전트 A0 — 도구 다리 등록 조건(스위치 없으면 미등록)과 환경설정 「에이전트」 탭(ConfigAgentTab) 렌더.
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
@@ -15,7 +15,12 @@ const mockAppState: any = {};
 jest.mock('../AppService', () => ({ appState: mockAppState }));
 
 import { startAgentBridge, stopAgentBridgeForTest } from '../agent/agentBridge';
-import AgentConnectionSection, { AGENT_SECTION_TEXT, maskAgentToken } from '../../componenets/ConfigAgentSection';
+import ConfigAgentTab, {
+  AGENT_SECTION_TEXT,
+  AgentTabSections,
+  maskAgentToken,
+  showAgentSubNav,
+} from '../../componenets/ConfigAgentTab';
 
 const TOKEN = '0123456789abcdef'.repeat(4);
 const ON: AgentStatus = {
@@ -81,7 +86,7 @@ describe('도구 다리', () => {
   });
 });
 
-describe('환경설정 구역', () => {
+describe('환경설정 「에이전트」 탭', () => {
   let root: Root;
   let container: HTMLDivElement;
   const writeText = jest.fn(async () => {});
@@ -106,13 +111,13 @@ describe('환경설정 구역', () => {
   test('스위치 없음 → DOM 없음', async () => {
     mockBackend.agentStatus = jest.fn(async () => AGENT_UNAVAILABLE_STATUS);
     mockBackend.agentConnectionInfo = jest.fn();
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     expect(container.innerHTML).toBe('');
     expect(mockBackend.agentConnectionInfo).not.toHaveBeenCalled();
   });
 
   test('backend 에 기능이 없거나(구 모의 객체) 조회가 실패해도 DOM 없음', async () => {
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     expect(container.innerHTML).toBe('');
   });
 
@@ -120,8 +125,10 @@ describe('환경설정 구역', () => {
     mockBackend.agentStatus = jest.fn(async () => OFF_FRESH);
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     mockBackend.agentSetEnabled = jest.fn(async () => ON);
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     expect(q('[data-setting-group]')!.getAttribute('data-setting-group')).toBe(AGENT_SECTION_TEXT.title);
+    // 토큰이 없으면 첫 묶음만
+    expect(container.querySelectorAll('[data-setting-group]')).toHaveLength(1);
     expect(q('[data-agent-state]')!.textContent).toBe(AGENT_SECTION_TEXT.stateOff);
     expect(q('[data-agent-url]')).toBeNull();
 
@@ -145,7 +152,7 @@ describe('환경설정 구역', () => {
     mockBackend.agentStatus = jest.fn(async () => ({ ...ON, enabled: false, state: 'off' }));
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     mockBackend.agentSetEnabled = jest.fn(async (v: boolean) => (v ? ON : { ...ON, enabled: false, state: 'off' }));
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     const sw = q('#agent-connection-enabled') as HTMLInputElement;
     await act(async () => Simulate.change(sw, { target: { checked: true } as any }));
     expect(mockAppState.confirmAsync).not.toHaveBeenCalled();
@@ -156,7 +163,7 @@ describe('환경설정 구역', () => {
     mockBackend.agentStatus = jest.fn(async () => ON);
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     mockBackend.agentRegenerateToken = jest.fn(async () => ON);
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     await act(async () => Simulate.click(q('[data-agent-copy-command]')!));
     expect(writeText).toHaveBeenLastCalledWith(
       `claude mcp add --transport http sdstudio http://127.0.0.1:39217/mcp --header "Authorization: Bearer ${TOKEN}"`,
@@ -173,12 +180,12 @@ describe('환경설정 구역', () => {
   test('스위치 없음 → 「Claude 데스크톱에 연결」 버튼도 없음', async () => {
     mockBackend.agentStatus = jest.fn(async () => AGENT_UNAVAILABLE_STATUS);
     mockBackend.agentCreateDesktopExtension = jest.fn();
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     expect(q('[data-agent-connect-desktop]')).toBeNull();
     expect(mockBackend.agentCreateDesktopExtension).not.toHaveBeenCalled();
   });
 
-  test('「Claude 데스크톱에 연결」 = 구역의 유일한 색 버튼, 누르면 만들기 호출·결과 알림', async () => {
+  test('「Claude 데스크톱에 연결」 = 탭의 유일한 색 버튼, 누르면 만들기 호출·결과 알림', async () => {
     mockBackend.agentStatus = jest.fn(async () => ON);
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     mockBackend.agentCreateDesktopExtension = jest.fn(async () => ({
@@ -186,7 +193,7 @@ describe('환경설정 구역', () => {
       filePath: 'C:/tmp/SDStudio-Claude-Desktop.mcpb',
       opened: true,
     }));
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     const btn = q('[data-agent-connect-desktop]')!;
     expect(btn.textContent).toBe(AGENT_SECTION_TEXT.connectDesktop);
     const sky = container.querySelectorAll('.back-sky');
@@ -217,7 +224,7 @@ describe('환경설정 구역', () => {
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     let release: (v: any) => void = () => {};
     mockBackend.agentCreateDesktopExtension = jest.fn(() => new Promise((r) => (release = r)));
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     const btn = q('[data-agent-connect-desktop]') as HTMLButtonElement;
     await act(async () => Simulate.click(btn));
     expect(btn.disabled).toBe(true);
@@ -228,8 +235,128 @@ describe('환경설정 구역', () => {
   test('열지 못함 + 사유', async () => {
     mockBackend.agentStatus = jest.fn(async () => ({ ...ON, state: 'error', error: '포트 39217 를 다른 프로그램이 쓰고 있어 열지 못했습니다.' }));
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
-    await act(async () => root.render(<AgentConnectionSection />));
+    await act(async () => root.render(<ConfigAgentTab />));
     expect(q('[data-agent-state]')!.textContent).toContain(AGENT_SECTION_TEXT.stateError);
     expect(q('[data-agent-state]')!.textContent).toContain('다른 프로그램');
+  });
+});
+
+describe('「에이전트」 탭 — 묶음·다른 도구 문안·하위 구획', () => {
+  let root: Root;
+  let container: HTMLDivElement;
+  const writeText = jest.fn(async (_t: string) => {});
+  const CODEX = '[mcp_servers.sdstudio]\ncommand = "C:\\SD\\SDStudio.exe"';
+  const JSON_TEXT = '{\n  "mcpServers": {}\n}';
+
+  beforeEach(() => {
+    (global as any).IS_REACT_ACT_ENVIRONMENT = true;
+    for (const k of Object.keys(mockBackend)) delete mockBackend[k];
+    mockAppState.pushMessage = jest.fn();
+    mockAppState.confirmAsync = jest.fn(async () => true);
+    Object.assign(navigator, { clipboard: { writeText } });
+    writeText.mockClear();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    mockBackend.agentStatus = jest.fn(async () => ON);
+    mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const q = (sel: string) => container.querySelector(sel) as HTMLElement | null;
+  const groups = () =>
+    Array.from(container.querySelectorAll('[data-setting-group]')).map((g) => g.getAttribute('data-setting-group'));
+
+  test('묶음 넷의 순서, 색 버튼은 하나, 하위 탐색 줄 없음(구획 하나), 문안 블록과 복사', async () => {
+    mockBackend.agentStdioConfigs = jest.fn(async () => ({ ok: true, codexToml: CODEX, mcpServersJson: JSON_TEXT }));
+    await act(async () => root.render(<ConfigAgentTab />));
+    expect(groups()).toEqual([
+      AGENT_SECTION_TEXT.title,
+      AGENT_SECTION_TEXT.desktopGroup,
+      AGENT_SECTION_TEXT.otherToolsGroup,
+      AGENT_SECTION_TEXT.tokenGroup,
+    ]);
+    expect(container.querySelectorAll('.back-sky')).toHaveLength(1);
+    expect(q('[data-agent-subnav]')).toBeNull();
+    expect(q('[data-agent-section="connection"]')).not.toBeNull();
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.connectDesktopScope);
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.regenerateNote);
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.snippetNote);
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.codexHint);
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.mcpServersHint);
+    expect(mockBackend.agentStdioConfigs).toHaveBeenCalledTimes(1);
+    expect(q('pre[data-agent-snippet="codex"]')!.textContent).toBe(CODEX);
+    expect(q('pre[data-agent-snippet="mcpServers"]')!.textContent).toBe(JSON_TEXT);
+    // 회색 복사 버튼 → 문안 그대로
+    const copyCodex = q('[data-agent-copy-snippet="codex"]')!;
+    expect(copyCodex.className).toContain('back-gray');
+    await act(async () => Simulate.click(copyCodex));
+    expect(writeText).toHaveBeenLastCalledWith(CODEX);
+    await act(async () => Simulate.click(q('[data-agent-copy-snippet="mcpServers"]')!));
+    expect(writeText).toHaveBeenLastCalledWith(JSON_TEXT);
+    expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(AGENT_SECTION_TEXT.copiedMcpServers, 'success');
+    // 「다른 도구」 묶음 안에 Claude Code 명령 복사(회색)
+    const other = container.querySelector(`[data-setting-group="${AGENT_SECTION_TEXT.otherToolsGroup}"]`)!;
+    expect(other.contains(q('[data-agent-copy-command]'))).toBe(true);
+    expect(container.textContent).not.toContain(TOKEN);
+  });
+
+  test('문안을 못 만들면 블록 자리에 사유, 버튼 없음', async () => {
+    mockBackend.agentStdioConfigs = jest.fn(async () => ({ ok: false, error: '도구 목록을 받지 못해 설정을 만들지 못했습니다.' }));
+    await act(async () => root.render(<ConfigAgentTab />));
+    expect(q('[data-agent-snippet-error]')!.textContent).toBe('도구 목록을 받지 못해 설정을 만들지 못했습니다.');
+    expect(q('pre[data-agent-snippet]')).toBeNull();
+    expect(q('[data-agent-copy-snippet]')).toBeNull();
+  });
+
+  test('문안 요청이 던져도 깨지지 않는다', async () => {
+    mockBackend.agentStdioConfigs = jest.fn(async () => {
+      throw new Error('x');
+    });
+    await act(async () => root.render(<ConfigAgentTab />));
+    expect(q('[data-agent-snippet-error]')!.textContent).toBe(AGENT_SECTION_TEXT.snippetFailed);
+  });
+
+  test('토큰이 없으면 문안을 요청하지 않는다, 탭이 안 보이면(active false) 요청하지 않고 보일 때 요청', async () => {
+    mockBackend.agentStatus = jest.fn(async () => OFF_FRESH);
+    mockBackend.agentStdioConfigs = jest.fn(async () => ({ ok: true, codexToml: CODEX, mcpServersJson: JSON_TEXT }));
+    await act(async () => root.render(<ConfigAgentTab />));
+    expect(mockBackend.agentStdioConfigs).not.toHaveBeenCalled();
+
+    mockBackend.agentStatus = jest.fn(async () => ON);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<ConfigAgentTab active={false} />));
+    expect(mockBackend.agentStdioConfigs).not.toHaveBeenCalled();
+    await act(async () => root.render(<ConfigAgentTab active={true} />));
+    expect(mockBackend.agentStdioConfigs).toHaveBeenCalledTimes(1);
+    // 성공한 뒤에는 다시 열어도 다시 부르지 않는다
+    await act(async () => root.render(<ConfigAgentTab active={false} />));
+    await act(async () => root.render(<ConfigAgentTab active={true} />));
+    expect(mockBackend.agentStdioConfigs).toHaveBeenCalledTimes(1);
+  });
+
+  test('하위 구획: 하나면 탐색 줄 없음, 둘이면 .seg-group 줄과 전환', async () => {
+    const one = [{ key: 'a', label: '가', render: () => <p>본문 가</p> }];
+    const two = [...one, { key: 'b', label: '나', render: () => <p>본문 나</p> }];
+    expect(showAgentSubNav(one)).toBe(false);
+    expect(showAgentSubNav(two)).toBe(true);
+    await act(async () => root.render(<AgentTabSections sections={one} />));
+    expect(q('[data-agent-subnav]')).toBeNull();
+    expect(container.textContent).toBe('본문 가');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<AgentTabSections sections={two} />));
+    const nav = q('[data-agent-subnav]')!;
+    expect(nav.className).toContain('seg-group');
+    const items = Array.from(nav.querySelectorAll('button'));
+    expect(items.map((b) => b.textContent)).toEqual(['가', '나']);
+    expect(items[0].className).toContain('seg-on');
+    expect(container.textContent).toContain('본문 가');
+    await act(async () => Simulate.click(items[1]));
+    expect(container.textContent).toContain('본문 나');
+    expect(container.textContent).not.toContain('본문 가');
   });
 });

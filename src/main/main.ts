@@ -98,6 +98,7 @@ import {
 } from '../shared/naiEndpoints';
 import { setupAgentPreview } from './agent';
 import { AGENT_CONNECTION_FILE } from './agent/connectionStore';
+import { AGENT_STDIO_RELAY_DIR } from './agent/stdioBridge';
 
 interface DataBaseConns {
   tagDBId: number;
@@ -468,6 +469,12 @@ setupAgentPreview({
     iconPath: () => getAssetPath('icon.png'),
     openPath: (file) => shell.openPath(file),
     showItemInFolder: (file) => shell.showItemInFolder(file),
+  },
+  // 다른 도구용 stdio 설정 문안 — SDStudio 실행 파일을 ELECTRON_RUN_AS_NODE=1 로 띄워 같은 중계기를 돌린다(누를 때 경로를 꺼낸다).
+  stdioBridge: {
+    execPath: () => process.execPath,
+    relayScriptPath: () => getAssetPath('agent', 'mcpb-relay.js'),
+    configDir: () => path.join(app.getPath('userData'), AGENT_STDIO_RELAY_DIR),
   },
 });
 
