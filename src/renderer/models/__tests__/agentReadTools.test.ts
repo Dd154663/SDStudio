@@ -390,7 +390,17 @@ describe('읽기 전용', () => {
   test('소스 검사 — models/agent 는 쓰기·저장·삭제·세션 열기·목록 재구성·캐시 쓰기를 부르거나 불러오지 않는다', () => {
     const dir = path.join(__dirname, '..', 'agent');
     const files = fs.readdirSync(dir).filter((f) => /\.tsx?$/.test(f));
-    expect(files.sort()).toEqual(['agentBridge.ts', 'agentReadTools.ts', 'agentRuntime.ts', 'agentToolDefs.ts']);
+    expect(files.sort()).toEqual([
+      'agentActions.ts',
+      'agentBridge.ts',
+      'agentEndpoint.ts',
+      'agentGate.ts',
+      'agentPermission.ts',
+      'agentReadTools.ts',
+      'agentRuntime.ts',
+      'agentToolDefs.ts',
+      'promptStyleCheck.ts',
+    ]);
     const forbidden = [
       /sessionService/,
       /\brefreshList\b/,

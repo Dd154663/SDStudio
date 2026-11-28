@@ -4,10 +4,31 @@
 // 목록 다시 세우기(gameService.refreshList), 캐시 파일 쓰기(fetchImageSmall), 저장·persist·삭제, appState 변경 메서드를
 // 부르지 않는다. 씬 객체에서도 읽기만 한다(toJSON 같은 직렬화도 쓰지 않고 필요한 칸만 직접 골라 담는다).
 // 테스트: agentReadTools.test.ts(변경 함수 미호출 + 소스 검사).
+//
+// A2 파트 1: 도구마다 parse(입력 검증)와 run(결과 만들기)으로 나눠 행동 정의(agentActions.ts)로 등록하고,
+// 접속점 규칙·실행 순서(agentEndpoint.ts)와 관문(agentGate.ts)을 거친다. 바깥 동작(목록·결과·오류 문구)은 A0 와 같다.
 
 import type { WordTag } from '../Tags';
 import { autocompleteTagCategory, trimAutocompleteWord } from '../promptAutocomplete';
 import { resolutionMap } from '../../backends/imageGen';
+import {
+  ActionContext,
+  ActionDef,
+  ActionInputError,
+  AgentPlatform,
+  createActionRegistry,
+  optInt,
+  optString,
+  readArgs,
+} from './agentActions';
+import {
+  AgentToolResult,
+  callEndpointAction,
+  endpointToolList,
+  findEndpointAction,
+  toolError,
+} from './agentEndpoint';
+import { AgentPermissionMode, DEFAULT_AGENT_PERMISSION_MODE } from './agentPermission';
 import {
   AGENT_RESULT_MAX_BYTES,
   AGENT_TOOL_DEFS,
@@ -86,17 +107,10 @@ export interface AgentReadDeps {
   lookupTag(word: string): Promise<WordTag | undefined>;
 }
 
-// ── 결과 모양 ──
+// ── 결과 모양(접속점 공용 — agentEndpoint.ts) ──
 
-export interface AgentToolResult {
-  content: { type: 'text'; text: string }[];
-  structuredContent?: Record<string, unknown>;
-  isError?: boolean;
-}
-
-export function toolError(message: string): AgentToolResult {
-  return { content: [{ type: 'text', text: message }], isError: true };
-}
+export type { AgentToolResult };
+export { toolError };
 
 /** UTF-8 바이트 수(jsdom 에 TextEncoder 가 없을 수 있어 직접 센다). */
 export function utf8ByteLength(text: string): number {
@@ -121,39 +135,9 @@ function okResult(data: Record<string, unknown>): { result: AgentToolResult; byt
   };
 }
 
-// ── 입력 검증(스키마 검증 라이브러리 없이 직접) ──
+// ── 입력 검증(agentActions.ts 의 도우미) ──
 
-class InputError extends Error {}
-
-function readArgs(args: unknown, allowed: readonly string[]): Record<string, unknown> {
-  if (args === undefined || args === null) return {};
-  if (typeof args !== 'object' || Array.isArray(args)) throw new InputError('입력은 객체여야 합니다.');
-  const obj = args as Record<string, unknown>;
-  for (const key of Object.keys(obj)) {
-    if (!allowed.includes(key)) {
-      throw new InputError(`알 수 없는 입력 「${key}」 — 받는 입력: ${allowed.join(', ') || '없음'}`);
-    }
-  }
-  return obj;
-}
-
-function optInt(obj: Record<string, unknown>, key: string, def: number, min: number, max: number): number {
-  const v = obj[key];
-  if (v === undefined) return def;
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
-    throw new InputError(`${key} 는 ${min}~${max} 사이의 정수여야 합니다.`);
-  }
-  return v;
-}
-
-function optString(obj: Record<string, unknown>, key: string, maxLength: number): string | undefined {
-  const v = obj[key];
-  if (v === undefined) return undefined;
-  if (typeof v !== 'string' || v.length > maxLength) {
-    throw new InputError(`${key} 는 ${maxLength}자 이하의 문자열이어야 합니다.`);
-  }
-  return v;
-}
+const InputError = ActionInputError;
 
 function sceneTypeOf(obj: Record<string, unknown>): 'scene' | 'inpaint' {
   const v = obj.type;
@@ -191,8 +175,12 @@ function countsOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSc
 
 // ── 1. 프로젝트 개요 ──
 
-async function projectOverview(args: unknown, deps: AgentReadDeps): Promise<AgentToolResult> {
+function parseProjectOverview(args: unknown): Record<string, never> {
   readArgs(args, []);
+  return {};
+}
+
+async function projectOverview(_input: Record<string, never>, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = requireSession(deps);
   const sum = (type: 'scene' | 'inpaint') => {
     let images = 0;
@@ -246,12 +234,24 @@ function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: Age
   return base;
 }
 
-async function sceneList(args: unknown, deps: AgentReadDeps): Promise<AgentToolResult> {
+interface SceneListInput {
+  type: 'scene' | 'inpaint';
+  offset: number;
+  limit: number;
+  query: string | undefined;
+}
+
+function parseSceneList(args: unknown): SceneListInput {
   const obj = readArgs(args, ['type', 'offset', 'limit', 'query']);
   const type = sceneTypeOf(obj);
   const offset = optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
   const limit = optInt(obj, 'limit', SCENE_LIST_DEFAULT_LIMIT, 1, SCENE_LIST_MAX_LIMIT);
   const query = optString(obj, 'query', SCENE_NAME_MAX_LENGTH)?.trim().toLowerCase();
+  return { type, offset, limit, query };
+}
+
+async function sceneList(input: SceneListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const { type, offset, limit, query } = input;
   const session = requireSession(deps);
   let list = scenesOf(session, type);
   if (query) list = list.filter((s) => s.name.toLowerCase().includes(query));
@@ -406,11 +406,21 @@ function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: 
   };
 }
 
-async function sceneDetail(args: unknown, deps: AgentReadDeps): Promise<AgentToolResult> {
+interface SceneDetailInput {
+  type: 'scene' | 'inpaint';
+  name: string;
+}
+
+function parseSceneDetail(args: unknown): SceneDetailInput {
   const obj = readArgs(args, ['type', 'name']);
   const type = sceneTypeOf(obj);
   const name = optString(obj, 'name', SCENE_NAME_MAX_LENGTH);
   if (!name) throw new InputError('name(씬 이름)이 필요합니다.');
+  return { type, name };
+}
+
+async function sceneDetail(input: SceneDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const { type, name } = input;
   const session = requireSession(deps);
   const scene = (type === 'scene' ? session.scenes : session.inpaints).get(name);
   if (!scene) {
@@ -438,7 +448,13 @@ function redirectOf(tag: WordTag): string | undefined {
   return r && r !== 'null' ? r : undefined;
 }
 
-async function tagSearch(args: unknown, deps: AgentReadDeps): Promise<AgentToolResult> {
+interface TagSearchInput {
+  word: string;
+  category: number | undefined;
+  limit: number;
+}
+
+function parseTagSearch(args: unknown): TagSearchInput {
   const obj = readArgs(args, ['query', 'category', 'limit']);
   const raw = optString(obj, 'query', TAG_QUERY_MAX_LENGTH);
   if (!raw || !raw.trim()) throw new InputError(`query 는 1~${TAG_QUERY_MAX_LENGTH}자여야 합니다.`);
@@ -454,6 +470,11 @@ async function tagSearch(args: unknown, deps: AgentReadDeps): Promise<AgentToolR
     categoryName !== undefined
       ? TAG_CATEGORY_BY_NAME[categoryName as TagCategoryName]
       : autocompleteTagCategory(raw);
+  return { word, category, limit };
+}
+
+async function tagSearch(input: TagSearchInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const { word, category, limit } = input;
   const found = ((await deps.searchTags(word, category)) ?? []).filter(
     (t) => category === undefined || t.category === category,
   );
@@ -490,21 +511,57 @@ async function tagSearch(args: unknown, deps: AgentReadDeps): Promise<AgentToolR
   }).result;
 }
 
-// ── 묶음 ──
+// ── 묶음: 행동 정의와 등록부 ──
 
-const HANDLERS: Record<AgentToolName, (args: unknown, deps: AgentReadDeps) => Promise<AgentToolResult>> = {
-  project_overview: projectOverview,
-  scene_list: sceneList,
-  scene_detail: sceneDetail,
-  tag_search: tagSearch,
-};
+type ReadActionDef<I> = ActionDef<I, AgentToolResult, AgentReadDeps>;
 
-export function listAgentTools() {
-  return { tools: AGENT_TOOL_DEFS.map((d) => ({ ...d })) };
+/** 읽기 행동 하나. 이름·제목·설명·스키마는 agentToolDefs.ts 의 표 그대로(설치된 확장의 도구 목록 사본과 같게). */
+function readAction<I>(
+  name: AgentToolName,
+  parse: (args: unknown) => I,
+  run: (input: I, deps: AgentReadDeps) => Promise<AgentToolResult>,
+): ReadActionDef<I> {
+  const meta = AGENT_TOOL_DEFS.find((d) => d.name === name);
+  if (!meta) throw new Error(`agentToolDefs 에 「${name}」 이 없습니다.`);
+  return {
+    name: meta.name,
+    title: meta.title,
+    description: meta.description,
+    inputSchema: meta.inputSchema,
+    kind: 'read',
+    humanConfirm: false,
+    recovery: 'none-needed',
+    parse,
+    available: () => true,
+    describe: () => `${meta.title} 읽기`,
+    run: (input, ctx) => run(input, ctx.deps),
+  };
 }
 
+/** 실제 등록부(읽기 넷, AGENT_TOOL_NAMES 순서). 쓰기 행동은 A2 파트 4 에서 여기에 더한다. */
+export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
+  readAction('project_overview', parseProjectOverview, projectOverview),
+  readAction('scene_list', parseSceneList, sceneList),
+  readAction('scene_detail', parseSceneDetail, sceneDetail),
+  readAction('tag_search', parseTagSearch, tagSearch),
+]);
+
+/** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */
+const ENDPOINT_PLATFORM: AgentPlatform = 'desktop';
+
+export interface AgentRunOptions {
+  platform?: AgentPlatform;
+  mode?: AgentPermissionMode;
+  write?: ActionContext<AgentReadDeps>['write'];
+}
+
+export function listAgentTools() {
+  return endpointToolList(AGENT_ACTIONS, ENDPOINT_PLATFORM);
+}
+
+/** 접속점에서 부를 수 있는 이름인가(노출 종류·열림 — agentEndpoint.ts). */
 export function isAgentToolName(name: unknown): name is AgentToolName {
-  return typeof name === 'string' && Object.prototype.hasOwnProperty.call(HANDLERS, name);
+  return findEndpointAction(AGENT_ACTIONS, name, ENDPOINT_PLATFORM) !== undefined;
 }
 
 /** 도구 실행. 입력 오류·없는 프로젝트·처리 중 예외는 isError 결과(모델이 읽고 고칠 수 있게). */
@@ -512,11 +569,13 @@ export async function runAgentTool(
   name: AgentToolName,
   args: unknown,
   deps: AgentReadDeps,
+  options: AgentRunOptions = {},
 ): Promise<AgentToolResult> {
-  try {
-    return await HANDLERS[name](args, deps);
-  } catch (e: any) {
-    if (e instanceof InputError) return toolError(e.message);
-    return toolError(`도구를 실행하지 못했습니다: ${e?.message || String(e)}`);
-  }
+  return callEndpointAction(
+    AGENT_ACTIONS,
+    name,
+    args,
+    { platform: options.platform ?? ENDPOINT_PLATFORM, deps, write: options.write },
+    options.mode ?? DEFAULT_AGENT_PERMISSION_MODE,
+  );
 }

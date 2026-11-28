@@ -8,7 +8,15 @@ import type {
   AgentToolCallRequest,
   AgentToolCallResponse,
 } from '../../../shared/agentPreview';
-import { isAgentToolName, listAgentTools, runAgentTool } from './agentReadTools';
+import type { ActionRegistry } from './agentActions';
+import {
+  callEndpointAction,
+  endpointToolList,
+  findEndpointAction,
+  unknownToolMessage,
+} from './agentEndpoint';
+import { DEFAULT_AGENT_PERMISSION_MODE } from './agentPermission';
+import { AGENT_ACTIONS } from './agentReadTools';
 import type { AgentReadDeps } from './agentReadTools';
 
 export interface AgentBridgeBackend {
@@ -18,19 +26,29 @@ export interface AgentBridgeBackend {
   agentSendToolResult(response: AgentToolCallResponse): Promise<void>;
 }
 
-/** 요청 하나 처리(테스트에서 직접 부른다). */
+/**
+ * 요청 하나 처리(테스트에서 직접 부른다). registry 는 테스트 전용 등록부를 넣을 때만 — 기본은 실제 등록부.
+ * 노출 규칙(AGENT_ENDPOINT_KINDS)에 들지 않는 행동은 목록에 없고, 부르면 모르는 도구(-32602)와 같은 답.
+ * 다리는 PC 에서만 걸리므로 플랫폼은 desktop.
+ */
 export async function handleAgentToolCall(
   request: AgentToolCallRequest,
   deps: AgentReadDeps,
+  registry: ActionRegistry<AgentReadDeps> = AGENT_ACTIONS,
 ): Promise<AgentToolCallResponse> {
   const id = request.id;
-  if (request.method === 'tools/list') return { id, ok: true, result: listAgentTools() };
+  if (request.method === 'tools/list') return { id, ok: true, result: endpointToolList(registry, 'desktop') };
   if (request.method === 'tools/call') {
     const name = request.params?.name;
-    if (!isAgentToolName(name)) {
-      return { id, ok: false, error: { code: -32602, message: `Unknown tool: ${String(name)}` } };
+    if (!findEndpointAction(registry, name, 'desktop')) {
+      return { id, ok: false, error: { code: -32602, message: unknownToolMessage(name) } };
     }
-    return { id, ok: true, result: await runAgentTool(name, request.params?.arguments, deps) };
+    const ctx = { platform: 'desktop' as const, deps };
+    return {
+      id,
+      ok: true,
+      result: await callEndpointAction(registry, name, request.params?.arguments, ctx, DEFAULT_AGENT_PERMISSION_MODE),
+    };
   }
   return { id, ok: false, error: { code: -32601, message: 'Method not found' } };
 }

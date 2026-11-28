@@ -1,0 +1,425 @@
+// AI 에이전트 A2 파트 1 — 행동 정의 등록 검사·열림/닫힘·judge 판정표·권한 모드·접속점 노출 규칙·도구 목록 불변.
+import {
+  ActionContext,
+  ActionDef,
+  ActionInputError,
+  ActionKind,
+  ActionRecovery,
+  ActionRegistryError,
+  AgentWriteReadiness,
+  createActionRegistry,
+  readArgs,
+} from '../agent/agentActions';
+import {
+  CLOSED_REASON_ANDROID_OS_TRASH,
+  CLOSED_REASON_BAD_RECOVERY,
+  CLOSED_REASON_CONFIRM_UNDO,
+  CLOSED_REASON_RECOVERY_NONE,
+  WRITE_REASON_BUSY,
+  WRITE_REASON_LOCK,
+  WRITE_REASON_MIRROR,
+  WRITE_REASON_NO_PROJECT,
+  WRITE_REASON_UNKNOWN,
+  closedReasonException,
+  editingSceneReason,
+  isActionOpen,
+  judge,
+  staticClosedReason,
+} from '../agent/agentGate';
+import {
+  AGENT_ENDPOINT_KINDS,
+  NOT_YET_CONFIRMABLE,
+  NOT_YET_PREVIEWABLE,
+  callEndpointAction,
+  endpointToolList,
+  findEndpointAction,
+} from '../agent/agentEndpoint';
+import {
+  AGENT_MODE_INFO,
+  AGENT_MODE_TABLE,
+  AGENT_PERMISSION_MODES,
+  AGENT_SELECTABLE_PERMISSION_MODES,
+  AgentPermissionMode,
+  DEFAULT_AGENT_PERMISSION_MODE,
+  agentModeDenyReason,
+  normalizeAgentPermissionMode,
+} from '../agent/agentPermission';
+import { AGENT_ACTIONS, AgentReadDeps, isAgentToolName, listAgentTools } from '../agent/agentReadTools';
+import { AGENT_TOOL_DEFS, AGENT_TOOL_NAMES } from '../agent/agentToolDefs';
+import { handleAgentToolCall } from '../agent/agentBridge';
+
+type FakeInput = { scenes: string[] };
+
+function fakeDef(over: Partial<ActionDef<FakeInput, any, unknown>> = {}): ActionDef<FakeInput, any, unknown> {
+  return {
+    name: 'fake_edit',
+    title: '가짜 편집',
+    description: '테스트 전용',
+    kind: 'edit',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    parse: (args) => {
+      const obj = readArgs(args, ['scenes']);
+      const scenes = obj.scenes ?? [];
+      if (!Array.isArray(scenes)) throw new ActionInputError('scenes 는 배열이어야 합니다.');
+      return { scenes: scenes as string[] };
+    },
+    humanConfirm: false,
+    recovery: 'undo',
+    available: () => true,
+    describe: (input) => `씬 ${input.scenes.length}개 편집`,
+    targetScenes: (input) => input.scenes.map((name) => ({ type: 'scene' as const, name })),
+    run: jest.fn(async () => ({ content: [{ type: 'text', text: 'done' }] })),
+    ...over,
+  };
+}
+
+const okWrite: AgentWriteReadiness = {
+  projectOpen: true,
+  readOnlyMirror: false,
+  lockMine: true,
+  resourceBusy: false,
+  editingScenes: [],
+};
+
+/** write 에 null 을 주면 쓰기 재료 없음(undefined). */
+function ctxOf(write: AgentWriteReadiness | null = okWrite, platform: 'desktop' | 'android' = 'desktop'): ActionContext<unknown> {
+  return { platform, deps: {}, write: write ?? undefined };
+}
+
+const input: FakeInput = { scenes: ['a'] };
+
+describe('열림/닫힘 계산', () => {
+  const cases: [string, Partial<ActionDef<FakeInput, any, unknown>>, string | null, string | null][] = [
+    // 이름, 속성, PC 결과, Android 결과
+    ['exception 있음', { exception: 'settings' }, closedReasonException('settings'), closedReasonException('settings')],
+    ['recovery none', { recovery: 'none' }, CLOSED_REASON_RECOVERY_NONE, CLOSED_REASON_RECOVERY_NONE],
+    ['humanConfirm + undo', { humanConfirm: true, recovery: 'undo' }, CLOSED_REASON_CONFIRM_UNDO, CLOSED_REASON_CONFIRM_UNDO],
+    ['os-trash', { kind: 'delete', recovery: 'os-trash' }, null, CLOSED_REASON_ANDROID_OS_TRASH],
+    ['humanConfirm + trash 는 열림', { kind: 'delete', humanConfirm: true, recovery: 'trash' }, null, null],
+    ['undo(확인 없음)는 열림', { recovery: 'undo' }, null, null],
+    ['read none-needed 는 열림', { kind: 'read', recovery: 'none-needed' }, null, null],
+    ['exception 이 recovery 보다 먼저', { exception: 'account', recovery: 'none' }, closedReasonException('account'), closedReasonException('account')],
+  ];
+  test.each(cases)('%s', (_n, over, pc, android) => {
+    const def = fakeDef(over);
+    expect(staticClosedReason(def, 'desktop')).toBe(pc);
+    expect(staticClosedReason(def, 'android')).toBe(android);
+    expect(isActionOpen(def, 'desktop')).toBe(pc === null);
+  });
+
+  test('입력에 따라 갈리는 recovery — 목록에는 열림, 호출 때 그 입력으로 닫힘', () => {
+    const def = fakeDef({ recovery: (i: FakeInput) => (i.scenes.length > 1 ? 'none' : 'undo') });
+    expect(isActionOpen(def, 'desktop')).toBe(true);
+    expect(judge(def, { scenes: ['a'] }, ctxOf(), 'edit-auto')).toEqual({ verdict: 'allow' });
+    expect(judge(def, { scenes: ['a', 'b'] }, ctxOf(), 'edit-auto')).toEqual({
+      verdict: 'forbidden',
+      reason: CLOSED_REASON_RECOVERY_NONE,
+    });
+  });
+
+  test('함수 recovery 가 edit 에 none-needed 를 내면 금지', () => {
+    const def = fakeDef({ recovery: () => 'none-needed' as ActionRecovery });
+    expect(judge(def, input, ctxOf(), 'auto')).toEqual({ verdict: 'forbidden', reason: CLOSED_REASON_BAD_RECOVERY });
+  });
+});
+
+describe('judge 판정표', () => {
+  const expected: Record<AgentPermissionMode, Record<'edit' | 'delete' | 'generate', string>> = {
+    plan: { edit: 'preview', delete: 'forbidden', generate: 'forbidden' },
+    confirm: { edit: 'ask', delete: 'ask', generate: 'ask' },
+    'edit-auto': { edit: 'allow', delete: 'ask', generate: 'ask' },
+    auto: { edit: 'allow', delete: 'allow', generate: 'allow' },
+  };
+  const recoveryOf: Record<'edit' | 'delete' | 'generate', ActionRecovery> = {
+    edit: 'undo',
+    delete: 'trash',
+    generate: 'none-needed',
+  };
+  for (const mode of AGENT_PERMISSION_MODES) {
+    for (const kind of ['edit', 'delete', 'generate'] as const) {
+      test(`${mode} × ${kind}`, () => {
+        const def = fakeDef({ kind, recovery: recoveryOf[kind] });
+        const v = judge(def, input, ctxOf(), mode);
+        expect(v.verdict).toBe(expected[mode][kind]);
+        if (v.verdict === 'ask') {
+          expect(v.kind).toBe(kind === 'generate' ? 'anlas' : kind);
+          expect(v.summary).toBe('씬 1개 편집');
+        }
+        if (v.verdict === 'forbidden') {
+          expect(v.reason).toBe(agentModeDenyReason(mode, kind === 'generate' ? 'anlas' : kind));
+        }
+      });
+    }
+    test(`${mode} × read — 쓰기 재료 없이도 allow`, () => {
+      const def = fakeDef({ kind: 'read', recovery: 'none-needed' });
+      expect(judge(def, input, ctxOf(null), mode)).toEqual({ verdict: 'allow' });
+      const mirror = ctxOf({ ...okWrite, projectOpen: false, readOnlyMirror: true, lockMine: false, resourceBusy: true });
+      expect(judge(def, input, mirror, mode)).toEqual({ verdict: 'allow' });
+    });
+  }
+
+  test('read 도 닫힘·available 은 거친다', () => {
+    expect(judge(fakeDef({ kind: 'read', recovery: 'none-needed', available: () => '지금은 안 됩니다.' }), input, ctxOf(), 'auto')).toEqual({
+      verdict: 'forbidden',
+      reason: '지금은 안 됩니다.',
+    });
+    expect(judge(fakeDef({ kind: 'read', recovery: 'none-needed', exception: 'settings' }), input, ctxOf(), 'auto').verdict).toBe(
+      'forbidden',
+    );
+  });
+
+  const blocks: [string, AgentWriteReadiness | null, string][] = [
+    ['쓰기 재료 없음', null, WRITE_REASON_UNKNOWN],
+    ['프로젝트 없음', { ...okWrite, projectOpen: false }, WRITE_REASON_NO_PROJECT],
+    ['미러', { ...okWrite, readOnlyMirror: true }, WRITE_REASON_MIRROR],
+    ['잠금 남의 것', { ...okWrite, lockMine: false }, WRITE_REASON_LOCK],
+    ['busy', { ...okWrite, resourceBusy: true }, WRITE_REASON_BUSY],
+    ['편집 중인 씬', { ...okWrite, editingScenes: [{ type: 'scene', name: 'a' }] }, editingSceneReason('a')],
+  ];
+  test.each(blocks)('금지: %s — 어느 모드에서도 forbidden(모드보다 먼저)', (_n, write, reason) => {
+    for (const mode of AGENT_PERMISSION_MODES) {
+      expect(judge(fakeDef(), input, ctxOf(write), mode)).toEqual({ verdict: 'forbidden', reason });
+    }
+  });
+
+  test('편집 중인 씬이 대상이 아니면(다른 씬·다른 종류) 통과', () => {
+    const write = { ...okWrite, editingScenes: [{ type: 'scene' as const, name: 'b' }, { type: 'inpaint' as const, name: 'a' }] };
+    expect(judge(fakeDef(), input, ctxOf(write), 'edit-auto')).toEqual({ verdict: 'allow' });
+  });
+
+  test('우선순위: 닫힘 → available → 프로젝트 → 미러 → 잠금 → busy → 편집 중 → 모드', () => {
+    const all: AgentWriteReadiness = {
+      projectOpen: false,
+      readOnlyMirror: true,
+      lockMine: false,
+      resourceBusy: true,
+      editingScenes: [{ type: 'scene', name: 'a' }],
+    };
+    const na = () => '안 됨';
+    expect(judge(fakeDef({ recovery: 'none', available: na }), input, ctxOf(all), 'confirm')).toEqual({
+      verdict: 'forbidden',
+      reason: CLOSED_REASON_RECOVERY_NONE,
+    });
+    expect(judge(fakeDef({ available: na }), input, ctxOf(all), 'confirm')).toEqual({ verdict: 'forbidden', reason: '안 됨' });
+    const steps: [Partial<AgentWriteReadiness>, string][] = [
+      [{}, WRITE_REASON_NO_PROJECT],
+      [{ projectOpen: true }, WRITE_REASON_MIRROR],
+      [{ projectOpen: true, readOnlyMirror: false }, WRITE_REASON_LOCK],
+      [{ projectOpen: true, readOnlyMirror: false, lockMine: true }, WRITE_REASON_BUSY],
+      [{ projectOpen: true, readOnlyMirror: false, lockMine: true, resourceBusy: false }, editingSceneReason('a')],
+    ];
+    for (const [fix, reason] of steps) {
+      expect(judge(fakeDef(), input, ctxOf({ ...all, ...fix }), 'confirm')).toEqual({ verdict: 'forbidden', reason });
+    }
+    // 예: confirm 모드라도 미러면 ask 가 아니라 forbidden
+    expect(judge(fakeDef(), input, ctxOf({ ...okWrite, readOnlyMirror: true }), 'confirm').verdict).toBe('forbidden');
+    expect(judge(fakeDef(), input, ctxOf(), 'confirm').verdict).toBe('ask');
+  });
+
+  test('Android 에서 os-trash 삭제는 auto 라도 금지', () => {
+    const def = fakeDef({ kind: 'delete', recovery: 'os-trash' });
+    expect(judge(def, input, ctxOf(okWrite, 'android'), 'auto')).toEqual({
+      verdict: 'forbidden',
+      reason: CLOSED_REASON_ANDROID_OS_TRASH,
+    });
+    expect(judge(def, input, ctxOf(okWrite, 'desktop'), 'auto')).toEqual({ verdict: 'allow' });
+  });
+});
+
+describe('권한 모드', () => {
+  test('모드·처음 값·고를 수 있는 것·이름', () => {
+    expect(AGENT_PERMISSION_MODES).toEqual(['plan', 'confirm', 'edit-auto', 'auto']);
+    expect(AGENT_SELECTABLE_PERMISSION_MODES).toEqual(['plan', 'confirm', 'edit-auto']);
+    expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
+    expect(AGENT_MODE_INFO.plan.label).toBe('계획');
+    expect(AGENT_MODE_INFO.confirm.label).toBe('확인');
+    expect(AGENT_MODE_INFO['edit-auto'].label).toBe('편집 자동');
+    expect(AGENT_MODE_INFO.auto.label).toBe('자동');
+    for (const m of AGENT_PERMISSION_MODES) expect(AGENT_MODE_INFO[m].description).toMatch(/[가-힣]/);
+  });
+
+  test('판정표', () => {
+    expect(AGENT_MODE_TABLE).toEqual({
+      plan: { edit: 'preview', delete: 'deny', anlas: 'deny' },
+      confirm: { edit: 'ask', delete: 'ask', anlas: 'ask' },
+      'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask' },
+      auto: { edit: 'allow', delete: 'allow', anlas: 'allow' },
+    });
+  });
+
+  test('정규화 — 모르는 값·아직 닫힌 auto 는 처음 값', () => {
+    for (const m of ['plan', 'confirm', 'edit-auto'] as const) expect(normalizeAgentPermissionMode(m)).toBe(m);
+    for (const bad of ['auto', 'bypass', '', null, undefined, 3, {}]) {
+      expect(normalizeAgentPermissionMode(bad)).toBe('edit-auto');
+    }
+  });
+});
+
+describe('등록 검사', () => {
+  test('이름 중복 거부', () => {
+    expect(() => createActionRegistry([fakeDef(), fakeDef()])).toThrow(ActionRegistryError);
+  });
+
+  test('none-needed 는 read·generate 에만', () => {
+    expect(() => createActionRegistry([fakeDef({ kind: 'edit', recovery: 'none-needed' })])).toThrow(/none-needed/);
+    expect(() => createActionRegistry([fakeDef({ kind: 'delete', recovery: 'none-needed' })])).toThrow(/none-needed/);
+    expect(() => createActionRegistry([fakeDef({ kind: 'read', recovery: 'none-needed' })])).not.toThrow();
+    expect(() => createActionRegistry([fakeDef({ kind: 'generate', recovery: 'none-needed' })])).not.toThrow();
+  });
+
+  test('필수 속성', () => {
+    const missing = (key: string) => {
+      const d: any = fakeDef();
+      delete d[key];
+      return d;
+    };
+    for (const key of ['kind', 'humanConfirm', 'recovery', 'parse', 'available', 'describe', 'run', 'title', 'description']) {
+      expect(() => createActionRegistry([missing(key)])).toThrow(ActionRegistryError);
+    }
+    expect(() => createActionRegistry([fakeDef({ kind: 'write' as ActionKind })])).toThrow(ActionRegistryError);
+    expect(() => createActionRegistry([fakeDef({ recovery: 'maybe' as ActionRecovery })])).toThrow(ActionRegistryError);
+    expect(() => createActionRegistry([fakeDef({ name: 'Bad-Name' })])).toThrow(ActionRegistryError);
+    expect(() => createActionRegistry([fakeDef({ exception: 'other' as any })])).toThrow(ActionRegistryError);
+    expect(() =>
+      createActionRegistry([fakeDef({ inputSchema: { type: 'object', properties: {}, additionalProperties: true } })]),
+    ).toThrow(ActionRegistryError);
+    expect(() =>
+      createActionRegistry([
+        fakeDef({ inputSchema: { type: 'object', properties: { a: { oneOf: [] } }, additionalProperties: false } }),
+      ]),
+    ).toThrow(ActionRegistryError);
+  });
+
+  test('실제 등록부 = 읽기 넷(read·확인 없음·none-needed), 이름 순서 고정', () => {
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES]);
+    for (const d of AGENT_ACTIONS.defs) {
+      expect(d.kind).toBe('read');
+      expect(d.humanConfirm).toBe(false);
+      expect(d.recovery).toBe('none-needed');
+    }
+  });
+});
+
+describe('접속점 노출 규칙', () => {
+  const read = fakeDef({ name: 'fake_read', kind: 'read', recovery: 'none-needed' });
+  const testRegistry = () =>
+    createActionRegistry<unknown>([
+      read,
+      fakeDef({ name: 'fake_edit', run: jest.fn(async () => ({ content: [] })) }),
+      fakeDef({ name: 'fake_delete', kind: 'delete', recovery: 'trash' }),
+      fakeDef({ name: 'fake_generate', kind: 'generate', recovery: 'none-needed' }),
+    ]);
+
+  test('여는 종류는 read 하나', () => {
+    expect(AGENT_ENDPOINT_KINDS).toEqual(['read']);
+  });
+
+  test('쓰기 종류는 목록에 없고, 찾아도 없음', () => {
+    const reg = testRegistry();
+    expect(endpointToolList(reg, 'desktop').tools.map((t) => t.name)).toEqual(['fake_read']);
+    expect(findEndpointAction(reg, 'fake_read', 'desktop')).toBe(read);
+    for (const n of ['fake_edit', 'fake_delete', 'fake_generate']) {
+      expect(findEndpointAction(reg, n, 'desktop')).toBeUndefined();
+    }
+  });
+
+  test('다리: 쓰기 종류를 부르면 모르는 도구(-32602)와 같은 답, run 은 불리지 않음', async () => {
+    const reg = testRegistry();
+    const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, {} as AgentReadDeps, reg as any);
+    expect(list.ok && (list.result as any).tools.map((t: any) => t.name)).toEqual(['fake_read']);
+    const call = await handleAgentToolCall(
+      { id: '2', method: 'tools/call', params: { name: 'fake_edit', arguments: {} } },
+      {} as AgentReadDeps,
+      reg as any,
+    );
+    expect(call).toEqual({ id: '2', ok: false, error: { code: -32602, message: 'Unknown tool: fake_edit' } });
+    expect(reg.find('fake_edit')!.run).not.toHaveBeenCalled();
+    const direct = await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'auto');
+    expect(direct).toEqual({ content: [{ type: 'text', text: 'Unknown tool: fake_edit' }], isError: true });
+  });
+
+  test('실제 등록부: 읽기 넷만 이름으로 부를 수 있음', () => {
+    for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
+  });
+
+  test('종류를 열면(A3 의 한 줄) 나오고, 실행기는 parse → judge 를 거친다', async () => {
+    const reg = testRegistry();
+    const kinds: ActionKind[] = ['read', 'edit'];
+    expect(endpointToolList(reg, 'desktop', kinds).tools.map((t) => t.name)).toEqual(['fake_read', 'fake_edit']);
+    const edit = reg.find('fake_edit')!;
+    const editTool = endpointToolList(reg, 'desktop', kinds).tools[1];
+    expect(editTool.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: '가짜 편집',
+    });
+    // 입력 검증 실패 → 금지와 같은 모양의 오류
+    expect(await callEndpointAction(reg, 'fake_edit', { scenes: 'x' }, ctxOf(), 'auto', kinds)).toEqual({
+      content: [{ type: 'text', text: 'scenes 는 배열이어야 합니다.' }],
+      isError: true,
+    });
+    expect(await callEndpointAction(reg, 'fake_edit', { other: 1 }, ctxOf(), 'auto', kinds)).toMatchObject({ isError: true });
+    // 금지
+    expect(
+      await callEndpointAction(reg, 'fake_edit', {}, ctxOf({ ...okWrite, readOnlyMirror: true }), 'auto', kinds),
+    ).toEqual({ content: [{ type: 'text', text: WRITE_REASON_MIRROR }], isError: true });
+    // ask·preview 는 아직 실행하지 않는다
+    expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'confirm', kinds)).toEqual({
+      content: [{ type: 'text', text: NOT_YET_CONFIRMABLE }],
+      isError: true,
+    });
+    expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'plan', kinds)).toEqual({
+      content: [{ type: 'text', text: NOT_YET_PREVIEWABLE }],
+      isError: true,
+    });
+    expect(edit.run).not.toHaveBeenCalled();
+    // allow 면 실행
+    expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'edit-auto', kinds)).toEqual({ content: [] });
+    expect(edit.run).toHaveBeenCalledTimes(1);
+  });
+
+  test('닫힌 행동은 종류를 열어도 목록에 없음(Android 의 os-trash 등)', () => {
+    const reg = createActionRegistry<unknown>([
+      fakeDef({ name: 'os_del', kind: 'delete', recovery: 'os-trash' }),
+      fakeDef({ name: 'confirm_undo', humanConfirm: true, recovery: 'undo' }),
+    ]);
+    const kinds: ActionKind[] = ['read', 'edit', 'delete', 'generate'];
+    expect(endpointToolList(reg, 'desktop', kinds).tools.map((t) => t.name)).toEqual(['os_del']);
+    expect(endpointToolList(reg, 'android', kinds).tools.map((t) => t.name)).toEqual([]);
+  });
+});
+
+describe('도구 목록 불변(A0 와 글자 하나까지 같음)', () => {
+  const before = () => ({ tools: AGENT_TOOL_DEFS.map((d) => ({ ...d })) });
+
+  test('listAgentTools = A0 의 결과(값·키 순서)', () => {
+    expect(listAgentTools()).toEqual(before());
+    expect(JSON.stringify(listAgentTools())).toBe(JSON.stringify(before()));
+  });
+
+  test('이름·순서·항목 키·annotations 고정', () => {
+    const { tools } = listAgentTools();
+    expect(tools.map((t) => t.name)).toEqual(['project_overview', 'scene_list', 'scene_detail', 'tag_search']);
+    for (const t of tools) {
+      expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
+      expect(t.annotations).toEqual({
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        title: t.title,
+      });
+    }
+    expect(tools.map((t) => t.title)).toEqual(['프로젝트 개요', '씬 목록', '씬 상세', '태그 찾기']);
+    expect(tools.map((t) => Object.keys((t.inputSchema as any).properties))).toEqual([
+      [],
+      ['type', 'offset', 'limit', 'query'],
+      ['type', 'name'],
+      ['query', 'category', 'limit'],
+    ]);
+    expect(tools.map((t) => (t.inputSchema as any).required ?? null)).toEqual([null, null, ['name'], ['query']]);
+  });
+});

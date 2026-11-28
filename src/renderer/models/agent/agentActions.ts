@@ -1,0 +1,196 @@
+// AI 에이전트 A2 — 행동 정의(ActionDef)와 등록부, 입력 검증 도우미. 순수 TypeScript(앱 상태를 불러오지 않는다).
+//
+// 행동 하나 = 앱이 할 수 있는 일 하나를 값으로 적은 것. 실행 여부는 관문(agentGate.ts 의 judge)이 정하고,
+// 접속점(MCP)에 무엇을 내놓을지는 agentEndpoint.ts 가 정한다. 이 파일은 정의의 모양과 등록 검사만 맡는다.
+// 구조 계획: guides/plans/2026-11-24-ai-agent-structure.md 4장 1절.
+
+export type ActionKind = 'read' | 'edit' | 'delete' | 'generate';
+export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'generate'];
+
+/**
+ * 되살릴 방법.
+ * none-needed = 바꾸는 것이 없음(read·generate 전용) / undo = 되돌리기 기록 / trash = 앱 휴지통 /
+ * os-trash = 운영체제 휴지통(Android 에는 없음) / none = 되살릴 방법 없음.
+ */
+export type ActionRecovery = 'none-needed' | 'undo' | 'trash' | 'os-trash' | 'none';
+export const ACTION_RECOVERIES: readonly ActionRecovery[] = ['none-needed', 'undo', 'trash', 'os-trash', 'none'];
+
+/** 예외 영역 — 있으면 에이전트에게 닫힌다. */
+export type ActionException = 'settings' | 'external-import' | 'scene-merge' | 'permanent-delete' | 'account';
+export const ACTION_EXCEPTION_LABELS: Readonly<Record<ActionException, string>> = {
+  settings: '설정',
+  'external-import': '외부 파일 가져오기',
+  'scene-merge': '씬 합치기',
+  'permanent-delete': '영구 삭제',
+  account: '계정',
+};
+
+/** none-needed 를 쓸 수 있는 종류. */
+export const RECOVERY_NONE_NEEDED_KINDS: readonly ActionKind[] = ['read', 'generate'];
+
+export type AgentPlatform = 'desktop' | 'android';
+
+export interface AgentSceneRef {
+  type: 'scene' | 'inpaint';
+  name: string;
+}
+
+/**
+ * 쓰기 가능 판정의 재료 — 관문은 이 값만 본다(순수). 앱에서 실제로 모으는 일은 실행기 쪽(A2 파트 4).
+ * 값이 없으면(undefined) 관문은 쓰기 종류를 실행하지 않는다.
+ */
+export interface AgentWriteReadiness {
+  /** 이 창에 프로젝트가 열려 있음 */
+  projectOpen: boolean;
+  /** 읽기 전용 미러로 열린 프로젝트 */
+  readOnlyMirror: boolean;
+  /** 프로젝트 잠금이 이 창의 것 */
+  lockMine: boolean;
+  /** 프로젝트 리소스가 다른 작업(저장·이동 등)으로 바쁨 */
+  resourceBusy: boolean;
+  /** 사람이 지금 편집 중인 씬(편집 창이 열린 씬 등) */
+  editingScenes: readonly AgentSceneRef[];
+}
+
+export interface ActionContext<D = unknown> {
+  platform: AgentPlatform;
+  /** 앱 상태를 보는 창(읽기 도구는 AgentReadDeps) */
+  deps: D;
+  write?: AgentWriteReadiness;
+}
+
+export type ActionRecoveryOf<I, D> = ActionRecovery | ((input: I, ctx: ActionContext<D>) => ActionRecovery);
+
+export interface ActionDef<I = unknown, O = unknown, D = unknown> {
+  /** 접속점 도구 이름(영문 소문자·숫자·밑줄). 배포 뒤 바꾸지 않는다. */
+  name: string;
+  /** 한국어 표시 이름 */
+  title: string;
+  /** 모델에게 주는 설명 */
+  description: string;
+  kind: ActionKind;
+  /** 평평한 JSON Schema(type object·additionalProperties false·$ref/oneOf/anyOf/allOf/nullable 없음) */
+  inputSchema: Record<string, unknown>;
+  /** 실행 전 입력 검증. 맞지 않으면 ActionInputError(사유)를 던진다. */
+  parse(args: unknown): I;
+  /** 사람이 같은 일을 할 때 앱이 확인 창을 띄우는가(조건부면 뜨는 쪽으로). */
+  humanConfirm: boolean;
+  /** 되살릴 방법 — 값, 또는 입력·환경에 따라 정하는 함수 */
+  recovery: ActionRecoveryOf<I, D>;
+  exception?: ActionException;
+  /** 건드리는 씬(사람이 편집 중인 씬 거부에 쓴다). 쓰기 종류에서 씬을 건드리면 반드시 채운다. */
+  targetScenes?(input: I, ctx: ActionContext<D>): readonly AgentSceneRef[];
+  /** 지금 할 수 있는가(안 되면 사람이 읽을 사유 한 문장) */
+  available(ctx: ActionContext<D>): true | string;
+  /** 사람에게 보여 줄 한 줄 요약 */
+  describe(input: I, ctx: ActionContext<D>): string;
+  run(input: I, ctx: ActionContext<D>): Promise<O>;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyActionDef<D = unknown> = ActionDef<any, any, D>;
+
+// ── 입력 검증 도우미(스키마 검증 라이브러리 없이 직접) ──
+
+/** 입력이 맞지 않음 — 사유는 그대로 모델에게 돌려준다. */
+export class ActionInputError extends Error {}
+
+export function readArgs(args: unknown, allowed: readonly string[]): Record<string, unknown> {
+  if (args === undefined || args === null) return {};
+  if (typeof args !== 'object' || Array.isArray(args)) throw new ActionInputError('입력은 객체여야 합니다.');
+  const obj = args as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (!allowed.includes(key)) {
+      throw new ActionInputError(`알 수 없는 입력 「${key}」 — 받는 입력: ${allowed.join(', ') || '없음'}`);
+    }
+  }
+  return obj;
+}
+
+export function optInt(obj: Record<string, unknown>, key: string, def: number, min: number, max: number): number {
+  const v = obj[key];
+  if (v === undefined) return def;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
+    throw new ActionInputError(`${key} 는 ${min}~${max} 사이의 정수여야 합니다.`);
+  }
+  return v;
+}
+
+export function optString(obj: Record<string, unknown>, key: string, maxLength: number): string | undefined {
+  const v = obj[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== 'string' || v.length > maxLength) {
+    throw new ActionInputError(`${key} 는 ${maxLength}자 이하의 문자열이어야 합니다.`);
+  }
+  return v;
+}
+
+// ── 등록부 ──
+
+export class ActionRegistryError extends Error {}
+
+export interface ActionRegistry<D = unknown> {
+  /** 등록 순서 그대로(접속점 목록 순서) */
+  readonly defs: readonly AnyActionDef<D>[];
+  find(name: unknown): AnyActionDef<D> | undefined;
+}
+
+const NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
+const FORBIDDEN_SCHEMA_WORDS = /\$ref|oneOf|anyOf|allOf|nullable/;
+
+/** 정의 하나의 등록 검사. 어긋나면 ActionRegistryError. */
+export function validateActionDef(def: AnyActionDef<unknown>): void {
+  const where = `행동 정의 「${String((def as any)?.name)}」`;
+  if (!def || typeof def !== 'object') throw new ActionRegistryError('행동 정의가 객체가 아닙니다.');
+  if (typeof def.name !== 'string' || !NAME_PATTERN.test(def.name)) {
+    throw new ActionRegistryError(`${where}: name 은 영문 소문자·숫자·밑줄이어야 합니다.`);
+  }
+  if (typeof def.title !== 'string' || !def.title.trim()) throw new ActionRegistryError(`${where}: title 이 비었습니다.`);
+  if (typeof def.description !== 'string' || !def.description.trim()) {
+    throw new ActionRegistryError(`${where}: description 이 비었습니다.`);
+  }
+  if (!ACTION_KINDS.includes(def.kind)) throw new ActionRegistryError(`${where}: kind 가 없거나 알 수 없습니다.`);
+  if (typeof def.humanConfirm !== 'boolean') throw new ActionRegistryError(`${where}: humanConfirm 이 없습니다.`);
+  if (typeof def.recovery === 'string') {
+    if (!ACTION_RECOVERIES.includes(def.recovery)) {
+      throw new ActionRegistryError(`${where}: recovery 를 알 수 없습니다.`);
+    }
+    if (def.recovery === 'none-needed' && !RECOVERY_NONE_NEEDED_KINDS.includes(def.kind)) {
+      throw new ActionRegistryError(`${where}: none-needed 는 read·generate 종류에만 쓸 수 있습니다.`);
+    }
+  } else if (typeof def.recovery !== 'function') {
+    throw new ActionRegistryError(`${where}: recovery 가 없습니다.`);
+  }
+  if (def.exception !== undefined && !Object.prototype.hasOwnProperty.call(ACTION_EXCEPTION_LABELS, def.exception)) {
+    throw new ActionRegistryError(`${where}: exception 을 알 수 없습니다.`);
+  }
+  for (const fn of ['parse', 'available', 'describe', 'run'] as const) {
+    if (typeof def[fn] !== 'function') throw new ActionRegistryError(`${where}: ${fn} 가 없습니다.`);
+  }
+  if (def.targetScenes !== undefined && typeof def.targetScenes !== 'function') {
+    throw new ActionRegistryError(`${where}: targetScenes 는 함수여야 합니다.`);
+  }
+  const schema = def.inputSchema;
+  if (!schema || schema.type !== 'object' || schema.additionalProperties !== false) {
+    throw new ActionRegistryError(`${where}: inputSchema 는 type object·additionalProperties false 여야 합니다.`);
+  }
+  if (FORBIDDEN_SCHEMA_WORDS.test(JSON.stringify(schema))) {
+    throw new ActionRegistryError(`${where}: inputSchema 는 평평해야 합니다($ref·oneOf·anyOf·allOf·nullable 금지).`);
+  }
+}
+
+/** 정의 목록을 검사해 등록부로 묶는다(이름 중복 금지). */
+export function createActionRegistry<D>(defs: readonly AnyActionDef<D>[]): ActionRegistry<D> {
+  const seen = new Set<string>();
+  for (const def of defs) {
+    validateActionDef(def as AnyActionDef<unknown>);
+    if (seen.has(def.name)) throw new ActionRegistryError(`행동 이름 「${def.name}」 이 두 번 등록됐습니다.`);
+    seen.add(def.name);
+  }
+  const frozen = Object.freeze([...defs]);
+  const byName = new Map(frozen.map((d) => [d.name, d] as const));
+  return {
+    defs: frozen,
+    find: (name) => (typeof name === 'string' ? byName.get(name) : undefined),
+  };
+}
