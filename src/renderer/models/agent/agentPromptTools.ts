@@ -98,7 +98,24 @@ function editorFields(el: unknown, depth = 0): EditorField[] {
 /** 프롬프트 칸 판정 = 워크플로 정의의 변수 종류('prompt' = addPromptVar, 'characterPrompts' = 캐릭터 프롬프트 목록). */
 const PROMPT_VAR_TYPES = new Set(['prompt', 'characterPrompts']);
 
-function promptFieldsOf(
+export type PromptVarKind = 'text' | 'characters';
+
+/**
+ * 프롬프트 칸 판정의 단일 출처(preset_detail·preset_edit·scene_edit 의 변형 씬 사전 세팅 칸이 함께 쓴다).
+ * 그 작업 종류 정의에서 field 가 프롬프트 변수면 'text'(글 한 칸) 또는 'characters'(캐릭터 프롬프트 목록), 아니면 undefined.
+ */
+export function promptVarKind(
+  def: AgentWorkflowDefView,
+  source: 'preset' | 'shared',
+  field: string,
+): PromptVarKind | undefined {
+  const v = (source === 'preset' ? def.presetVars : def.sharedVars).find((x) => x.name === field);
+  if (!v || !PROMPT_VAR_TYPES.has(v.type)) return undefined;
+  return v.type === 'characterPrompts' ? 'characters' : 'text';
+}
+
+/** preset_detail 의 prompts 목록(화면 순서) — preset_edit 가 고칠 수 있는 칸도 이것과 같다. */
+export function promptFieldsOf(
   def: AgentWorkflowDefView,
   preset: any,
   shared: any,
@@ -112,10 +129,10 @@ function promptFieldsOf(
   const varsOf = (source: 'preset' | 'shared') => (source === 'preset' ? def.presetVars : def.sharedVars);
   const holderOf = (source: 'preset' | 'shared') => (source === 'preset' ? preset : shared);
 
-  const entryOf = (field: string, source: 'preset' | 'shared', varType: string) => {
+  const entryOf = (field: string, source: 'preset' | 'shared', varKind: PromptVarKind) => {
     const holder = holderOf(source);
     const label = labelOf(field, source);
-    if (varType === 'characterPrompts') {
+    if (varKind === 'characters') {
       const list: any[] = Array.isArray(holder?.[field]) ? holder[field] : [];
       return {
         field,
@@ -140,10 +157,10 @@ function promptFieldsOf(
   const take = (source: 'preset' | 'shared', field: string) => {
     const key = `${source}:${field}`;
     if (seen.has(key) || !holderOf(source)) return;
-    const v = varsOf(source).find((x) => x.name === field);
-    if (!v || !PROMPT_VAR_TYPES.has(v.type)) return;
+    const kind = promptVarKind(def, source, field);
+    if (!kind) return;
     seen.add(key);
-    out = out.concat([entryOf(field, source, v.type)]);
+    out = out.concat([entryOf(field, source, kind)]);
   };
   // 화면 순서
   for (const f of fields) {
@@ -200,30 +217,87 @@ function presetNamesOf(session: AgentSessionView, type: string): string[] {
   return list.map((p) => p?.name).filter((n): n is string => typeof n === 'string');
 }
 
-export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
-  const session = requireSession(deps);
+/** preset_detail·preset_edit 가 함께 쓰는 대상 사전 세팅(같은 규칙으로 고르고 같은 재료로 개정 번호를 만든다). */
+export interface PresetTarget {
+  type: string;
+  def: AgentWorkflowDefView;
+  names: string[];
+  presetName: string | undefined;
+  /** 실제 객체(편집 대상) — 없으면 undefined */
+  preset: any;
+  shared: any;
+  /** 읽을 모양(toJSON) */
+  presetPlain: unknown;
+  sharedPlain: unknown;
+  workflows: ReturnType<typeof workflowsOf>;
+}
+
+export type PresetTargetResult = { ok: true; target: PresetTarget } | { ok: false; error: AgentToolResult };
+
+/** workflow·name 생략 = 지금 고른 것(preset_detail 의 규칙). 변형 작업 종류는 사전 세팅이 씬마다 있어 거부. */
+export function resolvePresetTarget(
+  session: AgentSessionView,
+  deps: AgentReadDeps,
+  input: { workflow: string | undefined; name: string | undefined },
+): PresetTargetResult {
+  const fail = (text: string): PresetTargetResult => ({ ok: false, error: toolError(text) });
   const sel = session.selectedWorkflow;
   const workflows = workflowsOf(session, deps);
   const typeList = workflows.map((w) => w.type).join(', ') || '없음';
   const type = input.workflow ?? sel?.workflowType;
-  if (!type) return toolError(`지금 고른 작업 종류가 없습니다. workflow 를 지정하세요(있는 것: ${typeList}).`);
+  if (!type) return fail(`지금 고른 작업 종류가 없습니다. workflow 를 지정하세요(있는 것: ${typeList}).`);
   const def = deps.workflowDef(type);
-  if (!def) return toolError(`「${type}」 은 알 수 없는 작업 종류입니다(있는 것: ${typeList}).`);
+  if (!def) return fail(`「${type}」 은 알 수 없는 작업 종류입니다(있는 것: ${typeList}).`);
   if (def.i2i) {
-    return toolError(
+    return fail(
       `「${def.title}」 은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_detail(type 'inpaint')로 그 씬의 preset 을 읽으세요.`,
     );
   }
   const names = presetNamesOf(session, type);
   if (input.name !== undefined && !names.includes(input.name)) {
-    return toolError(
+    return fail(
       `「${def.title}」 에 「${input.name}」 프리셋이 없습니다(있는 것: ${names.join(', ') || '없음'}). (Preset not found.)`,
     );
   }
   const presetName = input.name ?? (sel && sel.workflowType === type ? sel.presetName : names[0]);
   const { preset, shared } = deps.commonSetup(session, { workflowType: type, presetName });
-  const presetPlain = preset ? plainOfWorkflowObject(preset) : undefined;
-  const sharedPlain = shared ? plainOfWorkflowObject(shared) : undefined;
+  return {
+    ok: true,
+    target: {
+      type,
+      def,
+      names,
+      presetName,
+      preset,
+      shared,
+      presetPlain: preset ? plainOfWorkflowObject(preset) : undefined,
+      sharedPlain: shared ? plainOfWorkflowObject(shared) : undefined,
+      workflows,
+    },
+  };
+}
+
+/** 사전 세팅 개정 번호(preset_detail 의 revision 과 같은 재료). */
+export function presetRevisionOfTarget(session: AgentSessionView, t: PresetTarget): string {
+  return presetRevision(
+    { id: session.id, name: session.name },
+    {
+      workflowType: t.type,
+      presetName: t.presetPlain ? t.presetName : undefined,
+      preset: t.presetPlain,
+      shared: t.sharedPlain,
+      extraPrompt: session.extraPrompt,
+    },
+  );
+}
+
+export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const session = requireSession(deps);
+  const sel = session.selectedWorkflow;
+  const resolved = resolvePresetTarget(session, deps, input);
+  if (!resolved.ok) return resolved.error;
+  const t = resolved.target;
+  const { type, def, names, presetName, presetPlain, sharedPlain, workflows } = t;
   const { prompts, taken } = promptFieldsOf(def, presetPlain, sharedPlain, session.extraPrompt);
   const data = {
     project: session.name,
@@ -238,16 +312,7 @@ export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps
       preset: restValues(presetPlain, 'preset', taken),
       shared: restValues(sharedPlain, 'shared', taken),
     },
-    revision: presetRevision(
-      { id: session.id, name: session.name },
-      {
-        workflowType: type,
-        presetName: presetPlain ? presetName : undefined,
-        preset: presetPlain,
-        shared: sharedPlain,
-        extraPrompt: session.extraPrompt,
-      },
-    ),
+    revision: presetRevisionOfTarget(session, t),
   };
   const { result, bytes } = okResult(data);
   if (bytes > AGENT_RESULT_MAX_BYTES * 4) {

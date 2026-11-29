@@ -1,0 +1,450 @@
+// AI 에이전트 A2 파트 4 — 쓰기 도구 셋(scene_edit·preset_edit·batch_insert)의 공용 조각. 순수 TypeScript.
+//
+// · 실제 앱을 고치는 함수는 AgentWriteOps(실행기)로만 받는다 — 채우는 곳은 agentWriteRuntime.ts 한 곳뿐이고,
+//   이 폴더의 다른 파일은 묶음 편집 함수·저장·잠금 조회를 직접 부르지 않는다(agentReadTools.test.ts 의 소스 검사).
+// · 실행 순서(executeWrite): 대상 찾기·개정 번호 대조·바뀔 내용 계산(prepare, 동기) → 작성 방식 검사(비동기)
+//   → prepare 를 동기로 한 번 더(개정 번호·바뀔 내용이 그대로인지) → 실행기의 묶음 편집 함수 한 번(그 안에서 대입)
+//   → 새 개정 번호·요약·검사 결과. **마지막 대조와 대입 사이에 await 가 없다**(사람의 편집이 끼지 않게).
+// · 전부 아니면 전무: prepare 가 문제를 하나라도 찾으면 아무것도 바꾸지 않고 항목별 사유를 모두 답한다.
+// · 작성 방식 검사의 조회는 한글 끝 이름 제안을 덧붙인 조회(koreanAwareLookup)로 감싼다 — 검사 함수는 그대로.
+
+import { ActionInputError } from './agentActions';
+import type { ActionContext, AgentWriteReadiness } from './agentActions';
+import type { AgentToolResult } from './agentEndpoint';
+import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
+import { NO_PROJECT, okResult } from './agentReadShared';
+import { compareRevision } from './agentRevision';
+import { AGENT_RESULT_MAX_BYTES } from './agentToolDefs';
+import {
+  checkPromptStyle,
+  DEFAULT_PROMPT_STYLE_MODE,
+  normalizePromptStyleMode,
+  summarizePromptStyleCheck,
+} from './promptStyleCheck';
+import type {
+  PromptFieldEdit,
+  PromptStyleCheckResult,
+  PromptStyleLookupTag,
+  PromptStyleTagRow,
+} from './promptStyleCheck';
+import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+
+// ── 입력 상한 ──
+
+/** 한 호출의 편집 항목 수 상한(scene_edit·preset_edit) */
+export const WRITE_EDITS_MAX = 50;
+/** 편집 항목 하나의 글자 수 상한 */
+export const WRITE_TEXT_MAX_LENGTH = 8000;
+/** batch_insert 의 씬 수 상한 */
+export const BATCH_SCENES_MAX = 100;
+/** batch_insert 의 넣을 말 글자 수 상한 */
+export const BATCH_TEXT_MAX_LENGTH = 1000;
+/** 개정 번호 글자 수 상한(r1.<프로젝트>.<값>) */
+export const REVISION_MAX_LENGTH = 64;
+/** 조합 열·행 번호 상한 */
+export const SLOT_INDEX_MAX = 999;
+/** 캐릭터 번호 상한 */
+export const CHARACTER_INDEX_MAX = 19;
+
+// ── 실행기(실제 앱 쪽 — agentWriteRuntime.ts) ──
+
+export interface AgentVariantKeys {
+  scene?: readonly string[];
+  preset?: readonly string[];
+}
+
+export interface AgentBatchInsertOptions {
+  text: string;
+  position: 'prepend' | 'append';
+  slotTarget: 'all' | 'new-column' | number;
+}
+
+export interface AgentBatchInsertCounts {
+  slots: number;
+  newColumns: number;
+  singlePrompt: number;
+}
+
+export type AgentInsertTargetKind = 'scene' | 'comboVariant' | 'singleVariant';
+
+export interface AgentScenePromptEdit {
+  /** 생성 씬과 그 씬들에서 담을 필드(SceneFieldKey) */
+  scenes: readonly AgentSceneView[];
+  sceneKeys: readonly string[];
+  applyScenes: () => void;
+  /** 변형 씬과 담을 키(씬 필드 + 그 씬 프리셋 키) */
+  variants: readonly AgentSceneView[];
+  variantKeys: AgentVariantKeys;
+  applyVariants: () => void;
+}
+
+export type AgentWorkflowTarget = readonly ['preset' | 'shared' | 'session', string];
+
+export interface AgentWriteOps {
+  /** 쓰기 가능 판정의 재료(관문이 본다) — 쓰기 종류를 부를 때만 모은다(잠금 조회가 비동기). */
+  readiness(): Promise<AgentWriteReadiness>;
+  /** 사람이 프롬프트 입력 칸에서 입력 중인가(열린 편집 세션 — 어느 칸인지는 구분하지 않는다). 동기. */
+  humanEditOpen(): boolean;
+  /** 이 프로젝트가 지금 다른 작업(이름 변경·이동·삭제)으로 바쁜가. 동기. */
+  resourceBusyNow(session: AgentSessionView): boolean;
+  /** 이 프로젝트가 지금 읽기 전용 미러인가. 동기(대입 직전 재확인용 — 잠금 조회는 비동기라 관문에서만). */
+  mirrorNow(session: AgentSessionView): boolean;
+  /** 씬 프롬프트 편집 = 되돌리기 1항목(생성 씬 = editScenesFields, 변형 씬 = editVariantScenesFields, 섞이면 바깥 묶음 하나). */
+  editScenePrompts(session: AgentSessionView, edit: AgentScenePromptEdit, label: string): void;
+  /** 사전 세팅 프롬프트 칸 편집 = editWorkflowFields 1항목(프로젝트 스택). */
+  editWorkflow(
+    session: AgentSessionView,
+    holders: { preset?: unknown; shared?: unknown },
+    targets: readonly AgentWorkflowTarget[],
+    label: string,
+    mutate: () => void,
+  ): void;
+  /** 일괄 삽입 = applyBatchInsertRecorded(바깥 묶음 하나로 감싸 이름표를 「에이전트: …」로). */
+  batchInsert(
+    session: AgentSessionView,
+    scenes: readonly AgentSceneView[],
+    opts: AgentBatchInsertOptions,
+    label: string,
+  ): AgentBatchInsertCounts;
+  /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
+  countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
+  batchInsertSummary(
+    counts: AgentBatchInsertCounts,
+    target: AgentBatchInsertOptions['slotTarget'],
+    position: AgentBatchInsertOptions['position'],
+    mode: 'preview' | 'done',
+  ): string;
+  insertTargetKind(scene: AgentSceneView): AgentInsertTargetKind | undefined;
+  /** 되돌리기 이름표(UNDO_TEXT 의 「에이전트: …」) */
+  undoLabels: {
+    sceneEdit(names: readonly string[]): string;
+    presetEdit(owner: string): string;
+    batchInsert(count: number): string;
+  };
+  /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
+  isWindowHidden(): boolean;
+  /** 창을 숨길 때 부르는 바로 그 즉시 저장(새 저장 경로 아님) */
+  flushHiddenWindow(): Promise<void>;
+}
+
+export const NO_WRITER =
+  '이 창에는 쓰기 실행기가 연결돼 있지 않아 실행하지 않았습니다. SDStudio 의 문제이니 사용자에게 알려 주세요.';
+
+export const HUMAN_TYPING =
+  '사용자가 지금 SDStudio 의 프롬프트 입력 칸에서 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
+
+export function writerOf(deps: AgentReadDeps): AgentWriteOps | undefined {
+  return deps.writer;
+}
+
+export function writerAvailable(ctx: ActionContext<AgentReadDeps>): true | string {
+  return ctx.deps.writer ? true : NO_WRITER;
+}
+
+export function requireWriteSession(deps: AgentReadDeps): AgentSessionView {
+  const s = deps.getSession();
+  if (!s) throw new ActionInputError(NO_PROJECT);
+  return s;
+}
+
+// ── 입력 도우미 ──
+
+export function readItemArgs(item: unknown, where: string, allowed: readonly string[]): Record<string, unknown> {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    throw new ActionInputError(`${where} 는 객체여야 합니다.`);
+  }
+  const obj = item as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (!allowed.includes(key)) {
+      throw new ActionInputError(`${where}: 알 수 없는 입력 「${key}」 — 받는 입력: ${allowed.join(', ')}`);
+    }
+  }
+  return obj;
+}
+
+export function itemString(
+  obj: Record<string, unknown>,
+  key: string,
+  where: string,
+  maxLength: number,
+  opts: { required?: boolean; nonEmpty?: boolean } = {},
+): string | undefined {
+  const v = obj[key];
+  if (v === undefined) {
+    if (opts.required) throw new ActionInputError(`${where}: ${key} 가 필요합니다.`);
+    return undefined;
+  }
+  if (typeof v !== 'string' || v.length > maxLength) {
+    throw new ActionInputError(`${where}: ${key} 는 ${maxLength}자 이하의 문자열이어야 합니다.`);
+  }
+  if (opts.nonEmpty && v.length === 0) throw new ActionInputError(`${where}: ${key} 가 비었습니다.`);
+  return v;
+}
+
+export function itemInt(
+  obj: Record<string, unknown>,
+  key: string,
+  where: string,
+  max: number,
+  required: boolean,
+): number | undefined {
+  const v = obj[key];
+  if (v === undefined) {
+    if (required) throw new ActionInputError(`${where}: ${key} 가 필요합니다.`);
+    return undefined;
+  }
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) {
+    throw new ActionInputError(`${where}: ${key} 는 0~${max} 사이의 정수여야 합니다.`);
+  }
+  return v;
+}
+
+export function itemSceneType(obj: Record<string, unknown>, where: string): 'scene' | 'inpaint' {
+  const v = obj.type;
+  if (v === undefined) return 'scene';
+  if (v !== 'scene' && v !== 'inpaint') throw new ActionInputError(`${where}: type 은 'scene' 또는 'inpaint' 여야 합니다.`);
+  return v;
+}
+
+export function itemArray(obj: Record<string, unknown>, key: string, max: number): unknown[] {
+  const v = obj[key];
+  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${key} 는 1개 이상의 배열이어야 합니다.`);
+  if (v.length > max) throw new ActionInputError(`${key} 는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
+  return v;
+}
+
+export const textOf = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** 캐릭터 프롬프트 목록(CharacterPrompt[])의 index 번째 prompt/uc 를 바꾼 새 배열(배열 변경 메서드 없이 — 소스 검사). */
+export function withCharacterPart(list: readonly any[], index: number, part: 'prompt' | 'uc', text: string): any[] {
+  return list.map((c, k) => (k === index ? { ...c, [part]: text } : c));
+}
+
+export function sceneKeyOf(type: 'scene' | 'inpaint', name: string): string {
+  return `${type}\u0000${name}`;
+}
+
+export function sceneKindWord(type: 'scene' | 'inpaint'): string {
+  return type === 'scene' ? '생성' : '변형';
+}
+
+export function findScene(
+  session: AgentSessionView,
+  type: 'scene' | 'inpaint',
+  name: string,
+): AgentSceneView | undefined {
+  return (type === 'scene' ? session.scenes : session.inpaints).get(name);
+}
+
+// ── 개정 번호 대조 ──
+
+export const REVISION_OTHER_PROJECT =
+  '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_list·scene_detail·preset_detail) 고칠 내용을 정하세요.';
+export const REVISION_CHANGED =
+  '읽은 뒤 바뀌었습니다(사용자가 고쳤거나 다른 편집이 있었음) — 다시 읽고 새 revision 으로 고칠 내용을 다시 정하세요.';
+export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — 읽기 도구가 준 revision 을 그대로 넣으세요.';
+
+/** 받은 번호와 지금 번호가 같으면 null, 다르면 사유. */
+export function revisionProblem(given: string, current: string): string | null {
+  switch (compareRevision(given, current)) {
+    case 'same':
+      return null;
+    case 'other-project':
+      return REVISION_OTHER_PROJECT;
+    case 'changed':
+      return REVISION_CHANGED;
+    default:
+      return REVISION_MALFORMED;
+  }
+}
+
+// ── 결과 ──
+
+export interface WriteProblem {
+  /** 문제 항목(예: edits[2] 「S」) */
+  item: string;
+  reason: string;
+}
+
+export const ALL_OR_NOTHING_HEAD = '조건에 맞지 않는 항목이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무).';
+
+/** 거부(아무것도 바꾸지 않음) — 항목별 사유를 모두. */
+export function refusal(head: string, problems: readonly WriteProblem[], extra: Record<string, unknown> = {}): AgentToolResult {
+  const lines = [head].concat(problems.map((p) => `- ${p.item}: ${p.reason}`));
+  return {
+    content: [{ type: 'text', text: lines.join('\n') }],
+    structuredContent: { ok: false, changed: false, reason: head, problems: [...problems], ...extra },
+    isError: true,
+  };
+}
+
+/** 결과가 상한을 넘으면 slim(전/후 글을 뺀 모양)으로 다시 만든다 — 이미 고친 뒤라 거부할 수 없어서. */
+export function sizedResult(data: Record<string, unknown>, slim: () => Record<string, unknown>): AgentToolResult {
+  const full = okResult(data);
+  if (full.bytes <= AGENT_RESULT_MAX_BYTES) return full.result;
+  return okResult({ ...slim(), textsOmitted: true }).result;
+}
+
+/** 미리보기 결과가 상한을 넘으면 나눠 부르라는 오류(고치지 않았으므로 자르지 않는다). */
+export function sizedPreview(data: Record<string, unknown>): AgentToolResult {
+  const full = okResult(data);
+  if (full.bytes <= AGENT_RESULT_MAX_BYTES) return full.result;
+  return {
+    content: [
+      {
+        type: 'text',
+        text: `미리보기가 약 ${Math.ceil(full.bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. 편집 항목을 나눠 다시 부르세요. (Preview too large.)`,
+      },
+    ],
+    isError: true,
+  };
+}
+
+export const UNDO_HINT = 'SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추) 한 번으로 이 호출이 고친 것 전부가 원래대로 돌아갑니다.';
+export const PREVIEW_NOTE = '계획 모드 — 고치지 않았습니다. 아래는 바뀔 내용입니다.';
+
+// ── 작성 방식 검사 ──
+
+const HANGUL = /[ㄱ-ㆎ가-힣]/;
+
+function normalizeName(text: string): string {
+  return text.trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ');
+}
+
+function redirectOf(row: { redirect?: unknown }): string | undefined {
+  const r = typeof row.redirect === 'string' ? row.redirect.trim() : '';
+  return r && r !== 'null' ? r : undefined;
+}
+
+/**
+ * 작성 방식 검사에 넣는 조회 — 정확 일치(lookupTag)를 먼저, 없고 한글이 든 말이면 로컬 사전 찾기(searchTags)에서
+ * **분류 경로의 마지막 마디가 그 말과 같은 행**을 골라 그 행을 돌려준다(한글 별칭 행의 키는 `머리/길이/긴 머리` 처럼
+ * 경로 전체라 끝 이름만으로는 정확 일치가 안 된다). 그 행의 redirect(대표 태그)가 별칭 제안으로 실린다.
+ * 같은 끝 이름이 여럿이면 게시물 수가 가장 많은 행. 웹 조회는 하지 않는다. 한 번의 검사 안에서 말마다 캐시.
+ */
+export function koreanAwareLookup(deps: Pick<AgentReadDeps, 'lookupTag' | 'searchTags'>): PromptStyleLookupTag {
+  const cache: Record<string, Promise<PromptStyleTagRow | undefined>> = Object.create(null);
+  const find = async (word: string): Promise<PromptStyleTagRow | undefined> => {
+    const exact = await deps.lookupTag(word).catch(() => undefined);
+    if (exact) return exact;
+    if (!HANGUL.test(word)) return undefined;
+    const key = normalizeName(word);
+    let rows: readonly { word?: unknown; category?: unknown; freq?: unknown; redirect?: unknown }[];
+    try {
+      rows = (await deps.searchTags(word)) ?? [];
+    } catch {
+      return undefined;
+    }
+    let best: { word: string; category: number; freq: number; redirect?: unknown } | undefined;
+    for (const r of rows) {
+      if (typeof r.word !== 'string' || !r.word.includes('/')) continue;
+      const last = r.word.slice(r.word.lastIndexOf('/') + 1);
+      if (normalizeName(last) !== key) continue;
+      const freq = typeof r.freq === 'number' ? r.freq : 0;
+      if (!best || freq > best.freq) {
+        best = { word: r.word, category: typeof r.category === 'number' ? r.category : 0, freq, redirect: r.redirect };
+      }
+    }
+    if (!best) return undefined;
+    const redirect = redirectOf(best);
+    return redirect ? { word: best.word, category: best.category, redirect } : { word: best.word, category: best.category };
+  };
+  return (word: string) => {
+    if (!(word in cache)) cache[word] = find(word);
+    return cache[word];
+  };
+}
+
+/** 작성 방식 검사(①자연어 = 대조 없음, ②태그 가이드 = 알림만, ③엄격 = ok false 면 거부). 바뀌지 않은 칸은 넣지 않는다. */
+export async function runStyleCheck(
+  edits: readonly PromptFieldEdit[],
+  ctx: ActionContext<AgentReadDeps>,
+): Promise<PromptStyleCheckResult> {
+  const mode = normalizePromptStyleMode(ctx.promptStyle ?? DEFAULT_PROMPT_STYLE_MODE);
+  return checkPromptStyle(
+    edits.filter((e) => e.before !== e.after),
+    mode,
+    koreanAwareLookup(ctx.deps),
+  );
+}
+
+export function styleReport(r: PromptStyleCheckResult) {
+  return {
+    mode: r.mode,
+    ok: r.ok,
+    checked: r.checked,
+    summary: summarizePromptStyleCheck(r),
+    unknown: r.unknown,
+    aliases: r.aliases,
+    syntaxNotes: r.syntaxNotes,
+    omitted: r.omitted,
+  };
+}
+
+export const STYLE_REFUSED_HEAD = '작성 방식 검사(엄격한 태그 서술)에 걸려 아무것도 바꾸지 않았습니다.';
+
+// ── 실행 순서(공용) ──
+
+export type Prepared<P> =
+  | { ok: true; plan: P; edits: readonly PromptFieldEdit[]; fingerprint: string }
+  | { ok: false; result: AgentToolResult };
+
+export interface WriteSteps<P> {
+  /** 대상 찾기·개정 번호 대조·바뀔 내용 계산(동기, 고치지 않음). 두 번 불린다. */
+  prepare(): Prepared<P>;
+  /** 계획 모드 미리보기 결과 */
+  preview(plan: P, style: PromptStyleCheckResult): AgentToolResult;
+  /** 실제로 고친다 — 동기, 실행기의 묶음 편집 함수를 한 번 부른다. */
+  apply(plan: P): void;
+  /** 고친 뒤 결과 */
+  report(plan: P, style: PromptStyleCheckResult, extra: { savedNow: boolean }): AgentToolResult;
+  /** 바뀌는 것이 하나도 없으면 apply 를 부르지 않는다(사람의 편집 세션을 확정시키지 않게). */
+  hasChanges(plan: P): boolean;
+  session: AgentSessionView;
+}
+
+/**
+ * 쓰기 도구 공용 실행. previewOnly = 계획 모드(검증·대조·검사만, 고치지 않음).
+ * 마지막 prepare(동기 대조)와 apply 사이에 await 가 없다.
+ */
+export async function executeWrite<P>(
+  ctx: ActionContext<AgentReadDeps>,
+  steps: WriteSteps<P>,
+  previewOnly: boolean,
+): Promise<AgentToolResult> {
+  const first = steps.prepare();
+  if (!first.ok) return first.result;
+  const style = await runStyleCheck(first.edits, ctx);
+  if (!style.ok) {
+    return refusal(STYLE_REFUSED_HEAD, [{ item: '작성 방식', reason: summarizePromptStyleCheck(style) }], {
+      styleCheck: styleReport(style),
+    });
+  }
+  if (previewOnly) return steps.preview(first.plan, style);
+  const writer = ctx.deps.writer;
+  if (!writer) return refusal(NO_WRITER, []);
+  // ── 여기부터 apply 까지 동기 ──
+  if (ctx.deps.getSession() !== steps.session) {
+    return refusal(ALL_OR_NOTHING_HEAD, [{ item: '프로젝트', reason: REVISION_OTHER_PROJECT }]);
+  }
+  if (writer.mirrorNow(steps.session)) return refusal(WRITE_REASON_MIRROR, []);
+  if (writer.resourceBusyNow(steps.session)) return refusal(WRITE_REASON_BUSY, []);
+  if (writer.humanEditOpen()) return refusal(HUMAN_TYPING, []);
+  const second = steps.prepare();
+  if (!second.ok) return second.result;
+  if (second.fingerprint !== first.fingerprint) {
+    return refusal(ALL_OR_NOTHING_HEAD, [{ item: '대상', reason: REVISION_CHANGED }]);
+  }
+  if (steps.hasChanges(second.plan)) steps.apply(second.plan);
+  // ── 동기 구간 끝 ──
+  let savedNow = false;
+  if (steps.hasChanges(second.plan) && writer.isWindowHidden()) {
+    try {
+      await writer.flushHiddenWindow();
+      savedNow = true;
+    } catch {
+      savedNow = false;
+    }
+  }
+  return steps.report(second.plan, style, { savedNow });
+}

@@ -4,6 +4,8 @@
 // 접속점(MCP)에 무엇을 내놓을지는 agentEndpoint.ts 가 정한다. 이 파일은 정의의 모양과 등록 검사만 맡는다.
 // 구조 계획: guides/plans/2026-11-24-ai-agent-structure.md 4장 1절.
 
+import type { PromptStyleMode } from './promptStyleCheck';
+
 export type ActionKind = 'read' | 'edit' | 'delete' | 'generate';
 export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'generate'];
 
@@ -57,6 +59,8 @@ export interface ActionContext<D = unknown> {
   /** 앱 상태를 보는 창(읽기 도구는 AgentReadDeps) */
   deps: D;
   write?: AgentWriteReadiness;
+  /** 프롬프트 작성 방식(쓰기 도구의 작성 방식 검사). 없으면 기본값(DEFAULT_PROMPT_STYLE_MODE) — 저장·설정 화면은 A3. */
+  promptStyle?: PromptStyleMode;
 }
 
 export type ActionRecoveryOf<I, D> = ActionRecovery | ((input: I, ctx: ActionContext<D>) => ActionRecovery);
@@ -85,6 +89,11 @@ export interface ActionDef<I = unknown, O = unknown, D = unknown> {
   /** 사람에게 보여 줄 한 줄 요약 */
   describe(input: I, ctx: ActionContext<D>): string;
   run(input: I, ctx: ActionContext<D>): Promise<O>;
+  /**
+   * 계획 모드 미리보기(선택) — run 과 같은 검증·대조·작성 방식 검사를 하고 **고치지 않은 채** 바뀔 내용을 답한다.
+   * 관문이 preview 로 판정했을 때만 불린다. 없으면 접속점은 「미리보기 미지원」 오류로 답한다.
+   */
+  preview?(input: I, ctx: ActionContext<D>): Promise<O>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -169,6 +178,9 @@ export function validateActionDef(def: AnyActionDef<unknown>): void {
   }
   if (def.targetScenes !== undefined && typeof def.targetScenes !== 'function') {
     throw new ActionRegistryError(`${where}: targetScenes 는 함수여야 합니다.`);
+  }
+  if (def.preview !== undefined && typeof def.preview !== 'function') {
+    throw new ActionRegistryError(`${where}: preview 는 함수여야 합니다.`);
   }
   const schema = def.inputSchema;
   if (!schema || schema.type !== 'object' || schema.additionalProperties !== false) {

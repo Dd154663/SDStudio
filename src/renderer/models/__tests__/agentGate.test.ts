@@ -290,12 +290,22 @@ describe('등록 검사', () => {
     ).toThrow(ActionRegistryError);
   });
 
-  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES]);
-    for (const d of AGENT_ACTIONS.defs) {
+  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 셋(edit·확인 없음·undo), 이름 순서 고정', () => {
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert']);
+    const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length);
+    const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length);
+    for (const d of reads) {
       expect(d.kind).toBe('read');
       expect(d.humanConfirm).toBe(false);
       expect(d.recovery).toBe('none-needed');
+      expect(d.preview).toBeUndefined();
+    }
+    for (const d of writes) {
+      expect(d.kind).toBe('edit');
+      expect(d.humanConfirm).toBe(false);
+      expect(d.recovery).toBe('undo');
+      expect(typeof d.preview).toBe('function');
+      expect(isActionOpen(d, 'desktop')).toBe(true);
     }
   });
 });
@@ -379,6 +389,28 @@ describe('접속점 노출 규칙', () => {
     // allow 면 실행
     expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'edit-auto', kinds)).toEqual({ content: [] });
     expect(edit.run).toHaveBeenCalledTimes(1);
+  });
+
+  test('A2 파트 4: preview 칸이 있으면 계획 모드에서 그것을 부르고 run 은 부르지 않음(ask 는 종전 오류 그대로)', async () => {
+    const preview = jest.fn(async () => ({ content: [{ type: 'text' as const, text: '바뀔 내용' }] }));
+    const reg = createActionRegistry<unknown>([fakeDef({ name: 'fake_edit', preview })]);
+    const kinds: ActionKind[] = ['read', 'edit'];
+    expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'plan', kinds)).toEqual({
+      content: [{ type: 'text', text: '바뀔 내용' }],
+    });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(reg.find('fake_edit')!.run).not.toHaveBeenCalled();
+    expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'confirm', kinds)).toEqual({
+      content: [{ type: 'text', text: NOT_YET_CONFIRMABLE }],
+      isError: true,
+    });
+    // 금지(쓰기 불가)는 미리보기보다 먼저
+    expect(
+      await callEndpointAction(reg, 'fake_edit', {}, ctxOf({ ...okWrite, readOnlyMirror: true }), 'plan', kinds),
+    ).toEqual({ content: [{ type: 'text', text: WRITE_REASON_MIRROR }], isError: true });
+    expect(preview).toHaveBeenCalledTimes(1);
+    // preview 가 함수가 아니면 등록 거부
+    expect(() => createActionRegistry([fakeDef({ preview: 'x' as any })])).toThrow(ActionRegistryError);
   });
 
   test('닫힌 행동은 종류를 열어도 목록에 없음(Android 의 os-trash 등)', () => {

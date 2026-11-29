@@ -40,10 +40,14 @@ export async function handleAgentToolCall(
   if (request.method === 'tools/list') return { id, ok: true, result: endpointToolList(registry, 'desktop') };
   if (request.method === 'tools/call') {
     const name = request.params?.name;
-    if (!findEndpointAction(registry, name, 'desktop')) {
+    const def = findEndpointAction(registry, name, 'desktop');
+    if (!def) {
       return { id, ok: false, error: { code: -32602, message: unknownToolMessage(name) } };
     }
-    const ctx = { platform: 'desktop' as const, deps };
+    // 쓰기 종류만 쓰기 가능 판정 재료를 모은다(잠금 조회가 비동기 — 읽기 호출마다 하지 않는다).
+    // 지금은 접속점에 쓰기 종류가 없어(AGENT_ENDPOINT_KINDS) 이 줄은 타지 않는다 — A3 에서 열린다.
+    const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
+    const ctx = { platform: 'desktop' as const, deps, ...(write ? { write } : {}) };
     return {
       id,
       ok: true,

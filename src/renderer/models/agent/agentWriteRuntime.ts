@@ -1,0 +1,145 @@
+// AI 에이전트 A2 파트 4 — 쓰기 도구의 실행기(AgentWriteOps)를 실제 앱에 잇는 **유일한** 곳.
+//
+// 이 폴더의 소스 검사(agentReadTools.test.ts)는 금지 이름을 폴더 전체에 그대로 적용하고, 이 파일에서만 아래 호출식을
+// 「정확한 호출식」 예외 표로 연다. 표에 없는 금지 이름이 이 파일에 나오면 검사가 실패한다.
+//
+// 넣는 것(모두 기존 함수 — 새 저장 경로·새 기록 방식 없음):
+//   · 되돌리기 1항목이 되는 묶음 편집 함수(조사 요약 Q1): 생성 씬 editScenesFields, 변형 씬 editVariantScenesFields,
+//     사전 세팅 editWorkflowFields, 일괄 삽입 applyBatchInsertRecorded. 1초 병합되는 setSceneField·setWorkflowField 는 쓰지 않는다.
+//     생성 씬과 변형 씬이 한 호출에 섞이면 바깥 묶음(beginGroup) 하나로 감싼다 — 안쪽 두 묶음이 그 묶음의 하위 항목이 되어
+//     되돌리기 1항목(deleteUndo.copyImageToOriginalRecorded 가 기록 함수 둘을 묶는 것과 같은 길). 일괄 삽입도 바깥 묶음 하나로
+//     감싸 이름표를 「에이전트: …」로 바꾼다. 바깥 묶음을 열기 **전에** 열린 편집 세션을 확정한다(flushSceneFieldEdit — 묶음 안에서
+//     확정되면 사람의 편집이 묶음에 섞이므로). 모든 기록은 프로젝트 스택(Session) — 전역 스택을 건드리는 함수는 넣지 않는다.
+//   · 쓰기 가능 판정 재료: curSession · sessionService.isMirror · backend.queryProjectLock 의 mine · 리소스 상태(busy).
+//     리소스 상태는 공개 조회가 없어 sessionService 의 entries 를 읽기만 한다(값을 바꾸지 않음).
+//   · 사람이 입력 중: hasOpenSceneFieldEdit(열린 편집 세션 — 입력 칸에 초점이 있는 동안 열림). 어느 씬·칸인지는 모듈 밖에서 읽을
+//     방법이 없어 대상 구분 없이 쓴다(editingScenes 는 미연결 — 빈 목록).
+//   · 창이 숨겨져 있을 때: 창을 숨길 때 ResourceSyncService 가 부르는 바로 그 즉시 저장(flushAllNow)을 한 번.
+//     그 함수는 잠금(withLock)을 잡지 않고, 리소스마다 writeResource(직렬화 → guardResourceWrite → 상태 재확인 → persist 큐)를
+//     거친다 — 저장 가드·persist 순서는 그대로이고, 주기 저장·가시성 저장과 겹쳐도 persist 큐가 순서·최신본 병합을 맡는다.
+
+import { runInAction } from 'mobx';
+import { backend, sessionService } from '..';
+import { appState } from '../AppService';
+import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';
+import { editScenesFields, flushSceneFieldEdit, hasOpenSceneFieldEdit } from '../sceneFieldUndo';
+import type { SceneFieldKey } from '../sceneFieldUndo';
+import { editWorkflowFields } from '../presetUndo';
+import type { WorkflowFieldType } from '../presetUndo';
+import { editVariantScenesFields } from '../variantSceneUndo';
+import type { VariantFieldKeys } from '../variantSceneUndo';
+import { undoService, UNDO_TEXT } from '../undoService';
+import type { UndoService } from '../undoService';
+import type { GenericScene, InpaintScene, Session } from '../types';
+import type { AgentWriteReadiness } from './agentActions';
+import type { AgentWriteOps } from './agentWriteShared';
+
+export interface AgentWriteRuntimeOptions {
+  /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
+  service?: UndoService;
+}
+
+const NOT_OPEN: AgentWriteReadiness = {
+  projectOpen: false,
+  readOnlyMirror: false,
+  lockMine: false,
+  resourceBusy: false,
+  editingScenes: [],
+};
+
+/** 리소스 상태 — 'ready' 가 아니면(이름 변경·이동·삭제 중의 busy, 로드 중) 바쁨. 엔트리가 없으면 모름 → 바쁘지 않음. */
+function resourceBusyOf(name: string): boolean {
+  const entries = (sessionService as unknown as { entries?: { get(n: string): { state?: string } | undefined } }).entries;
+  const state = entries?.get(name)?.state;
+  return state !== undefined && state !== 'ready';
+}
+
+/** 실제 앱의 실행기. 부를 때마다 새 객체(상태 없음). */
+export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWriteOps {
+  const service = options.service ?? undoService;
+  return {
+    async readiness(): Promise<AgentWriteReadiness> {
+      const session = appState.curSession;
+      if (!session) return NOT_OPEN;
+      const name = session.name;
+      let lockMine = false;
+      try {
+        const q = await backend.queryProjectLock(name);
+        lockMine = !!q?.mine;
+      } catch {
+        lockMine = false;
+      }
+      return {
+        projectOpen: true,
+        readOnlyMirror: sessionService.isMirror(name),
+        lockMine,
+        resourceBusy: resourceBusyOf(name),
+        // 미연결: 씬 편집 창에 열린 씬은 화면 상태(SceneQueueControl 의 useState)라 모델 쪽에서 읽을 수 없다.
+        editingScenes: [],
+      };
+    },
+    humanEditOpen: () => hasOpenSceneFieldEdit(),
+    resourceBusyNow: (session) => resourceBusyOf(session.name),
+    mirrorNow: (session) => sessionService.isMirror(session.name),
+    editScenePrompts(session, edit, label) {
+      const s = session as unknown as Session;
+      const gen = edit.scenes as unknown as GenericScene[];
+      const vars = edit.variants as unknown as InpaintScene[];
+      const runGen = () =>
+        editScenesFields(s, gen, edit.sceneKeys as SceneFieldKey[], label, () => runInAction(edit.applyScenes), { service });
+      const runVar = () =>
+        editVariantScenesFields(
+          s,
+          vars,
+          edit.variantKeys as VariantFieldKeys,
+          () => label,
+          () => runInAction(edit.applyVariants),
+          { service },
+        );
+      if (gen.length > 0 && vars.length > 0) {
+        flushSceneFieldEdit();
+        const group = service.beginGroup(s, label);
+        try {
+          runGen();
+          runVar();
+        } finally {
+          group.commit();
+        }
+        return;
+      }
+      if (gen.length > 0) runGen();
+      else if (vars.length > 0) runVar();
+    },
+    editWorkflow(session, holders, targets, label, mutate) {
+      editWorkflowFields(
+        session as unknown as Session,
+        holders,
+        targets as unknown as [WorkflowFieldType | 'session', string][],
+        label,
+        () => runInAction(mutate),
+        { service },
+      );
+    },
+    batchInsert(session, scenes, opts, label) {
+      const s = session as unknown as Session;
+      flushSceneFieldEdit();
+      const group = service.beginGroup(s, label);
+      try {
+        const out = runInAction(() => applyBatchInsertRecorded(s, scenes as unknown as GenericScene[], opts, { service }));
+        return { slots: out.slots, newColumns: out.newColumns, singlePrompt: out.singlePrompt };
+      } finally {
+        group.commit();
+      }
+    },
+    countBatchInsert: (scenes, opts) => countBatchInsert(scenes as unknown as GenericScene[], opts),
+    batchInsertSummary: (counts, target, position, mode) => batchInsertSummary(counts, target, position, mode),
+    insertTargetKind: (scene) => insertTargetKind(scene as unknown as GenericScene),
+    undoLabels: {
+      sceneEdit: (names) => UNDO_TEXT.agentSceneEdit(names),
+      presetEdit: (owner) => UNDO_TEXT.agentPresetEdit(owner),
+      batchInsert: (count) => UNDO_TEXT.agentBatchInsert(count),
+    },
+    isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
+    flushHiddenWindow: () => sessionService.flushAllNow(),
+  };
+}

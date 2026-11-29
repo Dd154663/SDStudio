@@ -4,7 +4,7 @@
 // 지금은 read 만 — 쓰기 종류가 등록부에 있어도 목록에 없고, 부르면 모르는 도구와 같은 답이다.
 // A3 에서 이 상수만 고쳐 쓰기를 연다(그때 ask·preview 처리도 함께 — 지금은 실행하지 않고 오류로 답한다).
 //
-// 실행 순서: 찾기(노출·열림) → parse(입력 검증) → judge → run.
+// 실행 순서: 찾기(노출·열림) → parse(입력 검증) → judge → run(판정 preview 면 정의의 preview, 없으면 오류).
 
 import {
   ActionContext,
@@ -111,7 +111,10 @@ export async function callEndpointAction<D>(
     const v = judge(def, input, ctx, mode);
     if (v.verdict === 'forbidden') return toolError(v.reason);
     if (v.verdict === 'ask') return toolError(NOT_YET_CONFIRMABLE);
-    if (v.verdict === 'preview') return toolError(NOT_YET_PREVIEWABLE);
+    // 계획 모드: 정의에 미리보기가 있으면 그것(고치지 않고 바뀔 내용만), 없으면 종전 오류. ask 는 A3(확인 창)까지 오류 그대로.
+    if (v.verdict === 'preview') {
+      return def.preview ? ((await def.preview(input, ctx)) as AgentToolResult) : toolError(NOT_YET_PREVIEWABLE);
+    }
     return (await def.run(input, ctx)) as AgentToolResult;
   } catch (e: any) {
     return failure(e);

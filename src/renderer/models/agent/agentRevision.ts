@@ -14,7 +14,14 @@
 //   · 사전 세팅의 samplingProfiles·samplingProfileFamily — 사전 세팅 편집기가 마운트 때 activatePresetSamplingFamily 로 채운다.
 //   · 이미지·마스크·참조 이미지의 내용 — 있음 여부·개수만(sanitizeForAgent 와 같은 칸 기준), 이진처럼 보이는 글은 길이만.
 
-import { IMAGE_VALUE_KEYS, REFERENCE_LIST_KEYS, isMapLike, isSetLike, looksLikeBinary } from './agentReadShared';
+import {
+  IMAGE_VALUE_KEYS,
+  REFERENCE_LIST_KEYS,
+  isMapLike,
+  isSetLike,
+  looksLikeBinary,
+  plainOfWorkflowObject,
+} from './agentReadShared';
 
 export const REVISION_PREFIX = 'r1';
 
@@ -174,6 +181,40 @@ export function sceneRevisionMaterial(scene: RevisionScene, presetValue: unknown
  */
 export function sceneRevision(project: RevisionProject, scene: RevisionScene, presetValue?: unknown): string {
   return makeRevision(project, sceneRevisionMaterial(scene, presetValue));
+}
+
+/**
+ * 읽기 도구(scene_list·scene_detail)와 쓰기 도구가 함께 쓰는 씬 개정 번호 — 변형 씬은 사전 세팅을 읽을 모양으로 바꿔 넣는다.
+ * (A2 파트 4 에서 agentReadTools.ts 에서 옮김 — 읽기·쓰기가 같은 함수로 계산하도록. 계산은 그대로.)
+ */
+export function revisionOfScene(project: RevisionProject, scene: RevisionScene): string {
+  const presetValue = scene.type === 'inpaint' && scene.preset ? plainOfWorkflowObject(scene.preset) : undefined;
+  return sceneRevision({ id: project.id, name: project.name }, scene, presetValue);
+}
+
+export interface ParsedRevision {
+  project: string;
+  value: string;
+}
+
+/** `r1.<프로젝트>.<값>` 을 나눈다. 모양이 다르면 undefined. */
+export function parseRevision(text: unknown): ParsedRevision | undefined {
+  if (typeof text !== 'string') return undefined;
+  const parts = text.split('.');
+  if (parts.length !== 3 || parts[0] !== REVISION_PREFIX) return undefined;
+  if (!/^[0-9a-z]+$/.test(parts[1]) || !/^[0-9a-z]+$/.test(parts[2])) return undefined;
+  return { project: parts[1], value: parts[2] };
+}
+
+/** 받은 번호와 지금 번호의 대조 — same / other-project(프로젝트 부분이 다름) / changed(값 부분이 다름) / malformed. */
+export type RevisionMatch = 'same' | 'other-project' | 'changed' | 'malformed';
+
+export function compareRevision(given: unknown, current: string): RevisionMatch {
+  const g = parseRevision(given);
+  const c = parseRevision(current);
+  if (!g || !c) return 'malformed';
+  if (g.project !== c.project) return 'other-project';
+  return g.value === c.value ? 'same' : 'changed';
 }
 
 export interface PresetRevisionInput {

@@ -413,21 +413,27 @@ describe('읽기 전용', () => {
     expect(sc.mains).toEqual(['m']);
   });
 
-  test('소스 검사 — models/agent 는 쓰기·저장·삭제·세션 열기·목록 재구성·캐시 쓰기를 부르거나 불러오지 않는다', () => {
+  test('소스 검사 — models/agent 는 쓰기·저장·삭제·세션 열기·목록 재구성·캐시 쓰기를 부르거나 불러오지 않는다(쓰기 실행기 한 파일의 정확한 호출식만 예외)', () => {
     const dir = path.join(__dirname, '..', 'agent');
     const files = fs.readdirSync(dir).filter((f) => /\.tsx?$/.test(f));
     expect(files.sort()).toEqual([
       'agentActions.ts',
+      'agentBatchInsertTool.ts',
       'agentBridge.ts',
       'agentEndpoint.ts',
       'agentGate.ts',
       'agentPermission.ts',
+      'agentPresetEdit.ts',
       'agentPromptTools.ts',
       'agentReadShared.ts',
       'agentReadTools.ts',
       'agentRevision.ts',
       'agentRuntime.ts',
+      'agentSceneEdit.ts',
       'agentToolDefs.ts',
+      'agentWriteRuntime.ts',
+      'agentWriteShared.ts',
+      'agentWriteTools.ts',
       'promptStyleCheck.ts',
     ]);
     const forbidden = [
@@ -445,19 +451,74 @@ describe('읽기 전용', () => {
       /\bresourceSync\w*|ResourceSyncService/,
       /\btrashService\b|\bimageService\b|\bbackupService\b/,
       /\.set\(|\.delete\(|\.clear\(|\.splice\(|\.push\(/,
+      // A2 파트 4 에서 더함(조임 — 위 목록은 그대로): 되돌리기 기록·편집 세션·즉시 저장·잠금 조회·MobX 대입 묶음은
+      // 쓰기 실행기 한 파일(agentWriteRuntime.ts)에서 아래 예외 표의 호출식으로만.
+      /\b(editScenesFields|editSceneFields|editVariantScenesFields|editVariantFields|editWorkflowFields|applyBatchInsert\w*|setSceneField|setWorkflowField|setWorkflowItemValue|setVariantPresetField|setExtraPromptRecorded|captureSceneFields|captureVariantFields|touchSceneFieldEdit|touchVariantEdit|touchUndoEdit|flushSceneFieldEdit|hasOpenSceneFieldEdit)\b/,
+      /\bundoService\b|\.beginGroup\(|\.track\(/,
+      /\bflushAllNow\b|\bqueryProjectLock\b/,
+      /\brunInAction\b/,
     ];
+    /**
+     * 파일별 「정확한 호출식」 예외 표 — 그 파일의 줄에서 이 글자들을 지운 뒤에도 금지 이름이 남으면 실패.
+     * 표에 적은 호출식은 그 파일에 실제로 있어야 한다(표가 낡지 않게).
+     */
+    const allowed: Record<string, readonly string[]> = {
+      'agentWriteRuntime.ts': [
+        // 불러오기(한 모듈에 한 줄)
+        "import { runInAction } from 'mobx';",
+        "import { backend, sessionService } from '..';",
+        "import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';",
+        "import { editScenesFields, flushSceneFieldEdit, hasOpenSceneFieldEdit } from '../sceneFieldUndo';",
+        "import { editWorkflowFields } from '../presetUndo';",
+        "import { editVariantScenesFields } from '../variantSceneUndo';",
+        "import { undoService, UNDO_TEXT } from '../undoService';",
+        "import type { UndoService } from '../undoService';",
+        // 되돌리기 1항목이 되는 묶음 편집 함수(조사 요약 Q1)와 바깥 묶음
+        'editScenesFields(',
+        'editVariantScenesFields(',
+        'editWorkflowFields(',
+        'applyBatchInsertRecorded(',
+        '?? undoService',
+        'service.beginGroup(',
+        // 바깥 묶음을 열기 전 열린 편집 세션 확정 / 사람이 입력 중인지
+        'flushSceneFieldEdit()',
+        'hasOpenSceneFieldEdit()',
+        // 대입을 MobX 액션 하나로
+        'runInAction(',
+        // 쓰기 가능 판정 재료(읽기만)
+        'sessionService.isMirror(',
+        'backend.queryProjectLock(',
+        'sessionService as unknown as',
+        // 창이 숨겨져 있을 때 — 창을 숨길 때 부르는 바로 그 즉시 저장
+        'sessionService.flushAllNow()',
+      ],
+    };
     for (const f of files) {
       const src = fs
         .readFileSync(path.join(dir, f), 'utf-8')
         // 주석은 검사에서 뺀다(설명에 금지 이름을 적어 두었으므로)
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+      const exceptions = allowed[f] ?? [];
+      for (const expr of exceptions) {
+        expect({ file: f, expr, present: src.includes(expr) }).toEqual({ file: f, expr, present: true });
+      }
+      const strip = (line: string) => exceptions.reduce((l, expr) => l.split(expr).join(' '), line);
       for (const re of forbidden) {
         // results.push 처럼 이 모듈이 새로 만든 배열에 담는 것은 허용 — 그 한 줄만 빼고 본다
         const lines = src.split('\n').filter((l) => !/\bresults\.push\(item\)/.test(l));
-        const hit = lines.find((l) => re.test(l));
+        const hit = lines.find((l) => re.test(strip(l)));
         expect({ file: f, re: String(re), hit }).toEqual({ file: f, re: String(re), hit: undefined });
       }
     }
+  });
+
+  test('소스 검사의 예외 표는 표에 없는 금지 이름을 막는다(대조)', () => {
+    const exceptions = ['editScenesFields('];
+    const strip = (line: string) => exceptions.reduce((l, expr) => l.split(expr).join(' '), line);
+    const re = /\b(editScenesFields|setSceneField)\b/;
+    expect(re.test(strip('editScenesFields(s, gen, keys, label, mutate)'))).toBe(false);
+    expect(re.test(strip('setSceneField(s, scene, key, v, label)'))).toBe(true);
+    expect(/sessionService/.test(['sessionService.isMirror('].reduce((l, e) => l.split(e).join(' '), 'sessionService.delete(x)'))).toBe(true);
   });
 });

@@ -336,6 +336,11 @@ export const UNDO_TEXT = {
   // 2차 묶음 5 씬 불러오기 — sceneImportUndo.ts
   sceneTemplateImport: (template: string, count: number) => `씬 템플릿에서 씬 ${count}개 불러오기: ${template}`,
   sceneImportToProject: (count: number) => `현재 프로젝트에 씬 ${count}개 불러오기`,
+  // AI 에이전트 쓰기 도구(A2 파트 4 — models/agent/agentWriteRuntime.ts). 한 호출 = 1항목, 머리 「에이전트: 」 고정
+  agentSceneEdit: (names: readonly string[]) =>
+    names.length === 1 ? `에이전트: 씬 프롬프트 편집: ${names[0]}` : `에이전트: 씬 프롬프트 편집 ${names.length}개 씬`,
+  agentPresetEdit: (owner: string) => `에이전트: 사전 세팅 프롬프트 편집: ${owner}`,
+  agentBatchInsert: (count: number) => `에이전트: 일괄 삽입 ${count}개 씬`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

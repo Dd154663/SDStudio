@@ -50,12 +50,11 @@ import {
   NO_PROJECT,
   okResult,
   pageTooLarge,
-  plainOfWorkflowObject,
   sanitizeForAgent,
   sceneTypeOf,
   utf8ByteLength,
 } from './agentReadShared';
-import { sceneRevision } from './agentRevision';
+import { revisionOfScene as sharedRevisionOfScene } from './agentRevision';
 import {
   parsePieceList,
   parsePresetDetail,
@@ -64,6 +63,8 @@ import {
   presetDetail,
   promptPreview,
 } from './agentPromptTools';
+import type { AgentWriteOps } from './agentWriteShared';
+import { AGENT_WRITE_ACTIONS } from './agentWriteTools';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -211,6 +212,11 @@ export interface AgentReadDeps {
     preset: any,
     shared: any,
   ): AgentImageGenJobView | undefined;
+  /**
+   * A2 파트 4 — 쓰기 도구의 실행기(묶음 편집 함수·쓰기 가능 판정 재료). 읽기 도구는 쓰지 않는다.
+   * 실제 값은 agentWriteRuntime.ts 만 만든다. 없으면 쓰기 도구는 available 에서 멈춘다.
+   */
+  writer?: AgentWriteOps;
 }
 
 // ── 결과 모양(접속점 공용 — agentEndpoint.ts) ──
@@ -310,10 +316,9 @@ function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: Age
   return base;
 }
 
-/** 씬 개정 번호(agentRevision.ts — 저장하지 않고 지금 값에서 계산). */
+/** 씬 개정 번호(agentRevision.ts — 저장하지 않고 지금 값에서 계산). 쓰기 도구도 같은 함수를 쓴다. */
 export function revisionOfScene(session: AgentSessionView, scene: AgentSceneView): string {
-  const presetValue = scene.type === 'inpaint' && scene.preset ? plainOfWorkflowObject(scene.preset) : undefined;
-  return sceneRevision({ id: session.id, name: session.name }, scene, presetValue);
+  return sharedRevisionOfScene(session, scene);
 }
 
 const COMBINATION_NOTE =
@@ -563,7 +568,10 @@ function readAction<I>(
   };
 }
 
-/** 실제 등록부(읽기 일곱, AGENT_TOOL_NAMES 순서). 쓰기 행동은 A2 파트 4 에서 여기에 더한다. */
+/**
+ * 실제 등록부: 읽기 일곱(AGENT_TOOL_NAMES 순서) 뒤에 쓰기 셋(A2 파트 4 — agentWriteTools.ts, 종류 edit).
+ * 쓰기 셋은 AGENT_ENDPOINT_KINDS 에 edit 가 없어 접속점 목록에 나오지 않고 부르면 모르는 도구와 같은 답이다(A3 에서 연다).
+ */
 export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   readAction('project_overview', parseProjectOverview, projectOverview),
   readAction('scene_list', parseSceneList, sceneList),
@@ -572,6 +580,7 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   readAction('preset_detail', parsePresetDetail, presetDetail),
   readAction('piece_list', parsePieceList, pieceList),
   readAction('prompt_preview', parsePromptPreview, promptPreview),
+  ...AGENT_WRITE_ACTIONS,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */
@@ -581,6 +590,7 @@ export interface AgentRunOptions {
   platform?: AgentPlatform;
   mode?: AgentPermissionMode;
   write?: ActionContext<AgentReadDeps>['write'];
+  promptStyle?: ActionContext<AgentReadDeps>['promptStyle'];
 }
 
 export function listAgentTools() {
@@ -603,7 +613,12 @@ export async function runAgentTool(
     AGENT_ACTIONS,
     name,
     args,
-    { platform: options.platform ?? ENDPOINT_PLATFORM, deps, write: options.write },
+    {
+      platform: options.platform ?? ENDPOINT_PLATFORM,
+      deps,
+      write: options.write,
+      ...(options.promptStyle ? { promptStyle: options.promptStyle } : {}),
+    },
     options.mode ?? DEFAULT_AGENT_PERMISSION_MODE,
   );
 }
