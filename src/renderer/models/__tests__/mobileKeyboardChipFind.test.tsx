@@ -141,6 +141,53 @@ describe('모바일 키보드 위 칩 — 이 칸에서 찾기', () => {
     expect(chip()!.getAttribute('data-kbd-chip')).toBe('adjust');
   });
 
+  test('찾기 옵션 「정확」·「주석」 토글 — 처음 값은 꺼짐·켜짐, PC 검색 줄과 같은 규칙', async () => {
+    makeEditor('smile, light smile, {{Smile}}, ##smile##');
+    render(<MobileKeyboardChip onSearch={() => {}} />);
+    await focusEditor(0);
+    fireEvent.click(chip()!.querySelector('[data-kbd-chip-find]')!);
+    const q = document.querySelector('[data-kbd-chip-find-query]') as HTMLInputElement;
+    const count = () => document.querySelector('[data-kbd-chip-find-count]')!.textContent;
+    const exact = document.querySelector('[data-kbd-chip-find-exact]') as HTMLButtonElement;
+    const comments = document.querySelector('[data-kbd-chip-find-comments]') as HTMLButtonElement;
+    // 처음 값 = 종전 동작(글자 찾기, 주석 안도)
+    expect(exact.getAttribute('aria-pressed')).toBe('false');
+    expect(comments.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(q, { target: { value: 'smile' } });
+    expect(count()).toBe('1 / 4');
+    // 주석 끔 → 주석 안의 것이 빠진다
+    fireEvent.click(comments);
+    expect(comments.getAttribute('aria-pressed')).toBe('false');
+    expect(count()).toBe('1 / 3');
+    // 정확 켬 → 태그가 통째로 같은 것만(light smile 제외, 강조 괄호 안은 포함)
+    fireEvent.click(exact);
+    expect(exact.getAttribute('aria-pressed')).toBe('true');
+    expect(count()).toBe('1 / 2');
+    // 정확 일치에서 바꿀 말이 비면 바꾸기를 막는다
+    const all = document.querySelector('[aria-label="모두 바꾸기"]') as HTMLButtonElement;
+    const rep = document.querySelector('[data-kbd-chip-find-replacement]') as HTMLInputElement;
+    expect(all.disabled).toBe(true);
+    expect(rep.placeholder).toBe('바꿀 말(필수)');
+    fireEvent.change(rep, { target: { value: 'grin' } });
+    expect(all.disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(all);
+    });
+    expect(ta.value).toBe('grin, light smile, {{grin}}, ##smile##');
+  });
+
+  test('읽기 전용 칸은 바꾸기 없이 옵션 토글만', async () => {
+    makeEditor('cat, dog');
+    handle.find!.isReadOnly = () => true;
+    render(<MobileKeyboardChip onSearch={() => {}} />);
+    await focusEditor(1);
+    fireEvent.click(chip()!.querySelector('[data-kbd-chip-find]')!);
+    expect(document.querySelector('[data-kbd-chip-find-replace-row]')).toBeNull();
+    expect(document.querySelector('[data-kbd-chip-find-replacement]')).toBeNull();
+    expect(document.querySelector('[data-kbd-chip-find-option-row] [data-kbd-chip-find-exact]')).not.toBeNull();
+    expect(document.querySelector('[data-kbd-chip-find-option-row] [data-kbd-chip-find-comments]')).not.toBeNull();
+  });
+
   test('빈 구획이면 돋보기만 있는 작은 칩(칸에 글자가 있을 때), 빈 칸이면 칩 없음', async () => {
     weight = undefined;
     makeEditor('cat, , dog');

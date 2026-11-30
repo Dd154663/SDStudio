@@ -484,44 +484,73 @@ export default function MobileKeyboardChip({
           </button>
           {magnifier(true, () => closeFind({ focus: true }))}
         </div>
-        {!finder.readOnly && (
-          <div className="flex items-center gap-1" data-kbd-chip-find-replace-row>
-            <input
-              type="text"
-              data-kbd-chip-find-replacement
-              className={fieldCls}
-              placeholder="바꿀 말"
-              aria-label="바꿀 말"
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              value={finder.replacement}
-              onChange={(e) => finder.setReplacement(e.target.value)}
-              onKeyDown={(e) =>
-                promptFindEnterKey(e, () => {
-                  void finder.replaceOne();
-                })
-              }
-            />
-            <button
-              type="button"
-              className={btnShape + ' w-auto px-2.5 text-xs disabled:opacity-50 ' + offBtn}
-              disabled={finder.index < 0}
-              onClick={() => void finder.replaceOne()}
-            >
-              바꾸기
-            </button>
-            <button
-              type="button"
-              aria-label="모두 바꾸기"
-              className={btnShape + ' w-auto px-2.5 text-xs disabled:opacity-50 ' + offBtn}
-              disabled={finder.matches.length === 0}
-              onClick={() => void finder.replaceAll()}
-            >
-              모두
-            </button>
-          </div>
-        )}
+        {/* 둘째 줄 — 바꾸기(읽기 전용 칸이면 없음) + 찾기 옵션 「정확」·「주석」(PC 검색 줄과 같은 두 토글, 2026-11-30).
+            윗줄은 폭이 모자라 여기 오른쪽 끝(Aa·돋보기 바로 아래)에 둔다. 규칙·처음 값은 usePromptFind 한 벌. */}
+        <div
+          className="flex items-center justify-end gap-1"
+          data-kbd-chip-find-option-row
+          data-kbd-chip-find-replace-row={finder.readOnly ? undefined : ''}
+        >
+          {!finder.readOnly && (
+            <>
+              <input
+                type="text"
+                data-kbd-chip-find-replacement
+                className={fieldCls}
+                // 정확 일치에서는 빈 값으로 못 바꾼다(태그를 지우면 쉼표가 남음) — 터치에는 설명 풍선이 없어 칸에 적는다
+                placeholder={finder.exact ? '바꿀 말(필수)' : '바꿀 말'}
+                aria-label="바꿀 말"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                value={finder.replacement}
+                onChange={(e) => finder.setReplacement(e.target.value)}
+                onKeyDown={(e) =>
+                  promptFindEnterKey(e, () => {
+                    void finder.replaceOne();
+                  })
+                }
+              />
+              <button
+                type="button"
+                className={btnShape + ' w-auto px-2.5 text-xs disabled:opacity-50 ' + offBtn}
+                disabled={finder.index < 0 || finder.replaceBlocked}
+                onClick={() => void finder.replaceOne()}
+              >
+                바꾸기
+              </button>
+              <button
+                type="button"
+                aria-label="모두 바꾸기"
+                className={btnShape + ' w-auto px-2.5 text-xs disabled:opacity-50 ' + offBtn}
+                disabled={finder.matches.length === 0 || finder.replaceBlocked}
+                onClick={() => void finder.replaceAll()}
+              >
+                모두
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label="정확 일치"
+            aria-pressed={finder.exact}
+            data-kbd-chip-find-exact
+            className={btnShape + ' text-xs font-semibold ' + (finder.exact ? onBtn : offBtn)}
+            onClick={finder.toggleExact}
+          >
+            정확
+          </button>
+          <button
+            type="button"
+            aria-label="주석도 검색"
+            aria-pressed={finder.includeComments}
+            data-kbd-chip-find-comments
+            className={btnShape + ' text-xs font-semibold ' + (finder.includeComments ? onBtn : offBtn)}
+            onClick={finder.toggleComments}
+          >
+            주석
+          </button>
+        </div>
       </div>
     );
   }
