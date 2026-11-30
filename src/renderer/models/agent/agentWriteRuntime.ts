@@ -34,6 +34,8 @@
 //   · 프로젝트 조각 편집(A4 파트 5 piece_edit): 바깥 묶음 하나 안에 화면과 같은 기록 함수 — 그룹 추가 = editPieceGroups(session.library),
 //     조각 추가·글·multi = editPieceLibrary(그 그룹). 처음 값·자리는 pieceLibraryOps(화면 PieceEditor 와 같은 함수). 대상이 프로젝트의 Map 이라
 //     프로젝트 스택에만 기록된다(전역 조각은 건드리지 않음). 더한 것이 있으면 화면과 같은 자동완성 사전 갱신(reloadPieceLibraryDB).
+//   · 모두 바꾸기(A4 파트 7 prompt_replace): 바깥 묶음 하나 안에 위의 길을 그대로 — 씬 = editScenePromptsNow, 사전 세팅 = 대상마다
+//     editWorkflowFields, 조각 = piece_edit 와 같은 단계 처리(applyPieceSteps — edit_piece 만). 한 호출 = 1항목, 프로젝트 스택.
 //   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
 //     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
@@ -71,6 +73,7 @@ import type {
   AgentBatchInsertOptions,
   AgentPieceStep,
   AgentPresetStep,
+  AgentReplaceParts,
   AgentScenePromptEdit,
   AgentWriteOps,
 } from './agentWriteShared';
@@ -298,7 +301,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
    * 잡는다(화면도 프로젝트 조각에는 따로 저장 표시를 세우지 않음). 그룹·조각을 더했으면 끝난 뒤 화면의 reloadDB 와 같은 자동완성 사전 갱신
    * (sessionService.reloadPieceLibraryDB — 화면도 기다리지 않는다). 글·multi 만 바꾼 경우 화면은 갱신하지 않는다(사전은 이름만 담음).
    */
-  const editPiecesNow = (s: Session, steps: readonly AgentPieceStep[], label: string): void => {
+  /** 조각 단계들을 차례로(열린 묶음 안에서 부른다 — 묶음·편집 세션 확정은 부르는 쪽). 그룹·조각을 더했으면 true. */
+  const applyPieceSteps = (s: Session, steps: readonly AgentPieceStep[]): boolean => {
     const groupOf = (name: string): PieceLibrary => {
       const lib = s.library.get(name);
       // 준비 단계(같은 동기 흐름에서 다시 확인함)가 있다고 본 그룹이라 없을 수 없다 — 그래도 없으면 조용히 넘기지 않는다
@@ -306,46 +310,51 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       return lib;
     };
     let added = false;
+    for (const step of steps) {
+      if (step.kind === 'add_group') {
+        const lib = PieceLibrary.fromJSON(newPieceGroupJSON(step.group));
+        editPieceGroups(
+          s,
+          s.library,
+          [step.group],
+          UNDO_TEXT.pieceGroupAdd(step.group),
+          () => runInAction(() => addPieceGroupTo(s.library, step.group, lib)),
+          { service },
+        );
+        added = true;
+      } else if (step.kind === 'add_piece') {
+        const lib = groupOf(step.group);
+        const piece = Piece.fromJSON({ ...newPieceJSON(step.name), prompt: step.prompt, multi: step.multi });
+        editPieceLibrary(s, lib, (g) => UNDO_TEXT.pieceAdd(g, step.name), () => runInAction(() => appendPieceTo(lib, piece)), {
+          service,
+        });
+        added = true;
+      } else {
+        const lib = groupOf(step.group);
+        const piece = lib.pieces.find((p) => p.name === step.name);
+        if (!piece) throw new Error(`조각 편집: 조각 <${step.group}.${step.name}> 을(를) 찾지 못했습니다.`);
+        const inner = step.prompt !== undefined ? UNDO_TEXT.piecePrompt : UNDO_TEXT.pieceMulti;
+        editPieceLibrary(
+          s,
+          lib,
+          (g) => inner(g, step.name),
+          () =>
+            runInAction(() => {
+              if (step.prompt !== undefined) piece.prompt = step.prompt;
+              if (step.multi !== undefined) piece.multi = step.multi;
+            }),
+          { service },
+        );
+      }
+    }
+    return added;
+  };
+  const editPiecesNow = (s: Session, steps: readonly AgentPieceStep[], label: string): void => {
+    let added = false;
     flushSceneFieldEdit();
     const group = service.beginGroup(s, label);
     try {
-      for (const step of steps) {
-        if (step.kind === 'add_group') {
-          const lib = PieceLibrary.fromJSON(newPieceGroupJSON(step.group));
-          editPieceGroups(
-            s,
-            s.library,
-            [step.group],
-            UNDO_TEXT.pieceGroupAdd(step.group),
-            () => runInAction(() => addPieceGroupTo(s.library, step.group, lib)),
-            { service },
-          );
-          added = true;
-        } else if (step.kind === 'add_piece') {
-          const lib = groupOf(step.group);
-          const piece = Piece.fromJSON({ ...newPieceJSON(step.name), prompt: step.prompt, multi: step.multi });
-          editPieceLibrary(s, lib, (g) => UNDO_TEXT.pieceAdd(g, step.name), () => runInAction(() => appendPieceTo(lib, piece)), {
-            service,
-          });
-          added = true;
-        } else {
-          const lib = groupOf(step.group);
-          const piece = lib.pieces.find((p) => p.name === step.name);
-          if (!piece) throw new Error(`조각 편집: 조각 <${step.group}.${step.name}> 을(를) 찾지 못했습니다.`);
-          const inner = step.prompt !== undefined ? UNDO_TEXT.piecePrompt : UNDO_TEXT.pieceMulti;
-          editPieceLibrary(
-            s,
-            lib,
-            (g) => inner(g, step.name),
-            () =>
-              runInAction(() => {
-                if (step.prompt !== undefined) piece.prompt = step.prompt;
-                if (step.multi !== undefined) piece.multi = step.multi;
-              }),
-            { service },
-          );
-        }
-      }
+      added = applyPieceSteps(s, steps);
     } finally {
       group.commit();
     }
@@ -355,6 +364,31 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       } catch {
         /* 자동완성 갱신 실패는 편집 결과와 무관 */
       }
+    }
+  };
+  /**
+   * 모두 바꾸기(A4 파트 7 prompt_replace) — 바깥 묶음 하나(이름표 label) 안에서 기존 길을 그대로: 씬 = editScenePromptsNow(생성 editScenesFields·
+   * 변형 editVariantScenesFields — 둘 다면 그 안에서 묶음 하나 더, 하위 항목이 됨), 사전 세팅 = 대상마다 editWorkflowFields(preset_edit 와 같은
+   * 재료), 조각 = applyPieceSteps(edit_piece 만 — 더하는 것이 없어 자동완성 갱신 없음). 묶음을 열기 전에 열린 편집 세션을 확정한다. 전부 프로젝트 스택.
+   */
+  const replaceAcrossNow = (s: Session, parts: AgentReplaceParts, label: string): void => {
+    flushSceneFieldEdit();
+    const group = service.beginGroup(s, label);
+    try {
+      if (parts.scenes) editScenePromptsNow(s, parts.scenes, label);
+      for (const w of parts.workflows) {
+        editWorkflowFields(
+          s,
+          w.holders,
+          w.targets as unknown as [WorkflowFieldType | 'session', string][],
+          label,
+          () => runInAction(w.mutate),
+          { service },
+        );
+      }
+      if (parts.pieces.length > 0) applyPieceSteps(s, parts.pieces);
+    } finally {
+      group.commit();
     }
   };
   /** 묶음 편집 하나를 부르고, 그것이 쌓은 맨 위 항목(이름표가 같은 새 항목)을 잡아 둔다 */
@@ -445,6 +479,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       marked(s, label, () => editPiecesNow(s, steps, label));
     },
+    replaceAcross(session, parts, label) {
+      const s = session as unknown as Session;
+      marked(s, label, () => replaceAcrossNow(s, parts, label));
+    },
     async renameOneScene(session, scene, newName, label) {
       const s = session as unknown as Session;
       const sc = scene as unknown as GenericScene;
@@ -506,6 +544,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         if (one.op === 'add_piece') return UNDO_TEXT.agentPieceAdd(ref);
         return one.textChanged ? UNDO_TEXT.agentPieceText(ref) : UNDO_TEXT.agentPieceMulti(ref);
       },
+      promptReplace: (query, replacement, count) => UNDO_TEXT.agentPromptReplace(query, replacement, count),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

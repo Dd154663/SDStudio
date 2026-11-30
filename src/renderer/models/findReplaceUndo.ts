@@ -83,6 +83,11 @@ export interface FindReplaceUndoOptions {
   service?: UndoService;
   /** 씬 이름 되돌림이 부를 서비스(테스트용 — 기본은 models/index.ts 가 넣은 것) */
   structureOps?: SceneStructureOps;
+  /**
+   * 한 건의 새 글 계산(2026-11-30 A4 파트 8 — 창의 「정확 일치」·「주석도 검색」). 생략 = 종전 `현재 글.replaceAll(검색어, 바꿀 말)`.
+   * 기록 방식(보관·확정·묶음·순서)과는 무관하다 — 새 글을 만드는 식만 바꾼다.
+   */
+  compute?: (current: string, item: FindReplaceItem) => string;
 }
 
 function isThenable(v: unknown): v is PromiseLike<unknown> {
@@ -96,9 +101,10 @@ function applyItem(
   item: FindReplaceItem,
   search: string,
   replace: string,
+  compute?: FindReplaceUndoOptions['compute'],
 ): ApplyResult | Promise<ApplyResult> {
   const cur = item.getText();
-  const next = cur.replaceAll(search, replace);
+  const next = compute ? compute(cur, item) : cur.replaceAll(search, replace);
   if (cur === next) return 'same';
   const fail = (e: unknown): ApplyResult => {
     console.error('변환 실패:', item.location, e);
@@ -179,7 +185,7 @@ export async function replaceAllRecorded(
     }
     try {
       for (const item of content) {
-        const r = applyItem(item, search, replace);
+        const r = applyItem(item, search, replace, opts.compute);
         tally(isThenable(r) ? await r : r, item);
       }
     } finally {
@@ -191,7 +197,7 @@ export async function replaceAllRecorded(
     for (const item of sceneNames) {
       const scene = item.target.scene;
       const oldName = scene?.name;
-      const r = await applyItem(item, search, replace);
+      const r = await applyItem(item, search, replace, opts.compute);
       tally(r, item);
       if (r === 'ok' && scene && oldName !== undefined) {
         recordSceneRename(session, scene, oldName, { service, ops: opts.structureOps });
@@ -204,7 +210,7 @@ export async function replaceAllRecorded(
 
   // ── 3) 프로젝트 이름 — 묶음 밖, 기록하지 않음(D4) ──
   for (const item of projectNames) {
-    tally(await applyItem(item, search, replace), item);
+    tally(await applyItem(item, search, replace, opts.compute), item);
   }
 
   return {

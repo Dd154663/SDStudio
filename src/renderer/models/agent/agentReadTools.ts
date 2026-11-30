@@ -38,6 +38,7 @@ import {
   AGENT_TOOL_DEFS,
   AgentToolName,
   SCENE_LIST_DEFAULT_LIMIT,
+  SCENE_DETAIL_NAMES_MAX,
   SCENE_LIST_MAX_LIMIT,
   SCENE_NAME_MAX_LENGTH,
   TAG_CATEGORY_BY_NAME,
@@ -67,6 +68,7 @@ import type { AgentWriteOps } from './agentWriteShared';
 import type { AgentConfirmRunner } from './agentActions';
 import { AGENT_WRITE_ACTIONS } from './agentWriteTools';
 import { PROMPT_SEARCH_DEF } from './agentPromptSearch';
+import { PROMPT_REPLACE_DEF } from './agentPromptReplace';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -459,22 +461,82 @@ function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: 
   };
 }
 
-interface SceneDetailInput {
-  type: 'scene' | 'inpaint';
-  name: string;
-}
+type SceneDetailInput =
+  | { type: 'scene' | 'inpaint'; name: string; names?: undefined }
+  | { type: 'scene' | 'inpaint'; name?: undefined; names: string[] };
 
 function parseSceneDetail(args: unknown): SceneDetailInput {
-  const obj = readArgs(args, ['type', 'name']);
+  const obj = readArgs(args, ['type', 'name', 'names']);
   const type = sceneTypeOf(obj);
+  if (obj.names !== undefined) {
+    if (obj.name !== undefined) throw new InputError('name(씬 하나)과 names(여러 씬) 중 하나만 쓰세요.');
+    const list = obj.names;
+    if (!Array.isArray(list) || list.length === 0) throw new InputError('names 는 1개 이상의 씬 이름 배열이어야 합니다.');
+    if (list.length > SCENE_DETAIL_NAMES_MAX) {
+      throw new InputError(`names 는 한 번에 ${SCENE_DETAIL_NAMES_MAX}개까지입니다. 나눠서 부르세요.`);
+    }
+    for (const n of list) {
+      if (typeof n !== 'string' || n.length === 0 || n.length > SCENE_NAME_MAX_LENGTH) {
+        throw new InputError(`names 의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+      }
+    }
+    // 같은 이름을 두 번 주면 한 번만(준 순서 그대로)
+    return { type, names: (list as string[]).filter((n, i, all) => all.indexOf(n) === i) };
+  }
   const name = optString(obj, 'name', SCENE_NAME_MAX_LENGTH);
   if (!name) throw new InputError('name(씬 이름)이 필요합니다.');
   return { type, name };
 }
 
+export const SCENE_DETAIL_NOT_INCLUDED_NOTE =
+  '결과 크기 상한 때문에 notIncluded 의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_detail 을 다시 부르세요.';
+
+/** 여러 씬(names) — 준 순서대로 싣다가 크기 상한을 넘게 되면 멈추고 나머지 이름을 notIncluded 로(조용히 자르지 않음). */
+function sceneDetailMany(
+  input: { type: 'scene' | 'inpaint'; names: string[] },
+  deps: AgentReadDeps,
+  session: AgentSessionView,
+): AgentToolResult {
+  const { type, names } = input;
+  const map = type === 'scene' ? session.scenes : session.inpaints;
+  const limit = AGENT_RESULT_MAX_BYTES * 4;
+  const found = names.filter((n) => map.has(n));
+  const notFound = names.filter((n) => !map.has(n));
+  let items: Record<string, unknown>[] = [];
+  let notIncluded: string[] = [];
+  const build = (list: Record<string, unknown>[], rest: string[]) =>
+    okResult({
+      project: session.name,
+      type,
+      items: list,
+      notFound,
+      notIncluded: rest,
+      ...(rest.length > 0 ? { note: SCENE_DETAIL_NOT_INCLUDED_NOTE } : {}),
+    });
+  for (let i = 0; i < found.length; i++) {
+    const scene = map.get(found[i]) as AgentSceneView;
+    const item = sceneDetailData(deps, session, scene);
+    const next = items.concat([item]);
+    // 첫 씬이 혼자 상한을 넘으면 단일 씬(name)과 같은 오류
+    if (items.length === 0) {
+      const { bytes } = okResult(item);
+      if (bytes > limit) {
+        return toolError(`이 씬의 값이 약 ${Math.ceil(bytes / 1000)}KB 로 너무 커서 보내지 않았습니다. (Scene detail too large.)`);
+      }
+    } else if (build(next, found.slice(i + 1)).bytes > limit) {
+      // 남은 이름까지 notIncluded 로 실었을 때도 상한 안이어야 한다(그 목록도 결과의 일부)
+      notIncluded = found.slice(i);
+      break;
+    }
+    items = next;
+  }
+  return build(items, notIncluded).result;
+}
+
 async function sceneDetail(input: SceneDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
-  const { type, name } = input;
   const session = requireSession(deps);
+  if (input.names !== undefined) return sceneDetailMany({ type: input.type, names: input.names }, deps, session);
+  const { type, name } = input;
   const scene = (type === 'scene' ? session.scenes : session.inpaints).get(name);
   if (!scene) {
     return toolError(
@@ -607,6 +669,8 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   ...AGENT_WRITE_ACTIONS,
   // A4 파트 6 — 읽기 도구지만 맨 뒤(이미 나간 목록의 순서를 바꾸지 않는다 — 설치된 확장의 사본·고정 테스트)
   PROMPT_SEARCH_DEF,
+  // A4 파트 7 — 모두 바꾸기(쓰기 도구, 종류 edit)도 맨 뒤에 붙인다(같은 이유)
+  PROMPT_REPLACE_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

@@ -9,15 +9,18 @@
 // · 결과의 자리(where)는 그 쓰기 도구의 입력과 같은 말 + 그 대상의 개정 번호(revision). 번호는 이번 쪽에 나온 대상만,
 //   대상마다 한 번 계산한다(같은 씬의 여러 결과는 한 번).
 // · 일치 방식: text = 화면의 「이 칸에서 찾기」와 같은 함수(promptFind.findPromptMatches — 대소문자 무시, 주석 안 포함) /
-//   tag = 작성 방식 검사와 같은 구획 단어(promptStyleCheck.promptCheckTerms — 주석 제외·장식 벗김·밑줄=공백·소문자)가 통째로 같은 것.
+//   tag = 작성 방식 검사와 같은 구획 단어(promptTagMatch.promptCheckTerms — 주석 제외·장식 벗김·밑줄=공백·소문자)가 통째로 같은 것.
 //   조각 참조(<그룹.이름>)를 tag 로 찾으면 장식을 벗긴 구획이 그 참조와 글자 그대로 같은 것.
+//   A4 파트 8(2026-11-30): tag 의 셈·첫 곳·찾는 말 읽기는 화면의 「정확 일치」와 같은 순수 모듈(models/promptTagMatch.ts)로 옮겼다(뜻은 그대로).
+//   선택 입력 comments = 화면의 「주석도 검색」과 같은 스위치(생략 = text 포함·tag 제외 — 종전 그대로).
 // · 읽기 전용: 세션·씬·프리셋·조각 객체에서 읽기만, deps 는 조회 함수만(workflowDef·commonSetup·globalPieceLibrary).
 //   변형 씬의 사전 세팅은 읽기 도구와 같은 길(plainOfWorkflowObject — toJSON 사본)로 읽고, 씬은 쓰기를 막은 보기(Proxy)로 넘긴다.
 //   배열·Map 변경 메서드를 쓰지 않는다(소스 검사).
 
-import { parsePromptSegment, splitPromptSegments } from '../artistTags';
-import { promptCommentRanges, stripPromptComments } from '../promptCommentSyntax';
+import { promptCommentRanges } from '../promptCommentSyntax';
 import { findPromptMatches } from '../promptFind';
+import { parsePromptTagQuery, promptTagHit } from '../promptTagMatch';
+import type { PromptTagQuery } from '../promptTagMatch';
 import { ActionInputError, optInt, optString, readArgs } from './agentActions';
 import type { ActionDef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
@@ -28,8 +31,6 @@ import type { PresetTarget } from './agentPromptTools';
 import { SCENE_EDIT_TARGETS, sceneEditTextAt } from './agentSceneEdit';
 import type { SceneEditSpot, SceneEditTarget } from './agentSceneEdit';
 import { AGENT_RESULT_MAX_BYTES } from './agentToolDefs';
-import { promptCheckTerms } from './promptStyleCheck';
-import type { PromptCheckTerm } from './promptStyleCheck';
 import type { AgentPieceLibraryView, AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 
 export const PROMPT_SEARCH_QUERY_MAX_LENGTH = 200;
@@ -50,6 +51,8 @@ export interface PromptSearchInput {
   type: 'scene' | 'inpaint' | undefined;
   offset: number;
   limit: number;
+  /** 주석(##…##) 안도 볼지(A4 파트 8). 생략 = 처음 값(text 는 포함, tag 는 제외 — 종전 그대로). */
+  comments?: boolean;
 }
 
 // ── 1. 일치 규칙 ──
@@ -62,20 +65,19 @@ export interface FieldHit {
   commentCount: number;
 }
 
-interface Matcher {
+/** 칸 하나의 글에서 찾은 것(없으면 undefined). prompt_replace(A4 파트 7)도 같은 규칙으로 바꿀 곳을 센다. */
+export interface Matcher {
   hitIn(text: string): FieldHit | undefined;
 }
 
-/** 작성 방식 검사의 열쇠(소문자·밑줄→공백·artist: 접두)에서 접두를 뗀 이름 */
-function termName(t: PromptCheckTerm): string {
-  return t.artist ? t.key.slice('artist:'.length) : t.key;
-}
-
-/** text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수(대소문자 무시). 주석 안의 글자도 찾고 그 수를 따로 센다. */
-function textMatcher(query: string): Matcher {
+/**
+ * text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수(대소문자 무시). 주석 안의 글자도 찾고(comments 참 — 처음 값) 그 수를 따로 센다.
+ * comments 거짓이면 화면의 「주석도 검색」 끔과 같이 주석 안의 일치를 뺀다.
+ */
+function textMatcher(query: string, comments: boolean): Matcher {
   return {
     hitIn(text) {
-      const found = findPromptMatches(text, query, false);
+      const found = findPromptMatches(text, query, false, { includeComments: comments });
       if (found.length === 0) return undefined;
       const ranges = promptCommentRanges(text);
       const commentCount = found.filter((m) => ranges.some((r) => m.start >= r.start && m.end <= r.end)).length;
@@ -85,54 +87,14 @@ function textMatcher(query: string): Matcher {
 }
 
 /**
- * 원문에서 첫 일치 구획의 위치(문맥용). 원문을 쉼표·줄바꿈으로 나눈 구획마다(주석 안에만 있는 구획은 건너뜀) 그 구획의 주석을 걷은 글로
- * found 를 물어, 처음 답이 나온 구획 안에서 그 글자의 위치를 찾는다. 못 찾으면 글 전체에서 같은 글자, 그것도 없으면 맨 앞.
+ * tag 방식 — 쉼표·줄바꿈 구획이 통째로 같은 것(태그 하나 또는 조각 참조 하나). 셈·첫 곳은 화면의 「정확 일치」와 같은 모듈
+ * (promptTagMatch.promptTagHit — 작성 방식 검사와 같은 구획 단어). comments 거짓(처음 값)이면 주석 안은 보지 않는다.
  */
-function locateSegment(text: string, found: (segment: string) => string | undefined): { start: number; end: number } {
-  const ranges = promptCommentRanges(text);
-  const inComment = (a: number, b: number) => ranges.some((r) => a >= r.start && b <= r.end);
-  let pos = 0;
-  let fallback: string | undefined;
-  for (const seg of splitPromptSegments(text)) {
-    const at = pos;
-    pos += seg.length + 1;
-    if (!seg.trim() || inComment(at, at + seg.length)) continue;
-    const written = found(stripPromptComments(seg));
-    if (written === undefined) continue;
-    fallback = fallback ?? written;
-    const i = seg.indexOf(written);
-    if (i >= 0) return { start: at + i, end: at + i + written.length };
-  }
-  if (fallback !== undefined) {
-    const j = text.indexOf(fallback);
-    if (j >= 0) return { start: j, end: j + fallback.length };
-  }
-  return { start: 0, end: 0 };
-}
-
-/** tag 방식(태그) — 작성 방식 검사와 같은 구획 단어. artist: 로 찾으면 작가 접두가 있는 구획만, 아니면 접두와 무관하게 이름으로. */
-function tagMatcher(term: PromptCheckTerm): Matcher {
-  const name = termName(term);
-  const same = (t: PromptCheckTerm) => termName(t) === name && (!term.artist || t.artist);
+function tagMatcher(q: TagQuery, comments: boolean): Matcher {
   return {
     hitIn(text) {
-      const terms = promptCheckTerms(text).filter(same);
-      if (terms.length === 0) return undefined;
-      const loc = locateSegment(text, (seg) => promptCheckTerms(seg).find(same)?.text);
-      return { count: terms.length, ...loc, commentCount: 0 };
-    },
-  };
-}
-
-/** tag 방식(조각 참조) — 주석을 걷은 글의 구획 중 장식을 벗긴 알맹이가 그 참조와 글자 그대로 같은 것. */
-function pieceRefMatcher(ref: string): Matcher {
-  const isRef = (seg: string) => parsePromptSegment(seg).core.trim() === ref;
-  return {
-    hitIn(text) {
-      const count = splitPromptSegments(stripPromptComments(text)).filter(isRef).length;
-      if (count === 0) return undefined;
-      const loc = locateSegment(text, (seg) => (splitPromptSegments(seg).some(isRef) ? ref : undefined));
-      return { count, ...loc, commentCount: 0 };
+      const hit = promptTagHit(text, q, comments);
+      return hit ? { ...hit, commentCount: 0 } : undefined;
     },
   };
 }
@@ -142,21 +104,35 @@ export const TAG_QUERY_ONE_SEGMENT =
 export const TAG_QUERY_NOT_TAG =
   "query 를 태그 하나로 읽을 수 없습니다(비었거나 {a|b} 같은 무작위·| 가 든 말). 글자 그대로 찾으려면 match 'text' 를 쓰세요.";
 
-/** 입력의 query·match 로 일치 규칙을 만든다(tag 방식의 입력 검사 포함 — parse 에서 부른다). */
-export function matcherOf(query: string, match: PromptSearchMatch): Matcher {
-  if (match === 'text') return textMatcher(query);
-  if (/[,\n]/.test(query)) throw new ActionInputError(TAG_QUERY_ONE_SEGMENT);
-  const core = parsePromptSegment(query).core.trim();
-  if (core.startsWith('<') && core.endsWith('>') && core.length > 2) return pieceRefMatcher(core);
-  const terms = promptCheckTerms(query);
-  if (terms.length !== 1) throw new ActionInputError(TAG_QUERY_NOT_TAG);
-  return tagMatcher(terms[0]);
+/**
+ * tag 방식의 찾는 말(A4 파트 7 — prompt_search 와 prompt_replace 가 함께 쓴다): 구획 단어 하나(같은 단어 판정 same) 또는
+ * 조각 참조 하나(참조 구획 판정 isRef). 구획 하나·태그로 읽히지 않으면 입력 오류.
+ */
+export type TagQuery = PromptTagQuery;
+
+/** 읽기는 화면의 「정확 일치」와 같은 함수(promptTagMatch.parsePromptTagQuery — 대소문자 무시), 읽지 못하면 입력 오류. */
+export function tagQueryOf(query: string): TagQuery {
+  const r = parsePromptTagQuery(query);
+  if (!r.ok) throw new ActionInputError(r.reason === 'segments' ? TAG_QUERY_ONE_SEGMENT : TAG_QUERY_NOT_TAG);
+  return r.query;
+}
+
+/** 주석 포함 여부의 처음 값 — text 는 포함, tag 는 제외(A4 파트 8 의 comments 입력을 주지 않을 때 = 종전 그대로) */
+export function defaultCommentsOf(match: PromptSearchMatch): boolean {
+  return match === 'text';
+}
+
+/** 입력의 query·match(·comments)로 일치 규칙을 만든다(tag 방식의 입력 검사 포함 — parse 에서 부른다). */
+export function matcherOf(query: string, match: PromptSearchMatch, comments?: boolean): Matcher {
+  const withComments = comments ?? defaultCommentsOf(match);
+  if (match === 'text') return textMatcher(query, withComments);
+  return tagMatcher(tagQueryOf(query), withComments);
 }
 
 // ── 2. 입력 검증 ──
 
 export function parsePromptSearch(args: unknown): PromptSearchInput {
-  const obj = readArgs(args, ['query', 'match', 'scope', 'type', 'offset', 'limit']);
+  const obj = readArgs(args, ['query', 'match', 'scope', 'type', 'offset', 'limit', 'comments']);
   const query = optString(obj, 'query', PROMPT_SEARCH_QUERY_MAX_LENGTH);
   if (query === undefined || !query.trim()) {
     throw new ActionInputError(`query(찾을 말)는 1~${PROMPT_SEARCH_QUERY_MAX_LENGTH}자여야 합니다(공백만은 안 됨).`);
@@ -174,8 +150,10 @@ export function parsePromptSearch(args: unknown): PromptSearchInput {
   if (type !== undefined && scope !== 'all' && scope !== 'scenes') {
     throw new ActionInputError("type 은 씬을 찾을 때(scope 'all'·'scenes')만 씁니다.");
   }
+  const comments = obj.comments;
+  if (comments !== undefined && typeof comments !== 'boolean') throw new ActionInputError('comments 는 true 또는 false 여야 합니다.');
   // tag 방식의 query 검사(구획 하나·태그로 읽힘)는 여기서 — 실행 전에 입력 오류로
-  matcherOf(query, match as PromptSearchMatch);
+  matcherOf(query, match as PromptSearchMatch, comments);
   return {
     query,
     match: match as PromptSearchMatch,
@@ -183,6 +161,7 @@ export function parsePromptSearch(args: unknown): PromptSearchInput {
     type: type as 'scene' | 'inpaint' | undefined,
     offset: optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER),
     limit: optInt(obj, 'limit', PROMPT_SEARCH_DEFAULT_LIMIT, 1, PROMPT_SEARCH_MAX_LIMIT),
+    ...(comments !== undefined ? { comments } : {}),
   };
 }
 
@@ -196,6 +175,11 @@ function lazy(fn: () => string): () => string {
     return value;
   };
 }
+
+/** 찾은 칸의 자리(쓰기 도구의 입력과 같은 말) — prompt_replace 도 이 자리로 고친다. */
+export type PromptHitWhere = Where;
+/** 찾은 칸 하나(범위·도구·자리·번호·글·찾은 것) — prompt_replace 가 같은 목록을 받아 바꾼다. */
+export type PromptHit = Hit;
 
 type Where =
   | ({ kind: 'scene' } & SceneEditSpot)
@@ -298,10 +282,12 @@ export function sceneSearchFields(scene: AgentSceneView, deps: AgentReadDeps): {
   }, []);
 }
 
-function sceneHits(session: AgentSessionView, deps: AgentReadDeps, input: PromptSearchInput, m: Matcher): Hit[] {
+function sceneHits(session: AgentSessionView, deps: AgentReadDeps, input: PromptHitRange, m: Matcher): Hit[] {
   const types: readonly ('scene' | 'inpaint')[] = input.type ? [input.type] : ['scene', 'inpaint'];
+  const names = input.sceneNames;
   return types.reduce<Hit[]>((acc, type) => {
-    const list = Array.from((type === 'scene' ? session.scenes : session.inpaints).values());
+    const all = Array.from((type === 'scene' ? session.scenes : session.inpaints).values());
+    const list = names ? all.filter((s) => names.includes(s.name)) : all;
     return list.reduce<Hit[]>((inner, scene) => {
       const revision = lazy(() => revisionOfScene(session, scene));
       const hits = sceneSearchFields(scene, deps)
@@ -475,15 +461,32 @@ const distinct = (list: readonly string[]) => list.filter((x, i) => list.indexOf
 export const PROMPT_SEARCH_NOTE =
   "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_detail·preset_detail·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
 
+/** 찾는 범위(prompt_search 의 scope·type + prompt_replace 의 씬 이름 좁히기) */
+export interface PromptHitRange {
+  scope: PromptSearchScope;
+  type: 'scene' | 'inpaint' | undefined;
+  /** 있으면 이 이름의 씬만(type 과 함께 — 사전 세팅·조각에는 영향 없음) */
+  sceneNames?: readonly string[];
+}
+
+/**
+ * 범위 안의 찾은 칸 전부(씬 → 사전 세팅 → 조각 순서, 결과 순서와 같음). prompt_search 와 prompt_replace(A4 파트 7)가 같은 함수를 쓴다 —
+ * 찾는 범위·일치 규칙·순서가 한 벌.
+ */
+export function collectPromptHits(session: AgentSessionView, deps: AgentReadDeps, range: PromptHitRange, m: Matcher): PromptHit[] {
+  const { scope } = range;
+  return ([] as Hit[])
+    .concat(scope === 'all' || scope === 'scenes' ? sceneHits(session, deps, range, m) : [])
+    .concat(scope === 'all' || scope === 'presets' ? presetHits(session, deps, m) : [])
+    .concat(scope === 'all' || scope === 'pieces' ? pieceHits(session, deps, m) : []);
+}
+
 export async function promptSearch(input: PromptSearchInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = deps.getSession();
   if (!session) throw new ActionInputError(NO_PROJECT);
-  const m = matcherOf(input.query, input.match);
+  const m = matcherOf(input.query, input.match, input.comments);
   const { scope } = input;
-  const hits = ([] as Hit[])
-    .concat(scope === 'all' || scope === 'scenes' ? sceneHits(session, deps, input, m) : [])
-    .concat(scope === 'all' || scope === 'presets' ? presetHits(session, deps, m) : [])
-    .concat(scope === 'all' || scope === 'pieces' ? pieceHits(session, deps, m) : []);
+  const hits = collectPromptHits(session, deps, input, m);
   const summaryOf = (group: Hit['group'], unit: string) => {
     const list = hits.filter((h) => h.group === group);
     return { results: list.length, [unit]: distinct(list.map((h) => h.owner)) };
@@ -518,12 +521,24 @@ export const PROMPT_SEARCH_EMPTY_NOTE =
 
 // ── 5. 행동 정의 ──
 
+/** comments 입력의 설명 구절(prompt_search·prompt_replace 가 함께 쓴다 — A4 파트 8, 화면의 「주석도 검색」과 같은 뜻) */
+export const COMMENTS_PHRASE =
+  "comments(선택) = ##주석## 안도 볼지: 생략하면 'text' 는 봄·'tag' 는 안 봄(종전 그대로), true 면 'tag' 도 주석 기호만 빼고 그 안의 글을 같은 규칙으로 봄, false 면 'text' 도 주석 안의 일치를 뺌. ";
+
+/** comments 입력 칸(두 도구 공용) */
+export const COMMENTS_INPUT_SCHEMA = {
+  type: 'boolean',
+  description: "##주석## 안도 볼지. 생략 = 'text' 는 봄·'tag' 는 안 봄.",
+} as const;
+
 export const PROMPT_SEARCH_DESCRIPTION =
   '열린 프로젝트에서 어떤 말이 어느 프롬프트 칸에 쓰였는지 한 번에 찾습니다(읽기만 — 아무것도 바꾸지 않음). 찾는 범위는 쓰기 도구가 고칠 수 있는 프롬프트 칸과 같습니다: 씬(생성·변형)의 조합 조각 글·조각의 캐릭터 덧붙임·씬 네거티브·씬 캐릭터 프롬프트의 글과 네거티브·씬 캐릭터 공통 네거티브·변형 씬 사전 세팅의 프롬프트 칸(scene_edit 의 target 들), 프로젝트 사전 세팅의 프롬프트 칸(모든 작업 종류·모든 프리셋 — preset_detail 의 prompts), 프롬프트 조각의 글(이 프로젝트 + 전역 — 전역 조각은 읽기만). 씬 이름·이미지·생성 결과·해상도 같은 값은 찾지 않습니다. 태그 사전에서 태그를 찾는 것은 이 도구가 아니라 tag_search 입니다. ' +
   "일치 방식(match): 'text'(기본) = 글자 그대로의 부분 일치, 대소문자 무시, ##주석## 안의 글자도 찾음(결과의 inComment = 주석 안에서 찾은 수) / 'tag' = 쉼표·줄바꿈으로 나눈 구획 하나가 통째로 그 말과 같을 때만 — 가중치(1.2::…::)·괄호({ } [ ])·artist: 를 벗기고 밑줄과 공백·대소문자를 같게 보고 비교, 주석 안은 보지 않음(생성에 쓰이는 구획만). 예: 'tag' 로 smile 을 찾으면 smiley face 는 걸리지 않음. 'tag' 의 query 는 구획 하나(쉼표 없이)이고, artist:이름 으로 찾으면 작가 접두가 있는 구획만, 이름만 쓰면 접두와 무관. 조각 참조(<그룹.이름>)를 쓰는 곳은 'text' 로 <그룹.이름> 을 찾거나, 'tag' 로 그 참조 하나를 찾습니다(참조만 있는 구획). " +
+  COMMENTS_PHRASE +
   'scope = all(기본)·scenes·presets·pieces, type(scene·inpaint)은 씬 종류만 좁힘. ' +
   '결과 items 의 where 는 tool 에 적힌 쓰기 도구(scene_edit·preset_edit·piece_edit)의 입력과 같은 말이고 revision 은 그 대상의 개정 번호라, 찾은 뒤 바로 그 도구를 부를 수 있습니다(text 에는 칸의 새 글 전체 — context 는 찾은 곳 앞뒤 일부뿐이니 새 글을 만들 때는 상세 도구로 칸 전체를 읽으세요). count = 그 칸에서 찾은 횟수, context = 첫 곳의 앞뒤. summary 는 범위별 결과 수와 몇 개의 씬·사전 세팅·조각에서 나왔는지. ' +
-  `쪽을 나눠 읽습니다 — offset 부터 limit 개, 다음 쪽은 nextOffset(없으면 null). 결과가 약 ${Math.round(AGENT_RESULT_MAX_BYTES / 1000)}KB 를 넘으면 자르지 않고 limit 을 줄이라는 오류를 돌려줍니다.`;
+  `쪽을 나눠 읽습니다 — offset 부터 limit 개, 다음 쪽은 nextOffset(없으면 null). 결과가 약 ${Math.round(AGENT_RESULT_MAX_BYTES / 1000)}KB 를 넘으면 자르지 않고 limit 을 줄이라는 오류를 돌려줍니다. ` +
+  '찾은 것을 모두 같은 말로 바꾸려면 칸마다 읽고 고치지 말고 prompt_replace 를 쓰세요(같은 범위·같은 일치 방식으로 한 번에 바꿈).';
 
 export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_search',
@@ -561,6 +576,7 @@ export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, Ag
         maximum: PROMPT_SEARCH_MAX_LIMIT,
         description: `가져올 결과 수. 기본 ${PROMPT_SEARCH_DEFAULT_LIMIT}, 최대 ${PROMPT_SEARCH_MAX_LIMIT}.`,
       },
+      comments: COMMENTS_INPUT_SCHEMA,
     },
     required: ['query'],
     additionalProperties: false,

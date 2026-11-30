@@ -302,11 +302,11 @@ describe('등록 검사', () => {
     ).toThrow(ActionRegistryError);
   });
 
-  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 여덟(edit·확인 없음·undo), 맨 뒤에 읽기 prompt_search(A4 파트 6), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search']);
-    const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat(AGENT_ACTIONS.defs.slice(-1));
-    const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, -1);
-    expect(writes).toHaveLength(8);
+  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 이름 순서 고정', () => {
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace']);
+    const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat(AGENT_ACTIONS.defs.slice(-2, -1));
+    const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, -2).concat(AGENT_ACTIONS.defs.slice(-1));
+    expect(writes).toHaveLength(9);
     for (const d of reads) {
       expect(d.kind).toBe('read');
       expect(d.humanConfirm).toBe(false);
@@ -366,7 +366,7 @@ describe('접속점 노출 규칙', () => {
 
   test('실제 등록부: 읽기 일곱 + 쓰기 셋을 이름으로 부를 수 있음', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
-    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search']) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
   });
 
@@ -391,8 +391,17 @@ describe('접속점 노출 규칙', () => {
 
   test('편집 표시의 멱등(idempotentHint) 근거: 등록부의 edit 정의는 모두 revision 을 필수로 받는다', () => {
     const edits = AGENT_ACTIONS.defs.filter((d) => d.kind === 'edit');
-    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit']);
+    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_replace']);
     for (const d of edits) {
+      if (d.name === 'prompt_replace') {
+        // A4 파트 7 — 개정 번호 대신 바꿀 곳의 수(expected_matches)를 대조한다(같은 입력을 다시 부르면 지금 수 0 과 달라 거부 — 멱등).
+        // dry_run 은 바꾸지 않으므로 수 없이 받는다 — 스키마의 required 로는 적지 못해 parse 가 지킨다.
+        expect(() => d.parse({ query: 'a', replacement: 'b' })).toThrow('expected_matches');
+        expect(() => d.parse({ query: 'a', replacement: 'b', dry_run: false })).toThrow('expected_matches');
+        expect(() => d.parse({ query: 'a', replacement: 'b', dry_run: true })).not.toThrow();
+        expect(() => d.parse({ query: 'a', replacement: 'b', expected_matches: 3 })).not.toThrow();
+        continue;
+      }
       if (d.name === 'piece_edit') {
         // A4 파트 5 — 번호가 연산마다 달라(add_group = library_revision, add_piece·edit_piece = 그 그룹의 revision, 같은 호출의 add_group 으로
         // 만든 그룹 = 번호 없음) 스키마의 required 로는 적지 못한다. 같은 뜻을 parse 가 지킨다: 번호 없는 연산은 입력 오류.
@@ -587,13 +596,33 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
     expect(readTools()).toEqual(before());
     expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
     const all = listAgentTools().tools;
-    expect(all).toHaveLength(16);
+    expect(all).toHaveLength(17);
+    // A4 파트 7 — 쓰기 도구 prompt_replace 는 prompt_search 뒤, 맨 끝
+    expect(all[16].name).toBe('prompt_replace');
+    expect(Object.keys(all[16])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
+    expect(all[16].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프롬프트 모두 바꾸기' });
+    expect(Object.keys((all[16].inputSchema as any).properties)).toEqual([
+      'query',
+      'replacement',
+      'match',
+      'scope',
+      'type',
+      'scenes',
+      'dry_run',
+      'expected_matches',
+      'comments', // A4 파트 8 — 선택 입력(생략 = 종전 그대로), 맨 뒤에 더함
+    ]);
+    expect((all[16].inputSchema as any).required).toEqual(['query', 'replacement']);
+    for (const phrase of ['dry_run', 'expected_matches', '전부 아니면 전무', '되돌리기 한 번', '전역 조각·글로벌 프리셋', 'scene_edit', 'preview: true', '권한 모드']) {
+      expect(all[16].description).toContain(phrase);
+    }
     expect(all.slice(7, 15).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit']);
     // A4 파트 6 — 읽기 도구 prompt_search 는 쓰기 도구들 뒤, 맨 끝(이미 나간 순서를 바꾸지 않음)
     expect(all[15].name).toBe('prompt_search');
     expect(Object.keys(all[15])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
     expect(all[15].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프롬프트 찾기' });
-    expect(Object.keys((all[15].inputSchema as any).properties)).toEqual(['query', 'match', 'scope', 'type', 'offset', 'limit']);
+    // A4 파트 8 — 선택 입력 comments 를 맨 뒤에 더함(생략 = 종전 그대로)
+    expect(Object.keys((all[15].inputSchema as any).properties)).toEqual(['query', 'match', 'scope', 'type', 'offset', 'limit', 'comments']);
     expect((all[15].inputSchema as any).required).toEqual(['query']);
     for (const t of all.slice(7, 15)) {
       expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
@@ -673,10 +702,11 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
       '프롬프트 조각 목록',
       '프롬프트 미리보기',
     ]);
+    // A4 파트 7(사용자 요청) — scene_detail 에 선택 칸 names 하나를 더함(기존 칸·순서는 그대로, name·names 둘 중 하나라 required 없음)
     expect(tools.map((t) => Object.keys((t.inputSchema as any).properties))).toEqual([
       [],
       ['type', 'offset', 'limit', 'query'],
-      ['type', 'name'],
+      ['type', 'name', 'names'],
       ['query', 'category', 'limit'],
       ['workflow', 'name'],
       ['scope', 'group', 'query', 'offset', 'limit'],
@@ -685,7 +715,7 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
     expect(tools.map((t) => (t.inputSchema as any).required ?? null)).toEqual([
       null,
       null,
-      ['name'],
+      null,
       ['query'],
       null,
       null,

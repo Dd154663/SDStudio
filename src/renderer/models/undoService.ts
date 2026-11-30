@@ -365,6 +365,9 @@ export const UNDO_TEXT = {
   // 글은 그대로이고 랜덤 줄 선택(multi)만 바꾼 edit_piece
   agentPieceMulti: (ref: string) => `에이전트: 조각 랜덤 줄 선택 변경: ${ref}`,
   agentPieceEdit: (count: number) => `에이전트: 조각 편집 ${count}건`,
+  // A4 파트 7 — 모두 바꾸기(prompt_replace — 씬·프로젝트 사전 세팅·프로젝트 조각에 걸쳐도 한 호출 = 1항목)
+  agentPromptReplace: (search: string, replace: string, count: number) =>
+    `에이전트: 모두 바꾸기: ${clipUndoText(search)} → ${clipUndoText(replace)} (${count}곳)`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

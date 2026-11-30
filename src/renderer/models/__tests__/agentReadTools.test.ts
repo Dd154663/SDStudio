@@ -101,6 +101,8 @@ describe('정의', () => {
       'piece_edit',
       // A4 파트 6 — 읽기 도구지만 맨 뒤
       'prompt_search',
+      // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
+      'prompt_replace',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -306,6 +308,58 @@ describe('scene_detail', () => {
     expect((await runAgentTool('scene_detail', { name: 'a' }, none)).content[0].text).toMatch(/열린 프로젝트가 없습니다/);
   });
 
+  test('A4 파트 7 — names: 준 순서대로 여러 씬, 없는 이름은 notFound, 항목은 name 하나로 읽은 것과 같은 모양', async () => {
+    const { deps } = makeDeps(sessionOf([makeScene('a', { sceneUC: 'x' }), makeScene('b'), makeScene('c')]));
+    const single = await runAgentTool('scene_detail', { name: 'b' }, deps);
+    // name 하나의 결과는 종전 모양 그대로(배치 칸이 섞이지 않음)
+    expect(Object.keys(data(single))).not.toContain('items');
+    const r = await runAgentTool('scene_detail', { names: ['b', 'zzz', 'a', 'b'] }, deps);
+    expect(r.isError).toBeFalsy();
+    const d = data(r);
+    expect(Object.keys(d)).toEqual(['project', 'type', 'items', 'notFound', 'notIncluded']);
+    expect(d.type).toBe('scene');
+    expect(d.items.map((x: any) => x.name)).toEqual(['b', 'a']);
+    expect(d.items[0]).toEqual(data(single));
+    expect(d.items[1]).toEqual(data(await runAgentTool('scene_detail', { name: 'a' }, deps)));
+    expect(d.notFound).toEqual(['zzz']);
+    expect(d.notIncluded).toEqual([]);
+    // 변형 씬 종류로 찾으면 생성 씬 이름은 없는 이름
+    expect(data(await runAgentTool('scene_detail', { type: 'inpaint', names: ['a'] }, deps))).toMatchObject({ items: [], notFound: ['a'] });
+    // 입력 오류
+    for (const bad of [{ name: 'a', names: ['b'] }, { names: [] }, { names: 'a' }, { names: [1] }, { names: [''] }, { names: Array.from({ length: 41 }, (_, i) => `s${i}`) }]) {
+      expect((await runAgentTool('scene_detail', bad, deps)).isError).toBe(true);
+    }
+  });
+
+  test('A4 파트 7 — names 크기 상한: 준 순서대로 싣다가 넘으면 멈추고 나머지를 notIncluded(조용히 자르지 않음), 첫 씬이 혼자 넘으면 name 과 같은 오류', async () => {
+    const bigSlots = (n: number) => [Array.from({ length: n }, (_, i) => ({ id: `p${i}`, prompt: 'x'.repeat(15000), characterPrompts: [], enabled: true }))];
+    const { deps } = makeDeps(
+      sessionOf([
+        makeScene('a', { slots: bigSlots(4) }),
+        makeScene('b', { slots: bigSlots(4) }),
+        makeScene('c', { slots: bigSlots(4) }),
+        makeScene('d'),
+        makeScene('huge', { slots: bigSlots(12) }),
+      ]),
+    );
+    const r = await runAgentTool('scene_detail', { names: ['a', 'b', 'c', 'd'] }, deps);
+    expect(r.isError).toBeFalsy();
+    const d = data(r);
+    expect(d.items.map((x: any) => x.name)).toEqual(['a', 'b']);
+    expect(d.notIncluded).toEqual(['c', 'd']);
+    expect(d.note).toContain('notIncluded');
+    expect(r.content[0].text.length).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES * 4);
+    // 다시 부르면 나머지
+    expect(data(await runAgentTool('scene_detail', { names: d.notIncluded }, deps)).items.map((x: any) => x.name)).toEqual(['c', 'd']);
+    // 첫 씬이 혼자 상한을 넘으면 단일 씬과 같은 오류
+    const one = await runAgentTool('scene_detail', { name: 'huge' }, deps);
+    const many = await runAgentTool('scene_detail', { names: ['huge', 'a'] }, deps);
+    expect(one.isError).toBe(true);
+    expect(many).toEqual(one);
+    // 뒤에 있는 큰 씬은 notIncluded 로(다시 부르면 그때 오류)
+    expect(data(await runAgentTool('scene_detail', { names: ['d', 'huge'] }, deps))).toMatchObject({ notIncluded: ['huge'] });
+  });
+
   test('MobX 의 관찰 Map·Set·객체도 내부 관리 칸 없이 값만 나온다(2026-11-27 실기 — meta 에 observers_·hasMap_ 이 섞여 나옴)', async () => {
     const { observable } = jest.requireActual('mobx') as typeof import('mobx');
     const meta = observable.map<string, unknown>({ AugmentGen: { emotion: 'neutral', level: 2 } });
@@ -385,7 +439,7 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    expect(list.ok && (list.result as any).tools).toHaveLength(16);
+    expect(list.ok && (list.result as any).tools).toHaveLength(17);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);

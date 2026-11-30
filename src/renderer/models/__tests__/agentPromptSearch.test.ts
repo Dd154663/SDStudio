@@ -370,6 +370,27 @@ describe('두 일치 방식', () => {
     ).toBe(false);
   });
 
+  test('comments 입력(A4 파트 8) — 생략은 처음 값 그대로, true 면 tag 도 주석 안, false 면 text 도 주석 밖만', async () => {
+    const { a } = makeSession();
+    a.sceneCharacterUC = 'smile, ##smile, frown##, frown';
+    const field = async (args: Record<string, unknown>) =>
+      (await allItems({ scope: 'scenes', ...args })).find((it) => it.where.target === 'scene_character_negative');
+    // 생략 = 명시한 처음 값과 같은 결과
+    expect(await field({ query: 'smile' })).toEqual(await field({ query: 'smile', comments: true }));
+    expect(await field({ query: 'frown', match: 'tag' })).toEqual(await field({ query: 'frown', match: 'tag', comments: false }));
+    // text + false: 주석 안의 일치를 뺌(inComment 없음)
+    const t = await field({ query: 'smile', comments: false });
+    expect(t.count).toBe(1);
+    expect(t.inComment).toBeUndefined();
+    // tag + true: 주석 기호만 빼고 그 안의 구획도
+    expect((await field({ query: 'frown', match: 'tag', comments: true })).count).toBe(2);
+    expect((await field({ query: 'smile', match: 'tag', comments: true })).count).toBe(2);
+    // 잘못된 값은 입력 오류
+    const bad = await search({ query: 'smile', comments: 'yes' });
+    expect(bad.isError).toBe(true);
+    expect(text(bad)).toContain('comments');
+  });
+
   test('tag 의 문맥은 같은 글자가 앞의 다른 태그 안에 있어도 그 구획을 가리킨다', async () => {
     const { a } = makeSession();
     a.sceneCharacterUC = 'smiley face, ##smile##, smile';
@@ -693,6 +714,8 @@ describe('설명', () => {
     expect(d).toContain('scene_edit·preset_edit·piece_edit');
     expect(d).toContain('nextOffset');
     expect(d).toContain('limit 을 줄이라는 오류');
+    // A4 파트 7 — 같은 말로 전부 바꾸는 길 안내
+    expect(d).toContain('prompt_replace');
     expect(AGENT_ACTIONS.find('prompt_search')!.description).toBe(d);
   });
 });

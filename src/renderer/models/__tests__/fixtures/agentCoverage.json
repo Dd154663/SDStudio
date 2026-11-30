@@ -115,9 +115,9 @@
     "note": "이미지 내보내기 창"
   },
   "global:find-replace": {
-    "by": "prompt_search",
+    "by": "prompt_replace",
     "partial": true,
-    "note": "찾기(읽기)만 덮음 — 「모두 변환」은 닫힘(recorded:replaceAllRecorded), 바꾸기는 scene_edit·preset_edit·piece_edit"
+    "note": "대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 화면보다 좁음 — 씬·프로젝트 사전 세팅·프로젝트 조각만(캐릭터 프리셋·글로벌 프리셋·씬 이름·프로젝트 이름은 없음). 화면의 「모두 변환」 자체는 닫힘(recorded:replaceAllRecorded)"
   },
   "global:import-image": {
     "excluded": "exception",
@@ -506,7 +506,7 @@
   },
   "recorded:replaceAllRecorded": {
     "excluded": "closed",
-    "note": "찾기·바꾸기 「모두 변환」 — 위험 확인 창 + 되돌리기 일부(씬 프롬프트 부분은 scene_edit 로 같은 일)"
+    "note": "화면의 「모두 변환」은 닫힘(위험 확인 창 + 되돌리기 일부 — 글로벌 프리셋·씬 이름·프로젝트 이름까지) — 에이전트는 좁은 범위의 prompt_replace(씬·프로젝트 사전 세팅·프로젝트 조각, 되돌리기 1항목)"
   },
   "recorded:restoreProjectRecorded": {
     "later": "A5",
@@ -598,9 +598,9 @@
     "note": "이미지 삭제(뷰어)"
   },
   "shortcut:find-replace": {
-    "by": "prompt_search",
+    "by": "prompt_replace",
     "partial": true,
-    "note": "찾기 창 — 찾기(읽기)만 덮음, 바꾸기는 scene_edit·preset_edit·piece_edit"
+    "note": "찾기 창 — 대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 씬·프로젝트 사전 세팅·프로젝트 조각만(화면보다 좁음)"
   },
   "shortcut:image-clear-select": {
     "excluded": "screen-only",
@@ -851,9 +851,9 @@
     "note": "이미지 내보내기 창"
   },
   "toolbar:find-replace": {
-    "by": "prompt_search",
+    "by": "prompt_replace",
     "partial": true,
-    "note": "찾기(읽기)만 덮음 — 「모두 변환」은 닫힘(recorded:replaceAllRecorded), 바꾸기는 scene_edit·preset_edit·piece_edit"
+    "note": "대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 화면보다 좁음 — 씬·프로젝트 사전 세팅·프로젝트 조각만(캐릭터 프리셋·글로벌 프리셋·씬 이름·프로젝트 이름은 없음). 화면의 「모두 변환」 자체는 닫힘(recorded:replaceAllRecorded)"
   },
   "toolbar:image-review": {
     "later": "A8",

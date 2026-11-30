@@ -97,7 +97,7 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
 
 // ── 2. 대상 찾기·바뀔 내용 계산 ──
 
-interface PresetChange {
+export interface PresetChange {
   item: PresetEditItem;
   label: string;
   before: string;
@@ -121,6 +121,49 @@ function fieldNameOf(item: PresetEditItem, label: string): string {
   return item.index === undefined ? head : `${head} 캐릭터 ${item.index}${item.part === 'uc' ? ' 네거티브' : ''}`;
 }
 
+/**
+ * 고른 사전 세팅(t)의 칸 하나를 it.text 로 바꾸는 변경, 고칠 수 없으면 사유 글. preset_edit 와 prompt_replace(A4 파트 7)가 같은 함수를 쓴다
+ * (칸 판정 = preset_detail 의 prompts, 대입 규칙·캐릭터 목록 처리 한 벌). 대입은 돌려준 변경의 apply 로만(실행기 editWorkflow 안에서).
+ */
+export function presetChangeOf(session: AgentSessionView, t: PresetTarget, it: PresetEditItem): PresetChange | string {
+  const { prompts } = promptFieldsOf(t.def, t.presetPlain, t.sharedPlain, session.extraPrompt);
+  const entry = prompts.find((p) => p.source === it.source && p.field === it.field) as
+    | { label?: string; kind?: string }
+    | undefined;
+  if (!entry) {
+    const names = prompts.map((p) => `${String(p.source)}.${String(p.field)}`).join(', ') || '없음';
+    return `이 사전 세팅에서 고칠 수 있는 프롬프트 칸이 아닙니다(고칠 수 있는 칸: ${names} — preset_detail 의 prompts).`;
+  }
+  const holder = holderOf(session, t, it.source);
+  const label = String(entry.label ?? it.field);
+  if (entry.kind === 'characters') {
+    if (it.index === undefined) return '캐릭터 프롬프트 칸은 index(캐릭터 번호, 0부터)가 필요합니다.';
+    const list: any[] = Array.isArray(holder?.[it.field]) ? holder[it.field] : [];
+    const index = it.index;
+    if (index >= list.length) return `캐릭터 ${index} 가 없습니다(캐릭터 프롬프트 ${list.length}개, 0부터).`;
+    const part = it.part ?? 'prompt';
+    return {
+      item: it,
+      label,
+      before: textOf(list[index]?.[part]),
+      after: it.text,
+      apply: () => {
+        holder[it.field] = withCharacterPart(holder[it.field] ?? [], index, part, it.text);
+      },
+    };
+  }
+  if (it.index !== undefined) return '글 한 칸이라 index·part 를 쓰지 않습니다.';
+  return {
+    item: it,
+    label,
+    before: textOf(holder?.[it.field]),
+    after: it.text,
+    apply: () => {
+      holder[it.field] = it.text;
+    },
+  };
+}
+
 export function preparePresetEdit(
   session: AgentSessionView,
   deps: AgentReadDeps,
@@ -132,63 +175,12 @@ export function preparePresetEdit(
   const current = presetRevisionOfTarget(session, t);
   const bad = revisionProblem(input.revision, current);
   if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: `사전 세팅 「${t.presetName ?? t.def.title}」`, reason: bad }]) };
-  const { prompts } = promptFieldsOf(t.def, t.presetPlain, t.sharedPlain, session.extraPrompt);
   let problems: WriteProblem[] = [];
   let changes: PresetChange[] = [];
   for (const it of input.edits) {
-    const where = `edits[${it.at}] ${it.source}.${it.field}`;
-    const entry = prompts.find((p) => p.source === it.source && p.field === it.field) as
-      | { label?: string; kind?: string }
-      | undefined;
-    if (!entry) {
-      const names = prompts.map((p) => `${String(p.source)}.${String(p.field)}`).join(', ') || '없음';
-      problems = problems.concat([
-        { item: where, reason: `이 사전 세팅에서 고칠 수 있는 프롬프트 칸이 아닙니다(고칠 수 있는 칸: ${names} — preset_detail 의 prompts).` },
-      ]);
-      continue;
-    }
-    const holder = holderOf(session, t, it.source);
-    const label = String(entry.label ?? it.field);
-    if (entry.kind === 'characters') {
-      if (it.index === undefined) {
-        problems = problems.concat([{ item: where, reason: '캐릭터 프롬프트 칸은 index(캐릭터 번호, 0부터)가 필요합니다.' }]);
-        continue;
-      }
-      const list: any[] = Array.isArray(holder?.[it.field]) ? holder[it.field] : [];
-      const index = it.index;
-      if (index >= list.length) {
-        problems = problems.concat([{ item: where, reason: `캐릭터 ${index} 가 없습니다(캐릭터 프롬프트 ${list.length}개, 0부터).` }]);
-        continue;
-      }
-      const part = it.part ?? 'prompt';
-      changes = changes.concat([
-        {
-          item: it,
-          label,
-          before: textOf(list[index]?.[part]),
-          after: it.text,
-          apply: () => {
-            holder[it.field] = withCharacterPart(holder[it.field] ?? [], index, part, it.text);
-          },
-        },
-      ]);
-      continue;
-    }
-    if (it.index !== undefined) {
-      problems = problems.concat([{ item: where, reason: '글 한 칸이라 index·part 를 쓰지 않습니다.' }]);
-      continue;
-    }
-    changes = changes.concat([
-      {
-        item: it,
-        label,
-        before: textOf(holder?.[it.field]),
-        after: it.text,
-        apply: () => {
-          holder[it.field] = it.text;
-        },
-      },
-    ]);
+    const c = presetChangeOf(session, t, it);
+    if (typeof c === 'string') problems = problems.concat([{ item: `edits[${it.at}] ${it.source}.${it.field}`, reason: c }]);
+    else changes = changes.concat([c]);
   }
   if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
   const edits: PromptFieldEdit[] = changes.map((c) => ({ field: fieldNameOf(c.item, c.label), before: c.before, after: c.after }));

@@ -185,6 +185,12 @@ export interface AgentWriteOps {
    * 프로젝트 스택을 고른다 — 전역 조각은 고치지 않는다). 그룹·조각을 더했으면 끝난 뒤 화면과 같은 자동완성 사전 갱신을 부른다.
    */
   editPieces(session: AgentSessionView, steps: readonly AgentPieceStep[], label: string): void;
+  /**
+   * 모두 바꾸기(A4 파트 7 prompt_replace) — 씬·프로젝트 사전 세팅·프로젝트 조각에 걸친 고침을 되돌리기 1항목으로. 바깥 묶음 하나(묶음을 열기
+   * 전에 열린 편집 세션 확정) 안에서 기존 길을 그대로 부른다: 씬 = editScenePrompts 와 같은 길(생성 editScenesFields·변형
+   * editVariantScenesFields), 사전 세팅 = 대상마다 editWorkflowFields, 조각 = editPieces 와 같은 단계 처리(editPieceLibrary). 전부 프로젝트 스택.
+   */
+  replaceAcross(session: AgentSessionView, parts: AgentReplaceParts, label: string): void;
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -206,6 +212,8 @@ export interface AgentWriteOps {
     sceneRenameMany(count: number): string;
     presetArrange(workflowTitle: string, changed: readonly AgentPresetLabelOp[]): string;
     pieceEdit(changed: readonly AgentPieceLabelOp[]): string;
+    /** 모두 바꾸기(A4 파트 7) — 「에이전트: 모두 바꾸기: smile → grin (44곳)」 */
+    promptReplace(query: string, replacement: string, count: number): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -216,6 +224,20 @@ export interface AgentWriteOps {
    * (executeWrite 가 한 번 더 감싼다). 글 자체(전/후)는 넘기지 않는다 — 이름표·바뀐 항목 수·대상 이름만.
    */
   recordApplied(rec: AgentAppliedRecord): void;
+}
+
+/** prompt_replace 의 사전 세팅 고침 하나(대상 하나 = editWorkflowFields 한 번 — preset_edit 의 editWorkflow 와 같은 재료) */
+export interface AgentWorkflowReplace {
+  holders: { preset?: unknown; shared?: unknown };
+  targets: readonly AgentWorkflowTarget[];
+  mutate: () => void;
+}
+
+/** prompt_replace 가 한 묶음으로 고치는 것(없는 부분은 비움) */
+export interface AgentReplaceParts {
+  scenes: AgentScenePromptEdit | null;
+  workflows: readonly AgentWorkflowReplace[];
+  pieces: readonly AgentPieceStep[];
 }
 
 /** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
@@ -266,7 +288,8 @@ export interface AgentAppliedActivity {
     | 'scene_arrange'
     | 'scene_rename'
     | 'preset_arrange'
-    | 'piece_edit';
+    | 'piece_edit'
+    | 'prompt_replace';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;

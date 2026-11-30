@@ -328,6 +328,24 @@ describe('「모두 변환」 = 되돌리기 1항목(프로젝트 범위)', () =
   });
 });
 
+describe('일치 방식(compute — 2026-11-30 「정확 일치」·「주석도 검색」)', () => {
+  test('compute 로 새 글만 바뀌고 기록 방식(1항목·되돌림·라벨)은 그대로, 생략하면 종전 replaceAll', async () => {
+    const { service } = harness();
+    const w = makeWorld();
+    w.a.slots[0][0].prompt = '{{cat}}, cat ears, ##cat##';
+    const items = collect(w, 'cat').filter((i) => i.target.kind === 'sceneSlots');
+    const compute = jest.fn((cur: string) => cur.replace('{{cat}}', '{{dog}}'));
+    const out = await replaceAllRecorded(w.session, items, 'cat', 'dog', { service, compute });
+    expect(compute).toHaveBeenCalled();
+    expect(w.a.slots[0][0].prompt).toBe('{{dog}}, cat ears, ##cat##');
+    expect(w.a.slots[0][0].characterPrompts[0]).toBe('cat ears'); // compute 가 바꾸지 않은 글 = 같음 → 건너뜀(세지 않음)
+    expect(out.replaced).toBe(1);
+    expect(service.entries(w.session).past.map((e) => e.label)).toEqual([UNDO_TEXT.findReplaceAll('cat', 'dog', 1)]);
+    expect(await service.undo(w.session)).toBe(true);
+    expect(w.a.slots[0][0].prompt).toBe('{{cat}}, cat ears, ##cat##');
+  });
+});
+
 describe('확인 창 문구(A11 — Enter·버튼 공용)', () => {
   test('기록 밖 범위가 결과에 있을 때만 「되돌릴 수 없습니다」', () => {
     const w = makeWorld();

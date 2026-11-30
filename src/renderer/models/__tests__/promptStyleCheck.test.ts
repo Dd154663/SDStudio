@@ -280,11 +280,9 @@ describe('문법 알림', () => {
   test('괄호 짝 — 닫히지 않음·남는 닫기·종류 어긋남', async () => {
     const { lookup } = makeLookup();
     const r = await checkPromptStyle(one('{smile, 1girl\nred hair], (jeans'), 'natural', lookup);
-    expect(r.syntaxNotes.map((x) => [x.kind, x.text])).toEqual([
-      ['unbalanced-bracket', '{smile'],
-      ['unbalanced-bracket', 'red hair]'],
-      ['unbalanced-bracket', '(jeans'],
-    ]);
+    // A4 파트 7 — 한 칸의 괄호 알림은 한 건(걸린 구획을 모아서). 종전에는 구획마다 한 건씩 셋
+    expect(r.syntaxNotes.map((x) => [x.kind, x.text])).toEqual([['unbalanced-bracket', '{smile, red hair], (jeans']]);
+    expect(summarizePromptStyleCheck(r)).toContain('괄호 짝이 맞지 않는 칸 1개: {smile, red hair], (jeans');
   });
 
   test('이모티콘 태그의 괄호는 짝 검사에서 뺌(다른 괄호의 짝도 흐트러뜨리지 않음)', async () => {
@@ -300,6 +298,70 @@ describe('문법 알림', () => {
     const before = '(smile:1.2), {oops';
     const r = await checkPromptStyle(one(before + ', smile', before), 'natural', lookup);
     expect(r.syntaxNotes).toEqual([]);
+  });
+
+  test('A4 파트 7 — 강조 괄호가 이모티콘 구획을 건너 짝을 이루면 오탐 없음(실기 모양)', async () => {
+    const { lookup } = makeLookup();
+    for (const text of [
+      '{{{grin, :>}}}',
+      '{{happy, smile}}, {{{closed eyes, {{^ ^, hand over own mouth}}}}}',
+      '{{{{{{{> <}}}}}}}',
+      '[[[[[comic]]]]]',
+      '1girl, {{{grin, :>}}}, {{{{{{{> <}}}}}}}, [[[[[comic]]]]], {{happy, smile}}',
+      '[[:<]], {{ ;) }}, [:(, sad]',
+    ]) {
+      const r = await checkPromptStyle(one(text), 'natural', lookup);
+      expect({ text, notes: r.syntaxNotes }).toEqual({ text, notes: [] });
+    }
+  });
+
+  test('A4 파트 7 — 진짜 짝이 안 맞는 글은 계속 잡고, 이모티콘 단독은 계속 면제', async () => {
+    const { lookup } = makeLookup();
+    const bad = async (text: string) => (await checkPromptStyle(one(text), 'natural', lookup)).syntaxNotes.map((x) => x.text);
+    expect(await bad('{{{grin, :>}}')).toEqual(['{{{grin']);
+    expect(await bad('{{smile}, :)')).toEqual(['{{smile}']);
+    expect(await bad('smile]], :<')).toEqual(['smile]]']);
+    expect(await bad('{smile, (jeans')).toEqual(['{smile, (jeans']);
+    // 이모티콘 단독
+    expect(await bad(':(')).toEqual([]);
+    expect(await bad('>:)')).toEqual([]);
+    expect(await bad(':}, :{, ;]')).toEqual([]);
+    // 이모티콘 구획의 여는 괄호가 글자 괄호 사이에 끼어도 글자 괄호를 오류로 만들지 않음
+    expect(await bad('{smile, {{:<, grin}')).toEqual([]);
+    expect(await bad('{smile, :{, grin}')).toEqual([]);
+    expect(await bad('[smile, :[, grin], {{x}')).toEqual(['{{x}']);
+  });
+
+  test('A4 파트 7 — 한 칸의 같은 종류 괄호 알림은 한 번만(구획이 많으면 「외 N곳」)', async () => {
+    const { lookup } = makeLookup();
+    const r = await checkPromptStyle(one('{a, {b, {c, {d, {e'), 'natural', lookup);
+    expect(r.syntaxNotes).toEqual([{ field: 'f', kind: 'unbalanced-bracket', text: '{a, {b, {c 외 2곳' }]);
+    const same = await checkPromptStyle(one('{{{{{{{{smile'), 'natural', lookup);
+    expect(same.syntaxNotes).toEqual([{ field: 'f', kind: 'unbalanced-bracket', text: '{{{{{{{{smile' }]);
+    // 칸이 둘이면 칸마다 한 건
+    const two = await checkPromptStyle(
+      [
+        { field: 'a', before: '', after: '{x' },
+        { field: 'b', before: '', after: 'y]' },
+      ],
+      'natural',
+      lookup,
+    );
+    expect(two.syntaxNotes.map((n) => n.field)).toEqual(['a', 'b']);
+    // SD 식 가중치도 같은 글자는 한 번만
+    const sd = await checkPromptStyle(one('(smile:1.2), (smile:1.2)'), 'natural', lookup);
+    expect(sd.syntaxNotes).toEqual([{ field: 'f', kind: 'sd-weight', text: '(smile:1.2)' }]);
+  });
+
+  test('A4 파트 7 — 고치기 전에 이미 괄호 문제가 있던 칸은 태그를 바꿔도 새 알림으로 치지 않음', async () => {
+    const { lookup } = makeLookup();
+    const before = '{{{smile, 1girl, {oops';
+    const after = '{{{grin, 1girl, {oops';
+    const r = await checkPromptStyle(one(after, before), 'natural', lookup);
+    expect(r.syntaxNotes).toEqual([]);
+    // 고치기 전에 없던 문제는 알림
+    const fresh = await checkPromptStyle(one('{{grin, 1girl', '{{smile}}, 1girl'), 'natural', lookup);
+    expect(fresh.syntaxNotes.map((n) => n.kind)).toEqual(['unbalanced-bracket']);
   });
 
   test('strict 에서도 문법 알림만으로는 거부하지 않음', async () => {

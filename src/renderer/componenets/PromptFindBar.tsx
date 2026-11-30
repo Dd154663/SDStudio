@@ -9,7 +9,11 @@ import React, {
 import { FaChevronDown, FaChevronUp, FaTimes } from 'react-icons/fa';
 import {
   findPromptMatches,
+  isBlockedExactReplacement,
   pickPromptMatchIndex,
+  PROMPT_FIND_COMMENTS_HINT,
+  PROMPT_FIND_EXACT_EMPTY_HINT,
+  PROMPT_FIND_EXACT_HINT,
   promptFindCountLabel,
   promptFindPrefill,
   replaceAllPromptMatches,
@@ -17,6 +21,7 @@ import {
   stepPromptMatchIndex,
   type PromptFindEditResult,
   type PromptFindMatch,
+  type PromptFindOptions,
   type PromptFindTarget,
 } from '../models/promptFind';
 import {
@@ -44,6 +49,14 @@ export interface PromptFindController {
   setReplacement(r: string): void;
   caseSensitive: boolean;
   toggleCase(): void;
+  /** 「정확 일치」(처음 = 꺼짐) — 쉼표로 나눈 태그 하나가 통째로 같을 때만(규칙 models/promptTagMatch). */
+  exact: boolean;
+  toggleExact(): void;
+  /** 「주석도 검색」(처음 = 켜짐 — 종전 동작) — 끄면 ##…## 안의 일치를 뺀다. */
+  includeComments: boolean;
+  toggleComments(): void;
+  /** 정확 일치에서 바꿀 말이 비어 바꾸기를 막는 중(태그를 지우면 쉼표가 남으므로) */
+  replaceBlocked: boolean;
   matches: PromptFindMatch[];
   index: number;
   countLabel: string;
@@ -67,6 +80,8 @@ export function usePromptFind(
   const [query, setQueryState] = useState('');
   const [replacement, setReplacement] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
+  const [exact, setExact] = useState(false);
+  const [includeComments, setIncludeComments] = useState(true);
   const [anchor, setAnchor] = useState(0);
   const [domVersion, setDomVersion] = useState(0);
   const [scrollTick, setScrollTick] = useState(0);
@@ -87,6 +102,9 @@ export function usePromptFind(
     setQueryState(promptFindPrefill(t, sel[0], sel[1]));
     setReplacement('');
     setCaseSensitive(false);
+    // 「정확 일치」·「주석도 검색」도 대소문자 토글처럼 열 때마다 처음 값으로(검색 줄이 열려 있는 동안만 기억)
+    setExact(false);
+    setIncludeComments(true);
     setAnchor(sel[0]);
     setScrollTick((x) => x + 1);
     setOpenId((x) => x + 1);
@@ -105,10 +123,16 @@ export function usePromptFind(
     };
   }, [on, target]);
 
-  const matches = useMemo(
-    () => (on ? findPromptMatches(text, query, caseSensitive) : []),
-    [on, text, query, caseSensitive],
+  // 처음 값(정확 일치 끔·주석도 검색 켬)이면 스위치를 넘기지 않는다 — 종전 호출 그대로
+  const findOpts = useMemo<PromptFindOptions | undefined>(
+    () => (!exact && includeComments ? undefined : { exact, includeComments }),
+    [exact, includeComments],
   );
+  const matches = useMemo(
+    () => (on ? findPromptMatches(text, query, caseSensitive, findOpts) : []),
+    [on, text, query, caseSensitive, findOpts],
+  );
+  const replaceBlocked = isBlockedExactReplacement(replacement, findOpts);
   const index = pickPromptMatchIndex(matches, anchor);
   const current = index >= 0 ? matches[index] : undefined;
 
@@ -196,6 +220,17 @@ export function usePromptFind(
       setCaseSensitive((v) => !v);
       setScrollTick((x) => x + 1);
     },
+    exact,
+    toggleExact: () => {
+      setExact((v) => !v);
+      setScrollTick((x) => x + 1);
+    },
+    includeComments,
+    toggleComments: () => {
+      setIncludeComments((v) => !v);
+      setScrollTick((x) => x + 1);
+    },
+    replaceBlocked,
     matches,
     index,
     countLabel: promptFindCountLabel(query, index, matches.length),
@@ -204,16 +239,16 @@ export function usePromptFind(
     next: () => move(1),
     prev: () => move(-1),
     replaceOne: async () => {
-      if (!current) return;
+      if (!current || replaceBlocked) return;
       const start = current.start;
       await run((t) =>
-        replacePromptMatchAt(t, query, caseSensitive, start, replacement),
+        replacePromptMatchAt(t, query, caseSensitive, start, replacement, findOpts),
       );
     },
     replaceAll: async () => {
-      if (matches.length === 0) return;
+      if (matches.length === 0 || replaceBlocked) return;
       await run((t) =>
-        replaceAllPromptMatches(t, query, caseSensitive, replacement),
+        replaceAllPromptMatches(t, query, caseSensitive, replacement, findOpts),
       );
     },
     focusBack: (collapse?: boolean) => {
@@ -271,6 +306,12 @@ export function promptFindBarWidth(viewWidth: number): number {
 }
 
 const iconBtn = 'icon-button icon-only flex-none w-7 h-7 flex items-center justify-center';
+
+/** 켜진 토글(대소문자 구분·정확 일치·주석도 검색 공용 — 색 단추가 아니라 테두리·글자색만) */
+const TOGGLE_ON_STYLE: React.CSSProperties = {
+  color: 'var(--c-focus-ring)',
+  boxShadow: 'inset 0 0 0 1px var(--c-focus-ring)',
+};
 
 export const PromptFindBar = React.forwardRef<
   HTMLDivElement,
@@ -423,18 +464,37 @@ export const PromptFindBar = React.forwardRef<
           title="대소문자 구분"
           aria-pressed={finder.caseSensitive}
           data-prompt-find-case
-          style={
-            finder.caseSensitive
-              ? {
-                  color: 'var(--c-focus-ring)',
-                  boxShadow: 'inset 0 0 0 1px var(--c-focus-ring)',
-                }
-              : undefined
-          }
+          style={finder.caseSensitive ? TOGGLE_ON_STYLE : undefined}
           onMouseDown={(e) => e.preventDefault()}
           onClick={finder.toggleCase}
         >
           Aa
+        </button>
+        <button
+          type="button"
+          className={iconBtn + ' text-xs font-semibold'}
+          aria-label="정확 일치"
+          title={'정확 일치 — ' + PROMPT_FIND_EXACT_HINT}
+          aria-pressed={finder.exact}
+          data-prompt-find-exact
+          style={finder.exact ? TOGGLE_ON_STYLE : undefined}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={finder.toggleExact}
+        >
+          정확
+        </button>
+        <button
+          type="button"
+          className={iconBtn + ' text-xs font-semibold'}
+          aria-label="주석도 검색"
+          title={'주석도 검색 — ' + PROMPT_FIND_COMMENTS_HINT}
+          aria-pressed={finder.includeComments}
+          data-prompt-find-comments
+          style={finder.includeComments ? TOGGLE_ON_STYLE : undefined}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={finder.toggleComments}
+        >
+          주석
         </button>
         <button
           type="button"
@@ -467,7 +527,8 @@ export const PromptFindBar = React.forwardRef<
           <button
             type="button"
             className="round-button btn-neutral flex-none text-xs px-2 py-1"
-            disabled={finder.index < 0}
+            disabled={finder.index < 0 || finder.replaceBlocked}
+            title={finder.replaceBlocked ? PROMPT_FIND_EXACT_EMPTY_HINT : undefined}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void finder.replaceOne()}
           >
@@ -476,7 +537,8 @@ export const PromptFindBar = React.forwardRef<
           <button
             type="button"
             className="round-button btn-neutral flex-none text-xs px-2 py-1"
-            disabled={finder.matches.length === 0}
+            disabled={finder.matches.length === 0 || finder.replaceBlocked}
+            title={finder.replaceBlocked ? PROMPT_FIND_EXACT_EMPTY_HINT : undefined}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void finder.replaceAll()}
           >

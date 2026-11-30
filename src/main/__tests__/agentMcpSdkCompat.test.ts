@@ -115,9 +115,12 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'piece_edit',
     // A4 파트 6 — 읽기 도구지만 맨 뒤(이미 나간 순서를 바꾸지 않음)
     'prompt_search',
+    // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
+    'prompt_replace',
   ]);
   expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   for (const t of tools.slice(7, 15)) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   }

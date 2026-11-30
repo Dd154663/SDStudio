@@ -46,7 +46,7 @@ import {
   WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
 } from './agentWriteShared';
-import type { Prepared, WriteProblem } from './agentWriteShared';
+import type { AgentScenePromptEdit, Prepared, WriteProblem } from './agentWriteShared';
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 import type { AgentPieceView, AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 
@@ -438,28 +438,32 @@ function changeView(c: SceneChange, withText: boolean) {
   };
 }
 
+/**
+ * 바뀌는 변경들 → 실행기 editScenePrompts 의 묶음(생성 씬·변형 씬으로 나눠 담을 키와 대입). scene_edit 와 prompt_replace(A4 파트 7)가
+ * 같은 함수로 만든다(담을 키·대입 규칙 한 벌).
+ */
+export function scenePromptEditOf(live: readonly SceneChange[]): AgentScenePromptEdit {
+  const gen = live.filter((c) => c.scene.type === 'scene');
+  const vars = live.filter((c) => c.scene.type === 'inpaint');
+  return {
+    scenes: uniqueScenes(gen),
+    sceneKeys: unionKeys(gen.map((c) => c.sceneKeys)),
+    applyScenes: () => gen.forEach((c) => c.apply()),
+    variants: uniqueScenes(vars),
+    variantKeys: {
+      scene: unionKeys(vars.map((c) => c.sceneKeys)),
+      preset: unionKeys(vars.map((c) => c.presetKeys)),
+    },
+    applyVariants: () => vars.forEach((c) => c.apply()),
+  };
+}
+
 function applyScenePlan(deps: AgentReadDeps, plan: ScenePlan): void {
   const writer = deps.writer;
   if (!writer) return;
   const live = plan.changes.filter(changed);
-  const gen = live.filter((c) => c.scene.type === 'scene');
-  const vars = live.filter((c) => c.scene.type === 'inpaint');
   const names = uniqueScenes(live).map((s) => s.name);
-  writer.editScenePrompts(
-    plan.session,
-    {
-      scenes: uniqueScenes(gen),
-      sceneKeys: unionKeys(gen.map((c) => c.sceneKeys)),
-      applyScenes: () => gen.forEach((c) => c.apply()),
-      variants: uniqueScenes(vars),
-      variantKeys: {
-        scene: unionKeys(vars.map((c) => c.sceneKeys)),
-        preset: unionKeys(vars.map((c) => c.presetKeys)),
-      },
-      applyVariants: () => vars.forEach((c) => c.apply()),
-    },
-    writer.undoLabels.sceneEdit(names),
-  );
+  writer.editScenePrompts(plan.session, scenePromptEditOf(live), writer.undoLabels.sceneEdit(names));
 }
 
 function sceneRefs(session: AgentSessionView, plan: ScenePlan) {
@@ -548,6 +552,22 @@ export function sceneEditTextAt(scene: AgentSceneView, spot: SceneEditSpot, deps
   const c = spot.type === 'scene' ? generationChange(scene, item) : variantChange(scene, item, deps);
   if (typeof c === 'string' || !c.isText) return undefined;
   return c.before as string;
+}
+
+/**
+ * 그 자리의 글을 text 로 바꾸는 변경(prompt_replace — A4 파트 7). scene_edit 의 준비와 같은 함수(generationChange·variantChange)라
+ * 자리 해석·거부 판정·대입 규칙(변형 씬 첫 조각과 preset.prompt 의 이중 보관 등)이 한 벌이다. 고칠 수 없으면 사유 글.
+ * 대입은 돌려준 변경의 apply 로만(실행기 editScenePrompts 안에서).
+ */
+export function sceneChangeAt(
+  scene: AgentSceneView,
+  spot: SceneEditSpot,
+  text: string,
+  deps: AgentReadDeps,
+): SceneChange | string {
+  if (spot.target === 'piece_enabled') return '켬끔은 글이 아닙니다.';
+  const item: SceneEditItem = { ...spot, at: 0, revision: '', text };
+  return spot.type === 'scene' ? generationChange(scene, item) : variantChange(scene, item, deps);
 }
 
 // ── 4. 행동 정의 ──

@@ -193,6 +193,64 @@ describe('이 칸에서 찾기·바꾸기(PC 검색 줄)', () => {
     await waitFor(() => expect(count()).toBe('3 / 3'));
   });
 
+  test('「정확 일치」·「주석도 검색」 토글 — 대소문자 토글과 같은 줄·같은 모양, 처음 값(끔·켬)은 열 때마다', () => {
+    const { toggle } = setup({ value: 'smile, light smile, ##smile##, smiley' });
+    open(toggle);
+    const exact = document.querySelector('[data-prompt-find-exact]') as HTMLButtonElement;
+    const comments = document.querySelector('[data-prompt-find-comments]') as HTMLButtonElement;
+    const caseBtn = document.querySelector('[data-prompt-find-case]') as HTMLButtonElement;
+    // 같은 줄(같은 부모), 대소문자 토글 바로 뒤에 차례로, 같은 class
+    expect(exact.parentElement).toBe(caseBtn.parentElement);
+    const row = Array.from(caseBtn.parentElement!.querySelectorAll('button'));
+    expect(row.indexOf(exact)).toBe(row.indexOf(caseBtn) + 1);
+    expect(row.indexOf(comments)).toBe(row.indexOf(caseBtn) + 2);
+    expect(exact.className).toBe(caseBtn.className);
+    expect(comments.className).toBe(caseBtn.className);
+    expect(exact.getAttribute('aria-label')).toBe('정확 일치');
+    expect(comments.getAttribute('aria-label')).toBe('주석도 검색');
+    expect(exact.title).toContain('쉼표로 나눈 태그 하나가 통째로 같을 때만 찾습니다');
+    expect(comments.title).toContain('주석(##…##) 안도 찾습니다');
+    expect(exact.getAttribute('aria-pressed')).toBe('false');
+    expect(comments.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.change(query(), { target: { value: 'smile' } });
+    expect(count()).toBe('1 / 4'); // 처음 값 = 종전(부분 일치·주석 안 포함)
+    fireEvent.click(exact);
+    expect(exact.getAttribute('aria-pressed')).toBe('true');
+    expect(count()).toBe('1 / 2'); // smile·##smile##
+    fireEvent.click(comments);
+    expect(count()).toBe('1 / 1');
+    fireEvent.click(exact);
+    expect(count()).toBe('1 / 3'); // 부분 일치에서 주석 안 제외
+
+    // 닫았다 열면 처음 값으로
+    open(toggle);
+    open(toggle);
+    expect((document.querySelector('[data-prompt-find-exact]') as HTMLElement).getAttribute('aria-pressed')).toBe('false');
+    expect((document.querySelector('[data-prompt-find-comments]') as HTMLElement).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('정확 일치의 바꾸기는 알맹이만, 빈 바꿀 말이면 바꾸기 단추를 막는다', async () => {
+    const { toggle, onChange } = setup({ value: '{{smile}}, light smile, 1.2::smile::' });
+    open(toggle);
+    fireEvent.change(query(), { target: { value: 'smile' } });
+    fireEvent.click(document.querySelector('[data-prompt-find-exact]')!);
+    expect(count()).toBe('1 / 2');
+    const buttons = () => Array.from(document.querySelectorAll('[data-prompt-find-replace-row] button')) as HTMLButtonElement[];
+    // 빈 바꿀 말 — 막음(안내는 title)
+    expect(buttons().every((b) => b.disabled)).toBe(true);
+    expect(buttons()[0].title).toContain('빈 값으로 바꿀 수 없습니다');
+    const rep = document.querySelector('[data-prompt-find-replacement]') as HTMLInputElement;
+    fireEvent.change(rep, { target: { value: 'grin' } });
+    expect(buttons().every((b) => !b.disabled)).toBe(true);
+    const all = buttons().find((b) => b.textContent === '모두 바꾸기')!;
+    await act(async () => {
+      fireEvent.click(all);
+    });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('{{grin}}, light smile, 1.2::grin::'));
+    await waitFor(() => expect(count()).toBe('없음'));
+  });
+
   test('CSS.highlights 가 있으면 칠하고 닫으면 지운다', () => {
     const reg = new Map<string, any>();
     (globalThis as any).CSS = { highlights: reg };

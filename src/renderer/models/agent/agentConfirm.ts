@@ -344,6 +344,35 @@ function pieceEditLines(p: any): string[] {
   return capLines(list.map((v: any) => `· ${pieceEditOpLine(v)}`));
 }
 
+/** prompt_replace 미리보기의 samples[] 한 항목 → 「대상」(A4 파트 7 — 자리는 prompt_search 의 where) */
+function replaceTargetOf(s: any): string {
+  const w = s?.where ?? {};
+  if (w.kind === 'scene') return sceneTargetOf(w);
+  if (w.kind === 'preset') return presetTargetOf({ ...w, label: s?.label });
+  return `조각 ${clipText(String(w.reference ?? ''), CONFIRM_NAME_MAX)}`;
+}
+
+/** prompt_replace 미리보기 → 머리 한 줄(무엇을 무엇으로·몇 곳·범위별 수) + 표본 몇 줄 */
+function replaceLines(p: any): string[] {
+  const matches = typeof p?.matches === 'number' ? p.matches : 0;
+  if (matches === 0) return [CONFIRM_TEXT.noChange];
+  const how = p?.match === 'tag' ? '태그 통째' : '글자 그대로';
+  const sm = p?.summary ?? {};
+  const parts = [
+    sm.scenes?.generation ? `생성 씬 ${sm.scenes.generation}개` : '',
+    sm.scenes?.variant ? `변형 씬 ${sm.scenes.variant}개` : '',
+    sm.presets?.presets ? `사전 세팅 ${sm.presets.presets}개` : '',
+    sm.pieces?.pieces ? `조각 ${sm.pieces.pieces}개` : '',
+  ].filter((x) => x);
+  const head = `· 「${clipText(String(p?.query ?? ''), CONFIRM_NAME_MAX)}」 → 「${clipText(String(p?.replacement ?? ''), CONFIRM_NAME_MAX)}」 모두 바꾸기(${how}) — ${matches}곳${parts.length > 0 ? `: ${parts.join('·')}` : ''}`;
+  const samples = Array.isArray(p?.samples) ? p.samples : [];
+  const shown = samples
+    .slice(0, CONFIRM_LINES_MAX - 1)
+    .map((s: any) => `· ${replaceTargetOf(s)} — ${describeTextChange(String(s?.before ?? ''), String(s?.after ?? ''))}`);
+  const rest = typeof p?.fields === 'number' ? p.fields - shown.length : 0;
+  return [head].concat(shown, rest > 0 ? [`· 외 ${rest}칸`] : []);
+}
+
 /**
  * 확인 창의 글. preview = 정의의 preview 결과의 structuredContent(모양은 도구마다 — 쓰기 도구 셋의 미리보기).
  * 모르는 도구는 바뀔 내용 줄 없이 머리·요약·끝 문장만.
@@ -365,6 +394,7 @@ export function buildAgentConfirmText(input: {
   else if (input.tool === 'scene_rename') lines = renameLines(p);
   else if (input.tool === 'preset_arrange') lines = presetArrangeLines(p);
   else if (input.tool === 'piece_edit') lines = pieceEditLines(p);
+  else if (input.tool === 'prompt_replace') lines = replaceLines(p);
   return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
     .concat(lines.length > 0 ? [lines.join('\n')] : [])
     .concat([CONFIRM_TEXT.foot(seconds)])

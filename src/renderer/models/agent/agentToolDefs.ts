@@ -29,6 +29,8 @@ export const PIECE_QUERY_MAX_LENGTH = 100;
 export const PIECE_GROUP_MAX_LENGTH = 300;
 /** 조각 이름 글자 수 상한(A4 파트 5 piece_edit — 그룹 이름과 같은 값) */
 export const PIECE_NAME_MAX_LENGTH = 300;
+/** scene_detail 의 names(여러 씬 한 번에 — A4 파트 7) 개수 상한 */
+export const SCENE_DETAIL_NAMES_MAX = 40;
 export const PROMPT_PREVIEW_DEFAULT_LIMIT = 3;
 export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
@@ -116,17 +118,24 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'scene_detail',
     '씬 상세',
-    '씬 하나의 편집 가능한 값(프롬프트 슬롯·네거티브·캐릭터 프롬프트·해상도, 변형 씬은 사전 세팅 값). 이미지 파일 목록·이미지 데이터는 싣지 않고 개수만 줍니다.',
+    `씬 하나의 편집 가능한 값(프롬프트 슬롯·네거티브·캐릭터 프롬프트·해상도, 변형 씬은 사전 세팅 값). 이미지 파일 목록·이미지 데이터는 싣지 않고 개수만 줍니다. 여러 씬을 한 번에 읽으려면 name 대신 names(씬 이름 목록, 최대 ${SCENE_DETAIL_NAMES_MAX}개)를 쓰세요 — 결과는 items(씬마다 name 하나로 읽은 것과 같은 모양)·notFound(없는 이름)·notIncluded(크기 상한 때문에 이번에 싣지 못한 이름 — 다시 부르세요).`,
     {
       type: SCENE_TYPE_PROP,
       name: {
         type: 'string',
         minLength: 1,
         maxLength: SCENE_NAME_MAX_LENGTH,
-        description: '씬 이름(scene_list 의 name 그대로).',
+        description: '씬 이름(scene_list 의 name 그대로). names 와 함께 쓰지 않습니다.',
+      },
+      // A4 파트 7(2026-11-30 사용자 요청) — 선택 칸 하나를 더함(기존 칸·이름·순서는 그대로). name 과 둘 중 하나라 required 는 두지 않는다.
+      names: {
+        type: 'array',
+        minItems: 1,
+        maxItems: SCENE_DETAIL_NAMES_MAX,
+        items: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+        description: `여러 씬을 한 번에 읽을 때의 씬 이름 목록(최대 ${SCENE_DETAIL_NAMES_MAX}개, 준 순서대로). name 과 함께 쓰지 않습니다.`,
       },
     },
-    ['name'],
   ),
   def(
     'tag_search',

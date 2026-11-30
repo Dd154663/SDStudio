@@ -8,14 +8,10 @@
 //  · 문법 알림(SD 식 (tag:1.2)·괄호 짝)은 방식과 무관, 거부 사유가 아니다.
 //  · backend 를 import 하지 않는다. 이 폴더의 소스 검사(agentGuard.test.ts)에 걸리지 않게 Map·배열 변경 메서드를 쓰지 않는다.
 
-import {
-  ARTIST_CATEGORY,
-  hasArtistPrefix,
-  parsePromptSegment,
-  splitPromptSegments,
-  stripArtistPrefix,
-} from '../artistTags';
+import { ARTIST_CATEGORY } from '../artistTags';
 import { stripPromptComments } from '../promptCommentSyntax';
+import { promptCheckTerms } from '../promptTagMatch';
+import type { PromptCheckTerm } from '../promptTagMatch';
 
 // ── 작성 방식 ──
 
@@ -119,175 +115,12 @@ export interface PromptStyleCheckOptions {
 }
 
 export const PROMPT_STYLE_LIST_LIMIT = 50;
-/** 한 구획 안 인라인 무작위의 조합을 전부 펼치는 상한. 넘으면 대안마다 한 번씩만 나오게 펼친다. */
-const INLINE_RANDOM_FULL_LIMIT = 64;
-
-// ── 인라인 무작위 {a|b} 펼치기 ──
-// 규칙은 PromptService.expandInlineRandom 과 같다: 맨 위 깊이에 | 가 있는 {…} 만 무작위, 없으면 강조 괄호(안쪽은 다시 본다),
-// 닫히지 않은 { 부터는 글자 그대로, 고른 대안은 trim. PromptService 는 backend 를 끌어오므로 import 하지 않고 같은 규칙으로 읽는다.
-
-interface InlineGroup {
-  alts: InlineNode[][];
-}
-type InlineNode = string | InlineGroup;
-
-function parseInline(value: string): InlineNode[] {
-  let out: InlineNode[] = [];
-  let buf = '';
-  const flush = () => {
-    if (buf) out = out.concat([buf]);
-    buf = '';
-  };
-  for (let index = 0; index < value.length; index++) {
-    if (value[index] !== '{') {
-      buf += value[index];
-      continue;
-    }
-    let depth = 1;
-    let closeIndex = -1;
-    let separators: number[] = [];
-    for (let cursor = index + 1; cursor < value.length; cursor++) {
-      const char = value[cursor];
-      if (char === '{') depth++;
-      else if (char === '}') {
-        depth--;
-        if (depth === 0) {
-          closeIndex = cursor;
-          break;
-        }
-      } else if (char === '|' && depth === 1) {
-        separators = separators.concat([cursor]);
-      }
-    }
-    if (closeIndex < 0) {
-      buf += value.slice(index);
-      break;
-    }
-    const inner = value.slice(index + 1, closeIndex);
-    if (separators.length === 0) {
-      buf += '{';
-      flush();
-      out = out.concat(parseInline(inner));
-      buf = '}';
-    } else {
-      flush();
-      const bounds = [index].concat(separators, [closeIndex]);
-      const alts = bounds
-        .slice(0, -1)
-        .map((b, i) => parseInline(value.slice(b + 1, bounds[i + 1]).trim()));
-      out = out.concat([{ alts }]);
-    }
-    index = closeIndex;
-  }
-  flush();
-  return out;
-}
-
-/** 노드 목록을 쉼표·줄바꿈(무작위 묶음 바깥의 것만)에서 나눈다. */
-function splitInlineSegments(nodes: InlineNode[]): InlineNode[][] {
-  let segments: InlineNode[][] = [[]];
-  for (const node of nodes) {
-    if (typeof node !== 'string') {
-      segments = segments.slice(0, -1).concat([segments[segments.length - 1].concat([node])]);
-      continue;
-    }
-    const pieces = node.split(/[,\n]/);
-    pieces.forEach((piece, i) => {
-      if (i > 0) segments = segments.concat([[]]);
-      if (piece) {
-        segments = segments.slice(0, -1).concat([segments[segments.length - 1].concat([piece])]);
-      }
-    });
-  }
-  return segments;
-}
-
-/** 무작위 묶음을 모두 풀어 낸 글의 후보들. 조합이 상한을 넘으면 대안마다 한 번씩(나머지는 첫 대안). */
-function inlineVariants(nodes: InlineNode[]): string[] {
-  const groups = nodes.filter((n): n is InlineGroup => typeof n !== 'string');
-  if (groups.length === 0) return [nodes.join('')];
-  const options = groups.map((g) =>
-    Array.from(new Set(g.alts.flatMap((a) => inlineVariants(a)))),
-  );
-  const total = options.reduce((acc, o) => acc * Math.max(1, o.length), 1);
-  let picks: string[][];
-  if (total <= INLINE_RANDOM_FULL_LIMIT) {
-    picks = options.reduce<string[][]>(
-      (acc, opts) => acc.flatMap((p) => opts.map((o) => p.concat([o]))),
-      [[]],
-    );
-  } else {
-    const base = options.map((o) => o[0] ?? '');
-    picks = [base].concat(
-      options.flatMap((opts, gi) =>
-        opts.slice(1).map((o) => base.map((b, i) => (i === gi ? o : b))),
-      ),
-    );
-  }
-  return Array.from(
-    new Set(
-      picks.map((pick) => {
-        let gi = 0;
-        return nodes
-          .map((n) => {
-            if (typeof n === 'string') return n;
-            const v = pick[gi];
-            gi += 1;
-            return v;
-          })
-          .join('');
-      }),
-    ),
-  );
-}
 
 // ── 구획 → 검사 단어 ──
-
-export interface PromptCheckTerm {
-  /** 비교·캐시 열쇠: 소문자, 밑줄→공백, 연속 공백 하나, artist: 는 'artist:' 접두. */
-  key: string;
-  /** 장식을 벗긴 알맹이(쓴 그대로). */
-  text: string;
-  /** 사전에 물을 이름(artist: 를 뗀 것). */
-  name: string;
-  artist: boolean;
-}
-
-function normalizeTagName(name: string): string {
-  return name.trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ');
-}
-
-/** 구획 하나 → 검사 단어. 빈 구획·조각 참조(<…>)·| 가 든 구획(교차 기호·옛 무작위)은 undefined. */
-function termOfSegment(segment: string): PromptCheckTerm | undefined {
-  const core = parsePromptSegment(segment).core.trim();
-  if (!core) return undefined;
-  if (core.includes('|')) return undefined;
-  if (core.startsWith('<')) return undefined;
-  const artist = hasArtistPrefix(core);
-  const name = (artist ? stripArtistPrefix(core) : core).trim();
-  if (!name) return undefined;
-  const key = (artist ? 'artist:' : '') + normalizeTagName(name);
-  return { key, text: core, name, artist };
-}
-
-/**
- * 글 하나의 검사 단어(나온 순서, 중복 포함). 무작위 묶음은 대안 각각의 단어를 담되,
- * 같은 바깥 구획에서 대안 조합 때문에 겹친 단어는 한 번만 센다.
- */
-export function promptCheckTerms(text: string): PromptCheckTerm[] {
-  const segments = splitInlineSegments(parseInline(stripPromptComments(text)));
-  return segments.flatMap((nodes) => {
-    const seen = new Set<string>();
-    return inlineVariants(nodes)
-      .flatMap((v) => splitPromptSegments(v))
-      .map(termOfSegment)
-      .filter((t): t is PromptCheckTerm => {
-        if (!t || seen.has(t.key)) return false;
-        seen.add(t.key);
-        return true;
-      });
-  });
-}
+// 인라인 무작위 {a|b} 펼치기·구획 단어(promptCheckTerms)는 2026-11-30 A4 파트 8 에서 models/promptTagMatch.ts 로 옮겼다(뜻은 그대로 —
+// 화면의 찾기 「정확 일치」와 에이전트 tag 방식이 같은 함수를 쓰게). 여기서는 다시 내보낸다.
+export { promptCheckTerms };
+export type { PromptCheckTerm };
 
 /** 고친 뒤에 새로 생긴 단어 — 고치기 전에 같은 열쇠가 있던 개수만큼은 면제(개수 차이만 새것). */
 export function newPromptCheckTerms(before: string, after: string): PromptCheckTerm[] {
@@ -307,33 +140,61 @@ export function newPromptCheckTerms(before: string, after: string): PromptCheckT
 const SD_WEIGHT_RE = /\([^()]*:\s*-?(?:\d+(?:\.\d*)?|\.\d+)\s*\)/g;
 const BRACKET_PAIRS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
-/** 짝이 맞지 않는 괄호가 든 구획들(주석은 걷은 글 기준, () [] {} 만 — <> 는 조각 참조·이모티콘과 겹쳐 보지 않는다). */
+/**
+ * 짝이 맞지 않는 괄호가 든 구획들(주석은 걷은 글 기준, () [] {} 만 — <> 는 조각 참조·이모티콘과 겹쳐 보지 않는다).
+ *
+ * 이모티콘 면제(PromptService.parenCheck 의 표정 면제와 같은 뜻 — 2026-11-30 A4 파트 7 에서 고침):
+ *   글자·숫자가 하나도 없는 구획(`:)`·`>:(`·`:>`·`> <`·`^ ^` 등 이모티콘 태그)의 괄호는 오류로 잡지 않는다. 다만 NAI 강조 괄호 { } [ ] 는
+ *   구획 경계를 넘어 짝을 이루므로(`{{{grin, :>}}}` — 닫는 괄호가 이모티콘 구획에 붙음) 통째로 지우면 짝이 깨진다. 그래서
+ *     · 그 구획의 ( ) 는 빼고(SD 식 괄호는 NAI 강조가 아니라 이모티콘의 입 모양으로 본다)
+ *     · 그 구획의 { } [ ] 는 「짝이 있으면 쓰이고 없으면 오류가 아닌」 괄호로 본다 — 여는 것은 쌓고(끝까지 안 닫혀도 오류 아님), 닫는 것은
+ *       위에 쌓인 같은 종류와 짝을 맞추되(그 사이에 글자 구획의 여는 괄호가 끼면 쓰지 않음) 짝이 없으면 버린다.
+ *   글자가 있는 구획의 괄호는 종전 그대로 엄격하게 본다(이모티콘 구획의 여는 괄호가 그 사이에 끼어 있으면 조용히 버린다). 글자 쪽 닫는 괄호가
+ *   가까운 이모티콘 쪽 여는 괄호와 짝을 지었는데 그 앞의 글자 쪽 여는 괄호가 끝까지 안 닫혔으면, 그 닫는 괄호를 글자 쪽 여는 괄호의 짝으로 본다
+ *   (이모티콘 쪽 괄호는 있어도 없어도 되는 것 — 그 괄호들을 빼고도 짝이 맞으면 오류가 아니다).
+ */
 function unbalancedBracketSegments(text: string): string[] {
-  // 글자·숫자가 하나도 없는 구획은 이모티콘 태그(`:)`·`>:(`·`;(` 등)로 보고 괄호 검사에서 뺀다
-  // (PromptService.parenCheck 의 표정 면제와 같은 뜻 — 길이를 지켜 공백으로 가린다).
-  const masked = text
-    .split(/([,\n])/)
-    .map((part) => (/[0-9A-Za-z]|[^\x00-\x7F]/.test(part) ? part : part.replace(/[^,\n]/g, ' ')))
-    .join('');
-  let stack: { ch: string; at: number }[] = [];
+  let stack: { ch: string; at: number; soft: boolean }[] = [];
   let bad: number[] = [];
-  for (let i = 0; i < masked.length; i++) {
-    const c = masked[i];
-    if (c === '(' || c === '[' || c === '{') {
-      stack = stack.concat([{ ch: c, at: i }]);
-    } else if (c in BRACKET_PAIRS) {
-      const want = BRACKET_PAIRS[c];
-      let k = stack.length - 1;
-      while (k >= 0 && stack[k].ch !== want) k--;
-      if (k < 0) {
-        bad = bad.concat([i]);
-      } else {
-        bad = bad.concat(stack.slice(k + 1).map((s) => s.at));
-        stack = stack.slice(0, k);
+  /** 글자 쪽 닫는 괄호가 이모티콘 쪽 여는 괄호와 짝을 지은 자리(여는 괄호 종류·닫는 자리) */
+  let softTaken: { ch: string; at: number }[] = [];
+  let pos = 0;
+  for (const part of text.split(/([,\n])/)) {
+    const soft = !/[0-9A-Za-z]|[^\x00-\x7F]/.test(part);
+    for (let j = 0; j < part.length; j++) {
+      const c = part[j];
+      const at = pos + j;
+      if (soft && (c === '(' || c === ')')) continue;
+      if (c === '(' || c === '[' || c === '{') {
+        stack = stack.concat([{ ch: c, at, soft }]);
+      } else if (c in BRACKET_PAIRS) {
+        const want = BRACKET_PAIRS[c];
+        let k = stack.length - 1;
+        while (k >= 0 && stack[k].ch !== want) k--;
+        if (soft) {
+          // 위에 글자 구획의 여는 괄호가 끼어 있지 않을 때만 짝으로 쓴다(이모티콘 쪽 괄호가 글자 괄호를 오류로 만들지 않게)
+          if (k >= 0 && stack.slice(k + 1).every((s) => s.soft)) stack = stack.slice(0, k);
+        } else if (k < 0) {
+          bad = bad.concat([at]);
+        } else {
+          bad = bad.concat(stack.slice(k + 1).filter((s) => !s.soft).map((s) => s.at));
+          if (stack[k].soft) softTaken = softTaken.concat([{ ch: want, at }]);
+          stack = stack.slice(0, k);
+        }
       }
     }
+    pos += part.length;
   }
-  bad = bad.concat(stack.map((s) => s.at));
+  // 끝까지 안 닫힌 글자 쪽 여는 괄호는, 그 뒤의 글자 쪽 닫는 괄호가 이모티콘 쪽 여는 괄호와 짝을 지었던 경우 그 닫는 괄호의 짝으로 본다
+  // (예: `{smile, :{, grin}` — `}` 가 가까운 `:{` 의 `{` 와 짝을 지었지만 `:{` 는 이모티콘이라 실제 짝은 `{smile` 쪽)
+  let used: number[] = [];
+  const unclosed = stack.filter((s) => !s.soft).filter((s) => {
+    const i = softTaken.findIndex((t, n) => !used.includes(n) && t.ch === s.ch && t.at > s.at);
+    if (i < 0) return true;
+    used = used.concat([i]);
+    return false;
+  });
+  bad = bad.concat(unclosed.map((s) => s.at));
   const segmentAt = (pos: number) => {
     let start = pos;
     while (start > 0 && !',\n'.includes(text[start - 1])) start -= 1;
@@ -354,23 +215,41 @@ function syntaxFindings(text: string): { kind: PromptSyntaxNoteKind; text: strin
   );
 }
 
-/** 고친 뒤에 새로 생긴 문법 알림(종류+글자 기준 개수 차이). */
+/** 괄호 알림 한 건에 싣는 구획 수(넘으면 「외 N곳」) */
+const BRACKET_NOTE_SEGMENTS_MAX = 3;
+
+/**
+ * 고친 뒤에 새로 생긴 문법 알림(A4 파트 7 에서 고침 — 한 칸의 같은 경고가 괄호 수만큼 되풀이되던 것과, 이미 있던 문제를 새것으로 세던 것):
+ *   · SD 식 가중치: 종류+글자 기준 개수 차이(종전 그대로), 같은 글자는 한 번만.
+ *   · 괄호 짝: 칸마다 **한 건**(걸린 구획을 모아 한 글로). 고치기 전 글에 이미 괄호 짝 문제가 있던 칸은 새 알림으로 치지 않는다
+ *     (태그 하나를 바꿔 구획 글자가 달라져도 같은 문제를 새것으로 알리지 않게).
+ */
 function newSyntaxNotes(edit: PromptFieldEdit): PromptSyntaxNote[] {
+  const before = syntaxFindings(edit.before);
+  const after = syntaxFindings(edit.after);
   const remaining: Record<string, number> = Object.create(null);
-  for (const f of syntaxFindings(edit.before)) {
-    const k = f.kind + '\u0000' + f.text;
-    remaining[k] = (remaining[k] ?? 0) + 1;
-  }
-  return syntaxFindings(edit.after)
+  for (const f of before.filter((x) => x.kind === 'sd-weight')) remaining[f.text] = (remaining[f.text] ?? 0) + 1;
+  const sd = after
+    .filter((f) => f.kind === 'sd-weight')
     .filter((f) => {
-      const k = f.kind + '\u0000' + f.text;
-      if ((remaining[k] ?? 0) > 0) {
-        remaining[k] -= 1;
+      if ((remaining[f.text] ?? 0) > 0) {
+        remaining[f.text] -= 1;
         return false;
       }
       return true;
     })
-    .map((f) => ({ field: edit.field, kind: f.kind, text: f.text }));
+    .map((f) => f.text)
+    .filter((t, i, all) => all.indexOf(t) === i)
+    .map((t): PromptSyntaxNote => ({ field: edit.field, kind: 'sd-weight', text: t }));
+  const hadBracket = before.some((f) => f.kind === 'unbalanced-bracket');
+  const segs = after
+    .filter((f) => f.kind === 'unbalanced-bracket')
+    .map((f) => f.text)
+    .filter((t, i, all) => all.indexOf(t) === i);
+  if (hadBracket || segs.length === 0) return sd;
+  const shown = segs.slice(0, BRACKET_NOTE_SEGMENTS_MAX).join(', ');
+  const more = segs.length > BRACKET_NOTE_SEGMENTS_MAX ? ` 외 ${segs.length - BRACKET_NOTE_SEGMENTS_MAX}곳` : '';
+  return sd.concat([{ field: edit.field, kind: 'unbalanced-bracket', text: shown + more }]);
 }
 
 // ── 사전 대조 ──
@@ -533,7 +412,7 @@ export function summarizePromptStyleCheck(
     );
   }
   if (brNotes.length > 0) {
-    add(`괄호 짝이 맞지 않는 곳 ${brNotes.length}개: ${brNotes.map((n) => tag(n) + n.text).join(', ')}`);
+    add(`괄호 짝이 맞지 않는 칸 ${brNotes.length}개: ${brNotes.map((n) => tag(n) + n.text).join(' / ')}`);
   }
   if (result.omitted.syntaxNotes > 0) add(`문법 알림 그 밖 ${result.omitted.syntaxNotes}개.`);
   return lines.join('\n');
