@@ -4,7 +4,9 @@
 //   2) 다른 도구(Codex·mcpServers 형식)의 stdio 서버 — SDStudio 실행 파일을 ELECTRON_RUN_AS_NODE=1 로 띄워 이 파일을
 //      그대로 실행하고, 첫 인자로 config.json 경로(userData/agent-relay/config.json)를 준다(src/main/agent/stdioBridge.ts).
 // 하는 일: stdio(줄 단위 JSON-RPC) ↔ SDStudio 로컬 접속점(HTTP POST, Bearer 토큰) 중계.
-//   - initialize·ping 은 SDStudio 없이 여기서 답한다. tools/list 는 접속점이 안 되면 만들 때 찍어 둔 목록으로 답한다.
+//   - initialize·ping 은 여기서 답한다. initialize 의 지침(instructions)은 접속점에 짧게(INIT_TIMEOUT_MS) 물어 닿으면 SDStudio 의
+//     지금 지침을, 안 닿으면 만들 때 찍어 둔 사본(config.instructions)을 쓴다 — 지침이 바뀌어도 확장을 다시 만들 필요가 없게.
+//     tools/list 는 접속점이 안 되면 만들 때 찍어 둔 목록으로 답한다.
 //   - 토큰은 확장 파일에 넣지 않는다. 요청마다 SDStudio 의 상태 파일(config.stateFile)을 다시 읽는다.
 //   - stdout 에는 JSON-RPC 메시지 한 줄씩만 쓴다. 진단은 stderr 로, 토큰·Authorization 은 어디에도 쓰지 않는다.
 // 의존성 금지: Node 내장 모듈(http·fs·path·string_decoder)만, Node 16 이상에서 돌아야 한다(CommonJS).
@@ -16,6 +18,9 @@ const path = require('path');
 const { StringDecoder } = require('string_decoder');
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
+/** initialize 때 접속점의 지침을 기다리는 시간 — 짧게(닿지 않으면 사본으로 바로 답한다). */
+const INIT_TIMEOUT_MS = 3000;
+const MAX_INSTRUCTIONS_LENGTH = 16000;
 const TOKEN_RE = /^[0-9a-f]{64}$/;
 
 function logErr(message) {
@@ -87,8 +92,8 @@ function readToken() {
   return json.token;
 }
 
-/** 접속점에 메시지 하나를 보내고 JSON-RPC 응답 객체를 돌려준다. 실패는 RelayFailure. */
-function postUpstream(message) {
+/** 접속점에 메시지 하나를 보내고 JSON-RPC 응답 객체를 돌려준다. 실패는 RelayFailure. waitMs = 기다리는 시간(기본 timeoutMs). */
+function postUpstream(message, waitMs = timeoutMs) {
   return new Promise((resolve, reject) => {
     let token;
     try {
@@ -160,7 +165,7 @@ function postUpstream(message) {
     const timer = setTimeout(() => {
       finish(reject, new RelayFailure(REASON.timeout()));
       req.destroy();
-    }, timeoutMs);
+    }, waitMs);
     // ECONNREFUSED·ECONNRESET 등 전송 오류는 모두 「연결하지 못함」(시간 초과로 끊은 뒤의 오류는 finish 가 무시).
     req.on('error', () => finish(reject, new RelayFailure(REASON.unreachable)));
     req.end(body);
@@ -177,6 +182,26 @@ function errorReply(id, code, message) {
 
 function resultReply(id, result) {
   return { jsonrpc: '2.0', id, result };
+}
+
+/** 접속점의 지금 지침(initialize 결과의 instructions). 닿지 않거나 모양이 다르면 null — 사본을 쓴다. 토큰은 남기지 않는다. */
+async function liveInstructions() {
+  try {
+    const up = await postUpstream(
+      {
+        jsonrpc: '2.0',
+        id: 'sdstudio-relay-initialize',
+        method: 'initialize',
+        params: { protocolVersion: negotiatedVersion, capabilities: {}, clientInfo: { name: 'sdstudio-relay', version: '1' } },
+      },
+      INIT_TIMEOUT_MS,
+    );
+    const text = up && up.result && typeof up.result === 'object' ? up.result.instructions : undefined;
+    return typeof text === 'string' && text && text.length <= MAX_INSTRUCTIONS_LENGTH ? text : null;
+  } catch (e) {
+    logErr(`initialize: 저장된 지침으로 답합니다 (using snapshot instructions): ${(e && e.reason) || 'error'}`);
+    return null;
+  }
 }
 
 function isValidId(id) {
@@ -201,11 +226,12 @@ async function handle(message) {
       const p = message.params;
       const requested = p && typeof p === 'object' ? p.protocolVersion : undefined;
       negotiatedVersion = versions.includes(requested) ? requested : versions[0];
+      const live = await liveInstructions();
       return resultReply(id, {
         protocolVersion: negotiatedVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: config.serverInfo,
-        instructions: typeof config.instructions === 'string' ? config.instructions : '',
+        instructions: live !== null ? live : typeof config.instructions === 'string' ? config.instructions : '',
       });
     }
     case 'ping':

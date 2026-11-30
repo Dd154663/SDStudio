@@ -15,6 +15,7 @@ import { appState } from '../models/AppService';
 import { sceneCharacterContext } from '../models/sceneCharacterPrompts';
 import { PromptPiece, Scene } from '../models/types';
 import { flushSceneFieldEdit, touchSceneFieldEdit } from '../models/sceneFieldUndo';
+import { registerEditingScene } from '../models/sceneEditingRegistry';
 import { UNDO_TEXT } from '../models/undoService';
 
 interface SceneQuickPromptModalProps {
@@ -36,6 +37,8 @@ const SceneQuickPromptModal = observer(
     useEffect(() => { setSelectedPiece(undefined); setShowPieces(false); }, [scene]);
     // 닫힐 때 열린 프롬프트 편집 세션(D13)을 확정 — 편집기가 사라지며 blur 가 오지 않을 수 있다(U2b)
     useEffect(() => () => { flushSceneFieldEdit(); }, []);
+    // 편집 창에 열린 씬 등록(AI 에이전트가 이 씬을 고치지 않게 — sceneEditingRegistry)
+    useEffect(() => registerEditingScene(scene), [scene]);
     const usePopover = !isMobile && !!anchor;
 
     // 단순 씬 에디터와 동일한 보장: slots 가 비어 있으면 첫 조각을 만든다

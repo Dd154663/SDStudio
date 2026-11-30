@@ -97,6 +97,7 @@ import {
   type AgentToolCallRequest,
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
+import type { AgentSettings, AgentSettingsPatch } from '../../shared/agentSettings';
 
 const APP_DIR = '.SDStudio';
 let config: Config = {};
@@ -1269,6 +1270,14 @@ export class AndroidBackend extends Backend {
 
   async agentStdioConfigs(): Promise<AgentStdioConfigsResult> {
     return { ok: false, error: '다른 도구용 설정은 PC 에서만 만들 수 있습니다.' };
+  }
+
+  async agentSettings(): Promise<AgentSettings | null> {
+    return null;
+  }
+
+  async agentSetSettings(_patch: AgentSettingsPatch): Promise<AgentSettings | null> {
+    return null;
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

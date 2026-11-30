@@ -10,10 +10,12 @@
 //     되돌리기 1항목(deleteUndo.copyImageToOriginalRecorded 가 기록 함수 둘을 묶는 것과 같은 길). 일괄 삽입도 바깥 묶음 하나로
 //     감싸 이름표를 「에이전트: …」로 바꾼다. 바깥 묶음을 열기 **전에** 열린 편집 세션을 확정한다(flushSceneFieldEdit — 묶음 안에서
 //     확정되면 사람의 편집이 묶음에 섞이므로). 모든 기록은 프로젝트 스택(Session) — 전역 스택을 건드리는 함수는 넣지 않는다.
-//   · 쓰기 가능 판정 재료: curSession · sessionService.isMirror · backend.queryProjectLock 의 mine · 리소스 상태(busy).
+//   · 쓰기 가능 판정 재료: curSession · sessionService.isMirror · backend.queryProjectLock 의 mine(과 locked — 아무 창도 잡지 않음) · 리소스 상태(busy).
 //     리소스 상태는 공개 조회가 없어 sessionService 의 entries 를 읽기만 한다(값을 바꾸지 않음).
-//   · 사람이 입력 중: hasOpenSceneFieldEdit(열린 편집 세션 — 입력 칸에 초점이 있는 동안 열림). 어느 씬·칸인지는 모듈 밖에서 읽을
-//     방법이 없어 대상 구분 없이 쓴다(editingScenes 는 미연결 — 빈 목록).
+//   · 사람이 입력 중: openSceneFieldEditOwner(열린 편집 세션의 주인 — 세션을 여는 쪽이 붙인 꼬리표. 입력 칸에 초점이 있는 동안
+//     열리고, 창 전환으로는 닫히지 않는다). 주인을 가릴 수 없으면 unknown → 전부 거부.
+//   · 편집 창에 열린 씬: sceneEditingRegistry 의 editingScenesNow(편집기 컴포넌트가 마운트 때 등록·언마운트 때 해제).
+//     readiness 의 editingScenes(관문)와 대입 직전 재확인(editingScenesNow)이 같은 출처.
 //   · 창이 숨겨져 있을 때: 창을 숨길 때 ResourceSyncService 가 부르는 바로 그 즉시 저장(flushAllNow)을 한 번.
 //     그 함수는 잠금(withLock)을 잡지 않고, 리소스마다 writeResource(직렬화 → guardResourceWrite → 상태 재확인 → persist 큐)를
 //     거친다 — 저장 가드·persist 순서는 그대로이고, 주기 저장·가시성 저장과 겹쳐도 persist 큐가 순서·최신본 병합을 맡는다.
@@ -22,7 +24,8 @@ import { runInAction } from 'mobx';
 import { backend, sessionService } from '..';
 import { appState } from '../AppService';
 import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';
-import { editScenesFields, flushSceneFieldEdit, hasOpenSceneFieldEdit } from '../sceneFieldUndo';
+import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';
+import { editingScenesNow } from '../sceneEditingRegistry';
 import type { SceneFieldKey } from '../sceneFieldUndo';
 import { editWorkflowFields } from '../presetUndo';
 import type { WorkflowFieldType } from '../presetUndo';
@@ -63,9 +66,12 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       if (!session) return NOT_OPEN;
       const name = session.name;
       let lockMine = false;
+      // 잠금을 아무 창도 잡지 않음(연 직후 잡기 전) — 조회가 locked 를 분명히 false 로 답할 때만. 실패하면 채우지 않는다.
+      let lockFree: boolean | undefined;
       try {
         const q = await backend.queryProjectLock(name);
         lockMine = !!q?.mine;
+        if (q && typeof q.locked === 'boolean') lockFree = q.locked === false;
       } catch {
         lockMine = false;
       }
@@ -73,12 +79,14 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         projectOpen: true,
         readOnlyMirror: sessionService.isMirror(name),
         lockMine,
+        ...(lockFree !== undefined ? { lockFree } : {}),
         resourceBusy: resourceBusyOf(name),
-        // 미연결: 씬 편집 창에 열린 씬은 화면 상태(SceneQueueControl 의 useState)라 모델 쪽에서 읽을 수 없다.
-        editingScenes: [],
+        // 잠금 조회(await) 뒤의 값 — 낡을 수 있어 실행기가 대입 직전에 editingScenesNow 로 다시 본다
+        editingScenes: editingScenesNow(),
       };
     },
-    humanEditOpen: () => hasOpenSceneFieldEdit(),
+    humanEditOwner: () => openSceneFieldEditOwner(),
+    editingScenesNow: () => editingScenesNow(),
     resourceBusyNow: (session) => resourceBusyOf(session.name),
     mirrorNow: (session) => sessionService.isMirror(session.name),
     editScenePrompts(session, edit, label) {

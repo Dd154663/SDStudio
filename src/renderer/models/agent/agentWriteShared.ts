@@ -9,9 +9,9 @@
 // · 작성 방식 검사의 조회는 한글 끝 이름 제안을 덧붙인 조회(koreanAwareLookup)로 감싼다 — 검사 함수는 그대로.
 
 import { ActionInputError } from './agentActions';
-import type { ActionContext, AgentWriteReadiness } from './agentActions';
+import type { ActionContext, AgentSceneRef, AgentWriteReadiness } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
-import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
+import { editingSceneReason, WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import { NO_PROJECT, okResult } from './agentReadShared';
 import { compareRevision } from './agentRevision';
 import { AGENT_RESULT_MAX_BYTES } from './agentToolDefs';
@@ -80,11 +80,31 @@ export interface AgentScenePromptEdit {
 
 export type AgentWorkflowTarget = readonly ['preset' | 'shared' | 'session', string];
 
+/**
+ * 사람이 입력 중인 곳(열린 편집 세션의 주인). none = 입력 중 아님 / scene = 그 씬(생성·변형, 변형 씬 프리셋 칸 포함) /
+ * workflow = 프로젝트 사전 세팅(그림체·공용 설정·추가 프롬프트) / piece = 조각 라이브러리 / unknown = 가릴 수 없음(전부 거부).
+ */
+export type AgentHumanEdit =
+  | { kind: 'none' }
+  | { kind: 'scene'; type: 'scene' | 'inpaint'; name: string }
+  | { kind: 'workflow' }
+  | { kind: 'piece' }
+  | { kind: 'unknown' };
+
+/** 쓰기 한 번이 건드리는 곳(입력 중·편집 창 충돌 판정용) */
+export interface AgentWriteTargets {
+  scenes: readonly AgentSceneRef[];
+  /** 프로젝트 사전 세팅을 고치는가(preset_edit) */
+  workflow: boolean;
+}
+
 export interface AgentWriteOps {
   /** 쓰기 가능 판정의 재료(관문이 본다) — 쓰기 종류를 부를 때만 모은다(잠금 조회가 비동기). */
   readiness(): Promise<AgentWriteReadiness>;
-  /** 사람이 프롬프트 입력 칸에서 입력 중인가(열린 편집 세션 — 어느 칸인지는 구분하지 않는다). 동기. */
-  humanEditOpen(): boolean;
+  /** 사람이 지금 어디에 입력 중인가(열린 편집 세션의 주인). 동기. */
+  humanEditOwner(): AgentHumanEdit;
+  /** 지금 편집 창에 열린 씬(등록소 — readiness 의 editingScenes 와 같은 출처). 동기(대입 직전 재확인용). */
+  editingScenesNow(): readonly AgentSceneRef[];
   /** 이 프로젝트가 지금 다른 작업(이름 변경·이동·삭제)으로 바쁜가. 동기. */
   resourceBusyNow(session: AgentSessionView): boolean;
   /** 이 프로젝트가 지금 읽기 전용 미러인가. 동기(대입 직전 재확인용 — 잠금 조회는 비동기라 관문에서만). */
@@ -130,8 +150,50 @@ export interface AgentWriteOps {
 export const NO_WRITER =
   '이 창에는 쓰기 실행기가 연결돼 있지 않아 실행하지 않았습니다. SDStudio 의 문제이니 사용자에게 알려 주세요.';
 
+/** 입력 중인 곳을 가릴 수 없을 때(전부 거부) */
 export const HUMAN_TYPING =
   '사용자가 지금 SDStudio 의 프롬프트 입력 칸에서 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
+
+/** 고칠 씬의 입력 칸에서 입력 중일 때 */
+export function humanTypingSceneReason(name: string): string {
+  return `사용자가 지금 SDStudio 에서 「${name}」 씬의 프롬프트 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.`;
+}
+
+/** 프로젝트 사전 세팅의 입력 칸에서 입력 중일 때(preset_edit) */
+export const HUMAN_TYPING_PRESET =
+  '사용자가 지금 SDStudio 에서 사전 세팅(그림체·공용 설정·추가 프롬프트)의 프롬프트 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
+
+const sameScene = (a: AgentSceneRef, b: AgentSceneRef) => a.type === b.type && a.name === b.name;
+
+/**
+ * 대입 직전(동기) 사람과의 충돌 판정 — 거부 사유 하나, 통과면 null. 입력 중이 편집 창보다 먼저(안내가 더 구체적이라 —
+ * 둘이 겹쳐도 문구는 하나).
+ *   · 입력 중인 곳을 가릴 수 없음 → 전부 거부(모르면 안전한 쪽)
+ *   · 씬에서 입력 중 → 그 씬이 대상에 있을 때만 거부
+ *   · 사전 세팅에서 입력 중 → 사전 세팅을 고칠 때(preset_edit)만 거부
+ *   · 조각 라이브러리에서 입력 중 → 세 도구 모두 조각 라이브러리를 고치지 않으므로 통과
+ *   · 편집 창에 열린 씬이 대상에 있음 → 거부(editingSceneReason — 관문과 같은 문구)
+ */
+export function humanConflictReason(
+  human: AgentHumanEdit,
+  editing: readonly AgentSceneRef[],
+  targets: AgentWriteTargets,
+): string | null {
+  switch (human.kind) {
+    case 'unknown':
+      return HUMAN_TYPING;
+    case 'scene':
+      if (targets.scenes.some((t) => sameScene(t, human))) return humanTypingSceneReason(human.name);
+      break;
+    case 'workflow':
+      if (targets.workflow) return HUMAN_TYPING_PRESET;
+      break;
+    default:
+      break;
+  }
+  const hit = targets.scenes.find((t) => editing.some((e) => sameScene(t, e)));
+  return hit ? editingSceneReason(hit.name) : null;
+}
 
 export function writerOf(deps: AgentReadDeps): AgentWriteOps | undefined {
   return deps.writer;
@@ -300,7 +362,14 @@ export function sizedPreview(data: Record<string, unknown>): AgentToolResult {
   };
 }
 
-export const UNDO_HINT = 'SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추) 한 번으로 이 호출이 고친 것 전부가 원래대로 돌아갑니다.';
+/**
+ * 쓰기 도구 셋의 설명 끝에 붙는 공통 문장(모델에게 — A3 파트 3). revision 순서·결과의 새 revision·권한 모드별 결과·계획 모드의 뜻.
+ * 등록 검사(validateActionDef)는 스키마만 보지만, 설명에도 스키마 금지 낱말을 쓰지 않는다(agentWriteTools.test.ts).
+ */
+export const WRITE_TOOL_COMMON_NOTE =
+  '결과에는 고친 뒤의 새 revision 이 옵니다 — 이어서 고칠 때는 그 값을 씁니다. 사용자가 SDStudio 에서 고른 권한 모드에 따라 결과가 셋 중 하나입니다: 바로 고침(편집 자동) / 고치지 않고 바뀔 내용만 답함(계획 — 결과에 preview: true) / 실행하지 않고 사유를 답함. preview: true 결과를 받으면 실제로는 아무것도 바뀌지 않았다고 사용자에게 말하세요. 권한 모드는 도구로 바꿀 수 없습니다.';
+
+export const UNDO_HINT ='SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추) 한 번으로 이 호출이 고친 것 전부가 원래대로 돌아갑니다.';
 export const PREVIEW_NOTE = '계획 모드 — 고치지 않았습니다. 아래는 바뀔 내용입니다.';
 
 // ── 작성 방식 검사 ──
@@ -368,12 +437,13 @@ export async function runStyleCheck(
   );
 }
 
-export function styleReport(r: PromptStyleCheckResult) {
+/** 결과에 싣는 작성 방식 검사 보고. 미리보기(계획 모드)는 tense 'preview' — 요약이 「썼습니다」가 아니라 「쓸」로. */
+export function styleReport(r: PromptStyleCheckResult, tense: 'done' | 'preview' = 'done') {
   return {
     mode: r.mode,
     ok: r.ok,
     checked: r.checked,
-    summary: summarizePromptStyleCheck(r),
+    summary: summarizePromptStyleCheck(r, tense),
     unknown: r.unknown,
     aliases: r.aliases,
     syntaxNotes: r.syntaxNotes,
@@ -400,6 +470,8 @@ export interface WriteSteps<P> {
   report(plan: P, style: PromptStyleCheckResult, extra: { savedNow: boolean }): AgentToolResult;
   /** 바뀌는 것이 하나도 없으면 apply 를 부르지 않는다(사람의 편집 세션을 확정시키지 않게). */
   hasChanges(plan: P): boolean;
+  /** 이 계획이 건드리는 곳(사람이 입력 중인 곳·편집 창에 열린 씬과의 충돌 판정) */
+  targets(plan: P): AgentWriteTargets;
   session: AgentSessionView;
 }
 
@@ -429,12 +501,14 @@ export async function executeWrite<P>(
   }
   if (writer.mirrorNow(steps.session)) return refusal(WRITE_REASON_MIRROR, []);
   if (writer.resourceBusyNow(steps.session)) return refusal(WRITE_REASON_BUSY, []);
-  if (writer.humanEditOpen()) return refusal(HUMAN_TYPING, []);
   const second = steps.prepare();
   if (!second.ok) return second.result;
   if (second.fingerprint !== first.fingerprint) {
     return refusal(ALL_OR_NOTHING_HEAD, [{ item: '대상', reason: REVISION_CHANGED }]);
   }
+  // 사람이 입력 중인 곳·편집 창에 열린 씬(작성 방식 검사 도중 열렸을 수 있어 여기서 다시 — 관문의 readiness 는 낡았을 수 있다)
+  const conflict = humanConflictReason(writer.humanEditOwner(), writer.editingScenesNow(), steps.targets(second.plan));
+  if (conflict) return refusal(conflict, []);
   if (steps.hasChanges(second.plan)) steps.apply(second.plan);
   // ── 동기 구간 끝 ──
   let savedNow = false;

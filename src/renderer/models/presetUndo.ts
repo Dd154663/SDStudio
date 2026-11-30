@@ -377,9 +377,12 @@ export function setWorkflowField(
   const target: FieldTarget = { kind, holder, keys: workflowFieldKeys(kind, holder, field) };
   const mode = opts.mode ?? 'merge';
   if (mode === 'edit') {
+    // 주인 꼬리표(에이전트 쓰기 충돌): 세션에 등록된 변형 씬의 프리셋이면 그 씬, 아니면 프로젝트 사전 세팅
+    const variant = variantOwnerOf(kind, holders, session);
     touchUndoEdit(session, `${slotKey(holder, field)}|${opts.label}`, opts.label, () => fieldsAdapter(session, [target]), {
       service,
       watch: opts.watch,
+      owner: variant ? { kind: 'scene', ref: undoRef(variant) } : { kind: 'workflow' },
     });
     apply();
     return;
@@ -499,7 +502,7 @@ export function setExtraPromptRecorded(
       `${slotKey(session, 'extraPrompt')}|${UNDO_TEXT.extraPromptEdit}`,
       UNDO_TEXT.extraPromptEdit,
       () => fieldsAdapter(session, [target]),
-      { service, watch: opts.watch },
+      { service, watch: opts.watch, owner: { kind: 'workflow' } },
     );
   }
   runInAction(() => {

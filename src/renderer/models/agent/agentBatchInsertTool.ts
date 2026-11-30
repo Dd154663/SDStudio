@@ -33,6 +33,7 @@ import {
   SLOT_INDEX_MAX,
   styleReport,
   UNDO_HINT,
+  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentBatchInsertCounts, AgentBatchInsertOptions, Prepared, WriteProblem } from './agentWriteShared';
@@ -185,7 +186,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: BatchInsertInput) {
         counts: plan.counts,
         summary: deps.writer ? deps.writer.batchInsertSummary(plan.counts, plan.opts.slotTarget, plan.opts.position, 'preview') : '',
         scenes: sceneRefs(session, plan.scenes),
-        styleCheck: styleReport(style),
+        styleCheck: styleReport(style, 'preview'),
       }),
     apply: (plan: BatchPlan) => {
       const writer = deps.writer;
@@ -209,6 +210,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: BatchInsertInput) {
       return sizedResult(base, () => ({ ...base, scenes: plan.scenes.length }));
     },
     hasChanges: (plan: BatchPlan) => totalOf(plan.counts) > 0,
+    targets: (plan: BatchPlan) => ({
+      scenes: plan.scenes.map((s) => ({ type: s.type, name: s.name })),
+      workflow: false,
+    }),
   };
 }
 
@@ -218,7 +223,8 @@ export const BATCH_INSERT_DEF: ActionDef<BatchInsertInput, AgentToolResult, Agen
   name: 'batch_insert',
   title: '일괄 삽입',
   description:
-    "여러 씬의 프롬프트에 같은 말을 한 번에 넣습니다(SDStudio 의 「일괄 삽입」 창과 같은 규칙). slot = 'all'(모든 조합 조각의 앞이나 뒤) / 'column'(column 번 열의 조각만) / 'new-column'(그 말을 담은 새 열을 맨 뒤에 추가). 단일 프롬프트 변형 씬은 프롬프트 앞이나 뒤에 넣습니다. 이미 있는 글과는 쉼표로 잇습니다. revision 은 씬마다 scene_list·scene_detail 이 준 값을 그대로. 하나라도 조건에 맞지 않으면 아무것도 바꾸지 않고 사유를 답합니다. 한 호출 = SDStudio 되돌리기 한 번.",
+    "여러 씬의 프롬프트에 같은 말을 한 번에 넣습니다(SDStudio 의 「일괄 삽입」 창과 같은 규칙 — 프롬프트 글자만 바뀝니다). 먼저 scene_list 나 scene_detail 로 읽어 씬마다 revision 을 받고 그대로 넣으세요. slot = 'all'(모든 조합 조각의 앞이나 뒤) / 'column'(column 번 열의 조각만) / 'new-column'(그 말을 담은 새 열을 맨 뒤에 추가). 단일 프롬프트 변형 씬은 프롬프트 앞이나 뒤에 넣습니다. 이미 있는 글과는 쉼표로 잇습니다. 씬 하나라도 맞지 않으면 아무것도 바꾸지 않고 사유를 답합니다(전부 아니면 전무). 한 호출 = SDStudio 되돌리기 한 번. " +
+    WRITE_TOOL_COMMON_NOTE,
   kind: 'edit',
   inputSchema: {
     type: 'object',

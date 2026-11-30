@@ -240,6 +240,54 @@ test('켜져 있으면 tools/list·tools/call 을 그대로 전달, 토큰을 �
   expectNoToken(r);
 });
 
+test('A3 파트 3: initialize 의 지침 — 접속점에 닿으면 접속점의 지침, 꺼짐·틀린 토큰이면 만들 때의 사본', async () => {
+  const url = await startUpstream();
+  await writeState(true, TOKEN_A);
+  const r = startRelay(await installRelay(url));
+  const init = (id: number) => r.request({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  const live = await init(1);
+  expect(live.result.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
+  // 나머지 칸은 종전과 같다(협상한 판·도구 목록 바뀜 알림 없음·서버 정보는 사본)
+  expect(live.result).toMatchObject({
+    protocolVersion: '2025-06-18',
+    capabilities: { tools: { listChanged: false } },
+    serverInfo: { name: 'sdstudio', title: 'SDStudio', version: '0.0.0-test' },
+  });
+  // 렌더러로는 넘기지 않는다(main 이 initialize 를 스스로 답함)
+  expect(relayDep).not.toHaveBeenCalled();
+  // 꺼짐 → 사본
+  await writeState(false, TOKEN_A);
+  expect((await init(2)).result.instructions).toBe('test instructions');
+  // 틀린 토큰(401) → 사본
+  await writeState(true, TOKEN_B);
+  expect((await init(3)).result.instructions).toBe('test instructions');
+  // 다시 맞으면 접속점의 것
+  await writeState(true, TOKEN_A);
+  expect((await init(4)).result.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
+  expectNoToken(r);
+});
+
+test('A3 파트 3: 접속점이 받기만 하고 답하지 않으면 initialize 는 짧게(약 3초) 기다린 뒤 사본으로 답한다', async () => {
+  await writeState(true, TOKEN_A);
+  const sockets: net.Socket[] = [];
+  const silent = net.createServer((sock) => sockets.push(sock));
+  await new Promise<void>((r) => silent.listen(0, '127.0.0.1', () => r()));
+  try {
+    const port = (silent.address() as net.AddressInfo).port;
+    // 도구 호출 한도(timeoutMs)는 길게 — initialize 는 그것과 따로 짧은 한도를 쓴다
+    const r = startRelay(await installRelay(`http://127.0.0.1:${port}/mcp`, { timeoutMs: 30000 }));
+    const started = Date.now();
+    const init = await r.request({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+    const took = Date.now() - started;
+    expect(init.result.instructions).toBe('test instructions');
+    expect(took).toBeLessThan(8000);
+    expectNoToken(r);
+  } finally {
+    sockets.forEach((x) => x.destroy());
+    await new Promise<void>((r) => silent.close(() => r()));
+  }
+}, 15000);
+
 test('동시 요청을 따로 처리하고 짝을 맞춘다', async () => {
   const url = await startUpstream();
   await writeState(true, TOKEN_A);
@@ -339,7 +387,8 @@ test('첫 인자로 받은 설정 파일을 읽는다(다른 도구용 — 스�
   const r = startRelay(RELAY_SOURCE, [cfgPath]);
   const init = await r.request({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
   expect(init.result.serverInfo.version).toBe('0.0.0-argv');
-  expect(init.result.instructions).toBe('argv');
+  // 접속점에 닿으면 지침은 접속점의 지금 값(A3 파트 3) — 사본 'argv' 가 아니라
+  expect(init.result.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect((await r.request(call(2, 'project_overview'))).result.content[0].text).toBe('called project_overview');
   expectNoToken(r);
 });

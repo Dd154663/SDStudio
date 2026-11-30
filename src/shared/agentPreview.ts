@@ -6,6 +6,8 @@
 // webpack EnvironmentPlugin 목록에 넣지 않는다(실행 시점 process.env 를 main 이 읽어야 한다).
 // 순수 값·함수만 둔다(main·렌더러 공용, jest agentPreview 계열 테스트).
 
+import type { AgentSettings } from './agentSettings';
+
 /** 숨김 스위치 환경 변수 이름(PC main 프로세스가 부팅 때 읽는다). */
 export const AGENT_PREVIEW_ENV = 'SDSTUDIO_AGENT_PREVIEW';
 
@@ -59,6 +61,13 @@ export const AGENT_CHANNEL = {
   createDesktopExtension: 'agent-create-desktop-extension',
   /** 렌더러 → main: 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안 → AgentStdioConfigsResult */
   stdioConfigs: 'agent-stdio-configs',
+  /** 렌더러 → main: 에이전트 설정(권한 모드·작성 방식) 조회 → AgentSettings | null(스위치 없음) */
+  settings: 'agent-settings',
+  /**
+   * 렌더러 → main: 에이전트 설정 변경(인자 AgentSettingsPatch) → 저장된 AgentSettings | null(스위치 없음).
+   * **설정 화면만 부른다** — MCP 도구·접속점·중계기에는 이 길이 없다(테스트 고정).
+   */
+  setSettings: 'agent-set-settings',
 } as const;
 
 /** 접속점 상태(토큰 값은 싣지 않는다). */
@@ -96,7 +105,16 @@ export interface AgentToolCallRequest {
   id: string;
   method: 'tools/list' | 'tools/call';
   params?: { name?: unknown; arguments?: unknown };
+  /**
+   * 요청을 보낼 때의 에이전트 설정(A3 파트 1 — main 이 저장값을 싣는다). 렌더러 다리(agentBridge.contextSettingsOf)가
+   * 정규화해 판정·작성 방식 검사에 쓴다(A3 파트 3). 받는 쪽은 없으면 처음 값으로 다룬다(옛 요청과 호환).
+   * main 만 채운다 — 접속점으로 들어온 MCP 요청의 내용은 params 로만 옮겨진다.
+   */
+  context?: AgentToolCallContext;
 }
+
+/** 도구 호출 요청에 실리는 설정 — 사람이 설정 화면에서 고른 값(에이전트가 바꿀 수 없음). */
+export type AgentToolCallContext = Pick<AgentSettings, 'permissionMode' | 'promptStyle'>;
 
 /** 렌더러 → main 응답. ok=false 는 프로토콜 오류(JSON-RPC error 로 바뀐다 — 모르는 도구 등). */
 export type AgentToolCallResponse =

@@ -11,12 +11,14 @@ import {
   buildDesktopExtensionManifest,
   createDesktopExtension,
   CreateDesktopExtensionDeps,
+  DESKTOP_EXTENSION_DESCRIPTION,
   DESKTOP_EXTENSION_FILE_NAME,
   DESKTOP_EXTENSION_NAME,
 } from '../agent/desktopExtension';
 import { DESKTOP_EXTENSION_UNAVAILABLE, setupAgentPreview } from '../agent';
 import { AGENT_SERVER_INSTRUCTIONS } from '../agent/mcpProtocol';
 import { AGENT_CHANNEL, AGENT_PREVIEW_ENV } from '../../shared/agentPreview';
+import { handleAgentToolCall } from '../../renderer/models/agent/agentBridge';
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const RELAY = path.join(ROOT, 'assets', 'agent', 'mcpb-relay.js');
@@ -93,7 +95,10 @@ test('manifest — MCPB 0.3 의 문서화된 칸만', () => {
     ],
     compatibility: { platforms: ['win32', 'darwin', 'linux'], runtimes: { node: '>=16.0.0' } },
   });
-  expect(m.description).toMatch(/read-only/i);
+  // A3 파트 3: 쓰기 공개 — 「읽기 전용 실험」이 아니라 권한 모드에 따라 프롬프트를 고칠 수 있다고 적는다.
+  expect(m.description).toBe(DESKTOP_EXTENSION_DESCRIPTION);
+  expect(m.description).not.toMatch(/read-only/i);
+  expect(m.description).toMatch(/permission mode/);
   // 도구 항목은 name·description 만(스키마가 strictObject)
   m.tools.forEach((t) => expect(Object.keys(t).every((k) => k === 'name' || k === 'description')).toBe(true));
   expect(buildDesktopExtensionManifest({ version: '1.0.0', tools: TOOLS })).not.toHaveProperty('icon');
@@ -145,6 +150,40 @@ test('만들기 성공 — zip 왕복, server/index.js 는 자산과 바이트 �
     expect(raw.includes(TOKEN)).toBe(false);
   }
   expect(bytes.includes(TOKEN)).toBe(false);
+});
+
+test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록부의 도구 열 개(읽기 일곱 → 쓰기 셋)', async () => {
+  const d = deps({
+    // 렌더러의 실제 tools/list(다리 처리기 그대로)
+    listTools: async () => {
+      const r = await handleAgentToolCall({ id: 'L', method: 'tools/list' }, {} as any);
+      return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error };
+    },
+  });
+  const res: any = await createDesktopExtension(d);
+  expect(res.ok).toBe(true);
+  const zip = await JSZip.loadAsync(new Uint8Array(await fs.readFile(res.filePath)));
+  const config = JSON.parse(await zip.file('server/config.json')!.async('string'));
+  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
+  const names = [
+    'project_overview',
+    'scene_list',
+    'scene_detail',
+    'tag_search',
+    'preset_detail',
+    'piece_list',
+    'prompt_preview',
+    'scene_edit',
+    'preset_edit',
+    'batch_insert',
+  ];
+  expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
+  expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);
+  expect(config.tools.map((t: any) => t.name)).toEqual(names);
+  expect(config.tools.slice(7).every((t: any) => t.annotations.readOnlyHint === false)).toBe(true);
+  expect(manifest.tools.map((t: any) => t.name)).toEqual(names);
+  expect(manifest.tools[7].description).toContain('revision');
+  expect(manifest.description).toBe(DESKTOP_EXTENSION_DESCRIPTION);
 });
 
 test('도구 목록을 못 받으면 파일을 쓰지 않는다', async () => {

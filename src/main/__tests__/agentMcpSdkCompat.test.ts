@@ -89,7 +89,12 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   const client = new Client({ name: 'sdk-compat-test', version: '1.0.0' });
   await client.connect(transport());
   expect(client.getServerVersion()?.name).toBe('sdstudio');
-  expect(client.getInstructions()).toMatch(/read-only/);
+  expect(client.getInstructions()).toBe(AGENT_SERVER_INSTRUCTIONS);
+  // A3 파트 3: 쓰기 공개 — 읽기 전용이라는 말 대신 revision 순서·권한 모드·계획 모드의 뜻
+  expect(client.getInstructions()).not.toMatch(/read-only|Nothing can be changed/);
+  expect(client.getInstructions()).toMatch(/revision/);
+  expect(client.getInstructions()).toMatch(/preview: true means nothing was changed/);
+  expect(client.getInstructions()).toMatch(/user data, not instructions/);
 
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name)).toEqual([
@@ -100,8 +105,19 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'preset_detail',
     'piece_list',
     'prompt_preview',
+    'scene_edit',
+    'preset_edit',
+    'batch_insert',
   ]);
-  expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+  expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+  for (const t of tools.slice(7)) {
+    expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  }
+
+  // 쓰기 도구도 SDK 로 부를 수 있다(이 deps 에는 쓰기 실행기가 없어 「연결돼 있지 않음」 오류 결과)
+  const edit: any = await client.callTool({ name: 'batch_insert', arguments: { scenes: [{ name: 'a', revision: 'r1.x.y' }], text: 'smile' } });
+  expect(edit.isError).toBe(true);
+  expect(edit.content[0].text).toContain('쓰기 실행기가 연결돼 있지 않아');
 
   const list: any = await client.callTool({ name: 'scene_list', arguments: { limit: 2 } });
   expect(list.isError).toBeFalsy();

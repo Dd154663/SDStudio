@@ -88,6 +88,7 @@ import {
   setSceneField,
   touchSceneFieldEdit,
 } from '../models/sceneFieldUndo';
+import { registerEditingScene } from '../models/sceneEditingRegistry';
 import { UNDO_TEXT } from '../models/undoService';
 import { planSlotPieceDuplicate } from '../models/comboPieceDuplicate';
 import { isSceneEditorFocusTarget } from '../models/sceneEditorFocus';
@@ -1967,6 +1968,9 @@ const SceneEditor = observer(({ scene, onClosed, onDeleted, initialTab }: Props)
       }
     };
   }, [scene]);
+
+  // 편집 창에 열린 씬 등록(AI 에이전트가 이 씬을 고치지 않게 — sceneEditingRegistry). 단순·클래식 공용.
+  useEffect(() => registerEditingScene(scene), [scene]);
 
   const getMiddlePrompt = () => {
     if (scene.slots.length === 0 || scene.slots[0].length === 0) {

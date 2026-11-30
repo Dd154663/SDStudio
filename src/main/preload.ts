@@ -115,7 +115,9 @@ export type Channels =
   | 'agent-tool-call'
   | 'agent-tool-result'
   | 'agent-create-desktop-extension'
-  | 'agent-stdio-configs';
+  | 'agent-stdio-configs'
+  | 'agent-settings'
+  | 'agent-set-settings';
 
 const electronHandler = {
   ipcRenderer: {

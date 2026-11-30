@@ -84,6 +84,7 @@ const data = (r: any) => r.structuredContent as any;
 describe('정의', () => {
   test('일곱(A0 의 넷 + A2 파트 2 의 셋), 평평한 스키마(additionalProperties false·$ref/oneOf/nullable 없음), 읽기 전용 표시', () => {
     const { tools } = listAgentTools();
+    // 접속점 목록 = 읽기 일곱 뒤에 쓰기 셋(A3 파트 3 — 쓰기 셋의 정의·표시는 agentGate·agentWriteTools 테스트)
     expect(tools.map((t) => t.name)).toEqual([
       'project_overview',
       'scene_list',
@@ -92,6 +93,9 @@ describe('정의', () => {
       'preset_detail',
       'piece_list',
       'prompt_preview',
+      'scene_edit',
+      'preset_edit',
+      'batch_insert',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -376,7 +380,7 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    expect(list.ok && (list.result as any).tools).toHaveLength(7);
+    expect(list.ok && (list.result as any).tools).toHaveLength(10);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);
@@ -468,7 +472,7 @@ describe('읽기 전용', () => {
         "import { runInAction } from 'mobx';",
         "import { backend, sessionService } from '..';",
         "import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';",
-        "import { editScenesFields, flushSceneFieldEdit, hasOpenSceneFieldEdit } from '../sceneFieldUndo';",
+        "import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';",
         "import { editWorkflowFields } from '../presetUndo';",
         "import { editVariantScenesFields } from '../variantSceneUndo';",
         "import { undoService, UNDO_TEXT } from '../undoService';",
@@ -480,9 +484,8 @@ describe('읽기 전용', () => {
         'applyBatchInsertRecorded(',
         '?? undoService',
         'service.beginGroup(',
-        // 바깥 묶음을 열기 전 열린 편집 세션 확정 / 사람이 입력 중인지
+        // 바깥 묶음을 열기 전 열린 편집 세션 확정(사람이 어디에 입력 중인지는 openSceneFieldEditOwner — 금지 이름 아님)
         'flushSceneFieldEdit()',
-        'hasOpenSceneFieldEdit()',
         // 대입을 MobX 액션 하나로
         'runInAction(',
         // 쓰기 가능 판정 재료(읽기만)

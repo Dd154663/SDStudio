@@ -85,6 +85,21 @@ describe('방식 셋', () => {
     expect(r.ok).toBe(true);
     expect(summarizePromptStyleCheck(r)).toContain('새로 쓴 구획 3개가 모두 사전에 있습니다');
   });
+
+  test('미리보기(계획 모드) 문구 — 「썼습니다」·「쓴」이 아니라 「쓸」, 생략하면 종전 문구', async () => {
+    const { lookup } = makeLookup();
+    const notes = await checkPromptStyle(one(after), 'guided', lookup);
+    expect(summarizePromptStyleCheck(notes)).toContain('— 썼습니다.');
+    const p = summarizePromptStyleCheck(notes, 'preview');
+    expect(p).not.toContain('썼습니다');
+    expect(p).toContain('아직 쓰지 않았습니다');
+    expect(p).toContain('사전에 없는 태그 1개: a girl standing in the rain');
+    const clean = await checkPromptStyle(one('1girl, long hair, smile'), 'strict', lookup);
+    expect(summarizePromptStyleCheck(clean, 'preview')).toContain('새로 쓸 구획 3개가 모두 사전에 있습니다');
+    const none = await checkPromptStyle(one(''), 'guided', lookup);
+    expect(summarizePromptStyleCheck(none, 'preview')).toContain('새로 쓸 태그가 없습니다');
+    expect(summarizePromptStyleCheck(none)).toContain('새로 쓴 태그가 없습니다');
+  });
 });
 
 describe('새로 생긴 구획만', () => {

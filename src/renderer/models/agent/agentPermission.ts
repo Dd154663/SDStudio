@@ -5,12 +5,17 @@
 // 설계: guides/plans/2026-11-28-agent-a1-write-design.md 「설계안 2판 — 6번」.
 
 import type { ActionKind } from './agentActions';
+import { DEFAULT_AGENT_PERMISSION_MODE, type AgentPermissionMode } from '../../../shared/agentSettings';
 
-export type AgentPermissionMode = 'plan' | 'confirm' | 'edit-auto' | 'auto';
-export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'confirm', 'edit-auto', 'auto'];
-/** 지금 고를 수 있는 모드 — auto 는 삭제·생성 도구가 생길 때 연다. */
-export const AGENT_SELECTABLE_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'confirm', 'edit-auto'];
-export const DEFAULT_AGENT_PERMISSION_MODE: AgentPermissionMode = 'edit-auto';
+// 값 목록·처음 값·정규화의 단일 출처는 shared/agentSettings.ts(main 의 설정 저장과 함께 쓴다 — A3 파트 1). 여기서는 다시 내보낸다.
+export {
+  AGENT_PERMISSION_MODES,
+  AGENT_SELECTABLE_PERMISSION_MODES,
+  DEFAULT_AGENT_PERMISSION_MODE,
+  isAgentPermissionMode,
+  normalizeAgentPermissionMode,
+} from '../../../shared/agentSettings';
+export type { AgentPermissionMode } from '../../../shared/agentSettings';
 
 export type AgentPermissionKind = 'edit' | 'delete' | 'anlas';
 export const AGENT_PERMISSION_KINDS: readonly AgentPermissionKind[] = ['edit', 'delete', 'anlas'];
@@ -38,20 +43,6 @@ export const AGENT_PERMISSION_KIND_LABELS: Readonly<Record<AgentPermissionKind, 
   delete: '삭제',
   anlas: 'Anlas 소비',
 };
-
-export function isAgentPermissionMode(value: unknown): value is AgentPermissionMode {
-  return typeof value === 'string' && (AGENT_PERMISSION_MODES as readonly string[]).includes(value);
-}
-
-/**
- * 저장값 등 바깥에서 온 값을 모드로. 지금 고를 수 없는 값(알 수 없는 값, 아직 닫힌 auto)은 처음 값으로 되돌린다
- * — 손으로 고친 파일로 아직 열지 않은 모드가 켜지지 않게.
- */
-export function normalizeAgentPermissionMode(value: unknown): AgentPermissionMode {
-  return typeof value === 'string' && (AGENT_SELECTABLE_PERMISSION_MODES as readonly string[]).includes(value)
-    ? (value as AgentPermissionMode)
-    : DEFAULT_AGENT_PERMISSION_MODE;
-}
 
 /** 행동 종류 → 권한 종류. read 는 권한 판정을 거치지 않는다(null). */
 export function permissionKindOf(kind: ActionKind): AgentPermissionKind | null {

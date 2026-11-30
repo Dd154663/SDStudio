@@ -2,7 +2,9 @@
 // 종전 「시스템」 탭 끝의 「에이전트 연결(실험)」 구역(ConfigAgentSection)을 옮겨 왔다. ConfigScreen 이 상태 조회로
 // available 일 때만 탭을 끼우고, 이 컴포넌트도 「없음」이면 아무것도 그리지 않는다(DOM 없음).
 // 탭 본문 = 하위 구획 배열(AGENT_TAB_SECTIONS 꼴의 { key, label, render }). 둘 이상이면 맨 위에 .seg-group 하위 탐색,
-// 하나면 탐색 줄 없이 그 구획만. 지금은 「연결」 하나.
+// 하나면 탐색 줄 없이 그 구획만. 구획 = 「연결」·「권한」·「프롬프트」(A3 파트 1, 2026-11-29 — 뒤 둘은 설정 조회가 성공했을 때만).
+// 「권한」 = 권한 모드 셋(계획·확인·편집 자동) 목록형 택일, 「프롬프트」 = 작성 방식 셋 목록형 택일. 고르면 바로 저장(저장 단추 없음),
+// 실패하면 오류 알림 후 화면 값을 되돌린다. 이름·설명은 AGENT_MODE_INFO·PROMPT_STYLE_MODES 에서(문구를 다시 쓰지 않음).
 // 「연결」 = 묶음 상자 넷: 에이전트 연결 / Claude 데스크톱 / 다른 도구 / 접속 토큰(뒤 셋은 토큰이 있을 때만).
 // 색은 --c-* 토큰·기존 클래스만(back-sky 는 「Claude 데스크톱에 연결」 하나, 나머지 back-gray), 등장 움직임·단축키 없음.
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -14,6 +16,9 @@ import {
   type AgentStatus,
   type AgentStdioConfigsResult,
 } from '../../shared/agentPreview';
+import type { AgentSettings, AgentSettingsPatch, AgentPermissionMode, PromptStyleMode } from '../../shared/agentSettings';
+import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES } from '../models/agent/agentPermission';
+import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
 
 export const AGENT_SECTION_TEXT = {
@@ -21,12 +26,12 @@ export const AGENT_SECTION_TEXT = {
   connectionSection: '연결',
   title: '에이전트 연결',
   description:
-    '바깥 AI 도구(Claude Code 등)가 이 PC 의 SDStudio 에 접속해 지금 창에 열린 프로젝트를 읽을 수 있게 합니다. 이 실험판은 읽기만 합니다.',
+    '바깥 AI 도구(Claude Code 등)가 이 PC 의 SDStudio 에 접속해 지금 창에 열린 프로젝트를 읽고, 「권한」에서 고른 모드에 따라 프롬프트 글자를 고칠 수 있게 합니다. 고친 것은 SDStudio 의 되돌리기로 돌아갑니다.',
   switchLabel: '에이전트 연결 켜기',
   firstEnableConfirm:
     '연결한 도구가 이 창에 열린 프로젝트의 내용(씬 이름·프롬프트 등)을 읽어 그 도구의 AI 제공자에게 보냅니다.\n' +
     '이용 약관 위반의 결과는 그 도구의 계정에 돌아갑니다.\n' +
-    '이 실험판은 읽기만 하고 아무것도 고치지 않습니다. 켤까요?',
+    '연결한 도구는 「권한」에서 고른 모드에 따라 프롬프트 글자를 고칠 수 있고, 고친 것은 SDStudio 의 되돌리기로 돌아갑니다. 켤까요?',
   firstEnableConfirmButton: '켜기',
   regenerateConfirm:
     '접속 토큰을 다시 만들까요?\n' +
@@ -71,7 +76,30 @@ export const AGENT_SECTION_TEXT = {
   copiedCommand: 'Claude Code 연결 명령을 복사했습니다.',
   copyFailed: '복사하지 못했습니다.',
   actionFailed: '에이전트 연결 설정을 바꾸지 못했습니다.',
+  permissionSection: '권한',
+  promptSection: '프롬프트',
+  permissionGroup: '권한 모드',
+  permissionHumanOnly: '모드는 여기서 사람만 바꿀 수 있습니다. 연결된 도구(Claude 등)는 모드를 바꿀 수 없습니다.',
+  promptGroup: '프롬프트 작성 방식',
+  promptStyleNote:
+    '에이전트가 프롬프트를 고칠 때 새로 쓴 부분에만 적용되는 표기 검사입니다. 내용은 제한하지 않습니다.',
+  settingsFailed: '에이전트 설정을 바꾸지 못했습니다.',
 } as const;
+
+/**
+ * 지금 단계에만 맞는 안내(A3 파트 1). 편집 도구를 접속점에 내놓는 파트·확인 창 파트에서 이 한 곳만 고치거나 지운다.
+ *  - editToolsPending: 편집 도구가 아직 접속점에 나오지 않음 — A3 파트 3(편집 도구 공개)에서 null 로 지웠다.
+ *  - modeNotes: 모드 설명 옆에 붙는 표시 — 「확인」은 확인 창(파트 5)이 없어 지금은 편집이 전부 거부된다.
+ */
+export const AGENT_STAGE_NOTES: {
+  editToolsPending: string | null;
+  modeNotes: Readonly<Partial<Record<AgentPermissionMode, string>>>;
+} = {
+  editToolsPending: null,
+  modeNotes: {
+    confirm: '확인 창은 준비 중 — 지금은 편집이 실행되지 않습니다.',
+  },
+};
 
 /** 토큰 가림 표시 — 끝 4자만 보인다. */
 export function maskAgentToken(token: string): string {
@@ -129,6 +157,77 @@ export function AgentTabSections({ sections }: { sections: readonly AgentTabSect
   );
 }
 
+// ─── 목록형 택일(환경설정 부스트 모드 고르기와 같은 모양: 라디오 + 이름 + 아래 설명 한 줄) ───
+
+interface AgentChoice<T extends string> {
+  value: T;
+  label: string;
+  description: string;
+  note?: string;
+}
+
+function AgentChoiceList<T extends string>({
+  name,
+  legend,
+  choices,
+  value,
+  disabled,
+  onChange,
+}: {
+  name: string;
+  legend: string;
+  choices: readonly AgentChoice<T>[];
+  value: T;
+  disabled?: boolean;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset className="space-y-1.5" disabled={disabled} data-agent-choice-list={name}>
+      <legend className="sr-only">{legend}</legend>
+      {choices.map((c) => (
+        <label
+          key={c.value}
+          className="flex items-start gap-2 text-xs text-default cursor-pointer"
+          data-agent-choice={c.value}
+        >
+          <input
+            type="radio"
+            name={name}
+            className="mt-0.5 flex-none"
+            value={c.value}
+            checked={value === c.value}
+            onChange={() => onChange(c.value)}
+          />
+          <span className="min-w-0">
+            <span className="block text-sm">{c.label}</span>
+            <span className="block text-muted">{c.description}</span>
+            {c.note && (
+              <span className="block text-faint" data-agent-choice-note={c.value}>
+                {c.note}
+              </span>
+            )}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** 「권한」 구획에 보일 모드 — 고를 수 있는 셋만(「자동」 없음), 이름·설명은 AGENT_MODE_INFO. */
+export function agentPermissionChoices(): AgentChoice<AgentPermissionMode>[] {
+  return AGENT_SELECTABLE_PERMISSION_MODES.map((mode) => ({
+    value: mode,
+    label: AGENT_MODE_INFO[mode].label,
+    description: AGENT_MODE_INFO[mode].description,
+    note: AGENT_STAGE_NOTES.modeNotes[mode],
+  }));
+}
+
+/** 「프롬프트」 구획에 보일 작성 방식 — 이름·설명은 PROMPT_STYLE_MODES. */
+export function promptStyleChoices(): AgentChoice<PromptStyleMode>[] {
+  return PROMPT_STYLE_MODES.map((m) => ({ value: m.mode, label: m.label, description: m.description }));
+}
+
 // ─── 「연결」 구획 ───
 
 const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded';
@@ -175,6 +274,8 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
   const [info, setInfo] = useState<AgentConnectionInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [snippets, setSnippets] = useState<AgentStdioConfigsResult | null>(null);
+  const [settings, setSettings] = useState<AgentSettings | null>(null);
+  const [settingsBusy, setSettingsBusy] = useState(false);
 
   const applyStatus = useCallback(async (next: AgentStatus) => {
     setStatus(next ?? null);
@@ -199,6 +300,40 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
       alive = false;
     };
   }, [applyStatus]);
+
+  // 에이전트 설정 — 기능이 있을 때 한 번 조회. 실패·없음이면 「권한」·「프롬프트」 구획을 그리지 않는다(빈 자리 없음).
+  const available = !!status?.available;
+  useEffect(() => {
+    if (!available) return;
+    let alive = true;
+    Promise.resolve()
+      .then(() => backend.agentSettings())
+      .then((s) => {
+        if (alive) setSettings(s ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [available]);
+
+  /** 고르면 바로 저장. 실패(던짐·없음)면 오류 알림 후 고르기 전 값으로 되돌린다. */
+  const changeSettings = async (patch: AgentSettingsPatch) => {
+    if (!settings || settingsBusy) return;
+    const before = settings;
+    setSettings({ ...before, ...patch });
+    setSettingsBusy(true);
+    try {
+      const saved = await backend.agentSetSettings(patch);
+      if (!saved) throw new Error('unavailable');
+      setSettings(saved);
+    } catch {
+      setSettings(before);
+      appState.pushMessage(AGENT_SECTION_TEXT.settingsFailed, 'error');
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
 
   // 다른 도구용 문안 — 토큰이 있고 탭이 보일 때 만든다(성공하면 그대로 두고, 실패면 다음에 탭을 열 때 다시).
   const hasInfo = !!info;
@@ -401,8 +536,51 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     </>
   );
 
+  const renderPermission = (cur: AgentSettings) => (
+    <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
+      <SettingField className="space-y-2">
+        <AgentChoiceList
+          name="agentPermissionMode"
+          legend={AGENT_SECTION_TEXT.permissionGroup}
+          choices={agentPermissionChoices()}
+          value={cur.permissionMode}
+          disabled={settingsBusy}
+          onChange={(permissionMode) => void changeSettings({ permissionMode })}
+        />
+        <p className="text-xs text-muted">{AGENT_SECTION_TEXT.permissionHumanOnly}</p>
+        {AGENT_STAGE_NOTES.editToolsPending && (
+          <p className="text-xs text-faint" data-agent-stage-note="">
+            {AGENT_STAGE_NOTES.editToolsPending}
+          </p>
+        )}
+      </SettingField>
+    </SettingGroup>
+  );
+
+  const renderPrompt = (cur: AgentSettings) => (
+    <SettingGroup title={AGENT_SECTION_TEXT.promptGroup}>
+      <SettingField className="space-y-2">
+        <AgentChoiceList
+          name="agentPromptStyle"
+          legend={AGENT_SECTION_TEXT.promptGroup}
+          choices={promptStyleChoices()}
+          value={cur.promptStyle}
+          disabled={settingsBusy}
+          onChange={(promptStyle) => void changeSettings({ promptStyle })}
+        />
+        <p className="text-xs text-muted">{AGENT_SECTION_TEXT.promptStyleNote}</p>
+      </SettingField>
+    </SettingGroup>
+  );
+
   const sections: AgentTabSection[] = [
     { key: 'connection', label: AGENT_SECTION_TEXT.connectionSection, render: renderConnection },
+    ...(settings
+      ? [
+          { key: 'permission', label: AGENT_SECTION_TEXT.permissionSection, render: () => renderPermission(settings) },
+          { key: 'prompt', label: AGENT_SECTION_TEXT.promptSection, render: () => renderPrompt(settings) },
+        ]
+      : []),
   ];
 
   return (

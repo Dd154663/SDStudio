@@ -42,6 +42,7 @@ import {
   textOf,
   UNDO_HINT,
   WRITE_EDITS_MAX,
+  WRITE_TOOL_COMMON_NOTE,
   withCharacterPart,
   WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
@@ -474,7 +475,7 @@ function previewSceneEdit(plan: ScenePlan, style: PromptStyleCheckResult): Agent
     project: plan.session.name,
     scenes: sceneRefs(plan.session, plan),
     changes: plan.changes.map((c) => changeView(c, true)),
-    styleCheck: styleReport(style),
+    styleCheck: styleReport(style, 'preview'),
   });
 }
 
@@ -515,6 +516,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneEditInput) {
     report: (plan: ScenePlan, style: PromptStyleCheckResult, extra: { savedNow: boolean }) =>
       reportSceneEdit(ctx.deps, plan, style, extra),
     hasChanges: (plan: ScenePlan) => plan.changes.some(changed),
+    targets: (plan: ScenePlan) => ({
+      scenes: plan.scenes.map((s) => ({ type: s.type, name: s.name })),
+      workflow: false,
+    }),
   };
 }
 
@@ -530,7 +535,8 @@ export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentRea
   name: 'scene_edit',
   title: '씬 프롬프트 편집',
   description:
-    '열린 프로젝트의 씬 프롬프트 글자를 고칩니다(여러 씬·여러 칸을 한 번에). 고칠 수 있는 것: 조합 조각의 글(piece_prompt)·켬끔(piece_enabled)·조각의 캐릭터 덧붙임(piece_character), 씬 네거티브(scene_negative), 씬 캐릭터 프롬프트의 글(character_prompt)·네거티브(character_negative), 씬 캐릭터 공통 네거티브(scene_character_negative), 변형 씬 사전 세팅의 프롬프트 칸(preset_field — 예: prompt·uc). 조각은 scene_detail 의 slots 자리(열 column·행 row, 0부터)로 가리킵니다. revision 은 scene_list·scene_detail 이 준 값을 그대로 넣습니다(같은 씬의 항목은 같은 값). 하나라도 조건에 맞지 않으면 아무것도 바꾸지 않고 항목별 사유를 답합니다. 한 호출 = SDStudio 되돌리기 한 번. 해상도·시드·이미지·씬 추가/삭제/이름·조합 열 추가/삭제는 고치지 않습니다.',
+    '열린 프로젝트의 씬 프롬프트 글자만 고칩니다(여러 씬·여러 칸을 한 번에). 먼저 scene_detail 로 그 씬을 읽어 revision 과 조각 자리(slots 의 열 column·행 row, 0부터)를 확인하고, 받은 revision 을 그대로 넣으세요(같은 씬의 항목은 같은 값). 고칠 수 있는 것(target): 조합 조각의 글(piece_prompt)·켬끔(piece_enabled)·조각의 캐릭터 덧붙임(piece_character), 씬 네거티브(scene_negative), 씬 캐릭터 프롬프트의 글(character_prompt)·네거티브(character_negative), 씬 캐릭터 공통 네거티브(scene_character_negative), 변형 씬 사전 세팅의 프롬프트 칸(preset_field — 예: prompt·uc). text 는 덧붙일 말이 아니라 그 칸의 새 글 전체입니다. 항목 하나라도 맞지 않으면 아무것도 바꾸지 않고 항목별 사유를 모두 답합니다(전부 아니면 전무). 해상도·시드·이미지·씬 추가/삭제/이름·조합 열 추가/삭제는 고치지 않습니다(새 열은 batch_insert). 한 호출 = SDStudio 되돌리기 한 번. ' +
+    WRITE_TOOL_COMMON_NOTE,
   kind: 'edit',
   inputSchema: {
     type: 'object',

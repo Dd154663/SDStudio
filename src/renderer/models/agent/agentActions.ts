@@ -48,6 +48,11 @@ export interface AgentWriteReadiness {
   readOnlyMirror: boolean;
   /** 프로젝트 잠금이 이 창의 것 */
   lockMine: boolean;
+  /**
+   * 잠금을 아무 창도 잡지 않음(선택 — A3 파트 3). lockMine 이 false 일 때 사유를 가른다: true = 「아직 잠금을 잡는 중」,
+   * 없음·false = 「다른 창이 쓰고 있음」(종전 문구). 조회에 실패하면 채우지 않는다.
+   */
+  lockFree?: boolean;
   /** 프로젝트 리소스가 다른 작업(저장·이동 등)으로 바쁨 */
   resourceBusy: boolean;
   /** 사람이 지금 편집 중인 씬(편집 창이 열린 씬 등) */
@@ -59,7 +64,7 @@ export interface ActionContext<D = unknown> {
   /** 앱 상태를 보는 창(읽기 도구는 AgentReadDeps) */
   deps: D;
   write?: AgentWriteReadiness;
-  /** 프롬프트 작성 방식(쓰기 도구의 작성 방식 검사). 없으면 기본값(DEFAULT_PROMPT_STYLE_MODE) — 저장·설정 화면은 A3. */
+  /** 프롬프트 작성 방식(쓰기 도구의 작성 방식 검사). 없으면 기본값(DEFAULT_PROMPT_STYLE_MODE). 다리가 요청의 context 에서 넣는다. */
   promptStyle?: PromptStyleMode;
 }
 

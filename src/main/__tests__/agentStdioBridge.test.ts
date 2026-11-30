@@ -215,6 +215,13 @@ describe('IPC', () => {
       },
     });
     await handle.ready;
+    // A3 파트 3: 예전 앱이 써 둔 설정(읽기 전용 지침·옛 도구 목록)이 있으면 앱이 다시 쓸 때 새 지침·새 목록으로 바뀐다
+    const cfgDir = path.join(dir, 'userData', 'agent-relay');
+    await fs.mkdir(cfgDir, { recursive: true });
+    await fs.writeFile(
+      path.join(cfgDir, AGENT_STDIO_CONFIG_FILE),
+      JSON.stringify({ url: 'http://127.0.0.1:39217/mcp', stateFile, instructions: 'This server is a read-only experiment.', tools: [{ name: 'old' }] }),
+    );
     expect(await ipc.callFrom({ sender: wc }, AGENT_CHANNEL.bridgeReady)).toBe(true);
     const pending = ipc.call(AGENT_CHANNEL.stdioConfigs);
     for (let i = 0; i < 50 && sent.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
@@ -230,6 +237,8 @@ describe('IPC', () => {
     });
     const raw = await fs.readFile(cfg, 'utf8');
     expect(JSON.parse(raw).stateFile).toBe(stateFile);
+    expect(JSON.parse(raw).instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
+    expect(JSON.parse(raw).tools).toEqual(TOOLS);
     for (const t of [raw, res.codexToml, res.mcpServersJson]) expect(t).not.toContain(TOKEN);
     await handle.shutdown();
   });

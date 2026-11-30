@@ -14,6 +14,7 @@ import type {
   AgentToolCallRequest,
   AgentToolCallResponse,
 } from '../shared/agentPreview';
+import type { AgentSettings, AgentSettingsPatch } from '../shared/agentSettings';
 import type {
   DriveBackupItem,
   DriveDownloadProgress,
@@ -207,6 +208,10 @@ export abstract class Backend {
   abstract agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult>;
   // 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안(토큰 없음, PC 전용 — Android 는 「쓸 수 없음」).
   abstract agentStdioConfigs(): Promise<AgentStdioConfigsResult>;
+  // 에이전트 설정(권한 모드·작성 방식, A3 파트 1 — shared/agentSettings.ts). null = 기능 없음(스위치 없음·Android).
+  // 변경은 환경설정 「에이전트」 탭만 부른다(MCP 도구에는 이 길이 없다). 잘못된 값·저장 실패면 PC 는 던진다.
+  abstract agentSettings(): Promise<AgentSettings | null>;
+  abstract agentSetSettings(patch: AgentSettingsPatch): Promise<AgentSettings | null>;
   abstract searchTags(word: string, category?: number): Promise<any>;
   abstract lookupTag(word: string): Promise<any>;
   abstract loadPiecesDB(pieces: string[]): Promise<void>;

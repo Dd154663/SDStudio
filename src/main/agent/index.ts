@@ -6,6 +6,7 @@
 // 스위치가 있으면: 저장된 상태가 「켜짐」일 때 부팅 중 접속점을 연다. 종료·모든 창 닫힘 때 닫고, (macOS 에서) 창이 다시
 //   생기면 다시 연다. 포트가 사용 중이면 다른 포트로 바꾸지 않고 상태에 사유를 싣는다.
 
+import path from 'path';
 import type { App, BrowserWindow as BrowserWindowType, IpcMain } from 'electron';
 import {
   AGENT_CHANNEL,
@@ -25,6 +26,13 @@ import {
   readConnectionRecord,
   writeConnectionRecord,
 } from './connectionStore';
+import {
+  AGENT_SETTINGS_FILE,
+  AgentSettings,
+  DEFAULT_AGENT_SETTINGS,
+  applyAgentSettingsPatch,
+} from '../../shared/agentSettings';
+import { readAgentSettings, writeAgentSettings } from './settingsStore';
 import { createDesktopExtension } from './desktopExtension';
 import { createMcpHttpServer, McpHttpServer } from './mcpHttpServer';
 import { AGENT_SERVER_INSTRUCTIONS } from './mcpProtocol';
@@ -48,6 +56,11 @@ export interface AgentPreviewDeps {
   env: Record<string, string | undefined>;
   appVersion: string;
   stateFilePath: string;
+  /**
+   * 에이전트 설정 파일(권한 모드·작성 방식, A3 파트 1). 없으면 상태 파일과 같은 폴더의 agent-settings.json.
+   * 토큰 파일과 다른 파일이다(중계기는 이 파일을 읽지 않는다).
+   */
+  settingsFilePath?: string;
   /** 테스트용 — 기본 AGENT_MCP_PORT. */
   port?: number;
   timeoutMs?: number;
@@ -110,6 +123,9 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
       AGENT_CHANNEL.stdioConfigs,
       async (): Promise<AgentStdioConfigsResult> => ({ ok: false, error: STDIO_BRIDGE_TEXT.unavailable }),
     );
+    // 설정 파일은 읽지도 만들지도 않는다.
+    ipcMain.handle(AGENT_CHANNEL.settings, async () => null);
+    ipcMain.handle(AGENT_CHANNEL.setSettings, async () => null);
     return {
       available: false,
       status: () => AGENT_UNAVAILABLE_STATUS,
@@ -120,6 +136,9 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
 
   const port = deps.port ?? AGENT_MCP_PORT;
   let record: AgentConnectionRecord = { ...DEFAULT_CONNECTION_RECORD };
+  const settingsFilePath =
+    deps.settingsFilePath ?? path.join(path.dirname(deps.stateFilePath), AGENT_SETTINGS_FILE);
+  let settings: AgentSettings = { ...DEFAULT_AGENT_SETTINGS };
   let server: McpHttpServer | null = null;
   let lastError: string | undefined;
   let lastFocusedId: number | null = null;
@@ -141,6 +160,8 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
   const relay = new AgentToolRelay({
     channel: AGENT_CHANNEL.toolCall,
     timeoutMs: deps.timeoutMs,
+    // 요청마다 지금의 설정을 싣는다(바꾸는 길은 아래 setSettings IPC — 설정 화면만).
+    getContext: () => ({ permissionMode: settings.permissionMode, promptStyle: settings.promptStyle }),
     pickTarget: () => {
       const focused = deps.BrowserWindow.getFocusedWindow();
       return pickAgentTarget({
@@ -203,6 +224,9 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
     const { record: loaded, corrupted } = await readConnectionRecord(deps.stateFilePath);
     record = loaded;
     if (corrupted) deps.log.warn('[agent] 접속 상태 파일을 읽지 못해 꺼짐으로 시작합니다');
+    const loadedSettings = await readAgentSettings(settingsFilePath);
+    settings = loadedSettings.settings;
+    if (loadedSettings.corrupted) deps.log.warn('[agent] 에이전트 설정 파일의 값을 읽지 못해 처음 값으로 씁니다');
     if (record.enabled) await openServer();
   });
 
@@ -241,6 +265,24 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
     if (!record.token) return null;
     return { url: status().url!, token: record.token };
   });
+
+  ipcMain.handle(AGENT_CHANNEL.settings, async (): Promise<AgentSettings> => {
+    await ready.catch(() => undefined);
+    return { ...settings };
+  });
+
+  // 설정 화면만 부른다. 모르는 칸·고를 수 없는 값(auto 포함)은 던진다(화면이 오류 알림 후 되돌림).
+  // 파일에 쓴 뒤에만 메모리 값을 바꾼다 — 쓰기에 실패하면 다음 도구 호출도 옛 값 그대로.
+  ipcMain.handle(AGENT_CHANNEL.setSettings, (_event, patch: unknown) =>
+    serial(async (): Promise<AgentSettings> => {
+      await ready.catch(() => undefined);
+      const next = applyAgentSettingsPatch(settings, patch);
+      if (!next) throw new Error('잘못된 에이전트 설정 값입니다.');
+      await writeAgentSettings(settingsFilePath, next);
+      settings = next;
+      return { ...settings };
+    }),
+  );
 
   ipcMain.handle(AGENT_CHANNEL.bridgeReady, async (event: any) => {
     const wc = event?.sender;

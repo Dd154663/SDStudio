@@ -46,6 +46,7 @@ import { renameInpaintScene } from '../models/SessionService';
 import { recordSceneRename } from '../models/sceneStructureUndo';
 import { beginSceneDelete } from '../models/deleteUndo';
 import { editSceneFields } from '../models/sceneFieldUndo';
+import { registerEditingScene } from '../models/sceneEditingRegistry';
 import { UNDO_TEXT } from '../models/undoService';
 import { commitOnPointerRelease, setWorkflowField, workflowFieldLabel } from '../models/presetUndo';
 import {
@@ -129,6 +130,8 @@ const InPaintEditor = observer(
         taskQueueService.removeEventListener('progress', handleProgress);
       };
     });
+    // 편집 창에 열린 씬 등록(AI 에이전트가 이 씬을 고치지 않게 — sceneEditingRegistry). 미등록 초안은 이름이 세션에 없어 걸리지 않는다.
+    useEffect(() => registerEditingScene(editingScene), [editingScene]);
     const { curSession } = appState;
     // 해상도 3필드 = 한 번의 선택 1항목(U2b) — 세션에 등록된 변형 씬일 때만 기록(새 씬 초안은 기록 없음)
     const editResolution = (mutate: () => void) =>

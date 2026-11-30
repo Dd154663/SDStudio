@@ -71,18 +71,11 @@ export async function readConnectionRecord(
   return decodeConnectionRecord(text);
 }
 
-export async function writeConnectionRecord(
-  filePath: string,
-  record: AgentConnectionRecord,
-): Promise<void> {
+/** userData 의 작은 에이전트 파일 원자 쓰기 — 같은 폴더의 tmp 에 쓰고 rename(실패하면 tmp 를 지운다). 설정 파일도 함께 쓴다. */
+export async function writeAgentFileAtomic(filePath: string, body: string): Promise<void> {
   const dir = path.dirname(filePath);
   await fs.mkdir(dir, { recursive: true });
   const tmp = path.join(dir, `${path.basename(filePath)}.${randomBytes(6).toString('hex')}.tmp`);
-  const body = JSON.stringify({
-    version: 1,
-    enabled: record.enabled,
-    token: record.token,
-  });
   await fs.writeFile(tmp, body, { encoding: 'utf-8', mode: 0o600 });
   try {
     await fs.rename(tmp, filePath);
@@ -90,4 +83,16 @@ export async function writeConnectionRecord(
     await fs.rm(tmp, { force: true }).catch(() => {});
     throw e;
   }
+}
+
+export async function writeConnectionRecord(
+  filePath: string,
+  record: AgentConnectionRecord,
+): Promise<void> {
+  const body = JSON.stringify({
+    version: 1,
+    enabled: record.enabled,
+    token: record.token,
+  });
+  await writeAgentFileAtomic(filePath, body);
 }

@@ -58,6 +58,20 @@ test('empty first column initializes without destroying later columns', async ()
   expect(container.querySelector('textarea')!.value).toBe('third');
 });
 
+test('편집 창에 열린 씬 등록: 마운트 때 등록, 펼친 조합 에디터에서도 유지, 언마운트 때 해제', async () => {
+  const { editingScenesNow } = jest.requireActual('../sceneEditingRegistry');
+  scene.type = 'scene';
+  expect(editingScenesNow()).toEqual([]);
+  await act(async () => root.render(<SceneQuickPromptModal scene={scene} onClose={() => {}} />));
+  expect(editingScenesNow()).toEqual([{ type: 'scene', name: 'test' }]);
+  act(() => button('자세히 보기 (조합 에디터)').click());
+  expect(container.textContent).toContain('full editor');
+  expect(editingScenesNow()).toEqual([{ type: 'scene', name: 'test' }]);
+  act(() => root.unmount());
+  expect(editingScenesNow()).toEqual([]);
+  root = createRoot(container);
+});
+
 test('shared compact list preserves selection callbacks and prompt hover preview', async () => {
   jest.useFakeTimers();
   const select = jest.fn();

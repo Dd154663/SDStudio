@@ -17,6 +17,7 @@ import {
   CLOSED_REASON_RECOVERY_NONE,
   WRITE_REASON_BUSY,
   WRITE_REASON_LOCK,
+  WRITE_REASON_LOCK_PENDING,
   WRITE_REASON_MIRROR,
   WRITE_REASON_NO_PROJECT,
   WRITE_REASON_UNKNOWN,
@@ -173,6 +174,8 @@ describe('judge 판정표', () => {
     ['프로젝트 없음', { ...okWrite, projectOpen: false }, WRITE_REASON_NO_PROJECT],
     ['미러', { ...okWrite, readOnlyMirror: true }, WRITE_REASON_MIRROR],
     ['잠금 남의 것', { ...okWrite, lockMine: false }, WRITE_REASON_LOCK],
+    ['잠금 남의 것(lockFree false)', { ...okWrite, lockMine: false, lockFree: false }, WRITE_REASON_LOCK],
+    ['잠금 아직 없음(연 직후)', { ...okWrite, lockMine: false, lockFree: true }, WRITE_REASON_LOCK_PENDING],
     ['busy', { ...okWrite, resourceBusy: true }, WRITE_REASON_BUSY],
     ['편집 중인 씬', { ...okWrite, editingScenes: [{ type: 'scene', name: 'a' }] }, editingSceneReason('a')],
   ];
@@ -320,37 +323,64 @@ describe('접속점 노출 규칙', () => {
       fakeDef({ name: 'fake_generate', kind: 'generate', recovery: 'none-needed' }),
     ]);
 
-  test('여는 종류는 read 하나', () => {
-    expect(AGENT_ENDPOINT_KINDS).toEqual(['read']);
+  test('여는 종류는 read·edit(A3 파트 3) — delete·generate 는 닫힘', () => {
+    expect(AGENT_ENDPOINT_KINDS).toEqual(['read', 'edit']);
   });
 
-  test('쓰기 종류는 목록에 없고, 찾아도 없음', () => {
+  test('삭제·생성 종류는 목록에 없고, 찾아도 없음(읽기·편집은 등록 순서대로)', () => {
     const reg = testRegistry();
-    expect(endpointToolList(reg, 'desktop').tools.map((t) => t.name)).toEqual(['fake_read']);
+    expect(endpointToolList(reg, 'desktop').tools.map((t) => t.name)).toEqual(['fake_read', 'fake_edit']);
     expect(findEndpointAction(reg, 'fake_read', 'desktop')).toBe(read);
-    for (const n of ['fake_edit', 'fake_delete', 'fake_generate']) {
+    expect(findEndpointAction(reg, 'fake_edit', 'desktop')).toBe(reg.find('fake_edit'));
+    for (const n of ['fake_delete', 'fake_generate']) {
       expect(findEndpointAction(reg, n, 'desktop')).toBeUndefined();
     }
   });
 
-  test('다리: 쓰기 종류를 부르면 모르는 도구(-32602)와 같은 답, run 은 불리지 않음', async () => {
+  test('다리: 삭제·생성 종류를 부르면 모르는 도구(-32602)와 같은 답, run 은 불리지 않음', async () => {
     const reg = testRegistry();
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, {} as AgentReadDeps, reg as any);
-    expect(list.ok && (list.result as any).tools.map((t: any) => t.name)).toEqual(['fake_read']);
-    const call = await handleAgentToolCall(
-      { id: '2', method: 'tools/call', params: { name: 'fake_edit', arguments: {} } },
-      {} as AgentReadDeps,
-      reg as any,
-    );
-    expect(call).toEqual({ id: '2', ok: false, error: { code: -32602, message: 'Unknown tool: fake_edit' } });
-    expect(reg.find('fake_edit')!.run).not.toHaveBeenCalled();
-    const direct = await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'auto');
-    expect(direct).toEqual({ content: [{ type: 'text', text: 'Unknown tool: fake_edit' }], isError: true });
+    expect(list.ok && (list.result as any).tools.map((t: any) => t.name)).toEqual(['fake_read', 'fake_edit']);
+    for (const n of ['fake_delete', 'fake_generate']) {
+      const call = await handleAgentToolCall(
+        { id: '2', method: 'tools/call', params: { name: n, arguments: {} } },
+        {} as AgentReadDeps,
+        reg as any,
+      );
+      expect(call).toEqual({ id: '2', ok: false, error: { code: -32602, message: `Unknown tool: ${n}` } });
+      expect(reg.find(n)!.run).not.toHaveBeenCalled();
+      const direct = await callEndpointAction(reg, n, {}, ctxOf(), 'auto');
+      expect(direct).toEqual({ content: [{ type: 'text', text: `Unknown tool: ${n}` }], isError: true });
+    }
   });
 
-  test('실제 등록부: 읽기 일곱만 이름으로 부를 수 있음', () => {
+  test('실제 등록부: 읽기 일곱 + 쓰기 셋을 이름으로 부를 수 있음', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_edit', 'preset_edit', 'batch_insert']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
+  });
+
+  test('확인 모드(ask)의 답: 실행하지 않았고, 사용자에게 모드를 「편집 자동」·「계획」으로 바꿔 달라고 알리라는 뜻', () => {
+    expect(NOT_YET_CONFIRMABLE).toContain('실행하지 않았습니다');
+    expect(NOT_YET_CONFIRMABLE).toContain('「확인」');
+    expect(NOT_YET_CONFIRMABLE).toContain('환경설정 → 에이전트 → 권한');
+    expect(NOT_YET_CONFIRMABLE).toContain('「편집 자동」');
+    expect(NOT_YET_CONFIRMABLE).toContain('「계획」');
+  });
+
+  test('편집 표시의 멱등(idempotentHint) 근거: 등록부의 edit 정의는 모두 revision 을 필수로 받는다', () => {
+    const edits = AGENT_ACTIONS.defs.filter((d) => d.kind === 'edit');
+    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert']);
+    for (const d of edits) {
+      const schema = d.inputSchema as any;
+      const required: string[] = schema.required ?? [];
+      const top = required.includes('revision');
+      // 필수 배열 칸의 항목마다 revision 필수(scene_edit.edits·batch_insert.scenes)
+      const inItems = Object.entries(schema.properties as Record<string, any>).some(
+        ([k, p]) => required.includes(k) && p.type === 'array' && (p.items?.required ?? []).includes('revision'),
+      );
+      expect({ name: d.name, requiresRevision: top || inItems }).toEqual({ name: d.name, requiresRevision: true });
+    }
   });
 
   test('종류를 열면(A3 의 한 줄) 나오고, 실행기는 parse → judge 를 거친다', async () => {
@@ -362,7 +392,7 @@ describe('접속점 노출 규칙', () => {
     expect(editTool.annotations).toEqual({
       readOnlyHint: false,
       destructiveHint: false,
-      idempotentHint: false,
+      idempotentHint: true,
       openWorldHint: false,
       title: '가짜 편집',
     });
@@ -427,13 +457,38 @@ describe('접속점 노출 규칙', () => {
 describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파트 2 의 셋은 그 뒤)', () => {
   const before = () => ({ tools: AGENT_TOOL_DEFS.map((d) => ({ ...d })) });
 
-  test('listAgentTools = A0 의 결과(값·키 순서)', () => {
-    expect(listAgentTools()).toEqual(before());
-    expect(JSON.stringify(listAgentTools())).toBe(JSON.stringify(before()));
+  const readTools = () => ({ tools: listAgentTools().tools.slice(0, AGENT_TOOL_DEFS.length) });
+
+  test('listAgentTools 의 앞 일곱 = A0·A2 파트 2 의 결과(값·키 순서), 뒤에 쓰기 셋(A3 파트 3)', () => {
+    expect(readTools()).toEqual(before());
+    expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
+    const all = listAgentTools().tools;
+    expect(all).toHaveLength(10);
+    expect(all.slice(7).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert']);
+    for (const t of all.slice(7)) {
+      expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
+      expect(t.annotations).toEqual({
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        title: t.title,
+      });
+      // 모델이 읽는 설명: 읽기 → revision → 프롬프트 글자만 → 전부 아니면 전무 → 새 revision → 권한 모드·계획 모드의 뜻
+      expect(t.description).toMatch(/먼저 .*읽어/);
+      expect(t.description).toContain('revision');
+      expect(t.description).toContain('글자만');
+      expect(t.description).toContain('아무것도 바꾸지 않고');
+      expect(t.description).toContain('새 revision');
+      expect(t.description).toContain('권한 모드');
+      expect(t.description).toContain('preview: true');
+      expect(t.description).toContain('아무것도 바뀌지 않았다고 사용자에게 말하세요');
+      expect(t.description).not.toMatch(/[$]ref|oneOf|anyOf|allOf|nullable/);
+    }
   });
 
   test('이름·순서·항목 키·annotations 고정', () => {
-    const { tools } = listAgentTools();
+    const { tools } = readTools();
     expect(tools.map((t) => t.name)).toEqual([
       'project_overview',
       'scene_list',

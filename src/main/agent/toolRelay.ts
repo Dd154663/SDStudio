@@ -7,6 +7,7 @@
 import { randomBytes } from 'crypto';
 import {
   AGENT_TOOL_CALL_TIMEOUT_MS,
+  AgentToolCallContext,
   AgentToolCallRequest,
   AgentToolCallResponse,
 } from '../../shared/agentPreview';
@@ -52,6 +53,11 @@ export class AgentToolRelay {
       channel: string;
       pickTarget: () => RelayWindow | undefined;
       timeoutMs?: number;
+      /**
+       * 보낼 때의 에이전트 설정(권한 모드·작성 방식, A3 파트 1). 요청마다 부른다 — 설정 화면에서 바꾼 값이 다음 호출부터 실린다.
+       * 없으면 요청에 context 칸을 싣지 않는다.
+       */
+      getContext?: () => AgentToolCallContext;
     },
   ) {}
 
@@ -71,7 +77,8 @@ export class AgentToolRelay {
       }, ms);
       this.pending.set(id, { windowId: target.id, resolve, timer });
       try {
-        target.send(this.opts.channel, { id, method, params });
+        const context = this.opts.getContext?.();
+        target.send(this.opts.channel, context ? { id, method, params, context: { ...context } } : { id, method, params });
       } catch {
         clearTimeout(timer);
         this.pending.delete(id);

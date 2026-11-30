@@ -22,6 +22,10 @@ export const DESKTOP_EXTENSION_MANIFEST_VERSION = '0.3';
 /** 중계기가 SDStudio 응답을 기다리는 시간 — 접속점 쪽 창 응답 한도(30초)보다 길게. */
 export const DESKTOP_EXTENSION_TIMEOUT_MS = 40_000;
 
+/** 확장 설명(설치 창에 보임). A3 파트 3 — 쓰기 공개에 맞게(읽기 전용 실험이 아님). */
+export const DESKTOP_EXTENSION_DESCRIPTION =
+  'Experimental: lets Claude read the project that is open in SDStudio on this computer and, depending on the permission mode chosen in SDStudio, edit its prompt text (each edit can be undone in SDStudio). SDStudio must be running with its agent connection turned on.';
+
 const REPO_URL = 'https://github.com/Dd154663/SDStudio';
 
 export interface ToolSnapshot {
@@ -49,8 +53,7 @@ export function buildDesktopExtensionManifest(input: {
     name: DESKTOP_EXTENSION_NAME,
     display_name: DESKTOP_EXTENSION_DISPLAY_NAME,
     version: input.version,
-    description:
-      'Read-only experiment: lets Claude read the project that is open in SDStudio on this computer. SDStudio must be running with its agent connection turned on.',
+    description: DESKTOP_EXTENSION_DESCRIPTION,
     author: { name: 'Dd154663', url: 'https://github.com/Dd154663' },
     homepage: REPO_URL,
     repository: { type: 'git', url: REPO_URL },

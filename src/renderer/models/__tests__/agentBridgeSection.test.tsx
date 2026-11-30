@@ -17,10 +17,13 @@ jest.mock('../AppService', () => ({ appState: mockAppState }));
 import { startAgentBridge, stopAgentBridgeForTest } from '../agent/agentBridge';
 import ConfigAgentTab, {
   AGENT_SECTION_TEXT,
+  AGENT_STAGE_NOTES,
   AgentTabSections,
   maskAgentToken,
   showAgentSubNav,
 } from '../../componenets/ConfigAgentTab';
+import { AGENT_MODE_INFO } from '../agent/agentPermission';
+import { PROMPT_STYLE_MODES } from '../agent/promptStyleCheck';
 
 const TOKEN = '0123456789abcdef'.repeat(4);
 const ON: AgentStatus = {
@@ -137,7 +140,12 @@ describe('환경설정 「에이전트」 탭', () => {
     await act(async () => Simulate.change(sw, { target: { checked: true } as any }));
     expect(mockAppState.confirmAsync).toHaveBeenCalledTimes(1);
     expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('AI 제공자에게 보냅니다');
-    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('읽기만');
+    // A3 파트 3: 쓰기 공개 — 「읽기만」이 아니라 권한 모드에 따라 고칠 수 있고 되돌리기로 돌아간다
+    expect(mockAppState.confirmAsync.mock.calls[0][0].text).not.toContain('읽기만');
+    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('프롬프트 글자를 고칠 수 있고');
+    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('되돌리기');
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.description);
+    expect(container.textContent).not.toMatch(/읽기만|읽기 전용|아무것도 고치지/);
     expect(mockBackend.agentSetEnabled).not.toHaveBeenCalled();
 
     await act(async () => Simulate.change(sw, { target: { checked: true } as any }));
@@ -358,5 +366,161 @@ describe('「에이전트」 탭 — 묶음·다른 도구 문안·하위 구획
     await act(async () => Simulate.click(items[1]));
     expect(container.textContent).toContain('본문 나');
     expect(container.textContent).not.toContain('본문 가');
+  });
+});
+
+describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 파트 1)', () => {
+  let root: Root;
+  let container: HTMLDivElement;
+  const SETTINGS = { permissionMode: 'edit-auto', promptStyle: 'guided' };
+
+  beforeEach(() => {
+    (global as any).IS_REACT_ACT_ENVIRONMENT = true;
+    for (const k of Object.keys(mockBackend)) delete mockBackend[k];
+    mockAppState.pushMessage = jest.fn();
+    mockAppState.confirmAsync = jest.fn(async () => true);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    mockBackend.agentStatus = jest.fn(async () => ON);
+    mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
+    mockBackend.agentStdioConfigs = jest.fn(async () => ({ ok: false, error: 'x' }));
+    mockBackend.agentSettings = jest.fn(async () => ({ ...SETTINGS }));
+    mockBackend.agentSetSettings = jest.fn(async (patch: any) => ({ ...SETTINGS, ...patch }));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const q = (sel: string) => container.querySelector(sel) as HTMLElement | null;
+  const navItems = () => Array.from(q('[data-agent-subnav]')!.querySelectorAll('button'));
+  const openSection = async (label: string) => {
+    await act(async () => Simulate.click(navItems().find((b) => b.textContent === label)!));
+  };
+  const radios = (name: string) =>
+    Array.from(container.querySelectorAll(`input[type="radio"][name="${name}"]`)) as HTMLInputElement[];
+
+  test('구획 셋 + .seg-group 택일 줄, 처음은 「연결」', async () => {
+    await act(async () => root.render(<ConfigAgentTab />));
+    const nav = q('[data-agent-subnav]')!;
+    expect(nav.className).toContain('seg-group');
+    expect(navItems().map((b) => b.textContent)).toEqual([
+      AGENT_SECTION_TEXT.connectionSection,
+      AGENT_SECTION_TEXT.permissionSection,
+      AGENT_SECTION_TEXT.promptSection,
+    ]);
+    expect(q('[data-agent-section="connection"]')).not.toBeNull();
+    expect(container.querySelectorAll('.back-sky')).toHaveLength(1);
+  });
+
+  test('설정 조회가 실패하거나 없으면 「연결」만(빈 자리 없음)', async () => {
+    mockBackend.agentSettings = jest.fn(async () => null);
+    await act(async () => root.render(<ConfigAgentTab />));
+    expect(q('[data-agent-subnav]')).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    mockBackend.agentSettings = jest.fn(async () => {
+      throw new Error('x');
+    });
+    await act(async () => root.render(<ConfigAgentTab />));
+    expect(q('[data-agent-subnav]')).toBeNull();
+  });
+
+  test('스위치 없음 → 설정 조회도 하지 않는다', async () => {
+    mockBackend.agentStatus = jest.fn(async () => AGENT_UNAVAILABLE_STATUS);
+    await act(async () => root.render(<ConfigAgentTab />));
+    expect(container.innerHTML).toBe('');
+    expect(mockBackend.agentSettings).not.toHaveBeenCalled();
+  });
+
+  test('「권한」: 모드 셋만(자동 없음), 이름·설명은 AGENT_MODE_INFO, 안내·준비 중 표시, 색 단추 없음', async () => {
+    await act(async () => root.render(<ConfigAgentTab />));
+    await openSection(AGENT_SECTION_TEXT.permissionSection);
+    expect(q('[data-agent-section="permission"]')).not.toBeNull();
+    const r = radios('agentPermissionMode');
+    expect(r.map((x) => x.value)).toEqual(['plan', 'confirm', 'edit-auto']);
+    expect(r.find((x) => x.checked)!.value).toBe('edit-auto');
+    for (const mode of ['plan', 'confirm', 'edit-auto'] as const) {
+      const row = q(`[data-agent-choice="${mode}"]`)!;
+      expect(row.textContent).toContain(AGENT_MODE_INFO[mode].label);
+      expect(row.textContent).toContain(AGENT_MODE_INFO[mode].description);
+    }
+    expect(container.textContent).not.toContain(AGENT_MODE_INFO.auto.description);
+    expect(q('[data-agent-choice="auto"]')).toBeNull();
+    // 「확인」에만 준비 중 표시
+    expect(q('[data-agent-choice-note="confirm"]')!.textContent).toBe(AGENT_STAGE_NOTES.modeNotes.confirm);
+    expect(container.querySelectorAll('[data-agent-choice-note]')).toHaveLength(1);
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.permissionHumanOnly);
+    // 편집 도구가 접속점에 나왔으므로(A3 파트 3) 「아직 연결되지 않음」 안내는 없다
+    expect(AGENT_STAGE_NOTES.editToolsPending).toBeNull();
+    expect(q('[data-agent-stage-note]')).toBeNull();
+    expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
+  });
+
+  test('고르면 바로 backend 변경 호출, 결과 값으로 표시', async () => {
+    await act(async () => root.render(<ConfigAgentTab />));
+    await openSection(AGENT_SECTION_TEXT.permissionSection);
+    const plan = radios('agentPermissionMode').find((x) => x.value === 'plan')!;
+    await act(async () => Simulate.change(plan));
+    expect(mockBackend.agentSetSettings).toHaveBeenCalledWith({ permissionMode: 'plan' });
+    expect(radios('agentPermissionMode').find((x) => x.checked)!.value).toBe('plan');
+    expect(mockAppState.pushMessage).not.toHaveBeenCalled();
+  });
+
+  test('저장 실패(던짐·없음) → 오류 알림 후 되돌림', async () => {
+    await act(async () => root.render(<ConfigAgentTab />));
+    await openSection(AGENT_SECTION_TEXT.permissionSection);
+    mockBackend.agentSetSettings.mockRejectedValueOnce(new Error('disk'));
+    await act(async () => Simulate.change(radios('agentPermissionMode').find((x) => x.value === 'confirm')!));
+    expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(AGENT_SECTION_TEXT.settingsFailed, 'error');
+    expect(radios('agentPermissionMode').find((x) => x.checked)!.value).toBe('edit-auto');
+
+    mockBackend.agentSetSettings.mockResolvedValueOnce(null);
+    await act(async () => Simulate.change(radios('agentPermissionMode').find((x) => x.value === 'plan')!));
+    expect(mockAppState.pushMessage).toHaveBeenCalledTimes(2);
+    expect(radios('agentPermissionMode').find((x) => x.checked)!.value).toBe('edit-auto');
+  });
+
+  test('「프롬프트」: 방식 셋, 이름·설명은 PROMPT_STYLE_MODES, 안내, 고르면 저장·실패면 되돌림', async () => {
+    await act(async () => root.render(<ConfigAgentTab />));
+    await openSection(AGENT_SECTION_TEXT.promptSection);
+    expect(q('[data-agent-section="prompt"]')).not.toBeNull();
+    const r = radios('agentPromptStyle');
+    expect(r.map((x) => x.value)).toEqual(PROMPT_STYLE_MODES.map((m) => m.mode));
+    expect(r.find((x) => x.checked)!.value).toBe('guided');
+    for (const m of PROMPT_STYLE_MODES) {
+      const row = q(`[data-agent-choice="${m.mode}"]`)!;
+      expect(row.textContent).toContain(m.label);
+      expect(row.textContent).toContain(m.description);
+    }
+    expect(container.textContent).toContain(AGENT_SECTION_TEXT.promptStyleNote);
+    expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
+
+    await act(async () => Simulate.change(radios('agentPromptStyle').find((x) => x.value === 'strict')!));
+    expect(mockBackend.agentSetSettings).toHaveBeenLastCalledWith({ promptStyle: 'strict' });
+    expect(radios('agentPromptStyle').find((x) => x.checked)!.value).toBe('strict');
+
+    mockBackend.agentSetSettings.mockRejectedValueOnce(new Error('x'));
+    await act(async () => Simulate.change(radios('agentPromptStyle').find((x) => x.value === 'natural')!));
+    expect(radios('agentPromptStyle').find((x) => x.checked)!.value).toBe('strict');
+    expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(AGENT_SECTION_TEXT.settingsFailed, 'error');
+  });
+
+  test('구획 전환은 key 로 — 「권한」을 보다가 다시 그려도 그대로', async () => {
+    await act(async () => root.render(<ConfigAgentTab active={true} />));
+    await openSection(AGENT_SECTION_TEXT.permissionSection);
+    await act(async () => root.render(<ConfigAgentTab active={false} />));
+    await act(async () => root.render(<ConfigAgentTab active={true} />));
+    expect(q('[data-agent-section="permission"]')).not.toBeNull();
+  });
+
+  test('소스 검사 — 렌더러의 에이전트 도구 폴더는 설정 변경을 부르지 않는다', () => {
+    const fs = jest.requireActual('fs') as typeof import('fs');
+    const path = jest.requireActual('path') as typeof import('path');
+    const dir = path.join(__dirname, '..', 'agent');
+    for (const f of fs.readdirSync(dir).filter((x: string) => /\.tsx?$/.test(x))) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf-8');
+      expect({ f, hit: /agentSetSettings|setSettings|agent-set-settings/.test(src) }).toEqual({ f, hit: false });
+    }
   });
 });

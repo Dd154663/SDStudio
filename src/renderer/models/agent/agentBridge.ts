@@ -1,4 +1,4 @@
-// AI 에이전트 A0 — main 에서 온 도구 호출을 받아 읽기 도구로 돌리고 답을 돌려보내는 다리.
+// AI 에이전트 A0 — main 에서 온 도구 호출을 받아 등록부의 도구(읽기·A3 파트 3 부터 쓰기)로 돌리고 답을 돌려보내는 다리.
 //
 // 등록 조건: PC(isMobile 아님) + main 이 「있음」(숨김 스위치 SDSTUDIO_AGENT_PREVIEW=1)일 때만 리스너를 건다.
 // 스위치가 없으면 상태 조회 한 번(main 이 「없음」을 답함) 말고는 아무것도 하지 않는다. Android·웹은 상태 조회도 하지 않는다.
@@ -15,9 +15,12 @@ import {
   findEndpointAction,
   unknownToolMessage,
 } from './agentEndpoint';
-import { DEFAULT_AGENT_PERMISSION_MODE } from './agentPermission';
+import { normalizeAgentPermissionMode } from './agentPermission';
+import type { AgentPermissionMode } from './agentPermission';
 import { AGENT_ACTIONS } from './agentReadTools';
 import type { AgentReadDeps } from './agentReadTools';
+import { normalizePromptStyleMode } from './promptStyleCheck';
+import type { PromptStyleMode } from './promptStyleCheck';
 
 export interface AgentBridgeBackend {
   agentStatus(): Promise<AgentStatus>;
@@ -27,9 +30,26 @@ export interface AgentBridgeBackend {
 }
 
 /**
+ * 요청의 context(main 이 사람이 고른 설정을 싣는 칸 — A3 파트 1)에서 권한 모드·작성 방식을 꺼낸다.
+ * 없거나 객체가 아니거나 값이 이상하면 처음 값(정규화 — 아직 열지 않은 auto 도 처음 값).
+ * context 는 main 이 채운다: 접속점(MCP)에서 들어온 요청의 내용은 params.name·arguments 로만 옮겨지고 이 칸에 닿지 않는다.
+ */
+export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>): {
+  mode: AgentPermissionMode;
+  promptStyle: PromptStyleMode;
+} {
+  const raw: unknown = request.context;
+  const c = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  return {
+    mode: normalizeAgentPermissionMode(c.permissionMode),
+    promptStyle: normalizePromptStyleMode(c.promptStyle),
+  };
+}
+
+/**
  * 요청 하나 처리(테스트에서 직접 부른다). registry 는 테스트 전용 등록부를 넣을 때만 — 기본은 실제 등록부.
  * 노출 규칙(AGENT_ENDPOINT_KINDS)에 들지 않는 행동은 목록에 없고, 부르면 모르는 도구(-32602)와 같은 답.
- * 다리는 PC 에서만 걸리므로 플랫폼은 desktop.
+ * 다리는 PC 에서만 걸리므로 플랫폼은 desktop. 권한 모드·작성 방식은 요청의 context(contextSettingsOf).
  */
 export async function handleAgentToolCall(
   request: AgentToolCallRequest,
@@ -45,13 +65,13 @@ export async function handleAgentToolCall(
       return { id, ok: false, error: { code: -32602, message: unknownToolMessage(name) } };
     }
     // 쓰기 종류만 쓰기 가능 판정 재료를 모은다(잠금 조회가 비동기 — 읽기 호출마다 하지 않는다).
-    // 지금은 접속점에 쓰기 종류가 없어(AGENT_ENDPOINT_KINDS) 이 줄은 타지 않는다 — A3 에서 열린다.
     const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
-    const ctx = { platform: 'desktop' as const, deps, ...(write ? { write } : {}) };
+    const { mode, promptStyle } = contextSettingsOf(request);
+    const ctx = { platform: 'desktop' as const, deps, ...(write ? { write } : {}), promptStyle };
     return {
       id,
       ok: true,
-      result: await callEndpointAction(registry, name, request.params?.arguments, ctx, DEFAULT_AGENT_PERMISSION_MODE),
+      result: await callEndpointAction(registry, name, request.params?.arguments, ctx, mode),
     };
   }
   return { id, ok: false, error: { code: -32601, message: 'Method not found' } };

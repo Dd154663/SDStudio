@@ -329,6 +329,7 @@ export function touchPieceEdit(
   touchUndoEdit(host.scope, key, label, () => groupsAdapter(host, [group]) as UndoSnapshotAdapter<unknown>, {
     service,
     watch: opts.watch,
+    owner: { kind: 'piece' },
   });
 }
 

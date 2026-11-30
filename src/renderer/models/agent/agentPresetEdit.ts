@@ -33,6 +33,7 @@ import {
   withCharacterPart,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
+  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentWorkflowTarget, Prepared, WriteProblem } from './agentWriteShared';
@@ -255,7 +256,7 @@ function previewPresetEdit(plan: PresetPlan, style: PromptStyleCheckResult): Age
     project: plan.session.name,
     preset: targetView(plan, presetRevisionOfTarget(plan.session, plan.target)),
     changes: plan.changes.map((c) => changeView(c, true)),
-    styleCheck: styleReport(style),
+    styleCheck: styleReport(style, 'preview'),
   });
 }
 
@@ -299,6 +300,8 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetEditInput) {
     report: (plan: PresetPlan, style: PromptStyleCheckResult, extra: { savedNow: boolean }) =>
       reportPresetEdit(ctx.deps, input, plan, style, extra),
     hasChanges: (plan: PresetPlan) => plan.changes.some(changed),
+    // 프로젝트 사전 세팅만(씬은 건드리지 않음) — 칸이 늘 떠 있어 「열려 있음」은 보지 않고 입력 중일 때만 거부
+    targets: () => ({ scenes: [], workflow: true }),
   };
 }
 
@@ -308,7 +311,8 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
   name: 'preset_edit',
   title: '사전 세팅 프롬프트 편집',
   description:
-    '열린 프로젝트의 사전 세팅(그림체 프리셋·공용 값·추가 프롬프트)의 프롬프트 칸 글자를 고칩니다. 고칠 수 있는 칸은 preset_detail 의 prompts 와 같습니다(source·field 를 그대로, 캐릭터 프롬프트 목록은 index 와 part). workflow·name 을 생략하면 지금 고른 것. revision 은 preset_detail 이 준 값을 그대로 넣습니다. 하나라도 조건에 맞지 않으면 아무것도 바꾸지 않고 사유를 답합니다. 한 호출 = SDStudio 되돌리기 한 번. 샘플링·스텝·시드 같은 프롬프트가 아닌 값과 글로벌 라이브러리는 고치지 않습니다. 변형 씬의 사전 세팅은 scene_edit 로 고칩니다.',
+    '열린 프로젝트의 사전 세팅(그림체 프리셋·공용 값·추가 프롬프트)의 프롬프트 칸 글자만 고칩니다. 먼저 preset_detail 로 읽어 revision 과 고칠 칸을 확인하고, 받은 revision 을 그대로 넣으세요. 고칠 수 있는 칸은 preset_detail 의 prompts 와 같습니다(source·field 를 그대로, 캐릭터 프롬프트 목록은 index 와 part). workflow·name 을 생략하면 지금 고른 것. text 는 덧붙일 말이 아니라 그 칸의 새 글 전체입니다. 항목 하나라도 맞지 않으면 아무것도 바꾸지 않고 사유를 답합니다(전부 아니면 전무). 샘플링·스텝·시드 같은 프롬프트가 아닌 값과 글로벌 라이브러리는 고치지 않습니다. 변형 씬의 사전 세팅은 scene_edit 로 고칩니다. 한 호출 = SDStudio 되돌리기 한 번. ' +
+    WRITE_TOOL_COMMON_NOTE,
   kind: 'edit',
   inputSchema: {
     type: 'object',

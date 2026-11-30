@@ -26,6 +26,7 @@ import {
   undoService,
   UNDO_TEXT,
   UndoPending,
+  UndoRef,
   UndoScope,
   UndoService,
   UndoSnapshotAdapter,
@@ -294,6 +295,8 @@ interface OpenEdit {
   service: UndoService;
   pending: UndoPending;
   dispose: () => void;
+  /** 세션의 주인(없으면 모름) — openSceneFieldEditOwner 가 읽는다 */
+  owner?: UndoEditOwner;
 }
 
 let openEdit: OpenEdit | undefined;
@@ -330,8 +333,28 @@ export function touchSceneFieldEdit(
   touchUndoEdit(session, key, label, () => sceneFieldsAdapter(session, scene, keys, opts), {
     service,
     watch: opts.watch,
+    owner: { kind: 'scene', ref: undoRef(scene) },
   });
 }
+
+/**
+ * 편집 세션의 주인(무엇을 고치는 세션인지) — 세션을 여는 쪽(touchSceneFieldEdit·touchVariantEdit·presetUndo·pieceUndo)이
+ * key 와 함께 붙인다. key 문자열을 해석하지 않고 이 꼬리표로 가린다(key 모양이 바뀌어도 영향 없음).
+ * scene = 씬(생성·변형 — 씬 손잡이로 따라가 조회 때 지금 type·name 을 읽는다. 변형 씬 프리셋 칸도 그 씬),
+ * workflow = 프로젝트 사전 세팅(그림체·공용 설정·추가 프롬프트), piece = 조각 라이브러리(로컬·전역). 없으면 모름.
+ */
+export type UndoEditOwner =
+  | { kind: 'scene'; ref: UndoRef<GenericScene> }
+  | { kind: 'workflow' }
+  | { kind: 'piece' };
+
+/** openSceneFieldEditOwner 의 답 — none = 열린 세션 없음, unknown = 열려 있지만 주인을 가릴 수 없음 */
+export type OpenEditOwnerView =
+  | { kind: 'none' }
+  | { kind: 'scene'; type: 'scene' | 'inpaint'; name: string }
+  | { kind: 'workflow' }
+  | { kind: 'piece' }
+  | { kind: 'unknown' };
 
 /**
  * 편집 세션의 일반형(U3b — 사전 세팅·공용 설정·추가 프롬프트도 같은 세션 하나를 공유한다: 한 번에 하나만 열림).
@@ -343,7 +366,7 @@ export function touchUndoEdit(
   key: string,
   label: string,
   makeAdapter: () => UndoSnapshotAdapter<unknown>,
-  opts: { service?: UndoService; watch?: FocusLeaveWatcher } = {},
+  opts: { service?: UndoService; watch?: FocusLeaveWatcher; owner?: UndoEditOwner } = {},
 ): void {
   const service = opts.service ?? undoService;
   if (!service.canRecord(session)) return;
@@ -358,7 +381,7 @@ export function touchUndoEdit(
   }
   flushSceneFieldEdit();
   const pending = service.drag(session, label, makeAdapter());
-  const edit: OpenEdit = { key, session, service, pending, dispose: () => {} };
+  const edit: OpenEdit = { key, session, service, pending, dispose: () => {}, owner: opts.owner };
   openEdit = edit;
   const dispose = (opts.watch ?? domFocusLeaveWatcher)(() => {
     if (openEdit === edit) {
@@ -400,6 +423,23 @@ export function holdSceneFieldEdit(): () => void {
 /** 테스트·진단용 — 열린 편집 세션이 있는가 */
 export function hasOpenSceneFieldEdit(): boolean {
   return !!openEdit;
+}
+
+/**
+ * 열린 편집 세션의 주인(AI 에이전트 쓰기 충돌 — 그 대상만 거부). 「열림」의 뜻은 hasOpenSceneFieldEdit 와 같다.
+ * 주인 꼬리표가 없거나 씬 손잡이의 type 을 알 수 없으면 unknown(부르는 쪽은 전부 거부 — 모르면 안전한 쪽).
+ */
+export function openSceneFieldEditOwner(): OpenEditOwnerView {
+  const e = openEdit;
+  if (!e) return { kind: 'none' };
+  const o = e.owner;
+  if (!o) return { kind: 'unknown' };
+  if (o.kind === 'scene') {
+    const sc = o.ref.current as { type?: unknown; name?: unknown } | undefined;
+    if (!sc || (sc.type !== 'scene' && sc.type !== 'inpaint') || typeof sc.name !== 'string') return { kind: 'unknown' };
+    return { kind: 'scene', type: sc.type, name: sc.name };
+  }
+  return { kind: o.kind };
 }
 
 // ── 시드 그룹(씬 meta 의 한 키만) ─────────────────────────────────────────

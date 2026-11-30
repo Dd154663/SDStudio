@@ -59,6 +59,7 @@ import {
   type AgentToolCallRequest,
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
+import type { AgentSettings, AgentSettingsPatch } from '../../shared/agentSettings';
 
 // { ok:false, code, detail } IPC 결과 → DriveUploadError(모르는 코드는 unknown).
 function driveFileError(res: any): DriveUploadError {
@@ -487,6 +488,14 @@ export class ElectornBackend extends Backend {
         error: '다른 도구용 설정을 만들 수 없습니다.',
       }
     );
+  }
+
+  async agentSettings(): Promise<AgentSettings | null> {
+    return (await invoke(AGENT_CHANNEL.settings)) ?? null;
+  }
+
+  async agentSetSettings(patch: AgentSettingsPatch): Promise<AgentSettings | null> {
+    return (await invoke(AGENT_CHANNEL.setSettings, patch)) ?? null;
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

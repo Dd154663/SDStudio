@@ -271,6 +271,7 @@ export function touchVariantEdit(
   touchUndoEdit(session, key, label, () => variantFieldsAdapter(session, scene, keys), {
     service,
     watch: opts.watch,
+    owner: { kind: 'scene', ref: undoRef(scene) },
   });
 }
 

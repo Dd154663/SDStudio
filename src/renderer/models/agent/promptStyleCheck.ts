@@ -19,9 +19,14 @@ import { stripPromptComments } from '../promptCommentSyntax';
 
 // ── 작성 방식 ──
 
-export type PromptStyleMode = 'natural' | 'guided' | 'strict';
-
-export const DEFAULT_PROMPT_STYLE_MODE: PromptStyleMode = 'guided';
+// 값 목록·처음 값·정규화의 단일 출처는 shared/agentSettings.ts(main 의 설정 저장과 함께 쓴다 — A3 파트 1). 여기서는 다시 내보낸다.
+import type { PromptStyleMode } from '../../../shared/agentSettings';
+export {
+  DEFAULT_PROMPT_STYLE_MODE,
+  isPromptStyleMode,
+  normalizePromptStyleMode,
+} from '../../../shared/agentSettings';
+export type { PromptStyleMode } from '../../../shared/agentSettings';
 
 export interface PromptStyleModeInfo {
   mode: PromptStyleMode;
@@ -49,15 +54,6 @@ export const PROMPT_STYLE_MODES: readonly PromptStyleModeInfo[] = [
     description: '사전에 있는 대표 태그만 씁니다. 없는 말이나 별칭이 있으면 쓰지 않습니다.',
   },
 ];
-
-export function isPromptStyleMode(v: unknown): v is PromptStyleMode {
-  return v === 'natural' || v === 'guided' || v === 'strict';
-}
-
-/** 저장값 등 알 수 없는 값을 방식으로 — 아니면 기본값. */
-export function normalizePromptStyleMode(v: unknown): PromptStyleMode {
-  return isPromptStyleMode(v) ? v : DEFAULT_PROMPT_STYLE_MODE;
-}
 
 export function promptStyleModeInfo(mode: PromptStyleMode): PromptStyleModeInfo {
   return PROMPT_STYLE_MODES.find((m) => m.mode === mode) ?? PROMPT_STYLE_MODES[1];
@@ -471,8 +467,15 @@ function withMore(items: string[], omitted: number): string {
   return items.join(', ') + (omitted > 0 ? ` (그 밖 ${omitted}개)` : '');
 }
 
-/** 결과 → 에이전트에게 돌려줄 한국어 요약(여러 줄). 필드가 둘 이상 섞이면 항목 앞에 [필드]. */
-export function summarizePromptStyleCheck(result: PromptStyleCheckResult): string {
+/**
+ * 결과 → 에이전트에게 돌려줄 한국어 요약(여러 줄). 필드가 둘 이상 섞이면 항목 앞에 [필드].
+ * tense = 'preview' 는 계획 모드 미리보기용(아직 쓰지 않음 — 「쓸」·「쓰면」). 생략 = 종전 문구 그대로.
+ */
+export function summarizePromptStyleCheck(
+  result: PromptStyleCheckResult,
+  tense: 'done' | 'preview' = 'done',
+): string {
+  const preview = tense === 'preview';
   const fields = new Set(
     [...result.unknown, ...result.aliases, ...result.syntaxNotes].map((f) => f.field),
   );
@@ -496,11 +499,15 @@ export function summarizePromptStyleCheck(result: PromptStyleCheckResult): strin
   } else if (unknownCount === 0 && aliasCount === 0) {
     add(
       result.checked === 0
-        ? `작성 방식: ${info.label} — 새로 쓴 태그가 없습니다.`
-        : `작성 방식: ${info.label} — 새로 쓴 구획 ${result.checked}개가 모두 사전에 있습니다.`,
+        ? `작성 방식: ${info.label} — 새로 ${preview ? '쓸' : '쓴'} 태그가 없습니다.`
+        : `작성 방식: ${info.label} — 새로 ${preview ? '쓸' : '쓴'} 구획 ${result.checked}개가 모두 사전에 있습니다.`,
     );
   } else {
-    add(`작성 방식: ${info.label} — 썼습니다. 아래는 알림입니다(사전 대조 ${result.checked}개).`);
+    add(
+      preview
+        ? `작성 방식: ${info.label} — 이대로 쓸 수 있습니다(계획 모드라 아직 쓰지 않았습니다). 아래는 알림입니다(사전 대조 ${result.checked}개).`
+        : `작성 방식: ${info.label} — 썼습니다. 아래는 알림입니다(사전 대조 ${result.checked}개).`,
+    );
   }
   if (unknownCount > 0) {
     add(

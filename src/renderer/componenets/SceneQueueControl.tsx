@@ -183,6 +183,7 @@ import { mirrorImageHooks, recordScenesCreated, toggleSceneBookmarkRecorded } fr
 import { UNDO_TEXT } from '../models/undoService';
 import { UNDO_BAR_HEIGHT_PX } from './UndoBarSlot';
 import { editSceneFields, editSeedGroups } from '../models/sceneFieldUndo';
+import { registerEditingScene } from '../models/sceneEditingRegistry';
 import {
   askVariantPromptLayout,
   canChooseComboMode,
@@ -366,6 +367,9 @@ const CombinationQuickToggle = observer(
       const handle = backStackService.push(() => setOpen(false));
       return () => handle.remove();
     }, [open]);
+
+    // 열려 있는 동안 편집 창에 열린 씬으로 등록(확인이 열 때 고른 켬끔으로 덮으므로 — AI 에이전트가 이 씬을 고치지 않게)
+    useEffect(() => (open ? registerEditingScene(scene) : undefined), [open, scene]);
 
     const togglePiece = (key: string) => {
       setSelected((current) => {

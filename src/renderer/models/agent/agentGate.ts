@@ -48,9 +48,12 @@ export const WRITE_REASON_NO_PROJECT =
 export const WRITE_REASON_MIRROR = '이 프로젝트는 읽기 전용(미러)으로 열려 있어 고칠 수 없습니다.';
 export const WRITE_REASON_LOCK =
   '이 프로젝트를 다른 SDStudio 창이 쓰고 있어(잠금) 이 창에서는 고칠 수 없습니다. 사용자에게 그 창을 닫거나 이 창에서 다시 열어 달라고 알려 주세요.';
+/** 잠금을 아무 창도 잡지 않았을 때(프로젝트를 연 직후 잠금을 잡기 전의 잠깐) — readiness 의 lockFree 가 true 일 때만. */
+export const WRITE_REASON_LOCK_PENDING =
+  '이 창이 프로젝트 잠금을 아직 잡지 않아(프로젝트를 연 직후일 수 있음) 실행하지 않았습니다. 잠시 뒤 다시 시도하세요. 계속 같으면 사용자에게 SDStudio 에서 프로젝트를 다시 열어 달라고 알려 주세요.';
 export const WRITE_REASON_BUSY = '프로젝트가 지금 다른 작업(저장·이동 등)으로 바빠 실행하지 않았습니다. 잠시 뒤 다시 시도하세요.';
 export function editingSceneReason(name: string): string {
-  return `사용자가 지금 「${name}」 씬을 편집하고 있어 고치지 않았습니다. 편집을 마친 뒤 다시 시도하세요.`;
+  return `SDStudio 에서 「${name}」 씬의 편집 창이 열려 있어 고치지 않았습니다. 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.`;
 }
 
 // ── 열림/닫힘 ──
@@ -111,7 +114,7 @@ export function blockedForWrite<I, D>(def: ActionDef<I, unknown, D>, input: I, c
   if (!w) return WRITE_REASON_UNKNOWN;
   if (!w.projectOpen) return WRITE_REASON_NO_PROJECT;
   if (w.readOnlyMirror) return WRITE_REASON_MIRROR;
-  if (!w.lockMine) return WRITE_REASON_LOCK;
+  if (!w.lockMine) return w.lockFree === true ? WRITE_REASON_LOCK_PENDING : WRITE_REASON_LOCK;
   if (w.resourceBusy) return WRITE_REASON_BUSY;
   if (def.targetScenes && w.editingScenes.length > 0) {
     const targets = def.targetScenes(input, ctx);
