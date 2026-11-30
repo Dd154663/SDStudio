@@ -11,6 +11,7 @@
 //   globalPieceService.library(이미 메모리에 있는 Map — load·save 를 부르지 않는다),
 //   workFlowService.createPrompts·createCharacterPrompts(씬 편집 창 미리보기와 같은 함수),
 //   buildSDImageGenJob(새 잡 객체를 만들 뿐 — 이미지생성 핸들러를 쓰는 작업 종류만).
+// A4 파트 3: taskQueueService.statsTasksFromScene(씬 카드 예약 배지와 같은 조회 — 씬 통계 표를 읽기만)으로 씬 하나의 남은 예약.
 
 import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, workFlowService } from '..';
 import { appState } from '../AppService';
@@ -45,6 +46,11 @@ export function agentRuntimeDeps(): AgentReadDeps {
         projectRemains: snap.remains,
         runningProject: snap.running,
       };
+    },
+    // A4 파트 3 — 씬 하나의 남은 예약(씬 카드 예약 배지와 같은 조회, 읽기만)
+    sceneQueueRemain: (session, scene) => {
+      const st = taskQueueService.statsTasksFromScene(session as any, scene as any);
+      return Math.max(0, (st?.total ?? 0) - (st?.done ?? 0));
     },
     modelVersion: async () => {
       const config = await backend.getConfig();

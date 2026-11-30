@@ -303,7 +303,7 @@ describe('등록 검사', () => {
   });
 
   test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 셋(edit·확인 없음·undo), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename']);
     const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length);
     const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length);
     for (const d of reads) {
@@ -365,7 +365,7 @@ describe('접속점 노출 규칙', () => {
 
   test('실제 등록부: 읽기 일곱 + 쓰기 셋을 이름으로 부를 수 있음', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
-    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
   });
 
@@ -390,11 +390,12 @@ describe('접속점 노출 규칙', () => {
 
   test('편집 표시의 멱등(idempotentHint) 근거: 등록부의 edit 정의는 모두 revision 을 필수로 받는다', () => {
     const edits = AGENT_ACTIONS.defs.filter((d) => d.kind === 'edit');
-    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']);
+    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename']);
     for (const d of edits) {
       const schema = d.inputSchema as any;
       const required: string[] = schema.required ?? [];
-      const top = required.includes('revision');
+      // 목록 단위 번호(A4 파트 3 scene_arrange·scene_rename 의 list_revision)도 같은 근거 — 읽은 뒤 바뀌면 거부
+      const top = required.includes('revision') || required.includes('list_revision');
       // 필수 배열 칸의 항목마다 revision 필수(scene_edit.edits·batch_insert.scenes)
       const inItems = Object.entries(schema.properties as Record<string, any>).some(
         ([k, p]) => required.includes(k) && p.type === 'array' && (p.items?.required ?? []).includes('revision'),
@@ -575,8 +576,8 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
     expect(readTools()).toEqual(before());
     expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
     const all = listAgentTools().tools;
-    expect(all).toHaveLength(11);
-    expect(all.slice(7).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']);
+    expect(all).toHaveLength(13);
+    expect(all.slice(7).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename']);
     for (const t of all.slice(7)) {
       expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
       expect(t.annotations).toEqual({
@@ -593,6 +594,14 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
       if (t.name === 'combo_edit') {
         expect(t.description).toContain('조합 구조(열·조각)');
         expect(t.description).toContain('해상도·시드·이미지·씬 추가/삭제/이름은 고치지 않습니다');
+      } else if (t.name === 'scene_arrange') {
+        // A4 파트 3 — 씬 목록 구성(추가·복제·순서), 지우기는 못 함
+        expect(t.description).toContain('빈 씬 추가(생성 씬만), 씬 복제, 순서 바꾸기, 이름순 정렬');
+        expect(t.description).toContain('씬을 지우는 일은 이 도구로 못 합니다');
+      } else if (t.name === 'scene_rename') {
+        // A4 파트 3 — 대상별 결과(전부 아니면 전무가 아님)·폴더 이동
+        expect(t.description).toContain('전부 아니면 전무가 아님');
+        expect(t.description).toContain('이미지 폴더도 새 이름으로 옮겨집니다');
       } else {
         expect(t.description).toContain('글자만');
       }

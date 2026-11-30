@@ -144,6 +144,24 @@ export interface AgentWriteOps {
     rule: ComboFirstPieceRule,
     label: string,
   ): void;
+  /**
+   * 씬 구성 편집(A4 파트 3 scene_arrange) — 한 종류의 씬 목록에 steps 를 적힌 순서대로 적용한다. 화면과 같은 길:
+   * 새 씬 = sceneArrange.newGenerationSceneJSON + Scene.fromJSON + Session.addScene(맨 끝), 복제 = toJSON 재역직렬화 + 이름 + addScene,
+   * 이동 = Session.moveScene, 이름순 = sceneArrange.nameSortMoves 의 이동을 moveScene 으로. 되돌리기 1항목(바깥 묶음 하나 안에
+   * recordSceneOrder 와 recordScenesCreated — 되돌림 = 새 씬은 휴지통으로, 순서는 처음으로). 돌려줌 = 새로 생긴 씬(적힌 순서).
+   */
+  arrangeScenes(
+    session: AgentSessionView,
+    type: 'scene' | 'inpaint',
+    steps: readonly AgentArrangeStep[],
+    label: string,
+  ): readonly AgentSceneView[];
+  /**
+   * 씬 하나의 이름 변경(A4 파트 3 scene_rename) — 생성 씬 renameScene, 변형 씬 renameInpaintScene(화면과 같은 서비스, 각자 다른 창 잠금·
+   * withLock·폴더 이동). **첫 await 전에 서비스 호출을 시작한다.** 끝나면(기다림 뒤, 동기로) 화면과 같은 recordSceneRename 을 이름표
+   * 「에이전트: …」의 묶음 하나로 감싸 1항목. 이름이 실제로 바뀌었으면 true, 다른 창 잠금으로 조용히 돌아왔으면 false, 서비스 오류는 던진다.
+   */
+  renameOneScene(session: AgentSessionView, scene: AgentSceneView, newName: string, label: string): Promise<boolean>;
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -159,6 +177,9 @@ export interface AgentWriteOps {
     presetEdit(owner: string): string;
     batchInsert(count: number): string;
     comboEdit(name: string): string;
+    sceneArrange(kindWord: string, count: number): string;
+    sceneRename(from: string, to: string): string;
+    sceneRenameMany(count: number): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -171,14 +192,26 @@ export interface AgentWriteOps {
   recordApplied(rec: AgentAppliedRecord): void;
 }
 
+/** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
+export type AgentArrangeStep =
+  | { kind: 'add'; name: string }
+  | { kind: 'duplicate'; from: string; name: string }
+  | { kind: 'move'; name: string; index: number }
+  | { kind: 'sort' };
+
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {
-  tool: 'scene_edit' | 'preset_edit' | 'batch_insert' | 'combo_edit';
+  tool: 'scene_edit' | 'preset_edit' | 'batch_insert' | 'combo_edit' | 'scene_arrange' | 'scene_rename';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
   /** 씬 이름들 또는 사전 세팅 이름 */
   targets: readonly string[];
+  /**
+   * 알림의 「되돌리기」 단추를 그 호출이 쌓은 맨 위 항목에 이을까(기본 true). false = 단추 없는 알림 — 한 호출이 되돌리기 항목을
+   * 여럿 쌓아(scene_rename 이 둘 이상 바꿈) 단추 한 번이 일부만 되돌리게 될 때.
+   */
+  linkUndo?: boolean;
 }
 
 export interface AgentAppliedRecord extends AgentAppliedActivity {

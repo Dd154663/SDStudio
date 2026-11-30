@@ -177,6 +177,8 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'preset_edit',
     'batch_insert',
     'combo_edit',
+    'scene_arrange',
+    'scene_rename',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);

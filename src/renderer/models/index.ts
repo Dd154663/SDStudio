@@ -107,7 +107,8 @@ export const imageService = new ImageService();
 export const trashService = new TrashService();
 
 // 씬 구조(생성·이름·북마크) 되돌리기가 부르는 공개 서비스 메서드 배선 — 각 메서드가 자기 관문(다른 창 잠금·withLock·이동 검증)을 지킨다
-const sceneStructureOps: SceneStructureOps = {
+// (A4 파트 3: AI 에이전트 실행기 agentWriteRuntime 의 씬 이름 변경이 화면과 같은 서비스를 이 배선으로 부르도록 내보낸다 — 값은 그대로)
+export const sceneStructureOps: SceneStructureOps = {
   moveSceneToTrash: (s, scene) => trashService.moveSceneToTrash(s, scene),
   restoreScene: (s, slot) => trashService.restoreScene(s, slot),
   renameScene: (s, from, to) => renameScene(s, from, to),

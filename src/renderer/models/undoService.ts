@@ -342,6 +342,11 @@ export const UNDO_TEXT = {
   agentPresetEdit: (owner: string) => `에이전트: 사전 세팅 프롬프트 편집: ${owner}`,
   agentBatchInsert: (count: number) => `에이전트: 일괄 삽입 ${count}개 씬`,
   agentComboEdit: (name: string) => `에이전트: 조합 편집: ${name}`,
+  // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
+  agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
+  agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,
+  // 한 호출에서 둘 이상 바꿨을 때의 「에이전트가 한 일」 이름표(되돌리기 항목은 이름 변경마다 따로 — agentSceneRename)
+  agentSceneRenameMany: (count: number) => `에이전트: 씬 이름 변경 ${count}개`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

@@ -514,39 +514,9 @@ export function safeImportedImageName(
 }
 
 // ── 변형 씬 이름 확정(X15a) ──
-
-export type SceneRenameCheck =
-  | { kind: 'unchanged' }
-  | { kind: 'invalid'; message: string }
-  | { kind: 'duplicate'; message: string }
-  | { kind: 'ok'; name: string };
-
-/**
- * 변형(인페인트) 씬의 새 이름을 확정해도 되는지 — 끝 공백 제거 후 판단.
- * 빈 이름·경로 구분자·점(.) 시작('.trash' 등 예약 폴더와 충돌)은 거부, 같은 종류 동명은 거부.
- */
-export function checkInpaintSceneRename(
-  oldName: string,
-  typed: string,
-  exists: (name: string) => boolean,
-): SceneRenameCheck {
-  const name = (typed ?? '').trimEnd();
-  if (name === oldName) return { kind: 'unchanged' };
-  if (!name.trim()) return { kind: 'invalid', message: '씬 이름을 입력해주세요.' };
-  if (name.includes('/') || name.includes('\\') || name.startsWith('.')) {
-    return {
-      kind: 'invalid',
-      message: '씬 이름에 / \\ 를 쓰거나 점(.)으로 시작할 수 없습니다.',
-    };
-  }
-  if (exists(name)) {
-    return {
-      kind: 'duplicate',
-      message: `같은 이름의 변형 씬 "${name}"이(가) 이미 있어 이름을 바꾸지 않았습니다.`,
-    };
-  }
-  return { kind: 'ok', name };
-}
+// 본문은 순수 모듈 sceneArrange.ts 로 옮겼다(2026-11-30 AI 에이전트 A4 파트 3 — scene_rename 이 같은 함수를 쓰도록). 부르는 곳은 그대로.
+export { checkInpaintSceneRename } from './sceneArrange';
+export type { SceneRenameCheck } from './sceneArrange';
 
 // ── 프로젝트 JSON 「현재 프로젝트에 씬만 임포트」 덮어쓰기 확인(X10 — 2026-11-04 2차 묶음 5 부터 되돌리기 가능) ──
 

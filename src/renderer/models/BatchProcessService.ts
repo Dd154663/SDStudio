@@ -84,6 +84,7 @@ import { openMaskApplyFlow, openStrengthBatchFlow } from './variantBatchFlow';
 import { VARIANT_BATCH_TEXT } from './variantBatch';
 import { copyComboContent } from './variantCombo';
 import { recordSceneOrder } from './sceneOrderUndo';
+import { nameSortMoves } from './sceneArrange';
 import { recordScenesCreated } from './sceneStructureUndo';
 import { UNDO_TEXT } from './undoService';
 import { editScenesFields, restoreSceneFieldValue, SCENE_CONTENT_COPY_KEYS } from './sceneFieldUndo';
@@ -474,18 +475,13 @@ export class BatchProcessService {
         appState.pushMessage(`${selected.length}개 씬 이름을 내보냈습니다.`);
       } else if (value === 'sortScenes') {
         const allScenes = appState.curSession!.getScenes(type);
-        const selectedSet = new Set(selected.map(s => s.name));
-        const selectedSorted = [...selected].sort((a, b) =>
-          a.name.localeCompare(b.name)
-        );
-        const indices = allScenes
-          .map((s, i) => selectedSet.has(s.name) ? i : -1)
-          .filter(i => i !== -1);
+        // 이동 목록 계산은 models/sceneArrange(에이전트 scene_arrange 의 sort_by_name 과 같은 함수)
+        const moves = nameSortMoves(allScenes, selected);
         const sortSession = appState.curSession!;
         // 되돌리기 계측(U1): 정렬 전체가 1항목(순서가 그대로면 기록 없음)
         recordSceneOrder(sortSession, type, UNDO_TEXT.sceneSortByName, () => {
-          for (let i = 0; i < indices.length; i++) {
-            sortSession.moveScene(selectedSorted[i], indices[i]);
+          for (const m of moves) {
+            sortSession.moveScene(m.scene, m.index);
           }
         });
         appState.pushMessage('씬 정렬 완료');

@@ -38,6 +38,8 @@ export const CONFIRM_TEXT = {
   noChange: '바뀌는 칸이 없습니다(새 값이 지금 값과 같음).',
   foot: (seconds: number) =>
     `허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. ${seconds}초 안에 답하지 않으면 거부됩니다.`,
+  /** scene_rename 이 둘 이상일 때 줄 끝에 덧붙임(끝 문장의 「되돌리기 한 번」은 이름 변경 하나 기준) */
+  renameEach: '· 이름은 하나씩 차례로 바뀌고(이미지 폴더도 옮겨짐), 되돌리기도 이름 변경마다 한 번씩입니다.',
 } as const;
 
 /** 바뀔 내용 줄 수 상한(scene_edit·preset_edit·combo_edit) — 넘으면 「외 N건」 */
@@ -249,6 +251,43 @@ function comboLines(p: any): string[] {
   return lines.length > CONFIRM_LINES_MAX ? shown.concat([`· 외 ${lines.length - CONFIRM_LINES_MAX}건`]) : shown;
 }
 
+const sceneNameOf = (v: unknown) => `「${clipText(String(v ?? ''), CONFIRM_NAME_MAX)}」`;
+
+function capLines(lines: readonly string[]): string[] {
+  if (lines.length === 0) return [CONFIRM_TEXT.noChange];
+  const shown = lines.slice(0, CONFIRM_LINES_MAX);
+  return lines.length > CONFIRM_LINES_MAX ? shown.concat([`· 외 ${lines.length - CONFIRM_LINES_MAX}건`]) : shown;
+}
+
+/** scene_arrange 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 3) */
+function arrangeOpLine(v: any): string {
+  switch (v?.op) {
+    case 'add':
+      return `씬 추가 ${sceneNameOf(v.name)}`;
+    case 'duplicate':
+      return `${sceneNameOf(v.name)} 복제 → ${sceneNameOf(v.new_name)}`;
+    case 'move':
+      if (typeof v?.before === 'string') return `${sceneNameOf(v.name)}를 ${sceneNameOf(v.before)} 앞으로`;
+      return `${sceneNameOf(v.name)}를 ${v?.to === 'first' ? '맨 앞으로' : '맨 뒤로'}`;
+    case 'sort_by_name':
+      return '이름순 정렬';
+    default:
+      return String(v?.op ?? '');
+  }
+}
+
+function arrangeLines(p: any): string[] {
+  const list = Array.isArray(p?.ops) ? p.ops.filter((v: any) => v && v.changed !== false) : [];
+  return capLines(list.map((v: any) => `· ${arrangeOpLine(v)}`));
+}
+
+/** scene_rename 미리보기의 items[] → 「「a」 → 「b」로 이름 변경」, 둘 이상이면 하나씩 처리·되돌리기 안내 한 줄(A4 파트 3) */
+function renameLines(p: any): string[] {
+  const list = Array.isArray(p?.items) ? p.items : [];
+  const lines = capLines(list.map((v: any) => `· ${sceneNameOf(v?.name)} → ${sceneNameOf(v?.new_name)}로 이름 변경`));
+  return list.length > 1 ? lines.concat([CONFIRM_TEXT.renameEach]) : lines;
+}
+
 /**
  * 확인 창의 글. preview = 정의의 preview 결과의 structuredContent(모양은 도구마다 — 쓰기 도구 셋의 미리보기).
  * 모르는 도구는 바뀔 내용 줄 없이 머리·요약·끝 문장만.
@@ -266,6 +305,8 @@ export function buildAgentConfirmText(input: {
   else if (input.tool === 'preset_edit') lines = changeLines(p.changes, presetTargetOf);
   else if (input.tool === 'batch_insert') lines = batchLines(p);
   else if (input.tool === 'combo_edit') lines = comboLines(p);
+  else if (input.tool === 'scene_arrange') lines = arrangeLines(p);
+  else if (input.tool === 'scene_rename') lines = renameLines(p);
   return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
     .concat(lines.length > 0 ? [lines.join('\n')] : [])
     .concat([CONFIRM_TEXT.foot(seconds)])

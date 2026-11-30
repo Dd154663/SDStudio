@@ -196,7 +196,9 @@ const AGENT_FILES = [
   'agentReadTools.ts',
   'agentRevision.ts',
   'agentRuntime.ts',
+  'agentSceneArrange.ts',
   'agentSceneEdit.ts',
+  'agentSceneRename.ts',
   'agentToolDefs.ts',
   'agentWriteRuntime.ts',
   'agentWriteShared.ts',
@@ -234,15 +236,18 @@ const RUNTIME_IMPORTS: Record<string, readonly string[]> = {
     '../batchInsert',
     '../comboSlotOps',
     '../presetUndo',
+    '../sceneArrange', // 씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수
     '../sceneEditingRegistry',
     '../sceneFieldUndo',
+    '../sceneOrderUndo', // 씬 순서 기록(A4 파트 3) — 화면 4경로와 같은 recordSceneOrder
+    '../sceneStructureUndo', // 씬 생성·이름 변경 기록(A4 파트 3) — 화면과 같은 recordScenesCreated·recordSceneRename
     '../types',
     '../undoService',
     '../variantSceneUndo',
     './agentActions',
     './agentWriteShared',
     'mobx',
-    'uuid', // 조합 편집(A4 파트 2)의 새 조각 id — 화면(SceneEditor)과 같은 PromptPiece.fromJSON + uuid
+    'uuid', // 조합 편집(A4 파트 2)의 새 조각 id·새 씬(A4 파트 3)의 빈 조각 id — 화면과 같은 uuid
   ],
 };
 
@@ -257,10 +262,13 @@ const PURE_MODULES = [
   'renderer/models/comboMode.ts', // 조합 모드 판정(불러오는 것 없음)
   'renderer/models/comboSlotOps.ts', // 조합 구조 계산(A4 파트 2 — 화면의 조합 에디터와 combo_edit 가 함께 쓰는 단일 출처)
   'renderer/models/comboPieceDuplicate.ts', // 조각 복제 계획(comboSlotOps 가 불러옴)
-  'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate 가 불러옴 — nameInput 에서 옮김)
+  'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate·scene_arrange 의 복제 — nameInput 에서 옮김)
+  'renderer/models/nameRules.ts', // 이름 검사 validateName(A4 파트 3 — 화면과 같은 함수, nameInput 에서 옮김)
   'renderer/models/promptAutocomplete.ts', // 자동완성 낱말 다듬기
   'renderer/models/promptCommentSyntax.ts', // 주석 문법
   'renderer/models/promptWeightSyntax.ts', // 가중치 문법(artistTags·promptAutocomplete 가 불러옴)
+  'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
+  'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange 가 불러옴 — 의존성 없는 리프)
 ];
 
 /**
@@ -318,7 +326,7 @@ const ALLOWED_EXPRESSIONS: Record<string, readonly string[]> = {
   'agentWriteRuntime.ts': [
     // 불러오기(한 모듈에 한 줄)
     "import { runInAction } from 'mobx';",
-    "import { backend, sessionService } from '..';",
+    "import { backend, sceneStructureOps, sessionService } from '..';",
     "import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';",
     "import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';",
     "import { editWorkflowFields } from '../presetUndo';",
@@ -342,6 +350,11 @@ const ALLOWED_EXPRESSIONS: Record<string, readonly string[]> = {
     'sessionService as unknown as',
     // 창이 숨겨져 있을 때 — 창을 숨길 때 부르는 바로 그 즉시 저장
     'sessionService.flushAllNow()',
+    // A4 파트 3 씬 구성 편집 — 화면과 같은 Session.moveScene(맨 앞/뒤·끌어 옮기기·이름순 정렬의 단일 지점)
+    's.moveScene(',
+    // A4 파트 3 씬 이름 변경 — 화면과 같은 서비스(models/index 의 sceneStructureOps 배선 = SessionService.renameScene,
+    // 다른 창 잠금·withLock·폴더 이동을 서비스가 지킨다). 변형 씬 renameInpaintScene 은 금지 이름에 걸리지 않는다.
+    'structure.renameScene(',
   ],
 };
 

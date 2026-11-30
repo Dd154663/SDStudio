@@ -54,7 +54,7 @@ import {
   sceneTypeOf,
   utf8ByteLength,
 } from './agentReadShared';
-import { revisionOfScene as sharedRevisionOfScene, sceneListRevision } from './agentRevision';
+import { revisionOfScene as sharedRevisionOfScene, sceneListRevisionOfSession } from './agentRevision';
 import {
   parsePieceList,
   parsePresetDetail,
@@ -167,6 +167,11 @@ export interface AgentReadDeps {
   /** 씬 카드 숫자와 같은 출처(gameService.getOutputs — 휴지통 제외). */
   getOutputs(session: AgentSessionView, scene: AgentSceneView): readonly string[];
   queue(): AgentQueueView;
+  /**
+   * A4 파트 3 — 그 씬에 남은 예약 장 수(대기 중 + 진행 중, taskQueueService.statsTasksFromScene 의 total − done — 씬 카드의 예약 배지와
+   * 같은 출처, 읽기만). scene_rename 이 「예약이 걸린 씬」을 거부할 때 쓴다. 없으면 scene_rename 은 실행하지 않는다.
+   */
+  sceneQueueRemain?(session: AgentSessionView, scene: AgentSceneView): number;
   /** config.modelVersion(읽기만). 모르면 undefined. */
   modelVersion(): Promise<string | undefined>;
   modelLabel(version: string): string | undefined;
@@ -332,8 +337,7 @@ export function revisionOfScene(session: AgentSessionView, scene: AgentSceneView
  * 구조를 고치는 도구가 같은 함수로 다시 계산해 대조한다.
  */
 export function sceneListRevisionOf(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
-  const map = type === 'scene' ? session.scenes : session.inpaints;
-  return sceneListRevision({ id: session.id, name: session.name }, type, Array.from(map.keys()));
+  return sceneListRevisionOfSession(session, type);
 }
 
 const COMBINATION_NOTE =

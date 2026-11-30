@@ -253,6 +253,18 @@ export function sceneListRevision(project: RevisionProject, type: 'scene' | 'inp
   return makeRevision(project, { kind: 'sceneList', type, names: Array.from(names) });
 }
 
+/**
+ * 세션의 지금 씬 목록 번호 — 그 종류 씬 Map 의 키 순서(get(name) 으로 찾는 키 = 화면 순서). 읽기(scene_list)와 구조를 고치는
+ * 도구(A4 파트 3 scene_arrange·scene_rename)가 같은 함수로 계산한다(agentReadTools.sceneListRevisionOf 가 이것을 부른다).
+ */
+export function sceneListRevisionOfSession(
+  session: RevisionProject & { scenes: { keys(): Iterable<string> }; inpaints: { keys(): Iterable<string> } },
+  type: 'scene' | 'inpaint',
+): string {
+  const map = type === 'scene' ? session.scenes : session.inpaints;
+  return sceneListRevision({ id: session.id, name: session.name }, type, Array.from(map.keys()));
+}
+
 /** 프리셋이 하나도 없는 작업 종류를 사전 세팅 편집기가 그릴 때 만드는 프리셋 이름(PreSetEdtior — 렌더 중 보정) */
 export const AUTO_PRESET_NAME = 'default';
 

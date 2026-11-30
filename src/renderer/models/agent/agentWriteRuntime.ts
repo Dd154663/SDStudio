@@ -22,13 +22,19 @@
 //   · 조합 구조 편집(A4 파트 2 combo_edit): editScenesFields(session, [scene], ['slots'], …) 한 번 = 1항목(화면의 조합 에디터
 //     editSlots 와 같은 길 — 생성 씬·조합 변형 모두 slots 만). 그 안에서 comboSlotOps.applyComboSlotOps(미리 계산과 같은 함수)를
 //     진짜 scene.slots 에 돌리고, 새 조각은 화면과 같이 PromptPiece.fromJSON + uuid 로 만든다.
+//   · 씬 구성 편집(A4 파트 3 scene_arrange): 바깥 묶음 하나 안에 recordSceneOrder(모든 단계를 감쌈)·recordScenesCreated — 화면의
+//     씬 추가(sceneArrange.newGenerationSceneJSON + Scene.fromJSON)·복제(toJSON 재역직렬화)·맨 앞/뒤(Session.moveScene)·이름순
+//     (sceneArrange.nameSortMoves)과 같은 함수. 추가·복제한 씬의 되돌림 = 휴지통행(기존 기록 그대로).
+//   · 씬 이름 변경(A4 파트 3 scene_rename): models/index 의 sceneStructureOps(되돌리기 기록과 같은 배선 = SessionService.renameScene·
+//     renameInpaintScene — 다른 창 잠금·withLock·폴더 이동은 서비스가 지킨다)를 첫 await 전에 부르고, 끝나면 화면과 같은
+//     recordSceneRename 을 「에이전트: …」 묶음 하나로(기다림 뒤 동기로 — 묶음을 기다림 너머로 열어 두지 않는다).
 //   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
 //     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
-import { backend, sessionService } from '..';
+import { backend, sceneStructureOps, sessionService } from '..';
 import { appState } from '../AppService';
 import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';
 import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';
@@ -40,12 +46,22 @@ import { editVariantScenesFields } from '../variantSceneUndo';
 import type { VariantFieldKeys } from '../variantSceneUndo';
 import { undoService, UNDO_TEXT } from '../undoService';
 import type { UndoService } from '../undoService';
-import { PromptPiece } from '../types';
+import { genericSceneFromJSON, PromptPiece, Scene } from '../types';
 import type { GenericScene, InpaintScene, Session } from '../types';
 import { applyComboSlotOps } from '../comboSlotOps';
 import type { ComboFirstPieceRule, ComboSlotOp, SlotPieceInit } from '../comboSlotOps';
+import { nameSortMoves, newGenerationSceneJSON, newSceneResolutionFields } from '../sceneArrange';
+import { recordSceneOrder } from '../sceneOrderUndo';
+import { recordSceneRename, recordScenesCreated } from '../sceneStructureUndo';
+import type { SceneStructureOps } from '../sceneStructureUndo';
 import type { AgentWriteReadiness } from './agentActions';
-import type { AgentBatchInsertCounts, AgentBatchInsertOptions, AgentScenePromptEdit, AgentWriteOps } from './agentWriteShared';
+import type {
+  AgentArrangeStep,
+  AgentBatchInsertCounts,
+  AgentBatchInsertOptions,
+  AgentScenePromptEdit,
+  AgentWriteOps,
+} from './agentWriteShared';
 import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
 import type { AgentActivityRecord } from '../agentActivity';
 import { recordAgentActivity } from '../agentActivityApp';
@@ -55,6 +71,11 @@ export interface AgentWriteRuntimeOptions {
   service?: UndoService;
   /** 고친 뒤 기록·알림(테스트용 — 기본은 앱의 recordAgentActivity) */
   activity?: (rec: AgentActivityRecord) => void;
+  /**
+   * 씬 구조 서비스(테스트용 — 기본은 models/index 의 sceneStructureOps: 휴지통 이동·복원·renameScene·renameInpaintScene, 되돌리기
+   * 기록 sceneStructureUndo 가 쓰는 것과 같은 배선). 주면 이름 변경과 되돌리기 기록 모두 이것을 쓴다.
+   */
+  structureOps?: SceneStructureOps;
 }
 
 const NOT_OPEN: AgentWriteReadiness = {
@@ -147,6 +168,66 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       { service },
     );
   };
+  /** 되돌리기 기록에 넘길 씬 구조 서비스(테스트가 줬을 때만 — 없으면 sceneStructureUndo 의 배선 그대로) */
+  const structureOpt = options.structureOps ? { ops: options.structureOps } : {};
+  /**
+   * 씬 구성 편집(A4 파트 3 scene_arrange) — 바깥 묶음 하나(이름표 label) 안에 순서 기록(recordSceneOrder — 모든 단계를 감쌈)과
+   * 새 씬 기록(recordScenesCreated — 화면의 씬 추가·복제와 같은 기록, 되돌림 = 휴지통행). 묶음을 열기 전에 열린 편집 세션을 확정한다.
+   * 단계는 화면과 같은 함수로: 새 씬 = newGenerationSceneJSON(SceneQueueControl.addScene 과 같은 처음 값) + Scene.fromJSON,
+   * 복제 = AppContextMenu.duplicateScene 과 같은 toJSON 재역직렬화(이름은 준비 단계가 suggestFolderCopyName 으로 정함),
+   * 이동 = Session.moveScene(맨 앞 0·맨 뒤 = 그 종류 목록 끝), 이름순 = BatchProcessService 와 같은 nameSortMoves 를 moveScene 으로.
+   */
+  const arrangeNow = (
+    s: Session,
+    type: 'scene' | 'inpaint',
+    steps: readonly AgentArrangeStep[],
+    label: string,
+  ): GenericScene[] => {
+    let created: GenericScene[] = [];
+    const sceneOf = (name: string): GenericScene => {
+      const sc = s.getScene(type, name);
+      // 준비 단계(같은 동기 흐름에서 다시 확인함)가 있다고 본 씬이라 없을 수 없다 — 그래도 없으면 조용히 넘기지 않는다
+      if (!sc) throw new Error(`씬 구성 편집: 씬 「${name}」을(를) 찾지 못했습니다.`);
+      return sc;
+    };
+    flushSceneFieldEdit();
+    const group = service.beginGroup(s, label);
+    try {
+      recordSceneOrder(
+        s,
+        type,
+        label,
+        () =>
+          runInAction(() => {
+            for (const step of steps) {
+              if (step.kind === 'add') {
+                if (type !== 'scene') throw new Error('씬 구성 편집: 빈 씬 추가는 생성 씬만 됩니다.');
+                const res = newSceneResolutionFields(s.newSceneResolution);
+                const scene = Scene.fromJSON(newGenerationSceneJSON(step.name, res, uuidv4()));
+                s.addScene(scene);
+                created = created.concat([scene]);
+              } else if (step.kind === 'duplicate') {
+                // 살아있는 씬의 toJSON() 재역직렬화라 null(프리셋 역직렬화 실패)이 나올 수 없다(화면 duplicateScene 과 같은 식)
+                const scene = genericSceneFromJSON(sceneOf(step.from).toJSON())!;
+                scene.name = step.name;
+                s.addScene(scene);
+                created = created.concat([scene]);
+              } else if (step.kind === 'move') {
+                s.moveScene(sceneOf(step.name), step.index);
+              } else {
+                const list = s.getScenes(type);
+                for (const m of nameSortMoves(list, list)) s.moveScene(m.scene, m.index);
+              }
+            }
+          }),
+        service,
+      );
+      recordScenesCreated(s, created, label, { service, ...structureOpt });
+    } finally {
+      group.commit();
+    }
+    return created;
+  };
   /** 묶음 편집 하나를 부르고, 그것이 쌓은 맨 위 항목(이름표가 같은 새 항목)을 잡아 둔다 */
   const marked = <R>(session: Session, label: string, run: () => R): R => {
     lastEntry = undefined;
@@ -221,6 +302,38 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       return marked(s, label, () => batchInsertNow(s, scenes, opts, label));
     },
+    arrangeScenes(session, type, steps, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => arrangeNow(s, type, steps, label)) as unknown as ReturnType<
+        AgentWriteOps['arrangeScenes']
+      >;
+    },
+    async renameOneScene(session, scene, newName, label) {
+      const s = session as unknown as Session;
+      const sc = scene as unknown as GenericScene;
+      const structure = options.structureOps ?? sceneStructureOps;
+      const oldName = sc.name;
+      // 첫 await 전에 서비스 호출을 시작한다(확인과 시작 사이에 틈 없음 — executeAsyncWrite 규칙 1). 각 서비스가 다른 창 잠금·withLock 을 지킨다.
+      const pending =
+        sc.type === 'scene'
+          ? structure.renameScene(s, oldName, newName)
+          : structure.renameInpaintScene(s, oldName, newName);
+      await pending;
+      // renameScene 은 다른 창 잠금이면 조용히 돌아온다 — 결과(이름)로 판정(화면의 recordSceneRename 과 같은 판정)
+      if (sc.name === oldName || s.getScene(sc.type, sc.name) !== sc) return false;
+      // 기록은 기다림 뒤 동기로(묶음을 기다림 너머로 열어 두지 않음 — SPEC 「되돌리기 계약」). 화면과 같은 recordSceneRename 을
+      // 이름표 「에이전트: …」 묶음 하나로 감싼다(묶음을 열기 전에 열린 편집 세션 확정).
+      marked(s, label, () => {
+        flushSceneFieldEdit();
+        const group = service.beginGroup(s, label);
+        try {
+          recordSceneRename(s, sc, oldName, { service, ...structureOpt });
+        } finally {
+          group.commit();
+        }
+      });
+      return true;
+    },
     countBatchInsert: (scenes, opts) => countBatchInsert(scenes as unknown as GenericScene[], opts),
     batchInsertSummary: (counts, target, position, mode) => batchInsertSummary(counts, target, position, mode),
     insertTargetKind: (scene) => insertTargetKind(scene as unknown as GenericScene),
@@ -229,13 +342,18 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       presetEdit: (owner) => UNDO_TEXT.agentPresetEdit(owner),
       batchInsert: (count) => UNDO_TEXT.agentBatchInsert(count),
       comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
+      sceneArrange: (kindWord, count) => UNDO_TEXT.agentSceneArrange(kindWord, count),
+      sceneRename: (from, to) => UNDO_TEXT.agentSceneRename(from, to),
+      sceneRenameMany: (count) => UNDO_TEXT.agentSceneRenameMany(count),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),
     recordApplied(rec) {
       const entry = lastEntry;
       lastEntry = undefined;
-      const undoEntryId = entry && entry.session === (rec.session as unknown) ? entry.id : undefined;
+      // linkUndo false(한 호출이 되돌리기 항목을 여럿 쌓음 — scene_rename 이 둘 이상)면 단추 없는 알림
+      const undoEntryId =
+        rec.linkUndo !== false && entry && entry.session === (rec.session as unknown) ? entry.id : undefined;
       try {
         activity({
           session: rec.session,

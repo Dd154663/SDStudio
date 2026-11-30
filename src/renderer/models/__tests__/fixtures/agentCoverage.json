@@ -323,8 +323,8 @@
     "note": "이미지 삭제"
   },
   "menu:Scene:duplicate": {
-    "planned": "A4-3",
-    "note": "씬 복제"
+    "by": "scene_arrange",
+    "note": "씬 복제(op duplicate — 화면과 같은 이름 규칙·toJSON 재역직렬화·맨 끝, 생성·변형 씬)"
   },
   "menu:Scene:edit-combination": {
     "by": "combo_edit",
@@ -336,12 +336,12 @@
     "note": "씬 편집 창 열기"
   },
   "menu:Scene:move-back": {
-    "planned": "A4-3",
-    "note": "씬 순서"
+    "by": "scene_arrange",
+    "note": "씬 순서(op move to last)"
   },
   "menu:Scene:move-front": {
-    "planned": "A4-3",
-    "note": "씬 순서"
+    "by": "scene_arrange",
+    "note": "씬 순서(op move to first)"
   },
   "menu:Scene:queue-add-all-or-selected": {
     "later": "A7",
@@ -787,8 +787,9 @@
     "note": "되돌리기·다시 실행은 도구로 주지 않는다"
   },
   "toolbar:add-scene": {
-    "planned": "A4-3",
-    "note": "빈 씬 추가(생성)"
+    "by": "scene_arrange",
+    "partial": true,
+    "note": "빈 씬 추가 — 생성 씬만(op add, 화면과 같은 처음 값·맨 끝). 변형 씬 새로 만들기는 나중"
   },
   "toolbar:add-session": {
     "excluded": "other-scope",
@@ -819,7 +820,7 @@
   },
   "toolbar:batch-process": {
     "excluded": "screen-only",
-    "note": "대량 작업 메뉴를 여는 단추 — 안의 항목(이름순 정렬 = A4-3 등)은 이 수집기가 못 봄"
+    "note": "대량 작업 메뉴를 여는 단추 — 안의 항목(이름순 정렬 = scene_arrange 의 sort_by_name 등)은 이 수집기가 못 봄"
   },
   "toolbar:bookmark-jump": {
     "excluded": "screen-only",
@@ -1032,20 +1033,21 @@
     "note": "순위 라운드(검수)"
   },
   "undo:recordSceneOrder": {
-    "planned": "A4-3",
-    "note": "씬 순서(이름순 정렬 포함)"
+    "by": "scene_arrange",
+    "note": "씬 순서(move·sort_by_name — 실행기가 바깥 묶음 안에서 이 함수 한 번)"
   },
   "undo:recordSceneRename": {
-    "planned": "A4-3",
-    "note": "씬 이름 변경(같은 이름·예약 걸린 씬 거부 — 결정 2)"
+    "by": "scene_rename",
+    "note": "씬 이름 변경(같은 이름·예약 걸린 씬 거부 — 결정 2, 이름 변경마다 이 함수 한 번)"
   },
   "undo:recordSceneTemplateImport": {
     "excluded": "other-scope",
     "note": "씬 템플릿에서 불러오기(나중)"
   },
   "undo:recordScenesCreated": {
-    "planned": "A4-3",
-    "note": "빈 씬 추가·복제"
+    "by": "scene_arrange",
+    "partial": true,
+    "note": "빈 씬 추가·복제(scene_arrange). 이미지에서 재생성·변형 씬 생성·미러로 복제·변형 복사는 나중"
   },
   "undo:setFavoritesInScenes": {
     "later": "A6",

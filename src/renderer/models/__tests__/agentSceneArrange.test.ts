@@ -1,0 +1,524 @@
+// AI 에이전트 A4 파트 3 — scene_arrange(씬 목록 구성 편집)를 실제 객체(Session·Scene·InpaintScene)·실제 되돌리기 서비스(UndoService)·
+// 실제 실행기 배선(agentWriteRuntime)으로 확인한다. 휴지통 이동·복원(씬 구조 서비스)만 가짜(메모리) — 실제 TrashService 를 거치는
+// 되돌림은 undoSceneStructure.test.ts 가 지킨다. 무거운 index.ts 는 mock(agentComboEdit.test.ts 와 같은 방식).
+//   · 연산 각각(add·duplicate·move·sort_by_name)·순서의 뜻·한 호출 = 되돌리기 1항목·되돌리기 한 번에 처음과 같음(새 씬은 휴지통행)
+//   · 전부 아니면 전무·목록 번호 대조·이름 규칙·같은 이름(대소문자만 다른 이름 포함) 거부·계획 모드 불변·범위 밖 불변
+//   · 화면이 부르는 함수 경로와 같은 결과
+
+jest.mock('..', () => ({
+  isMobile: false,
+  backend: {
+    lookupTag: async () => undefined,
+    getConfig: async () => ({}),
+    searchTags: async () => [],
+    queryProjectLock: jest.fn(async () => ({ locked: true, mine: true })),
+  },
+  gameService: { getOutputs: () => [] },
+  imageService: {},
+  taskQueueService: {},
+  promptService: {},
+  globalPieceService: { library: new Map() },
+  workFlowService: {},
+  sessionService: {
+    isMirror: jest.fn(() => false),
+    flushAllNow: jest.fn(async () => {}),
+    entries: new Map(),
+  },
+}));
+jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
+jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
+jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
+
+import { spy } from 'mobx';
+import { v4 as uuidv4 } from 'uuid';
+import { genericSceneFromJSON, InpaintScene, PromptPiece, Scene, Session } from '../types';
+import type { GenericScene } from '../types';
+import { PromptService } from '../PromptService';
+import { WorkFlowService, WorkFlowCategoryFlag as WFF } from '../workflows/WorkFlowService';
+import { SDI2IDef, SDImageGenDef, SDImageGenEasyDef, SDInpaintDef, SDMirrorDef } from '../workflows/SDWorkFlow';
+import { UndoService, UNDO_TEXT } from '../undoService';
+import { flushSceneFieldEdit, touchSceneFieldEdit } from '../sceneFieldUndo';
+import { registerEditingScene, resetEditingScenesForTest } from '../sceneEditingRegistry';
+import { recordSceneOrder } from '../sceneOrderUndo';
+import { recordScenesCreated } from '../sceneStructureUndo';
+import type { SceneStructureOps } from '../sceneStructureUndo';
+import { nameSortMoves, newGenerationSceneJSON, newSceneResolutionFields } from '../sceneArrange';
+import { suggestFolderCopyName } from '../copyName';
+import { agentRuntimeDeps } from '../agent/agentRuntime';
+import { agentWriteOps } from '../agent/agentWriteRuntime';
+import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
+import { callEndpointAction } from '../agent/agentEndpoint';
+import { buildAgentConfirmText } from '../agent/agentConfirm';
+import { ADD_INPAINT_REASON, SCENE_ARRANGE_DESCRIPTION } from '../agent/agentSceneArrange';
+import {
+  ALL_OR_NOTHING_HEAD,
+  REVISION_LIST_CHANGED,
+  REVISION_OTHER_PROJECT,
+  WRITE_TOOL_COMMON_NOTE,
+} from '../agent/agentWriteShared';
+import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
+import type { AgentPermissionMode } from '../agent/agentPermission';
+import type { AgentActivityRecord } from '../agentActivity';
+
+const index = jest.requireMock('..');
+const appStateMock = jest.requireMock('../AppService').appState;
+
+const svc = new WorkFlowService();
+svc.addWorkFlow(WFF.General, SDImageGenEasyDef);
+svc.addWorkFlow(WFF.General, SDImageGenDef);
+svc.addWorkFlow(WFF.I2I, SDInpaintDef);
+svc.addWorkFlow(WFF.I2I, SDI2IDef);
+svc.addWorkFlow(WFF.I2I, SDMirrorDef);
+index.workFlowService = svc;
+index.promptService = new PromptService();
+
+const KINDS: ActionKind[] = ['read', 'edit'];
+const okWrite: AgentWriteReadiness = { projectOpen: true, readOnlyMirror: false, lockMine: true, resourceBusy: false, editingScenes: [] };
+
+const data = (r: any) => r.structuredContent as any;
+const text = (r: any) => r.content?.[0]?.text as string;
+
+function makeService() {
+  return new UndoService({
+    curSession: () => appStateMock.curSession,
+    isMirror: () => false,
+    toast: jest.fn(),
+    now: () => 1000,
+    confirm: async () => true,
+  });
+}
+
+/** 메모리 휴지통(씬 구조 서비스의 가짜) — 휴지통행 = Map 에서 빼고 보관, 복원 = 다시 넣음 */
+function fakeStructure() {
+  const trash = new Map<string, GenericScene>();
+  const ops: SceneStructureOps = {
+    moveSceneToTrash: jest.fn(async (s: Session, sc: GenericScene) => {
+      s.removeScene(sc.type, sc.name);
+      trash.set(sc.name, sc);
+      return sc.name;
+    }),
+    restoreScene: jest.fn(async (s: Session, slot: string) => {
+      const sc = trash.get(slot)!;
+      trash.delete(slot);
+      s.addScene(sc);
+      return sc;
+    }),
+    renameScene: jest.fn(async () => {}),
+    renameInpaintScene: jest.fn(async () => true),
+    getSceneBookmark: () => undefined,
+    setSceneBookmark: jest.fn(async () => {}),
+  };
+  return { ops, trash };
+}
+
+const piece = (prompt: string, id: string) => PromptPiece.fromJSON({ prompt, characterPrompts: [], enabled: true, id } as any);
+
+function genScene(name: string, prompt: string): Scene {
+  const sc = new Scene();
+  sc.name = name;
+  sc.resolution = 'landscape';
+  sc.slots = [[piece(prompt, `${name}-1`)]];
+  sc.sceneUC = `${name} uc`;
+  sc.sceneSeed = 7;
+  sc.imageMap = [`${name}.png`];
+  sc.mains = [`${name}.png`];
+  return sc;
+}
+
+function makeSession() {
+  const s = new Session();
+  s.name = '프로젝트';
+  s.id = 'uuid-arrange';
+  s.newSceneResolution = { resolution: 'custom', width: 640, height: 960 };
+  for (const [n, p] of [
+    ['C', 'night'],
+    ['A', 'smile'],
+    ['b', 'cry'],
+  ]) {
+    s.addScene(genScene(n, p));
+  }
+  const v = InpaintScene.fromJSON({
+    type: 'inpaint',
+    name: 'V',
+    workflowType: 'SDI2I',
+    resolution: 'portrait',
+    slots: [],
+    meta: {},
+    imageMap: [],
+    mains: [],
+    preset: { ...svc.buildPreset('SDI2I').toJSON(), prompt: 'standing', image: 'v.png' },
+  } as any)!;
+  const w = InpaintScene.fromJSON({ ...(v.toJSON() as any), name: 'W' } as any)!;
+  s.inpaints = new Map([
+    ['V', v],
+    ['W', w],
+  ]);
+  appStateMock.curSession = s;
+  return s;
+}
+
+function depsWith(service: UndoService, structureOps: SceneStructureOps, recs?: AgentActivityRecord[]): AgentReadDeps {
+  return {
+    ...agentRuntimeDeps(),
+    writer: agentWriteOps({ service, structureOps, ...(recs ? { activity: (r: AgentActivityRecord) => recs.push(r) } : {}) }),
+  };
+}
+
+function call(deps: AgentReadDeps, args: unknown, opts: { mode?: AgentPermissionMode } = {}) {
+  return callEndpointAction(AGENT_ACTIONS, 'scene_arrange', args, { platform: 'desktop', deps, write: okWrite }, opts.mode ?? 'edit-auto', KINDS);
+}
+
+async function listRev(deps: AgentReadDeps, type: 'scene' | 'inpaint' = 'scene'): Promise<string> {
+  return data(await runAgentTool('scene_list', { type, limit: 100 }, deps)).listRevision;
+}
+
+const names = (s: Session, type: 'scene' | 'inpaint' = 'scene') => s.getScenes(type).map((x) => x.name);
+const sceneJson = (sc: GenericScene) => JSON.stringify(sc.toJSON());
+
+beforeEach(() => {
+  index.sessionService.flushAllNow.mockClear();
+  index.sessionService.entries = new Map();
+});
+afterEach(() => {
+  flushSceneFieldEdit();
+  resetEditingScenesForTest();
+});
+
+describe('scene_arrange — 연산 각각', () => {
+  test('add: 화면 「씬 추가」와 같은 처음 값(새 씬 기본 해상도·빈 조각 하나·켬)으로 맨 끝에', async () => {
+    const s = makeSession();
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add', name: '  새 씬 ' }] });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['C', 'A', 'b', '새 씬']);
+    const added = s.scenes.get('새 씬')!;
+    expect(added).toBeInstanceOf(Scene);
+    expect(added.resolution).toBe('custom');
+    expect([added.resolutionWidth, added.resolutionHeight]).toEqual([640, 960]);
+    expect(added.slots).toHaveLength(1);
+    expect(added.slots[0][0]).toBeInstanceOf(PromptPiece);
+    expect(added.slots[0][0].toJSON()).toEqual({ prompt: '', characterPrompts: [], enabled: true, id: added.slots[0][0].id });
+    expect(added.slots[0][0].id).toMatch(/^[0-9a-f-]{36}$/);
+    expect([added.imageMap, added.mains]).toEqual([[], []]);
+    const d = data(r);
+    expect(d.created).toEqual([{ name: '새 씬', revision: data(await runAgentTool('scene_detail', { name: '새 씬' }, deps)).revision }]);
+    expect(d.listRevision).toBe(await listRev(deps));
+    expect(d.ops).toEqual([{ at: 0, op: 'add', name: '새 씬', index: 3, changed: true }]);
+  });
+
+  test('duplicate: 화면 「복제」와 같은 이름 규칙(「X 복사본」→「(2)」)·맨 끝·내용 그대로(toJSON 재역직렬화), new_name 도 받음, 변형 씬도', async () => {
+    const s = makeSession();
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    const before = sceneJson(s.scenes.get('A')!);
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [{ op: 'duplicate', name: 'A' }, { op: 'duplicate', name: 'A' }, { op: 'duplicate', name: 'b', new_name: 'B2' }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['C', 'A', 'b', 'A 복사본', 'A 복사본 (2)', 'B2']);
+    const copy = s.scenes.get('A 복사본')!;
+    expect(copy).not.toBe(s.scenes.get('A'));
+    expect(JSON.parse(sceneJson(copy))).toEqual({ ...JSON.parse(before), name: 'A 복사본' });
+    expect(sceneJson(s.scenes.get('A')!)).toBe(before);
+    const rv = await call(deps, { type: 'inpaint', list_revision: await listRev(deps, 'inpaint'), ops: [{ op: 'duplicate', name: 'V' }] });
+    expect(rv.isError).toBeFalsy();
+    expect(names(s, 'inpaint')).toEqual(['V', 'W', 'V 복사본']);
+    expect((s.inpaints.get('V 복사본') as InpaintScene).preset.prompt).toBe('standing');
+  });
+
+  test('move(before·first·last)·sort_by_name(화면과 같은 비교 — localeCompare)', async () => {
+    const s = makeSession();
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    let r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'move', name: 'b', before: 'C' }] });
+    expect(names(s)).toEqual(['b', 'C', 'A']);
+    expect(data(r).ops).toEqual([{ at: 0, op: 'move', name: 'b', before: 'C', from_index: 2, index: 0, changed: true }]);
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'move', name: 'b', to: 'last' }, { op: 'move', name: 'A', to: 'first' }] });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['A', 'C', 'b']);
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'sort_by_name' }] });
+    expect(names(s)).toEqual(['A', 'b', 'C'].sort((x, y) => x.localeCompare(y)));
+    expect(data(r).ops[0]).toMatchObject({ op: 'sort_by_name', changed: true });
+  });
+
+  test('순서의 뜻: 뒤 연산은 앞 연산이 끝난 뒤의 목록(앞에서 추가한 씬을 옮기고 복제)', async () => {
+    const s = makeSession();
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [
+        { op: 'add', name: 'N' },
+        { op: 'move', name: 'N', to: 'first' },
+        { op: 'duplicate', name: 'N' },
+        { op: 'move', name: 'N 복사본', before: 'A' },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['N', 'C', 'N 복사본', 'A', 'b']);
+    expect(data(r).created.map((c: any) => c.name)).toEqual(['N', 'N 복사본']);
+  });
+});
+
+describe('scene_arrange — 되돌리기·전부 아니면 전무·목록 번호', () => {
+  test('한 호출 = 1항목(「에이전트: 씬 구성 편집 …」), 되돌리기 한 번에 처음과 같다(새 씬은 휴지통행), 다시 실행으로 돌아온다', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops, trash } = fakeStructure();
+    const deps = depsWith(service, ops);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [
+        { op: 'add', name: 'N' },
+        { op: 'duplicate', name: 'A' },
+        { op: 'move', name: 'N', to: 'first' },
+        { op: 'sort_by_name' },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    const after = names(s);
+    const label = UNDO_TEXT.agentSceneArrange('생성', 4);
+    expect(label).toBe('에이전트: 씬 구성 편집 4건(생성 씬)');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    expect(data(r).undo.label).toBe(label);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    // 추가·복제한 씬의 되돌림 = 휴지통행(Map 에서 직접 빼지 않음 — 기존 recordScenesCreated 의 기록)
+    expect((ops.moveSceneToTrash as jest.Mock).mock.calls.map((c) => c[1].name).sort()).toEqual(['A 복사본', 'N']);
+    expect(Array.from(trash.keys()).sort()).toEqual(['A 복사본', 'N']);
+    await service.redo(s);
+    expect(names(s)).toEqual(after);
+  });
+
+  test('중간 연산이 틀리면 값·기록 그대로, 몇 번째 연산이 왜 안 되는지(없는 씬·같은 이름·대소문자만 다름·이름 규칙·변형 씬 추가·자기 앞)', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops } = fakeStructure();
+    const deps = depsWith(service, ops);
+    const before = JSON.stringify(s.toJSON());
+    const rev = await listRev(deps);
+    const cases: [unknown[], string, RegExp][] = [
+      [[{ op: 'add', name: 'X' }, { op: 'move', name: 'Z', to: 'first' }], 'ops[1](2번째 연산) move', /「Z」 생성 씬이 .*목록에 없습니다/],
+      [[{ op: 'add', name: 'X' }, { op: 'add', name: 'X' }], 'ops[1](2번째 연산) add', /같은 이름의 씬이 이미 있습니다: X/],
+      [[{ op: 'add', name: 'a' }], 'ops[0](1번째 연산) add', /「A」 씬이 있습니다 — 대소문자·끝의 점\/공백만 다른 이름/],
+      [[{ op: 'add', name: 'c.' }], 'ops[0](1번째 연산) add', /대소문자·끝의 점\/공백만/],
+      [[{ op: 'add', name: 'a:b' }], 'ops[0](1번째 연산) add', /쓸 수 없는 글자/],
+      [[{ op: 'add', name: '.trash' }], 'ops[0](1번째 연산) add', /\.으로 시작할 수 없습니다/],
+      [[{ op: 'add', name: 'CON' }], 'ops[0](1번째 연산) add', /예약 이름/],
+      [[{ op: 'duplicate', name: 'A', new_name: 'C' }], 'ops[0](1번째 연산) duplicate', /같은 이름의 씬이 이미 있습니다: C/],
+      [[{ op: 'move', name: 'A', before: 'A' }], 'ops[0](1번째 연산) move', /자기 자신의 앞/],
+    ];
+    for (const [o, item, reason] of cases) {
+      const r = await call(deps, { list_revision: rev, ops: o });
+      expect(r.isError).toBe(true);
+      expect(text(r).startsWith(ALL_OR_NOTHING_HEAD)).toBe(true);
+      expect(data(r).problems[0].item).toBe(item);
+      expect(data(r).problems[0].reason).toMatch(reason);
+    }
+    const rv = await call(deps, { type: 'inpaint', list_revision: await listRev(deps, 'inpaint'), ops: [{ op: 'add', name: 'Q' }] });
+    expect(data(rv).problems[0].reason).toBe(ADD_INPAINT_REASON);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('자동 복제 이름이 대소문자만 다른 씬과 겹치면 거부하고 new_name 을 안내', async () => {
+    const s = makeSession();
+    s.addScene(genScene('a 복사본', 'x'));
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'duplicate', name: 'A' }] });
+    expect(r.isError).toBe(true);
+    expect(data(r).problems[0].reason).toMatch(/자동으로 정한 새 이름 「A 복사본」: .*new_name/);
+  });
+
+  test('목록 번호: 읽은 뒤 사람이 씬을 더하거나 순서를 바꾸면 거부, 다른 프로젝트·모양 다름', async () => {
+    const s = makeSession();
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    const rev = await listRev(deps);
+    // 변형 씬 목록 번호는 생성 씬 목록에 쓸 수 없다(재료에 종류가 들어감)
+    expect(data(await call(deps, { list_revision: await listRev(deps, 'inpaint'), ops: [{ op: 'sort_by_name' }] })).problems[0].reason).toBe(
+      REVISION_LIST_CHANGED,
+    );
+    s.moveScene(s.scenes.get('b')!, 0);
+    const r = await call(deps, { list_revision: rev, ops: [{ op: 'add', name: 'X' }] });
+    expect(data(r).problems[0].reason).toBe(REVISION_LIST_CHANGED);
+    expect(s.scenes.has('X')).toBe(false);
+    const other = rev.replace(/^r1\.[0-9a-z]+\./, 'r1.zzz.');
+    expect(data(await call(deps, { list_revision: other, ops: [{ op: 'sort_by_name' }] })).problems[0].reason).toBe(REVISION_OTHER_PROJECT);
+    expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'move', name: 'A' }] }))).toContain('before(그 씬 바로 앞으로) 또는 to');
+    expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'add' }] }))).toContain('name 가 필요합니다');
+    expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'sort_by_name', name: 'A' }] }))).toContain('name 를 쓰지 않습니다');
+  });
+
+  test('범위 밖은 그대로: 다른 종류의 목록·기존 씬의 내용(이미지 필드·시드·해상도 포함)', async () => {
+    const s = makeSession();
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    const inpaintsBefore = s.getScenes('inpaint').map(sceneJson);
+    const scenesBefore = Object.fromEntries(s.getScenes('scene').map((x) => [x.name, sceneJson(x)]));
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [{ op: 'add', name: 'N' }, { op: 'duplicate', name: 'C' }, { op: 'sort_by_name' }, { op: 'move', name: 'C', to: 'last' }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(s.getScenes('inpaint').map(sceneJson)).toEqual(inpaintsBefore);
+    for (const [n, j] of Object.entries(scenesBefore)) expect({ n, j: sceneJson(s.scenes.get(n)!) }).toEqual({ n, j });
+  });
+});
+
+describe('scene_arrange — 계획 모드·충돌·기록', () => {
+  test('계획 모드: 바뀔 연산과 새 이름만, 값·기록 그대로(MobX spy 변경 0)', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops } = fakeStructure();
+    const deps = depsWith(service, ops);
+    const rev = await listRev(deps);
+    const before = JSON.stringify(s.toJSON());
+    const changes: string[] = [];
+    const dispose = spy((ev: any) => {
+      if (['update', 'add', 'delete', 'splice'].includes(ev.type)) changes.push(`${ev.type}:${ev.name}`);
+    });
+    let r: any;
+    try {
+      r = await call(deps, { list_revision: rev, ops: [{ op: 'add', name: 'N' }, { op: 'duplicate', name: 'A' }, { op: 'sort_by_name' }] }, { mode: 'plan' });
+    } finally {
+      dispose();
+    }
+    expect(changes).toEqual([]);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+    const d = data(r);
+    expect(d.preview).toBe(true);
+    expect(d.created).toEqual(['N', 'A 복사본']);
+    expect(d.listRevision).toBe(rev);
+    expect(d.ops[0]).toEqual({ at: 0, op: 'add', name: 'N', index: 3, changed: true });
+  });
+
+  test('편집 창에 열린 씬이 있어도 순서·복제는 된다(대상 씬 없음 — 원본은 읽기만), 다른 씬 칸에서 입력 중이어도 된다', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops } = fakeStructure();
+    const deps = depsWith(service, ops);
+    const off = registerEditingScene(s.scenes.get('A')!);
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'duplicate', name: 'A' }, { op: 'move', name: 'A', to: 'last' }] });
+    off();
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['C', 'b', 'A 복사본', 'A']);
+    // 다른 씬 칸에서 입력 중이면(주인을 가릴 수 있음) 통과
+    touchSceneFieldEdit(s, s.scenes.get('b')!, ['slots'], '사람 입력', { service, watch: () => () => {} });
+    const r2 = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'sort_by_name' }] });
+    expect(r2.isError).toBeFalsy();
+  });
+
+  test('고친 뒤 기록 한 건(도구·이름표·바뀐 수·새 씬 이름·되돌리기 항목), 바뀐 것이 없으면 기록·항목 없음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops } = fakeStructure();
+    const recs: AgentActivityRecord[] = [];
+    const deps = depsWith(service, ops, recs);
+    const none = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'move', name: 'C', to: 'first' }] });
+    expect(none.isError).toBeFalsy();
+    expect(data(none).changedCount).toBe(0);
+    expect(recs).toHaveLength(0);
+    expect(service.entries(s).past).toHaveLength(0);
+    await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add', name: 'N' }, { op: 'move', name: 'N', to: 'first' }] });
+    const past = service.entries(s).past;
+    expect({ ...recs[0], session: undefined }).toEqual({
+      session: undefined,
+      project: '프로젝트',
+      tool: 'scene_arrange',
+      label: '에이전트: 씬 구성 편집 2건(생성 씬)',
+      changedCount: 2,
+      targets: ['N'],
+      undoEntryId: past[past.length - 1].id,
+    });
+  });
+});
+
+describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도구 경로의 결과', () => {
+  test('씬 추가·복제·맨 앞·이름순을 화면 경로(같은 함수·같은 기록)와 scene_arrange 로 하면 목록·내용이 같다', async () => {
+    const service = makeService();
+    const { ops } = fakeStructure();
+    // 화면 경로: 같은 시작 상태의 다른 세션
+    const ui = makeSession();
+    const res = newSceneResolutionFields(ui.newSceneResolution);
+    const added = Scene.fromJSON(newGenerationSceneJSON('N', res, uuidv4()));
+    ui.addScene(added);
+    recordScenesCreated(ui, [added], UNDO_TEXT.sceneAdd(['N']), { service, ops });
+    const dup = genericSceneFromJSON(ui.scenes.get('A')!.toJSON())!;
+    dup.name = suggestFolderCopyName(dup.name, (n) => ui.hasScene('scene', n));
+    ui.addScene(dup);
+    recordScenesCreated(ui, [dup], UNDO_TEXT.sceneDuplicate(dup.name), { service, ops });
+    recordSceneOrder(ui, 'scene', UNDO_TEXT.sceneMoveFront, () => ui.moveScene(ui.scenes.get('b')!, 0), service);
+    const all = ui.getScenes('scene');
+    recordSceneOrder(ui, 'scene', UNDO_TEXT.sceneSortByName, () => {
+      for (const m of nameSortMoves(all, all)) ui.moveScene(m.scene, m.index);
+    }, service);
+
+    // 도구 경로
+    const s = makeSession();
+    const deps = depsWith(service, ops);
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [{ op: 'add', name: 'N' }, { op: 'duplicate', name: 'A' }, { op: 'move', name: 'b', to: 'first' }, { op: 'sort_by_name' }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(names(ui));
+    const shape = (sc: GenericScene) => {
+      const j: any = sc.toJSON();
+      return { ...j, slots: j.slots.map((c: any[]) => c.map((p) => ({ ...p, id: undefined }))) };
+    };
+    expect(s.getScenes('scene').map(shape)).toEqual(ui.getScenes('scene').map(shape));
+  });
+});
+
+describe('확인 창 글·도구 정의', () => {
+  test('연산을 사람이 읽는 줄로(5줄까지, 바뀌지 않는 연산은 뺀다)', () => {
+    const t = buildAgentConfirmText({
+      tool: 'scene_arrange',
+      summary: '생성 씬 목록 구성 편집 7개 연산',
+      preview: {
+        ops: [
+          { at: 0, op: 'add', name: 'x', changed: true },
+          { at: 1, op: 'duplicate', name: 'a', new_name: 'a 복사본', changed: true },
+          { at: 2, op: 'move', name: 'a', before: 'b', changed: true },
+          { at: 3, op: 'move', name: 'c', to: 'first', changed: false },
+          { at: 4, op: 'sort_by_name', changed: true },
+          { at: 5, op: 'move', name: 'c', to: 'last', changed: true },
+          { at: 6, op: 'add', name: 'y', changed: true },
+        ],
+      },
+      seconds: 45,
+    });
+    expect(t).toBe(
+      [
+        '연결된 도구(에이전트)가 다음을 하려고 합니다.',
+        '생성 씬 목록 구성 편집 7개 연산',
+        ['· 씬 추가 「x」', '· 「a」 복제 → 「a 복사본」', '· 「a」를 「b」 앞으로', '· 이름순 정렬', '· 「c」를 맨 뒤로', '· 외 1건'].join('\n'),
+        '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
+      ].join('\n\n'),
+    );
+  });
+
+  test('설명: 읽기 → listRevision, 순서 규칙, 전부 아니면 전무, 지우기 못 함, scene_rename·scene_edit·combo_edit 안내, 공통 끝 문장, 금지 낱말 없음', () => {
+    const def = AGENT_ACTIONS.find('scene_arrange')!;
+    expect(def.kind).toBe('edit');
+    expect(def.recovery).toBe('undo');
+    expect(def.description).toBe(SCENE_ARRANGE_DESCRIPTION);
+    expect(def.description).toMatch(/먼저 scene_list 로 .*읽어 listRevision/);
+    expect(def.description).toContain('뒤 연산은 앞 연산이 끝난 뒤의 목록');
+    expect(def.description).toContain('전부 아니면 전무');
+    expect(def.description).toContain('씬을 지우는 일은 이 도구로 못 합니다');
+    expect(def.description).toContain('scene_rename');
+    expect(def.description).toContain('scene_edit·combo_edit');
+    expect(def.description.endsWith(WRITE_TOOL_COMMON_NOTE)).toBe(true);
+    expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
+    const items = (def.inputSchema as any).properties.ops.items.properties;
+    for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);
+    expect(def.targetScenes!(def.parse({ list_revision: 'r1.a.b', ops: [{ op: 'move', name: 'A', to: 'first' }] }), {} as any)).toEqual([]);
+  });
+});
