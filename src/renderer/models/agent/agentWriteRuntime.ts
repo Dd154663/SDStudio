@@ -19,6 +19,9 @@
 //   · 창이 숨겨져 있을 때: 창을 숨길 때 ResourceSyncService 가 부르는 바로 그 즉시 저장(flushAllNow)을 한 번.
 //     그 함수는 잠금(withLock)을 잡지 않고, 리소스마다 writeResource(직렬화 → guardResourceWrite → 상태 재확인 → persist 큐)를
 //     거친다 — 저장 가드·persist 순서는 그대로이고, 주기 저장·가시성 저장과 겹쳐도 persist 큐가 순서·최신본 병합을 맡는다.
+//   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
+//     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
+//     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
 
 import { runInAction } from 'mobx';
 import { backend, sessionService } from '..';
@@ -35,11 +38,16 @@ import { undoService, UNDO_TEXT } from '../undoService';
 import type { UndoService } from '../undoService';
 import type { GenericScene, InpaintScene, Session } from '../types';
 import type { AgentWriteReadiness } from './agentActions';
-import type { AgentWriteOps } from './agentWriteShared';
+import type { AgentBatchInsertCounts, AgentBatchInsertOptions, AgentScenePromptEdit, AgentWriteOps } from './agentWriteShared';
+import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
+import type { AgentActivityRecord } from '../agentActivity';
+import { recordAgentActivity } from '../agentActivityApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
   service?: UndoService;
+  /** 고친 뒤 기록·알림(테스트용 — 기본은 앱의 recordAgentActivity) */
+  activity?: (rec: AgentActivityRecord) => void;
 }
 
 const NOT_OPEN: AgentWriteReadiness = {
@@ -57,9 +65,78 @@ function resourceBusyOf(name: string): boolean {
   return state !== undefined && state !== 'ready';
 }
 
-/** 실제 앱의 실행기. 부를 때마다 새 객체(상태 없음). */
+/** 실제 앱의 실행기. 부를 때마다 새 객체(상태는 방금 쌓은 되돌리기 항목 id 하나뿐 — recordApplied 가 꺼내 비운다). */
 export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWriteOps {
   const service = options.service ?? undoService;
+  const activity = options.activity ?? recordAgentActivity;
+  let lastEntry: { session: object; id: number } | undefined;
+
+  /** 씬 프롬프트 편집(생성 씬 editScenesFields, 변형 씬 editVariantScenesFields, 섞이면 바깥 묶음 하나) */
+  const editScenePromptsNow = (s: Session, edit: AgentScenePromptEdit, label: string): void => {
+    const gen = edit.scenes as unknown as GenericScene[];
+    const vars = edit.variants as unknown as InpaintScene[];
+    const runGen = () =>
+      editScenesFields(s, gen, edit.sceneKeys as SceneFieldKey[], label, () => runInAction(edit.applyScenes), { service });
+    const runVar = () =>
+      editVariantScenesFields(
+        s,
+        vars,
+        edit.variantKeys as VariantFieldKeys,
+        () => label,
+        () => runInAction(edit.applyVariants),
+        { service },
+      );
+    if (gen.length > 0 && vars.length > 0) {
+      flushSceneFieldEdit();
+      const group = service.beginGroup(s, label);
+      try {
+        runGen();
+        runVar();
+      } finally {
+        group.commit();
+      }
+      return;
+    }
+    if (gen.length > 0) runGen();
+    else if (vars.length > 0) runVar();
+  };
+
+  /** 일괄 삽입(바깥 묶음 하나로 감싸 이름표를 「에이전트: …」로) */
+  const batchInsertNow = (
+    s: Session,
+    scenes: readonly unknown[],
+    opts: AgentBatchInsertOptions,
+    label: string,
+  ): AgentBatchInsertCounts => {
+    flushSceneFieldEdit();
+    const group = service.beginGroup(s, label);
+    try {
+      const out = runInAction(() => applyBatchInsertRecorded(s, scenes as unknown as GenericScene[], opts, { service }));
+      return { slots: out.slots, newColumns: out.newColumns, singlePrompt: out.singlePrompt };
+    } finally {
+      group.commit();
+    }
+  };
+  /** 묶음 편집 하나를 부르고, 그것이 쌓은 맨 위 항목(이름표가 같은 새 항목)을 잡아 둔다 */
+  const marked = <R>(session: Session, label: string, run: () => R): R => {
+    lastEntry = undefined;
+    let before: number | undefined;
+    let known = true;
+    try {
+      before = topUndoEntryId(service, session);
+    } catch {
+      known = false;
+    }
+    const out = run();
+    // 조회 실패는 편집 결과와 무관 — 단추 없이 안내만 뜨게 비워 둔다
+    try {
+      const id = known ? newTopUndoEntryId(service, session, before, label) : undefined;
+      if (id !== undefined) lastEntry = { session, id };
+    } catch {
+      lastEntry = undefined;
+    }
+    return out;
+  };
   return {
     async readiness(): Promise<AgentWriteReadiness> {
       const session = appState.curSession;
@@ -91,53 +168,24 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     mirrorNow: (session) => sessionService.isMirror(session.name),
     editScenePrompts(session, edit, label) {
       const s = session as unknown as Session;
-      const gen = edit.scenes as unknown as GenericScene[];
-      const vars = edit.variants as unknown as InpaintScene[];
-      const runGen = () =>
-        editScenesFields(s, gen, edit.sceneKeys as SceneFieldKey[], label, () => runInAction(edit.applyScenes), { service });
-      const runVar = () =>
-        editVariantScenesFields(
-          s,
-          vars,
-          edit.variantKeys as VariantFieldKeys,
-          () => label,
-          () => runInAction(edit.applyVariants),
-          { service },
-        );
-      if (gen.length > 0 && vars.length > 0) {
-        flushSceneFieldEdit();
-        const group = service.beginGroup(s, label);
-        try {
-          runGen();
-          runVar();
-        } finally {
-          group.commit();
-        }
-        return;
-      }
-      if (gen.length > 0) runGen();
-      else if (vars.length > 0) runVar();
+      marked(s, label, () => editScenePromptsNow(s, edit, label));
     },
     editWorkflow(session, holders, targets, label, mutate) {
-      editWorkflowFields(
-        session as unknown as Session,
-        holders,
-        targets as unknown as [WorkflowFieldType | 'session', string][],
-        label,
-        () => runInAction(mutate),
-        { service },
+      const s = session as unknown as Session;
+      marked(s, label, () =>
+        editWorkflowFields(
+          s,
+          holders,
+          targets as unknown as [WorkflowFieldType | 'session', string][],
+          label,
+          () => runInAction(mutate),
+          { service },
+        ),
       );
     },
     batchInsert(session, scenes, opts, label) {
       const s = session as unknown as Session;
-      flushSceneFieldEdit();
-      const group = service.beginGroup(s, label);
-      try {
-        const out = runInAction(() => applyBatchInsertRecorded(s, scenes as unknown as GenericScene[], opts, { service }));
-        return { slots: out.slots, newColumns: out.newColumns, singlePrompt: out.singlePrompt };
-      } finally {
-        group.commit();
-      }
+      return marked(s, label, () => batchInsertNow(s, scenes, opts, label));
     },
     countBatchInsert: (scenes, opts) => countBatchInsert(scenes as unknown as GenericScene[], opts),
     batchInsertSummary: (counts, target, position, mode) => batchInsertSummary(counts, target, position, mode),
@@ -149,5 +197,23 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),
+    recordApplied(rec) {
+      const entry = lastEntry;
+      lastEntry = undefined;
+      const undoEntryId = entry && entry.session === (rec.session as unknown) ? entry.id : undefined;
+      try {
+        activity({
+          session: rec.session,
+          project: rec.project,
+          tool: rec.tool,
+          label: rec.label,
+          changedCount: rec.changedCount,
+          targets: rec.targets,
+          ...(undoEntryId !== undefined ? { undoEntryId } : {}),
+        });
+      } catch {
+        /* 기록·알림 실패는 도구 결과와 무관 */
+      }
+    },
   };
 }

@@ -24,6 +24,7 @@ import {
 import { setAppState } from './appStateRef';
 import { createProjectFlow, defaultProjectCreateFlowDeps } from './projectCreateFlow';
 import { resolveToastKind, ToastKind } from './toastKind';
+import type { ToastAction } from './toastKind';
 import { confirmViaDialog } from './confirmKeys';
 import { NAME_INPUT_TEXT, nameErrorMessage, projectNameRules, promptName } from './nameInput';
 import {
@@ -153,9 +154,13 @@ export interface SceneSelectorItem {
   scenes?: GenericScene[];
 }
 
-/** appState.confirmAsync 의 객체형 인자 — confirm(또는 yes-only) 창의 표시 옵션. */
+/**
+ * appState.confirmAsync 의 객체형 인자 — confirm(또는 yes-only) 창의 표시 옵션.
+ * closeSignal(선택, 2026-11-30 에이전트 A3 파트 5) = 프로그램이 창을 닫는 신호 — abort 되면 창을 빼고 false 로 푼다(창 객체에는 싣지 않음).
+ */
 export type ConfirmAsyncOptions = Omit<Dialog, 'type' | 'callback' | 'onCancel'> & {
   type?: 'confirm' | 'yes-only';
+  closeSignal?: AbortSignal;
 };
 
 export class AppState {
@@ -173,7 +178,8 @@ export class AppState {
   @observable accessor curSession: Session | undefined = undefined;
   // 토스트 메시지: 각 항목이 고유 id를 가져 개별 타이머/개별 닫기가 가능하다.
   // kind = 색(오류 빨강·성공 초록·안내 중립) — pushMessage 의 kind 또는 문구 추론(models/toastKind.ts).
-  @observable accessor messages: { id: number; text: string; kind: ToastKind }[] = [];
+  // action = 선택 단추 하나(에이전트 A3 파트 4 「되돌리기」) — 없으면 키 자체가 없다(종전 토스트와 같은 모양).
+  @observable accessor messages: { id: number; text: string; kind: ToastKind; action?: ToastAction }[] = [];
   private messageIdCounter = 0;
   @observable accessor dialogs: Dialog[] = [];
   @observable accessor samples: number = 1;
@@ -1011,11 +1017,12 @@ export class AppState {
   @observable accessor historyDrawerOpen: boolean = false;
 
   @action
-  addMessage(message: string, kind?: ToastKind): void {
+  addMessage(message: string, kind?: ToastKind, action?: ToastAction): void {
     this.messages.push({
       id: ++this.messageIdCounter,
       text: message,
       kind: resolveToastKind(message, kind),
+      ...(action ? { action } : {}),
     });
     // 폭주 방지: 최대 8개만 유지(오래된 것부터 제거)
     if (this.messages.length > 8) {
@@ -1041,12 +1048,26 @@ export class AppState {
 
   // kind 생략 시 문구로 추론(오류 우선 — models/toastKind.ts). 문구로 알 수 없는 오류(예외 메시지 그대로)는
   // 'error' 를 명시한다(2026-10-03 U1·X7).
-  pushMessage(msg: string, kind?: ToastKind) {
-    this.addMessage(msg, kind);
+  // action(선택) = 토스트 단추 하나 — 없으면 종전과 같다.
+  pushMessage(msg: string, kind?: ToastKind, action?: ToastAction) {
+    this.addMessage(msg, kind, action);
   }
 
   pushDialog(dialog: Dialog) {
     this.dialogs.push(dialog);
+  }
+
+  /**
+   * 쌓인 대화상자 하나를 그 자리에서 뺀다(맨 위가 아니어도 — 위에 쌓인 창은 그대로). 콜백은 부르지 않는다.
+   * dialog 는 dialogs 배열의 항목 그 자체여야 한다(넘긴 원본은 MobX 사본과 달라 찾지 못한다). 있었으면 true.
+   * confirmAsync 의 closeSignal(프로그램이 닫는 길)만 쓴다(2026-11-30 에이전트 A3 파트 5).
+   */
+  @action
+  removeDialog(dialog: Dialog): boolean {
+    const idx = this.dialogs.indexOf(dialog);
+    if (idx < 0) return false;
+    this.dialogs.splice(idx, 1);
+    return true;
   }
 
   copyImagesToClipboard(paths: string[]) {
@@ -1104,7 +1125,18 @@ export class AppState {
             ...opts,
           }
         : textOrOpts;
-    return confirmViaDialog<Dialog>((d) => this.pushDialog(d), full);
+    // 쌓인 창은 MobX 가 만든 사본이라(깊은 observable) 넘긴 객체와 같지 않다 — 쌓은 직후의 맨 위 항목을 잡아 두고 그것을 뺀다.
+    let stored: Dialog | undefined;
+    return confirmViaDialog<Dialog>(
+      (d) => {
+        this.pushDialog(d);
+        stored = this.dialogs[this.dialogs.length - 1];
+      },
+      full,
+      () => {
+        if (stored) this.removeDialog(stored);
+      },
+    );
   }
 
   setProgressDialog(dialog: ProgressDialog | undefined) {

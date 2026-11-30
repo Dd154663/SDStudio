@@ -114,6 +114,8 @@ export type Channels =
   | 'agent-bridge-ready'
   | 'agent-tool-call'
   | 'agent-tool-result'
+  | 'agent-tool-cancel'
+  | 'agent-attention'
   | 'agent-create-desktop-extension'
   | 'agent-stdio-configs'
   | 'agent-settings'

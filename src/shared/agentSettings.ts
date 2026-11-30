@@ -12,8 +12,16 @@
 
 export type AgentPermissionMode = 'plan' | 'confirm' | 'edit-auto' | 'auto';
 export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'confirm', 'edit-auto', 'auto'];
-/** 지금 고를 수 있는 모드 — auto 는 삭제·생성 도구가 생길 때 연다. */
-export const AGENT_SELECTABLE_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'confirm', 'edit-auto'];
+/**
+ * 지금 고를 수 있는 모드 — auto 는 삭제·생성 도구가 생길 때 연다.
+ * confirm(편집마다 SDStudio 창에서 묻기)은 **지금은** 고를 수 없다(2026-11-30 사용자 결정 — 지운 것이 아니라 꺼 둔 것):
+ *   · MCP 로 연결한 도구(Claude 등)는 자기 권한 설정으로 건별 허용·거부를 한다 — 양쪽에서 같은 승인을 두 번 받게 하지 않는다.
+ *   · 나중에 SDStudio 안에서 API 를 물려 에이전트를 직접 돌리게 되면(앱 안 대화) 건별 승인을 앱이 맡아야 하므로,
+ *     **그 연결에서만 고를 수 있는 모드로 다시 연다.** 그때 이 목록은 연결 종류(MCP / 앱 안 API)별로 갈라진다.
+ * 확인 창 장치(판정표의 ask·confirmThenRun·확인 창·취소)는 그대로 남아 있고 테스트가 지킨다
+ * (edit-auto 의 삭제·Anlas 묻기에도 같은 장치를 쓴다 — 그런 도구가 생길 때).
+ */
+export const AGENT_SELECTABLE_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'edit-auto'];
 export const DEFAULT_AGENT_PERMISSION_MODE: AgentPermissionMode = 'edit-auto';
 
 export function isAgentPermissionMode(value: unknown): value is AgentPermissionMode {
@@ -25,9 +33,20 @@ export function isAgentPermissionMode(value: unknown): value is AgentPermissionM
  * — 손으로 고친 파일로 아직 열지 않은 모드가 켜지지 않게.
  */
 export function normalizeAgentPermissionMode(value: unknown): AgentPermissionMode {
+  // 예전에 「확인」을 골라 둔 저장값은 더 조심스러운 쪽(계획)으로 읽는다 — 묻지 않고 고치는 쪽으로 풀리지 않게.
+  if (value === 'confirm') return 'plan';
   return typeof value === 'string' && (AGENT_SELECTABLE_PERMISSION_MODES as readonly string[]).includes(value)
     ? (value as AgentPermissionMode)
     : DEFAULT_AGENT_PERMISSION_MODE;
+}
+
+/**
+ * 실행 쪽(다리)이 요청의 context 에서 받는 모드 — 판정표에 있는 모드 중 아직 닫힌 auto 만 처음 값으로 돌린다.
+ * confirm 은 화면·저장에서는 고를 수 없지만(위) 실행 쪽 장치는 살아 있다: main 은 정규화한 설정값만 싣기 때문에
+ * 앱에서는 confirm 이 오지 않고, 온다 해도 「묻는」 쪽이라 안전하다(확인 창 장치의 테스트가 이 길을 쓴다).
+ */
+export function runtimeAgentPermissionMode(value: unknown): AgentPermissionMode {
+  return value === 'plan' || value === 'confirm' || value === 'edit-auto' ? value : DEFAULT_AGENT_PERMISSION_MODE;
 }
 
 // ── 프롬프트 작성 방식 ──

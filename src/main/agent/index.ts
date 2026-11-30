@@ -37,6 +37,8 @@ import { createDesktopExtension } from './desktopExtension';
 import { createMcpHttpServer, McpHttpServer } from './mcpHttpServer';
 import { AGENT_SERVER_INSTRUCTIONS } from './mcpProtocol';
 import { AgentToolRelay, pickAgentTarget, RelayWindow } from './toolRelay';
+import { createAgentAttention } from './attention';
+import type { AttentionWindow } from './attention';
 import { prepareStdioConfigs, STDIO_BRIDGE_TEXT } from './stdioBridge';
 
 interface Logger {
@@ -126,6 +128,8 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
     // 설정 파일은 읽지도 만들지도 않는다.
     ipcMain.handle(AGENT_CHANNEL.settings, async () => null);
     ipcMain.handle(AGENT_CHANNEL.setSettings, async () => null);
+    // 확인 창 깜박임(A3 파트 5) — 스위치가 없으면 아무 일도 하지 않는다.
+    ipcMain.handle(AGENT_CHANNEL.attention, async () => false);
     return {
       available: false,
       status: () => AGENT_UNAVAILABLE_STATUS,
@@ -159,6 +163,8 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
 
   const relay = new AgentToolRelay({
     channel: AGENT_CHANNEL.toolCall,
+    // 포기한 호출(시간 초과·HTTP 끊김·창 닫힘·접속점 닫힘)의 취소를 그 창에 알린다(A3 파트 5)
+    cancelChannel: AGENT_CHANNEL.toolCancel,
     timeoutMs: deps.timeoutMs,
     // 요청마다 지금의 설정을 싣는다(바꾸는 길은 아래 setSettings IPC — 설정 화면만).
     getContext: () => ({ permissionMode: settings.permissionMode, promptStyle: settings.promptStyle }),
@@ -193,7 +199,7 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
       getToken: () => (record.enabled ? record.token : null),
       serverInfo: { name: 'sdstudio', title: 'SDStudio', version: deps.appVersion },
       instructions: AGENT_SERVER_INSTRUCTIONS,
-      relay: (method, params) => relay.call(method, params),
+      relay: (method, params, signal) => relay.call(method, params, signal),
     });
     try {
       await s.start();
@@ -302,6 +308,18 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
   ipcMain.handle(AGENT_CHANNEL.toolResult, async (event: any, response: unknown) =>
     relay.handleResult(event?.sender?.id, response),
   );
+
+  // 확인 창 깜박임(A3 파트 5): 보낸 창에 초점이 없을 때만 flashFrame(true), 끄기·초점을 받으면 끈다.
+  // 창을 앞으로 가져오거나 초점을 옮기지 않는다(attention.ts).
+  const attention = createAgentAttention();
+  ipcMain.handle(AGENT_CHANNEL.attention, async (event: any, on: unknown) => {
+    const senderId = event?.sender?.id;
+    if (typeof senderId !== 'number') return false;
+    const win = deps.BrowserWindow.getAllWindows().find(
+      (w) => !w.isDestroyed() && w.webContents?.id === senderId,
+    );
+    return attention.set(win as unknown as AttentionWindow | undefined, on === true);
+  });
 
   ipcMain.handle(AGENT_CHANNEL.createDesktopExtension, () =>
     serial(async (): Promise<AgentDesktopExtensionResult> => {

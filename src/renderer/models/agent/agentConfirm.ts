@@ -1,0 +1,231 @@
+// AI 에이전트 A3 파트 5 — 확인 모드(ask)의 답 문구와 확인 창의 글 만들기. 순수 TypeScript(앱 상태·확인 창을 모른다).
+//
+// 순서(agentEndpoint.callEndpointAction): 관문 ask → 정의의 preview(같은 검증·개정 번호 대조·작성 방식 검사, 고치지 않음)
+//   → 거부면 사람에게 묻지 않고 그 거부를 그대로 → 통과면 그 결과로 이 파일의 글을 만들어 확인 실행기(ctx.confirm)에 넘김
+//   → 「허용」이면 run(모든 검증을 다시 한다). 그 밖의 답은 아래 문구로 답하고 아무것도 바꾸지 않는다.
+// 확인 창을 실제로 띄우는 곳은 이 폴더 밖(models/agentConfirmApp.ts).
+// 프로젝트 안의 글(프롬프트)은 확인 창에서 글자로만 보인다(ConfirmWindow 가 text 를 React 글자 노드로 그린다 — HTML 해석 없음).
+
+import { AGENT_CONFIRM_TIMEOUT_MS } from '../../../shared/agentPreview';
+
+/** 확인 대기 시간(초) — 문구용 */
+export const AGENT_CONFIRM_TIMEOUT_SEC = Math.round(AGENT_CONFIRM_TIMEOUT_MS / 1000);
+
+// ── 답의 문구(모델이 읽음) ──
+
+export const CONFIRM_DENIED =
+  '사용자가 SDStudio 의 확인 창에서 거부했습니다. 아무것도 바뀌지 않았습니다. 같은 요청을 되풀이하지 말고 사용자에게 어떻게 할지 물어보세요.';
+
+export function confirmTimeoutText(seconds: number = AGENT_CONFIRM_TIMEOUT_SEC): string {
+  return `사용자가 ${seconds}초 안에 답하지 않아 실행하지 않았습니다(아무것도 바뀌지 않음). 사용자에게 SDStudio 창의 확인 창에 답해 달라고 알려 주세요.`;
+}
+
+export const CONFIRM_BUSY =
+  'SDStudio 에 다른 창(확인 창·진행 창 또는 다른 에이전트 확인)이 열려 있어 물어볼 수 없었습니다. 아무것도 바뀌지 않았습니다. 잠시 뒤 다시 시도하세요.';
+
+export const CONFIRM_CANCELLED = '호출이 취소되어 실행하지 않았습니다(아무것도 바뀌지 않음).';
+
+/** 확인 실행기가 연결돼 있지 않을 때(테스트·실행기 없음) — 확인 없이 실행하지 않는다. */
+export const CONFIRM_UNAVAILABLE =
+  '지금 권한 모드가 「확인」인데 이 창에서는 확인 창을 띄울 수 없어 실행하지 않았습니다(아무것도 바뀌지 않음). SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+
+// ── 확인 창의 글 ──
+
+export const CONFIRM_TEXT = {
+  head: '연결된 도구(에이전트)가 다음을 하려고 합니다.',
+  allow: '허용',
+  deny: '거부',
+  noChange: '바뀌는 칸이 없습니다(새 값이 지금 값과 같음).',
+  foot: (seconds: number) =>
+    `허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. ${seconds}초 안에 답하지 않으면 거부됩니다.`,
+} as const;
+
+/** 바뀔 내용 줄 수 상한(scene_edit·preset_edit) — 넘으면 「외 N건」 */
+export const CONFIRM_LINES_MAX = 5;
+/** 한 줄의 전·후 글 각각의 글자 수 상한 — 넘으면 말줄임 */
+export const CONFIRM_VALUE_MAX = 28;
+/** 「더함·뺌」으로 보여 줄 구획(쉼표로 나눈 말) 수 상한 — 넘으면 「외 N개」 */
+export const CONFIRM_SEGMENTS_MAX = 4;
+/** 바뀐 곳 앞뒤로 보여 줄 문맥 글자 수 */
+export const CONFIRM_CONTEXT_CHARS = 10;
+/** 넣을 말(batch_insert)·대상 이름의 글자 수 상한 */
+export const CONFIRM_NAME_MAX = 40;
+
+/** 줄바꿈·연속 공백을 한 칸으로, 길면 끝을 말줄임(…). 글자 그대로(이스케이프·해석 없음). */
+export function clipText(value: string, max: number): string {
+  const flat = value.replace(/\s+/g, ' ').trim();
+  const chars = Array.from(flat);
+  return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : flat;
+}
+
+function valueOf(v: unknown): string {
+  if (typeof v === 'boolean') return v ? '켬' : '끔';
+  if (typeof v !== 'string') return '';
+  const t = clipText(v, CONFIRM_VALUE_MAX);
+  return t ? `「${t}」` : '(빈 칸)';
+}
+
+const num = (v: unknown) => (typeof v === 'number' ? v + 1 : '?');
+
+const flat = (v: string) => v.replace(/\s+/g, ' ').trim();
+
+/** 쉼표·줄바꿈으로 나눈 구획(앞뒤 공백 제거, 빈 구획 제외) — 프롬프트의 태그 단위 */
+function segmentsOf(text: string): string[] {
+  return text
+    .split(/[,\n]/)
+    .map((x) => flat(x))
+    .filter((x) => x.length > 0);
+}
+
+/** a 에는 있고 b 에는 없는 구획(같은 구획이 여러 번이면 개수만큼 — 다중집합 차) */
+function segmentsOnlyIn(a: readonly string[], b: readonly string[]): string[] {
+  const left: Record<string, number> = Object.create(null);
+  for (const x of b) left[x] = (left[x] ?? 0) + 1;
+  return a.filter((x) => {
+    if ((left[x] ?? 0) > 0) {
+      left[x] -= 1;
+      return false;
+    }
+    return true;
+  });
+}
+
+function segmentList(items: readonly string[]): string {
+  const shown = items.slice(0, CONFIRM_SEGMENTS_MAX).map((x) => `「${clipText(x, CONFIRM_VALUE_MAX)}」`);
+  const rest = items.length - shown.length;
+  return shown.join(', ') + (rest > 0 ? ` 외 ${rest}개` : '');
+}
+
+/** 바뀐 곳만 앞뒤 문맥과 함께 — 앞뒤로 같은 부분을 걷어 낸다(문장형 글·구획 안의 고침) */
+function focusedChange(before: string, after: string): string {
+  const b = Array.from(before);
+  const a = Array.from(after);
+  let pre = 0;
+  while (pre < b.length && pre < a.length && b[pre] === a[pre]) pre += 1;
+  let suf = 0;
+  while (suf < b.length - pre && suf < a.length - pre && b[b.length - 1 - suf] === a[a.length - 1 - suf]) suf += 1;
+  const left = b.slice(Math.max(0, pre - CONFIRM_CONTEXT_CHARS), pre).join('');
+  const right = b.slice(b.length - suf, b.length - suf + CONFIRM_CONTEXT_CHARS).join('');
+  const lead = pre > CONFIRM_CONTEXT_CHARS ? '…' : '';
+  const tail = suf > CONFIRM_CONTEXT_CHARS ? '…' : '';
+  const show = (mid: string[]) => `「${lead}${left}${clipText(mid.join(''), CONFIRM_VALUE_MAX)}${right}${tail}」`;
+  return `${show(b.slice(pre, b.length - suf))} → ${show(a.slice(pre, a.length - suf))}`;
+}
+
+/**
+ * 글 한 칸의 전 → 후를 **바뀐 부분이 보이게** 적는다(2026-11-30 실기 지적: 긴 글은 앞머리만 잘라 보여 주면 전·후가 똑같아 보인다).
+ *   · 태그가 더해지거나 빠진 경우(가장 흔함): 「뺌 …」·「더함 …」
+ *   · 구획은 같고 순서·띄어쓰기만 다른 경우: 그렇게 적는다
+ *   · 그 밖(구획 안을 고침·문장형 글): 바뀐 곳과 앞뒤 문맥
+ */
+export function describeTextChange(beforeRaw: string, afterRaw: string): string {
+  const before = flat(beforeRaw);
+  const after = flat(afterRaw);
+  if (!before) return `(빈 칸) → ${valueOf(afterRaw)}`;
+  if (!after) return `${valueOf(beforeRaw)} → (빈 칸)`;
+  const segB = segmentsOf(before);
+  const segA = segmentsOf(after);
+  const removed = segmentsOnlyIn(segB, segA);
+  const added = segmentsOnlyIn(segA, segB);
+  if (removed.length === 0 && added.length === 0) {
+    return before === after ? '줄바꿈·띄어쓰기만 바뀜' : '순서·쉼표·띄어쓰기만 바뀜';
+  }
+  // 구획 하나를 통째로 갈아 끼운 것처럼 보여도 실제로는 긴 구획(문장) 안의 작은 고침일 수 있다 — 그때는 바뀐 곳을 보여 준다
+  const longPair =
+    removed.length === 1 &&
+    added.length === 1 &&
+    (Array.from(removed[0]).length > CONFIRM_VALUE_MAX || Array.from(added[0]).length > CONFIRM_VALUE_MAX);
+  if (longPair) return focusedChange(before, after);
+  // 구획 하나를 다른 하나로 바꾼 것은 「전 → 후」가 읽기 쉽다
+  if (removed.length === 1 && added.length === 1) return `「${removed[0]}」 → 「${added[0]}」`;
+  return [removed.length > 0 ? `뺌 ${segmentList(removed)}` : '', added.length > 0 ? `더함 ${segmentList(added)}` : '']
+    .filter((x) => x)
+    .join(' / ');
+}
+
+function changeOf(before: unknown, after: unknown): string {
+  if (typeof before === 'string' && typeof after === 'string') return describeTextChange(before, after);
+  return `${valueOf(before)} → ${valueOf(after)}`;
+}
+
+/** scene_edit 미리보기의 changes[] 한 항목 → 「대상」 */
+function sceneTargetOf(c: any): string {
+  const scene = `「${clipText(String(c?.name ?? ''), CONFIRM_NAME_MAX)}」${c?.type === 'inpaint' ? '(변형)' : ''}`;
+  const pieceAt = `${num(c?.column)}번째 열 ${num(c?.row)}번째 조각`;
+  switch (c?.target) {
+    case 'piece_prompt':
+      return `${scene} ${pieceAt}`;
+    case 'piece_enabled':
+      return `${scene} ${pieceAt} 켬끔`;
+    case 'piece_character':
+      return `${scene} ${pieceAt}의 캐릭터 ${num(c?.index)} 덧붙임`;
+    case 'scene_negative':
+      return `${scene} 씬 네거티브`;
+    case 'character_prompt':
+      return `${scene} 캐릭터 ${num(c?.index)} 프롬프트`;
+    case 'character_negative':
+      return `${scene} 캐릭터 ${num(c?.index)} 네거티브`;
+    case 'scene_character_negative':
+      return `${scene} 캐릭터 공통 네거티브`;
+    case 'preset_field':
+      return `${scene} 사전 세팅 ${clipText(String(c?.field ?? ''), CONFIRM_NAME_MAX)}`;
+    default:
+      return scene;
+  }
+}
+
+/** preset_edit 미리보기의 changes[] 한 항목 → 「대상」 */
+function presetTargetOf(c: any): string {
+  const label = clipText(String(c?.label ?? c?.field ?? ''), CONFIRM_NAME_MAX);
+  const owner = c?.source === 'shared' ? '공용 설정' : c?.source === 'session' ? '' : '사전 세팅';
+  const head = owner ? `${owner} ${label}` : label;
+  if (typeof c?.index !== 'number') return head;
+  return `${head} ${c.index + 1}번 ${c?.part === 'uc' ? '네거티브' : '프롬프트'}`;
+}
+
+function changeLines(changes: unknown, targetOf: (c: any) => string): string[] {
+  const list = Array.isArray(changes) ? changes.filter((c) => c && c.changed !== false) : [];
+  if (list.length === 0) return [CONFIRM_TEXT.noChange];
+  const shown = list.slice(0, CONFIRM_LINES_MAX).map((c) => `· ${targetOf(c)} — ${changeOf(c.before, c.after)}`);
+  return list.length > CONFIRM_LINES_MAX ? shown.concat([`· 외 ${list.length - CONFIRM_LINES_MAX}건`]) : shown;
+}
+
+function batchLines(p: any): string[] {
+  const insert = p?.insert ?? {};
+  const where = insert.position === 'prepend' ? '앞' : '뒤';
+  const slot =
+    insert.slot === 'new-column'
+      ? `새 열(${where}에 추가)`
+      : insert.slot === 'column'
+        ? `${num(insert.column)}번째 열 조각의 ${where}에`
+        : `모든 조각의 ${where}에`;
+  const scenes = Array.isArray(p?.scenes) ? p.scenes.length : 0;
+  const lines = [
+    `· 넣을 말: 「${clipText(String(insert.text ?? ''), CONFIRM_NAME_MAX)}」`,
+    `· 자리: ${slot}`,
+    `· 대상 씬: ${scenes}개`,
+  ];
+  return typeof p?.summary === 'string' && p.summary ? lines.concat([`· ${p.summary}`]) : lines;
+}
+
+/**
+ * 확인 창의 글. preview = 정의의 preview 결과의 structuredContent(모양은 도구마다 — 쓰기 도구 셋의 미리보기).
+ * 모르는 도구는 바뀔 내용 줄 없이 머리·요약·끝 문장만.
+ */
+export function buildAgentConfirmText(input: {
+  tool: string;
+  summary: string;
+  preview: unknown;
+  seconds?: number;
+}): string {
+  const seconds = input.seconds ?? AGENT_CONFIRM_TIMEOUT_SEC;
+  const p: any = input.preview && typeof input.preview === 'object' ? input.preview : {};
+  let lines: string[] = [];
+  if (input.tool === 'scene_edit') lines = changeLines(p.changes, sceneTargetOf);
+  else if (input.tool === 'preset_edit') lines = changeLines(p.changes, presetTargetOf);
+  else if (input.tool === 'batch_insert') lines = batchLines(p);
+  return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
+    .concat(lines.length > 0 ? [lines.join('\n')] : [])
+    .concat([CONFIRM_TEXT.foot(seconds)])
+    .join('\n\n');
+}

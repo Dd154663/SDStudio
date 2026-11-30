@@ -59,6 +59,29 @@ export interface AgentWriteReadiness {
   editingScenes: readonly AgentSceneRef[];
 }
 
+/**
+ * 확인 모드(ask)의 사람 답(A3 파트 5). allow = 「허용」 / deny = 「거부」·Esc / timeout = 기다리는 시간 안에 답 없음 /
+ * busy = 다른 창이 열려 있거나 다른 확인이 대기 중이라 묻지 않음 / cancelled = 호출이 취소됨(main 이 포기함).
+ * allow 말고는 모두 실행하지 않는다.
+ */
+export type AgentConfirmAnswer = 'allow' | 'deny' | 'timeout' | 'busy' | 'cancelled';
+
+export interface AgentConfirmRequest {
+  /** 도구 이름 */
+  tool: string;
+  /** 정의의 title */
+  title: string;
+  /** 정의의 describe(관문 판정의 summary) */
+  summary: string;
+  /** 확인 창에 그대로 보일 글(agentConfirm.ts buildAgentConfirmText — 글자로만 그린다) */
+  text: string;
+  /** 그 호출의 취소 신호(다리) — abort 되면 열린 확인 창을 닫고 cancelled 로 답한다 */
+  signal?: AbortSignal;
+}
+
+/** 확인 실행기 — 실제 앱 쪽(models/agentConfirmApp.ts)이 확인 창을 띄운다. 이 폴더는 확인 창을 모른다. */
+export type AgentConfirmRunner = (request: AgentConfirmRequest) => Promise<AgentConfirmAnswer>;
+
 export interface ActionContext<D = unknown> {
   platform: AgentPlatform;
   /** 앱 상태를 보는 창(읽기 도구는 AgentReadDeps) */
@@ -66,6 +89,16 @@ export interface ActionContext<D = unknown> {
   write?: AgentWriteReadiness;
   /** 프롬프트 작성 방식(쓰기 도구의 작성 방식 검사). 없으면 기본값(DEFAULT_PROMPT_STYLE_MODE). 다리가 요청의 context 에서 넣는다. */
   promptStyle?: PromptStyleMode;
+  /**
+   * 확인 실행기(A3 파트 5, 선택). 없으면 확인 모드(ask)는 실행하지 않는다 — 확인 없이 실행되는 길은 없다.
+   * 다리가 deps.confirm 에서 넣는다.
+   */
+  confirm?: AgentConfirmRunner;
+  /**
+   * 그 호출의 취소 신호(A3 파트 5, 선택 — 다리가 호출마다 만든다). main 이 호출을 포기하면 abort 된다.
+   * 취소된 호출은 고치지 않는다: 실행기 시작·확인 뒤·executeWrite 의 동기 구간(대입 직전)에서 본다.
+   */
+  signal?: AbortSignal;
 }
 
 export type ActionRecoveryOf<I, D> = ActionRecovery | ((input: I, ctx: ActionContext<D>) => ActionRecovery);

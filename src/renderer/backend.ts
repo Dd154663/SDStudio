@@ -11,6 +11,7 @@ import type {
   AgentDesktopExtensionResult,
   AgentStatus,
   AgentStdioConfigsResult,
+  AgentToolCallCancel,
   AgentToolCallRequest,
   AgentToolCallResponse,
 } from '../shared/agentPreview';
@@ -204,6 +205,10 @@ export abstract class Backend {
   // main → 이 창 도구 호출 수신. 반환 = 구독 해제.
   abstract onAgentToolCall(callback: (request: AgentToolCallRequest) => void): () => void;
   abstract agentSendToolResult(response: AgentToolCallResponse): Promise<void>;
+  // main → 이 창 도구 호출 취소 수신(A3 파트 5 — main 이 그 호출을 포기함). 반환 = 구독 해제.
+  abstract onAgentToolCancel(callback: (cancel: AgentToolCallCancel) => void): () => void;
+  // 확인 창을 띄울 때 작업 표시줄 깜박임 켜기/끄기(A3 파트 5). main 이 창에 초점이 없을 때만 켠다 — 창을 앞으로 가져오지 않는다.
+  abstract agentRequestAttention(on: boolean): Promise<void>;
   // Claude 데스크톱 확장(.mcpb) 파일을 만들어 연다(연결 실험, PC 전용 — Android 는 「쓸 수 없음」).
   abstract agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult>;
   // 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안(토큰 없음, PC 전용 — Android 는 「쓸 수 없음」).

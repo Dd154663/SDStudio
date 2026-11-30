@@ -520,6 +520,16 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneEditInput) {
       scenes: plan.scenes.map((s) => ({ type: s.type, name: s.name })),
       workflow: false,
     }),
+    activity: (plan: ScenePlan) => {
+      const live = plan.changes.filter(changed);
+      const names = uniqueScenes(live).map((s) => s.name);
+      return {
+        tool: 'scene_edit' as const,
+        label: ctx.deps.writer ? ctx.deps.writer.undoLabels.sceneEdit(names) : '',
+        changedCount: live.length,
+        targets: names,
+      };
+    },
   };
 }
 

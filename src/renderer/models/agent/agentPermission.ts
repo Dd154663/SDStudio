@@ -6,6 +6,7 @@
 
 import type { ActionKind } from './agentActions';
 import { DEFAULT_AGENT_PERMISSION_MODE, type AgentPermissionMode } from '../../../shared/agentSettings';
+import { AGENT_CONFIRM_TIMEOUT_MS } from '../../../shared/agentPreview';
 
 // 값 목록·처음 값·정규화의 단일 출처는 shared/agentSettings.ts(main 의 설정 저장과 함께 쓴다 — A3 파트 1). 여기서는 다시 내보낸다.
 export {
@@ -33,8 +34,11 @@ export const AGENT_MODE_TABLE: Readonly<Record<AgentPermissionMode, Readonly<Rec
 
 export const AGENT_MODE_INFO: Readonly<Record<AgentPermissionMode, { label: string; description: string }>> = {
   plan: { label: '계획', description: '고치지 않고 무엇이 바뀔지만 알려 줍니다. 삭제·생성은 하지 않습니다.' },
-  confirm: { label: '확인', description: '편집·삭제·생성 모두 SDStudio 창에서 먼저 묻습니다.' },
-  'edit-auto': { label: '편집 자동', description: '편집은 바로 하고, 삭제·생성은 먼저 묻습니다.' },
+  confirm: {
+    label: '확인',
+    description: `편집·삭제·생성 모두 SDStudio 창에서 먼저 묻습니다(「허용」을 눌러야 하고, ${Math.round(AGENT_CONFIRM_TIMEOUT_MS / 1000)}초 안에 답하지 않으면 거부됩니다).`,
+  },
+  'edit-auto': { label: '편집 자동', description: '편집은 바로 하고(고친 뒤 알림이 뜨고, 되돌리기로 돌아갑니다), 삭제·생성은 먼저 묻습니다.' },
   auto: { label: '자동', description: '편집·삭제는 바로 하고, 생성은 정한 한도 안에서 바로 합니다.' },
 };
 

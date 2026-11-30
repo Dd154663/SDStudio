@@ -5,7 +5,9 @@
 // 부르면 모르는 도구와 같은 답이다.
 //
 // 실행 순서: 찾기(노출·열림) → parse(입력 검증) → judge → run(판정 preview 면 정의의 preview, 없으면 오류).
-// ask(확인 모드)는 확인 창(파트 5)이 생길 때까지 실행하지 않고 NOT_YET_CONFIRMABLE 로 답한다.
+// ask(확인 모드, A3 파트 5): 정의의 preview → 거부면 묻지 않고 그 거부 → 통과면 ctx.confirm(확인 창) → 「허용」이면 run.
+//   확인 실행기(ctx.confirm)나 preview 가 없으면 실행하지 않는다(CONFIRM_UNAVAILABLE) — 확인 없이 실행되는 길은 없다.
+// 취소(ctx.signal): 시작 때·확인 뒤에 보고, 쓰기 도구는 executeWrite 의 동기 구간에서 한 번 더 본다.
 
 import {
   ActionContext,
@@ -15,6 +17,14 @@ import {
   AgentPlatform,
   AnyActionDef,
 } from './agentActions';
+import {
+  buildAgentConfirmText,
+  CONFIRM_BUSY,
+  CONFIRM_CANCELLED,
+  CONFIRM_DENIED,
+  CONFIRM_UNAVAILABLE,
+  confirmTimeoutText,
+} from './agentConfirm';
 import { isActionOpen, judge } from './agentGate';
 import type { AgentPermissionMode } from './agentPermission';
 
@@ -35,12 +45,6 @@ export function unknownToolMessage(name: unknown): string {
   return `Unknown tool: ${String(name)}`;
 }
 
-/**
- * 확인 모드(ask)의 답 — 확인 창(A3 파트 5)이 생길 때까지만 쓰는 한 곳. 파트 5 에서 지운다.
- * 확인 없이 실행되면 안 되므로 그때까지 ask 는 실행하지 않는다.
- */
-export const NOT_YET_CONFIRMABLE =
-  '실행하지 않았습니다(아무것도 바뀌지 않음). 사용자가 SDStudio 의 권한 모드를 「확인」으로 두었는데, 확인 창은 아직 준비 중이라 실행할 수 없습니다. 사용자에게 SDStudio 의 환경설정 → 에이전트 → 권한에서 모드를 「편집 자동」이나 「계획」으로 바꿔 달라고 알려 주세요.';
 export const NOT_YET_PREVIEWABLE = '이 작업의 미리보기(계획 모드)는 아직 지원하지 않습니다.';
 
 /**
@@ -106,6 +110,46 @@ function failure(e: any): AgentToolResult {
   return toolError(`도구를 실행하지 못했습니다: ${e?.message || String(e)}`);
 }
 
+/**
+ * 확인 모드(ask) — 미리보기 → 확인 → 허용이면 run. 미리보기가 거부(isError)면 사람에게 묻지 않고 그대로 답한다.
+ * 확인 실행기·미리보기가 없으면 실행하지 않는다.
+ */
+async function confirmThenRun<D>(
+  def: AnyActionDef<D>,
+  input: unknown,
+  ctx: ActionContext<D>,
+  summary: string,
+): Promise<AgentToolResult> {
+  if (!ctx.confirm || !def.preview) return toolError(CONFIRM_UNAVAILABLE);
+  const preview = (await def.preview(input, ctx)) as AgentToolResult;
+  if (!preview || preview.isError) return preview ?? toolError(CONFIRM_UNAVAILABLE);
+  if (ctx.signal?.aborted) return toolError(CONFIRM_CANCELLED);
+  const text = buildAgentConfirmText({ tool: def.name, summary, preview: preview.structuredContent });
+  const answer = await ctx.confirm({
+    tool: def.name,
+    title: def.title,
+    summary,
+    text,
+    ...(ctx.signal ? { signal: ctx.signal } : {}),
+  });
+  switch (answer) {
+    case 'allow':
+      // 허용과 취소가 겹치면 취소가 이긴다(쓰기 도구는 executeWrite 의 동기 구간에서 한 번 더 본다)
+      if (ctx.signal?.aborted) return toolError(CONFIRM_CANCELLED);
+      return (await def.run(input, ctx)) as AgentToolResult;
+    case 'deny':
+      return toolError(CONFIRM_DENIED);
+    case 'timeout':
+      return toolError(confirmTimeoutText());
+    case 'busy':
+      return toolError(CONFIRM_BUSY);
+    case 'cancelled':
+      return toolError(CONFIRM_CANCELLED);
+    default:
+      return toolError(CONFIRM_UNAVAILABLE);
+  }
+}
+
 /** tools/call 실행. 입력 오류·금지·처리 중 예외는 isError 결과(모델이 읽고 고칠 수 있게). */
 export async function callEndpointAction<D>(
   registry: ActionRegistry<D>,
@@ -117,12 +161,14 @@ export async function callEndpointAction<D>(
 ): Promise<AgentToolResult> {
   const def = findEndpointAction(registry, name, ctx.platform, kinds);
   if (!def) return toolError(unknownToolMessage(name));
+  // 호출한 쪽이 이미 포기한 호출(main 의 취소)은 시작하지 않는다
+  if (ctx.signal?.aborted) return toolError(CONFIRM_CANCELLED);
   try {
     const input = def.parse(args);
     const v = judge(def, input, ctx, mode);
     if (v.verdict === 'forbidden') return toolError(v.reason);
-    if (v.verdict === 'ask') return toolError(NOT_YET_CONFIRMABLE);
-    // 계획 모드: 정의에 미리보기가 있으면 그것(고치지 않고 바뀔 내용만), 없으면 종전 오류. ask 는 파트 5(확인 창)까지 오류 그대로.
+    if (v.verdict === 'ask') return await confirmThenRun(def, input, ctx, v.summary);
+    // 계획 모드: 정의에 미리보기가 있으면 그것(고치지 않고 바뀔 내용만), 없으면 종전 오류.
     if (v.verdict === 'preview') {
       return def.preview ? ((await def.preview(input, ctx)) as AgentToolResult) : toolError(NOT_YET_PREVIEWABLE);
     }

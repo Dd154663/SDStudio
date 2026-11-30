@@ -24,6 +24,8 @@ import ConfigAgentTab, {
 } from '../../componenets/ConfigAgentTab';
 import { AGENT_MODE_INFO } from '../agent/agentPermission';
 import { PROMPT_STYLE_MODES } from '../agent/promptStyleCheck';
+import { runInAction } from 'mobx';
+import { AGENT_ACTIVITY_TEXT, agentActivityLog } from '../agentActivity';
 
 const TOKEN = '0123456789abcdef'.repeat(4);
 const ON: AgentStatus = {
@@ -433,28 +435,72 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     expect(mockBackend.agentSettings).not.toHaveBeenCalled();
   });
 
-  test('「권한」: 모드 셋만(자동 없음), 이름·설명은 AGENT_MODE_INFO, 안내·준비 중 표시, 색 단추 없음', async () => {
+  test('「권한」: 모드 둘만(계획·편집 자동 — 확인·자동 없음, 2026-11-30), 이름·설명은 AGENT_MODE_INFO, 건별 승인은 연결한 도구 쪽이라는 안내, 색 단추 없음', async () => {
     await act(async () => root.render(<ConfigAgentTab />));
     await openSection(AGENT_SECTION_TEXT.permissionSection);
     expect(q('[data-agent-section="permission"]')).not.toBeNull();
     const r = radios('agentPermissionMode');
-    expect(r.map((x) => x.value)).toEqual(['plan', 'confirm', 'edit-auto']);
+    expect(r.map((x) => x.value)).toEqual(['plan', 'edit-auto']);
     expect(r.find((x) => x.checked)!.value).toBe('edit-auto');
-    for (const mode of ['plan', 'confirm', 'edit-auto'] as const) {
+    for (const mode of ['plan', 'edit-auto'] as const) {
       const row = q(`[data-agent-choice="${mode}"]`)!;
       expect(row.textContent).toContain(AGENT_MODE_INFO[mode].label);
       expect(row.textContent).toContain(AGENT_MODE_INFO[mode].description);
     }
     expect(container.textContent).not.toContain(AGENT_MODE_INFO.auto.description);
     expect(q('[data-agent-choice="auto"]')).toBeNull();
-    // 「확인」에만 준비 중 표시
-    expect(q('[data-agent-choice-note="confirm"]')!.textContent).toBe(AGENT_STAGE_NOTES.modeNotes.confirm);
-    expect(container.querySelectorAll('[data-agent-choice-note]')).toHaveLength(1);
+    // 「확인」은 고를 수 없다 — 건별 승인은 연결한 도구의 권한 설정이 맡는다(양쪽에서 두 번 묻지 않음)
+    expect(q('[data-agent-choice="confirm"]')).toBeNull();
+    expect(container.textContent).not.toContain(AGENT_MODE_INFO.confirm.description);
+    expect(q('[data-agent-host-approval]')!.textContent).toBe(AGENT_SECTION_TEXT.permissionHostApproval);
+    expect(AGENT_STAGE_NOTES.modeNotes).toEqual({});
+    expect(container.querySelectorAll('[data-agent-choice-note]')).toHaveLength(0);
+    expect(container.textContent).not.toContain('준비 중');
     expect(container.textContent).toContain(AGENT_SECTION_TEXT.permissionHumanOnly);
     // 편집 도구가 접속점에 나왔으므로(A3 파트 3) 「아직 연결되지 않음」 안내는 없다
     expect(AGENT_STAGE_NOTES.editToolsPending).toBeNull();
     expect(q('[data-agent-stage-note]')).toBeNull();
     expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
+  });
+
+  test('「권한」의 「최근 한 일」(A3 파트 4): 기록이 없으면 묶음 없음, 생기면 열린 채 줄이 보인다(단추·색 단추 없음)', async () => {
+    runInAction(() => {
+      agentActivityLog.items = [];
+    });
+    await act(async () => root.render(<ConfigAgentTab />));
+    await openSection(AGENT_SECTION_TEXT.permissionSection);
+    expect(q(`[aria-label="${AGENT_ACTIVITY_TEXT.recentGroup}"]`)).toBeNull();
+    expect(q('[data-agent-activity-list]')).toBeNull();
+    expect(container.textContent).not.toContain(AGENT_ACTIVITY_TEXT.recentNote);
+    await act(async () => {
+      agentActivityLog.add({
+        project: '프로젝트',
+        tool: 'scene_edit',
+        label: '에이전트: 씬 프롬프트 편집: A',
+        changedCount: 2,
+        targets: ['A'],
+      });
+    });
+    expect(q(`[aria-label="${AGENT_ACTIVITY_TEXT.recentGroup}"]`)).not.toBeNull();
+    const rows = () => Array.from(container.querySelectorAll('[data-agent-activity]'));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('프로젝트');
+    expect(rows()[0].textContent).toContain('씬 프롬프트 편집: A');
+    expect(rows()[0].textContent).not.toContain('에이전트:');
+    expect(rows()[0].textContent).toContain(AGENT_ACTIVITY_TEXT.changed(2));
+    expect(rows()[0].textContent).toMatch(/\d\d:\d\d/);
+    expect(container.textContent).toContain(AGENT_ACTIVITY_TEXT.recentNote);
+    await act(async () => {
+      agentActivityLog.add({ project: '프로젝트', tool: 'batch_insert', label: '에이전트: 일괄 삽입 3개 씬', changedCount: 3, targets: ['A', 'B', 'C'] });
+    });
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].getAttribute('data-agent-activity')).toBe('batch_insert');
+    const list = q('[data-agent-activity-list]')!;
+    expect(list.querySelectorAll('button')).toHaveLength(0);
+    expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
+    runInAction(() => {
+      agentActivityLog.items = [];
+    });
   });
 
   test('고르면 바로 backend 변경 호출, 결과 값으로 표시', async () => {
@@ -471,7 +517,7 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     await act(async () => root.render(<ConfigAgentTab />));
     await openSection(AGENT_SECTION_TEXT.permissionSection);
     mockBackend.agentSetSettings.mockRejectedValueOnce(new Error('disk'));
-    await act(async () => Simulate.change(radios('agentPermissionMode').find((x) => x.value === 'confirm')!));
+    await act(async () => Simulate.change(radios('agentPermissionMode').find((x) => x.value === 'plan')!));
     expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(AGENT_SECTION_TEXT.settingsFailed, 'error');
     expect(radios('agentPermissionMode').find((x) => x.checked)!.value).toBe('edit-auto');
 

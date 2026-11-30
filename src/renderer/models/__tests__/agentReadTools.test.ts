@@ -424,6 +424,7 @@ describe('읽기 전용', () => {
       'agentActions.ts',
       'agentBatchInsertTool.ts',
       'agentBridge.ts',
+      'agentConfirm.ts',
       'agentEndpoint.ts',
       'agentGate.ts',
       'agentPermission.ts',

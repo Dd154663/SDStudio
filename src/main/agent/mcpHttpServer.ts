@@ -163,12 +163,27 @@ export function createMcpHttpServer(opts: McpHttpServerOptions): McpHttpServer {
       send(res, 400, parseErrorBody());
       return;
     }
+    // 요청을 보낸 쪽이 답을 받기 전에 끊으면(옛 확장의 중계기 40초 한도·호스트 취소 등) 기다리는 전달을 포기하고 창에 취소를
+    // 알린다(A3 파트 5). 응답을 끝내기 전의 close = 끊김. 정상으로 끝난 뒤의 close 는 writableEnded 라 무시된다.
+    const caller = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) caller.abort();
+    };
+    res.on('close', onClose);
+    if (req.socket?.destroyed) caller.abort();
     const versionHeader = req.headers['mcp-protocol-version'];
-    const reply = await handleMcpMessage(
-      message,
-      typeof versionHeader === 'string' ? versionHeader : undefined,
-      opts,
-    );
+    let reply: Awaited<ReturnType<typeof handleMcpMessage>>;
+    try {
+      reply = await handleMcpMessage(
+        message,
+        typeof versionHeader === 'string' ? versionHeader : undefined,
+        opts,
+        caller.signal,
+      );
+    } finally {
+      res.off('close', onClose);
+    }
+    if (caller.signal.aborted) return;
     if (reply.status === 202) send(res, 202);
     else send(res, reply.status, reply.body);
   }

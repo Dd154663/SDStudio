@@ -28,8 +28,15 @@ import {
   staticClosedReason,
 } from '../agent/agentGate';
 import {
+  CONFIRM_BUSY,
+  CONFIRM_CANCELLED,
+  CONFIRM_DENIED,
+  CONFIRM_UNAVAILABLE,
+  confirmTimeoutText,
+} from '../agent/agentConfirm';
+import type { AgentConfirmAnswer, AgentConfirmRequest } from '../agent/agentActions';
+import {
   AGENT_ENDPOINT_KINDS,
-  NOT_YET_CONFIRMABLE,
   NOT_YET_PREVIEWABLE,
   callEndpointAction,
   endpointToolList,
@@ -232,7 +239,8 @@ describe('judge 판정표', () => {
 describe('권한 모드', () => {
   test('모드·처음 값·고를 수 있는 것·이름', () => {
     expect(AGENT_PERMISSION_MODES).toEqual(['plan', 'confirm', 'edit-auto', 'auto']);
-    expect(AGENT_SELECTABLE_PERMISSION_MODES).toEqual(['plan', 'confirm', 'edit-auto']);
+    // 「확인」은 고를 수 없다(2026-11-30 — 건별 승인은 연결한 도구 쪽). 판정표·확인 창 장치에는 남아 있다
+    expect(AGENT_SELECTABLE_PERMISSION_MODES).toEqual(['plan', 'edit-auto']);
     expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
     expect(AGENT_MODE_INFO.plan.label).toBe('계획');
     expect(AGENT_MODE_INFO.confirm.label).toBe('확인');
@@ -250,8 +258,9 @@ describe('권한 모드', () => {
     });
   });
 
-  test('정규화 — 모르는 값·아직 닫힌 auto 는 처음 값', () => {
-    for (const m of ['plan', 'confirm', 'edit-auto'] as const) expect(normalizeAgentPermissionMode(m)).toBe(m);
+  test('정규화 — 모르는 값·아직 닫힌 auto 는 처음 값, 예전에 고른 「확인」은 계획(더 조심스러운 쪽)', () => {
+    for (const m of ['plan', 'edit-auto'] as const) expect(normalizeAgentPermissionMode(m)).toBe(m);
+    expect(normalizeAgentPermissionMode('confirm')).toBe('plan');
     for (const bad of ['auto', 'bypass', '', null, undefined, 3, {}]) {
       expect(normalizeAgentPermissionMode(bad)).toBe('edit-auto');
     }
@@ -360,12 +369,23 @@ describe('접속점 노출 규칙', () => {
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
   });
 
-  test('확인 모드(ask)의 답: 실행하지 않았고, 사용자에게 모드를 「편집 자동」·「계획」으로 바꿔 달라고 알리라는 뜻', () => {
-    expect(NOT_YET_CONFIRMABLE).toContain('실행하지 않았습니다');
-    expect(NOT_YET_CONFIRMABLE).toContain('「확인」');
-    expect(NOT_YET_CONFIRMABLE).toContain('환경설정 → 에이전트 → 권한');
-    expect(NOT_YET_CONFIRMABLE).toContain('「편집 자동」');
-    expect(NOT_YET_CONFIRMABLE).toContain('「계획」');
+  test('확인 모드(ask)의 답 문구(A3 파트 5): 거부·시간 초과·다른 창·취소·실행기 없음 — 모두 「바뀌지 않음」', () => {
+    expect(CONFIRM_DENIED).toBe(
+      '사용자가 SDStudio 의 확인 창에서 거부했습니다. 아무것도 바뀌지 않았습니다. 같은 요청을 되풀이하지 말고 사용자에게 어떻게 할지 물어보세요.',
+    );
+    expect(confirmTimeoutText()).toBe(
+      '사용자가 45초 안에 답하지 않아 실행하지 않았습니다(아무것도 바뀌지 않음). 사용자에게 SDStudio 창의 확인 창에 답해 달라고 알려 주세요.',
+    );
+    expect(CONFIRM_BUSY).toContain('다른 창');
+    expect(CONFIRM_BUSY).toContain('잠시 뒤 다시');
+    expect(CONFIRM_CANCELLED).toContain('호출이 취소되어 실행하지 않았습니다');
+    for (const t of [CONFIRM_DENIED, confirmTimeoutText(), CONFIRM_BUSY, CONFIRM_CANCELLED, CONFIRM_UNAVAILABLE]) {
+      expect(t).toMatch(/바뀌지 않/);
+    }
+    // 「확인 창은 준비 중」 안내는 없어졌다
+    expect(CONFIRM_UNAVAILABLE).not.toContain('준비 중');
+    expect(AGENT_MODE_INFO.confirm.description).toContain('「허용」');
+    expect(AGENT_MODE_INFO.confirm.description).toContain('45초');
   });
 
   test('편집 표시의 멱등(idempotentHint) 근거: 등록부의 edit 정의는 모두 revision 을 필수로 받는다', () => {
@@ -406,11 +426,14 @@ describe('접속점 노출 규칙', () => {
     expect(
       await callEndpointAction(reg, 'fake_edit', {}, ctxOf({ ...okWrite, readOnlyMirror: true }), 'auto', kinds),
     ).toEqual({ content: [{ type: 'text', text: WRITE_REASON_MIRROR }], isError: true });
-    // ask·preview 는 아직 실행하지 않는다
+    // 확인 실행기·미리보기가 없으면 ask 는 실행하지 않는다 / 미리보기가 없으면 preview 도
     expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'confirm', kinds)).toEqual({
-      content: [{ type: 'text', text: NOT_YET_CONFIRMABLE }],
+      content: [{ type: 'text', text: CONFIRM_UNAVAILABLE }],
       isError: true,
     });
+    expect(
+      await callEndpointAction(reg, 'fake_edit', {}, { ...ctxOf(), confirm: async () => 'allow' as const }, 'confirm', kinds),
+    ).toEqual({ content: [{ type: 'text', text: CONFIRM_UNAVAILABLE }], isError: true });
     expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'plan', kinds)).toEqual({
       content: [{ type: 'text', text: NOT_YET_PREVIEWABLE }],
       isError: true,
@@ -421,7 +444,7 @@ describe('접속점 노출 규칙', () => {
     expect(edit.run).toHaveBeenCalledTimes(1);
   });
 
-  test('A2 파트 4: preview 칸이 있으면 계획 모드에서 그것을 부르고 run 은 부르지 않음(ask 는 종전 오류 그대로)', async () => {
+  test('A2 파트 4: preview 칸이 있으면 계획 모드에서 그것을 부르고 run 은 부르지 않음(확인 실행기가 없으면 ask 는 실행 안 함)', async () => {
     const preview = jest.fn(async () => ({ content: [{ type: 'text' as const, text: '바뀔 내용' }] }));
     const reg = createActionRegistry<unknown>([fakeDef({ name: 'fake_edit', preview })]);
     const kinds: ActionKind[] = ['read', 'edit'];
@@ -431,9 +454,11 @@ describe('접속점 노출 규칙', () => {
     expect(preview).toHaveBeenCalledTimes(1);
     expect(reg.find('fake_edit')!.run).not.toHaveBeenCalled();
     expect(await callEndpointAction(reg, 'fake_edit', {}, ctxOf(), 'confirm', kinds)).toEqual({
-      content: [{ type: 'text', text: NOT_YET_CONFIRMABLE }],
+      content: [{ type: 'text', text: CONFIRM_UNAVAILABLE }],
       isError: true,
     });
+    // 실행기가 없으면 미리보기도 돌리지 않는다
+    expect(preview).toHaveBeenCalledTimes(1);
     // 금지(쓰기 불가)는 미리보기보다 먼저
     expect(
       await callEndpointAction(reg, 'fake_edit', {}, ctxOf({ ...okWrite, readOnlyMirror: true }), 'plan', kinds),
@@ -451,6 +476,93 @@ describe('접속점 노출 규칙', () => {
     const kinds: ActionKind[] = ['read', 'edit', 'delete', 'generate'];
     expect(endpointToolList(reg, 'desktop', kinds).tools.map((t) => t.name)).toEqual(['os_del']);
     expect(endpointToolList(reg, 'android', kinds).tools.map((t) => t.name)).toEqual([]);
+  });
+});
+
+describe('확인 모드(ask) — 미리보기 → 확인 → 허용이면 run(A3 파트 5)', () => {
+  const kinds: ActionKind[] = ['read', 'edit'];
+  const okPreview = () => ({
+    content: [{ type: 'text' as const, text: '{}' }],
+    structuredContent: { ok: true, preview: true },
+  });
+  function setup(answer: AgentConfirmAnswer | (() => Promise<AgentConfirmAnswer>), previewResult: any = okPreview()) {
+    const preview = jest.fn(async () => previewResult);
+    const run = jest.fn(async () => ({ content: [{ type: 'text' as const, text: 'done' }] }));
+    const reg = createActionRegistry<unknown>([fakeDef({ name: 'fake_edit', preview, run })]);
+    const requests: AgentConfirmRequest[] = [];
+    const confirm = jest.fn(async (req: AgentConfirmRequest) => {
+      requests.push(req);
+      return typeof answer === 'function' ? answer() : answer;
+    });
+    return { reg, preview, run, confirm, requests };
+  }
+
+  test('미리보기가 거부(isError)면 묻지 않고 그 거부를 그대로 답한다', async () => {
+    const refused = { content: [{ type: 'text' as const, text: '읽은 뒤 바뀌었습니다' }], isError: true };
+    const { reg, run, confirm } = setup('allow', refused);
+    expect(await callEndpointAction(reg, 'fake_edit', {}, { ...ctxOf(), confirm }, 'confirm', kinds)).toBe(refused);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test('통과면 확인 요청(글·요약·도구 이름·signal) → 허용이면 run 한 번', async () => {
+    const { reg, preview, run, confirm, requests } = setup('allow');
+    const signal = new AbortController().signal;
+    const r = await callEndpointAction(reg, 'fake_edit', { scenes: ['a', 'b'] }, { ...ctxOf(), confirm, signal }, 'confirm', kinds);
+    expect(r).toEqual({ content: [{ type: 'text', text: 'done' }] });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(requests[0]).toMatchObject({ tool: 'fake_edit', title: '가짜 편집', summary: '씬 2개 편집' });
+    expect(requests[0].signal).toBe(signal);
+    expect(requests[0].text).toContain('연결된 도구(에이전트)가 다음을 하려고 합니다.');
+    expect(requests[0].text).toContain('씬 2개 편집');
+    expect(requests[0].text).toContain('45초 안에 답하지 않으면 거부됩니다.');
+  });
+
+  test.each([
+    ['deny', CONFIRM_DENIED],
+    ['timeout', confirmTimeoutText()],
+    ['busy', CONFIRM_BUSY],
+    ['cancelled', CONFIRM_CANCELLED],
+    ['이상한 값', CONFIRM_UNAVAILABLE],
+  ] as const)('답 %s → run 을 부르지 않고 문구', async (answer, message) => {
+    const { reg, run, confirm } = setup(answer as AgentConfirmAnswer);
+    expect(await callEndpointAction(reg, 'fake_edit', {}, { ...ctxOf(), confirm }, 'confirm', kinds)).toEqual({
+      content: [{ type: 'text', text: message }],
+      isError: true,
+    });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test('취소: 시작 전에 취소됐으면 아무것도 부르지 않음, 허용과 동시에 취소되면 취소가 이긴다', async () => {
+    const pre = setup('allow');
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(
+      await callEndpointAction(pre.reg, 'fake_edit', {}, { ...ctxOf(), confirm: pre.confirm, signal: aborted.signal }, 'confirm', kinds),
+    ).toEqual({ content: [{ type: 'text', text: CONFIRM_CANCELLED }], isError: true });
+    expect(pre.preview).not.toHaveBeenCalled();
+    expect(pre.confirm).not.toHaveBeenCalled();
+
+    const late = new AbortController();
+    const race = setup(async () => {
+      late.abort(); // 사람이 「허용」을 누른 순간 main 의 취소가 도착
+      return 'allow';
+    });
+    expect(
+      await callEndpointAction(race.reg, 'fake_edit', {}, { ...ctxOf(), confirm: race.confirm, signal: late.signal }, 'confirm', kinds),
+    ).toEqual({ content: [{ type: 'text', text: CONFIRM_CANCELLED }], isError: true });
+    expect(race.run).not.toHaveBeenCalled();
+  });
+
+  test('편집 자동·계획 모드는 확인 실행기를 부르지 않는다(동작 불변)', async () => {
+    const { reg, preview, run, confirm } = setup('deny');
+    await callEndpointAction(reg, 'fake_edit', {}, { ...ctxOf(), confirm }, 'edit-auto', kinds);
+    await callEndpointAction(reg, 'fake_edit', {}, { ...ctxOf(), confirm }, 'plan', kinds);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
   });
 });
 

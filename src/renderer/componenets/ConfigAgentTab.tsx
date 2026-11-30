@@ -7,7 +7,10 @@
 // 실패하면 오류 알림 후 화면 값을 되돌린다. 이름·설명은 AGENT_MODE_INFO·PROMPT_STYLE_MODES 에서(문구를 다시 쓰지 않음).
 // 「연결」 = 묶음 상자 넷: 에이전트 연결 / Claude 데스크톱 / 다른 도구 / 접속 토큰(뒤 셋은 토큰이 있을 때만).
 // 색은 --c-* 토큰·기존 클래스만(back-sky 는 「Claude 데스크톱에 연결」 하나, 나머지 back-gray), 등장 움직임·단축키 없음.
+// 「권한」 구획의 모드 묶음 아래 「최근 한 일」(A3 파트 4) = 에이전트가 고친 기록(models/agentActivity — 메모리만)이 한 건 이상일 때만.
+// 단추 없음(되돌리기는 하단 되돌리기 단추·Ctrl+Z).
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { observer } from 'mobx-react-lite';
 import { backend, isMobile } from '../models';
 import { appState } from '../models/AppService';
 import {
@@ -20,6 +23,14 @@ import type { AgentSettings, AgentSettingsPatch, AgentPermissionMode, PromptStyl
 import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES } from '../models/agent/agentPermission';
 import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
+import {
+  AGENT_ACTIVITY_MAX,
+  AGENT_ACTIVITY_TEXT,
+  activityTimeText,
+  agentActivityLog,
+  agentLabelBody,
+} from '../models/agentActivity';
+import type { AgentActivityLog } from '../models/agentActivity';
 
 export const AGENT_SECTION_TEXT = {
   tabLabel: '에이전트',
@@ -80,6 +91,10 @@ export const AGENT_SECTION_TEXT = {
   promptSection: '프롬프트',
   permissionGroup: '권한 모드',
   permissionHumanOnly: '모드는 여기서 사람만 바꿀 수 있습니다. 연결된 도구(Claude 등)는 모드를 바꿀 수 없습니다.',
+  // 2026-11-30 사용자 결정: MCP 연결에서는 건별 승인을 연결한 도구가 맡는다(양쪽에서 두 번 묻지 않음). 「확인」 모드는 꺼 둔 것 —
+  // 앱 안 API 연결이 생기면 그 연결에서만 고를 수 있게 다시 연다(shared/agentSettings.ts).
+  permissionHostApproval:
+    '편집을 하나씩 허용·거부하려면 연결한 도구의 권한 설정을 쓰세요(예: Claude 의 「수동」 모드 — 도구를 부르기 전에 그 앱에서 묻습니다). SDStudio 는 같은 편집을 따로 한 번 더 묻지 않습니다.',
   promptGroup: '프롬프트 작성 방식',
   promptStyleNote:
     '에이전트가 프롬프트를 고칠 때 새로 쓴 부분에만 적용되는 표기 검사입니다. 내용은 제한하지 않습니다.',
@@ -89,16 +104,14 @@ export const AGENT_SECTION_TEXT = {
 /**
  * 지금 단계에만 맞는 안내(A3 파트 1). 편집 도구를 접속점에 내놓는 파트·확인 창 파트에서 이 한 곳만 고치거나 지운다.
  *  - editToolsPending: 편집 도구가 아직 접속점에 나오지 않음 — A3 파트 3(편집 도구 공개)에서 null 로 지웠다.
- *  - modeNotes: 모드 설명 옆에 붙는 표시 — 「확인」은 확인 창(파트 5)이 없어 지금은 편집이 전부 거부된다.
+ *  - modeNotes: 모드 설명 옆에 붙는 표시 — 「확인」의 「확인 창은 준비 중」은 A3 파트 5(확인 창)에서 지웠다(지금은 없음).
  */
 export const AGENT_STAGE_NOTES: {
   editToolsPending: string | null;
   modeNotes: Readonly<Partial<Record<AgentPermissionMode, string>>>;
 } = {
   editToolsPending: null,
-  modeNotes: {
-    confirm: '확인 창은 준비 중 — 지금은 편집이 실행되지 않습니다.',
-  },
+  modeNotes: {},
 };
 
 /** 토큰 가림 표시 — 끝 4자만 보인다. */
@@ -227,6 +240,40 @@ export function agentPermissionChoices(): AgentChoice<AgentPermissionMode>[] {
 export function promptStyleChoices(): AgentChoice<PromptStyleMode>[] {
   return PROMPT_STYLE_MODES.map((m) => ({ value: m.mode, label: m.label, description: m.description }));
 }
+
+// ─── 「권한」 구획의 「최근 한 일」(A3 파트 4) ───
+
+/**
+ * 에이전트가 고친 기록 — 한 건 이상일 때만 묶음을 그린다(없으면 DOM 없음). 줄 = 시:분 · 프로젝트 · 이름표(머리 「에이전트: 」 뺌) ·
+ * 바뀐 항목 수, 최근 것부터 최대 AGENT_ACTIVITY_MAX 줄(넘치면 목록 안 스크롤). 대상 이름은 줄의 title 로만. 단추 없음.
+ * 설정 창이 열려 있는 동안 새 기록이 생기면 다시 그린다(MobX 관찰).
+ */
+export const AgentRecentActivity = observer(({ log = agentActivityLog }: { log?: AgentActivityLog }) => {
+  const items = log.items;
+  if (items.length === 0) return null;
+  return (
+    <SettingGroup title={AGENT_ACTIVITY_TEXT.recentGroup}>
+      <SettingField className="space-y-2">
+        <ul className="max-h-64 overflow-y-auto space-y-1 m-0 p-0 list-none" data-agent-activity-list="">
+          {items.slice(0, AGENT_ACTIVITY_MAX).map((it) => (
+            <li
+              key={it.id}
+              className="flex items-baseline gap-2 text-xs min-w-0"
+              data-agent-activity={it.tool}
+              title={it.targets.join(', ')}
+            >
+              <span className="flex-none text-faint tabular-nums">{activityTimeText(it.at)}</span>
+              <span className="flex-none max-w-[10rem] truncate text-muted">{it.project}</span>
+              <span className="flex-1 min-w-0 break-words text-default">{agentLabelBody(it.label)}</span>
+              <span className="flex-none text-faint">{AGENT_ACTIVITY_TEXT.changed(it.changedCount)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-faint">{AGENT_ACTIVITY_TEXT.recentNote}</p>
+      </SettingField>
+    </SettingGroup>
+  );
+});
 
 // ─── 「연결」 구획 ───
 
@@ -537,24 +584,30 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
   );
 
   const renderPermission = (cur: AgentSettings) => (
-    <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
-      <SettingField className="space-y-2">
-        <AgentChoiceList
-          name="agentPermissionMode"
-          legend={AGENT_SECTION_TEXT.permissionGroup}
-          choices={agentPermissionChoices()}
-          value={cur.permissionMode}
-          disabled={settingsBusy}
-          onChange={(permissionMode) => void changeSettings({ permissionMode })}
-        />
-        <p className="text-xs text-muted">{AGENT_SECTION_TEXT.permissionHumanOnly}</p>
-        {AGENT_STAGE_NOTES.editToolsPending && (
-          <p className="text-xs text-faint" data-agent-stage-note="">
-            {AGENT_STAGE_NOTES.editToolsPending}
+    <>
+      <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
+        <SettingField className="space-y-2">
+          <AgentChoiceList
+            name="agentPermissionMode"
+            legend={AGENT_SECTION_TEXT.permissionGroup}
+            choices={agentPermissionChoices()}
+            value={cur.permissionMode}
+            disabled={settingsBusy}
+            onChange={(permissionMode) => void changeSettings({ permissionMode })}
+          />
+          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.permissionHumanOnly}</p>
+          <p className="text-xs text-muted" data-agent-host-approval="">
+            {AGENT_SECTION_TEXT.permissionHostApproval}
           </p>
-        )}
-      </SettingField>
-    </SettingGroup>
+          {AGENT_STAGE_NOTES.editToolsPending && (
+            <p className="text-xs text-faint" data-agent-stage-note="">
+              {AGENT_STAGE_NOTES.editToolsPending}
+            </p>
+          )}
+        </SettingField>
+      </SettingGroup>
+      <AgentRecentActivity />
+    </>
   );
 
   const renderPrompt = (cur: AgentSettings) => (

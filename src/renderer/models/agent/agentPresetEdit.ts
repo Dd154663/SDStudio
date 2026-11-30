@@ -302,6 +302,12 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetEditInput) {
     hasChanges: (plan: PresetPlan) => plan.changes.some(changed),
     // 프로젝트 사전 세팅만(씬은 건드리지 않음) — 칸이 늘 떠 있어 「열려 있음」은 보지 않고 입력 중일 때만 거부
     targets: () => ({ scenes: [], workflow: true }),
+    activity: (plan: PresetPlan) => ({
+      tool: 'preset_edit' as const,
+      label: ctx.deps.writer ? ctx.deps.writer.undoLabels.presetEdit(ownerOf(plan)) : '',
+      changedCount: plan.changes.filter(changed).length,
+      targets: [ownerOf(plan)],
+    }),
   };
 }
 

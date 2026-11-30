@@ -70,6 +70,7 @@ const REASON = {
     `SDStudio 가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않았습니다. (SDStudio did not respond in time.)`,
   bad: (detail) =>
     `SDStudio 의 응답을 이해하지 못했습니다(${detail}). (Unexpected response from SDStudio.)`,
+  cancelled: '호출이 취소되었습니다. (Cancelled.)',
 };
 
 class RelayFailure extends Error {
@@ -92,8 +93,11 @@ function readToken() {
   return json.token;
 }
 
-/** 접속점에 메시지 하나를 보내고 JSON-RPC 응답 객체를 돌려준다. 실패는 RelayFailure. waitMs = 기다리는 시간(기본 timeoutMs). */
-function postUpstream(message, waitMs = timeoutMs) {
+/**
+ * 접속점에 메시지 하나를 보내고 JSON-RPC 응답 객체를 돌려준다. 실패는 RelayFailure. waitMs = 기다리는 시간(기본 timeoutMs).
+ * onAbortable(선택) = 이 요청을 끊는 함수를 넘겨받는다(호스트의 취소 알림 — 끊으면 SDStudio 가 그 호출을 포기한다).
+ */
+function postUpstream(message, waitMs = timeoutMs, onAbortable) {
   return new Promise((resolve, reject) => {
     let token;
     try {
@@ -166,6 +170,12 @@ function postUpstream(message, waitMs = timeoutMs) {
       finish(reject, new RelayFailure(REASON.timeout()));
       req.destroy();
     }, waitMs);
+    if (onAbortable) {
+      onAbortable(() => {
+        finish(reject, new RelayFailure(REASON.cancelled));
+        req.destroy();
+      });
+    }
     // ECONNREFUSED·ECONNRESET 등 전송 오류는 모두 「연결하지 못함」(시간 초과로 끊은 뒤의 오류는 finish 가 무시).
     req.on('error', () => finish(reject, new RelayFailure(REASON.unreachable)));
     req.end(body);
@@ -208,6 +218,17 @@ function isValidId(id) {
   return typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
 }
 
+/**
+ * 진행 중인 tools/call(요청 id → 끊는 함수). 호스트가 notifications/cancelled 를 보내면(자기 시간 초과·사용자 중단) 접속점으로 가는
+ * 요청을 끊는다 — SDStudio 는 끊김을 보고 그 호출을 포기한다(확인 창을 닫고, 그 뒤에는 고치지 않는다). A3 파트 5.
+ */
+const pendingCalls = new Map();
+
+function cancelCall(requestId) {
+  const abort = pendingCalls.get(requestId);
+  if (abort) abort();
+}
+
 async function handle(message) {
   if (Array.isArray(message)) return errorReply(null, -32600, 'Batch requests are not supported');
   if (!message || typeof message !== 'object' || message.jsonrpc !== '2.0') {
@@ -215,7 +236,13 @@ async function handle(message) {
   }
   const hasMethod = typeof message.method === 'string';
   const hasId = 'id' in message && message.id !== undefined;
-  if (hasMethod && !hasId) return null; // 알림
+  if (hasMethod && !hasId) {
+    // 알림 — 취소 알림만 처리한다(나머지는 출력 없이 무시)
+    if (message.method === 'notifications/cancelled' && message.params && typeof message.params === 'object') {
+      cancelCall(message.params.requestId);
+    }
+    return null;
+  }
   if (!hasMethod && hasId && ('result' in message || 'error' in message)) return null; // 클라이언트의 응답
   if (!hasMethod || !isValidId(message.id)) {
     return errorReply(isValidId(message.id) ? message.id : null, -32600, 'Invalid JSON-RPC request');
@@ -247,13 +274,23 @@ async function handle(message) {
       return resultReply(id, { tools: Array.isArray(config.tools) ? config.tools : [] });
     }
     case 'tools/call': {
+      let cancelled = false;
       try {
-        const up = await postUpstream({ jsonrpc: '2.0', id, method: 'tools/call', params: message.params });
+        const up = await postUpstream({ jsonrpc: '2.0', id, method: 'tools/call', params: message.params }, timeoutMs, (abort) => {
+          pendingCalls.set(id, () => {
+            cancelled = true;
+            abort();
+          });
+        });
         return 'result' in up ? resultReply(id, up.result) : { jsonrpc: '2.0', id, error: up.error };
       } catch (e) {
+        // 호스트가 취소한 요청에는 답하지 않는다(MCP — 취소된 요청의 응답은 보내지 않음)
+        if (cancelled) return null;
         const reason = e && e.reason ? e.reason : REASON.unreachable;
         logErr(`tools/call 실패 (failed): ${reason}`);
         return resultReply(id, { content: [{ type: 'text', text: reason }], isError: true });
+      } finally {
+        pendingCalls.delete(id);
       }
     }
     default:

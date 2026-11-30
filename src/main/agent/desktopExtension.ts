@@ -12,6 +12,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { randomBytes } from 'crypto';
 import JSZip from 'jszip';
+import { AGENT_RELAY_TIMEOUT_MS } from '../../shared/agentPreview';
 import type { AgentDesktopExtensionResult } from '../../shared/agentPreview';
 import { SUPPORTED_PROTOCOL_VERSIONS, type RelayOutcome } from './mcpProtocol';
 
@@ -19,8 +20,12 @@ export const DESKTOP_EXTENSION_NAME = 'sdstudio-desktop';
 export const DESKTOP_EXTENSION_DISPLAY_NAME = 'SDStudio';
 export const DESKTOP_EXTENSION_FILE_NAME = 'SDStudio-Claude-Desktop.mcpb';
 export const DESKTOP_EXTENSION_MANIFEST_VERSION = '0.3';
-/** 중계기가 SDStudio 응답을 기다리는 시간 — 접속점 쪽 창 응답 한도(30초)보다 길게. */
-export const DESKTOP_EXTENSION_TIMEOUT_MS = 40_000;
+/**
+ * 중계기가 SDStudio 응답을 기다리는 시간 — 접속점 쪽 창 응답 한도(AGENT_TOOL_CALL_TIMEOUT_MS)보다 길고 호스트 한도(흔히 60초)보다
+ * 짧게(A3 파트 5 — 40초에서 55초로). 다른 도구용 설정(stdioBridge)도 이 config 를 같이 쓴다.
+ * 이 값은 만들 때 config.json 에 박힌다 — 옛 확장(40초)은 다시 만들기 전까지 40초에 끊고, 그때는 main 이 끊김을 보고 그 호출을 취소한다.
+ */
+export const DESKTOP_EXTENSION_TIMEOUT_MS = AGENT_RELAY_TIMEOUT_MS;
 
 /** 확장 설명(설치 창에 보임). A3 파트 3 — 쓰기 공개에 맞게(읽기 전용 실험이 아님). */
 export const DESKTOP_EXTENSION_DESCRIPTION =

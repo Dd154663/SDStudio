@@ -4,13 +4,16 @@
 //   이 폴더의 다른 파일은 묶음 편집 함수·저장·잠금 조회를 직접 부르지 않는다(agentReadTools.test.ts 의 소스 검사).
 // · 실행 순서(executeWrite): 대상 찾기·개정 번호 대조·바뀔 내용 계산(prepare, 동기) → 작성 방식 검사(비동기)
 //   → prepare 를 동기로 한 번 더(개정 번호·바뀔 내용이 그대로인지) → 실행기의 묶음 편집 함수 한 번(그 안에서 대입)
-//   → 새 개정 번호·요약·검사 결과. **마지막 대조와 대입 사이에 await 가 없다**(사람의 편집이 끼지 않게).
+//   → 실행기의 recordApplied(「에이전트가 한 일」 기록·알림 — 대입 뒤, A3 파트 4) → 새 개정 번호·요약·검사 결과.
+//   **마지막 대조와 대입 사이에 await 가 없다**(사람의 편집이 끼지 않게). 그 동기 구간에서 호출의 취소(ctx.signal — main 이
+//   그 호출을 포기함, A3 파트 5)도 한 번 더 본다 — 취소됐으면 고치지 않는다.
 // · 전부 아니면 전무: prepare 가 문제를 하나라도 찾으면 아무것도 바꾸지 않고 항목별 사유를 모두 답한다.
 // · 작성 방식 검사의 조회는 한글 끝 이름 제안을 덧붙인 조회(koreanAwareLookup)로 감싼다 — 검사 함수는 그대로.
 
 import { ActionInputError } from './agentActions';
 import type { ActionContext, AgentSceneRef, AgentWriteReadiness } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
+import { CONFIRM_CANCELLED } from './agentConfirm';
 import { editingSceneReason, WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import { NO_PROJECT, okResult } from './agentReadShared';
 import { compareRevision } from './agentRevision';
@@ -145,6 +148,26 @@ export interface AgentWriteOps {
   isWindowHidden(): boolean;
   /** 창을 숨길 때 부르는 바로 그 즉시 저장(새 저장 경로 아님) */
   flushHiddenWindow(): Promise<void>;
+  /**
+   * 실제로 고친 뒤(apply 가 불린 경우만) — 「에이전트가 한 일」 기록 한 건과 고친 직후 알림(A3 파트 4). 동기, 던지지 않아야 한다
+   * (executeWrite 가 한 번 더 감싼다). 글 자체(전/후)는 넘기지 않는다 — 이름표·바뀐 항목 수·대상 이름만.
+   */
+  recordApplied(rec: AgentAppliedRecord): void;
+}
+
+/** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
+export interface AgentAppliedActivity {
+  tool: 'scene_edit' | 'preset_edit' | 'batch_insert';
+  /** 되돌리기 이름표 그대로 */
+  label: string;
+  changedCount: number;
+  /** 씬 이름들 또는 사전 세팅 이름 */
+  targets: readonly string[];
+}
+
+export interface AgentAppliedRecord extends AgentAppliedActivity {
+  session: AgentSessionView;
+  project: string;
 }
 
 export const NO_WRITER =
@@ -472,6 +495,8 @@ export interface WriteSteps<P> {
   hasChanges(plan: P): boolean;
   /** 이 계획이 건드리는 곳(사람이 입력 중인 곳·편집 창에 열린 씬과의 충돌 판정) */
   targets(plan: P): AgentWriteTargets;
+  /** 고친 뒤 기록에 남길 것(이름표·바뀐 항목 수·대상 이름) — apply 를 부른 뒤에만 불린다(A3 파트 4) */
+  activity(plan: P): AgentAppliedActivity;
   session: AgentSessionView;
 }
 
@@ -509,10 +534,20 @@ export async function executeWrite<P>(
   // 사람이 입력 중인 곳·편집 창에 열린 씬(작성 방식 검사 도중 열렸을 수 있어 여기서 다시 — 관문의 readiness 는 낡았을 수 있다)
   const conflict = humanConflictReason(writer.humanEditOwner(), writer.editingScenesNow(), steps.targets(second.plan));
   if (conflict) return refusal(conflict, []);
-  if (steps.hasChanges(second.plan)) steps.apply(second.plan);
-  // ── 동기 구간 끝 ──
+  // 호출한 쪽이 이미 실패·시간 초과로 답을 받았으면(main 의 취소 — 작성 방식 검사 도중 왔을 수 있다) 고치지 않는다(A3 파트 5)
+  if (ctx.signal?.aborted) return refusal(CONFIRM_CANCELLED, []);
+  const applied = steps.hasChanges(second.plan);
+  if (applied) steps.apply(second.plan);
+  // ── 동기 구간 끝 ── 기록·알림은 대입 뒤(동기, 실패해도 결과는 그대로)
+  if (applied) {
+    try {
+      writer.recordApplied({ ...steps.activity(second.plan), session: steps.session, project: steps.session.name });
+    } catch {
+      /* 기록·알림 실패는 도구 결과와 무관 */
+    }
+  }
   let savedNow = false;
-  if (steps.hasChanges(second.plan) && writer.isWindowHidden()) {
+  if (applied && writer.isWindowHidden()) {
     try {
       await writer.flushHiddenWindow();
       savedNow = true;

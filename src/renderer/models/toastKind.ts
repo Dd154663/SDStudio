@@ -8,6 +8,15 @@
 
 export type ToastKind = 'info' | 'success' | 'error';
 
+/**
+ * 토스트에 다는 단추 하나(선택 — 2026-11-30 에이전트 A3 파트 4 「되돌리기」). 없으면 토스트의 모양·수명·동작은 종전 그대로.
+ * 누르면 run 을 부르고 토스트를 닫는다(AlertWindow).
+ */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 // 오류·거부·전제 조건 미충족(「먼저 …해주세요」, 「…이 없습니다」 포함 — 요청한 동작이 일어나지 않았음)
 const ERROR_PATTERNS: RegExp[] = [
   /실패/,

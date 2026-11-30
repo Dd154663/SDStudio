@@ -38,8 +38,22 @@ export function claudeCodeAddCommand(url: string, token: string): string {
   return `claude mcp add --transport http sdstudio ${url} --header "Authorization: Bearer ${token}"`;
 }
 
-/** 대상 창이 도구 호출에 답해야 하는 시간(ms). 넘으면 MCP 오류 결과. */
-export const AGENT_TOOL_CALL_TIMEOUT_MS = 30_000;
+// ─── 시간 초과 사슬(A3 파트 5 — 확인 창) ───
+// 확인 대기 < main 의 도구 전달 < 중계기(확장·다른 도구용 설정) < 호스트의 도구 호출 한도(흔히 60초).
+// 안쪽이 먼저 끝나야 사람이 답하지 않은 경우의 답(「N초 안에 답하지 않아 실행하지 않음」)이 호스트까지 간다.
+// 대소 관계는 테스트(src/main/__tests__/agentConfirmCancel.test.ts)가 고정한다.
+
+/** 확인 모드에서 SDStudio 창의 확인 창이 사람의 답을 기다리는 시간(ms). 지나면 닫고 거부로 답한다. */
+export const AGENT_CONFIRM_TIMEOUT_MS = 45_000;
+
+/** 대상 창이 도구 호출에 답해야 하는 시간(ms). 넘으면 MCP 오류 결과(그 호출의 취소를 창에 알린다). */
+export const AGENT_TOOL_CALL_TIMEOUT_MS = 50_000;
+
+/** 새로 만드는 확장·다른 도구용 설정의 중계기가 SDStudio 응답을 기다리는 시간(ms) — config.json 의 timeoutMs. */
+export const AGENT_RELAY_TIMEOUT_MS = 55_000;
+
+/** 호스트(Claude 데스크톱 등)의 도구 호출 한도로 흔히 쓰이는 값(ms) — 사슬의 바깥 기준(비교용, 앱이 정하는 값 아님). */
+export const AGENT_HOST_TOOL_TIMEOUT_MS = 60_000;
 
 /** 렌더러 ↔ main IPC 채널(preload Channels 에 등록). */
 export const AGENT_CHANNEL = {
@@ -57,6 +71,16 @@ export const AGENT_CHANNEL = {
   toolCall: 'agent-tool-call',
   /** 렌더러 → main: 도구 호출 응답(AgentToolCallResponse) */
   toolResult: 'agent-tool-result',
+  /**
+   * main → 렌더러: 도구 호출 취소(AgentToolCallCancel, A3 파트 5). main 이 그 호출을 포기했을 때(자기 시간 초과·
+   * HTTP 요청을 보낸 쪽이 끊음·접속점 닫힘) 보낸다 — 창은 열린 확인 창을 닫고 그 호출로는 고치지 않는다.
+   */
+  toolCancel: 'agent-tool-cancel',
+  /**
+   * 렌더러 → main: 작업 표시줄 깜박임 켜기/끄기(인자 boolean, A3 파트 5 확인 창). 창에 초점이 없을 때만 켠다.
+   * 창을 앞으로 가져오거나 초점을 옮기지 않는다(flashFrame 만).
+   */
+  attention: 'agent-attention',
   /** 렌더러 → main: Claude 데스크톱 확장(.mcpb) 파일을 만들어 연다 → AgentDesktopExtensionResult */
   createDesktopExtension: 'agent-create-desktop-extension',
   /** 렌더러 → main: 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안 → AgentStdioConfigsResult */
@@ -113,6 +137,11 @@ export interface AgentToolCallRequest {
   context?: AgentToolCallContext;
 }
 
+/** main → 렌더러 도구 호출 취소(A3 파트 5). id = 취소할 AgentToolCallRequest.id. 이미 답한 호출이면 무시된다. */
+export interface AgentToolCallCancel {
+  id: string;
+}
+
 /** 도구 호출 요청에 실리는 설정 — 사람이 설정 화면에서 고른 값(에이전트가 바꿀 수 없음). */
 export type AgentToolCallContext = Pick<AgentSettings, 'permissionMode' | 'promptStyle'>;
 
@@ -135,7 +164,7 @@ export type AgentDesktopExtensionResult =
 export const AGENT_STDIO_SERVER_NAME = 'sdstudio';
 /** Codex 시작 대기(초) — 기본 10초. 디스크·백신 검사로 Electron 첫 실행이 느릴 수 있어 넉넉히. */
 export const AGENT_CODEX_STARTUP_TIMEOUT_SEC = 20;
-/** Codex 도구 호출 대기(초) — 중계기 한도(40초)보다 길게. Codex 기본값과 같다. */
+/** Codex 도구 호출 대기(초) — 중계기 한도(AGENT_RELAY_TIMEOUT_MS 55초)보다 길게. Codex 기본값과 같다. */
 export const AGENT_CODEX_TOOL_TIMEOUT_SEC = 60;
 
 /** stdio 실행 기술(명령·인자·환경 변수). */

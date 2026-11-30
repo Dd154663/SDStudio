@@ -56,6 +56,7 @@ import {
   type AgentDesktopExtensionResult,
   type AgentStatus,
   type AgentStdioConfigsResult,
+  type AgentToolCallCancel,
   type AgentToolCallRequest,
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
@@ -470,6 +471,14 @@ export class ElectornBackend extends Backend {
 
   async agentSendToolResult(response: AgentToolCallResponse): Promise<void> {
     await invoke(AGENT_CHANNEL.toolResult, response);
+  }
+
+  onAgentToolCancel(callback: (cancel: AgentToolCallCancel) => void): () => void {
+    return window.electron.ipcRenderer.on(AGENT_CHANNEL.toolCancel, callback);
+  }
+
+  async agentRequestAttention(on: boolean): Promise<void> {
+    await invoke(AGENT_CHANNEL.attention, on);
   }
 
   async agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult> {

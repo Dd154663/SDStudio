@@ -307,6 +307,38 @@ test('시간 초과 → 시간 초과 사유', async () => {
   await new Promise((res) => setTimeout(res, 1300));
 });
 
+test('A3 파트 5: 호스트의 취소 알림(notifications/cancelled) → 접속점으로 가는 요청을 끊고(SDStudio 가 그 호출을 포기) 그 요청에는 답하지 않는다', async () => {
+  const url = await startUpstream();
+  await writeState(true, TOKEN_A);
+  let aborted = false;
+  relayDep.mockImplementationOnce(
+    (_method: string, _params: unknown, signal?: AbortSignal) =>
+      new Promise((res) => {
+        signal?.addEventListener('abort', () => {
+          aborted = true;
+        });
+        setTimeout(() => res({ ok: true, result: { content: [{ type: 'text', text: 'late' }] } }), 2500);
+      }),
+  );
+  const r = startRelay(await installRelay(url, { timeoutMs: 30000 }));
+  r.sendRaw(`${JSON.stringify(call(7))}\n`);
+  await new Promise((res) => setTimeout(res, 400));
+  expect(aborted).toBe(false);
+  // 다른 id 의 취소는 영향 없음
+  r.sendRaw(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 99 } })}\n`);
+  await new Promise((res) => setTimeout(res, 200));
+  expect(aborted).toBe(false);
+  r.sendRaw(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 7, reason: 'timeout' } })}\n`);
+  await new Promise((res) => setTimeout(res, 600));
+  expect(aborted).toBe(true);
+  // 중계기는 계속 살아 있고, 취소된 요청(id 7)의 답은 끝까지 나오지 않는다
+  const ping = await r.request({ jsonrpc: '2.0', id: 8, method: 'ping' });
+  expect(ping.result).toEqual({});
+  await new Promise((res) => setTimeout(res, 2300));
+  expect(r.lines.some((l) => JSON.parse(l).id === 7)).toBe(false);
+  expectNoToken(r);
+}, 15000);
+
 test('알림·응답은 출력 없음, 깨진 줄 -32700, 배치 -32600, 모르는 메서드 -32601, CRLF·조각난 입력, stdin 끝 → 종료 0', async () => {
   await writeState(true, TOKEN_A);
   const r = startRelay(await installRelay(await deadUrl()));

@@ -94,6 +94,7 @@ import {
   type AgentDesktopExtensionResult,
   type AgentStatus,
   type AgentStdioConfigsResult,
+  type AgentToolCallCancel,
   type AgentToolCallRequest,
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
@@ -1263,6 +1264,12 @@ export class AndroidBackend extends Backend {
   }
 
   async agentSendToolResult(_response: AgentToolCallResponse): Promise<void> {}
+
+  onAgentToolCancel(_callback: (cancel: AgentToolCallCancel) => void): () => void {
+    return () => {};
+  }
+
+  async agentRequestAttention(_on: boolean): Promise<void> {}
 
   async agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult> {
     return { ok: false, error: 'Claude 데스크톱 확장은 PC 에서만 만들 수 있습니다.' };

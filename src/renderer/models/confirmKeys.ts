@@ -78,20 +78,41 @@ export function confirmEnterAction(
 /**
  * 확인 창을 띄워 [확인]=true / [취소]·Esc·뒤로 가기=false 로 돌려준다 — appState.confirmAsync 의 본체
  * (2026-10-03 U1·X14). push 는 대화상자를 쌓는 함수(appState.pushDialog).
+ *
+ * 프로그램이 닫는 길(2026-11-30 에이전트 A3 파트 5): opts.closeSignal(선택)이 abort 되면 remove 로 그 창을 쌓인 자리에서 빼고
+ * false(취소와 같음)로 푼다. 이미 답이 났으면 아무 일도 하지 않는다. closeSignal 은 창 객체에 싣지 않는다 —
+ * 없으면 쌓는 창의 모양·동작이 종전과 같다.
  */
 export function confirmViaDialog<
   D extends { type: string; callback?: (...a: any[]) => any; onCancel?: () => void },
 >(
   push: (dialog: D) => void,
-  opts: Omit<D, 'type' | 'callback' | 'onCancel'> & { type?: 'confirm' | 'yes-only' },
+  opts: Omit<D, 'type' | 'callback' | 'onCancel'> & { type?: 'confirm' | 'yes-only'; closeSignal?: AbortSignal },
+  remove?: (dialog: D) => void,
 ): Promise<boolean> {
+  const { closeSignal, ...rest } = opts as typeof opts & { closeSignal?: AbortSignal };
+  if (closeSignal?.aborted) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => {
-    push({
-      ...(opts as any),
+    let settled = false;
+    const settle = (value: boolean) => {
+      if (settled) return;
+      settled = true;
+      closeSignal?.removeEventListener('abort', onClose);
+      resolve(value);
+    };
+    const dialog = {
+      ...(rest as any),
       type: opts.type ?? 'confirm',
-      callback: () => resolve(true),
-      onCancel: () => resolve(false),
-    } as D);
+      callback: () => settle(true),
+      onCancel: () => settle(false),
+    } as D;
+    function onClose() {
+      if (settled) return;
+      remove?.(dialog);
+      settle(false);
+    }
+    closeSignal?.addEventListener('abort', onClose, { once: true });
+    push(dialog);
   });
 }
 

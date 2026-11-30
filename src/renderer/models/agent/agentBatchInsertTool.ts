@@ -214,6 +214,12 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: BatchInsertInput) {
       scenes: plan.scenes.map((s) => ({ type: s.type, name: s.name })),
       workflow: false,
     }),
+    activity: (plan: BatchPlan) => ({
+      tool: 'batch_insert' as const,
+      label: deps.writer ? deps.writer.undoLabels.batchInsert(plan.scenes.length) : '',
+      changedCount: totalOf(applied ?? plan.counts),
+      targets: plan.scenes.map((s) => s.name),
+    }),
   };
 }
 

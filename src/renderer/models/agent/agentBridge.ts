@@ -5,6 +5,7 @@
 
 import type {
   AgentStatus,
+  AgentToolCallCancel,
   AgentToolCallRequest,
   AgentToolCallResponse,
 } from '../../../shared/agentPreview';
@@ -15,7 +16,7 @@ import {
   findEndpointAction,
   unknownToolMessage,
 } from './agentEndpoint';
-import { normalizeAgentPermissionMode } from './agentPermission';
+import { runtimeAgentPermissionMode } from '../../../shared/agentSettings';
 import type { AgentPermissionMode } from './agentPermission';
 import { AGENT_ACTIONS } from './agentReadTools';
 import type { AgentReadDeps } from './agentReadTools';
@@ -27,6 +28,8 @@ export interface AgentBridgeBackend {
   agentBridgeReady(): Promise<void>;
   onAgentToolCall(callback: (request: AgentToolCallRequest) => void): () => void;
   agentSendToolResult(response: AgentToolCallResponse): Promise<void>;
+  /** main 이 포기한 호출의 취소(A3 파트 5). 없으면(옛 배선·테스트) 취소를 받지 않는다. */
+  onAgentToolCancel?(callback: (cancel: AgentToolCallCancel) => void): () => void;
 }
 
 /**
@@ -41,7 +44,7 @@ export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>
   const raw: unknown = request.context;
   const c = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   return {
-    mode: normalizeAgentPermissionMode(c.permissionMode),
+    mode: runtimeAgentPermissionMode(c.permissionMode),
     promptStyle: normalizePromptStyleMode(c.promptStyle),
   };
 }
@@ -50,11 +53,13 @@ export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>
  * 요청 하나 처리(테스트에서 직접 부른다). registry 는 테스트 전용 등록부를 넣을 때만 — 기본은 실제 등록부.
  * 노출 규칙(AGENT_ENDPOINT_KINDS)에 들지 않는 행동은 목록에 없고, 부르면 모르는 도구(-32602)와 같은 답.
  * 다리는 PC 에서만 걸리므로 플랫폼은 desktop. 권한 모드·작성 방식은 요청의 context(contextSettingsOf).
+ * signal(선택, A3 파트 5) = 그 호출의 취소 신호(main 의 취소 채널). 확인 실행기는 deps.confirm(실제 앱 = models/agentConfirmApp).
  */
 export async function handleAgentToolCall(
   request: AgentToolCallRequest,
   deps: AgentReadDeps,
   registry: ActionRegistry<AgentReadDeps> = AGENT_ACTIONS,
+  signal?: AbortSignal,
 ): Promise<AgentToolCallResponse> {
   const id = request.id;
   if (request.method === 'tools/list') return { id, ok: true, result: endpointToolList(registry, 'desktop') };
@@ -67,7 +72,14 @@ export async function handleAgentToolCall(
     // 쓰기 종류만 쓰기 가능 판정 재료를 모은다(잠금 조회가 비동기 — 읽기 호출마다 하지 않는다).
     const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
     const { mode, promptStyle } = contextSettingsOf(request);
-    const ctx = { platform: 'desktop' as const, deps, ...(write ? { write } : {}), promptStyle };
+    const ctx = {
+      platform: 'desktop' as const,
+      deps,
+      ...(write ? { write } : {}),
+      promptStyle,
+      ...(deps.confirm ? { confirm: deps.confirm } : {}),
+      ...(signal ? { signal } : {}),
+    };
     return {
       id,
       ok: true,
@@ -98,12 +110,22 @@ export async function startAgentBridge(opts: {
   }
   if (!status?.available) return false;
   if (stopCurrent) return true;
-  const off = opts.backend.onAgentToolCall((request) => {
+  // 처리 중인 호출의 취소 신호(호출 id → 신호). 답을 보내면 지운다 — 늦게 온 취소는 찾을 것이 없어 아무 일도 하지 않는다.
+  const active: Record<string, AbortController> = Object.create(null);
+  const offCancel =
+    opts.backend.onAgentToolCancel?.((cancel) => {
+      const id = cancel && typeof cancel.id === 'string' ? cancel.id : undefined;
+      if (id !== undefined && id in active) active[id].abort();
+    }) ?? (() => {});
+  const offCall = opts.backend.onAgentToolCall((request) => {
     if (!request || typeof request.id !== 'string') return;
+    const id = request.id;
+    const controller = new AbortController();
+    active[id] = controller;
     void (async () => {
       let response: AgentToolCallResponse;
       try {
-        response = await handleAgentToolCall(request, opts.getDeps());
+        response = await handleAgentToolCall(request, opts.getDeps(), AGENT_ACTIONS, controller.signal);
       } catch (e: any) {
         response = {
           id: request.id,
@@ -114,10 +136,14 @@ export async function startAgentBridge(opts: {
           },
         };
       }
+      if (active[id] === controller) delete active[id];
       await opts.backend.agentSendToolResult(response).catch(() => {});
     })();
   });
-  stopCurrent = off;
+  stopCurrent = () => {
+    offCall();
+    offCancel();
+  };
   await opts.backend.agentBridgeReady().catch(() => {});
   return true;
 }

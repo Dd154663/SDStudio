@@ -64,6 +64,7 @@ import {
   promptPreview,
 } from './agentPromptTools';
 import type { AgentWriteOps } from './agentWriteShared';
+import type { AgentConfirmRunner } from './agentActions';
 import { AGENT_WRITE_ACTIONS } from './agentWriteTools';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
@@ -217,6 +218,11 @@ export interface AgentReadDeps {
    * 실제 값은 agentWriteRuntime.ts 만 만든다. 없으면 쓰기 도구는 available 에서 멈춘다.
    */
   writer?: AgentWriteOps;
+  /**
+   * A3 파트 5 — 확인 모드(ask)의 확인 실행기(SDStudio 창에 확인 창을 띄움). 실제 값은 agentRuntime.ts 가 models/agentConfirmApp 에서
+   * 넣는다. 없으면 확인 모드의 쓰기는 실행하지 않는다. 다리가 ctx.confirm 으로 옮긴다.
+   */
+  confirm?: AgentConfirmRunner;
 }
 
 // ── 결과 모양(접속점 공용 — agentEndpoint.ts) ──

@@ -51,7 +51,7 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, listAgentTools, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { handleAgentToolCall } from '../agent/agentBridge';
+import { handleAgentToolCall, startAgentBridge, stopAgentBridgeForTest } from '../agent/agentBridge';
 import {
   WRITE_REASON_BUSY,
   WRITE_REASON_LOCK,
@@ -59,7 +59,15 @@ import {
   WRITE_REASON_MIRROR,
   editingSceneReason,
 } from '../agent/agentGate';
-import { NOT_YET_CONFIRMABLE } from '../agent/agentEndpoint';
+import {
+  buildAgentConfirmText,
+  describeTextChange,
+  CONFIRM_CANCELLED,
+  CONFIRM_DENIED,
+  CONFIRM_UNAVAILABLE,
+  confirmTimeoutText,
+} from '../agent/agentConfirm';
+import type { AgentConfirmAnswer, AgentConfirmRequest } from '../agent/agentActions';
 import type { AgentWriteReadiness, ActionKind } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
 import type { PromptStyleMode } from '../agent/promptStyleCheck';
@@ -79,6 +87,15 @@ import {
   REVISION_OTHER_PROJECT,
   STYLE_REFUSED_HEAD,
 } from '../agent/agentWriteShared';
+import {
+  AGENT_ACTIVITY_MAX,
+  AGENT_ACTIVITY_TARGETS_MAX,
+  AGENT_ACTIVITY_TEXT,
+  AgentActivityLog,
+  createAgentActivityNotifier,
+} from '../agentActivity';
+import type { AgentActivityRecord } from '../agentActivity';
+import type { ToastAction } from '../toastKind';
 
 const index = jest.requireMock('..');
 const appStateMock = jest.requireMock('../AppService').appState;
@@ -604,10 +621,11 @@ describe('다리 — 요청의 context(권한 모드·작성 방식, A3 파트 3
   }
   const negEdit = (revision: string) => ({ edits: [{ name: 'A', revision, target: 'scene_negative', text: 'x' }] });
 
-  test('plan → 미리보기(값·기록 그대로, 「쓸」 요약), edit-auto → 실제로 고침(되돌리기 1항목), confirm → 새 오류 문구(값 그대로)', async () => {
+  test('plan → 미리보기(값·기록 그대로, 「쓸」 요약), edit-auto → 실제로 고침(되돌리기 1항목), confirm(실행기 없음) → 실행 안 함(값 그대로)', async () => {
     const { service } = harness();
     const { s, a } = makeSession();
-    const deps = depsWith(service);
+    // 확인 실행기를 뺀 deps — 확인 없이 실행되는 길이 없는지
+    const deps: AgentReadDeps = { ...depsWith(service), confirm: undefined };
     const rev = await revOf(deps, 'scene', 'A');
 
     const plan = await viaBridge(deps, 'scene_edit', negEdit(rev), { permissionMode: 'plan', promptStyle: 'guided' });
@@ -618,7 +636,7 @@ describe('다리 — 요청의 context(권한 모드·작성 방식, A3 파트 3
     expect(service.entries(s).past).toHaveLength(0);
 
     const confirm = await viaBridge(deps, 'scene_edit', negEdit(rev), { permissionMode: 'confirm', promptStyle: 'guided' });
-    expect(confirm).toEqual({ content: [{ type: 'text', text: NOT_YET_CONFIRMABLE }], isError: true });
+    expect(confirm).toEqual({ content: [{ type: 'text', text: CONFIRM_UNAVAILABLE }], isError: true });
     expect(a.sceneUC).toBe('blurry');
     expect(service.entries(s).past).toHaveLength(0);
 
@@ -1129,5 +1147,614 @@ describe('쓰기 충돌 — 편집 창에 열린 씬·입력 중인 곳(A3 파�
     expect(humanConflictReason({ kind: 'workflow' }, [], targets)).toBeNull();
     a.name = 'A2';
     expect(openSceneFieldEditOwner()).toEqual({ kind: 'scene', type: 'scene', name: 'A2' });
+  });
+});
+
+// ── A3 파트 4: 고친 뒤 기록·알림·되돌리기 단추 ──
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function recordingDeps(service: UndoService, sink: AgentActivityRecord[] | ((r: AgentActivityRecord) => void)) {
+  const activity = typeof sink === 'function' ? sink : (r: AgentActivityRecord) => sink.push(r);
+  return { ...agentRuntimeDeps(), writer: agentWriteOps({ service, activity }) } as AgentReadDeps;
+}
+
+function withoutSession(r: AgentActivityRecord) {
+  const { session: _s, ...rest } = r;
+  return rest;
+}
+
+describe('A3 파트 4 — 「에이전트가 한 일」 기록', () => {
+  test('적용된 scene_edit = 한 건(이름표·바뀐 수·대상·그 호출의 되돌리기 항목 id), 글 전/후는 없음', async () => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    const recs: AgentActivityRecord[] = [];
+    const deps = recordingDeps(service, recs);
+    const r = await call(deps, 'scene_edit', {
+      edits: [
+        { name: 'A', revision: await revOf(deps, 'scene', 'A'), target: 'scene_negative', text: 'agent-new-negative' },
+        { name: 'A', revision: await revOf(deps, 'scene', 'A'), target: 'piece_prompt', column: 0, row: 0, text: 'agent-new-piece' },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(a.sceneUC).toBe('agent-new-negative');
+    expect(recs).toHaveLength(1);
+    const past = service.entries(s).past;
+    expect(withoutSession(recs[0])).toEqual({
+      project: '프로젝트',
+      tool: 'scene_edit',
+      label: '에이전트: 씬 프롬프트 편집: A',
+      changedCount: 2,
+      targets: ['A'],
+      undoEntryId: past[past.length - 1].id,
+    });
+    expect(recs[0].session).toBe(s);
+    const json = JSON.stringify(withoutSession(recs[0]));
+    expect(json).not.toContain('agent-new');
+    expect(json).not.toContain('blurry');
+    expect(json).not.toContain('smile');
+  });
+
+  test('계획 모드 미리보기·거부(개정 번호·확인 모드·작성 방식)·바뀐 것 없음은 기록하지 않는다', async () => {
+    const { service } = harness();
+    const { a } = makeSession();
+    const recs: AgentActivityRecord[] = [];
+    const deps = recordingDeps(service, recs);
+    const ra = await revOf(deps, 'scene', 'A');
+    const plan = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: ra, target: 'scene_negative', text: 'x' }] }, { mode: 'plan' });
+    expect(data(plan).preview).toBe(true);
+    // call() 은 ctx.confirm 을 싣지 않는다 — 확인 실행기 없음 = 실행 안 함(확인 창 거부는 아래 「확인 모드」 묶음)
+    const ask = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: ra, target: 'scene_negative', text: 'x' }] }, { mode: 'confirm' });
+    expect(ask.isError).toBe(true);
+    expect(text(ask)).toBe(CONFIRM_UNAVAILABLE);
+    const stale = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: 'r1.x.y', target: 'scene_negative', text: 'x' }] });
+    expect(stale.isError).toBe(true);
+    const strict = await call(
+      deps,
+      'scene_edit',
+      { edits: [{ name: 'A', revision: ra, target: 'scene_negative', text: 'zzunknowntag' }] },
+      { promptStyle: 'strict' },
+    );
+    expect(strict.isError).toBe(true);
+    const same = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: ra, target: 'scene_negative', text: 'blurry' }] });
+    expect(same.isError).toBeFalsy();
+    expect(data(same).changedCount).toBe(0);
+    expect(a.sceneUC).toBe('blurry');
+    expect(recs).toEqual([]);
+  });
+
+  test('preset_edit·batch_insert 도 한 건씩(도구 이름·이름표·바뀐 수·대상)', async () => {
+    const { service } = harness();
+    const { s } = makeSession();
+    const recs: AgentActivityRecord[] = [];
+    const deps = recordingDeps(service, recs);
+    const p = await call(deps, 'preset_edit', {
+      revision: await presetRev(deps),
+      edits: [{ source: 'preset', field: 'frontPrompt', text: '2girls' }],
+    });
+    expect(p.isError).toBeFalsy();
+    const b = await call(deps, 'batch_insert', {
+      scenes: [
+        { name: 'A', revision: await revOf(deps, 'scene', 'A') },
+        { name: 'B', revision: await revOf(deps, 'scene', 'B') },
+      ],
+      text: 'night',
+    });
+    expect(b.isError).toBeFalsy();
+    const past = service.entries(s).past;
+    expect(recs.map(withoutSession)).toEqual([
+      {
+        project: '프로젝트',
+        tool: 'preset_edit',
+        label: '에이전트: 사전 세팅 프롬프트 편집: 기본',
+        changedCount: 1,
+        targets: ['기본'],
+        undoEntryId: past[0].id,
+      },
+      {
+        project: '프로젝트',
+        tool: 'batch_insert',
+        label: '에이전트: 일괄 삽입 2개 씬',
+        changedCount: 4,
+        targets: ['A', 'B'],
+        undoEntryId: past[1].id,
+      },
+    ]);
+  });
+
+  test('기록·알림이 던져도 도구 결과는 정상(이미 고친 것은 그대로)', async () => {
+    const { service } = harness();
+    const { a } = makeSession();
+    const deps = recordingDeps(service, () => {
+      throw new Error('boom');
+    });
+    const r = await call(deps, 'scene_edit', {
+      edits: [{ name: 'A', revision: await revOf(deps, 'scene', 'A'), target: 'scene_negative', text: 'agent' }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).ok).toBe(true);
+    expect(a.sceneUC).toBe('agent');
+  });
+
+  test('기록 목록: 최근 것부터 최대 30건, 대상 이름은 짧게, 글 전/후 칸 없음', () => {
+    let t = 0;
+    const log = new AgentActivityLog(AGENT_ACTIVITY_MAX, () => ++t);
+    for (let i = 0; i < 35; i++) {
+      log.add({ project: 'P', tool: 'scene_edit', label: `에이전트: ${i}`, changedCount: 1, targets: ['x'.repeat(60), 'b', 'c', 'd', 'e', 'f', 'g'] });
+    }
+    expect(log.items).toHaveLength(30);
+    expect(log.items[0].label).toBe('에이전트: 34');
+    expect(log.items[29].label).toBe('에이전트: 5');
+    expect(log.items[0].targets).toHaveLength(AGENT_ACTIVITY_TARGETS_MAX);
+    expect(log.items[0].targets[0].length).toBeLessThanOrEqual(40);
+    expect(Object.keys(log.items[0]).sort()).toEqual(['at', 'changedCount', 'id', 'label', 'project', 'targets', 'tool']);
+  });
+});
+
+describe('A3 파트 4 — 고친 직후 알림과 되돌리기 단추(실제 UndoService·실제 세션)', () => {
+  function setup() {
+    const { service, clock } = harness();
+    const made = makeSession();
+    const notes: { text: string; action?: ToastAction }[] = [];
+    const state = { attended: true, attend: undefined as undefined | (() => void) };
+    const notifier = createAgentActivityNotifier({
+      attended: () => state.attended,
+      onAttend: (l) => {
+        state.attend = l;
+        return () => {
+          state.attend = undefined;
+        };
+      },
+      notify: (text, action) => {
+        notes.push(action ? { text, action } : { text });
+      },
+      curSession: () => appStateMock.curSession,
+      service,
+      flushEdit: () => {
+        flushSceneFieldEdit();
+      },
+      undo: (x) => service.undo(x as Session),
+    });
+    const deps = recordingDeps(service, (r) => notifier.report(r));
+    const edit = async (value: string, name = 'A') =>
+      call(deps, 'scene_edit', { edits: [{ name, revision: await revOf(deps, 'scene', name), target: 'scene_negative', text: value }] });
+    return { service, clock, ...made, notes, state, notifier, deps, edit };
+  }
+
+  test('창을 보고 있으면 바로 한 건 알림 + 단추, 누르면 보통 되돌리기 한 번으로 원래대로', async () => {
+    const { s, a, notes, edit, service } = setup();
+    await edit('agent');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].text).toBe(AGENT_ACTIVITY_TEXT.single('씬 프롬프트 편집: A'));
+    expect(notes[0].text).toBe('에이전트가 고쳤습니다 — 씬 프롬프트 편집: A');
+    expect(notes[0].action!.label).toBe('되돌리기');
+    notes[0].action!.run();
+    await tick();
+    expect(a.sceneUC).toBe('blurry');
+    expect(service.entries(s).past).toHaveLength(0);
+    expect(service.entries(s).future).toHaveLength(1);
+    // 이미 되돌린 뒤 다시 누르면 실행하지 않고 안내
+    notes[0].action!.run();
+    await tick();
+    expect(notes[notes.length - 1].text).toBe(AGENT_ACTIVITY_TEXT.alreadyUndone);
+    expect(service.entries(s).future).toHaveLength(1);
+  });
+
+  test('창에 초점이 없으면 미뤘다가 초점을 받을 때 — 한 건이면 단추, 여러 건이면 합쳐 한 번(단추 없음)', async () => {
+    const { notes, state, notifier, edit } = setup();
+    state.attended = false;
+    await edit('one');
+    expect(notes).toHaveLength(0);
+    expect(notifier.pendingCount()).toBe(1);
+    // 초점 이벤트가 와도 아직 안 보고 있으면 그대로
+    state.attend!();
+    expect(notes).toHaveLength(0);
+    state.attended = true;
+    state.attend!();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].action).toBeDefined();
+    expect(state.attend).toBeUndefined();
+
+    state.attended = false;
+    await edit('two');
+    await edit('three', 'B');
+    await edit('four');
+    expect(notes).toHaveLength(1);
+    expect(notifier.pendingCount()).toBe(3);
+    state.attended = true;
+    state.attend!();
+    expect(notes).toHaveLength(2);
+    expect(notes[1].text).toBe(AGENT_ACTIVITY_TEXT.many(3));
+    expect(notes[1].text).toContain('에이전트가 3건 고쳤습니다');
+    expect(notes[1].action).toBeUndefined();
+    expect(notifier.pendingCount()).toBe(0);
+  });
+
+  test('그 뒤에 사람의 편집이 있으면(닫힌 것·열린 편집 세션 모두) 실행하지 않고 안내', async () => {
+    const { s, a, b, notes, edit, service, clock } = setup();
+    await edit('agent');
+    clock.t += 5000;
+    setSceneField(s, b, 'sceneUC', 'human', '씬 전용 네거티브 편집: B', { service });
+    notes[0].action!.run();
+    await tick();
+    expect(notes[1].text).toBe(AGENT_ACTIVITY_TEXT.notTop);
+    expect(a.sceneUC).toBe('agent');
+    expect(b.sceneUC).toBe('human');
+
+    // 열린 편집 세션(입력 중) — 판정 전에 확정되어 맨 위가 사람의 것이 된다
+    await service.undo(s); // 사람 편집 되돌림 → 맨 위가 다시 에이전트 항목
+    await edit('agent2');
+    touchSceneFieldEdit(s, b, ['sceneUC'], '사람 입력', { service, watch: () => () => {} });
+    b.sceneUC = 'typing';
+    const last = notes[notes.length - 1];
+    last.action!.run();
+    await tick();
+    expect(notes[notes.length - 1].text).toBe(AGENT_ACTIVITY_TEXT.notTop);
+    expect(a.sceneUC).toBe('agent2');
+    expect(b.sceneUC).toBe('typing');
+  });
+
+  test('같은 이름표가 연달아 있어도 항목 id 로 정확히 판정', async () => {
+    const { s, a, notes, edit, service } = setup();
+    await edit('first');
+    await edit('second');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual(['에이전트: 씬 프롬프트 편집: A', '에이전트: 씬 프롬프트 편집: A']);
+    notes[0].action!.run();
+    await tick();
+    expect(notes[2].text).toBe(AGENT_ACTIVITY_TEXT.notTop);
+    expect(a.sceneUC).toBe('second');
+    notes[1].action!.run();
+    await tick();
+    expect(a.sceneUC).toBe('first');
+    expect(service.entries(s).past).toHaveLength(1);
+  });
+
+  test('다른 프로젝트로 바뀐 뒤에는 실행하지 않고 안내', async () => {
+    const { s, a, notes, edit, service } = setup();
+    await edit('agent');
+    const other = new Session();
+    other.name = '다른';
+    appStateMock.curSession = other;
+    notes[0].action!.run();
+    await tick();
+    expect(notes[1].text).toBe(AGENT_ACTIVITY_TEXT.otherProject);
+    expect(a.sceneUC).toBe('agent');
+    expect(service.entries(s).past).toHaveLength(1);
+    appStateMock.curSession = s;
+  });
+});
+
+describe('확인 모드(ask) — 실제 쓰기 도구로(A3 파트 5)', () => {
+  /** 확인 모드로 부른다 — ctx.confirm = 넣은 실행기, signal(선택). 다리가 하는 것과 같은 모양의 ctx. */
+  function ask(deps: AgentReadDeps, name: string, args: unknown, confirm: (r: AgentConfirmRequest) => Promise<AgentConfirmAnswer>, signal?: AbortSignal) {
+    return callEndpointAction(
+      AGENT_ACTIONS,
+      name,
+      args,
+      { platform: 'desktop', deps, write: okWrite, promptStyle: 'guided', confirm, ...(signal ? { signal } : {}) },
+      'confirm',
+      KINDS,
+    );
+  }
+  const negEdit = (revision: string, t = 'x') => ({ edits: [{ name: 'A', revision, target: 'scene_negative', text: t }] });
+
+  test('허용 → 실제로 고침(되돌리기 1항목·기록 1건), 확인 창 글 = 바뀔 내용(전 → 후)', async () => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    const recs: AgentActivityRecord[] = [];
+    const deps = recordingDeps(service, recs);
+    const requests: AgentConfirmRequest[] = [];
+    const r = await ask(deps, 'scene_edit', negEdit(await revOf(deps, 'scene', 'A')), async (req) => {
+      requests.push(req);
+      // 묻는 동안에는 아직 고치지 않았다
+      expect(a.sceneUC).toBe('blurry');
+      return 'allow';
+    });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).preview).toBeUndefined();
+    expect(a.sceneUC).toBe('x');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual(['에이전트: 씬 프롬프트 편집: A']);
+    expect(recs).toHaveLength(1);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].tool).toBe('scene_edit');
+    expect(requests[0].text).toBe(
+      [
+        '연결된 도구(에이전트)가 다음을 하려고 합니다.',
+        '씬 1개의 프롬프트 1곳 편집',
+        '· 「A」 씬 네거티브 — 「blurry」 → 「x」',
+        '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
+      ].join('\n\n'),
+    );
+  });
+
+  test('미리보기가 거부(개정 번호 불일치)면 묻지 않는다 — 값·기록 그대로', async () => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    const deps = depsWith(service);
+    const confirm = jest.fn(async () => 'allow' as const);
+    const r = await ask(deps, 'scene_edit', negEdit('r1.x.y'), confirm);
+    expect(r.isError).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(a.sceneUC).toBe('blurry');
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test.each([
+    ['deny', CONFIRM_DENIED],
+    ['timeout', confirmTimeoutText()],
+    ['cancelled', CONFIRM_CANCELLED],
+  ] as const)('답 %s → 값·되돌리기 기록·「한 일」 기록 불변', async (answer, message) => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    const recs: AgentActivityRecord[] = [];
+    const deps = recordingDeps(service, recs);
+    const before = JSON.stringify(s.toJSON());
+    const r = await ask(deps, 'scene_edit', negEdit(await revOf(deps, 'scene', 'A')), async () => answer);
+    expect(r).toEqual({ content: [{ type: 'text', text: message }], isError: true });
+    expect(a.sceneUC).toBe('blurry');
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+    expect(recs).toEqual([]);
+  });
+
+  test('경합: 「허용」 뒤 run 의 작성 방식 검사(await) 도중 main 의 취소가 오면 동기 구간에서 멈춘다(고치지 않음)', async () => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    const recs: AgentActivityRecord[] = [];
+    const base = recordingDeps(service, recs);
+    const cancel = new AbortController();
+    let armed = false;
+    let abortedDuringRun = false;
+    const deps: AgentReadDeps = {
+      ...base,
+      lookupTag: async (w: string) => {
+        if (armed && !cancel.signal.aborted) {
+          cancel.abort();
+          abortedDuringRun = true;
+        }
+        return mockDict[w];
+      },
+    };
+    const r = await ask(
+      deps,
+      'scene_edit',
+      negEdit(await revOf(deps, 'scene', 'A'), 'smile'),
+      async () => {
+        armed = true;
+        return 'allow';
+      },
+      cancel.signal,
+    );
+    expect(abortedDuringRun).toBe(true);
+    expect(r.isError).toBe(true);
+    expect(text(r)).toBe(CONFIRM_CANCELLED);
+    expect(a.sceneUC).toBe('blurry');
+    expect(service.entries(s).past).toHaveLength(0);
+    expect(recs).toEqual([]);
+  });
+
+  test('편집 자동에서도 취소된 호출은 고치지 않는다(시작 전 / 동기 구간)', async () => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    const deps = depsWith(service);
+    const rev = await revOf(deps, 'scene', 'A');
+    const gone = new AbortController();
+    gone.abort();
+    const call0 = (d: AgentReadDeps, signal: AbortSignal) =>
+      callEndpointAction(AGENT_ACTIONS, 'scene_edit', negEdit(rev, 'smile'), { platform: 'desktop', deps: d, write: okWrite, promptStyle: 'guided', signal }, 'edit-auto', KINDS);
+    expect(text(await call0(deps, gone.signal))).toBe(CONFIRM_CANCELLED);
+    const mid = new AbortController();
+    const r = await call0({ ...deps, lookupTag: async (w: string) => (mid.abort(), mockDict[w]) }, mid.signal);
+    expect(text(r)).toBe(CONFIRM_CANCELLED);
+    expect(a.sceneUC).toBe('blurry');
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('preset_edit·batch_insert 도 묻고, 허용이면 고친다(글에 바뀔 내용)', async () => {
+    const { service } = harness();
+    const { s, preset, a, b } = makeSession();
+    const deps = depsWith(service);
+    const texts: string[] = [];
+    const allow = async (req: AgentConfirmRequest) => {
+      texts.push(req.text);
+      return 'allow' as const;
+    };
+    const p = await ask(deps, 'preset_edit', { revision: await presetRev(deps), edits: [{ source: 'preset', field: 'frontPrompt', text: '2girls' }] }, allow);
+    expect(p.isError).toBeFalsy();
+    expect(preset.frontPrompt).toBe('2girls');
+    expect(texts[0]).toContain('사전 세팅 프롬프트 1칸 편집');
+    expect(texts[0]).toMatch(/· 사전 세팅 .+ — 「1girl」 → 「2girls」/);
+    const bi = await ask(
+      deps,
+      'batch_insert',
+      { scenes: [{ name: 'A', revision: await revOf(deps, 'scene', 'A') }, { name: 'B', revision: await revOf(deps, 'scene', 'B') }], text: 'night' },
+      allow,
+    );
+    expect(bi.isError).toBeFalsy();
+    expect(texts[1]).toContain('씬 2개에 「night」 일괄 삽입');
+    expect(texts[1]).toContain('· 넣을 말: 「night」\n· 자리: 모든 조각의 뒤에\n· 대상 씬: 2개');
+    expect(b.slots[0][0].prompt).toContain('night');
+    expect(a.slots[0][0].prompt).toContain('night');
+    expect(service.entries(s).past).toHaveLength(2);
+  });
+});
+
+describe('확인 창 글 — 바뀐 부분이 보이게(describeTextChange, 2026-11-30 실기 지적)', () => {
+  const base = '<에셋봇 프롬프트조각.eyes>, looking at viewer, arms at sides';
+  test('긴 글 끝에 태그를 더하거나 빼면 그 태그가 보인다(앞머리만 잘라 전·후가 같아 보이지 않게)', () => {
+    expect(describeTextChange(base + ',', base + ', smile')).toBe('더함 「smile」');
+    expect(describeTextChange(base + ', smile', base)).toBe('뺌 「smile」');
+    expect(describeTextChange(base + ', smile', base + ', parted lips, blush')).toBe('뺌 「smile」 / 더함 「parted lips」, 「blush」');
+  });
+  test('태그 하나를 다른 하나로 바꾸면 「전」 → 「후」, 여러 개는 넷까지 보이고 나머지는 개수', () => {
+    expect(describeTextChange('1girl, smile', '1girl, frown')).toBe('「smile」 → 「frown」');
+    expect(describeTextChange('a', 'a, b, c, d, e, f, g')).toBe('더함 「b」, 「c」, 「d」, 「e」 외 2개');
+  });
+  test('같은 태그가 여러 번이면 개수 차이만큼, 순서·쉼표·줄바꿈만 다르면 그렇게 적는다', () => {
+    expect(describeTextChange('a, b, a', 'a, b')).toBe('뺌 「a」');
+    expect(describeTextChange('a, b', 'b, a')).toBe('순서·쉼표·띄어쓰기만 바뀜');
+    expect(describeTextChange('a, b', 'a,\nb')).toBe('줄바꿈·띄어쓰기만 바뀜');
+    expect(describeTextChange('a,  b', 'a, b')).toBe('줄바꿈·띄어쓰기만 바뀜');
+  });
+  test('문장형 긴 글 안의 작은 고침은 바뀐 곳과 앞뒤 문맥을 보여 준다', () => {
+    const before = 'A girl is standing in a quiet street at night while looking at the viewer';
+    const after = 'A girl is standing in a quiet street at dawn while looking at the viewer';
+    expect(describeTextChange(before, after)).toBe('「…street at night while loo…」 → 「…street at dawn while loo…」');
+  });
+  test('빈 칸에서·빈 칸으로', () => {
+    expect(describeTextChange('', 'smile')).toBe('(빈 칸) → 「smile」');
+    expect(describeTextChange('bad hands', '  ')).toBe('「bad hands」 → (빈 칸)');
+  });
+  test('확인 창 전체 글에 반영된다', () => {
+    const t = buildAgentConfirmText({
+      tool: 'scene_edit',
+      summary: '씬 1개의 프롬프트 1곳 편집',
+      preview: { changes: [{ name: 'standing', target: 'piece_prompt', column: 0, row: 0, before: base + ', smile', after: base }] },
+    });
+    expect(t).toContain('· 「standing」 1번째 열 1번째 조각 — 뺌 「smile」');
+  });
+});
+
+describe('확인 창 글 만들기(buildAgentConfirmText — 순수)', () => {
+  const foot = '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.';
+  test('scene_edit: 5줄까지, 나머지는 「외 N건」, 긴 글은 말줄임, 꺾쇠·따옴표는 글자 그대로', () => {
+    const changes = Array.from({ length: 7 }, (_, i) => ({
+      type: i === 6 ? 'inpaint' : 'scene',
+      name: `S${i}`,
+      target: 'piece_prompt',
+      column: 0,
+      row: i,
+      changed: true,
+      before: 'old',
+      after: 'new',
+    }));
+    changes[0] = { ...changes[0], before: 'a'.repeat(40), after: '<b>"bad" & \'x\'</b>\n둘째 줄' } as any;
+    changes[1] = { ...changes[1], target: 'piece_enabled', before: true, after: false } as any;
+    const t = buildAgentConfirmText({ tool: 'scene_edit', summary: '씬 7개의 프롬프트 7곳 편집', preview: { changes } });
+    expect(t).toBe(
+      [
+        '연결된 도구(에이전트)가 다음을 하려고 합니다.',
+        '씬 7개의 프롬프트 7곳 편집',
+        [
+          `· 「S0」 1번째 열 1번째 조각 — 「${'a'.repeat(27)}…」 → 「<b>"bad" & 'x'</b> 둘째 줄」`,
+          '· 「S1」 1번째 열 2번째 조각 켬끔 — 켬 → 끔',
+          '· 「S2」 1번째 열 3번째 조각 — 「old」 → 「new」',
+          '· 「S3」 1번째 열 4번째 조각 — 「old」 → 「new」',
+          '· 「S4」 1번째 열 5번째 조각 — 「old」 → 「new」',
+          '· 외 2건',
+        ].join('\n'),
+        foot,
+      ].join('\n\n'),
+    );
+  });
+
+  test('scene_edit: 바뀌지 않는 항목은 줄에서 빼고, 전부 같으면 「바뀌는 칸이 없습니다」 / 빈 글은 (빈 칸)', () => {
+    const t = buildAgentConfirmText({
+      tool: 'scene_edit',
+      summary: 's',
+      preview: {
+        changes: [
+          { type: 'scene', name: 'A', target: 'scene_negative', changed: false, before: 'x', after: 'x' },
+          { type: 'inpaint', name: 'M', target: 'preset_field', field: 'uc', changed: true, before: 'bad', after: '' },
+          { type: 'scene', name: 'A', target: 'character_prompt', index: 0, changed: true, before: 'boy', after: 'man' },
+        ],
+      },
+    });
+    expect(t).toContain('· 「M」(변형) 사전 세팅 uc — 「bad」 → (빈 칸)\n· 「A」 캐릭터 1 프롬프트 — 「boy」 → 「man」');
+    expect(t).not.toContain('씬 네거티브');
+    expect(
+      buildAgentConfirmText({ tool: 'scene_edit', summary: 's', preview: { changes: [{ name: 'A', target: 'scene_negative', changed: false }] } }),
+    ).toContain('바뀌는 칸이 없습니다(새 값이 지금 값과 같음).');
+  });
+
+  test('preset_edit: 출처·칸 이름·캐릭터 번호', () => {
+    const t = buildAgentConfirmText({
+      tool: 'preset_edit',
+      summary: '사전 세팅 프롬프트 3칸 편집',
+      preview: {
+        changes: [
+          { source: 'preset', field: 'frontPrompt', label: '앞 프롬프트', changed: true, before: '1girl', after: '2girls' },
+          { source: 'preset', field: 'characterPrompts', label: '캐릭터 프롬프트', index: 0, part: 'uc', changed: true, before: 'bad hands', after: '' },
+          { source: 'session', field: 'extraPrompt', label: '추가 프롬프트', changed: true, before: 'night', after: 'day' },
+        ],
+      },
+    });
+    expect(t).toBe(
+      [
+        '연결된 도구(에이전트)가 다음을 하려고 합니다.',
+        '사전 세팅 프롬프트 3칸 편집',
+        '· 사전 세팅 앞 프롬프트 — 「1girl」 → 「2girls」\n· 사전 세팅 캐릭터 프롬프트 1번 네거티브 — 「bad hands」 → (빈 칸)\n· 추가 프롬프트 — 「night」 → 「day」',
+        foot,
+      ].join('\n\n'),
+    );
+  });
+
+  test('batch_insert: 넣을 말·자리·대상 씬 수(+미리보기 요약)', () => {
+    const t = buildAgentConfirmText({
+      tool: 'batch_insert',
+      summary: '씬 3개에 「night」 일괄 삽입',
+      preview: { insert: { text: 'night', position: 'prepend', slot: 'column', column: 1 }, scenes: [{}, {}, {}], summary: '3개 슬롯에 적용 예정' },
+    });
+    expect(t).toBe(
+      [
+        '연결된 도구(에이전트)가 다음을 하려고 합니다.',
+        '씬 3개에 「night」 일괄 삽입',
+        '· 넣을 말: 「night」\n· 자리: 2번째 열 조각의 앞에\n· 대상 씬: 3개\n· 3개 슬롯에 적용 예정',
+        foot,
+      ].join('\n\n'),
+    );
+    expect(
+      buildAgentConfirmText({ tool: 'batch_insert', summary: 's', preview: { insert: { text: 'x', position: 'append', slot: 'new-column' }, scenes: [{}] } }),
+    ).toContain('· 자리: 새 열(뒤에 추가)');
+  });
+});
+
+describe('다리 — main 의 취소 채널(A3 파트 5)', () => {
+  afterEach(() => stopAgentBridgeForTest());
+
+  test('확인 대기 중 취소가 오면 확인 실행기의 signal 이 abort 되고 「취소」로 답한다(값 그대로), 답한 뒤의 늦은 취소는 무해', async () => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    let onCall: any;
+    let onCancel: any;
+    const sent: any[] = [];
+    const backend = {
+      agentStatus: async () => ({ available: true, enabled: true, state: 'on' as const }),
+      agentBridgeReady: async () => {},
+      onAgentToolCall: (cb: any) => ((onCall = cb), () => {}),
+      onAgentToolCancel: (cb: any) => ((onCancel = cb), () => {}),
+      agentSendToolResult: async (r: any) => {
+        sent.push(r);
+      },
+    };
+    let seen: AbortSignal | undefined;
+    const confirm = (req: AgentConfirmRequest) =>
+      new Promise<AgentConfirmAnswer>((resolve) => {
+        seen = req.signal;
+        req.signal?.addEventListener('abort', () => resolve('cancelled'));
+      });
+    const deps: AgentReadDeps = { ...depsWith(service), confirm };
+    expect(await startAgentBridge({ backend, isMobile: false, getDeps: () => deps })).toBe(true);
+    const rev = await revOf(deps, 'scene', 'A');
+    onCall({
+      id: 'c1',
+      method: 'tools/call',
+      params: { name: 'scene_edit', arguments: { edits: [{ name: 'A', revision: rev, target: 'scene_negative', text: 'x' }] } },
+      context: { permissionMode: 'confirm', promptStyle: 'guided' },
+    });
+    for (let i = 0; i < 100 && !seen; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(seen).toBeDefined();
+    expect(seen!.aborted).toBe(false);
+    onCancel({ id: 'other' }); // 다른 호출의 취소는 상관없다
+    expect(seen!.aborted).toBe(false);
+    onCancel({ id: 'c1' });
+    expect(seen!.aborted).toBe(true);
+    for (let i = 0; i < 100 && sent.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(sent).toEqual([{ id: 'c1', ok: true, result: { content: [{ type: 'text', text: CONFIRM_CANCELLED }], isError: true } }]);
+    expect(a.sceneUC).toBe('blurry');
+    expect(service.entries(s).past).toHaveLength(0);
+    // 답을 보낸 뒤의 늦은 취소·이상한 모양은 아무 일도 하지 않는다
+    expect(() => onCancel({ id: 'c1' })).not.toThrow();
+    expect(() => onCancel(null)).not.toThrow();
   });
 });

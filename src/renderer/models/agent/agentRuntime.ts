@@ -27,6 +27,7 @@ import { isV5ModelVersion } from '../../backends/genVendors/naiModelCapabilities
 import type { ModelVersion } from '../../backends/imageGen';
 import { startAgentBridge } from './agentBridge';
 import { agentWriteOps } from './agentWriteRuntime';
+import { requestAgentConfirm } from '../agentConfirmApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -100,6 +101,8 @@ export function agentRuntimeDeps(): AgentReadDeps {
     // A2 파트 4 — 쓰기 도구의 실행기. 실제 앱을 고치는 호출은 agentWriteRuntime.ts 에만 있다(소스 검사의 예외 표).
     // 접속점에 쓰기 종류가 열리기 전(A3)까지는 이 실행기를 부르는 길이 없다.
     writer: agentWriteOps(),
+    // A3 파트 5 — 확인 모드의 확인 실행기(SDStudio 창의 확인 창). 확인 창을 띄우는 일은 이 폴더 밖(models/agentConfirmApp.ts)에만 있다.
+    confirm: requestAgentConfirm,
   };
 }
 

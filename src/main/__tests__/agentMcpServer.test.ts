@@ -46,7 +46,7 @@ function request(
 }
 
 let server: McpHttpServer;
-let relay: jest.Mock<Promise<RelayOutcome>, [string, any]>;
+let relay: jest.Mock<Promise<RelayOutcome>, [string, any, AbortSignal?]>;
 let port: number;
 
 function authed(extra?: Record<string, string>): Record<string, string> {
@@ -220,7 +220,7 @@ describe('JSON-RPC 흐름', () => {
   test('tools/list → 대상 창 결과 그대로', async () => {
     const body = JSON.parse((await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/list' })).body);
     expect(body.result.tools[0].name).toBe('x');
-    expect(relay).toHaveBeenCalledWith('tools/list', {});
+    expect(relay).toHaveBeenCalledWith('tools/list', {}, expect.any(AbortSignal)); // A3 파트 5: 보낸 쪽의 연결 신호
   });
 
   test('tools/call 성공·도구 오류(isError)·모르는 도구(-32602)·창 없음(isError)', async () => {
@@ -228,7 +228,7 @@ describe('JSON-RPC 흐름', () => {
       (await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'scene_list', arguments: { limit: 2 } } })).body,
     );
     expect(ok.result.content[0].text).toBe('ok');
-    expect(relay).toHaveBeenLastCalledWith('tools/call', { name: 'scene_list', arguments: { limit: 2 } });
+    expect(relay).toHaveBeenLastCalledWith('tools/call', { name: 'scene_list', arguments: { limit: 2 } }, expect.any(AbortSignal));
 
     const bad = JSON.parse((await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'boom' } })).body);
     expect(bad.result.isError).toBe(true);
