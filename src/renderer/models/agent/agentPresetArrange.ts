@@ -48,7 +48,7 @@ import {
   WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
-import type { AgentPresetStep, Prepared } from './agentWriteShared';
+import type { AgentPresetLabelOp, AgentPresetStep, Prepared } from './agentWriteShared';
 import type { AgentReadDeps, AgentSessionView } from './agentReadTools';
 
 export const PRESET_ARRANGE_OP_NAMES = ['add', 'duplicate', 'rename', 'select'] as const;
@@ -305,8 +305,26 @@ function changedCountOf(plan: PresetArrangePlan): number {
   return plan.views.filter((v) => v.changed).length;
 }
 
+/** 이름표에 쓰는 「실제로 바뀐 연산」(하나면 그 연산이 이름표에 — A4 파트 5 다듬기) */
+function labelOpsOf(plan: PresetArrangePlan): AgentPresetLabelOp[] {
+  return plan.views
+    .filter((v) => v.changed)
+    .map((v): AgentPresetLabelOp => {
+      switch (v.op) {
+        case 'add':
+          return { op: 'add', name: v.name };
+        case 'duplicate':
+          return { op: 'duplicate', name: v.name, newName: v.new_name ?? '' };
+        case 'rename':
+          return { op: 'rename', name: v.name, newName: v.new_name ?? '' };
+        default:
+          return { op: 'select', name: v.name };
+      }
+    });
+}
+
 function labelOf(deps: AgentReadDeps, plan: PresetArrangePlan): string {
-  return deps.writer ? deps.writer.undoLabels.presetArrange(plan.workflowTitle, changedCountOf(plan)) : '';
+  return deps.writer ? deps.writer.undoLabels.presetArrange(plan.workflowTitle, labelOpsOf(plan)) : '';
 }
 
 function applyPresetArrangePlan(deps: AgentReadDeps, plan: PresetArrangePlan): void {

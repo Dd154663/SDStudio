@@ -115,8 +115,9 @@
     "note": "이미지 내보내기 창"
   },
   "global:find-replace": {
-    "planned": "A4-6",
-    "note": "찾기(읽기) — 「모두 변환」은 닫힘(recorded:replaceAllRecorded)"
+    "by": "prompt_search",
+    "partial": true,
+    "note": "찾기(읽기)만 덮음 — 「모두 변환」은 닫힘(recorded:replaceAllRecorded), 바꾸기는 scene_edit·preset_edit·piece_edit"
   },
   "global:import-image": {
     "excluded": "exception",
@@ -127,8 +128,9 @@
     "note": "새 창"
   },
   "global:piece-editor": {
-    "planned": "A4-5",
-    "note": "프로젝트 조각 추가·글·그룹 추가(읽기는 piece_list)"
+    "by": "piece_edit",
+    "partial": true,
+    "note": "프로젝트 조각 추가·글·multi·그룹 추가(op add_piece·edit_piece·add_group). 조각 이름 변경·삭제·순서, 전역 조각, 불러오기·내보내기·복사는 범위 밖"
   },
   "global:project-browser": {
     "excluded": "screen-only",
@@ -596,8 +598,9 @@
     "note": "이미지 삭제(뷰어)"
   },
   "shortcut:find-replace": {
-    "planned": "A4-6",
-    "note": "찾기 창 — 찾기(읽기)만"
+    "by": "prompt_search",
+    "partial": true,
+    "note": "찾기 창 — 찾기(읽기)만 덮음, 바꾸기는 scene_edit·preset_edit·piece_edit"
   },
   "shortcut:image-clear-select": {
     "excluded": "screen-only",
@@ -848,8 +851,9 @@
     "note": "이미지 내보내기 창"
   },
   "toolbar:find-replace": {
-    "planned": "A4-6",
-    "note": "찾기(읽기) — 「모두 변환」은 닫힘(recorded:replaceAllRecorded)"
+    "by": "prompt_search",
+    "partial": true,
+    "note": "찾기(읽기)만 덮음 — 「모두 변환」은 닫힘(recorded:replaceAllRecorded), 바꾸기는 scene_edit·preset_edit·piece_edit"
   },
   "toolbar:image-review": {
     "later": "A8",
@@ -868,8 +872,9 @@
     "note": "새 창"
   },
   "toolbar:piece-editor": {
-    "planned": "A4-5",
-    "note": "프로젝트 조각 추가·글·그룹 추가(읽기는 piece_list)"
+    "by": "piece_edit",
+    "partial": true,
+    "note": "프로젝트 조각 추가·글·multi·그룹 추가(op add_piece·edit_piece·add_group). 조각 이름 변경·삭제·순서, 전역 조각, 불러오기·내보내기·복사는 범위 밖"
   },
   "toolbar:project-browser": {
     "excluded": "screen-only",
@@ -970,12 +975,14 @@
     "note": "캐릭터 프리셋 적용·해제 — 결정 5"
   },
   "undo:editPieceGroups": {
-    "planned": "A4-5",
-    "note": "프로젝트 조각 그룹 추가(전역은 범위 밖 — 결정 4)"
+    "by": "piece_edit",
+    "partial": true,
+    "note": "프로젝트 조각 그룹 추가(op add_group — 화면과 같은 함수). 그룹 삭제·JSON 불러오기·전역과 복사·와일드카드, 전역 조각은 범위 밖"
   },
   "undo:editPieceLibrary": {
-    "planned": "A4-5",
-    "note": "프로젝트 조각 추가·글·multi(전역은 범위 밖)"
+    "by": "piece_edit",
+    "partial": true,
+    "note": "프로젝트 조각 추가·글·multi(op add_piece·edit_piece — 화면과 같은 함수). 조각 삭제, 전역 조각은 범위 밖"
   },
   "undo:editPresetList": {
     "by": "preset_arrange",

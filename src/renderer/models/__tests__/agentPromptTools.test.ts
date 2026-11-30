@@ -539,6 +539,10 @@ describe('읽기 전용(실제 MobX 객체)', () => {
       await run('piece_list', {});
       await run('prompt_preview', { name: 'S', limit: 10 });
       await run('prompt_preview', { type: 'inpaint', name: 'V' });
+      // A4 파트 6 — prompt_search(씬·변형 씬 사전 세팅·프로젝트 사전 세팅·조각 전부를 훑는 두 방식)
+      await run('prompt_search', { query: 'a' });
+      await run('prompt_search', { query: 'smile', match: 'tag' });
+      await run('prompt_search', { query: '<style.main>', match: 'tag' });
     } finally {
       dispose();
     }

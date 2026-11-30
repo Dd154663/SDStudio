@@ -103,6 +103,8 @@ export interface AgentWriteTargets {
   scenes: readonly AgentSceneRef[];
   /** 프로젝트 사전 세팅을 고치는가(preset_edit) */
   workflow: boolean;
+  /** 프로젝트 조각 라이브러리를 고치는가(A4 파트 5 piece_edit). 없으면 false. */
+  pieces?: boolean;
 }
 
 export interface AgentWriteOps {
@@ -175,6 +177,14 @@ export interface AgentWriteOps {
     steps: readonly AgentPresetStep[],
     label: string,
   ): readonly { name: string }[];
+  /**
+   * 프로젝트 조각 편집(A4 파트 5 piece_edit) — 이 프로젝트의 조각 라이브러리(session.library)에 steps 를 적힌 순서대로 적용한다. 화면과 같은 길:
+   * 그룹 추가 = pieceLibraryOps.newPieceGroupJSON + PieceLibrary.fromJSON + addPieceGroupTo(맨 끝)를 editPieceGroups 로, 조각 추가 =
+   * newPieceJSON(+ 글·multi) + Piece.fromJSON + appendPieceTo(그룹 맨 끝)를 editPieceLibrary 로, 글·multi 고침 = editPieceLibrary.
+   * 되돌리기 1항목(바깥 묶음 하나 — 묶음을 열기 전에 열린 편집 세션 확정), **프로젝트 스택만**(대상이 session.library 라 pieceUndo 가
+   * 프로젝트 스택을 고른다 — 전역 조각은 고치지 않는다). 그룹·조각을 더했으면 끝난 뒤 화면과 같은 자동완성 사전 갱신을 부른다.
+   */
+  editPieces(session: AgentSessionView, steps: readonly AgentPieceStep[], label: string): void;
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -190,10 +200,12 @@ export interface AgentWriteOps {
     presetEdit(owner: string): string;
     batchInsert(count: number): string;
     comboEdit(name: string): string;
-    sceneArrange(kindWord: string, count: number): string;
+    /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
+    sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
     sceneRename(from: string, to: string): string;
     sceneRenameMany(count: number): string;
-    presetArrange(workflowTitle: string, count: number): string;
+    presetArrange(workflowTitle: string, changed: readonly AgentPresetLabelOp[]): string;
+    pieceEdit(changed: readonly AgentPieceLabelOp[]): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -220,9 +232,41 @@ export type AgentPresetStep =
   | { kind: 'rename'; from: string; name: string }
   | { kind: 'select'; name: string };
 
+/** piece_edit 의 실행 단계(준비에서 정한 그대로 — 바뀌는 것만. group·name 은 이 프로젝트 라이브러리의 이름) */
+export type AgentPieceStep =
+  | { kind: 'add_group'; group: string }
+  | { kind: 'add_piece'; group: string; name: string; prompt: string; multi: boolean }
+  | { kind: 'edit_piece'; group: string; name: string; prompt?: string; multi?: boolean };
+
+/** 되돌리기 이름표를 고르는 데 쓰는 「실제로 바뀐 연산」(A4 파트 5 다듬기 — 하나면 그 연산을 이름표에) */
+export type AgentArrangeLabelOp =
+  | { op: 'add'; name: string }
+  | { op: 'duplicate'; name: string; newName: string }
+  | { op: 'move'; name: string }
+  | { op: 'sort_by_name' };
+
+export type AgentPresetLabelOp =
+  | { op: 'add'; name: string }
+  | { op: 'duplicate'; name: string; newName: string }
+  | { op: 'rename'; name: string; newName: string }
+  | { op: 'select'; name: string };
+
+export type AgentPieceLabelOp =
+  | { op: 'add_group'; group: string }
+  | { op: 'add_piece'; group: string; name: string }
+  | { op: 'edit_piece'; group: string; name: string; textChanged: boolean };
+
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {
-  tool: 'scene_edit' | 'preset_edit' | 'batch_insert' | 'combo_edit' | 'scene_arrange' | 'scene_rename' | 'preset_arrange';
+  tool:
+    | 'scene_edit'
+    | 'preset_edit'
+    | 'batch_insert'
+    | 'combo_edit'
+    | 'scene_arrange'
+    | 'scene_rename'
+    | 'preset_arrange'
+    | 'piece_edit';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
@@ -256,6 +300,10 @@ export function humanTypingSceneReason(name: string): string {
 export const HUMAN_TYPING_PRESET =
   '사용자가 지금 SDStudio 에서 사전 세팅(그림체·공용 설정·추가 프롬프트)의 프롬프트 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
 
+/** 조각 편집 창의 입력 칸에서 입력 중일 때(piece_edit — A4 파트 5) */
+export const HUMAN_TYPING_PIECE =
+  '사용자가 지금 SDStudio 의 프롬프트조각 편집 창에서 조각 글 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
+
 const sameScene = (a: AgentSceneRef, b: AgentSceneRef) => a.type === b.type && a.name === b.name;
 
 /**
@@ -264,7 +312,8 @@ const sameScene = (a: AgentSceneRef, b: AgentSceneRef) => a.type === b.type && a
  *   · 입력 중인 곳을 가릴 수 없음 → 전부 거부(모르면 안전한 쪽)
  *   · 씬에서 입력 중 → 그 씬이 대상에 있을 때만 거부
  *   · 사전 세팅에서 입력 중 → 사전 세팅을 고칠 때(preset_edit)만 거부
- *   · 조각 라이브러리에서 입력 중 → 세 도구 모두 조각 라이브러리를 고치지 않으므로 통과
+ *   · 조각 라이브러리에서 입력 중 → 조각 라이브러리를 고칠 때(piece_edit — targets.pieces)만 거부, 그 밖의 도구는 통과(A4 파트 5).
+ *     편집 세션의 주인 꼬리표는 조각 전체 단위라 프로젝트 조각·전역 조각의 입력을 가리지 않는다(어느 쪽이든 piece_edit 거부 — 안전한 쪽).
  *   · 편집 창에 열린 씬이 대상에 있음 → 거부(editingSceneReason — 관문과 같은 문구)
  */
 export function humanConflictReason(
@@ -280,6 +329,9 @@ export function humanConflictReason(
       break;
     case 'workflow':
       if (targets.workflow) return HUMAN_TYPING_PRESET;
+      break;
+    case 'piece':
+      if (targets.pieces) return HUMAN_TYPING_PIECE;
       break;
     default:
       break;

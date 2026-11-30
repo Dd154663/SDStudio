@@ -180,11 +180,15 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'scene_arrange',
     'scene_rename',
     'preset_arrange',
+    'piece_edit',
+    'prompt_search',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);
   expect(config.tools.map((t: any) => t.name)).toEqual(names);
-  expect(config.tools.slice(7).every((t: any) => t.annotations.readOnlyHint === false)).toBe(true);
+  expect(config.tools.slice(7, 15).every((t: any) => t.annotations.readOnlyHint === false)).toBe(true);
+  // A4 파트 6 — 맨 뒤의 prompt_search 는 읽기 도구
+  expect(config.tools[15].annotations.readOnlyHint).toBe(true);
   expect(manifest.tools.map((t: any) => t.name)).toEqual(names);
   expect(manifest.tools[7].description).toContain('revision');
   expect(manifest.description).toBe(DESKTOP_EXTENSION_DESCRIPTION);

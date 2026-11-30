@@ -31,6 +31,9 @@
 //   · 사전 세팅 구성 편집(A4 파트 4 preset_arrange): 바깥 묶음 하나 안에 화면과 같은 기록 함수 — 추가·복제 = editPresetList(+ Session.addPreset,
 //     새 프리셋·복제본은 presetArrange 의 newPresetNamed·duplicatePresetOf 에 workFlowService.buildPreset·presetFromJSON 을 넘겨),
 //     이름 = renamePresetRecorded, 고르기 = selectWorkflowRecorded. 추가·복제는 선택을 바꾸지 않는다(화면 「새 사전 세팅」과 다른 점).
+//   · 프로젝트 조각 편집(A4 파트 5 piece_edit): 바깥 묶음 하나 안에 화면과 같은 기록 함수 — 그룹 추가 = editPieceGroups(session.library),
+//     조각 추가·글·multi = editPieceLibrary(그 그룹). 처음 값·자리는 pieceLibraryOps(화면 PieceEditor 와 같은 함수). 대상이 프로젝트의 Map 이라
+//     프로젝트 스택에만 기록된다(전역 조각은 건드리지 않음). 더한 것이 있으면 화면과 같은 자동완성 사전 갱신(reloadPieceLibraryDB).
 //   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
 //     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
@@ -51,7 +54,9 @@ import { editVariantScenesFields } from '../variantSceneUndo';
 import type { VariantFieldKeys } from '../variantSceneUndo';
 import { undoService, UNDO_TEXT } from '../undoService';
 import type { UndoService } from '../undoService';
-import { genericSceneFromJSON, PromptPiece, Scene } from '../types';
+import { genericSceneFromJSON, Piece, PieceLibrary, PromptPiece, Scene } from '../types';
+import { editPieceGroups, editPieceLibrary } from '../pieceUndo';
+import { addPieceGroupTo, appendPieceTo, newPieceGroupJSON, newPieceJSON } from '../pieceLibraryOps';
 import type { GenericScene, InpaintScene, Session } from '../types';
 import { applyComboSlotOps } from '../comboSlotOps';
 import type { ComboFirstPieceRule, ComboSlotOp, SlotPieceInit } from '../comboSlotOps';
@@ -64,6 +69,7 @@ import type {
   AgentArrangeStep,
   AgentBatchInsertCounts,
   AgentBatchInsertOptions,
+  AgentPieceStep,
   AgentPresetStep,
   AgentScenePromptEdit,
   AgentWriteOps,
@@ -282,6 +288,75 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     }
     return created;
   };
+  /**
+   * 프로젝트 조각 편집(A4 파트 5 piece_edit) — 바깥 묶음 하나(이름표 label) 안에서 단계마다 화면과 같은 기록 함수를 부른다:
+   * 그룹 추가 = pieceLibraryOps.newPieceGroupJSON + PieceLibrary.fromJSON + addPieceGroupTo(맨 끝)를 editPieceGroups 로(화면 「조각그룹 추가」의
+   * 로컬 분기와 같은 대상 Map = session.library) / 조각 추가 = newPieceJSON(+ 글·multi) + Piece.fromJSON + appendPieceTo(그룹 맨 끝)를
+   * editPieceLibrary 로(화면 「조각 추가」) / 글·multi 고침 = editPieceLibrary(화면은 글을 편집 세션 touchPieceEdit 로, multi 를 editPieceLibrary
+   * 로 기록 — 에이전트는 편집 세션을 쓰지 않는다). 대상이 언제나 session.library 와 그 안의 그룹이라 pieceUndo 가 **프로젝트 스택**을 고른다
+   * (전역 조각 Map 은 건드리지 않는다). 저장은 화면과 같다 — session.toJSON 에 library 가 들어 있어 ResourceSyncService.watch 의 reaction 이
+   * 잡는다(화면도 프로젝트 조각에는 따로 저장 표시를 세우지 않음). 그룹·조각을 더했으면 끝난 뒤 화면의 reloadDB 와 같은 자동완성 사전 갱신
+   * (sessionService.reloadPieceLibraryDB — 화면도 기다리지 않는다). 글·multi 만 바꾼 경우 화면은 갱신하지 않는다(사전은 이름만 담음).
+   */
+  const editPiecesNow = (s: Session, steps: readonly AgentPieceStep[], label: string): void => {
+    const groupOf = (name: string): PieceLibrary => {
+      const lib = s.library.get(name);
+      // 준비 단계(같은 동기 흐름에서 다시 확인함)가 있다고 본 그룹이라 없을 수 없다 — 그래도 없으면 조용히 넘기지 않는다
+      if (!lib) throw new Error(`조각 편집: 그룹 「${name}」을(를) 찾지 못했습니다.`);
+      return lib;
+    };
+    let added = false;
+    flushSceneFieldEdit();
+    const group = service.beginGroup(s, label);
+    try {
+      for (const step of steps) {
+        if (step.kind === 'add_group') {
+          const lib = PieceLibrary.fromJSON(newPieceGroupJSON(step.group));
+          editPieceGroups(
+            s,
+            s.library,
+            [step.group],
+            UNDO_TEXT.pieceGroupAdd(step.group),
+            () => runInAction(() => addPieceGroupTo(s.library, step.group, lib)),
+            { service },
+          );
+          added = true;
+        } else if (step.kind === 'add_piece') {
+          const lib = groupOf(step.group);
+          const piece = Piece.fromJSON({ ...newPieceJSON(step.name), prompt: step.prompt, multi: step.multi });
+          editPieceLibrary(s, lib, (g) => UNDO_TEXT.pieceAdd(g, step.name), () => runInAction(() => appendPieceTo(lib, piece)), {
+            service,
+          });
+          added = true;
+        } else {
+          const lib = groupOf(step.group);
+          const piece = lib.pieces.find((p) => p.name === step.name);
+          if (!piece) throw new Error(`조각 편집: 조각 <${step.group}.${step.name}> 을(를) 찾지 못했습니다.`);
+          const inner = step.prompt !== undefined ? UNDO_TEXT.piecePrompt : UNDO_TEXT.pieceMulti;
+          editPieceLibrary(
+            s,
+            lib,
+            (g) => inner(g, step.name),
+            () =>
+              runInAction(() => {
+                if (step.prompt !== undefined) piece.prompt = step.prompt;
+                if (step.multi !== undefined) piece.multi = step.multi;
+              }),
+            { service },
+          );
+        }
+      }
+    } finally {
+      group.commit();
+    }
+    if (added) {
+      try {
+        void sessionService.reloadPieceLibraryDB(s).catch(() => undefined);
+      } catch {
+        /* 자동완성 갱신 실패는 편집 결과와 무관 */
+      }
+    }
+  };
   /** 묶음 편집 하나를 부르고, 그것이 쌓은 맨 위 항목(이름표가 같은 새 항목)을 잡아 둔다 */
   const marked = <R>(session: Session, label: string, run: () => R): R => {
     lastEntry = undefined;
@@ -366,6 +441,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       return marked(s, label, () => arrangePresetsNow(s, workflowType, steps, label));
     },
+    editPieces(session, steps, label) {
+      const s = session as unknown as Session;
+      marked(s, label, () => editPiecesNow(s, steps, label));
+    },
     async renameOneScene(session, scene, newName, label) {
       const s = session as unknown as Session;
       const sc = scene as unknown as GenericScene;
@@ -400,10 +479,33 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       presetEdit: (owner) => UNDO_TEXT.agentPresetEdit(owner),
       batchInsert: (count) => UNDO_TEXT.agentBatchInsert(count),
       comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
-      sceneArrange: (kindWord, count) => UNDO_TEXT.agentSceneArrange(kindWord, count),
+      // 실제로 바뀐 연산이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기 — 문구는 UNDO_TEXT 한 곳)
+      sceneArrange: (kindWord, changed) => {
+        const one = changed.length === 1 ? changed[0] : undefined;
+        if (!one) return UNDO_TEXT.agentSceneArrange(kindWord, changed.length);
+        if (one.op === 'add') return UNDO_TEXT.agentSceneAdd(one.name);
+        if (one.op === 'duplicate') return UNDO_TEXT.agentSceneDuplicate(one.name, one.newName);
+        if (one.op === 'move') return UNDO_TEXT.agentSceneMove(one.name);
+        return UNDO_TEXT.agentSceneSort(kindWord);
+      },
       sceneRename: (from, to) => UNDO_TEXT.agentSceneRename(from, to),
       sceneRenameMany: (count) => UNDO_TEXT.agentSceneRenameMany(count),
-      presetArrange: (title, count) => UNDO_TEXT.agentPresetArrange(title, count),
+      presetArrange: (title, changed) => {
+        const one = changed.length === 1 ? changed[0] : undefined;
+        if (!one) return UNDO_TEXT.agentPresetArrange(title, changed.length);
+        if (one.op === 'add') return UNDO_TEXT.agentPresetAdd(one.name);
+        if (one.op === 'duplicate') return UNDO_TEXT.agentPresetDuplicate(one.name, one.newName);
+        if (one.op === 'rename') return UNDO_TEXT.agentPresetRename(one.name, one.newName);
+        return UNDO_TEXT.agentPresetSelect(one.name);
+      },
+      pieceEdit: (changed) => {
+        const one = changed.length === 1 ? changed[0] : undefined;
+        if (!one) return UNDO_TEXT.agentPieceEdit(changed.length);
+        if (one.op === 'add_group') return UNDO_TEXT.agentPieceGroupAdd(one.group);
+        const ref = `<${one.group}.${one.name}>`;
+        if (one.op === 'add_piece') return UNDO_TEXT.agentPieceAdd(ref);
+        return one.textChanged ? UNDO_TEXT.agentPieceText(ref) : UNDO_TEXT.agentPieceMulti(ref);
+      },
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

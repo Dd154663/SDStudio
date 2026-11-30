@@ -1,0 +1,574 @@
+// AI 에이전트 A4 파트 6 — prompt_search(프롬프트 찾기, 읽기 전용). 「어떤 말이 프로젝트의 어디에 쓰였는지」를 한 번에 찾는다.
+//
+// · 찾는 범위 = 에이전트의 쓰기 도구가 고칠 수 있는 프롬프트 칸과 같은 집합(규칙 한 벌 — 범위 표를 따로 적지 않는다):
+//     씬(생성·변형) = scene_edit 의 target 마다 후보 자리를 만들고, 그 자리를 scene_edit 와 같은 함수(sceneEditTextAt —
+//       generationChange·variantChange)로 해석해 「고칠 수 있는 글」이 나오는 자리만 본다. 후보는 SCENE_EDIT_TARGETS 를 빠짐없이
+//       나누는 switch(새 target 이 생기면 컴파일이 멈춘다).
+//     프로젝트 사전 세팅 = preset_detail·preset_edit 와 같은 대상 고르기(resolvePresetTarget)·같은 칸 판정(promptFieldsOf).
+//     조각 = piece_list 와 같은 목록·가려짐 판정(pieceItems). 전역 조각은 읽기만(편집 도구 없음 — editable false).
+// · 결과의 자리(where)는 그 쓰기 도구의 입력과 같은 말 + 그 대상의 개정 번호(revision). 번호는 이번 쪽에 나온 대상만,
+//   대상마다 한 번 계산한다(같은 씬의 여러 결과는 한 번).
+// · 일치 방식: text = 화면의 「이 칸에서 찾기」와 같은 함수(promptFind.findPromptMatches — 대소문자 무시, 주석 안 포함) /
+//   tag = 작성 방식 검사와 같은 구획 단어(promptStyleCheck.promptCheckTerms — 주석 제외·장식 벗김·밑줄=공백·소문자)가 통째로 같은 것.
+//   조각 참조(<그룹.이름>)를 tag 로 찾으면 장식을 벗긴 구획이 그 참조와 글자 그대로 같은 것.
+// · 읽기 전용: 세션·씬·프리셋·조각 객체에서 읽기만, deps 는 조회 함수만(workflowDef·commonSetup·globalPieceLibrary).
+//   변형 씬의 사전 세팅은 읽기 도구와 같은 길(plainOfWorkflowObject — toJSON 사본)로 읽고, 씬은 쓰기를 막은 보기(Proxy)로 넘긴다.
+//   배열·Map 변경 메서드를 쓰지 않는다(소스 검사).
+
+import { parsePromptSegment, splitPromptSegments } from '../artistTags';
+import { promptCommentRanges, stripPromptComments } from '../promptCommentSyntax';
+import { findPromptMatches } from '../promptFind';
+import { ActionInputError, optInt, optString, readArgs } from './agentActions';
+import type { ActionDef } from './agentActions';
+import type { AgentToolResult } from './agentEndpoint';
+import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject } from './agentReadShared';
+import { pieceGroupRevision, revisionOfScene } from './agentRevision';
+import { pieceItems, presetRevisionOfTarget, promptFieldsOf, resolvePresetTarget, workflowsOf } from './agentPromptTools';
+import type { PresetTarget } from './agentPromptTools';
+import { SCENE_EDIT_TARGETS, sceneEditTextAt } from './agentSceneEdit';
+import type { SceneEditSpot, SceneEditTarget } from './agentSceneEdit';
+import { AGENT_RESULT_MAX_BYTES } from './agentToolDefs';
+import { promptCheckTerms } from './promptStyleCheck';
+import type { PromptCheckTerm } from './promptStyleCheck';
+import type { AgentPieceLibraryView, AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+
+export const PROMPT_SEARCH_QUERY_MAX_LENGTH = 200;
+export const PROMPT_SEARCH_DEFAULT_LIMIT = 30;
+export const PROMPT_SEARCH_MAX_LIMIT = 100;
+/** 문맥: 찾은 곳 앞뒤로 이만큼(글자) */
+export const PROMPT_SEARCH_CONTEXT_CHARS = 30;
+
+export type PromptSearchMatch = 'text' | 'tag';
+export type PromptSearchScope = 'all' | 'scenes' | 'presets' | 'pieces';
+const MATCHES: readonly PromptSearchMatch[] = ['text', 'tag'];
+const SCOPES: readonly PromptSearchScope[] = ['all', 'scenes', 'presets', 'pieces'];
+
+export interface PromptSearchInput {
+  query: string;
+  match: PromptSearchMatch;
+  scope: PromptSearchScope;
+  type: 'scene' | 'inpaint' | undefined;
+  offset: number;
+  limit: number;
+}
+
+// ── 1. 일치 규칙 ──
+
+/** 칸 하나에서 찾은 것: 횟수와 첫 곳(원문 위치). 주석 안 횟수는 text 방식만. */
+export interface FieldHit {
+  count: number;
+  start: number;
+  end: number;
+  commentCount: number;
+}
+
+interface Matcher {
+  hitIn(text: string): FieldHit | undefined;
+}
+
+/** 작성 방식 검사의 열쇠(소문자·밑줄→공백·artist: 접두)에서 접두를 뗀 이름 */
+function termName(t: PromptCheckTerm): string {
+  return t.artist ? t.key.slice('artist:'.length) : t.key;
+}
+
+/** text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수(대소문자 무시). 주석 안의 글자도 찾고 그 수를 따로 센다. */
+function textMatcher(query: string): Matcher {
+  return {
+    hitIn(text) {
+      const found = findPromptMatches(text, query, false);
+      if (found.length === 0) return undefined;
+      const ranges = promptCommentRanges(text);
+      const commentCount = found.filter((m) => ranges.some((r) => m.start >= r.start && m.end <= r.end)).length;
+      return { count: found.length, start: found[0].start, end: found[0].end, commentCount };
+    },
+  };
+}
+
+/**
+ * 원문에서 첫 일치 구획의 위치(문맥용). 원문을 쉼표·줄바꿈으로 나눈 구획마다(주석 안에만 있는 구획은 건너뜀) 그 구획의 주석을 걷은 글로
+ * found 를 물어, 처음 답이 나온 구획 안에서 그 글자의 위치를 찾는다. 못 찾으면 글 전체에서 같은 글자, 그것도 없으면 맨 앞.
+ */
+function locateSegment(text: string, found: (segment: string) => string | undefined): { start: number; end: number } {
+  const ranges = promptCommentRanges(text);
+  const inComment = (a: number, b: number) => ranges.some((r) => a >= r.start && b <= r.end);
+  let pos = 0;
+  let fallback: string | undefined;
+  for (const seg of splitPromptSegments(text)) {
+    const at = pos;
+    pos += seg.length + 1;
+    if (!seg.trim() || inComment(at, at + seg.length)) continue;
+    const written = found(stripPromptComments(seg));
+    if (written === undefined) continue;
+    fallback = fallback ?? written;
+    const i = seg.indexOf(written);
+    if (i >= 0) return { start: at + i, end: at + i + written.length };
+  }
+  if (fallback !== undefined) {
+    const j = text.indexOf(fallback);
+    if (j >= 0) return { start: j, end: j + fallback.length };
+  }
+  return { start: 0, end: 0 };
+}
+
+/** tag 방식(태그) — 작성 방식 검사와 같은 구획 단어. artist: 로 찾으면 작가 접두가 있는 구획만, 아니면 접두와 무관하게 이름으로. */
+function tagMatcher(term: PromptCheckTerm): Matcher {
+  const name = termName(term);
+  const same = (t: PromptCheckTerm) => termName(t) === name && (!term.artist || t.artist);
+  return {
+    hitIn(text) {
+      const terms = promptCheckTerms(text).filter(same);
+      if (terms.length === 0) return undefined;
+      const loc = locateSegment(text, (seg) => promptCheckTerms(seg).find(same)?.text);
+      return { count: terms.length, ...loc, commentCount: 0 };
+    },
+  };
+}
+
+/** tag 방식(조각 참조) — 주석을 걷은 글의 구획 중 장식을 벗긴 알맹이가 그 참조와 글자 그대로 같은 것. */
+function pieceRefMatcher(ref: string): Matcher {
+  const isRef = (seg: string) => parsePromptSegment(seg).core.trim() === ref;
+  return {
+    hitIn(text) {
+      const count = splitPromptSegments(stripPromptComments(text)).filter(isRef).length;
+      if (count === 0) return undefined;
+      const loc = locateSegment(text, (seg) => (splitPromptSegments(seg).some(isRef) ? ref : undefined));
+      return { count, ...loc, commentCount: 0 };
+    },
+  };
+}
+
+export const TAG_QUERY_ONE_SEGMENT =
+  "match 'tag' 의 query 는 구획 하나(태그 하나 또는 <그룹.이름> 조각 참조 하나)여야 합니다 — 쉼표·줄바꿈을 넣지 마세요. 글 일부를 찾으려면 match 'text'.";
+export const TAG_QUERY_NOT_TAG =
+  "query 를 태그 하나로 읽을 수 없습니다(비었거나 {a|b} 같은 무작위·| 가 든 말). 글자 그대로 찾으려면 match 'text' 를 쓰세요.";
+
+/** 입력의 query·match 로 일치 규칙을 만든다(tag 방식의 입력 검사 포함 — parse 에서 부른다). */
+export function matcherOf(query: string, match: PromptSearchMatch): Matcher {
+  if (match === 'text') return textMatcher(query);
+  if (/[,\n]/.test(query)) throw new ActionInputError(TAG_QUERY_ONE_SEGMENT);
+  const core = parsePromptSegment(query).core.trim();
+  if (core.startsWith('<') && core.endsWith('>') && core.length > 2) return pieceRefMatcher(core);
+  const terms = promptCheckTerms(query);
+  if (terms.length !== 1) throw new ActionInputError(TAG_QUERY_NOT_TAG);
+  return tagMatcher(terms[0]);
+}
+
+// ── 2. 입력 검증 ──
+
+export function parsePromptSearch(args: unknown): PromptSearchInput {
+  const obj = readArgs(args, ['query', 'match', 'scope', 'type', 'offset', 'limit']);
+  const query = optString(obj, 'query', PROMPT_SEARCH_QUERY_MAX_LENGTH);
+  if (query === undefined || !query.trim()) {
+    throw new ActionInputError(`query(찾을 말)는 1~${PROMPT_SEARCH_QUERY_MAX_LENGTH}자여야 합니다(공백만은 안 됨).`);
+  }
+  const match = obj.match === undefined ? 'text' : obj.match;
+  if (!(MATCHES as readonly unknown[]).includes(match)) throw new ActionInputError("match 는 'text' 또는 'tag' 여야 합니다.");
+  const scope = obj.scope === undefined ? 'all' : obj.scope;
+  if (!(SCOPES as readonly unknown[]).includes(scope)) {
+    throw new ActionInputError("scope 는 'all'·'scenes'·'presets'·'pieces' 중 하나여야 합니다.");
+  }
+  const type = obj.type;
+  if (type !== undefined && type !== 'scene' && type !== 'inpaint') {
+    throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+  }
+  if (type !== undefined && scope !== 'all' && scope !== 'scenes') {
+    throw new ActionInputError("type 은 씬을 찾을 때(scope 'all'·'scenes')만 씁니다.");
+  }
+  // tag 방식의 query 검사(구획 하나·태그로 읽힘)는 여기서 — 실행 전에 입력 오류로
+  matcherOf(query, match as PromptSearchMatch);
+  return {
+    query,
+    match: match as PromptSearchMatch,
+    scope: scope as PromptSearchScope,
+    type: type as 'scene' | 'inpaint' | undefined,
+    offset: optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER),
+    limit: optInt(obj, 'limit', PROMPT_SEARCH_DEFAULT_LIMIT, 1, PROMPT_SEARCH_MAX_LIMIT),
+  };
+}
+
+// ── 3. 모으기 ──
+
+/** 처음 부를 때 한 번만 계산(대상마다 개정 번호 한 번 — Map 변경 메서드 없이 닫힘으로). */
+function lazy(fn: () => string): () => string {
+  let value: string | undefined;
+  return () => {
+    if (value === undefined) value = fn();
+    return value;
+  };
+}
+
+type Where =
+  | ({ kind: 'scene' } & SceneEditSpot)
+  | {
+      kind: 'preset';
+      workflow: string;
+      presetName: string | null;
+      source: 'preset' | 'shared' | 'session';
+      field: string;
+      index?: number;
+      part?: 'prompt' | 'uc';
+    }
+  | { kind: 'piece'; scope: 'project' | 'global'; group: string; name: string; reference: string };
+
+interface Hit {
+  group: 'scenes' | 'presets' | 'pieces';
+  /** 범위별 「몇 개에서」를 세는 대상 열쇠 */
+  owner: string;
+  tool: 'scene_edit' | 'preset_edit' | 'piece_edit' | null;
+  where: Where;
+  revision: () => string;
+  text: string;
+  hit: FieldHit;
+  extra?: Record<string, unknown>;
+}
+
+/** 씬 보기 — 쓰기를 막고, 변형 씬의 사전 세팅은 읽기 도구와 같은 toJSON 사본으로 보인다. */
+function readOnlySceneView(scene: AgentSceneView): AgentSceneView {
+  let plain: unknown;
+  let loaded = false;
+  const presetPlain = () => {
+    if (!loaded) {
+      loaded = true;
+      plain = scene.preset ? plainOfWorkflowObject(scene.preset) : scene.preset;
+    }
+    return plain;
+  };
+  const deny = () => {
+    throw new Error('찾기용 씬 보기는 읽기 전용입니다.');
+  };
+  return new Proxy(scene, {
+    get: (target, key) => (key === 'preset' && scene.type === 'inpaint' ? presetPlain() : Reflect.get(target, key, target)),
+    set: deny,
+    deleteProperty: deny,
+    defineProperty: deny,
+  });
+}
+
+type SpotPart = Omit<SceneEditSpot, 'type' | 'name' | 'target'>;
+
+const indexesOf = (list: unknown): number[] => (Array.isArray(list) ? list.map((_, i) => i) : []);
+
+/** scene_edit target 하나의 후보 자리(넉넉하게 — 고칠 수 있는지는 sceneEditTextAt 이 scene_edit 와 같은 판정으로 거른다). */
+function spotsFor(target: SceneEditTarget, scene: AgentSceneView, deps: AgentReadDeps): SpotPart[] {
+  const slots = scene.slots ?? [];
+  const pieces = slots.reduce<{ column: number; row: number }[]>(
+    (acc, slot, column) => acc.concat(slot.map((_, row) => ({ column, row }))),
+    [],
+  );
+  switch (target) {
+    case 'piece_prompt':
+      // 조각이 없는 조합 — 변형 씬은 preset.prompt 한 조각(열 0·행 0)으로 본다(scene_edit 와 같음, 생성 씬은 거기서 거부)
+      return slots.length === 0 ? [{ column: 0, row: 0 }] : pieces;
+    case 'piece_enabled':
+      return []; // 켬끔 — 글이 아님
+    case 'piece_character':
+      return pieces.reduce<SpotPart[]>(
+        (acc, p) => acc.concat(indexesOf(slots[p.column][p.row]?.characterPrompts).map((index) => ({ ...p, index }))),
+        [],
+      );
+    case 'scene_negative':
+    case 'scene_character_negative':
+      return [{}];
+    case 'character_prompt':
+    case 'character_negative': {
+      const list = scene.type === 'scene' ? scene.sceneCharacterPrompts : (scene.preset as any)?.characterPrompts;
+      return indexesOf(list).map((index) => ({ index }));
+    }
+    case 'preset_field': {
+      if (scene.type !== 'inpaint') return [];
+      const def = deps.workflowDef(scene.workflowType ?? '');
+      return (def?.presetVars ?? []).map((v) => ({ field: v.name }));
+    }
+    default: {
+      const never: never = target;
+      return never;
+    }
+  }
+}
+
+/** 씬 하나의 「scene_edit 가 고칠 수 있는 글」 — 자리와 글(SCENE_EDIT_TARGETS 순서, 그 안에서 열·행·번호 순서). */
+export function sceneSearchFields(scene: AgentSceneView, deps: AgentReadDeps): { spot: SceneEditSpot; text: string }[] {
+  const view = readOnlySceneView(scene);
+  return SCENE_EDIT_TARGETS.reduce<{ spot: SceneEditSpot; text: string }[]>((acc, target) => {
+    const found = spotsFor(target, view, deps)
+      .map((part) => ({ type: scene.type, name: scene.name, target, ...part }) as SceneEditSpot)
+      .map((spot) => ({ spot, text: sceneEditTextAt(view, spot, deps) }))
+      .filter((x): x is { spot: SceneEditSpot; text: string } => x.text !== undefined);
+    return acc.concat(found);
+  }, []);
+}
+
+function sceneHits(session: AgentSessionView, deps: AgentReadDeps, input: PromptSearchInput, m: Matcher): Hit[] {
+  const types: readonly ('scene' | 'inpaint')[] = input.type ? [input.type] : ['scene', 'inpaint'];
+  return types.reduce<Hit[]>((acc, type) => {
+    const list = Array.from((type === 'scene' ? session.scenes : session.inpaints).values());
+    return list.reduce<Hit[]>((inner, scene) => {
+      const revision = lazy(() => revisionOfScene(session, scene));
+      const hits = sceneSearchFields(scene, deps)
+        .map(({ spot, text }) => ({ spot, text, hit: m.hitIn(text) }))
+        .filter((x): x is { spot: SceneEditSpot; text: string; hit: FieldHit } => x.hit !== undefined)
+        .map(
+          (x): Hit => ({
+            group: 'scenes',
+            owner: `${type}\u0000${scene.name}`,
+            tool: 'scene_edit',
+            where: { kind: 'scene', ...x.spot },
+            revision,
+            text: x.text,
+            hit: x.hit,
+          }),
+        );
+      return inner.concat(hits);
+    }, acc);
+  }, []);
+}
+
+/** preset_detail 의 prompts 한 칸 → (자리 꼬리, 글) 목록. 캐릭터 목록은 캐릭터마다 prompt·uc 두 칸. */
+function presetEntryTexts(entry: Record<string, any>): { index?: number; part?: 'prompt' | 'uc'; text: string }[] {
+  if (entry.kind === 'characters') {
+    const chars: any[] = Array.isArray(entry.characters) ? entry.characters : [];
+    return chars.reduce<{ index?: number; part?: 'prompt' | 'uc'; text: string }[]>(
+      (acc, c) =>
+        acc.concat([
+          { index: c.index, part: 'prompt', text: String(c.prompt ?? '') },
+          { index: c.index, part: 'uc', text: String(c.uc ?? '') },
+        ]),
+      [],
+    );
+  }
+  return [{ text: String(entry.value ?? '') }];
+}
+
+function presetHits(session: AgentSessionView, deps: AgentReadDeps, m: Matcher): Hit[] {
+  const workflows = workflowsOf(session, deps).filter((w) => {
+    const def = deps.workflowDef(w.type);
+    return !!def && !def.i2i; // 변형 작업 종류는 사전 세팅이 씬마다(scene_edit 쪽에서 찾음)
+  });
+  const sel = session.selectedWorkflow;
+  // 추가 프롬프트(session)는 프로젝트에 하나 — 지금 고른 작업 종류에 그 칸이 있으면 거기, 없으면 칸이 있는 첫 작업 종류에 한 번만
+  const hasExtra = (type: string) => {
+    const r = resolvePresetTarget(session, deps, { workflow: type, name: undefined });
+    return r.ok && promptFieldsOf(r.target.def, r.target.presetPlain, r.target.sharedPlain, session.extraPrompt).prompts.some((p) => p.source === 'session');
+  };
+  const extraOwner =
+    sel && workflows.some((w) => w.type === sel.workflowType) && hasExtra(sel.workflowType)
+      ? sel.workflowType
+      : workflows.map((w) => w.type).find(hasExtra);
+
+  const hitsOf = (t: PresetTarget, sources: readonly ('preset' | 'shared' | 'session')[]): Hit[] => {
+    const revision = lazy(() => presetRevisionOfTarget(session, t));
+    const presetName = t.presetPlain ? t.presetName ?? null : null;
+    const { prompts } = promptFieldsOf(t.def, t.presetPlain, t.sharedPlain, session.extraPrompt);
+    return prompts
+      .filter((p) => sources.includes(p.source as 'preset'))
+      .reduce<Hit[]>((acc, p) => {
+        const source = p.source as 'preset' | 'shared' | 'session';
+        const field = String(p.field);
+        const hits = presetEntryTexts(p as Record<string, any>)
+          .map((x) => ({ ...x, hit: m.hitIn(x.text) }))
+          .filter((x) => x.hit !== undefined)
+          .map(
+            (x): Hit => ({
+              group: 'presets',
+              // 공용 값·추가 프롬프트는 프리셋 하나에 속하지 않는다 — 「몇 개에서」는 그 칸의 주인으로 센다
+              owner: source === 'preset' ? `${t.type}\u0000${presetName ?? ''}` : source === 'shared' ? `${t.type}\u0000(shared)` : '(session)',
+              tool: 'preset_edit',
+              where: {
+                kind: 'preset',
+                workflow: t.type,
+                presetName,
+                source,
+                field,
+                ...(x.index !== undefined ? { index: x.index, part: x.part } : {}),
+              },
+              revision,
+              text: x.text,
+              hit: x.hit as FieldHit,
+              extra: { label: String(p.label ?? field) },
+            }),
+          );
+        return acc.concat(hits);
+      }, []);
+  };
+
+  return workflows.reduce<Hit[]>((acc, w) => {
+    const first = resolvePresetTarget(session, deps, { workflow: w.type, name: undefined });
+    if (!first.ok) return acc;
+    const base = first.target;
+    // 프리셋 값은 프리셋마다, 공용 값·추가 프롬프트는 그 작업 종류의 기본 대상(이름 생략 = 지금 고른 것·첫 프리셋)에 한 번
+    const perPreset = base.names.reduce<Hit[]>((inner, name) => {
+      const r = name === base.presetName ? first : resolvePresetTarget(session, deps, { workflow: w.type, name });
+      return r.ok ? inner.concat(hitsOf(r.target, ['preset'])) : inner;
+    }, []);
+    const noPresets = base.names.length === 0 ? hitsOf(base, ['preset']) : [];
+    const common = hitsOf(base, w.type === extraOwner ? ['shared', 'session'] : ['shared']);
+    return acc.concat(perPreset, noPresets, common);
+  }, []);
+}
+
+function pieceHits(session: AgentSessionView, deps: AgentReadDeps, m: Matcher): Hit[] {
+  const local = session.library;
+  const global = deps.globalPieceLibrary();
+  const project = { id: session.id, name: session.name };
+  const entries = (map: ReadonlyMap<string, AgentPieceLibraryView> | undefined): [string, AgentPieceLibraryView][] =>
+    map ? Array.from(map.entries()) : [];
+  const items = pieceItems('project', entries(local), local, global).concat(pieceItems('global', entries(global), local, global));
+  const revisions: Record<string, () => string> = Object.create(null);
+  const revisionOf = (scope: 'project' | 'global', group: string) => {
+    const key = `${scope}\u0000${group}`;
+    if (!revisions[key]) {
+      revisions[key] = lazy(() => pieceGroupRevision(project, scope, group, scope === 'project' ? local?.get(group) : global.get(group)));
+    }
+    return revisions[key];
+  };
+  return items
+    .map((p, at) => ({ p, at, hit: m.hitIn(p.prompt) }))
+    .filter((x) => x.hit !== undefined)
+    .map(({ p, at, hit }): Hit => {
+      // piece_edit 는 이 프로젝트의 조각만, 같은 이름이면 그룹의 앞 것만 고친다(뒤의 같은 이름 조각 = 가려짐)
+      const editable = p.scope === 'project' && !p.shadowed;
+      return {
+        group: 'pieces',
+        // 같은 그룹에 같은 이름의 조각이 여럿일 수 있어 「몇 개에서」는 목록 자리로 센다
+        owner: `piece\u0000${at}`,
+        tool: editable ? 'piece_edit' : null,
+        where: { kind: 'piece', scope: p.scope, group: p.group, name: p.name, reference: p.reference },
+        revision: revisionOf(p.scope, p.group),
+        text: p.prompt,
+        hit: hit as FieldHit,
+        extra: {
+          editable,
+          ...(p.shadowed ? { shadowed: true } : {}),
+          ...(p.multi ? { multi: true } : {}),
+        },
+      };
+    });
+}
+
+// ── 4. 결과 ──
+
+/** 찾은 곳 앞뒤 문맥(짧게 — 칸의 글 전체를 싣지 않는다). 잘린 쪽에는 … */
+export function contextOf(text: string, start: number, end: number) {
+  const from = Math.max(0, start - PROMPT_SEARCH_CONTEXT_CHARS);
+  const to = Math.min(text.length, end + PROMPT_SEARCH_CONTEXT_CHARS);
+  return {
+    before: (from > 0 ? '…' : '') + text.slice(from, start),
+    match: text.slice(start, end),
+    after: text.slice(end, to) + (to < text.length ? '…' : ''),
+  };
+}
+
+function itemOf(h: Hit) {
+  return {
+    tool: h.tool,
+    where: h.where,
+    revision: h.revision(),
+    count: h.hit.count,
+    context: contextOf(h.text, h.hit.start, h.hit.end),
+    ...(h.hit.commentCount > 0 ? { inComment: h.hit.commentCount } : {}),
+    ...(h.extra ?? {}),
+  };
+}
+
+const distinct = (list: readonly string[]) => list.filter((x, i) => list.indexOf(x) === i).length;
+
+export const PROMPT_SEARCH_NOTE =
+  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_detail·preset_detail·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
+
+export async function promptSearch(input: PromptSearchInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const session = deps.getSession();
+  if (!session) throw new ActionInputError(NO_PROJECT);
+  const m = matcherOf(input.query, input.match);
+  const { scope } = input;
+  const hits = ([] as Hit[])
+    .concat(scope === 'all' || scope === 'scenes' ? sceneHits(session, deps, input, m) : [])
+    .concat(scope === 'all' || scope === 'presets' ? presetHits(session, deps, m) : [])
+    .concat(scope === 'all' || scope === 'pieces' ? pieceHits(session, deps, m) : []);
+  const summaryOf = (group: Hit['group'], unit: string) => {
+    const list = hits.filter((h) => h.group === group);
+    return { results: list.length, [unit]: distinct(list.map((h) => h.owner)) };
+  };
+  const summary = {
+    ...(scope === 'all' || scope === 'scenes' ? { scenes: summaryOf('scenes', 'scenes') } : {}),
+    ...(scope === 'all' || scope === 'presets' ? { presets: summaryOf('presets', 'presets') } : {}),
+    ...(scope === 'all' || scope === 'pieces' ? { pieces: summaryOf('pieces', 'pieces') } : {}),
+  };
+  const page = hits.slice(input.offset, input.offset + input.limit);
+  const nextOffset = input.offset + page.length < hits.length ? input.offset + page.length : null;
+  const { result, bytes } = okResult({
+    project: session.name,
+    query: input.query,
+    match: input.match,
+    scope,
+    ...(input.type ? { type: input.type } : {}),
+    total: hits.length,
+    matches: hits.reduce((n, h) => n + h.hit.count, 0),
+    summary,
+    offset: input.offset,
+    nextOffset,
+    items: page.map(itemOf),
+    note: hits.length === 0 ? PROMPT_SEARCH_EMPTY_NOTE : PROMPT_SEARCH_NOTE,
+  });
+  if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);
+  return result;
+}
+
+export const PROMPT_SEARCH_EMPTY_NOTE =
+  "찾지 못했습니다. match 'tag' 는 구획 하나가 통째로 같아야 걸립니다 — 글 일부로 찾으려면 match 'text'. 태그 사전에서 태그를 찾는 것은 tag_search 입니다.";
+
+// ── 5. 행동 정의 ──
+
+export const PROMPT_SEARCH_DESCRIPTION =
+  '열린 프로젝트에서 어떤 말이 어느 프롬프트 칸에 쓰였는지 한 번에 찾습니다(읽기만 — 아무것도 바꾸지 않음). 찾는 범위는 쓰기 도구가 고칠 수 있는 프롬프트 칸과 같습니다: 씬(생성·변형)의 조합 조각 글·조각의 캐릭터 덧붙임·씬 네거티브·씬 캐릭터 프롬프트의 글과 네거티브·씬 캐릭터 공통 네거티브·변형 씬 사전 세팅의 프롬프트 칸(scene_edit 의 target 들), 프로젝트 사전 세팅의 프롬프트 칸(모든 작업 종류·모든 프리셋 — preset_detail 의 prompts), 프롬프트 조각의 글(이 프로젝트 + 전역 — 전역 조각은 읽기만). 씬 이름·이미지·생성 결과·해상도 같은 값은 찾지 않습니다. 태그 사전에서 태그를 찾는 것은 이 도구가 아니라 tag_search 입니다. ' +
+  "일치 방식(match): 'text'(기본) = 글자 그대로의 부분 일치, 대소문자 무시, ##주석## 안의 글자도 찾음(결과의 inComment = 주석 안에서 찾은 수) / 'tag' = 쉼표·줄바꿈으로 나눈 구획 하나가 통째로 그 말과 같을 때만 — 가중치(1.2::…::)·괄호({ } [ ])·artist: 를 벗기고 밑줄과 공백·대소문자를 같게 보고 비교, 주석 안은 보지 않음(생성에 쓰이는 구획만). 예: 'tag' 로 smile 을 찾으면 smiley face 는 걸리지 않음. 'tag' 의 query 는 구획 하나(쉼표 없이)이고, artist:이름 으로 찾으면 작가 접두가 있는 구획만, 이름만 쓰면 접두와 무관. 조각 참조(<그룹.이름>)를 쓰는 곳은 'text' 로 <그룹.이름> 을 찾거나, 'tag' 로 그 참조 하나를 찾습니다(참조만 있는 구획). " +
+  'scope = all(기본)·scenes·presets·pieces, type(scene·inpaint)은 씬 종류만 좁힘. ' +
+  '결과 items 의 where 는 tool 에 적힌 쓰기 도구(scene_edit·preset_edit·piece_edit)의 입력과 같은 말이고 revision 은 그 대상의 개정 번호라, 찾은 뒤 바로 그 도구를 부를 수 있습니다(text 에는 칸의 새 글 전체 — context 는 찾은 곳 앞뒤 일부뿐이니 새 글을 만들 때는 상세 도구로 칸 전체를 읽으세요). count = 그 칸에서 찾은 횟수, context = 첫 곳의 앞뒤. summary 는 범위별 결과 수와 몇 개의 씬·사전 세팅·조각에서 나왔는지. ' +
+  `쪽을 나눠 읽습니다 — offset 부터 limit 개, 다음 쪽은 nextOffset(없으면 null). 결과가 약 ${Math.round(AGENT_RESULT_MAX_BYTES / 1000)}KB 를 넘으면 자르지 않고 limit 을 줄이라는 오류를 돌려줍니다.`;
+
+export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, AgentReadDeps> = {
+  name: 'prompt_search',
+  title: '프롬프트 찾기',
+  description: PROMPT_SEARCH_DESCRIPTION,
+  kind: 'read',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      query: {
+        type: 'string',
+        minLength: 1,
+        maxLength: PROMPT_SEARCH_QUERY_MAX_LENGTH,
+        description: "찾을 말. match 'tag' 면 구획 하나(태그 하나 또는 <그룹.이름> 하나, 쉼표 없이).",
+      },
+      match: {
+        type: 'string',
+        enum: [...MATCHES],
+        description: "'text'(기본) = 부분 일치·대소문자 무시·주석 안 포함 / 'tag' = 구획이 통째로 같음(장식·밑줄/공백·대소문자 무시, 주석 제외).",
+      },
+      scope: {
+        type: 'string',
+        enum: [...SCOPES],
+        description: "'all'(기본)·'scenes'(씬)·'presets'(프로젝트 사전 세팅)·'pieces'(프롬프트 조각).",
+      },
+      type: {
+        type: 'string',
+        enum: ['scene', 'inpaint'],
+        description: "씬 종류만 좁힘 — 'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬. 생략 = 둘 다. scope 'all'·'scenes' 에서만.",
+      },
+      offset: { type: 'integer', minimum: 0, description: '건너뛸 결과 수. 기본 0.' },
+      limit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: PROMPT_SEARCH_MAX_LIMIT,
+        description: `가져올 결과 수. 기본 ${PROMPT_SEARCH_DEFAULT_LIMIT}, 최대 ${PROMPT_SEARCH_MAX_LIMIT}.`,
+      },
+    },
+    required: ['query'],
+    additionalProperties: false,
+  },
+  parse: parsePromptSearch,
+  humanConfirm: false,
+  recovery: 'none-needed',
+  available: () => true,
+  describe: () => '프롬프트 찾기 읽기',
+  run: (input, ctx) => promptSearch(input, ctx.deps),
+};

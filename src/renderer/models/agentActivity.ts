@@ -27,7 +27,8 @@ export type AgentActivityTool =
   | 'combo_edit'
   | 'scene_arrange'
   | 'scene_rename'
-  | 'preset_arrange';
+  | 'preset_arrange'
+  | 'piece_edit';
 
 export interface AgentActivityItem {
   readonly id: number;

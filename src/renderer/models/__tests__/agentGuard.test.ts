@@ -190,8 +190,10 @@ const AGENT_FILES = [
   'agentEndpoint.ts',
   'agentGate.ts',
   'agentPermission.ts',
+  'agentPieceEdit.ts',
   'agentPresetArrange.ts',
   'agentPresetEdit.ts',
+  'agentPromptSearch.ts',
   'agentPromptTools.ts',
   'agentReadShared.ts',
   'agentReadTools.ts',
@@ -236,6 +238,8 @@ const RUNTIME_IMPORTS: Record<string, readonly string[]> = {
     '../agentActivityApp',
     '../batchInsert',
     '../comboSlotOps',
+    '../pieceLibraryOps', // 프로젝트 조각 편집(A4 파트 5)의 새 그룹·새 조각 처음 값과 자리 — 화면(PieceEditor)과 같은 함수
+    '../pieceUndo', // 프로젝트 조각 기록(A4 파트 5) — 화면과 같은 editPieceGroups·editPieceLibrary
     '../presetArrange', // 사전 세팅 구성 편집(A4 파트 4)의 새 프리셋·복제본 — 화면(PreSetEdtior)과 같은 함수
     '../presetUndo',
     '../sceneArrange', // 씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수
@@ -266,9 +270,11 @@ const PURE_MODULES = [
   'renderer/models/comboPieceDuplicate.ts', // 조각 복제 계획(comboSlotOps 가 불러옴)
   'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate·scene_arrange 의 복제 — nameInput 에서 옮김)
   'renderer/models/nameRules.ts', // 이름 검사 validateName(A4 파트 3 — 화면과 같은 함수, nameInput 에서 옮김)
+  'renderer/models/pieceLibraryOps.ts', // 조각 그룹·조각 추가의 처음 값·자리·이름 규칙(A4 파트 5 — 화면의 조각 편집 창과 piece_edit 가 함께 쓰는 단일 출처)
   'renderer/models/presetArrange.ts', // 사전 세팅 추가·복제·이름 규칙(A4 파트 4 — 화면의 사전 세팅 편집기와 preset_arrange 가 함께 쓰는 단일 출처)
   'renderer/models/promptAutocomplete.ts', // 자동완성 낱말 다듬기
   'renderer/models/promptCommentSyntax.ts', // 주석 문법
+  'renderer/models/promptFind.ts', // 찾기 일치(A4 파트 6 prompt_search 의 text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수, 불러오는 것 없음)
   'renderer/models/promptWeightSyntax.ts', // 가중치 문법(artistTags·promptAutocomplete 가 불러옴)
   'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
   'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange 가 불러옴 — 의존성 없는 리프)
@@ -359,6 +365,8 @@ const ALLOWED_EXPRESSIONS: Record<string, readonly string[]> = {
     // A4 파트 3 씬 이름 변경 — 화면과 같은 서비스(models/index 의 sceneStructureOps 배선 = SessionService.renameScene,
     // 다른 창 잠금·withLock·폴더 이동을 서비스가 지킨다). 변형 씬 renameInpaintScene 은 금지 이름에 걸리지 않는다.
     'structure.renameScene(',
+    // A4 파트 5 프로젝트 조각 편집 — 그룹·조각을 더한 뒤 화면(PieceEditor reloadDB)과 같은 자동완성 사전 갱신(조각 이름 목록만 다시 읽음)
+    'sessionService.reloadPieceLibraryDB(',
   ],
 };
 

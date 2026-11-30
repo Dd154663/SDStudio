@@ -532,6 +532,24 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneEditInput) {
   };
 }
 
+// ── 찾기(prompt_search — A4 파트 6)가 쓰는 읽기 전용 조회 ──
+
+/** scene_edit 항목에서 「자리」만(고칠 값·revision 제외) — prompt_search 결과의 where 와 같은 말. */
+export type SceneEditSpot = Pick<SceneEditItem, 'type' | 'name' | 'target' | 'column' | 'row' | 'index' | 'field'>;
+
+/**
+ * 그 자리를 scene_edit 가 고칠 수 있으면 지금 글(고치기 전 값), 고칠 수 없는 자리거나 글이 아닌 칸(켬끔)이면 undefined.
+ * 자리 해석·거부 판정은 scene_edit 의 준비 단계와 같은 함수(generationChange·variantChange) — 찾는 범위와 고치는 범위가 한 벌이다.
+ * 만든 변경의 apply 는 부르지 않는다(읽기만). 부르는 쪽(prompt_search)은 쓰기를 막은 씬 보기를 넘긴다.
+ */
+export function sceneEditTextAt(scene: AgentSceneView, spot: SceneEditSpot, deps: AgentReadDeps): string | undefined {
+  const item: SceneEditItem =
+    spot.target === 'piece_enabled' ? { ...spot, at: 0, revision: '', enabled: true } : { ...spot, at: 0, revision: '', text: '' };
+  const c = spot.type === 'scene' ? generationChange(scene, item) : variantChange(scene, item, deps);
+  if (typeof c === 'string' || !c.isText) return undefined;
+  return c.before as string;
+}
+
 // ── 4. 행동 정의 ──
 
 const SCENE_TYPE_PROP = {

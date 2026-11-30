@@ -574,8 +574,12 @@ describe('관문·접속점', () => {
       'scene_arrange',
       'scene_rename',
       'preset_arrange',
+      'piece_edit',
+      // A4 파트 6 — 읽기 도구지만 맨 뒤
+      'prompt_search',
     ]);
-    for (const t of tools.slice(7)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    for (const t of tools.slice(7, 15)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
   });
 
   test('도구 정의: 평평한 스키마·targetScenes·접속점에 열면 edit 표시', () => {

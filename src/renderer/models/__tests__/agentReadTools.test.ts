@@ -98,6 +98,9 @@ describe('정의', () => {
       'scene_arrange',
       'scene_rename',
       'preset_arrange',
+      'piece_edit',
+      // A4 파트 6 — 읽기 도구지만 맨 뒤
+      'prompt_search',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -382,7 +385,7 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    expect(list.ok && (list.result as any).tools).toHaveLength(14);
+    expect(list.ok && (list.result as any).tools).toHaveLength(16);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);
@@ -412,6 +415,12 @@ describe('읽기 전용', () => {
     await runAgentTool('piece_list', {}, deps);
     await runAgentTool('prompt_preview', { name: 'a' }, deps);
     await runAgentTool('prompt_preview', { type: 'inpaint', name: 'v' }, deps);
+    // A4 파트 6 — prompt_search(읽기 도구지만 등록 순서는 맨 뒤라 AgentToolName 밖)
+    const found = await runAgentTool('prompt_search' as any, { query: '1girl' }, deps);
+    expect(found.isError).toBeFalsy();
+    expect((found.structuredContent as any).total).toBe(1);
+    await runAgentTool('prompt_search' as any, { query: '1girl', match: 'tag' }, deps);
+    await runAgentTool('prompt_search' as any, { query: 'p', type: 'inpaint' }, deps);
     expect(calls).toEqual([]);
     expect(scenesSet).not.toHaveBeenCalled();
     expect(scenesDelete).not.toHaveBeenCalled();

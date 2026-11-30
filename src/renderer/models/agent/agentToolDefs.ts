@@ -27,6 +27,8 @@ export const PIECE_LIST_DEFAULT_LIMIT = 30;
 export const PIECE_LIST_MAX_LIMIT = 100;
 export const PIECE_QUERY_MAX_LENGTH = 100;
 export const PIECE_GROUP_MAX_LENGTH = 300;
+/** 조각 이름 글자 수 상한(A4 파트 5 piece_edit — 그룹 이름과 같은 값) */
+export const PIECE_NAME_MAX_LENGTH = 300;
 export const PROMPT_PREVIEW_DEFAULT_LIMIT = 3;
 export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */

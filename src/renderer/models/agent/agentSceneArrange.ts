@@ -43,7 +43,7 @@ import {
   WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
-import type { AgentArrangeStep, Prepared } from './agentWriteShared';
+import type { AgentArrangeLabelOp, AgentArrangeStep, Prepared } from './agentWriteShared';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 
 export const SCENE_ARRANGE_OP_NAMES = ['add', 'duplicate', 'move', 'sort_by_name'] as const;
@@ -279,8 +279,26 @@ function changedCountOf(plan: ArrangePlan): number {
   return plan.views.filter((v) => v.changed).length;
 }
 
+/** 이름표에 쓰는 「실제로 바뀐 연산」(하나면 그 연산이 이름표에 — A4 파트 5 다듬기) */
+function labelOpsOf(plan: ArrangePlan): AgentArrangeLabelOp[] {
+  return plan.views
+    .filter((v) => v.changed)
+    .map((v): AgentArrangeLabelOp => {
+      switch (v.op) {
+        case 'add':
+          return { op: 'add', name: v.name ?? '' };
+        case 'duplicate':
+          return { op: 'duplicate', name: v.name ?? '', newName: v.new_name ?? '' };
+        case 'move':
+          return { op: 'move', name: v.name ?? '' };
+        default:
+          return { op: 'sort_by_name' };
+      }
+    });
+}
+
 function labelOf(deps: AgentReadDeps, plan: ArrangePlan): string {
-  return deps.writer ? deps.writer.undoLabels.sceneArrange(sceneKindWord(plan.type), changedCountOf(plan)) : '';
+  return deps.writer ? deps.writer.undoLabels.sceneArrange(sceneKindWord(plan.type), labelOpsOf(plan)) : '';
 }
 
 function applyArrangePlan(deps: AgentReadDeps, plan: ArrangePlan): void {

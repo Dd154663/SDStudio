@@ -55,6 +55,7 @@ import {
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
 import type { AgentActivityRecord } from '../agentActivity';
+import { agentLabelBody } from '../agentActivity';
 
 const index = jest.requireMock('..');
 const appStateMock = jest.requireMock('../AppService').appState;
@@ -486,7 +487,8 @@ describe('preset_arrange — 1초 병합(selectWorkflowRecorded 의 병합 키)�
     const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'select', name: 'A' }] });
     expect(r.isError).toBeFalsy();
     const past = service.entries(s).past;
-    expect(past.map((e) => e.label)).toEqual([UNDO_TEXT.presetSelect('B'), UNDO_TEXT.agentPresetArrange('이미지 생성', 1)]);
+    // 바뀐 연산이 하나(고르기)뿐이라 이름표에 그 연산이 실린다(A4 파트 5 다듬기)
+    expect(past.map((e) => e.label)).toEqual([UNDO_TEXT.presetSelect('B'), UNDO_TEXT.agentPresetSelect('A')]);
     expect(recs[0].undoEntryId).toBe(past[1].id);
     expect(sel(s)).toEqual({ workflowType: GEN, presetName: 'A' });
     await service.undo(s);
@@ -503,7 +505,7 @@ describe('preset_arrange — 1초 병합(selectWorkflowRecorded 의 병합 키)�
     const deps = depsWith(service, recs);
     const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'select', name: 'B' }] });
     expect(r.isError).toBeFalsy();
-    const toolLabel = UNDO_TEXT.agentPresetArrange('이미지 생성', 1);
+    const toolLabel = UNDO_TEXT.agentPresetSelect('B');
     clock.now = 1200;
     selectWorkflowRecorded(s, { workflowType: GEN, presetName: 'A' }, UNDO_TEXT.presetSelect('A'), { service });
     const past = service.entries(s).past;
@@ -539,5 +541,32 @@ describe('preset_arrange — 화면 경로와 같은 프리셋', () => {
     expect(s.presets.get(GEN)!.map(json)).toEqual(h.presets.get(GEN)!.map(json));
     // 화면 「새 사전 세팅」은 추가와 함께 고르지만(이 비교 경로는 고르지 않음) 도구는 고르지 않는다
     expect(sel(s)).toEqual({ workflowType: GEN, presetName: 'A' });
+  });
+});
+
+describe('preset_arrange — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐 연산이 하나면 그 연산)', () => {
+  test('연산 하나짜리는 그 연산이 이름표·기록·알림에, 바뀌지 않은 연산은 세지 않음, 둘 이상이면 「… N건」', async () => {
+    const cases: [unknown[], string][] = [
+      [[{ op: 'add', name: 'N' }], '에이전트: 프리셋 추가: N'],
+      [[{ op: 'duplicate', name: 'B' }], '에이전트: 프리셋 복제: B → B 복사본'],
+      [[{ op: 'rename', name: 'A', new_name: 'A1' }], '에이전트: 프리셋 이름 변경: A → A1'],
+      [[{ op: 'select', name: 'B' }], '에이전트: 프리셋 고르기: B'],
+      // A 는 이미 고른 것(바뀌지 않음) — 실제로 바뀐 것은 추가 하나
+      [[{ op: 'select', name: 'A' }, { op: 'add', name: 'N' }], '에이전트: 프리셋 추가: N'],
+      [[{ op: 'add', name: 'N' }, { op: 'select', name: 'N' }], '에이전트: 사전 세팅 구성 편집 2건(이미지 생성)'],
+    ];
+    for (const [ops, label] of cases) {
+      const s = makeSession();
+      const service = makeService();
+      const recs: AgentActivityRecord[] = [];
+      const deps = depsWith(service, recs);
+      const r = await call(deps, { list_revision: await listRev(deps), ops });
+      expect(r.isError).toBeFalsy();
+      expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+      expect(data(r).undo.label).toBe(label);
+      expect(recs.map((x) => x.label)).toEqual([label]);
+      expect(recs[0].undoEntryId).toBe(service.entries(s).past[0].id);
+      expect(agentLabelBody(label)).toBe(label.slice('에이전트: '.length));
+    }
   });
 });

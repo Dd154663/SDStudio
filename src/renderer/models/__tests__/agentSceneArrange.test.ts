@@ -59,6 +59,7 @@ import {
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
 import type { AgentActivityRecord } from '../agentActivity';
+import { agentLabelBody } from '../agentActivity';
 
 const index = jest.requireMock('..');
 const appStateMock = jest.requireMock('../AppService').appState;
@@ -520,5 +521,34 @@ describe('확인 창 글·도구 정의', () => {
     const items = (def.inputSchema as any).properties.ops.items.properties;
     for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);
     expect(def.targetScenes!(def.parse({ list_revision: 'r1.a.b', ops: [{ op: 'move', name: 'A', to: 'first' }] }), {} as any)).toEqual([]);
+  });
+});
+
+describe('scene_arrange — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐 연산이 하나면 그 연산)', () => {
+  test('연산 하나짜리는 그 연산이 이름표·기록·알림에, 바뀌지 않은 연산은 세지 않음, 둘 이상이면 「… N건」', async () => {
+    const cases: [unknown[], string][] = [
+      [[{ op: 'add', name: 'N' }], '에이전트: 씬 추가: N'],
+      [[{ op: 'duplicate', name: 'A' }], '에이전트: 씬 복제: A → A 복사본'],
+      [[{ op: 'move', name: 'A', to: 'first' }], '에이전트: 씬 이동: A'],
+      [[{ op: 'sort_by_name' }], '에이전트: 씬 이름순 정렬(생성 씬)'],
+      // C 는 이미 맨 앞(바뀌지 않음) — 실제로 바뀐 것은 추가 하나
+      [[{ op: 'move', name: 'C', to: 'first' }, { op: 'add', name: 'N' }], '에이전트: 씬 추가: N'],
+      [[{ op: 'add', name: 'N' }, { op: 'move', name: 'N', to: 'first' }], '에이전트: 씬 구성 편집 2건(생성 씬)'],
+    ];
+    for (const [ops, label] of cases) {
+      const s = makeSession();
+      const service = makeService();
+      const recs: AgentActivityRecord[] = [];
+      const deps = depsWith(service, fakeStructure().ops, recs);
+      const r = await call(deps, { list_revision: await listRev(deps), ops });
+      expect(r.isError).toBeFalsy();
+      expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+      expect(data(r).undo.label).toBe(label);
+      expect(recs.map((x) => x.label)).toEqual([label]);
+      expect(recs[0].undoEntryId).toBe(service.entries(s).past[0].id);
+      // 알림·「최근 한 일」은 머리 「에이전트: 」를 뗀 말을 보여 준다
+      expect(agentLabelBody(label)).toBe(label.slice('에이전트: '.length));
+    }
+    expect(UNDO_TEXT.agentSceneSort('변형')).toBe('에이전트: 씬 이름순 정렬(변형 씬)');
   });
 });

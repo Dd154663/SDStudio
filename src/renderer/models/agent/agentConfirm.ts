@@ -311,6 +311,39 @@ function presetArrangeLines(p: any): string[] {
   return capLines(list.map((v: any) => `· ${presetArrangeOpLine(v)}`));
 }
 
+/** piece_edit 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 5). 글 고침은 describeTextChange(바뀐 부분이 보이게) */
+function pieceEditOpLine(v: any): string {
+  const group = sceneNameOf(v?.group);
+  const ref = clipText(String(v?.reference ?? ''), CONFIRM_NAME_MAX);
+  const multiWord = (on: unknown) => (on === true ? '켬' : '끔');
+  switch (v?.op) {
+    case 'add_group':
+      return `그룹 추가 ${group}`;
+    case 'add_piece': {
+      const text = typeof v?.text === 'string' && v.text ? valueOf(v.text) : '(빈 글)';
+      return `${group}에 조각 추가 ${sceneNameOf(v?.name)}: ${text}${v?.multi === true ? ' (랜덤 줄 선택 켬)' : ''}`;
+    }
+    case 'edit_piece': {
+      const text =
+        typeof v?.before === 'string' && typeof v?.after === 'string' && v.before !== v.after
+          ? [`글 고침: ${describeTextChange(v.before, v.after)}`]
+          : [];
+      const multi =
+        typeof v?.multi === 'boolean' && typeof v?.multi_before === 'boolean' && v.multi !== v.multi_before
+          ? [`랜덤 줄 선택 ${multiWord(v.multi_before)} → ${multiWord(v.multi)}`]
+          : [];
+      return `${ref} ${text.concat(multi).join(' / ')}`;
+    }
+    default:
+      return String(v?.op ?? '');
+  }
+}
+
+function pieceEditLines(p: any): string[] {
+  const list = Array.isArray(p?.ops) ? p.ops.filter((v: any) => v && v.changed !== false) : [];
+  return capLines(list.map((v: any) => `· ${pieceEditOpLine(v)}`));
+}
+
 /**
  * 확인 창의 글. preview = 정의의 preview 결과의 structuredContent(모양은 도구마다 — 쓰기 도구 셋의 미리보기).
  * 모르는 도구는 바뀔 내용 줄 없이 머리·요약·끝 문장만.
@@ -331,6 +364,7 @@ export function buildAgentConfirmText(input: {
   else if (input.tool === 'scene_arrange') lines = arrangeLines(p);
   else if (input.tool === 'scene_rename') lines = renameLines(p);
   else if (input.tool === 'preset_arrange') lines = presetArrangeLines(p);
+  else if (input.tool === 'piece_edit') lines = pieceEditLines(p);
   return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
     .concat(lines.length > 0 ? [lines.join('\n')] : [])
     .concat([CONFIRM_TEXT.foot(seconds)])

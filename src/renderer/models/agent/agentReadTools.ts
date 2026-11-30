@@ -66,6 +66,7 @@ import {
 import type { AgentWriteOps } from './agentWriteShared';
 import type { AgentConfirmRunner } from './agentActions';
 import { AGENT_WRITE_ACTIONS } from './agentWriteTools';
+import { PROMPT_SEARCH_DEF } from './agentPromptSearch';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -593,6 +594,7 @@ function readAction<I>(
 /**
  * 실제 등록부: 읽기 일곱(AGENT_TOOL_NAMES 순서) 뒤에 쓰기 셋(A2 파트 4 — agentWriteTools.ts, 종류 edit).
  * 쓰기 셋은 AGENT_ENDPOINT_KINDS 에 edit 가 없어 접속점 목록에 나오지 않고 부르면 모르는 도구와 같은 답이다(A3 에서 연다).
+ * A4 파트 6 의 읽기 도구 prompt_search(agentPromptSearch.ts)는 쓰기 도구들 뒤, 맨 끝에 둔다.
  */
 export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   readAction('project_overview', parseProjectOverview, projectOverview),
@@ -603,6 +605,8 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   readAction('piece_list', parsePieceList, pieceList),
   readAction('prompt_preview', parsePromptPreview, promptPreview),
   ...AGENT_WRITE_ACTIONS,
+  // A4 파트 6 — 읽기 도구지만 맨 뒤(이미 나간 목록의 순서를 바꾸지 않는다 — 설치된 확장의 사본·고정 테스트)
+  PROMPT_SEARCH_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

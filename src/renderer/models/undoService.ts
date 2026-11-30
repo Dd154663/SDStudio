@@ -349,6 +349,22 @@ export const UNDO_TEXT = {
   agentSceneRenameMany: (count: number) => `에이전트: 씬 이름 변경 ${count}개`,
   // A4 파트 4 — 사전 세팅(그림체 프리셋) 구성 편집(추가·복제·이름 변경·고르기, 한 호출 = 1항목). title = 작업 종류 이름
   agentPresetArrange: (title: string, count: number) => `에이전트: 사전 세팅 구성 편집 ${count}건(${title})`,
+  // A4 파트 5 다듬기 — 실제로 바뀐 연산이 하나뿐인 호출은 그 연산을 이름표에(둘 이상이면 위의 「… N건」). 머리 「에이전트: 」 고정
+  agentSceneAdd: (name: string) => `에이전트: 씬 추가: ${name}`,
+  agentSceneDuplicate: (from: string, to: string) => `에이전트: 씬 복제: ${from} → ${to}`,
+  agentSceneMove: (name: string) => `에이전트: 씬 이동: ${name}`,
+  agentSceneSort: (kindWord: string) => `에이전트: 씬 이름순 정렬(${kindWord} 씬)`,
+  agentPresetAdd: (name: string) => `에이전트: 프리셋 추가: ${name}`,
+  agentPresetDuplicate: (from: string, to: string) => `에이전트: 프리셋 복제: ${from} → ${to}`,
+  agentPresetRename: (from: string, to: string) => `에이전트: 프리셋 이름 변경: ${from} → ${to}`,
+  agentPresetSelect: (name: string) => `에이전트: 프리셋 고르기: ${name}`,
+  // A4 파트 5 — 프로젝트 조각 편집(그룹 추가·조각 추가·글 고침, 한 호출 = 1항목). ref = <그룹.이름>
+  agentPieceGroupAdd: (group: string) => `에이전트: 조각 그룹 추가: ${group}`,
+  agentPieceAdd: (ref: string) => `에이전트: 조각 추가: ${ref}`,
+  agentPieceText: (ref: string) => `에이전트: 조각 글 고침: ${ref}`,
+  // 글은 그대로이고 랜덤 줄 선택(multi)만 바꾼 edit_piece
+  agentPieceMulti: (ref: string) => `에이전트: 조각 랜덤 줄 선택 변경: ${ref}`,
+  agentPieceEdit: (count: number) => `에이전트: 조각 편집 ${count}건`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

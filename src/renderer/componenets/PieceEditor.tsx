@@ -43,6 +43,14 @@ import {
   renamePieceRecorded,
   touchPieceEdit,
 } from '../models/pieceUndo';
+import {
+  addPieceGroupTo,
+  appendPieceTo,
+  newPieceGroupJSON,
+  newPieceJSON,
+  pieceGroupNameRules,
+  pieceNameRules,
+} from '../models/pieceLibraryOps';
 import type { UndoPending } from '../models/undoService';
 import { UNDO_TEXT } from '../models/undoService';
 
@@ -476,20 +484,16 @@ const PieceEditor = observer(({ onClose }: { onClose: () => void }) => {
 
   const addLibrary = async () => {
     const source = scope === 'local' ? curSession!.library : globalPieceService.library;
+    // 처음 값·자리·이름 규칙 = pieceLibraryOps(에이전트 piece_edit 의 add_group 과 같은 함수)
     const name = await promptName({
       title: '조각그룹의 이름을 입력하세요',
-      kind: 'pieceGroup',
-      existing: (n) => source.has(n),
+      ...pieceGroupNameRules((n) => source.has(n)),
     });
     if (!name) return;
-    const newLib = PieceLibrary.fromJSON({
-      version: 1,
-      pieces: [],
-      name: name,
-    });
+    const newLib = PieceLibrary.fromJSON(newPieceGroupJSON(name));
     editPieceGroups(curSession, source, [name], UNDO_TEXT.pieceGroupAdd(name), () => {
       if (scope === 'local') {
-        source.set(name, newLib);
+        addPieceGroupTo(source, name, newLib);
       } else {
         globalPieceService.addLibrary(name, newLib);
       }
@@ -955,10 +959,10 @@ const PieceEditor = observer(({ onClose }: { onClose: () => void }) => {
             <button
               className="py-2 px-8 rounded-xl back-lllgray"
               onClick={async () => {
+                // 처음 값·자리·이름 규칙 = pieceLibraryOps(에이전트 piece_edit 의 add_piece 와 같은 함수)
                 const name = await promptName({
                   title: '조각의 이름을 입력하세요',
-                  kind: 'piece',
-                  existing: (n) => curPieceLibrary.pieces.some((p) => p.name === n),
+                  ...pieceNameRules(curPieceLibrary.pieces),
                 });
                 if (!name) return;
                 editPieceLibrary(
@@ -966,13 +970,7 @@ const PieceEditor = observer(({ onClose }: { onClose: () => void }) => {
                   curPieceLibrary,
                   (g) => UNDO_TEXT.pieceAdd(g, name),
                   () => {
-                    curPieceLibrary!.pieces.push(
-                      Piece.fromJSON({
-                        name: name,
-                        prompt: '',
-                        multi: false,
-                      }),
-                    );
+                    appendPieceTo(curPieceLibrary!, Piece.fromJSON(newPieceJSON(name)));
                   },
                 );
                 reloadDB();

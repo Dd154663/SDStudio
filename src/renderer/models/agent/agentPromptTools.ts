@@ -191,8 +191,8 @@ function restValues(plain: unknown, source: 'preset' | 'shared', taken: Readonly
   return sanitizeForAgent(rest, source);
 }
 
-/** 프로젝트에 있는 작업 종류(프리셋·공용 값이 있는 것 + 지금 고른 것) */
-function workflowsOf(session: AgentSessionView, deps: AgentReadDeps) {
+/** 프로젝트에 있는 작업 종류(프리셋·공용 값이 있는 것 + 지금 고른 것) — prompt_search(A4 파트 6)도 같은 목록을 훑는다. */
+export function workflowsOf(session: AgentSessionView, deps: AgentReadDeps) {
   const types = Array.from(
     new Set(
       mapEntries(session.presets)
@@ -364,7 +364,7 @@ export function parsePieceList(args: unknown): PieceListInput {
   };
 }
 
-interface PieceItem {
+export interface PieceItem {
   scope: 'project' | 'global';
   group: string;
   name: string;
@@ -379,8 +379,11 @@ function hasPiece(lib: AgentPieceLibraryView | undefined, name: string): boolean
   return !!lib && lib.pieces.some((p) => p.name === name);
 }
 
-/** 프롬프트에서 쓰이는 순서(PromptService.tryExpandPiece — 프로젝트 그룹에서 먼저 찾고 없으면 전역, 같은 그룹 안에서는 앞의 것). */
-function pieceItems(
+/**
+ * 프롬프트에서 쓰이는 순서(PromptService.tryExpandPiece — 프로젝트 그룹에서 먼저 찾고 없으면 전역, 같은 그룹 안에서는 앞의 것).
+ * prompt_search(A4 파트 6)도 같은 목록·같은 가려짐 판정으로 조각을 훑는다.
+ */
+export function pieceItems(
   scope: 'project' | 'global',
   libs: [string, AgentPieceLibraryView][],
   local: ReadonlyMap<string, AgentPieceLibraryView> | undefined,
