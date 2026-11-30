@@ -573,6 +573,7 @@ describe('관문·접속점', () => {
       'combo_edit',
       'scene_arrange',
       'scene_rename',
+      'preset_arrange',
     ]);
     for (const t of tools.slice(7)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
   });

@@ -28,20 +28,25 @@
 //   · 씬 이름 변경(A4 파트 3 scene_rename): models/index 의 sceneStructureOps(되돌리기 기록과 같은 배선 = SessionService.renameScene·
 //     renameInpaintScene — 다른 창 잠금·withLock·폴더 이동은 서비스가 지킨다)를 첫 await 전에 부르고, 끝나면 화면과 같은
 //     recordSceneRename 을 「에이전트: …」 묶음 하나로(기다림 뒤 동기로 — 묶음을 기다림 너머로 열어 두지 않는다).
+//   · 사전 세팅 구성 편집(A4 파트 4 preset_arrange): 바깥 묶음 하나 안에 화면과 같은 기록 함수 — 추가·복제 = editPresetList(+ Session.addPreset,
+//     새 프리셋·복제본은 presetArrange 의 newPresetNamed·duplicatePresetOf 에 workFlowService.buildPreset·presetFromJSON 을 넘겨),
+//     이름 = renamePresetRecorded, 고르기 = selectWorkflowRecorded. 추가·복제는 선택을 바꾸지 않는다(화면 「새 사전 세팅」과 다른 점).
 //   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
 //     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
-import { backend, sceneStructureOps, sessionService } from '..';
+import { backend, sceneStructureOps, sessionService, workFlowService } from '..';
 import { appState } from '../AppService';
 import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';
 import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';
 import { editingScenesNow } from '../sceneEditingRegistry';
 import type { SceneFieldKey } from '../sceneFieldUndo';
 import { editWorkflowFields } from '../presetUndo';
+import { editPresetList, renamePresetRecorded, selectWorkflowRecorded } from '../presetUndo';
 import type { WorkflowFieldType } from '../presetUndo';
+import { duplicatePresetOf, newPresetNamed } from '../presetArrange';
 import { editVariantScenesFields } from '../variantSceneUndo';
 import type { VariantFieldKeys } from '../variantSceneUndo';
 import { undoService, UNDO_TEXT } from '../undoService';
@@ -59,6 +64,7 @@ import type {
   AgentArrangeStep,
   AgentBatchInsertCounts,
   AgentBatchInsertOptions,
+  AgentPresetStep,
   AgentScenePromptEdit,
   AgentWriteOps,
 } from './agentWriteShared';
@@ -228,6 +234,54 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     }
     return created;
   };
+  /**
+   * 사전 세팅 구성 편집(A4 파트 4 preset_arrange) — 바깥 묶음 하나(이름표 label) 안에서 단계마다 화면과 같은 기록 함수를 부른다:
+   * 추가 = presetArrange.newPresetNamed(workFlowService.buildPreset — 화면 「새 사전 세팅」·「새 그림체 추가」와 같은 처음 값) +
+   * Session.addPreset(맨 끝)을 editPresetList 로 / 복제 = presetArrange.duplicatePresetOf(workFlowService.presetFromJSON — 화면 「그림체 복제」와
+   * 같은 toJSON 재역직렬화, 대표 이미지 파일 이름은 원본과 같음) + addPreset 을 editPresetList 로 / 이름 = renamePresetRecorded(고른 것이면
+   * 선택 이름도) / 고르기 = selectWorkflowRecorded. **추가·복제는 선택을 바꾸지 않는다**(화면 「새 사전 세팅」은 추가와 함께 고르지만,
+   * 에이전트가 만들 때마다 사람이 쓰는 선택이 말없이 바뀌지 않게 — 고르기는 select 단계로만). 묶음 안의 고르기는 묶음의 하위 항목이라
+   * selectWorkflowRecorded 의 1초 병합이 묶음 밖(사람의 직전·직후 고르기)과 합쳐지지 않는다(undoService 의 병합 대상 = 열린 묶음의 맨 끝 하위 항목).
+   */
+  const arrangePresetsNow = (
+    s: Session,
+    type: string,
+    steps: readonly AgentPresetStep[],
+    label: string,
+  ): { name: string }[] => {
+    let created: { name: string }[] = [];
+    const presetOf = (name: string): any => {
+      const p = s.getPreset(type, name);
+      // 준비 단계(같은 동기 흐름에서 다시 확인함)가 있다고 본 프리셋이라 없을 수 없다 — 그래도 없으면 조용히 넘기지 않는다
+      if (!p) throw new Error(`사전 세팅 구성 편집: 프리셋 「${name}」을(를) 찾지 못했습니다.`);
+      return p;
+    };
+    flushSceneFieldEdit();
+    const group = service.beginGroup(s, label);
+    try {
+      for (const step of steps) {
+        if (step.kind === 'add') {
+          const preset = newPresetNamed(() => workFlowService.buildPreset(type), step.name);
+          editPresetList(s, UNDO_TEXT.presetAdd(step.name), () => s.addPreset(preset), { service });
+          created = created.concat([preset]);
+        } else if (step.kind === 'duplicate') {
+          // 살아있는 프리셋의 toJSON() 재역직렬화라 null(모르는 작업 종류)이 나올 수 없다(화면 「그림체 복제」와 같은 식)
+          const preset = duplicatePresetOf(presetOf(step.from), step.name, (json) => workFlowService.presetFromJSON(json));
+          editPresetList(s, UNDO_TEXT.presetDuplicate(step.name), () => s.addPreset(preset), { service });
+          created = created.concat([preset]);
+        } else if (step.kind === 'rename') {
+          renamePresetRecorded(s, presetOf(step.from), step.name, { service });
+        } else {
+          selectWorkflowRecorded(s, { workflowType: type, presetName: step.name }, UNDO_TEXT.presetSelect(step.name), {
+            service,
+          });
+        }
+      }
+    } finally {
+      group.commit();
+    }
+    return created;
+  };
   /** 묶음 편집 하나를 부르고, 그것이 쌓은 맨 위 항목(이름표가 같은 새 항목)을 잡아 둔다 */
   const marked = <R>(session: Session, label: string, run: () => R): R => {
     lastEntry = undefined;
@@ -308,6 +362,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         AgentWriteOps['arrangeScenes']
       >;
     },
+    arrangePresets(session, workflowType, steps, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => arrangePresetsNow(s, workflowType, steps, label));
+    },
     async renameOneScene(session, scene, newName, label) {
       const s = session as unknown as Session;
       const sc = scene as unknown as GenericScene;
@@ -345,6 +403,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       sceneArrange: (kindWord, count) => UNDO_TEXT.agentSceneArrange(kindWord, count),
       sceneRename: (from, to) => UNDO_TEXT.agentSceneRename(from, to),
       sceneRenameMany: (count) => UNDO_TEXT.agentSceneRenameMany(count),
+      presetArrange: (title, count) => UNDO_TEXT.agentPresetArrange(title, count),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

@@ -190,6 +190,7 @@ const AGENT_FILES = [
   'agentEndpoint.ts',
   'agentGate.ts',
   'agentPermission.ts',
+  'agentPresetArrange.ts',
   'agentPresetEdit.ts',
   'agentPromptTools.ts',
   'agentReadShared.ts',
@@ -235,6 +236,7 @@ const RUNTIME_IMPORTS: Record<string, readonly string[]> = {
     '../agentActivityApp',
     '../batchInsert',
     '../comboSlotOps',
+    '../presetArrange', // 사전 세팅 구성 편집(A4 파트 4)의 새 프리셋·복제본 — 화면(PreSetEdtior)과 같은 함수
     '../presetUndo',
     '../sceneArrange', // 씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수
     '../sceneEditingRegistry',
@@ -264,6 +266,7 @@ const PURE_MODULES = [
   'renderer/models/comboPieceDuplicate.ts', // 조각 복제 계획(comboSlotOps 가 불러옴)
   'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate·scene_arrange 의 복제 — nameInput 에서 옮김)
   'renderer/models/nameRules.ts', // 이름 검사 validateName(A4 파트 3 — 화면과 같은 함수, nameInput 에서 옮김)
+  'renderer/models/presetArrange.ts', // 사전 세팅 추가·복제·이름 규칙(A4 파트 4 — 화면의 사전 세팅 편집기와 preset_arrange 가 함께 쓰는 단일 출처)
   'renderer/models/promptAutocomplete.ts', // 자동완성 낱말 다듬기
   'renderer/models/promptCommentSyntax.ts', // 주석 문법
   'renderer/models/promptWeightSyntax.ts', // 가중치 문법(artistTags·promptAutocomplete 가 불러옴)
@@ -326,7 +329,8 @@ const ALLOWED_EXPRESSIONS: Record<string, readonly string[]> = {
   'agentWriteRuntime.ts': [
     // 불러오기(한 모듈에 한 줄)
     "import { runInAction } from 'mobx';",
-    "import { backend, sceneStructureOps, sessionService } from '..';",
+    // A4 파트 4 에서 workFlowService(사전 세팅 처음 값 buildPreset·복제 presetFromJSON — 화면과 같은 함수)를 더함
+    "import { backend, sceneStructureOps, sessionService, workFlowService } from '..';",
     "import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';",
     "import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';",
     "import { editWorkflowFields } from '../presetUndo';",

@@ -288,6 +288,29 @@ function renameLines(p: any): string[] {
   return list.length > 1 ? lines.concat([CONFIRM_TEXT.renameEach]) : lines;
 }
 
+/** preset_arrange 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 4) */
+function presetArrangeOpLine(v: any): string {
+  switch (v?.op) {
+    case 'add':
+      return `프리셋 추가 ${sceneNameOf(v.name)}`;
+    case 'duplicate':
+      return `${sceneNameOf(v.name)} 복제 → ${sceneNameOf(v.new_name)}`;
+    case 'rename':
+      return `${sceneNameOf(v.name)} → ${sceneNameOf(v.new_name)}로 이름 변경`;
+    case 'select':
+      return typeof v?.current === 'string'
+        ? `${sceneNameOf(v.name)} 고르기(지금 ${sceneNameOf(v.current)})`
+        : `${sceneNameOf(v.name)} 고르기`;
+    default:
+      return String(v?.op ?? '');
+  }
+}
+
+function presetArrangeLines(p: any): string[] {
+  const list = Array.isArray(p?.ops) ? p.ops.filter((v: any) => v && v.changed !== false) : [];
+  return capLines(list.map((v: any) => `· ${presetArrangeOpLine(v)}`));
+}
+
 /**
  * 확인 창의 글. preview = 정의의 preview 결과의 structuredContent(모양은 도구마다 — 쓰기 도구 셋의 미리보기).
  * 모르는 도구는 바뀔 내용 줄 없이 머리·요약·끝 문장만.
@@ -307,6 +330,7 @@ export function buildAgentConfirmText(input: {
   else if (input.tool === 'combo_edit') lines = comboLines(p);
   else if (input.tool === 'scene_arrange') lines = arrangeLines(p);
   else if (input.tool === 'scene_rename') lines = renameLines(p);
+  else if (input.tool === 'preset_arrange') lines = presetArrangeLines(p);
   return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
     .concat(lines.length > 0 ? [lines.join('\n')] : [])
     .concat([CONFIRM_TEXT.foot(seconds)])

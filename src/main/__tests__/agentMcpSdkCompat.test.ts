@@ -111,6 +111,7 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'combo_edit',
     'scene_arrange',
     'scene_rename',
+    'preset_arrange',
   ]);
   expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   for (const t of tools.slice(7)) {

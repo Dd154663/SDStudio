@@ -162,6 +162,19 @@ export interface AgentWriteOps {
    * 「에이전트: …」의 묶음 하나로 감싸 1항목. 이름이 실제로 바뀌었으면 true, 다른 창 잠금으로 조용히 돌아왔으면 false, 서비스 오류는 던진다.
    */
   renameOneScene(session: AgentSessionView, scene: AgentSceneView, newName: string, label: string): Promise<boolean>;
+  /**
+   * 사전 세팅 구성 편집(A4 파트 4 preset_arrange) — 한 작업 종류의 그림체 프리셋 목록에 steps 를 적힌 순서대로 적용한다. 화면과 같은 길:
+   * 새 프리셋 = presetArrange.newPresetNamed(workFlowService.buildPreset) + Session.addPreset(맨 끝)을 editPresetList 로, 복제 =
+   * presetArrange.duplicatePresetOf(workFlowService.presetFromJSON) + addPreset 을 editPresetList 로, 이름 = renamePresetRecorded(고른 것이면
+   * 선택 이름도), 고르기 = selectWorkflowRecorded. **추가·복제는 선택을 바꾸지 않는다**(화면의 「새 사전 세팅」과 다름 — 고르기는 select 단계).
+   * 되돌리기 1항목(바깥 묶음 하나 — 묶음을 열기 전에 열린 편집 세션 확정). 돌려줌 = 새로 생긴 프리셋(적힌 순서).
+   */
+  arrangePresets(
+    session: AgentSessionView,
+    workflowType: string,
+    steps: readonly AgentPresetStep[],
+    label: string,
+  ): readonly { name: string }[];
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -180,6 +193,7 @@ export interface AgentWriteOps {
     sceneArrange(kindWord: string, count: number): string;
     sceneRename(from: string, to: string): string;
     sceneRenameMany(count: number): string;
+    presetArrange(workflowTitle: string, count: number): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -199,9 +213,16 @@ export type AgentArrangeStep =
   | { kind: 'move'; name: string; index: number }
   | { kind: 'sort' };
 
+/** preset_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 작업 종류 목록의 이름) */
+export type AgentPresetStep =
+  | { kind: 'add'; name: string }
+  | { kind: 'duplicate'; from: string; name: string }
+  | { kind: 'rename'; from: string; name: string }
+  | { kind: 'select'; name: string };
+
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {
-  tool: 'scene_edit' | 'preset_edit' | 'batch_insert' | 'combo_edit' | 'scene_arrange' | 'scene_rename';
+  tool: 'scene_edit' | 'preset_edit' | 'batch_insert' | 'combo_edit' | 'scene_arrange' | 'scene_rename' | 'preset_arrange';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;

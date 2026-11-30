@@ -491,8 +491,8 @@
     "note": "조각 이름 변경 — 결정 4(씬의 <그룹.조각> 참조를 고치지 않음, SPEC F8)"
   },
   "recorded:renamePresetRecorded": {
-    "planned": "A4-4",
-    "note": "사전 세팅 이름"
+    "by": "preset_arrange",
+    "note": "사전 세팅 이름(op rename — 고른 것이면 선택 이름도 따라감, 화면과 같은 함수)"
   },
   "recorded:renameTemplateRecorded": {
     "excluded": "other-scope",
@@ -523,8 +523,9 @@
     "note": "내보내기 프리셋 저장(전역 설정)"
   },
   "recorded:selectWorkflowRecorded": {
-    "planned": "A4-4",
-    "note": "사전 세팅 고르기(1초 병합 키 — 파트 4 에서 판단)"
+    "by": "preset_arrange",
+    "partial": true,
+    "note": "사전 세팅 고르기(op select — 지금 고른 작업 종류 안에서만, 작업모드 바꾸기는 범위 밖). 바깥 묶음 안이라 1초 병합이 사람의 고르기와 합쳐지지 않음(테스트 고정)"
   },
   "recorded:setArtistImageFamilyRecorded": {
     "excluded": "other-scope",
@@ -936,8 +937,9 @@
     "note": "조각 순서 끌어 놓기 — 조사 후보(순서)이나 승인된 파트 5 범위(추가·글·그룹 추가)에 순서가 없음"
   },
   "undo:beginPresetListRecord": {
-    "planned": "A4-4",
-    "note": "사전 세팅 추가·복제·이름 묶음"
+    "by": "preset_arrange",
+    "partial": true,
+    "note": "사전 세팅 추가·복제(editPresetList 가 감싸는 기록). 이 입구를 직접 쓰는 불러오기·글로벌→프로젝트는 범위 밖"
   },
   "undo:beginSceneDelete": {
     "later": "A5",
@@ -976,8 +978,9 @@
     "note": "프로젝트 조각 추가·글·multi(전역은 범위 밖)"
   },
   "undo:editPresetList": {
-    "planned": "A4-4",
-    "note": "사전 세팅 추가·복제(삭제는 A5)"
+    "by": "preset_arrange",
+    "partial": true,
+    "note": "사전 세팅 추가·복제(op add·duplicate — 화면과 같은 함수). 삭제는 A5, 카드 순서는 범위 밖"
   },
   "undo:editSceneFields": {
     "by": "scene_edit",

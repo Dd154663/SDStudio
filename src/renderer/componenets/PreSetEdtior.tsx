@@ -55,7 +55,9 @@ import {
 } from '../models';
 import { toPARR } from '../models/PromptService';
 import { appState } from '../models/AppService';
-import { promptName, suggestFolderCopyName, validateName } from '../models/nameInput';
+import { promptName, validateName } from '../models/nameInput';
+// 추가·복제·이름 규칙의 계산(2026-11-30 A4 파트 4 — 에이전트 preset_arrange 와 같은 함수)
+import { duplicatePresetOf, newPresetNamed, presetCopyName, presetNameRules } from '../models/presetArrange';
 import { confirmPresetDelete } from '../models/presetDeleteConfirm';
 import { observer } from 'mobx-react-lite';
 import {
@@ -522,11 +524,7 @@ const InnerEditor: React.FC<InnerEditorProps> = ({ type, shared, preset }) => {
               setName(trimmed);
               return;
             }
-            const problem = validateName(trimmed, {
-              kind: 'style',
-              current: preset.name,
-              existing: (n) => presets.some((x) => x !== preset && x.name === n),
-            });
+            const problem = validateName(trimmed, presetNameRules('style', presets, preset));
             if (problem) {
               appState.pushMessage(problem, 'error');
               return;
@@ -733,12 +731,10 @@ const ProfilePreSetSelect = observer(({}) => {
             onClick={async () => {
               const name = await promptName({
                 title: '그림체 이름을 입력하세요',
-                kind: 'style',
-                existing: (n) => presets.some((x) => x.name === n),
+                ...presetNameRules('style', presets),
               });
               if (!name) return;
-              const newPreset = workFlowService.buildPreset(type);
-              newPreset.name = name;
+              const newPreset = newPresetNamed(() => workFlowService.buildPreset(type), name);
               // addPreset 경유(이름 중복 처리 단일 지점 — 조사 F4. 선택은 바꾸지 않는 기존 동작 유지)
               editPresetList(curSession, UNDO_TEXT.presetAdd(name), () => curSession!.addPreset(newPreset));
             }}
@@ -1133,12 +1129,10 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
         onClick={async () => {
           const name = await promptName({
             title: '사전 세팅 이름을 입력하세요',
-            kind: 'preset',
-            existing: (n) => presets.some((x) => x.name === n),
+            ...presetNameRules('preset', presets),
           });
           if (!name) return;
-          const newPreset = workFlowService.buildPreset(workflowType);
-          newPreset.name = name;
+          const newPreset = newPresetNamed(() => workFlowService.buildPreset(workflowType), name);
           // 추가 + 선택 = 1항목(U3b)
           editPresetList(curSession, UNDO_TEXT.presetAdd(name), () => {
             curSession.addPreset(newPreset);
@@ -1227,10 +1221,7 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
                     // 현재 이름을 채워 연다 — 바꾸지 않고 확인하면 아무것도 하지 않는다(D2)
                     const newName = await promptName({
                       title: '새 사전 세팅 이름을 입력하세요',
-                      kind: 'preset',
-                      current: option.name,
-                      existing: (n) =>
-                        presets.some((x) => x !== option && x.name === n),
+                      ...presetNameRules('preset', presets, option),
                     });
                     if (!newName) return;
                     // 선택 중이면 선택 이름도 함께 — 되돌리기 1항목(U3b)
@@ -1246,14 +1237,11 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    const newPreset = workFlowService.presetFromJSON(
-                      option.toJSON(),
-                    );
                     // 복제 이름 단일 규칙(2026-11-14 M2 C6) — 「X 복사본」→「X 복사본 (2)」(종전 「X copy 1」)
-                    const newName = suggestFolderCopyName(option.name, (n) =>
-                      presets.some((x) => x.name === n),
+                    const newName = presetCopyName(option.name, presets);
+                    const newPreset = duplicatePresetOf(option, newName, (json) =>
+                      workFlowService.presetFromJSON(json),
                     );
-                    newPreset.name = newName;
                     editPresetList(curSession, UNDO_TEXT.presetDuplicate(newName), () =>
                       curSession!.addPreset(newPreset),
                     );
