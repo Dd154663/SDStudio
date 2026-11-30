@@ -74,8 +74,14 @@ describe('조각 복제 버튼 배선', () => {
   const slotPiece = src.slice(src.indexOf('export const SlotPiece'), src.indexOf('// 씬별 캐릭터 프롬프트 에디터'));
 
   test('editSlots 와 새 문구 comboDuplicatePiece 로 1항목', () => {
+    // 2026-11-30 A4 파트 2: 끼워 넣기 계산은 models/comboSlotOps.duplicateSlotPiece(안에서 planSlotPieceDuplicate)로 옮겼다 —
+    // 화면은 같은 editSlots·이름표 안에서 그 함수를 부른다(뜻 그대로: 같은 열 바로 다음 자리에 사본 1항목)
     expect(slotPiece).toMatch(
-      /editSlots\(scene, UNDO_TEXT\.comboDuplicatePiece\(slotsSceneName\(scene\)\), \(\) => \{\s*scene\.slots\[plan\.slotIndex\]\.splice\(plan\.insertAt, 0, PromptPiece\.fromJSON\(plan\.json\)\);/,
+      /editSlots\(scene, UNDO_TEXT\.comboDuplicatePiece\(slotsSceneName\(scene\)\), \(\) => \{\s*duplicateSlotPiece\(scene\.slots, at, makeSlotPiece\);/,
+    );
+    const ops = fs.readFileSync(path.join(__dirname, '../comboSlotOps.ts'), 'utf8');
+    expect(ops).toMatch(
+      /const plan = planSlotPieceDuplicate\(slots, piece, ''\);[\s\S]*?slots\[plan\.slotIndex\]\.splice\(plan\.insertAt, 0, makePiece\(init\)\);/,
     );
     expect(UNDO_TEXT.comboDuplicatePiece('씬1')).toBe('조합 셀 복제: 씬1');
   });

@@ -3,7 +3,7 @@
 // 읽기 전용 보장: 이 파일은 deps 의 조회 함수만 부른다 — 세션 열기(sessionService.get: 로드·마이그레이션),
 // 목록 다시 세우기(gameService.refreshList), 캐시 파일 쓰기(fetchImageSmall), 저장·persist·삭제, appState 변경 메서드를
 // 부르지 않는다. 씬 객체에서도 읽기만 한다(toJSON 같은 직렬화도 쓰지 않고 필요한 칸만 직접 골라 담는다).
-// 테스트: agentReadTools.test.ts(변경 함수 미호출 + 소스 검사).
+// 테스트: agentReadTools.test.ts(변경 함수 미호출), 소스 검사는 agentGuard.test.ts.
 //
 // A2 파트 1: 도구마다 parse(입력 검증)와 run(결과 만들기)으로 나눠 행동 정의(agentActions.ts)로 등록하고,
 // 접속점 규칙·실행 순서(agentEndpoint.ts)와 관문(agentGate.ts)을 거친다. 바깥 동작(목록·결과·오류 문구)은 A0 와 같다.
@@ -54,7 +54,7 @@ import {
   sceneTypeOf,
   utf8ByteLength,
 } from './agentReadShared';
-import { revisionOfScene as sharedRevisionOfScene } from './agentRevision';
+import { revisionOfScene as sharedRevisionOfScene, sceneListRevision } from './agentRevision';
 import {
   parsePieceList,
   parsePresetDetail,
@@ -327,6 +327,15 @@ export function revisionOfScene(session: AgentSessionView, scene: AgentSceneView
   return sharedRevisionOfScene(session, scene);
 }
 
+/**
+ * 씬 목록 번호(A4 파트 1 — agentRevision.sceneListRevision). 재료 = 그 종류 씬 Map 의 키 순서(get(name) 으로 찾는 키 = 화면 순서).
+ * 구조를 고치는 도구가 같은 함수로 다시 계산해 대조한다.
+ */
+export function sceneListRevisionOf(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
+  const map = type === 'scene' ? session.scenes : session.inpaints;
+  return sceneListRevision({ id: session.id, name: session.name }, type, Array.from(map.keys()));
+}
+
 const COMBINATION_NOTE =
   'slots 의 바깥 배열 = 조합 열, 안쪽 배열 = 그 열의 대안 조각입니다. 열마다 켜진 조각을 하나씩 골라 이은 조합 하나가 각각 한 장의 프롬프트가 됩니다(total = 열마다 켜진 수의 곱, 켜진 조각이 없는 열이 있으면 0, 열이 없으면 1).';
 
@@ -365,6 +374,8 @@ async function sceneList(input: SceneListInput, deps: AgentReadDeps): Promise<Ag
   const { type, offset, limit, query } = input;
   const session = requireSession(deps);
   let list = scenesOf(session, type);
+  // 목록 번호(A4 파트 1)는 검색·쪽 나누기 전의 그 종류 전체 목록 기준
+  const listRevision = sceneListRevisionOf(session, type);
   if (query) list = list.filter((s) => s.name.toLowerCase().includes(query));
   const page = list.slice(offset, offset + limit);
   const nextOffset = offset + page.length < list.length ? offset + page.length : null;
@@ -375,6 +386,7 @@ async function sceneList(input: SceneListInput, deps: AgentReadDeps): Promise<Ag
     offset,
     nextOffset,
     items: page.map((s) => sceneSummary(deps, session, s)),
+    listRevision,
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, limit, offset);
   return result;

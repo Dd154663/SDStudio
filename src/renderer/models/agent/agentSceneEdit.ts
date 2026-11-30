@@ -3,8 +3,7 @@
 // · 고치는 것은 프롬프트 글자뿐: 조합 조각의 글·켬끔·캐릭터 덧붙임, 씬 네거티브, 씬 캐릭터 프롬프트의 글·네거티브,
 //   씬 캐릭터 공통 네거티브, 변형 씬 사전 세팅의 프롬프트 칸(작업 종류 정의에서 프롬프트 변수로 판정되는 것 — promptVarKind).
 // · 조각은 자리(열·행)로 가리킨다(조각 id 는 화면이 뒤늦게 채우는 값이라 개정 번호에서도 뺐다).
-// · 빈 조합(생성 씬 slots `[]`·`[[]]`)에 쓰라는 요청은 거부 — 편집 창의 자동 보정(첫 조각 만들기)은 화면 코드 안에만 있고
-//   모델 쪽 함수가 없다. 조각은 batch_insert 의 새 열로 만든다.
+// · 빈 조합(생성 씬 slots `[]`·`[[]]`)에 쓰라는 요청은 거부 — 첫 조각은 combo_edit(create_first_piece — A4 파트 2)로 만든다.
 // · 변형 씬: 조합 모드(미러·조합 모드 I2I·인페인트)의 조각과 씬 고유 사전 세팅의 프롬프트 칸. 조합 변형의 첫 조각(열 0·행 0)은
 //   preset.prompt 와 이중 보관이라 값이 같으면 함께 고친다(batchInsert.insertIntoPiece 와 같은 규칙), 빈 조합이면 preset.prompt 한
 //   조각으로 본다(variantCombo 전개·개정 번호 정규화와 같음). 조합 변형의 preset.prompt 를 preset_field 로 직접 고치는 것은 거부.
@@ -175,7 +174,7 @@ interface ScenePlan {
 }
 
 export const EMPTY_COMBO_REASON =
-  '이 씬의 조합에 조각이 없습니다 — 조각을 새로 만드는 것은 이 도구가 하지 않습니다. batch_insert 의 slot \'new-column\' 으로 조각을 만든 뒤 다시 읽고 고치세요.';
+  '이 씬의 조합에 조각이 없습니다 — 조각을 새로 만드는 것은 이 도구가 하지 않습니다. combo_edit 의 op \'create_first_piece\' 로 첫 조각(열 0·행 0)을 만든 뒤 그 결과의 revision 으로 다시 고치세요.';
 export const NOT_COMBO_VARIANT_REASON =
   '이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — target \'preset_field\', field \'prompt\' 로 프롬프트를 고치세요.';
 export const COMBO_MIDDLE_REASON =
@@ -545,7 +544,7 @@ export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentRea
   name: 'scene_edit',
   title: '씬 프롬프트 편집',
   description:
-    '열린 프로젝트의 씬 프롬프트 글자만 고칩니다(여러 씬·여러 칸을 한 번에). 먼저 scene_detail 로 그 씬을 읽어 revision 과 조각 자리(slots 의 열 column·행 row, 0부터)를 확인하고, 받은 revision 을 그대로 넣으세요(같은 씬의 항목은 같은 값). 고칠 수 있는 것(target): 조합 조각의 글(piece_prompt)·켬끔(piece_enabled)·조각의 캐릭터 덧붙임(piece_character), 씬 네거티브(scene_negative), 씬 캐릭터 프롬프트의 글(character_prompt)·네거티브(character_negative), 씬 캐릭터 공통 네거티브(scene_character_negative), 변형 씬 사전 세팅의 프롬프트 칸(preset_field — 예: prompt·uc). text 는 덧붙일 말이 아니라 그 칸의 새 글 전체입니다. 항목 하나라도 맞지 않으면 아무것도 바꾸지 않고 항목별 사유를 모두 답합니다(전부 아니면 전무). 해상도·시드·이미지·씬 추가/삭제/이름·조합 열 추가/삭제는 고치지 않습니다(새 열은 batch_insert). 한 호출 = SDStudio 되돌리기 한 번. ' +
+    '열린 프로젝트의 씬 프롬프트 글자만 고칩니다(여러 씬·여러 칸을 한 번에). 먼저 scene_detail 로 그 씬을 읽어 revision 과 조각 자리(slots 의 열 column·행 row, 0부터)를 확인하고, 받은 revision 을 그대로 넣으세요(같은 씬의 항목은 같은 값). 고칠 수 있는 것(target): 조합 조각의 글(piece_prompt)·켬끔(piece_enabled)·조각의 캐릭터 덧붙임(piece_character), 씬 네거티브(scene_negative), 씬 캐릭터 프롬프트의 글(character_prompt)·네거티브(character_negative), 씬 캐릭터 공통 네거티브(scene_character_negative), 변형 씬 사전 세팅의 프롬프트 칸(preset_field — 예: prompt·uc). text 는 덧붙일 말이 아니라 그 칸의 새 글 전체입니다. 항목 하나라도 맞지 않으면 아무것도 바꾸지 않고 항목별 사유를 모두 답합니다(전부 아니면 전무). 해상도·시드·이미지·씬 추가/삭제/이름·조합 열 추가/삭제는 고치지 않습니다(조합의 열·조각 구조는 combo_edit). 한 호출 = SDStudio 되돌리기 한 번. ' +
     WRITE_TOOL_COMMON_NOTE,
   kind: 'edit',
   inputSchema: {

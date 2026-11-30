@@ -3,8 +3,14 @@ import { observable } from 'mobx';
 import {
   canonicalString,
   cyrb53,
+  effectivePresetSelection,
+  GLOBAL_PIECES_REVISION_PROJECT,
+  pieceGroupRevision,
+  pieceLibraryRevision,
+  presetListRevision,
   presetRevision,
   projectPart,
+  sceneListRevision,
   RevisionScene,
   sceneRevision,
 } from '../agent/agentRevision';
@@ -187,5 +193,55 @@ describe('사전 세팅 개정 번호', () => {
       presetRevision(project, { ...input, preset: { frontPrompt: '1girl', steps: 28, samplingProfileFamily: 'v5' } }),
     ).toBe(base);
     expect(presetRevision(project, { ...input, extraPrompt: undefined })).toBe(base);
+  });
+});
+
+describe('목록 단위 개정 번호(A4 파트 1)', () => {
+  test('씬 목록 — 이름 순서가 재료, 종류·프로젝트가 다르면 다른 값', () => {
+    const a = sceneListRevision(project, 'scene', ['a', 'b']);
+    expect(a).toMatch(/^r1\.[0-9a-z]+\.[0-9a-z]+$/);
+    expect(sceneListRevision(project, 'scene', ['a', 'b'])).toBe(a);
+    expect(sceneListRevision(project, 'scene', ['b', 'a'])).not.toBe(a);
+    expect(sceneListRevision(project, 'inpaint', ['a', 'b'])).not.toBe(a);
+    expect(sceneListRevision({ id: 'uuid-2', name: '프로젝트' }, 'scene', ['a', 'b']).split('.')[1]).not.toBe(a.split('.')[1]);
+    expect(a.split('.')[1]).toBe(projectPart(project));
+  });
+
+  test('사전 세팅 목록 — 고른 것의 정규화(편집기의 렌더 중 보정과 같은 모양)', () => {
+    const lists = [['SDImageGen', ['기본', '두번째']] as const, ['SDImageGenEasy', ['이지']] as const];
+    expect(effectivePresetSelection({ lists, selected: { workflowType: 'SDImageGen' } }).selected).toEqual({
+      workflowType: 'SDImageGen',
+      presetName: '기본',
+    });
+    expect(effectivePresetSelection({ lists, selected: { workflowType: 'SDImageGen', presetName: '없음' } }).selected?.presetName).toBe('기본');
+    // 고른 종류의 목록이 없으면 편집기가 만드는 default 하나
+    const none = effectivePresetSelection({ lists: [], selected: { workflowType: 'SDImageGen' } });
+    expect(none).toEqual({ lists: { SDImageGen: ['default'] }, selected: { workflowType: 'SDImageGen', presetName: 'default' } });
+    expect(presetListRevision(project, { lists: [], selected: { workflowType: 'SDImageGen' } })).toBe(
+      presetListRevision(project, { lists: [['SDImageGen', ['default']]], selected: { workflowType: 'SDImageGen', presetName: 'default' } }),
+    );
+    const base = presetListRevision(project, { lists, selected: { workflowType: 'SDImageGen', presetName: '기본' } });
+    // 작업 종류의 나열 순서는 뜻이 없다, 같은 종류 안의 순서·고른 것은 뜻이 있다
+    expect(presetListRevision(project, { lists: [lists[1], lists[0]], selected: { workflowType: 'SDImageGen', presetName: '기본' } })).toBe(base);
+    expect(presetListRevision(project, { lists, selected: { workflowType: 'SDImageGen', presetName: '두번째' } })).not.toBe(base);
+    expect(
+      presetListRevision(project, { lists: [['SDImageGen', ['두번째', '기본']], lists[1]], selected: { workflowType: 'SDImageGen', presetName: '기본' } }),
+    ).not.toBe(base);
+    expect(presetListRevision(project, { lists, selected: undefined })).not.toBe(base);
+  });
+
+  test('조각 그룹 — 이름·글·multi 의 순서, multi 는 undefined = false, 전역은 고정 프로젝트 부분, 라이브러리는 그룹 이름 목록', () => {
+    const lib = { pieces: [{ name: 'a', prompt: 'x' }, { name: 'b', prompt: 'y', multi: true }] };
+    const r = pieceGroupRevision(project, 'project', 'g', lib);
+    expect(pieceGroupRevision(project, 'project', 'g', { pieces: [{ name: 'a', prompt: 'x', multi: false }, lib.pieces[1]] })).toBe(r);
+    expect(pieceGroupRevision(project, 'project', 'g', { pieces: [lib.pieces[1], lib.pieces[0]] })).not.toBe(r);
+    expect(pieceGroupRevision(project, 'project', 'g2', lib)).not.toBe(r);
+    expect(pieceGroupRevision(project, 'global', 'g', lib)).not.toBe(r);
+    expect(pieceGroupRevision(project, 'global', 'g', lib)).toBe(pieceGroupRevision({ name: '다른 프로젝트' }, 'global', 'g', lib));
+    expect(pieceGroupRevision(project, 'global', 'g', lib).split('.')[1]).toBe(projectPart(GLOBAL_PIECES_REVISION_PROJECT));
+    expect(pieceGroupRevision(project, 'project', 'g', undefined)).toBe(pieceGroupRevision(project, 'project', 'g', { pieces: [] }));
+    const libRev = pieceLibraryRevision(project, ['a', 'b']);
+    expect(pieceLibraryRevision(project, ['b', 'a'])).not.toBe(libRev);
+    expect(pieceLibraryRevision(project, ['a', 'b', 'c'])).not.toBe(libRev);
   });
 });

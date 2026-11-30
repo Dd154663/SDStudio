@@ -1,6 +1,6 @@
 // AI 에이전트 A2 파트 4 — 쓰기 도구의 실행기(AgentWriteOps)를 실제 앱에 잇는 **유일한** 곳.
 //
-// 이 폴더의 소스 검사(agentReadTools.test.ts)는 금지 이름을 폴더 전체에 그대로 적용하고, 이 파일에서만 아래 호출식을
+// 이 폴더의 소스 검사(agentGuard.test.ts)는 금지 이름을 폴더 전체에 그대로 적용하고, 이 파일에서만 아래 호출식을
 // 「정확한 호출식」 예외 표로 연다. 표에 없는 금지 이름이 이 파일에 나오면 검사가 실패한다.
 //
 // 넣는 것(모두 기존 함수 — 새 저장 경로·새 기록 방식 없음):
@@ -19,11 +19,15 @@
 //   · 창이 숨겨져 있을 때: 창을 숨길 때 ResourceSyncService 가 부르는 바로 그 즉시 저장(flushAllNow)을 한 번.
 //     그 함수는 잠금(withLock)을 잡지 않고, 리소스마다 writeResource(직렬화 → guardResourceWrite → 상태 재확인 → persist 큐)를
 //     거친다 — 저장 가드·persist 순서는 그대로이고, 주기 저장·가시성 저장과 겹쳐도 persist 큐가 순서·최신본 병합을 맡는다.
+//   · 조합 구조 편집(A4 파트 2 combo_edit): editScenesFields(session, [scene], ['slots'], …) 한 번 = 1항목(화면의 조합 에디터
+//     editSlots 와 같은 길 — 생성 씬·조합 변형 모두 slots 만). 그 안에서 comboSlotOps.applyComboSlotOps(미리 계산과 같은 함수)를
+//     진짜 scene.slots 에 돌리고, 새 조각은 화면과 같이 PromptPiece.fromJSON + uuid 로 만든다.
 //   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
 //     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
 
 import { runInAction } from 'mobx';
+import { v4 as uuidv4 } from 'uuid';
 import { backend, sessionService } from '..';
 import { appState } from '../AppService';
 import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';
@@ -36,7 +40,10 @@ import { editVariantScenesFields } from '../variantSceneUndo';
 import type { VariantFieldKeys } from '../variantSceneUndo';
 import { undoService, UNDO_TEXT } from '../undoService';
 import type { UndoService } from '../undoService';
+import { PromptPiece } from '../types';
 import type { GenericScene, InpaintScene, Session } from '../types';
+import { applyComboSlotOps } from '../comboSlotOps';
+import type { ComboFirstPieceRule, ComboSlotOp, SlotPieceInit } from '../comboSlotOps';
 import type { AgentWriteReadiness } from './agentActions';
 import type { AgentBatchInsertCounts, AgentBatchInsertOptions, AgentScenePromptEdit, AgentWriteOps } from './agentWriteShared';
 import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
@@ -117,6 +124,29 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       group.commit();
     }
   };
+  /** 조합 구조 편집(editScenesFields 1항목 — 화면의 editSlots 와 같은 필드) */
+  const editComboSlotsNow = (
+    s: Session,
+    scene: GenericScene,
+    ops: readonly ComboSlotOp[],
+    rule: ComboFirstPieceRule,
+    label: string,
+  ): void => {
+    const makePiece = (init: SlotPieceInit) => PromptPiece.fromJSON({ ...init, id: uuidv4() });
+    editScenesFields(
+      s,
+      [scene],
+      ['slots'],
+      label,
+      () =>
+        runInAction(() => {
+          const out = applyComboSlotOps(scene, ops, rule, makePiece);
+          // 미리 계산(사본)에서 전부 된다고 확인한 연산이라 여기서 안 될 수 없다 — 그래도 안 되면 조용히 넘기지 않는다
+          if (!out.ok) throw new Error(`조합 편집 ${out.at + 1}번째 연산을 적용하지 못했습니다(${out.problem.code}).`);
+        }),
+      { service },
+    );
+  };
   /** 묶음 편집 하나를 부르고, 그것이 쌓은 맨 위 항목(이름표가 같은 새 항목)을 잡아 둔다 */
   const marked = <R>(session: Session, label: string, run: () => R): R => {
     lastEntry = undefined;
@@ -183,6 +213,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         ),
       );
     },
+    editComboSlots(session, scene, ops, rule, label) {
+      const s = session as unknown as Session;
+      marked(s, label, () => editComboSlotsNow(s, scene as unknown as GenericScene, ops, rule, label));
+    },
     batchInsert(session, scenes, opts, label) {
       const s = session as unknown as Session;
       return marked(s, label, () => batchInsertNow(s, scenes, opts, label));
@@ -194,6 +228,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       sceneEdit: (names) => UNDO_TEXT.agentSceneEdit(names),
       presetEdit: (owner) => UNDO_TEXT.agentPresetEdit(owner),
       batchInsert: (count) => UNDO_TEXT.agentBatchInsert(count),
+      comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

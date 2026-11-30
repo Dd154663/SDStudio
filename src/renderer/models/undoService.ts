@@ -341,6 +341,7 @@ export const UNDO_TEXT = {
     names.length === 1 ? `에이전트: 씬 프롬프트 편집: ${names[0]}` : `에이전트: 씬 프롬프트 편집 ${names.length}개 씬`,
   agentPresetEdit: (owner: string) => `에이전트: 사전 세팅 프롬프트 편집: ${owner}`,
   agentBatchInsert: (count: number) => `에이전트: 일괄 삽입 ${count}개 씬`,
+  agentComboEdit: (name: string) => `에이전트: 조합 편집: ${name}`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

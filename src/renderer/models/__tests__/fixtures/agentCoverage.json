@@ -1,0 +1,1094 @@
+{
+  "drawer:folder:clone": {
+    "excluded": "other-scope",
+    "note": "폴더 복제"
+  },
+  "drawer:folder:color": {
+    "excluded": "other-scope",
+    "note": "폴더 색"
+  },
+  "drawer:folder:delete": {
+    "later": "A5",
+    "note": "폴더 삭제"
+  },
+  "drawer:folder:export-import": {
+    "excluded": "exception",
+    "note": "폴더 내보내기·불러오기(바깥 불러오기 포함)"
+  },
+  "drawer:folder:folder-template": {
+    "excluded": "other-scope",
+    "note": "폴더 기본 템플릿"
+  },
+  "drawer:folder:new-project": {
+    "excluded": "other-scope",
+    "note": "폴더에 새 프로젝트"
+  },
+  "drawer:folder:new-subfolder": {
+    "excluded": "other-scope",
+    "note": "서브폴더 — 폴더"
+  },
+  "drawer:folder:queue-all": {
+    "later": "A7",
+    "note": "일괄 예약 = 생성"
+  },
+  "drawer:folder:rename": {
+    "excluded": "other-scope",
+    "note": "폴더 이름"
+  },
+  "drawer:project:apply-template": {
+    "excluded": "other-scope",
+    "note": "프로젝트 템플릿 적용 — 템플릿 라이브러리·덮어쓰기(applyProjectTemplateToSession 은 소스 검사 금지 이름)"
+  },
+  "drawer:project:break-inheritance": {
+    "excluded": "other-scope",
+    "note": "폴더 템플릿 상속 끊기 — 폴더·템플릿 영역"
+  },
+  "drawer:project:clone": {
+    "excluded": "other-scope",
+    "note": "프로젝트 복제 — 다른 프로젝트"
+  },
+  "drawer:project:delete": {
+    "later": "A5",
+    "note": "프로젝트 삭제"
+  },
+  "drawer:project:export": {
+    "excluded": "export",
+    "note": "프로젝트 내보내기"
+  },
+  "drawer:project:import": {
+    "excluded": "exception",
+    "note": "프로젝트 불러오기(바깥 불러오기)"
+  },
+  "drawer:project:make-scene-template": {
+    "excluded": "other-scope",
+    "note": "씬 템플릿 만들기 — 템플릿 라이브러리"
+  },
+  "drawer:project:new-window": {
+    "excluded": "screen-only",
+    "note": "새 창에서 열기"
+  },
+  "drawer:project:open-explorer": {
+    "excluded": "screen-only",
+    "note": "파일 탐색기에서 열기"
+  },
+  "drawer:project:queue-all": {
+    "later": "A7",
+    "note": "일괄 예약 = 생성"
+  },
+  "drawer:project:rename": {
+    "excluded": "other-scope",
+    "note": "프로젝트 이름 변경 — 프로젝트 단위(폴더 이동)"
+  },
+  "global:add-session": {
+    "excluded": "other-scope",
+    "note": "새 프로젝트 — 다른 프로젝트"
+  },
+  "global:artist-tag": {
+    "excluded": "other-scope",
+    "note": "작가 태깅 — 전역 작가 라이브러리"
+  },
+  "global:backup-export": {
+    "excluded": "export",
+    "note": "프로젝트 내보내기"
+  },
+  "global:backup-import": {
+    "excluded": "exception",
+    "note": "프로젝트 불러오기(바깥 불러오기)"
+  },
+  "global:batch-insert": {
+    "by": "batch_insert"
+  },
+  "global:character-presets": {
+    "later": "A7",
+    "note": "캐릭터 프리셋 관리·적용 — 결정 5"
+  },
+  "global:delete-session": {
+    "later": "A5",
+    "note": "프로젝트 삭제"
+  },
+  "global:empty-image-trash": {
+    "excluded": "exception",
+    "note": "삭제 이미지 일괄 비우기 = 영구 삭제"
+  },
+  "global:export-images": {
+    "excluded": "export",
+    "note": "이미지 내보내기 창"
+  },
+  "global:find-replace": {
+    "planned": "A4-6",
+    "note": "찾기(읽기) — 「모두 변환」은 닫힘(recorded:replaceAllRecorded)"
+  },
+  "global:import-image": {
+    "excluded": "exception",
+    "note": "바깥 이미지 파일에서 프롬프트 추출(바깥 불러오기)"
+  },
+  "global:new-window": {
+    "excluded": "screen-only",
+    "note": "새 창"
+  },
+  "global:piece-editor": {
+    "planned": "A4-5",
+    "note": "프로젝트 조각 추가·글·그룹 추가(읽기는 piece_list)"
+  },
+  "global:project-browser": {
+    "excluded": "screen-only",
+    "note": "프로젝트 탐색 창"
+  },
+  "global:project-trash": {
+    "excluded": "screen-only",
+    "note": "프로젝트 휴지통 창 열기"
+  },
+  "global:quick-export": {
+    "excluded": "export",
+    "note": "빠른 내보내기"
+  },
+  "global:redo": {
+    "excluded": "by-design",
+    "note": "되돌리기·다시 실행은 도구로 주지 않는다(사람이 하는 일 — 알림의 「되돌리기」 단추 포함)"
+  },
+  "global:scene-template": {
+    "excluded": "other-scope",
+    "note": "씬 템플릿 관리 — 다른 프로젝트·불러오기(나중)"
+  },
+  "global:scene-trash": {
+    "excluded": "screen-only",
+    "note": "씬 휴지통 창 열기(복원은 recorded:restoreSceneFromTrashRecorded)"
+  },
+  "global:shortcut-help": {
+    "excluded": "screen-only",
+    "note": "단축키 도움말"
+  },
+  "global:undo": {
+    "excluded": "by-design",
+    "note": "되돌리기·다시 실행은 도구로 주지 않는다(사람이 하는 일 — 알림의 「되돌리기」 단추 포함)"
+  },
+  "menu:GallaryImage:clipboard": {
+    "excluded": "export",
+    "note": "클립보드로 이미지 복사"
+  },
+  "menu:GallaryImage:copy": {
+    "later": "A6",
+    "note": "다른 씬으로 이미지 복사"
+  },
+  "menu:GallaryImage:delete": {
+    "later": "A5",
+    "note": "이미지 삭제"
+  },
+  "menu:GallaryImage:download": {
+    "excluded": "export",
+    "note": "이미지 내려받기"
+  },
+  "menu:GallaryImage:duplicate": {
+    "later": "A6",
+    "note": "이미지 복제"
+  },
+  "menu:GallaryImage:fav": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기(이미지 상태)"
+  },
+  "menu:GallaryImage:image-edit": {
+    "later": "A6",
+    "note": "이미지 편집"
+  },
+  "menu:GallaryImage:image-settings": {
+    "later": "A6",
+    "note": "이미지의 생성 설정을 사전 세팅·씬에 덮어 적용(undo:beginMetaApplyRecord)"
+  },
+  "menu:GallaryImage:open-grid": {
+    "excluded": "screen-only",
+    "note": "이미지 그리드 열기"
+  },
+  "menu:GallaryImage:reveal": {
+    "excluded": "screen-only",
+    "note": "파일 탐색기에서 열기"
+  },
+  "menu:GallaryImage:save-artist": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리에 저장 — 전역 라이브러리"
+  },
+  "menu:GallaryImage:save-global": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋으로 복사 — 전역 라이브러리"
+  },
+  "menu:GallaryImage:transform": {
+    "later": "A6",
+    "note": "결과 이미지로 변형 씬 만들기"
+  },
+  "menu:GallaryImage:upscale": {
+    "later": "A7",
+    "note": "업스케일(Anlas)"
+  },
+  "menu:HistoryImage:delete": {
+    "later": "A5",
+    "note": "이미지 삭제"
+  },
+  "menu:HistoryImage:download": {
+    "excluded": "export",
+    "note": "이미지 내려받기"
+  },
+  "menu:HistoryImage:fav": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기(이미지 상태)"
+  },
+  "menu:HistoryImage:goto-scene": {
+    "excluded": "screen-only",
+    "note": "해당 씬으로 이동"
+  },
+  "menu:HistoryImage:image-edit": {
+    "later": "A6",
+    "note": "이미지 편집"
+  },
+  "menu:HistoryImage:image-settings": {
+    "later": "A6",
+    "note": "이미지의 생성 설정을 사전 세팅·씬에 덮어 적용(undo:beginMetaApplyRecord)"
+  },
+  "menu:HistoryImage:open-grid": {
+    "excluded": "screen-only",
+    "note": "이미지 그리드 열기"
+  },
+  "menu:HistoryImage:reveal": {
+    "excluded": "screen-only",
+    "note": "파일 탐색기에서 열기"
+  },
+  "menu:HistoryImage:save-global": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋으로 복사 — 전역 라이브러리"
+  },
+  "menu:HistoryImage:upscale": {
+    "later": "A7",
+    "note": "업스케일(Anlas)"
+  },
+  "menu:Image:clipboard": {
+    "excluded": "export",
+    "note": "클립보드로 이미지 복사"
+  },
+  "menu:Image:copy": {
+    "later": "A6",
+    "note": "다른 씬으로 이미지 복사"
+  },
+  "menu:Image:download": {
+    "excluded": "export",
+    "note": "이미지 내려받기"
+  },
+  "menu:Image:duplicate": {
+    "later": "A6",
+    "note": "이미지 복제"
+  },
+  "menu:Image:fav": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기(이미지 상태)"
+  },
+  "menu:Image:image-edit": {
+    "later": "A6",
+    "note": "이미지 편집"
+  },
+  "menu:Image:image-settings": {
+    "later": "A6",
+    "note": "이미지의 생성 설정을 사전 세팅·씬에 덮어 적용(undo:beginMetaApplyRecord)"
+  },
+  "menu:Image:reveal": {
+    "excluded": "screen-only",
+    "note": "파일 탐색기에서 열기"
+  },
+  "menu:Image:save-artist": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리에 저장 — 전역 라이브러리"
+  },
+  "menu:Image:save-global": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋으로 복사 — 전역 라이브러리"
+  },
+  "menu:Image:upscale": {
+    "later": "A7",
+    "note": "업스케일(Anlas)"
+  },
+  "menu:Scene:change-resolution": {
+    "later": "A7",
+    "note": "해상도 — 결정 5(비용 값)"
+  },
+  "menu:Scene:copy-to-project": {
+    "excluded": "other-scope",
+    "note": "다른 프로젝트로 씬 복사"
+  },
+  "menu:Scene:delete": {
+    "later": "A5",
+    "note": "씬 삭제"
+  },
+  "menu:Scene:delete-all-selected-images": {
+    "later": "A5",
+    "note": "이미지 삭제"
+  },
+  "menu:Scene:delete-all-selected-images-except-fav": {
+    "later": "A5",
+    "note": "이미지 삭제"
+  },
+  "menu:Scene:duplicate": {
+    "planned": "A4-3",
+    "note": "씬 복제"
+  },
+  "menu:Scene:edit-combination": {
+    "by": "combo_edit",
+    "partial": true,
+    "note": "조합 에디터 — 열·조각 구조는 combo_edit(A4 파트 2), 조각 글·켬끔은 scene_edit. 창을 여는 것 자체는 화면 동작"
+  },
+  "menu:Scene:edit-prompt": {
+    "excluded": "screen-only",
+    "note": "씬 편집 창 열기"
+  },
+  "menu:Scene:move-back": {
+    "planned": "A4-3",
+    "note": "씬 순서"
+  },
+  "menu:Scene:move-front": {
+    "planned": "A4-3",
+    "note": "씬 순서"
+  },
+  "menu:Scene:queue-add-all-or-selected": {
+    "later": "A7",
+    "note": "예약 = 생성"
+  },
+  "menu:Scene:queue-remove-all-or-selected": {
+    "later": "A7",
+    "note": "예약 빼기(생성 큐)"
+  },
+  "menu:Scene:regenerate-scene": {
+    "later": "A7",
+    "note": "이미지별 설정으로 다시 생성"
+  },
+  "menu:Scene:seed-group-remove": {
+    "excluded": "not-yet",
+    "note": "시드 그룹 — 비용과 무관한 편집이라 열 수 있지만 A4 범위에 넣지 않음(2026-11-30 결정 5: 대안으로만 언급)"
+  },
+  "menu:Scene:seed-group-set": {
+    "excluded": "not-yet",
+    "note": "시드 그룹 — 비용과 무관한 편집이라 열 수 있지만 A4 범위에 넣지 않음(2026-11-30 결정 5: 대안으로만 언급)"
+  },
+  "menu:Scene:variant-apply-mask": {
+    "later": "A6",
+    "note": "인페인트 마스크"
+  },
+  "menu:Scene:variant-attach-image": {
+    "later": "A6",
+    "note": "변형 씬 이미지 첨부"
+  },
+  "menu:Scene:variant-strength": {
+    "excluded": "not-yet",
+    "note": "변형 씬 강도·노이즈 — 조사상 열림이지만 A4 범위(파트 2~6)에도 A5~A8 에도 배정되지 않음"
+  },
+  "menu:Style:delete": {
+    "later": "A5",
+    "note": "그림체(사전 세팅) 삭제 — 확인 창"
+  },
+  "menu:Style:edit": {
+    "excluded": "screen-only",
+    "note": "그림체 편집 창 열기(프롬프트 칸은 preset_edit)"
+  },
+  "menu:Style:export": {
+    "excluded": "export",
+    "note": "그림체 내보내기"
+  },
+  "menu:Style:to-global": {
+    "excluded": "other-scope",
+    "note": "글로벌로 복사 — 전역 라이브러리"
+  },
+  "recorded:addArtistTagPresetRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:addArtistTagRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:addCharacterPresetRecorded": {
+    "later": "A7",
+    "note": "캐릭터 프리셋 추가·복제 — 결정 5(캐릭터 프리셋은 A7)"
+  },
+  "recorded:applyBatchInsertRecorded": {
+    "by": "batch_insert"
+  },
+  "recorded:copyImageToOriginalRecorded": {
+    "later": "A6",
+    "note": "이미지를 원본 씬으로 복사"
+  },
+  "recorded:copyImagesRecorded": {
+    "later": "A6",
+    "note": "이미지 복사"
+  },
+  "recorded:createFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+  },
+  "recorded:createGlobalCharacterFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:deleteFolderRecorded": {
+    "later": "A5",
+    "note": "폴더 삭제"
+  },
+  "recorded:deleteFolderWithProjectsRecorded": {
+    "later": "A5",
+    "note": "폴더째 삭제"
+  },
+  "recorded:deleteGlobalCharacterFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:deleteImageFilesRecorded": {
+    "later": "A5",
+    "note": "이미지 삭제"
+  },
+  "recorded:deleteProjectRecorded": {
+    "later": "A5",
+    "note": "프로젝트 삭제"
+  },
+  "recorded:importProjectScenesRecorded": {
+    "excluded": "other-scope",
+    "note": "다른 프로젝트·파일에서 씬 불러오기(덮어쓰기 포함 — 나중)"
+  },
+  "recorded:instantiateGlobalCharacterPresetsRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 캐릭터 프리셋 → 프로젝트(나중 — 범위안 「넣지 않는 것」)"
+  },
+  "recorded:moveProjectsToFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+  },
+  "recorded:moveToFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+  },
+  "recorded:removeArtistTagPresetRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:removeArtistTagRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:renameArtistRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:renameFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+  },
+  "recorded:renameGlobalCharacterFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:renameGlobalCharacterRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:renameGlobalPresetRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:renamePieceRecorded": {
+    "excluded": "by-design",
+    "note": "조각 이름 변경 — 결정 4(씬의 <그룹.조각> 참조를 고치지 않음, SPEC F8)"
+  },
+  "recorded:renamePresetRecorded": {
+    "planned": "A4-4",
+    "note": "사전 세팅 이름"
+  },
+  "recorded:renameTemplateRecorded": {
+    "excluded": "other-scope",
+    "note": "템플릿 라이브러리"
+  },
+  "recorded:reorderGlobalCharactersRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:replaceAllRecorded": {
+    "excluded": "closed",
+    "note": "찾기·바꾸기 「모두 변환」 — 위험 확인 창 + 되돌리기 일부(씬 프롬프트 부분은 scene_edit 로 같은 일)"
+  },
+  "recorded:restoreProjectRecorded": {
+    "later": "A5",
+    "note": "프로젝트 휴지통 복원"
+  },
+  "recorded:restoreSceneFromTrashRecorded": {
+    "later": "A5",
+    "note": "씬 휴지통에서 복원"
+  },
+  "recorded:restoreTrashImagesRecorded": {
+    "later": "A5",
+    "note": "이미지 휴지통 복원"
+  },
+  "recorded:saveExportPresetsRecorded": {
+    "excluded": "other-scope",
+    "note": "내보내기 프리셋 저장(전역 설정)"
+  },
+  "recorded:selectWorkflowRecorded": {
+    "planned": "A4-4",
+    "note": "사전 세팅 고르기(1초 병합 키 — 파트 4 에서 판단)"
+  },
+  "recorded:setArtistImageFamilyRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:setArtistThumbnailRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:setExtraPromptRecorded": {
+    "by": "preset_edit",
+    "note": "추가 프롬프트(extraPrompt 칸)"
+  },
+  "recorded:setFolderColorRecorded": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+  },
+  "recorded:setFolderOrderRecorded": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+  },
+  "recorded:setGlobalCharacterFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:setGlobalCharactersFolderRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:setGlobalPresetDefaultRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:setGlobalPresetsDefaultRecorded": {
+    "excluded": "other-scope",
+    "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
+  },
+  "recorded:setNewSceneResolutionRecorded": {
+    "later": "A7",
+    "note": "새 씬 해상도 — 결정 5"
+  },
+  "recorded:setTemplateBadgeColorRecorded": {
+    "excluded": "other-scope",
+    "note": "템플릿 라이브러리"
+  },
+  "recorded:toggleArtistFavoriteRecorded": {
+    "excluded": "other-scope",
+    "note": "작가 라이브러리(전역 스택)"
+  },
+  "recorded:toggleFavoriteRecorded": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+  },
+  "recorded:toggleImageBookmarkRecorded": {
+    "later": "A8",
+    "note": "이미지 북마크(이미지 상태 — 검수 묶음의 즐겨찾기·순위와 함께)"
+  },
+  "recorded:toggleSceneBookmarkRecorded": {
+    "excluded": "not-yet",
+    "note": "씬 북마크 — 조사 후보(열림, 전역 파일 bookmarks.json 비동기)이나 A4 파트 3 범위(추가·복제·순서·이름)에 없음"
+  },
+  "recorded:uploadVariantImageRecorded": {
+    "later": "A6",
+    "note": "변형 씬 이미지 올리기"
+  },
+  "shortcut:delete-image": {
+    "later": "A5",
+    "note": "이미지 삭제(뷰어)"
+  },
+  "shortcut:find-replace": {
+    "planned": "A4-6",
+    "note": "찾기 창 — 찾기(읽기)만"
+  },
+  "shortcut:image-clear-select": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-delete": {
+    "later": "A5",
+    "note": "이미지 삭제"
+  },
+  "shortcut:image-down": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-left": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-next-scene": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-open-detail": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-prev-scene": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-right": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-tab-1": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-tab-2": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-tab-3": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-tab-4": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-toggle-bookmark": {
+    "later": "A6",
+    "note": "이미지 북마크"
+  },
+  "shortcut:image-toggle-favorite": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기"
+  },
+  "shortcut:image-toggle-select": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:image-up": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:next-image": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:open-config": {
+    "excluded": "exception",
+    "note": "환경설정"
+  },
+  "shortcut:open-piece-editor": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:open-project-drawer": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:open-project-grid": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:open-sampling-settings": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:prev-image": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:queue-all-scenes": {
+    "later": "A7",
+    "note": "모든 씬 예약 = 생성"
+  },
+  "shortcut:queue-clear": {
+    "later": "A7",
+    "note": "예약 모두 빼기(생성 큐)"
+  },
+  "shortcut:queue-run": {
+    "later": "A7",
+    "note": "예약 실행 = 생성"
+  },
+  "shortcut:quick-menu": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:redo": {
+    "excluded": "by-design",
+    "note": "되돌리기·다시 실행은 도구로 주지 않는다"
+  },
+  "shortcut:save-image": {
+    "excluded": "export",
+    "note": "이미지 저장(내려받기)"
+  },
+  "shortcut:scene-clear-select": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:scene-down": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:scene-left": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:scene-open-editor": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:scene-open-images": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:scene-queue-add": {
+    "later": "A7",
+    "note": "예약 = 생성"
+  },
+  "shortcut:scene-right": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:scene-toggle-bookmark": {
+    "excluded": "not-yet",
+    "note": "씬 북마크 — recorded:toggleSceneBookmarkRecorded 와 같은 판단"
+  },
+  "shortcut:scene-toggle-select": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:scene-up": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:tab-1": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:tab-2": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:tab-3": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:toggle-bookmark": {
+    "later": "A6",
+    "note": "이미지 북마크(뷰어)"
+  },
+  "shortcut:toggle-favorite": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기(뷰어)"
+  },
+  "shortcut:toggle-left-panel": {
+    "excluded": "screen-only",
+    "note": "보기·탐색·창 열기·선택(화면 상태)"
+  },
+  "shortcut:toggle-project-favorite": {
+    "excluded": "other-scope",
+    "note": "프로젝트 즐겨찾기(프로젝트 목록 영역)"
+  },
+  "shortcut:undo": {
+    "excluded": "by-design",
+    "note": "되돌리기·다시 실행은 도구로 주지 않는다"
+  },
+  "toolbar:add-scene": {
+    "planned": "A4-3",
+    "note": "빈 씬 추가(생성)"
+  },
+  "toolbar:add-session": {
+    "excluded": "other-scope",
+    "note": "새 프로젝트 — 다른 프로젝트"
+  },
+  "toolbar:artist-breakdown": {
+    "later": "A7",
+    "note": "작가 태그를 하나씩 나눠 예약 = 생성"
+  },
+  "toolbar:artist-prefix-toggle": {
+    "excluded": "closed",
+    "note": "작가 접두 전환 — 사람 확인 창 + 되돌리기뿐(관문상 닫힘)"
+  },
+  "toolbar:artist-tag": {
+    "excluded": "other-scope",
+    "note": "작가 태깅 — 전역 작가 라이브러리"
+  },
+  "toolbar:backup-export": {
+    "excluded": "export",
+    "note": "프로젝트 내보내기"
+  },
+  "toolbar:backup-import": {
+    "excluded": "exception",
+    "note": "프로젝트 불러오기(바깥 불러오기)"
+  },
+  "toolbar:batch-insert": {
+    "by": "batch_insert"
+  },
+  "toolbar:batch-process": {
+    "excluded": "screen-only",
+    "note": "대량 작업 메뉴를 여는 단추 — 안의 항목(이름순 정렬 = A4-3 등)은 이 수집기가 못 봄"
+  },
+  "toolbar:bookmark-jump": {
+    "excluded": "screen-only",
+    "note": "북마크된 씬으로 이동"
+  },
+  "toolbar:change-resolution": {
+    "later": "A7",
+    "note": "해상도 — 결정 5(비용 값)"
+  },
+  "toolbar:character-presets": {
+    "later": "A7",
+    "note": "캐릭터 프리셋 관리·적용 — 결정 5"
+  },
+  "toolbar:delete-session": {
+    "later": "A5",
+    "note": "프로젝트 삭제"
+  },
+  "toolbar:empty-image-trash": {
+    "excluded": "exception",
+    "note": "삭제 이미지 일괄 비우기 = 영구 삭제"
+  },
+  "toolbar:export-images": {
+    "excluded": "export",
+    "note": "이미지 내보내기 창"
+  },
+  "toolbar:find-replace": {
+    "planned": "A4-6",
+    "note": "찾기(읽기) — 「모두 변환」은 닫힘(recorded:replaceAllRecorded)"
+  },
+  "toolbar:image-review": {
+    "later": "A8",
+    "note": "이미지 검수"
+  },
+  "toolbar:import-image": {
+    "excluded": "exception",
+    "note": "바깥 이미지 파일에서 프롬프트 추출(바깥 불러오기)"
+  },
+  "toolbar:multi-select": {
+    "excluded": "screen-only",
+    "note": "선택 모드 켜기(화면 상태)"
+  },
+  "toolbar:new-window": {
+    "excluded": "screen-only",
+    "note": "새 창"
+  },
+  "toolbar:piece-editor": {
+    "planned": "A4-5",
+    "note": "프로젝트 조각 추가·글·그룹 추가(읽기는 piece_list)"
+  },
+  "toolbar:project-browser": {
+    "excluded": "screen-only",
+    "note": "프로젝트 탐색 창"
+  },
+  "toolbar:project-trash": {
+    "excluded": "screen-only",
+    "note": "프로젝트 휴지통 창 열기"
+  },
+  "toolbar:queue-add": {
+    "later": "A7",
+    "note": "예약 = 생성(비용)"
+  },
+  "toolbar:quick-export": {
+    "excluded": "export",
+    "note": "빠른 내보내기"
+  },
+  "toolbar:scene-capture": {
+    "excluded": "export",
+    "note": "캡처 — 여러 장을 한 장으로 내보내기"
+  },
+  "toolbar:scene-find": {
+    "excluded": "screen-only",
+    "note": "씬 위치로 이동(탐색)"
+  },
+  "toolbar:scene-search": {
+    "by": "scene_list",
+    "partial": true,
+    "note": "이름 검색 = scene_list 의 query"
+  },
+  "toolbar:scene-template": {
+    "excluded": "other-scope",
+    "note": "씬 템플릿 관리 — 다른 프로젝트·불러오기(나중)"
+  },
+  "toolbar:scene-trash": {
+    "excluded": "screen-only",
+    "note": "씬 휴지통 창 열기(복원은 recorded:restoreSceneFromTrashRecorded)"
+  },
+  "toolbar:scene-view-mode": {
+    "excluded": "screen-only",
+    "note": "보기 방식 고르기"
+  },
+  "toolbar:shortcut-help": {
+    "excluded": "screen-only",
+    "note": "단축키 도움말"
+  },
+  "toolbar:webp-convert": {
+    "later": "A6",
+    "note": "프로젝트 이미지 파일 변환"
+  },
+  "undo:beginCharacterPresetRecord": {
+    "later": "A7",
+    "note": "캐릭터 프리셋 — 결정 5"
+  },
+  "undo:beginImageDelete": {
+    "later": "A5",
+    "note": "이미지 삭제 기록"
+  },
+  "undo:beginMetaApplyRecord": {
+    "later": "A6",
+    "note": "이미지의 생성 설정 적용"
+  },
+  "undo:beginPieceDrag": {
+    "excluded": "not-yet",
+    "note": "조각 순서 끌어 놓기 — 조사 후보(순서)이나 승인된 파트 5 범위(추가·글·그룹 추가)에 순서가 없음"
+  },
+  "undo:beginPresetListRecord": {
+    "planned": "A4-4",
+    "note": "사전 세팅 추가·복제·이름 묶음"
+  },
+  "undo:beginSceneDelete": {
+    "later": "A5",
+    "note": "씬 삭제 기록"
+  },
+  "undo:beginTemplateReapplyRecord": {
+    "excluded": "other-scope",
+    "note": "프로젝트 템플릿 다시 적용 — 템플릿 영역·덮어쓰기"
+  },
+  "undo:beginVariantSlide": {
+    "excluded": "by-design",
+    "note": "사람의 슬라이더 끌기 세션"
+  },
+  "undo:beginWorkflowSlide": {
+    "excluded": "by-design",
+    "note": "사람의 슬라이더 끌기 세션"
+  },
+  "undo:dragSceneFields": {
+    "excluded": "by-design",
+    "note": "사람의 끌기 세션(캐릭터 위치 등)"
+  },
+  "undo:editBaseCharacterOrder": {
+    "excluded": "not-yet",
+    "note": "씬 편집 창 「기본 캐릭터 프롬프트」 순서 — 조사 표에 없음"
+  },
+  "undo:editCharacterPresets": {
+    "later": "A7",
+    "note": "캐릭터 프리셋 적용·해제 — 결정 5"
+  },
+  "undo:editPieceGroups": {
+    "planned": "A4-5",
+    "note": "프로젝트 조각 그룹 추가(전역은 범위 밖 — 결정 4)"
+  },
+  "undo:editPieceLibrary": {
+    "planned": "A4-5",
+    "note": "프로젝트 조각 추가·글·multi(전역은 범위 밖)"
+  },
+  "undo:editPresetList": {
+    "planned": "A4-4",
+    "note": "사전 세팅 추가·복제(삭제는 A5)"
+  },
+  "undo:editSceneFields": {
+    "by": "scene_edit",
+    "partial": true,
+    "note": "프롬프트 글자만(조합의 열·조각 구조는 combo_edit — 화면 editSlots 와 같은 필드, 해상도·시드는 각 파트)"
+  },
+  "undo:editScenesFields": {
+    "by": "scene_edit",
+    "partial": true,
+    "note": "프롬프트 글자(scene_edit)·조합 구조(combo_edit — 실행기가 이 함수 한 번)"
+  },
+  "undo:editSeedGroups": {
+    "excluded": "not-yet",
+    "note": "시드 그룹 — 비용과 무관한 편집이라 열 수 있지만 A4 범위에 넣지 않음(2026-11-30 결정 5: 대안으로만 언급)"
+  },
+  "undo:editVariantFields": {
+    "by": "scene_edit",
+    "partial": true,
+    "note": "변형 씬 프롬프트 글자만(강도·노이즈·이미지는 아님)"
+  },
+  "undo:editVariantScenesFields": {
+    "by": "scene_edit",
+    "partial": true,
+    "note": "변형 씬 프롬프트 글자만"
+  },
+  "undo:editWorkflowFields": {
+    "by": "preset_edit",
+    "partial": true,
+    "note": "프롬프트 칸만(스텝·샘플링 등 비용 값은 A7)"
+  },
+  "undo:groupProjectFolderOps": {
+    "excluded": "other-scope",
+    "note": "프로젝트 폴더 작업 묶음"
+  },
+  "undo:movePieceInLibrary": {
+    "excluded": "not-yet",
+    "note": "그룹 안 조각 자리 옮기기 — 파트 5 범위에 순서가 없음(beginPieceDrag 와 같은 판단)"
+  },
+  "undo:prepareGlobalDelete": {
+    "later": "A5",
+    "note": "전역 라이브러리 삭제(글로벌 휴지통)"
+  },
+  "undo:recordImageOrder": {
+    "later": "A6",
+    "note": "이미지 순서(그리드 끌어 놓기)"
+  },
+  "undo:recordRanking": {
+    "later": "A8",
+    "note": "순위(검수·월드컵)"
+  },
+  "undo:recordRankingRound": {
+    "later": "A8",
+    "note": "순위 라운드(검수)"
+  },
+  "undo:recordSceneOrder": {
+    "planned": "A4-3",
+    "note": "씬 순서(이름순 정렬 포함)"
+  },
+  "undo:recordSceneRename": {
+    "planned": "A4-3",
+    "note": "씬 이름 변경(같은 이름·예약 걸린 씬 거부 — 결정 2)"
+  },
+  "undo:recordSceneTemplateImport": {
+    "excluded": "other-scope",
+    "note": "씬 템플릿에서 불러오기(나중)"
+  },
+  "undo:recordScenesCreated": {
+    "planned": "A4-3",
+    "note": "빈 씬 추가·복제"
+  },
+  "undo:setFavoritesInScenes": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기(여러 씬)"
+  },
+  "undo:setImageFavorites": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기"
+  },
+  "undo:setSceneField": {
+    "excluded": "by-design",
+    "note": "1초 병합 편집 — 에이전트 금지(SPEC A2)"
+  },
+  "undo:setVariantPresetField": {
+    "excluded": "by-design",
+    "note": "1초 병합 편집 — 에이전트 금지"
+  },
+  "undo:setWorkflowField": {
+    "excluded": "by-design",
+    "note": "1초 병합 편집 — 에이전트 금지(SPEC A2)"
+  },
+  "undo:setWorkflowItemValue": {
+    "excluded": "by-design",
+    "note": "1초 병합 편집 — 에이전트 금지"
+  },
+  "undo:toggleImageFavorite": {
+    "later": "A6",
+    "note": "이미지 즐겨찾기"
+  },
+  "undo:touchPieceEdit": {
+    "excluded": "by-design",
+    "note": "사람 입력의 편집 세션(1초 병합) — 에이전트는 묶음 편집 함수만 쓴다"
+  },
+  "undo:touchSceneFieldEdit": {
+    "excluded": "by-design",
+    "note": "사람 입력의 편집 세션 — 에이전트는 열지 않는다(입력 중 판정에 쓰임)"
+  },
+  "undo:touchUndoEdit": {
+    "excluded": "by-design",
+    "note": "사람 입력의 편집 세션"
+  },
+  "undo:touchVariantEdit": {
+    "excluded": "by-design",
+    "note": "사람 입력의 편집 세션"
+  }
+}

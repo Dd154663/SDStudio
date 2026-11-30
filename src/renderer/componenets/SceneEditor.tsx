@@ -90,7 +90,21 @@ import {
 } from '../models/sceneFieldUndo';
 import { registerEditingScene } from '../models/sceneEditingRegistry';
 import { UNDO_TEXT } from '../models/undoService';
-import { planSlotPieceDuplicate } from '../models/comboPieceDuplicate';
+import {
+  addPieceCharacterSlot,
+  addSlotColumn,
+  addSlotPiece,
+  duplicateSlotPiece,
+  generationFirstSlots,
+  isFirstSlotPiece,
+  moveSlotPiece as moveSlotPieceAt,
+  normalizeSlotPieceName,
+  removePieceCharacterSlot,
+  removeSlotPiece,
+  slotPiecePosition,
+  slotPiecePositionById,
+} from '../models/comboSlotOps';
+import type { SlotPieceInit } from '../models/comboSlotOps';
 import { isSceneEditorFocusTarget } from '../models/sceneEditorFocus';
 import {
   Scene,
@@ -114,6 +128,8 @@ function editSlots(scene: SlotsHolder, label: string, mutate: () => void) {
 function touchSlots(scene: SlotsHolder, label: string) {
   touchSceneFieldEdit(appState.curSession, slotsScene(scene), ['slots'], label);
 }
+/** 조합 조각 만들기 — 처음 값은 models/comboSlotOps(조합 구조 계산의 단일 출처), 여기서는 id·클래스만 */
+const makeSlotPiece = (init: SlotPieceInit) => PromptPiece.fromJSON({ ...init, id: uuidv4() });
 import { appState } from '../models/AppService';
 import { validateName } from '../models/nameInput';
 import {
@@ -572,7 +588,7 @@ const CharacterPromptsEditor = observer(
     const label = UNDO_TEXT.comboPieceCharacter(slotsSceneName(scene));
     const addCharacterPrompt = () => {
       editSlots(scene, label, () => {
-        piece.characterPrompts.push('');
+        addPieceCharacterSlot(piece);
       });
     };
 
@@ -584,7 +600,7 @@ const CharacterPromptsEditor = observer(
 
     const removePrompt = (index: number) => {
       editSlots(scene, label, () => {
-        piece.characterPrompts.splice(index, 1);
+        removePieceCharacterSlot(piece, index);
       });
     };
 
@@ -708,8 +724,7 @@ export const SlotPiece = observer(
     const colIndex = scene.slots.findIndex((slot) => slot.includes(piece));
     const rowIndex = colIndex >= 0 ? scene.slots[colIndex].indexOf(piece) : 0;
     const commitName = () => {
-      const trimmed = nameDraft.trim();
-      const next = trimmed === '' ? undefined : trimmed;
+      const next = normalizeSlotPieceName(nameDraft);
       // Enter 뒤 blur 로 두 번 불려도 값이 같으면 기록 없음(U2b)
       if (piece.name !== next) {
         editSlots(scene, UNDO_TEXT.comboRenamePiece(slotsSceneName(scene)), () => {
@@ -718,12 +733,12 @@ export const SlotPiece = observer(
       }
       setEditingName(false);
     };
-    // 조각 복제 — 같은 열 바로 다음 자리, 새 id·같은 내용, 이름 있으면 「X 복사본」(planSlotPieceDuplicate). 되돌리기 1항목.
+    // 조각 복제 — 같은 열 바로 다음 자리, 새 id·같은 내용, 이름 있으면 「X 복사본」(comboSlotOps.duplicateSlotPiece). 되돌리기 1항목.
     const duplicatePiece = () => {
-      const plan = planSlotPieceDuplicate(scene.slots, piece, uuidv4());
-      if (!plan) return;
+      const at = slotPiecePosition(scene.slots, piece);
+      if (!at) return;
       editSlots(scene, UNDO_TEXT.comboDuplicatePiece(slotsSceneName(scene)), () => {
-        scene.slots[plan.slotIndex].splice(plan.insertAt, 0, PromptPiece.fromJSON(plan.json));
+        duplicateSlotPiece(scene.slots, at, makeSlotPiece);
       });
     };
     const [{ isDragging }, drag, preview] = useDrag(
@@ -1610,15 +1625,12 @@ export const SlotEditor = observer(({ scene, big, characterContext }: SlotEditor
   const removePiece = (slot: PromptPieceSlot, pieceIndex: number) => {
     // 1열 1행 슬롯은 프롬프트 에디터와 연동되므로 삭제 불가
     const slotIndex = scene.slots.indexOf(slot);
-    if (slotIndex === 0 && pieceIndex === 0) {
+    if (isFirstSlotPiece(slotIndex, pieceIndex)) {
       appState.pushMessage('첫 번째 슬롯(1열 1행)은 프롬프트 에디터와 연동되어 삭제할 수 없습니다');
       return;
     }
     editSlots(scene, UNDO_TEXT.comboRemovePiece(slotsSceneName(scene)), () => {
-      slot.splice(pieceIndex, 1);
-      if (slot.length === 0) {
-        scene.slots.splice(slotIndex, 1);
-      }
+      removeSlotPiece(scene.slots, { column: slotIndex, row: pieceIndex });
     });
   };
 
@@ -1627,25 +1639,10 @@ export const SlotEditor = observer(({ scene, big, characterContext }: SlotEditor
     editSlots(scene, UNDO_TEXT.comboMovePiece(slotsSceneName(scene)), () => movePieceById(from, to));
   };
   const movePieceById = (from: string, to: string) => {
-    const fromSlotIndex = scene.slots.findIndex((slot) =>
-      slot.some((piece) => piece.id === from),
-    );
-    const fromPieceIndex = scene.slots[fromSlotIndex].findIndex(
-      (piece) => piece.id === from,
-    );
-    const toSlotIndex = scene.slots.findIndex((slot) =>
-      slot.some((piece) => piece.id === to),
-    );
-    const toPieceIndex = scene.slots[toSlotIndex].findIndex(
-      (piece) => piece.id === to,
-    );
-
-    const piece = scene.slots[fromSlotIndex][fromPieceIndex];
-    scene.slots[fromSlotIndex].splice(fromPieceIndex, 1);
-    scene.slots[toSlotIndex].splice(toPieceIndex, 0, piece);
-    if (scene.slots[fromSlotIndex].length === 0) {
-      scene.slots.splice(fromSlotIndex, 1);
-    }
+    const fromAt = slotPiecePositionById(scene.slots, from);
+    const toAt = slotPiecePositionById(scene.slots, to);
+    if (!fromAt || !toAt) return;
+    moveSlotPieceAt(scene.slots, fromAt, toAt);
   };
 
   // 간략/자세히 토글 — 데스크톱 패널·모바일 오버레이 각각 자체 상태(지속 저장 불필요).
@@ -1663,14 +1660,6 @@ export const SlotEditor = observer(({ scene, big, characterContext }: SlotEditor
     const el = pagesRef.current;
     if (el) el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
   };
-  const newPiece = () =>
-    PromptPiece.fromJSON({
-      prompt: '',
-      characterPrompts: [],
-      enabled: true,
-      id: uuidv4(),
-    });
-
   // 조합 미리보기 패널 본문(헤더 토글 + 리스트) — 데스크톱 우측·모바일 오버레이 공유.
   const previewPanel = (
     isDetailed: boolean,
@@ -1736,14 +1725,7 @@ export const SlotEditor = observer(({ scene, big, characterContext }: SlotEditor
               aria-label="행 추가"
               onClick={() => {
                 editSlots(scene, UNDO_TEXT.comboAddRow(slotsSceneName(scene)), () => {
-                  slot.push(
-                    PromptPiece.fromJSON({
-                      prompt: '',
-                      characterPrompts: [],
-                      enabled: true,
-                      id: uuidv4(),
-                    }),
-                  );
+                  addSlotPiece(slot, makeSlotPiece);
                 });
               }}
             >
@@ -1758,14 +1740,7 @@ export const SlotEditor = observer(({ scene, big, characterContext }: SlotEditor
           aria-label="열 추가"
           onClick={() => {
             editSlots(scene, UNDO_TEXT.comboAddColumn(slotsSceneName(scene)), () => {
-              scene.slots.push([
-                PromptPiece.fromJSON({
-                  prompt: '',
-                  characterPrompts: [],
-                  enabled: true,
-                  id: uuidv4(),
-                }),
-              ]);
+              addSlotColumn(scene.slots, makeSlotPiece);
             });
           }}
         >
@@ -1818,7 +1793,7 @@ export const SlotEditor = observer(({ scene, big, characterContext }: SlotEditor
                   aria-label="열 추가"
                   onClick={() => {
                     editSlots(scene, UNDO_TEXT.comboAddColumn(slotsSceneName(scene)), () => {
-                      scene.slots.push([newPiece()]);
+                      addSlotColumn(scene.slots, makeSlotPiece);
                     });
                     setTimeout(() => goCol(scene.slots.length - 1), 80);
                   }}
@@ -1871,7 +1846,7 @@ export const SlotEditor = observer(({ scene, big, characterContext }: SlotEditor
                     style={{ width: 'calc(100% - 1rem)' }}
                     onClick={() =>
                       editSlots(scene, UNDO_TEXT.comboAddRow(slotsSceneName(scene)), () => {
-                        slot.push(newPiece());
+                        addSlotPiece(slot, makeSlotPiece);
                       })
                     }
                   >
@@ -2022,9 +1997,7 @@ const SceneEditor = observer(({ scene, onClosed, onDeleted, initialTab }: Props)
       !legacyScene &&
       (scene.slots.length === 0 || scene.slots[0].length === 0)
     ) {
-      scene.slots = [
-        [PromptPiece.fromJSON({ prompt: '', characterPrompts: [], id: uuidv4() })],
-      ];
+      scene.slots = generationFirstSlots(makeSlotPiece);
     }
   }, [scene, legacyScene]);
 

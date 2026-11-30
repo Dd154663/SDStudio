@@ -303,7 +303,7 @@ describe('등록 검사', () => {
   });
 
   test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 셋(edit·확인 없음·undo), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']);
     const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length);
     const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length);
     for (const d of reads) {
@@ -365,7 +365,7 @@ describe('접속점 노출 규칙', () => {
 
   test('실제 등록부: 읽기 일곱 + 쓰기 셋을 이름으로 부를 수 있음', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
-    for (const n of ['scene_edit', 'preset_edit', 'batch_insert']) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
   });
 
@@ -390,7 +390,7 @@ describe('접속점 노출 규칙', () => {
 
   test('편집 표시의 멱등(idempotentHint) 근거: 등록부의 edit 정의는 모두 revision 을 필수로 받는다', () => {
     const edits = AGENT_ACTIONS.defs.filter((d) => d.kind === 'edit');
-    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert']);
+    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']);
     for (const d of edits) {
       const schema = d.inputSchema as any;
       const required: string[] = schema.required ?? [];
@@ -575,8 +575,8 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
     expect(readTools()).toEqual(before());
     expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
     const all = listAgentTools().tools;
-    expect(all).toHaveLength(10);
-    expect(all.slice(7).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert']);
+    expect(all).toHaveLength(11);
+    expect(all.slice(7).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit']);
     for (const t of all.slice(7)) {
       expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
       expect(t.annotations).toEqual({
@@ -589,7 +589,13 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
       // 모델이 읽는 설명: 읽기 → revision → 프롬프트 글자만 → 전부 아니면 전무 → 새 revision → 권한 모드·계획 모드의 뜻
       expect(t.description).toMatch(/먼저 .*읽어/);
       expect(t.description).toContain('revision');
-      expect(t.description).toContain('글자만');
+      // 「프롬프트 글자만」은 기존 셋 그대로. combo_edit(A4 파트 2)는 조합의 구조를 고치고 그 밖은 안 고친다고 적는다
+      if (t.name === 'combo_edit') {
+        expect(t.description).toContain('조합 구조(열·조각)');
+        expect(t.description).toContain('해상도·시드·이미지·씬 추가/삭제/이름은 고치지 않습니다');
+      } else {
+        expect(t.description).toContain('글자만');
+      }
       expect(t.description).toContain('아무것도 바꾸지 않고');
       expect(t.description).toContain('새 revision');
       expect(t.description).toContain('권한 모드');

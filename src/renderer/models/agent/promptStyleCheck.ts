@@ -6,7 +6,7 @@
 //    → 소문자·밑줄/공백 후보(artistTags.makeArtistLookup 과 같은 순서) → 주입받은 lookupTag. artist: 는 작가 분류(1)만 인정.
 //  · 문장 판정은 하지 않는다(오탐) — 사전에 있느냐 없느냐로만 본다.
 //  · 문법 알림(SD 식 (tag:1.2)·괄호 짝)은 방식과 무관, 거부 사유가 아니다.
-//  · backend 를 import 하지 않는다. 이 폴더의 소스 검사(agentReadTools.test.ts)에 걸리지 않게 Map·배열 변경 메서드를 쓰지 않는다.
+//  · backend 를 import 하지 않는다. 이 폴더의 소스 검사(agentGuard.test.ts)에 걸리지 않게 Map·배열 변경 메서드를 쓰지 않는다.
 
 import {
   ARTIST_CATEGORY,

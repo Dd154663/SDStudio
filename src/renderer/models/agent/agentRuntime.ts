@@ -3,7 +3,7 @@
 // 넣는 것은 부작용 없는 조회뿐: appState.curSession(지금 창에 열린 프로젝트 — 열지 않은 프로젝트를 열지 않는다),
 // gameService.getOutputs(이미 만든 목록을 읽기만 — refreshList 를 부르지 않는다), taskQueueService 의 통계 조회,
 // backend.getConfig(설정 읽기)·searchTags·lookupTag, workFlowService.getDef(정의 표 읽기).
-// 쓰기·저장·삭제·세션 열기 계열은 여기서도 부르지 않는다(agentReadTools.test.ts 의 소스 검사가 이 폴더 전체를 본다).
+// 쓰기·저장·삭제·세션 열기 계열은 여기서도 부르지 않는다(agentGuard.test.ts 의 소스 검사가 이 폴더 전체를 본다 — 이 파일은 「실제 앱에 잇는 파일」이라 불러오는 모듈 목록도 고정).
 //
 // A2 파트 2 에서 더한 조회(모두 읽기만 — 근거는 각 함수의 본문):
 //   Session.getCommonSetup(프리셋 목록에서 찾기·공용 값 Map 읽기·getDef), PromptService 의 combinationCount·

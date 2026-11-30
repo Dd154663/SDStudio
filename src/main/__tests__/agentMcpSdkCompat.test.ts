@@ -108,6 +108,7 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'scene_edit',
     'preset_edit',
     'batch_insert',
+    'combo_edit',
   ]);
   expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   for (const t of tools.slice(7)) {

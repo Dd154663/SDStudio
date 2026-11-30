@@ -397,6 +397,118 @@ describe('prompt_preview', () => {
   });
 });
 
+describe('목록 단위 개정 번호(A4 파트 1 — 읽기 결과에 칸 추가)', () => {
+  test('scene_list.listRevision — 검색·쪽 나누기와 무관하게 같은 값, 종류별로 다름, 씬 추가·순서·이름에만 바뀜', async () => {
+    const { s, sc } = makeSession();
+    const extra = Scene.fromJSON({ type: 'scene', name: 'T', resolution: 'portrait', slots: [[piece('a')]], meta: {}, imageMap: [], mains: [] } as any);
+    s.addScene(extra);
+    const base = data(await run('scene_list', {})).listRevision;
+    expect(base).toMatch(/^r1\.[0-9a-z]+\.[0-9a-z]+$/);
+    expect(data(await run('scene_list', { query: 'T' })).listRevision).toBe(base);
+    expect(data(await run('scene_list', { offset: 1, limit: 1 })).listRevision).toBe(base);
+    const inpaintRev = data(await run('scene_list', { type: 'inpaint' })).listRevision;
+    expect(inpaintRev).not.toBe(base);
+    // 프로젝트 부분은 항목 번호와 같다(같은 프로젝트 판정)
+    expect(base.split('.')[1]).toBe(data(await run('scene_list', {})).items[0].revision.split('.')[1]);
+    // 씬 내용·편집 창의 자동 보정은 목록 번호를 바꾸지 않는다
+    sc.slots[0][0].prompt = 'changed';
+    sc.meta.set('SDImageGen', svc.buildMeta('SDImageGen'));
+    expect(data(await run('scene_list', {})).listRevision).toBe(base);
+    // 순서
+    s.reorderScenes('scene', [extra, sc]);
+    const reordered = data(await run('scene_list', {})).listRevision;
+    expect(reordered).not.toBe(base);
+    s.reorderScenes('scene', [sc, extra]);
+    expect(data(await run('scene_list', {})).listRevision).toBe(base);
+    // 씬 추가·삭제
+    s.removeScene('scene', 'T');
+    expect(data(await run('scene_list', {})).listRevision).not.toBe(base);
+    // 변형 씬 쪽은 생성 씬 목록이 바뀌어도 그대로
+    expect(data(await run('scene_list', { type: 'inpaint' })).listRevision).toBe(inpaintRev);
+  });
+
+  test('preset_detail.listRevision — 어느 사전 세팅을 읽어도 같은 값, 프리셋 추가·이름·순서·고른 것에 바뀌고 값을 고쳐도 그대로', async () => {
+    const { s, preset } = makeSession();
+    const base = data(await run('preset_detail', {})).listRevision;
+    expect(base).toMatch(/^r1\./);
+    expect(data(await run('preset_detail', { name: '두번째' })).listRevision).toBe(base);
+    expect(data(await run('preset_detail', { workflow: 'SDImageGenEasy' })).listRevision).toBe(base);
+    // 사전 세팅 값·추가 프롬프트는 목록 번호의 몫이 아니다(사전 세팅 번호 revision 이 맡음)
+    preset.frontPrompt = 'changed';
+    s.extraPrompt = 'changed';
+    expect(data(await run('preset_detail', {})).listRevision).toBe(base);
+    // 고른 것
+    s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '두번째' };
+    const picked = data(await run('preset_detail', {})).listRevision;
+    expect(picked).not.toBe(base);
+    // 이름·순서
+    s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '기본' };
+    expect(data(await run('preset_detail', {})).listRevision).toBe(base);
+    const list = s.presets.get('SDImageGen')!;
+    s.presets.set('SDImageGen', [list[1], list[0]]);
+    expect(data(await run('preset_detail', {})).listRevision).not.toBe(base);
+    s.presets.set('SDImageGen', [list[0], list[1]]);
+    list[1].name = '이름 바꿈';
+    expect(data(await run('preset_detail', {})).listRevision).not.toBe(base);
+    list[1].name = '두번째';
+    expect(data(await run('preset_detail', {})).listRevision).toBe(base);
+  });
+
+  test('preset_detail.listRevision — 사전 세팅 편집기의 렌더 중 보정(고른 이름 없음·목록에 없는 이름 → 첫 프리셋)과 같은 값', async () => {
+    const { s } = makeSession();
+    const base = data(await run('preset_detail', {})).listRevision; // 기본(첫 프리셋)을 고른 상태
+    s.selectedWorkflow = { workflowType: 'SDImageGen' };
+    expect(data(await run('preset_detail', {})).listRevision).toBe(base);
+    s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '지워진 이름' };
+    expect(data(await run('preset_detail', {})).listRevision).toBe(base);
+  });
+
+  test('piece_list.groups·libraryRevision — 그룹마다 조각(이름·글·multi) 순서의 번호, 프로젝트 라이브러리는 그룹 이름 목록의 번호', async () => {
+    const { s } = makeSession();
+    const d = data(await run('piece_list', {}));
+    expect(d.groups.map((g: any) => [g.scope, g.group])).toEqual([
+      ['project', 'style'],
+      ['global', 'style'],
+      ['global', 'pose'],
+    ]);
+    for (const g of d.groups) expect(g.revision).toMatch(/^r1\./);
+    expect(d.libraryRevision).toMatch(/^r1\./);
+    const projectStyle = d.groups[0].revision;
+    // 쪽이 달라도 같은 그룹은 같은 번호
+    expect(data(await run('piece_list', { limit: 1 })).groups).toEqual([{ scope: 'project', group: 'style', revision: projectStyle }]);
+    // 전역 그룹의 프로젝트 부분은 프로젝트와 무관(열린 프로젝트 없이도 같은 값)
+    const globalPose = d.groups[2].revision;
+    appStateMock.curSession = undefined;
+    const g = data(await run('piece_list', { scope: 'global' }));
+    expect(g.groups.find((x: any) => x.group === 'pose').revision).toBe(globalPose);
+    expect(g.libraryRevision).toBeNull();
+    appStateMock.curSession = s;
+    // multi 의 undefined 와 false 는 같다, 글·multi·순서·이름이 바뀌면 바뀐다
+    const lib = s.library.get('style')!;
+    lib.pieces[0].multi = false;
+    expect(data(await run('piece_list', {})).groups[0].revision).toBe(projectStyle);
+    lib.pieces[0].prompt = 'changed';
+    expect(data(await run('piece_list', {})).groups[0].revision).not.toBe(projectStyle);
+    lib.pieces[0].prompt = 'watercolor';
+    lib.pieces[1].multi = false;
+    expect(data(await run('piece_list', {})).groups[0].revision).not.toBe(projectStyle);
+    lib.pieces[1].multi = true;
+    lib.pieces = [lib.pieces[1], lib.pieces[0], lib.pieces[2]];
+    expect(data(await run('piece_list', {})).groups[0].revision).not.toBe(projectStyle);
+    lib.pieces = [lib.pieces[1], lib.pieces[0], lib.pieces[2]];
+    expect(data(await run('piece_list', {})).groups[0].revision).toBe(projectStyle);
+    // 그룹 추가 → 라이브러리 번호가 바뀌고, group 으로 고른 빈 그룹도 번호를 받는다
+    s.library.set('empty', PieceLibrary.fromJSON({ version: 1, name: 'empty', pieces: [] }));
+    const e = data(await run('piece_list', { group: 'empty' }));
+    expect(e.items).toEqual([]);
+    expect(e.groups).toEqual([{ scope: 'project', group: 'empty', revision: expect.stringMatching(/^r1\./) }]);
+    expect(e.libraryRevision).not.toBe(d.libraryRevision);
+    // 그룹 안 조각을 고쳐도 라이브러리 번호(그룹 이름 목록)는 그대로
+    lib.pieces[0].prompt = 'again';
+    expect(data(await run('piece_list', {})).libraryRevision).toBe(e.libraryRevision);
+  });
+});
+
 describe('읽기 전용(실제 MobX 객체)', () => {
   test('대조: spy 가 이 환경에서 실제 변경을 잡는다', () => {
     const { s, sc } = makeSession();

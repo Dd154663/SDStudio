@@ -1,7 +1,7 @@
 // AI 에이전트 A2 파트 4 — 쓰기 도구 셋(scene_edit·preset_edit·batch_insert)의 공용 조각. 순수 TypeScript.
 //
 // · 실제 앱을 고치는 함수는 AgentWriteOps(실행기)로만 받는다 — 채우는 곳은 agentWriteRuntime.ts 한 곳뿐이고,
-//   이 폴더의 다른 파일은 묶음 편집 함수·저장·잠금 조회를 직접 부르지 않는다(agentReadTools.test.ts 의 소스 검사).
+//   이 폴더의 다른 파일은 묶음 편집 함수·저장·잠금 조회를 직접 부르지 않는다(agentGuard.test.ts 의 소스 검사).
 // · 실행 순서(executeWrite): 대상 찾기·개정 번호 대조·바뀔 내용 계산(prepare, 동기) → 작성 방식 검사(비동기)
 //   → prepare 를 동기로 한 번 더(개정 번호·바뀔 내용이 그대로인지) → 실행기의 묶음 편집 함수 한 번(그 안에서 대입)
 //   → 실행기의 recordApplied(「에이전트가 한 일」 기록·알림 — 대입 뒤, A3 파트 4) → 새 개정 번호·요약·검사 결과.
@@ -9,6 +9,9 @@
 //   그 호출을 포기함, A3 파트 5)도 한 번 더 본다 — 취소됐으면 고치지 않는다.
 // · 전부 아니면 전무: prepare 가 문제를 하나라도 찾으면 아무것도 바꾸지 않고 항목별 사유를 모두 답한다.
 // · 작성 방식 검사의 조회는 한글 끝 이름 제안을 덧붙인 조회(koreanAwareLookup)로 감싼다 — 검사 함수는 그대로.
+// · A4 파트 1: 알맹이가 비동기인 행동(씬 이름 변경 등)의 실행 순서 executeAsyncWrite(아래 「기다림이 끼는 행동」 절) — 동기 확인은
+//   executeWrite 와 같은 함수(checkBeforeApply)이고, 그 확인이 끝난 같은 동기 흐름에서 서비스 호출을 시작한다. 목록 단위 번호의
+//   대조 문구는 listRevisionProblem.
 
 import { ActionInputError } from './agentActions';
 import type { ActionContext, AgentSceneRef, AgentWriteReadiness } from './agentActions';
@@ -31,6 +34,7 @@ import type {
   PromptStyleTagRow,
 } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+import type { ComboFirstPieceRule, ComboSlotOp } from '../comboSlotOps';
 
 // ── 입력 상한 ──
 
@@ -129,6 +133,17 @@ export interface AgentWriteOps {
     opts: AgentBatchInsertOptions,
     label: string,
   ): AgentBatchInsertCounts;
+  /**
+   * 조합 구조 편집(A4 파트 2 combo_edit) = editScenesFields(session, [scene], ['slots'], …) 1항목. 그 안에서 진짜 scene.slots 에
+   * comboSlotOps.applyComboSlotOps(미리 계산과 같은 함수)를 돌린다. 생성 씬·조합 변형 공용(화면의 조합 에디터와 같은 길 — slots 만).
+   */
+  editComboSlots(
+    session: AgentSessionView,
+    scene: AgentSceneView,
+    ops: readonly ComboSlotOp[],
+    rule: ComboFirstPieceRule,
+    label: string,
+  ): void;
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -143,6 +158,7 @@ export interface AgentWriteOps {
     sceneEdit(names: readonly string[]): string;
     presetEdit(owner: string): string;
     batchInsert(count: number): string;
+    comboEdit(name: string): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -157,7 +173,7 @@ export interface AgentWriteOps {
 
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {
-  tool: 'scene_edit' | 'preset_edit' | 'batch_insert';
+  tool: 'scene_edit' | 'preset_edit' | 'batch_insert' | 'combo_edit';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
@@ -329,18 +345,35 @@ export const REVISION_CHANGED =
   '읽은 뒤 바뀌었습니다(사용자가 고쳤거나 다른 편집이 있었음) — 다시 읽고 새 revision 으로 고칠 내용을 다시 정하세요.';
 export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — 읽기 도구가 준 revision 을 그대로 넣으세요.';
 
-/** 받은 번호와 지금 번호가 같으면 null, 다르면 사유. */
-export function revisionProblem(given: string, current: string): string | null {
+/**
+ * 목록 단위 번호(A4 파트 1 — 씬 목록 listRevision·사전 세팅 목록 listRevision·조각 그룹 revision·libraryRevision)가 읽은 뒤
+ * 바뀌었을 때. 항목 번호의 문구(REVISION_CHANGED)와 구분된다.
+ */
+export const REVISION_LIST_CHANGED =
+  '목록이 읽은 뒤 바뀌었습니다(사용자가 항목을 더하거나 지우거나 순서·이름·고른 것을 바꿨을 수 있음) — 목록을 다시 읽고(scene_list·preset_detail·piece_list) 새 listRevision(조각 그룹은 groups 의 revision·libraryRevision)으로 고칠 내용을 다시 정하세요.';
+export const REVISION_LIST_MALFORMED =
+  '목록 번호의 모양이 다릅니다 — 읽기 도구가 준 listRevision(조각 그룹은 groups 의 revision·libraryRevision)을 그대로 넣으세요.';
+
+/**
+ * 받은 번호와 지금 번호가 같으면 null, 다르면 사유. scope 'list' = 목록 단위 번호(문구만 다름 — 대조 규칙은 같은 compareRevision).
+ * 다른 프로젝트 문구는 둘이 같다.
+ */
+export function revisionProblem(given: string, current: string, scope: 'item' | 'list' = 'item'): string | null {
   switch (compareRevision(given, current)) {
     case 'same':
       return null;
     case 'other-project':
       return REVISION_OTHER_PROJECT;
     case 'changed':
-      return REVISION_CHANGED;
+      return scope === 'list' ? REVISION_LIST_CHANGED : REVISION_CHANGED;
     default:
-      return REVISION_MALFORMED;
+      return scope === 'list' ? REVISION_LIST_MALFORMED : REVISION_MALFORMED;
   }
+}
+
+/** 목록 단위 번호의 대조(revisionProblem(given, current, 'list') 의 줄임). */
+export function listRevisionProblem(given: string, current: string): string | null {
+  return revisionProblem(given, current, 'list');
 }
 
 // ── 결과 ──
@@ -500,6 +533,78 @@ export interface WriteSteps<P> {
   session: AgentSessionView;
 }
 
+/** 동기 구간의 확인(sync 길·async 길 공용)이 보는 단계 — WriteSteps·AsyncWriteSteps 의 공통 부분 */
+type CheckedSteps<P> = Pick<WriteSteps<P>, 'prepare' | 'targets' | 'session'>;
+
+type FirstPass<P> =
+  | { ok: true; first: Extract<Prepared<P>, { ok: true }>; style: PromptStyleCheckResult }
+  | { ok: false; result: AgentToolResult };
+
+/** 준비(동기) → 작성 방식 검사(await). 두 길 공용 — 계획 모드 미리보기는 이 뒤에서 갈린다. */
+async function firstPass<P>(ctx: ActionContext<AgentReadDeps>, steps: CheckedSteps<P>): Promise<FirstPass<P>> {
+  const first = steps.prepare();
+  if (!first.ok) return { ok: false, result: first.result };
+  const style = await runStyleCheck(first.edits, ctx);
+  if (!style.ok) {
+    return {
+      ok: false,
+      result: refusal(STYLE_REFUSED_HEAD, [{ item: '작성 방식', reason: summarizePromptStyleCheck(style) }], {
+        styleCheck: styleReport(style),
+      }),
+    };
+  }
+  return { ok: true, first, style };
+}
+
+/**
+ * 대입(또는 서비스 호출 시작) 직전의 동기 확인 — 같은 세션·미러·busy·준비 다시(지문 대조)·사람 충돌·취소. **동기 함수**라
+ * 이것과 대입·호출 시작 사이에 await 가 끼지 않는다(부르는 쪽이 같은 동기 흐름에서 이어 부른다). 통과면 두 번째 준비의 계획.
+ */
+function checkBeforeApply<P>(
+  ctx: ActionContext<AgentReadDeps>,
+  writer: AgentWriteOps,
+  steps: CheckedSteps<P>,
+  first: Extract<Prepared<P>, { ok: true }>,
+): { ok: true; plan: P } | { ok: false; result: AgentToolResult } {
+  const no = (result: AgentToolResult) => ({ ok: false as const, result });
+  if (ctx.deps.getSession() !== steps.session) {
+    return no(refusal(ALL_OR_NOTHING_HEAD, [{ item: '프로젝트', reason: REVISION_OTHER_PROJECT }]));
+  }
+  if (writer.mirrorNow(steps.session)) return no(refusal(WRITE_REASON_MIRROR, []));
+  if (writer.resourceBusyNow(steps.session)) return no(refusal(WRITE_REASON_BUSY, []));
+  const second = steps.prepare();
+  if (!second.ok) return no(second.result);
+  if (second.fingerprint !== first.fingerprint) {
+    return no(refusal(ALL_OR_NOTHING_HEAD, [{ item: '대상', reason: REVISION_CHANGED }]));
+  }
+  // 사람이 입력 중인 곳·편집 창에 열린 씬(작성 방식 검사 도중 열렸을 수 있어 여기서 다시 — 관문의 readiness 는 낡았을 수 있다)
+  const conflict = humanConflictReason(writer.humanEditOwner(), writer.editingScenesNow(), steps.targets(second.plan));
+  if (conflict) return no(refusal(conflict, []));
+  // 호출한 쪽이 이미 실패·시간 초과로 답을 받았으면(main 의 취소 — 작성 방식 검사 도중 왔을 수 있다) 고치지 않는다(A3 파트 5)
+  if (ctx.signal?.aborted) return no(refusal(CONFIRM_CANCELLED, []));
+  return { ok: true, plan: second.plan };
+}
+
+/** 고친 뒤 기록·알림(동기, 실패해도 결과는 그대로) */
+function recordAppliedSafely(writer: AgentWriteOps, session: AgentSessionView, activity: () => AgentAppliedActivity): void {
+  try {
+    writer.recordApplied({ ...activity(), session, project: session.name });
+  } catch {
+    /* 기록·알림 실패는 도구 결과와 무관 */
+  }
+}
+
+/** 창이 숨겨져 있으면 창을 숨길 때의 즉시 저장 한 번. 저장했으면 true. */
+async function flushIfHidden(writer: AgentWriteOps): Promise<boolean> {
+  if (!writer.isWindowHidden()) return false;
+  try {
+    await writer.flushHiddenWindow();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 쓰기 도구 공용 실행. previewOnly = 계획 모드(검증·대조·검사만, 고치지 않음).
  * 마지막 prepare(동기 대조)와 apply 사이에 await 가 없다.
@@ -509,51 +614,163 @@ export async function executeWrite<P>(
   steps: WriteSteps<P>,
   previewOnly: boolean,
 ): Promise<AgentToolResult> {
-  const first = steps.prepare();
-  if (!first.ok) return first.result;
-  const style = await runStyleCheck(first.edits, ctx);
-  if (!style.ok) {
-    return refusal(STYLE_REFUSED_HEAD, [{ item: '작성 방식', reason: summarizePromptStyleCheck(style) }], {
-      styleCheck: styleReport(style),
-    });
-  }
+  const pass = await firstPass(ctx, steps);
+  if (!pass.ok) return pass.result;
+  const { first, style } = pass;
   if (previewOnly) return steps.preview(first.plan, style);
   const writer = ctx.deps.writer;
   if (!writer) return refusal(NO_WRITER, []);
   // ── 여기부터 apply 까지 동기 ──
-  if (ctx.deps.getSession() !== steps.session) {
-    return refusal(ALL_OR_NOTHING_HEAD, [{ item: '프로젝트', reason: REVISION_OTHER_PROJECT }]);
-  }
-  if (writer.mirrorNow(steps.session)) return refusal(WRITE_REASON_MIRROR, []);
-  if (writer.resourceBusyNow(steps.session)) return refusal(WRITE_REASON_BUSY, []);
-  const second = steps.prepare();
-  if (!second.ok) return second.result;
-  if (second.fingerprint !== first.fingerprint) {
-    return refusal(ALL_OR_NOTHING_HEAD, [{ item: '대상', reason: REVISION_CHANGED }]);
-  }
-  // 사람이 입력 중인 곳·편집 창에 열린 씬(작성 방식 검사 도중 열렸을 수 있어 여기서 다시 — 관문의 readiness 는 낡았을 수 있다)
-  const conflict = humanConflictReason(writer.humanEditOwner(), writer.editingScenesNow(), steps.targets(second.plan));
-  if (conflict) return refusal(conflict, []);
-  // 호출한 쪽이 이미 실패·시간 초과로 답을 받았으면(main 의 취소 — 작성 방식 검사 도중 왔을 수 있다) 고치지 않는다(A3 파트 5)
-  if (ctx.signal?.aborted) return refusal(CONFIRM_CANCELLED, []);
-  const applied = steps.hasChanges(second.plan);
-  if (applied) steps.apply(second.plan);
+  const checked = checkBeforeApply(ctx, writer, steps, first);
+  if (!checked.ok) return checked.result;
+  const plan = checked.plan;
+  const applied = steps.hasChanges(plan);
+  if (applied) steps.apply(plan);
   // ── 동기 구간 끝 ── 기록·알림은 대입 뒤(동기, 실패해도 결과는 그대로)
-  if (applied) {
+  if (applied) recordAppliedSafely(writer, steps.session, () => steps.activity(plan));
+  const savedNow = applied ? await flushIfHidden(writer) : false;
+  return steps.report(plan, style, { savedNow });
+}
+
+// ── 기다림이 끼는 행동의 실행 순서(A4 파트 1 — 쓰는 도구는 파트 3 부터) ──
+//
+// 알맹이가 비동기인 행동(씬 이름 변경 = 잠금·폴더 이동 등)은 「마지막 대조와 대입 사이에 await 가 없다」를 지킬 수 없다.
+// 대신 다음 규칙을 지킨다(executeAsyncWrite):
+//   1. 동기 구간의 확인(checkBeforeApply — executeWrite 와 같은 함수)을 모두 하고, **그 확인이 끝난 같은 동기 흐름에서**
+//      applyAsync 를 불러 서비스 호출을 시작한다. 확인과 호출 시작 사이에 await 가 없다 — applyAsync 는 async 함수여도 되지만
+//      첫 await 전에 서비스 호출을 시작해야 한다(async 함수의 몸은 첫 await 까지 동기로 돈다).
+//   2. 그 뒤의 기다림은 서비스 안의 일이다. **서비스가 자기 안에서 다시 검사한다**(같은 이름·잠금·busy 등 — 예: 이름 변경의
+//      guardCrossWindowLock·withLock)는 것을 전제로 한다. 에이전트 쪽 확인은 「시작해도 되는가」까지만 보증한다.
+//   3. 취소 신호(ctx.signal)는 호출 시작 전에만 본다(checkBeforeApply). 시작한 뒤에는 서비스가 끝까지 간다(중간에 끊으면
+//      폴더 이동 같은 일이 반쯤 남는다).
+//   4. 서비스가 실패하면(던짐·거부) reportFailure 가 「고치지 않았다 / 일부가 바뀌었을 수 있다」를 구분해 답을 만든다.
+//      기록·알림(recordApplied)은 성공해서 무엇인가 바뀌었을 때(outcome.changed)만.
+//   5. 여러 대상을 차례로 처리하는 행동은 「전부 아니면 전무」를 지킬 수 없다 — 대상 하나씩의 결과를 모아 답한다
+//      (applyEachInOrder). 그런 도구는 설명에 그 사실을 적는다(WRITE_EACH_TARGET_NOTE).
+
+/** applyAsync 가 돌려주는 결과의 공통 칸 — changed = 무엇인가 실제로 바뀌었는가(기록·알림·숨김 창 저장의 조건). */
+export interface AsyncWriteOutcome {
+  changed: boolean;
+}
+
+/**
+ * 기다림이 끼는 쓰기 행동의 단계. prepare·preview·hasChanges·targets·session 은 WriteSteps 와 같은 뜻(prepare 는 두 번 불린다).
+ * apply 대신 applyAsync, 결과·기록은 outcome 을 받는다.
+ */
+export interface AsyncWriteSteps<P, R extends AsyncWriteOutcome> {
+  prepare(): Prepared<P>;
+  preview(plan: P, style: PromptStyleCheckResult): AgentToolResult;
+  hasChanges(plan: P): boolean;
+  targets(plan: P): AgentWriteTargets;
+  session: AgentSessionView;
+  /**
+   * 서비스 호출. 동기 확인이 끝난 같은 동기 흐름에서 불린다 — **첫 await 전에 서비스 호출을 시작해야 한다**(확인과 시작 사이의 틈
+   * 금지). 서비스는 자기 안에서 다시 검사한다고 전제한다. 실패는 던지거나(→ reportFailure) 대상별 결과로 담는다(applyEachInOrder).
+   */
+  applyAsync(plan: P): Promise<R>;
+  /**
+   * 끝난 뒤 결과(실패한 대상이 섞여 있을 수 있음 — outcome 이 담는다). outcome null = 바뀌는 것이 없어(hasChanges false)
+   * 서비스를 부르지 않았음.
+   */
+  report(plan: P, style: PromptStyleCheckResult, extra: { savedNow: boolean; outcome: R | null }): AgentToolResult;
+  /**
+   * applyAsync 가 던졌을 때의 답. 「고치지 않았음」과 「일부가 바뀌었을 수 있음」(예: 폴더는 옮겼는데 이름표에서 실패)을
+   * 이 단계가 구분해 적는다(PARTIAL_CHANGE_NOTE). 기록·알림은 하지 않는다.
+   */
+  reportFailure(plan: P, error: unknown, style: PromptStyleCheckResult): AgentToolResult;
+  /** 던졌어도 일부가 바뀌었을 수 있는가(그렇다면 숨김 창 저장을 한 번 한다 — 바뀐 것이 저장 루프 밖에 남지 않게). 없으면 false. */
+  mayHaveChangedOnFailure?(plan: P, error: unknown): boolean;
+  /** 고친 뒤 기록에 남길 것 — outcome.changed 일 때만 불린다 */
+  activity(plan: P, outcome: R): AgentAppliedActivity;
+}
+
+/** 서비스가 실패했는데 일부가 바뀌었을 수 있을 때 답에 붙이는 문장 */
+export const PARTIAL_CHANGE_NOTE =
+  '처리 도중 실패해 일부만 바뀌었을 수 있습니다 — 다시 읽어(scene_list·scene_detail 등) 지금 상태를 확인한 뒤 이어서 정하세요.';
+
+/** 여러 대상을 차례로 처리하는 도구의 설명에 붙이는 문장(전부 아니면 전무가 아님) */
+export const WRITE_EACH_TARGET_NOTE =
+  '이 도구는 대상을 하나씩 차례로 처리합니다 — 중간에 하나가 실패하면 그 앞의 것은 이미 바뀌어 있고(전부 아니면 전무가 아님), 결과에 대상별 성공·실패가 옵니다.';
+
+/** applyEachInOrder 의 대상 하나의 결과 */
+export type EachTargetResult<T, V> =
+  | { target: T; status: 'done'; value: V }
+  | { target: T; status: 'failed'; error: unknown }
+  | { target: T; status: 'skipped' };
+
+/**
+ * 대상을 차례로 처리한다(하나가 끝난 뒤 다음). **첫 대상의 run 은 이 함수를 부른 동기 흐름 안에서 시작된다**(async 함수의 몸은
+ * 첫 await 까지 동기) — applyAsync 에서 바로 부르면 확인과 첫 호출 시작 사이에 틈이 없다. 둘째부터는 앞의 기다림 뒤라
+ * 서비스의 재검사에 기댄다. stopAfterFailure(기본 true) = 실패한 뒤의 대상은 시작하지 않고 skipped.
+ */
+export async function applyEachInOrder<T, V>(
+  targets: readonly T[],
+  run: (target: T) => Promise<V>,
+  opts: { stopAfterFailure?: boolean } = {},
+): Promise<EachTargetResult<T, V>[]> {
+  const stop = opts.stopAfterFailure !== false;
+  let out: EachTargetResult<T, V>[] = [];
+  let failed = false;
+  for (const target of targets) {
+    if (failed && stop) {
+      out = out.concat([{ target, status: 'skipped' }]);
+      continue;
+    }
     try {
-      writer.recordApplied({ ...steps.activity(second.plan), session: steps.session, project: steps.session.name });
-    } catch {
-      /* 기록·알림 실패는 도구 결과와 무관 */
+      const value = await run(target);
+      out = out.concat([{ target, status: 'done', value }]);
+    } catch (error) {
+      failed = true;
+      out = out.concat([{ target, status: 'failed', error }]);
     }
   }
-  let savedNow = false;
-  if (applied && writer.isWindowHidden()) {
-    try {
-      await writer.flushHiddenWindow();
-      savedNow = true;
-    } catch {
-      savedNow = false;
-    }
+  return out;
+}
+
+/**
+ * 기다림이 끼는 쓰기 행동의 공용 실행(위 규칙 1~5). previewOnly = 계획 모드(검증·대조·검사만, 서비스를 부르지 않음).
+ * 동기 확인(checkBeforeApply)과 applyAsync 호출 시작 사이에 await 가 없다.
+ */
+export async function executeAsyncWrite<P, R extends AsyncWriteOutcome>(
+  ctx: ActionContext<AgentReadDeps>,
+  steps: AsyncWriteSteps<P, R>,
+  previewOnly: boolean,
+): Promise<AgentToolResult> {
+  const pass = await firstPass(ctx, steps);
+  if (!pass.ok) return pass.result;
+  const { first, style } = pass;
+  if (previewOnly) return steps.preview(first.plan, style);
+  const writer = ctx.deps.writer;
+  if (!writer) return refusal(NO_WRITER, []);
+  // ── 여기부터 서비스 호출 시작까지 동기 ──
+  const checked = checkBeforeApply(ctx, writer, steps, first);
+  if (!checked.ok) return checked.result;
+  const plan = checked.plan;
+  if (!steps.hasChanges(plan)) {
+    return steps.report(plan, style, { savedNow: false, outcome: null });
   }
-  return steps.report(second.plan, style, { savedNow });
+  let pending: Promise<R>;
+  try {
+    pending = steps.applyAsync(plan);
+  } catch (error) {
+    // applyAsync 가 async 가 아닌 함수로 바로 던진 경우도 같은 실패 길로
+    pending = Promise.reject(error);
+  }
+  // ── 동기 구간 끝 ── 여기부터의 기다림은 서비스 안의 일(서비스가 다시 검사한다)
+  let outcome: R;
+  try {
+    outcome = await pending;
+  } catch (error) {
+    let mayHaveChanged = false;
+    try {
+      mayHaveChanged = !!steps.mayHaveChangedOnFailure?.(plan, error);
+    } catch {
+      mayHaveChanged = true;
+    }
+    if (mayHaveChanged) await flushIfHidden(writer);
+    return steps.reportFailure(plan, error, style);
+  }
+  if (outcome.changed) recordAppliedSafely(writer, steps.session, () => steps.activity(plan, outcome));
+  const savedNow = outcome.changed ? await flushIfHidden(writer) : false;
+  return steps.report(plan, style, { savedNow, outcome });
 }

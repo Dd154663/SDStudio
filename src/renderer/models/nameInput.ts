@@ -192,16 +192,8 @@ export function nameErrorMessage(
   return msg || fallback;
 }
 
-/** 복제 제안값 — 「이름 복사본」, 겹치면 「이름 복사본 (2)」·(3)… 중 빈 첫 이름. */
-export function suggestFolderCopyName(base: string, taken: (name: string) => boolean): string {
-  const first = `${base} 복사본`;
-  if (!taken(first)) return first;
-  for (let i = 2; i < 1000; i++) {
-    const candidate = `${first} (${i})`;
-    if (!taken(candidate)) return candidate;
-  }
-  return first;
-}
+/** 복제 제안값 — 「이름 복사본」, 겹치면 「이름 복사본 (2)」·(3)… 중 빈 첫 이름(본문은 순수 모듈 copyName.ts). */
+export { suggestFolderCopyName } from './copyName';
 
 /**
  * 번호 접미 이름 — 「이름」이 비어 있으면 그대로, 겹치면 「이름 (2)」·(3)… 중 빈 첫 이름

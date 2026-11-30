@@ -2,7 +2,7 @@
 // 적용(slot.splice)과 되돌리기 기록(editSlots)은 호출부 SceneEditor.SlotPiece 가 한다.
 // 이름 = 앱의 사용자 「복제」 버튼 규칙(SPEC 「복제 이름 단일 규칙」 suggestFolderCopyName — 「X 복사본」,
 // 겹치면 「X 복사본 (2)」…). 겹침 판정은 같은 씬 조합의 다른 조각 이름. 이름 없는 조각은 이름 없이.
-import { suggestFolderCopyName } from './nameInput';
+import { suggestFolderCopyName } from './copyName';
 import type { IPromptPiece } from './types';
 
 type PieceLike = {

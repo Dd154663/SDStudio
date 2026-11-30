@@ -83,6 +83,7 @@ import {
   SDInpaintComboUI,
 } from '../models/workflows/SDWorkFlow';
 import { SlotEditor } from './SceneEditor';
+import { variantFirstSlots } from '../models/comboSlotOps';
 import { variantCharacterContext } from '../models/sceneCharacterPrompts';
 import { v4 as uuidv4 } from 'uuid';
 import FocusAreaOverlay from './FocusAreaOverlay';
@@ -279,14 +280,10 @@ const InPaintEditor = observer(
 
     const ensureSlots = () => {
       if (editingScene.slots.length === 0) {
-        editingScene.slots = [[
-          PromptPiece.fromJSON({
-            prompt: editingScene.preset.prompt || '',
-            characterPrompts: [],
-            enabled: true,
-            id: uuidv4(),
-          }),
-        ]];
+        // 첫 조각의 처음 값 = models/comboSlotOps(조합 구조 계산의 단일 출처 — 에이전트 combo_edit 와 같은 함수)
+        editingScene.slots = variantFirstSlots(editingScene.preset.prompt, (init) =>
+          PromptPiece.fromJSON({ ...init, id: uuidv4() }),
+        );
       }
     };
 

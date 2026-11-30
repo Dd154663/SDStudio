@@ -3,12 +3,12 @@
 // 읽기 전용 보장(agentReadTools.ts 와 같은 규칙): deps 의 조회 함수만 부르고, 세션·씬·프리셋·조각 객체에서는 읽기만 한다.
 // prompt_preview 는 씬 편집 창 미리보기(SceneEditor runPreview)와 같은 함수(createPrompts·createCharacterPrompts)를 쓰되,
 // 조합을 전부 만들지 않도록 「한 조합만 든 씬 보기」(singleCombinationScene — 쓰기를 막은 Proxy)를 조합마다 넘긴다.
-// 테스트: agentPromptTools.test.ts, 소스 검사는 agentReadTools.test.ts.
+// 테스트: agentPromptTools.test.ts, 소스 검사는 agentGuard.test.ts.
 
 import { ActionInputError, optInt, optString, readArgs } from './agentActions';
 import { AgentToolResult, toolError } from './agentEndpoint';
 import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject, sanitizeForAgent, sceneTypeOf } from './agentReadShared';
-import { presetRevision } from './agentRevision';
+import { pieceGroupRevision, pieceLibraryRevision, presetListRevision, presetRevision } from './agentRevision';
 import {
   AGENT_RESULT_MAX_BYTES,
   PIECE_GROUP_MAX_LENGTH,
@@ -291,6 +291,21 @@ export function presetRevisionOfTarget(session: AgentSessionView, t: PresetTarge
   );
 }
 
+/**
+ * 사전 세팅 목록 번호(A4 파트 1 — agentRevision.presetListRevision): 작업 종류별 프리셋 이름 순서 + 지금 고른 것.
+ * 어느 사전 세팅을 읽었는지(workflow·name)와 무관하게 프로젝트 하나에 하나. 구조를 고치는 도구가 같은 함수로 대조한다.
+ */
+export function presetListRevisionOf(session: AgentSessionView): string {
+  const sel = session.selectedWorkflow;
+  return presetListRevision(
+    { id: session.id, name: session.name },
+    {
+      lists: mapEntries(session.presets).map(([type]) => [type, presetNamesOf(session, type)] as const),
+      selected: sel ? { workflowType: sel.workflowType, presetName: sel.presetName } : undefined,
+    },
+  );
+}
+
 export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = requireSession(deps);
   const sel = session.selectedWorkflow;
@@ -313,6 +328,7 @@ export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps
       shared: restValues(sharedPlain, 'shared', taken),
     },
     revision: presetRevisionOfTarget(session, t),
+    listRevision: presetListRevisionOf(session),
   };
   const { result, bytes } = okResult(data);
   if (bytes > AGENT_RESULT_MAX_BYTES * 4) {
@@ -391,6 +407,41 @@ function pieceItems(
   }, [] as PieceItem[]);
 }
 
+/**
+ * piece_list 의 groups 칸(A4 파트 1): 이번 쪽에 나온 그룹마다 {scope, group, revision}(나온 순서, 겹치지 않게) + group 입력으로
+ * 고른 그룹은 조각이 없어 쪽에 안 나와도(빈 그룹) 그 범위에 있으면 싣는다. 번호 = agentRevision.pieceGroupRevision
+ * (전역 그룹은 프로젝트와 무관한 고정 프로젝트 부분). 프로젝트가 없으면 프로젝트 그룹은 없다.
+ */
+function pieceGroupRevisions(
+  session: AgentSessionView | undefined,
+  local: ReadonlyMap<string, AgentPieceLibraryView> | undefined,
+  global: ReadonlyMap<string, AgentPieceLibraryView>,
+  page: readonly PieceItem[],
+  scope: PieceScope,
+  group: string | undefined,
+) {
+  const project = session ? { id: session.id, name: session.name } : { name: '' };
+  const picked = page.map((p) => [p.scope, p.group] as const);
+  const extra =
+    group === undefined
+      ? []
+      : (['project', 'global'] as const)
+          .filter((s) => scope === 'all' || scope === s)
+          .filter((s) => (s === 'project' ? !!local?.has(group) : global.has(group)))
+          .map((s) => [s, group] as const);
+  const seen = new Set<string>();
+  return picked.concat(extra).reduce(
+    (acc, [s, g]) => {
+      const key = `${s}\u0000${g}`;
+      if (seen.has(key)) return acc;
+      seen.add(key);
+      const lib = s === 'project' ? local?.get(g) : global.get(g);
+      return acc.concat([{ scope: s, group: g, revision: pieceGroupRevision(project, s, g, lib) }]);
+    },
+    [] as { scope: 'project' | 'global'; group: string; revision: string }[],
+  );
+}
+
 export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const { scope, group, query, offset, limit } = input;
   const session = scope === 'global' ? deps.getSession() : requireSession(deps);
@@ -413,6 +464,9 @@ export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Pro
     nextOffset,
     items: page,
     note: 'reference 를 프롬프트에 그대로 쓰면 그 조각의 글로 펼쳐집니다. shadowed = 같은 <그룹.이름> 의 다른 조각(프로젝트 것, 또는 같은 그룹의 앞 조각)이 먼저 쓰여 이 조각은 쓰이지 않음.',
+    // A4 파트 1 — 목록 단위 개정 번호(칸 추가만)
+    groups: pieceGroupRevisions(session, local, global, page, scope, group),
+    libraryRevision: session ? pieceLibraryRevision(session, Array.from(local?.keys() ?? [])) : null,
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) {
     if (page.length <= 1) {

@@ -40,7 +40,7 @@ export const CONFIRM_TEXT = {
     `허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. ${seconds}초 안에 답하지 않으면 거부됩니다.`,
 } as const;
 
-/** 바뀔 내용 줄 수 상한(scene_edit·preset_edit) — 넘으면 「외 N건」 */
+/** 바뀔 내용 줄 수 상한(scene_edit·preset_edit·combo_edit) — 넘으면 「외 N건」 */
 export const CONFIRM_LINES_MAX = 5;
 /** 한 줄의 전·후 글 각각의 글자 수 상한 — 넘으면 말줄임 */
 export const CONFIRM_VALUE_MAX = 28;
@@ -208,6 +208,47 @@ function batchLines(p: any): string[] {
   return typeof p?.summary === 'string' && p.summary ? lines.concat([`· ${p.summary}`]) : lines;
 }
 
+/** combo_edit 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(번호는 1부터, 연산 직전의 자리) */
+function comboOpLine(v: any): string {
+  const at = `${num(v?.column)}번째 열 ${num(v?.row)}번째 조각`;
+  const pieceText = typeof v?.piece === 'string' ? `(${valueOf(v.piece)})` : '';
+  const newText = typeof v?.text === 'string' && v.text ? ` ${valueOf(v.text)}` : ' (빈 조각)';
+  switch (v?.op) {
+    case 'create_first_piece':
+      return '빈 조합에 첫 조각 만들기';
+    case 'add_column':
+      return `새 열(${num(v?.column)}번째)에 조각 추가${newText}`;
+    case 'add_piece':
+      return `${num(v?.column)}번째 열에 조각 추가${newText}`;
+    case 'duplicate_piece':
+      return `${at} 복제${pieceText}`;
+    case 'move_piece':
+      return `${at}${pieceText}을 ${num(v?.to_column)}번째 열 ${num(v?.to_row)}번째 자리로 이동`;
+    case 'remove_piece':
+      return `${at} 삭제${pieceText}`;
+    case 'rename_piece': {
+      const next = typeof v?.piece_name === 'string' ? v.piece_name.trim() : '';
+      const before = typeof v?.name_before === 'string' && v.name_before ? `「${clipText(v.name_before, CONFIRM_VALUE_MAX)}」` : '(이름 없음)';
+      return `${at} 이름 ${before} → ${next ? `「${clipText(next, CONFIRM_VALUE_MAX)}」` : '(이름 없음)'}`;
+    }
+    case 'add_character_slot':
+      return `${at}${pieceText}에 캐릭터 칸 추가`;
+    case 'remove_character_slot':
+      return `${at}${pieceText}의 캐릭터 칸 ${num(v?.index)} 삭제${typeof v?.character === 'string' ? `(${valueOf(v.character)})` : ''}`;
+    default:
+      return String(v?.op ?? '');
+  }
+}
+
+function comboLines(p: any): string[] {
+  const list = Array.isArray(p?.ops) ? p.ops.filter((v: any) => v && v.changed !== false) : [];
+  const first = p?.firstPieceCreated === true && !list.some((v: any) => v.op === 'create_first_piece');
+  const lines = (first ? ['빈 조합에 첫 조각 만들기'] : []).concat(list.map(comboOpLine)).map((l: string) => `· ${l}`);
+  if (lines.length === 0) return [CONFIRM_TEXT.noChange];
+  const shown = lines.slice(0, CONFIRM_LINES_MAX);
+  return lines.length > CONFIRM_LINES_MAX ? shown.concat([`· 외 ${lines.length - CONFIRM_LINES_MAX}건`]) : shown;
+}
+
 /**
  * 확인 창의 글. preview = 정의의 preview 결과의 structuredContent(모양은 도구마다 — 쓰기 도구 셋의 미리보기).
  * 모르는 도구는 바뀔 내용 줄 없이 머리·요약·끝 문장만.
@@ -224,6 +265,7 @@ export function buildAgentConfirmText(input: {
   if (input.tool === 'scene_edit') lines = changeLines(p.changes, sceneTargetOf);
   else if (input.tool === 'preset_edit') lines = changeLines(p.changes, presetTargetOf);
   else if (input.tool === 'batch_insert') lines = batchLines(p);
+  else if (input.tool === 'combo_edit') lines = comboLines(p);
   return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
     .concat(lines.length > 0 ? [lines.join('\n')] : [])
     .concat([CONFIRM_TEXT.foot(seconds)])

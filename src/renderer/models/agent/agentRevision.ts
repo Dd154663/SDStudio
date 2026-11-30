@@ -238,3 +238,91 @@ export function presetRevision(project: RevisionProject, input: PresetRevisionIn
     extraPrompt: input.extraPrompt ?? '',
   });
 }
+
+// ── 목록 단위 개정 번호(A4 파트 1) ──
+//
+// 구조를 고치는 도구(씬 추가·순서·이름, 프리셋 추가·고르기, 조각 추가)가 「읽은 뒤 목록이 바뀌었는지」를 대조할 값.
+// 모양은 항목 번호와 같은 `r1.<프로젝트 부분>.<값 부분>` — 재료의 kind 가 달라 항목 번호와 같은 값이 되지 않는다.
+// 재료에 넣지 않는 것(사람이 열어 보기만 해도 바뀌는 값)은 아래 각 함수의 주석.
+
+/**
+ * 씬 목록 번호 — 종류(생성/변형)별 「씬 이름들의 순서」. 쪽 나누기·검색과 무관하게 그 종류의 전체 목록 기준.
+ * 씬 Map 의 키 순서 = 화면의 씬 순서(Session.reorderScenes 가 Map 을 다시 세운다). 씬 내용·이미지는 넣지 않는다(항목 번호의 몫).
+ */
+export function sceneListRevision(project: RevisionProject, type: 'scene' | 'inpaint', names: readonly string[]): string {
+  return makeRevision(project, { kind: 'sceneList', type, names: Array.from(names) });
+}
+
+/** 프리셋이 하나도 없는 작업 종류를 사전 세팅 편집기가 그릴 때 만드는 프리셋 이름(PreSetEdtior — 렌더 중 보정) */
+export const AUTO_PRESET_NAME = 'default';
+
+export interface PresetListRevisionInput {
+  /** 작업 종류 → 그 종류의 프리셋 이름(순서대로) */
+  lists: readonly (readonly [string, readonly string[]])[];
+  /** 지금 고른 것(Session.selectedWorkflow) */
+  selected: { workflowType: string; presetName?: string } | undefined;
+}
+
+/**
+ * 고른 것의 정규화 — 사전 세팅 편집기(PreSetEdtior)가 렌더 중에 고치는 모양으로 맞춘다:
+ *   · 고른 작업 종류의 프리셋 목록이 없거나 비었으면 `default` 하나를 만들고 그것을 고른다.
+ *   · 고른 프리셋 이름이 없거나 목록에 없으면 목록의 첫 이름을 고른다.
+ * (고른 작업 종류 자체가 없을 때·레거시 작업모드가 꺼져 있는데 SDImageGen 이 아닐 때의 보정은 레거시 작업모드 설정에 달려
+ *  이 함수가 알 수 없다 — 작업 종류는 그대로 넣는다. 알려진 한계.)
+ */
+export function effectivePresetSelection(input: PresetListRevisionInput): {
+  lists: Record<string, string[]>;
+  selected: { workflowType: string; presetName: string } | null;
+} {
+  const lists: Record<string, string[]> = {};
+  for (const [type, names] of input.lists) lists[type] = Array.from(names);
+  const sel = input.selected;
+  if (!sel || typeof sel.workflowType !== 'string') return { lists, selected: null };
+  const type = sel.workflowType;
+  const names = lists[type] && lists[type].length > 0 ? lists[type] : [AUTO_PRESET_NAME];
+  lists[type] = names;
+  const presetName = sel.presetName && names.includes(sel.presetName) ? sel.presetName : names[0];
+  return { lists, selected: { workflowType: type, presetName } };
+}
+
+/**
+ * 사전 세팅 목록 번호 — 작업 종류별 「프리셋 이름들의 순서」 + 지금 고른 것(작업 종류·프리셋 이름, effectivePresetSelection 으로
+ * 정규화). 프리셋의 값·공용 값·추가 프롬프트는 넣지 않는다(사전 세팅 번호 presetRevision 의 몫). 작업 종류의 나열 순서는 뜻이
+ * 없어 키 정렬(canonicalString), 같은 종류 안의 프리셋 순서는 뜻이 있다(화면 순서).
+ */
+export function presetListRevision(project: RevisionProject, input: PresetListRevisionInput): string {
+  const eff = effectivePresetSelection(input);
+  return makeRevision(project, { kind: 'presetList', lists: eff.lists, selected: eff.selected });
+}
+
+/** 전역 조각 그룹 번호의 프로젝트 부분 — 전역 조각은 프로젝트에 속하지 않아 고정 키(Session.id 는 uuid 라 겹치지 않음). */
+export const GLOBAL_PIECES_REVISION_PROJECT: RevisionProject = { id: 'sdstudio-global-pieces', name: '' };
+
+export interface RevisionPieceGroup {
+  pieces: readonly { name: string; prompt: string; multi?: boolean }[];
+}
+
+/**
+ * 조각 그룹 하나의 번호 — 「조각들(이름·글·multi)의 순서」. 그룹 이름은 Map 의 키. PieceLibrary 의 version(형식 번호)·
+ * name(키와 같은 값의 사본)은 넣지 않는다. 조각(Piece)에는 자동 부여 id 가 없다(씬 조합의 PromptPiece 와 다름).
+ * multi 는 undefined 와 false 를 같게(생성 규칙 — 참일 때만 줄 하나 무작위).
+ */
+export function pieceGroupRevision(
+  project: RevisionProject,
+  scope: 'project' | 'global',
+  group: string,
+  lib: RevisionPieceGroup | undefined,
+): string {
+  const pieces = (lib?.pieces ?? []).map((p) => ({ name: p.name ?? '', prompt: p.prompt ?? '', multi: !!p.multi }));
+  return makeRevision(scope === 'global' ? GLOBAL_PIECES_REVISION_PROJECT : project, {
+    kind: 'pieceGroup',
+    scope,
+    group,
+    pieces,
+  });
+}
+
+/** 프로젝트 조각 라이브러리의 「그룹 이름 목록」 번호(Map 키 순서 = 화면 순서). 그룹 안의 조각은 그룹 번호의 몫. */
+export function pieceLibraryRevision(project: RevisionProject, groups: readonly string[]): string {
+  return makeRevision(project, { kind: 'pieceLibrary', scope: 'project', groups: Array.from(groups) });
+}

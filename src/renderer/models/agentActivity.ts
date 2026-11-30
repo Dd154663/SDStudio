@@ -20,7 +20,7 @@ export const AGENT_ACTIVITY_MAX = 30;
 export const AGENT_ACTIVITY_TARGETS_MAX = 5;
 export const AGENT_ACTIVITY_TARGET_LENGTH = 40;
 
-export type AgentActivityTool = 'scene_edit' | 'preset_edit' | 'batch_insert';
+export type AgentActivityTool = 'scene_edit' | 'preset_edit' | 'batch_insert' | 'combo_edit';
 
 export interface AgentActivityItem {
   readonly id: number;
