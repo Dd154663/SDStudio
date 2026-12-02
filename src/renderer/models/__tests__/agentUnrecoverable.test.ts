@@ -120,7 +120,15 @@ const INDEX_REACH: Record<string, string[]> = {
   taskQueueService: ['renderer/models/TaskQueueService.ts'],
   workFlowService: ['renderer/models/workflows/WorkFlowService.ts'],
   // 휴지통 이동·되살리기(TrashService)·씬 이름 변경(SessionService)의 배선
-  sceneStructureOps: ['renderer/models/TrashService.ts', 'renderer/models/SessionService.ts'],
+  sceneStructureOps: [
+    'renderer/models/TrashService.ts',
+    'renderer/models/trash/trashTypes.ts',
+    'renderer/models/trash/TrashCore.ts',
+    'renderer/models/trash/TrashImages.ts',
+    'renderer/models/trash/TrashScenes.ts',
+    'renderer/models/trash/TrashProjects.ts',
+    'renderer/models/SessionService.ts',
+  ],
   sessionService: ['renderer/models/SessionService.ts'],
 };
 
@@ -318,7 +326,7 @@ describe('③ 이름 검사 연결 — 닫힌 행의 함수가 실행기에서 �
         'renderer/models/variantSceneUndo.ts#uploadVariantImageRecorded',
         'renderer/models/AppService.ts#handleFile',
         'renderer/backend.ts#openImageEditor',
-        'renderer/models/TrashService.ts#permanentlyDeleteImages',
+        'renderer/models/trash/TrashImages.ts#permanentlyDeleteImages',
         'renderer/models/SessionService.ts#mergeScene',
         'renderer/models/GlobalPieceService.ts#deleteLibrary',
       ]),

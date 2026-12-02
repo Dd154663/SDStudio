@@ -1,0 +1,893 @@
+// 휴지통 서비스의 프로젝트 층 — 프로젝트 휴지통과 만료 프로젝트 관리.
+import { backend, templateService } from '..';
+import { IInpaintScene, IScene } from '../types';
+import { PNG_IMAGE_EXT } from '../imageFormats';
+import { projectPath, projectFolderPath, projectJsonPath, workspacePath, invalidProjectName, WORKSPACE_ROOT, PROJECT_JSON_ROOT, PROJECT_IMAGE_ROOTS, PROJECT_SCENE_MASK_ROOTS, type ProjectImageRoot } from '../projectPaths';
+import { isWorkspaceLayout, physicalDirOf, nameOfPhysicalDir, registerProjectDir, unregisterProjectDir, WorkspaceProjectMeta, PROJECT_META_FILE, PROJECT_JSON_FILE } from '../storageLayout';
+import { pickTrashSlotName, pickNewestTrashDir, sceneTrashBelongsTo } from '../trashList';
+import type { AgentImageIndexEntry } from '../agentTrashMark';
+import { WORKSPACE_DELETED_FILE, normalizeProjectSidecar, IMAGE_TRASH_DIR, PROJECT_RETENTION_MS, sceneMaskFileName, isSceneMaskFileName, trashEvacuationFolder } from './trashTypes';
+import type { TrashSceneEntry, ProjectSidecarSnapshot, TrashProjectEntry, ProjectTrashRestoreResult, WorkspaceScanEntry, DeletedProjectInfo } from './trashTypes';
+import { TrashScenes } from './TrashScenes';
+
+export class TrashProjects extends TrashScenes {
+  // ===== Project trash =====
+
+  // projects 루트 + 1단계 폴더 디렉터리 경로 목록.
+  // (SessionService.getList 의 폴더 탐지 패턴과 동일: listFiles[파일+디렉토리] - listFilesWithStats[파일만] = 폴더)
+  // 주의: listFiles/listFilesWithStats 는 폴더 부재(ENOENT)면 [] 를 반환하고,
+  // 그 외(잠금/권한 등 EBUSY/EPERM)면 throw 한다. 과거엔 여기서 throw 를 삼켜
+  // ['projects'] 로 격하했는데, 그러면 폴더 소속 프로젝트를 못 보고 "활성 없음"
+  // 으로 오판해 활성 이미지가 삭제될 수 있었다. 이제 에러를 그대로 전파하고,
+  // 파괴적 경로(permanentlyDeleteProject)가 "불확실하면 보존" 하도록 한다.
+  private async getProjectDirs(): Promise<string[]> {
+    const entries = await backend.listFiles(PROJECT_JSON_ROOT);
+    const rootStats = await backend.listFilesWithStats(PROJECT_JSON_ROOT);
+    const rootFileSet = new Set(rootStats.map((s: any) => s.name));
+    const dirs = entries.filter(
+      (e: string) => !rootFileSet.has(e) && !e.startsWith('.'),
+    );
+    return [PROJECT_JSON_ROOT, ...dirs.map((d) => projectFolderPath(d))];
+  }
+
+  // 신 배치(workspace/) 1단 스캔: 각 하위 폴더의 meta.json 을 읽어 논리 이름과
+  // 활성/소프트삭제 상태를 함께 반환한다. 실제 IO 오류는 throw(구 배치 스캔과
+  // 동일 계약 — 파괴적 경로가 "불확실하면 보존"). meta 파손 폴더는 스킵.
+  private async scanWorkspaceEntries(): Promise<
+    { name: string; dir: string; hasJson: boolean; hasDeleted: boolean }[]
+  > {
+    const dirs = await backend.listFiles(WORKSPACE_ROOT); // ENOENT→[], 실오류→throw
+    const result: {
+      name: string;
+      dir: string;
+      hasJson: boolean;
+      hasDeleted: boolean;
+    }[] = [];
+    for (const dir of dirs) {
+      if (dir.startsWith('.')) continue;
+      let meta: WorkspaceProjectMeta;
+      try {
+        meta = JSON.parse(
+          await backend.readFile(workspacePath(dir, PROJECT_META_FILE)),
+        );
+      } catch (e) {
+        continue; // meta 부재/파손 — 스킵(부팅/정리는 계속)
+      }
+      if (!meta || typeof meta.name !== 'string' || !meta.name.trim()) continue;
+      const hasJson = await backend.existFile(
+        workspacePath(dir, PROJECT_JSON_FILE),
+      );
+      const hasDeleted = await backend.existFile(
+        workspacePath(dir, WORKSPACE_DELETED_FILE),
+      );
+      result.push({ name: meta.name, dir, hasJson, hasDeleted });
+    }
+    return result;
+  }
+
+  // 주어진 확장자(.json / .deleted)를 가진 프로젝트 파일을 루트 + 폴더에서 모두 찾아
+  // 이름 → 전체경로 맵으로 반환한다. (동명은 루트 우선)
+  protected async scanProjectFiles(suffix: string): Promise<Map<string, string>> {
+    // 신 배치: workspace/ 하위의 project.json(활성)/project.json.deleted(소프트삭제)
+    // 를 스캔한다. suffix 는 상태 선택자로만 쓰이고 경로는 신 배치 규칙으로 조립.
+    if (isWorkspaceLayout()) {
+      const map = new Map<string, string>();
+      const wantDeleted = suffix === '.deleted';
+      for (const e of await this.scanWorkspaceEntries()) {
+        const want = wantDeleted ? e.hasDeleted : e.hasJson;
+        if (!want) continue;
+        if (!e.name.trim()) continue;
+        if (map.has(e.name)) continue;
+        map.set(
+          e.name,
+          wantDeleted
+            ? workspacePath(e.dir, WORKSPACE_DELETED_FILE)
+            : workspacePath(e.dir, PROJECT_JSON_FILE),
+        );
+      }
+      return map;
+    }
+    const map = new Map<string, string>();
+    const dirs = await this.getProjectDirs();
+    for (const dir of dirs) {
+      // ENOENT 는 [] 로 흡수되고, 실제 에러(잠금/권한)는 throw 된다.
+      // 여기서 삼키면 활성 프로젝트를 "없음" 으로 오판 → 활성 이미지 오삭제 위험.
+      const stats = await backend.listFilesWithStats(dir);
+      for (const s of stats) {
+        // '.deleted'/'.json' 처럼 이름 없이 확장자만 남은 점(.) 파일은
+        // 프로젝트명 ''(빈 문자열)로 오인된다 — 빈 이름이 영구삭제로 흘러가면
+        // outs 루트+빈 이름 = outs 루트 전체가 삭제된다(2026-07-06 실사고). 반드시 제외.
+        if (s.name.startsWith('.')) continue;
+        if (s.name.endsWith(suffix)) {
+          const name = s.name.substring(0, s.name.length - suffix.length);
+          if (!map.has(name)) map.set(name, dir + '/' + s.name);
+        }
+      }
+    }
+    return map;
+  }
+
+  // scanProjectFiles 와 독립적인 2차 가드: 활성 .json 이 실제로 존재하는지 직접 확인.
+  // 루트(projects/<이름>.json)와 모든 폴더 경로를 점검한다.
+  // getProjectDirs 가 throw 하면(스캔 불가) 호출부에서 "불확실 → 보존" 으로 처리한다.
+  private async activeProjectFileExists(name: string): Promise<boolean> {
+    // 신 배치: workspace/ 직접 스캔(레지스트리 비의존 — 소프트삭제로 미등록이어도
+    // 활성 여부를 정확히 판정). scanWorkspaceEntries 는 실오류 시 throw → 호출부 보존.
+    if (isWorkspaceLayout()) {
+      for (const e of await this.scanWorkspaceEntries()) {
+        if (e.name === name && e.hasJson) return true;
+      }
+      return false;
+    }
+    if (await backend.existFile(projectJsonPath(name))) return true;
+    const dirs = await this.getProjectDirs();
+    for (const dir of dirs) {
+      if (dir === PROJECT_JSON_ROOT) continue;
+      if (await backend.existFile(dir + '/' + name + '.json')) return true;
+    }
+    return false;
+  }
+
+  // 특정 이름의 .deleted 파일 전체 경로(루트+폴더, 중복 위치 포함)를 찾는다.
+  // .deleted 파일 정리/조회 보조. 스캔 실패 시 [] 를 반환해 정리를 건너뛴다.
+  // (이 함수는 .deleted 파일 경로만 다루며 이미지 디렉터리와 무관하므로,
+  //  실패 시 스킵해도 데이터 안전에는 영향이 없다.)
+  private async findAllDeletedPaths(name: string): Promise<string[]> {
+    if (isWorkspaceLayout()) {
+      const result: string[] = [];
+      try {
+        for (const e of await this.scanWorkspaceEntries()) {
+          if (e.name === name && e.hasDeleted) {
+            result.push(workspacePath(e.dir, WORKSPACE_DELETED_FILE));
+          }
+        }
+      } catch (e) {
+        console.error('.deleted 경로 스캔 실패 — 정리 건너뜀:', name, e);
+        return [];
+      }
+      return result;
+    }
+    const target = name + '.deleted';
+    const result: string[] = [];
+    try {
+      const dirs = await this.getProjectDirs();
+      for (const dir of dirs) {
+        const stats = await backend.listFilesWithStats(dir);
+        if (stats.some((s: any) => s.name === target)) {
+          result.push(dir + '/' + target);
+        }
+      }
+    } catch (e) {
+      console.error('.deleted 경로 스캔 실패 — 정리 건너뜀:', name, e);
+      return [];
+    }
+    return result;
+  }
+
+  // 구 배치 폴더 삭제(SessionService.deleteFolder)의 deleteDir 직전 단계(2026-11-01 U0-b I3, 2026-11-04 A12):
+  // 폴더 디렉터리 바로 아래의 휴지통 프로젝트(<이름>.deleted)를 targetFolder(삭제 대상 최상위 폴더의 상위 폴더,
+  // null = 루트 projects/<이름>.deleted)로 옮긴다. 그대로 두면 이어지는 deleteDir 가 휴지통 프로젝트를 확인 없이 영구 삭제한다.
+  // - 구 배치 휴지통 기록은 이름 키라 그대로 유효하다. 목록·복원·영구 삭제는 스캔한 위치를 쓰므로
+  //   (scanProjectFiles — **루트+1단 폴더만**) 옮긴 곳이 스캔 범위여야 휴지통에 보인다. 그래서 targetFolder 가
+  //   2단 이상이면(예: 'A/B') 스캔되는 그 1단 조상('A')으로 옮긴다(trashEvacuationFolder). 복원하면 옮긴 폴더로 돌아온다
+  //   (활성 프로젝트를 상위 폴더로 옮기는 deleteFolder 와 같은 방향). 하위 폴더는 deleteFolder 가 자식부터 따로 부르므로 각 단계에서 옮겨진다.
+  // - 먼저 전부 확인하고 하나라도 문제면 아무것도 옮기지 않고 throw(호출부는 폴더를 지우지 않는다):
+  //   목록을 못 읽음(불확실하면 보존)·옮길 곳에 같은 이름 .deleted 가 이미 있음(덮어쓰기 금지)·
+  //   프로젝트 이름으로 쓸 수 없는 이름.
+  // - 옮길 곳이 폴더 자신이면 아무것도 하지 않는다(안전장치 — 삭제 대상은 늘 옮길 곳의 하위라 정상 흐름엔 없음).
+  // - 이름 없는 점(.) 파일('.deleted' 등)은 스캔이 제외하는 유령(2026-07-06 사고 원인)이라 옮기지 않는다.
+  // 신 배치는 폴더 디렉터리가 없다 — no-op. 반환값 = 옮긴 개수.
+  async evacuateFolderTrash(
+    folder: string,
+    targetFolder: string | null = null,
+  ): Promise<number> {
+    if (isWorkspaceLayout()) return 0;
+    const dest = trashEvacuationFolder(targetFolder);
+    if (dest === folder) return 0;
+    const dir = projectFolderPath(folder);
+    const stats = await backend.listFilesWithStats(dir); // ENOENT→[], 실오류→throw
+    const names: string[] = [];
+    for (const s of stats) {
+      const fname: string = s?.name ?? '';
+      if (fname.startsWith('.')) continue;
+      if (!fname.endsWith('.deleted')) continue;
+      names.push(fname.slice(0, -'.deleted'.length));
+    }
+    const moves: { from: string; to: string }[] = [];
+    for (const name of names) {
+      const reason = invalidProjectName(name);
+      if (reason) {
+        throw new Error(
+          `폴더 안 휴지통 항목 "${name}"을(를) 옮길 수 없어(${reason}) 폴더를 삭제하지 않았습니다.`,
+        );
+      }
+      const from = projectJsonPath(name, folder).replace(/\.json$/, '.deleted');
+      const to = projectJsonPath(name, dest).replace(/\.json$/, '.deleted');
+      if (await backend.existFile(to)) {
+        throw new Error(
+          `휴지통에 같은 이름의 프로젝트 "${name}"이(가) 이미 있어 폴더를 삭제하지 않았습니다. 휴지통에서 그 항목을 먼저 복원하거나 영구 삭제해 주세요.`,
+        );
+      }
+      moves.push({ from, to });
+    }
+    for (const m of moves) {
+      await backend.renameFile(m.from, m.to);
+    }
+    return moves.length;
+  }
+
+  // 같은 이름의 기존 휴지통(.deleted) 항목을 모두 제거한다.
+  // 동명 프로젝트를 재삭제하기 직전에 호출 → "최신 1개만 유지"를 보장하고
+  // 플랫폼별 rename 덮어쓰기/오류 불확실성을 제거한다.
+  // 이미지 디렉터리(outs/<이름> 등)는 이름 공유이므로 건드리지 않는다.
+  // 신 배치는 고유 폴더(이름__id)로 동명 휴지통 항목이 공존하므로(2026-10-02 S2 사용자 결정)
+  // 정리하지 않는다 — 구 배치 전용.
+  async purgeDeletedProject(name: string): Promise<void> {
+    this.ensureLoaded();
+    if (isWorkspaceLayout()) return;
+    const paths = await this.findAllDeletedPaths(name);
+    for (const p of paths) {
+      try {
+        await backend.deleteFile(p);
+      } catch (e) {}
+    }
+    if (this.data.projects[name]) {
+      delete this.data.projects[name];
+      await this.saveTrash();
+    }
+  }
+
+  // dir: 신 배치에서 방금 휴지통으로 옮긴 물리 폴더(SessionService.delete 가 삭제 전에 확보).
+  // 폴더별 삭제 시각을 따로 남겨 동명 휴지통 항목을 구분한다(S2). deletedAt 은 구버전 호환용
+  // 「이 이름의 가장 최근 삭제 시각」.
+  // sidecar(2026-11-03): 삭제 직전의 즐겨찾기·북마크·썸네일 스냅숏(SessionService.delete 가 만든다).
+  // 신 배치는 폴더별(sidecars[dir]), 구 배치는 이름 단위(sidecar)로 남긴다. 없으면 키를 만들지 않는다.
+  async moveProjectToTrash(
+    projectName: string,
+    dir?: string,
+    sidecar?: ProjectSidecarSnapshot,
+  ): Promise<void> {
+    this.ensureLoaded();
+    const now = Date.now();
+    const snap = normalizeProjectSidecar(sidecar);
+    if (isWorkspaceLayout() && dir) {
+      const prev = this.data.projects[projectName];
+      const dirs: { [dir: string]: number } = { ...(prev?.dirs ?? {}) };
+      const sidecars: { [dir: string]: ProjectSidecarSnapshot } = { ...(prev?.sidecars ?? {}) };
+      let legacySidecar = prev?.sidecar;
+      if (prev && !prev.dirs && prev.deletedAt > 0) {
+        // 폴더 구분 없는 옛 기록(구버전·이 수정 전) — 지금 휴지통에 있는 같은 이름 폴더들의
+        // 삭제 시각이 옛 값이므로 그 폴더들에 붙여 둔다(새 삭제 시각에 묻히지 않게).
+        const attached: string[] = [];
+        try {
+          for (const e of await this.scanWorkspaceEntries()) {
+            if (e.name === projectName && e.hasDeleted && !e.hasJson && e.dir !== dir && !(e.dir in dirs)) {
+              dirs[e.dir] = prev.deletedAt;
+              attached.push(e.dir);
+            }
+          }
+        } catch (e) {}
+        // 구 배치 시절 이름 단위 스냅숏은 그 폴더(구 배치는 같은 이름 휴지통 항목이 하나뿐) 몫으로 옮긴다.
+        if (legacySidecar && attached.length === 1 && !(attached[0] in sidecars)) {
+          sidecars[attached[0]] = legacySidecar;
+          legacySidecar = undefined;
+        }
+      }
+      dirs[dir] = now;
+      // 다른 휴지통 폴더(동명)의 스냅숏은 그대로 두고 이 폴더 것만 새로 쓴다.
+      if (snap) sidecars[dir] = snap;
+      else delete sidecars[dir];
+      const rec: TrashProjectEntry = { deletedAt: now, dirs };
+      if (Object.keys(sidecars).length > 0) rec.sidecars = sidecars;
+      if (legacySidecar) rec.sidecar = legacySidecar;
+      this.data.projects[projectName] = rec;
+    } else {
+      // 구 배치: 같은 이름 휴지통 항목은 삭제 전에 purge 되므로 이름 단위 하나로 충분하다.
+      this.data.projects[projectName] = snap ? { deletedAt: now, sidecar: snap } : { deletedAt: now };
+    }
+    await this.saveTrash();
+  }
+
+  // 복원이 성공한 직후(같은 saveTrash 전) 휴지통 항목에서 사이드카 스냅숏을 꺼내고 항목에서 지운다.
+  // 신 배치: sidecars[dir]. 없고 그 폴더의 시각 기록도 없으면(구 배치 시절 삭제 → 저장소 v2 전환분)
+  // 이름 단위 sidecar. 저장은 호출부(restoreProject)의 saveTrash 가 한다 — 복원이 실패하면 부르지
+  // 않으므로 스냅숏은 휴지통 항목에 그대로 남는다.
+  private takeProjectSidecar(name: string, dir?: string): ProjectSidecarSnapshot | undefined {
+    const rec = this.data.projects[name];
+    if (!rec) return undefined;
+    if (isWorkspaceLayout() && dir) {
+      if (rec.sidecars && dir in rec.sidecars) {
+        const own = rec.sidecars[dir];
+        delete rec.sidecars[dir];
+        if (Object.keys(rec.sidecars).length === 0) delete rec.sidecars;
+        return normalizeProjectSidecar(own);
+      }
+      if (rec.sidecar !== undefined && !(rec.dirs && dir in rec.dirs)) {
+        const legacy = rec.sidecar;
+        delete rec.sidecar;
+        return normalizeProjectSidecar(legacy);
+      }
+      return undefined;
+    }
+    const snap = rec.sidecar;
+    delete rec.sidecar;
+    return normalizeProjectSidecar(snap);
+  }
+
+  // 휴지통 프로젝트 1개(폴더)의 삭제 시각. 폴더별 기록이 없으면 이름 단위 시각으로 해석.
+  private projectDeletedAt(name: string, dir?: string): number {
+    const rec = this.data.projects[name];
+    if (!rec) return 0;
+    const byDir = dir && rec.dirs ? rec.dirs[dir] : undefined;
+    if (typeof byDir === 'number' && Number.isFinite(byDir)) return byDir;
+    return rec.deletedAt || 0;
+  }
+
+  // 휴지통 프로젝트 기록에서 폴더 하나를 뺀다. remainingDirs = 그 뒤에도 휴지통에 남는 같은 이름 폴더.
+  // 남는 폴더가 없으면 이름 기록 자체를 지운다. 반환: 변경 여부.
+  private dropProjectRecord(name: string, dir: string | undefined, remainingDirs: string[]): boolean {
+    const rec = this.data.projects[name];
+    if (!rec) return false;
+    if (remainingDirs.length === 0) {
+      delete this.data.projects[name];
+      return true;
+    }
+    // 그 폴더의 사이드카 스냅숏도 함께 버린다(2026-11-03 — 영구 삭제·복원 공통). 폴더별 스냅숏이
+    // 없고 시각 기록도 없는 폴더(구 배치 시절 삭제분)면 이름 단위 스냅숏이 그 폴더 몫(takeProjectSidecar 와 같은 규칙).
+    if (dir && rec.sidecars && dir in rec.sidecars) {
+      delete rec.sidecars[dir];
+      if (Object.keys(rec.sidecars).length === 0) delete rec.sidecars;
+    } else if (dir && rec.sidecar !== undefined && !(rec.dirs && dir in rec.dirs)) {
+      delete rec.sidecar;
+    }
+    if (dir && rec.dirs && dir in rec.dirs) delete rec.dirs[dir];
+    const times = remainingDirs
+      .map((d) => rec.dirs?.[d])
+      .filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
+    if (times.length > 0) rec.deletedAt = Math.max(...times);
+    return true;
+  }
+
+  // 씬 휴지통 기록을 한 프로젝트 이름에서 다른 이름으로 옮긴다(신 배치에서만 projectDir 로 소속 확인).
+  // 옮길 키가 이미 다른 기록(같은 이름의 다른 프로젝트)에 쓰이고 있으면 슬롯을 새로 정해
+  // 휴지통 폴더·마스크 파일 이름도 함께 바꾼다(키 유일성 — 덮어쓰기 금지). 폴더 이름을 못 바꾸면
+  // 그 기록은 옛 키에 그대로 둔다(기록·파일 보존, 목록에서만 안 보임 — 자동 정리는 projectDir 로 찾아간다).
+  // 호출 전에 newName 이 이 프로젝트 폴더로 등록돼 있어야 한다(신 배치). 반환: 변경 여부.
+  private async moveSceneKeys(
+    oldName: string,
+    newName: string,
+    belongs: (entry: TrashSceneEntry) => boolean,
+  ): Promise<boolean> {
+    let changed = false;
+    const prefix = oldName + ':';
+    const newPrefix = newName + ':';
+    for (const key of Object.keys(this.data.scenes)) {
+      if (!key.startsWith(prefix)) continue;
+      const entry = this.data.scenes[key];
+      if (!entry || !belongs(entry)) continue;
+      const sceneName = key.substring(prefix.length);
+      let slot = sceneName;
+      if (this.data.scenes[newPrefix + slot] && newPrefix + slot !== key) {
+        if (!isWorkspaceLayout()) {
+          // 구 배치: 예전 동작 유지(덮어씀) — 이미지 폴더를 이름으로 공유하는 배치라 충돌 해소 대상 아님.
+        } else {
+          const reslotted = await this.reslotSceneEntry(newName, entry, sceneName);
+          if (!reslotted) continue;
+          slot = reslotted;
+        }
+      }
+      this.data.scenes[newPrefix + slot] = entry;
+      delete this.data.scenes[key];
+      changed = true;
+    }
+    return changed;
+  }
+
+  // moveSceneKeys 의 충돌 해소: newName 프로젝트(이 기록의 폴더)의 .trash 안에서 빈 슬롯을 골라
+  // 폴더·마스크 파일을 그 이름으로 옮기고 기록을 갱신한다. 실패하면 undefined(무변경).
+  private async reslotSceneEntry(
+    projectName: string,
+    entry: TrashSceneEntry,
+    slot: string,
+  ): Promise<string | undefined> {
+    try {
+      const isInpaint = entry.sceneData.type === 'inpaint';
+      const imgDir: ProjectImageRoot = isInpaint ? 'inpaints' : 'outs';
+      const taken: string[] = [];
+      const prefix = projectName + ':';
+      for (const k of Object.keys(this.data.scenes)) {
+        if (k.startsWith(prefix)) taken.push(k.substring(prefix.length));
+      }
+      const roots: ProjectImageRoot[] = isInpaint ? [imgDir, ...PROJECT_SCENE_MASK_ROOTS] : [imgDir];
+      for (const root of roots) {
+        const names = await backend.listFiles(projectPath(root, projectName, IMAGE_TRASH_DIR));
+        for (const n of names) {
+          taken.push(n);
+          if (root !== imgDir && isSceneMaskFileName(n)) {
+            taken.push(n.slice(0, -(PNG_IMAGE_EXT.length + 1)));
+          }
+        }
+      }
+      const next = pickTrashSlotName(slot, taken);
+      const src = projectPath(imgDir, projectName, IMAGE_TRASH_DIR, slot);
+      if (await backend.existFile(src)) {
+        await backend.renameDir(src, projectPath(imgDir, projectName, IMAGE_TRASH_DIR, next));
+        if (await backend.existFile(src)) return undefined;
+      }
+      if (isInpaint) {
+        for (const root of PROJECT_SCENE_MASK_ROOTS) {
+          const m = projectPath(root, projectName, IMAGE_TRASH_DIR, sceneMaskFileName(slot));
+          if (await backend.existFile(m)) {
+            try {
+              await backend.renameFile(m, projectPath(root, projectName, IMAGE_TRASH_DIR, sceneMaskFileName(next)));
+            } catch (e) {}
+          }
+        }
+      }
+      if (!entry.originalName) entry.originalName = entry.sceneData.name || slot;
+      entry.sceneData = { ...entry.sceneData, name: next } as IScene | IInpaintScene;
+      return next;
+    } catch (e) {
+      console.error('휴지통 씬 기록 이관 중 슬롯 변경 실패 — 옛 키 유지:', slot, e);
+      return undefined;
+    }
+  }
+
+  // 프로젝트 이름변경 시 trash.json 의 키를 새 이름으로 이관한다.
+  // 씬 휴지통 복원은 '<프로젝트>:<씬>' 복합 키 + outs/<프로젝트>/.trash 경로에
+  // 의존하는데, 이미지 디렉터리는 rename 시 새 이름으로 이동하므로 키를 함께
+  // 옮기지 않으면 기존 삭제 씬이 복원 불가한 유령이 된다.
+  // 로드 실패 상태(!loaded)에서는 저장 자체가 기존 기록을 지울 수 있으므로
+  // 이관을 조용히 건너뛴다 (rename 본체를 막지 않음 — loadTrash 주석 참조).
+  // 신 배치(S2): 이름이 바뀐 활성 프로젝트 소속(projectDir 일치 또는 기록 없음) 씬 기록만 옮기고,
+  // 휴지통 프로젝트 기록(projects[oldName])은 휴지통에 남은 같은 이름 폴더의 것이라 옮기지 않는다.
+  async renameProjectKeys(oldName: string, newName: string): Promise<void> {
+    if (!this.loaded) {
+      console.error('trash.json 미로드 — 이름변경 키 이관 건너뜀:', oldName);
+      return;
+    }
+    if (isWorkspaceLayout()) {
+      const dir = physicalDirOf(newName);
+      let changed = await this.moveSceneKeys(oldName, newName, (entry) =>
+        sceneTrashBelongsTo(entry, dir),
+      );
+      // 에이전트 표시 색인(활성 씬 폴더 — 이름이 바뀐 활성 프로젝트 몫)도 새 이름으로
+      if (this.renameAgentIndexProject(oldName, newName)) changed = true;
+      if (changed) await this.saveTrash();
+      return;
+    }
+    let changed = await this.moveSceneKeys(oldName, newName, () => true);
+    if (this.renameAgentIndexProject(oldName, newName)) changed = true;
+    if (this.data.projects[oldName]) {
+      this.data.projects[newName] = this.data.projects[oldName];
+      delete this.data.projects[oldName];
+      changed = true;
+    }
+    if (changed) await this.saveTrash();
+  }
+
+  // 색인의 프로젝트 이름 바꾸기(메모리만). 새 이름에 같은 자리 줄이 이미 있으면 옛 줄을 버린다(힌트라 무해). 반환: 바뀌었는가.
+  private renameAgentIndexProject(oldName: string, newName: string): boolean {
+    const list = this.data.agentImageScenes;
+    if (!list || !list.some((e) => e.project === oldName)) return false;
+    const next: AgentImageIndexEntry[] = [];
+    const seen = new Set<string>();
+    for (const e of list) {
+      const moved = e.project === oldName ? { ...e, project: newName } : e;
+      const k = this.indexKeyOf(moved);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      next.push(moved);
+    }
+    this.data.agentImageScenes = next;
+    return true;
+  }
+
+  // 색인에서 한 프로젝트 이름의 줄을 모두 뺀다(메모리만 — 영구 삭제). 반환: 바뀌었는가.
+  private dropAgentIndexProject(name: string): boolean {
+    const list = this.data.agentImageScenes;
+    if (!list || !list.some((e) => e.project === name)) return false;
+    const next = list.filter((e) => e.project !== name);
+    if (next.length > 0) this.data.agentImageScenes = next;
+    else delete this.data.agentImageScenes;
+    return true;
+  }
+
+  // 신 배치 휴지통 프로젝트 목록(폴더 단위). 같은 폴더에 활성 project.json 이 함께 있는 비정상
+  // 상태는 휴지통으로 보지 않는다(복원 대상 아님). 스캔 실오류는 throw.
+  private async workspaceTrashEntries(): Promise<
+    { name: string; dir: string; deletedAt: number }[]
+  > {
+    const result: { name: string; dir: string; deletedAt: number }[] = [];
+    for (const e of await this.scanWorkspaceEntries()) {
+      if (!e.hasDeleted || e.hasJson) continue;
+      if (!e.name.trim()) continue;
+      result.push({ name: e.name, dir: e.dir, deletedAt: this.projectDeletedAt(e.name, e.dir) });
+    }
+    return result;
+  }
+
+  async getDeletedProjects(): Promise<DeletedProjectInfo[]> {
+    this.ensureLoaded();
+    // 신 배치(S2): 고유 폴더 단위로 전부 돌려준다 — 같은 이름의 활성 프로젝트가 있어도 숨기지 않는다.
+    if (isWorkspaceLayout()) {
+      return await this.workspaceTrashEntries();
+    }
+    // 루트 + 폴더 하위까지 .deleted / .json 을 모두 스캔 (폴더 소속 프로젝트 포함)
+    const deletedMap = await this.scanProjectFiles('.deleted');
+    const activeMap = await this.scanProjectFiles('.json');
+
+    const result: { name: string; deletedAt: number }[] = [];
+    for (const name of deletedMap.keys()) {
+      // 동명의 활성 .json 이 있으면 orphan 이므로 제외
+      if (activeMap.has(name)) continue;
+      // 빈/공백 이름은 목록에 올리지 않는다 (영구삭제 유도 방지 — 스캔 단계
+      // 점 파일 제외와 이중 방어)
+      if (!name.trim()) continue;
+      result.push({
+        name,
+        deletedAt: this.data.projects[name]?.deletedAt || 0,
+      });
+    }
+    return result;
+  }
+
+  // 신 배치에서 .deleted 를 지운 폴더에 남는 project.json.bak(쓰기 회전 잔해)도
+  // 함께 지운다 — 남겨두면 "본문·삭제본 없음+.bak 있음" 상태가 되어 스캔의
+  // .bak 자가치유가 삭제된 프로젝트를 부활시킨다.
+  protected async deleteWorkspaceBakSibling(deletedPath: string): Promise<void> {
+    if (!isWorkspaceLayout()) return;
+    if (!deletedPath.endsWith(WORKSPACE_DELETED_FILE)) return;
+    const bakPath =
+      deletedPath.slice(0, -'.deleted'.length) + '.bak';
+    try {
+      await backend.deleteFile(bakPath);
+    } catch (e) {}
+  }
+
+  // opts.dir: 신 배치에서 복원할 휴지통 폴더(동명 구분). 없으면 같은 이름 중 가장 최근 삭제분.
+  // opts.newName: 같은 이름의 활성 프로젝트가 있을 때 쓸 새 이름(신 배치 전용 — 구 배치는 무시).
+  // 반환(2026-11-03): 최종 이름·복원 폴더·휴지통 항목에서 꺼낸 사이드카 스냅숏. 즐겨찾기·북마크·썸네일
+  // 재적용은 호출부 SessionService.restoreProjectFromTrash(UI 복원의 유일한 관문)가 한다 — 이 메서드는
+  // 프로젝트 파일과 trash.json 만 바꾼다.
+  async restoreProject(
+    name: string,
+    opts?: { dir?: string; newName?: string },
+  ): Promise<ProjectTrashRestoreResult> {
+    this.ensureLoaded();
+    if (isWorkspaceLayout()) {
+      return await this.restoreWorkspaceProject(name, opts);
+    }
+    const deletedMap = await this.scanProjectFiles('.deleted');
+    const activeMap = await this.scanProjectFiles('.json');
+    const deletedPath = deletedMap.get(name);
+    let sidecar: ProjectSidecarSnapshot | undefined;
+
+    if (activeMap.has(name)) {
+      // Orphan .deleted: 활성 프로젝트가 있으니 .deleted 만 제거(구 배치 — 이미지 폴더를
+      // 이름으로 공유해 동명 공존 불가)
+      if (deletedPath) {
+        try {
+          await backend.deleteFile(deletedPath);
+        } catch (e) {}
+        await this.deleteWorkspaceBakSibling(deletedPath);
+      }
+    } else if (deletedPath) {
+      // 같은 위치(폴더 포함)에 .json 으로 되돌린다 → 폴더 소속도 복원됨
+      const jsonPath = deletedPath.replace(/\.deleted$/, '.json');
+      await backend.renameFile(deletedPath, jsonPath);
+      // 실제로 되살린 경우에만 스냅숏을 돌려준다(위 고아 정리 분기는 활성 프로젝트의 사이드카를 건드리지 않는다).
+      sidecar = this.takeProjectSidecar(name);
+    } else {
+      throw new Error('프로젝트를 휴지통에서 찾을 수 없습니다');
+    }
+    delete this.data.projects[name];
+    await this.saveTrash();
+    return { name, sidecar };
+  }
+
+  // 신 배치 복원(S2): project.json.deleted → project.json (접미 제거). 물리 폴더는 불변이라
+  // 폴더 소속(meta.folder)도 그대로 복원된다. 같은 이름의 활성 프로젝트가 있으면 새 이름이
+  // 있어야 하고, 그 경우 활성화 전에 meta.json 의 이름을 먼저 바꾼다(스캔·레지스트리는
+  // meta.name 이 진실 — 본문 name 은 불러올 때 onAttached 가 맞춘다). 예전처럼 활성 동명이
+  // 있다고 휴지통 쪽 .deleted 를 지우지 않는다.
+  private async restoreWorkspaceProject(
+    name: string,
+    opts?: { dir?: string; newName?: string },
+  ): Promise<ProjectTrashRestoreResult> {
+    const trashed = (await this.workspaceTrashEntries()).filter((e) => e.name === name);
+    const targetDir = opts?.dir
+      ? trashed.find((e) => e.dir === opts.dir)?.dir
+      : pickNewestTrashDir(trashed);
+    if (!targetDir) throw new Error('프로젝트를 휴지통에서 찾을 수 없습니다');
+
+    const finalName = opts?.newName !== undefined ? opts.newName : name;
+    const reason = invalidProjectName(finalName);
+    if (reason) throw new Error(`사용할 수 없는 프로젝트 이름입니다(${reason}).`);
+    if (
+      physicalDirOf(finalName) !== undefined ||
+      (await this.activeProjectFileExists(finalName))
+    ) {
+      throw new Error(
+        finalName === name
+          ? `같은 이름의 프로젝트 "${name}"이(가) 이미 있습니다. 새 이름으로 복원해 주세요.`
+          : `이미 존재하는 프로젝트 이름입니다: ${finalName}`,
+      );
+    }
+
+    const deletedPath = workspacePath(targetDir, WORKSPACE_DELETED_FILE);
+    const jsonPath = workspacePath(targetDir, PROJECT_JSON_FILE);
+    const metaPath = workspacePath(targetDir, PROJECT_META_FILE);
+    let prevMetaRaw: string | undefined;
+    if (finalName !== name) {
+      let meta: WorkspaceProjectMeta | undefined;
+      try {
+        prevMetaRaw = await backend.readFile(metaPath);
+        meta = JSON.parse(prevMetaRaw);
+      } catch (e) {
+        meta = undefined;
+      }
+      if (!meta || typeof meta !== 'object') {
+        throw new Error('프로젝트 정보(meta.json)를 읽지 못해 새 이름으로 복원하지 않았습니다.');
+      }
+      await backend.writeFile(metaPath, JSON.stringify({ ...meta, name: finalName }));
+    }
+    try {
+      await backend.renameFile(deletedPath, jsonPath);
+    } catch (e) {
+      // 활성화 실패 — 바꿔 둔 meta 이름을 되돌린다(휴지통 항목 그대로 유지).
+      if (prevMetaRaw !== undefined) {
+        try {
+          await backend.writeFile(metaPath, prevMetaRaw);
+        } catch (e2) {}
+      }
+      throw e;
+    }
+    registerProjectDir(finalName, targetDir);
+    // 사이드카 스냅숏은 아래 기록 정리(dropProjectRecord — 항목을 지운다)보다 먼저 꺼낸다.
+    const sidecar = this.takeProjectSidecar(name, targetDir);
+
+    // 휴지통 기록 정리: 이 폴더 소속 씬 기록을 새 이름으로, 프로젝트 기록에서 이 폴더 제외.
+    if (finalName !== name) {
+      await this.moveSceneKeys(name, finalName, (entry) => entry.projectDir === targetDir);
+    }
+    this.dropProjectRecord(
+      name,
+      targetDir,
+      trashed.filter((e) => e.dir !== targetDir).map((e) => e.dir),
+    );
+    await this.saveTrash();
+    return { name: finalName, dir: targetDir, sidecar };
+  }
+
+  // 신 배치 영구 삭제(S2): 대상은 휴지통 폴더 하나(dir, 없으면 같은 이름 중 가장 최근 삭제분).
+  // 같은 이름의 활성 프로젝트는 다른 폴더라 건드리지 않는다 — 대상 폴더 자체가 활성(본문 있음·
+  // 레지스트리 등록)이면 아무것도 지우지 않는다. 스캔이 실패하면 아무것도 바꾸지 않는다.
+  private async permanentlyDeleteWorkspaceProject(name: string, dir?: string): Promise<void> {
+    let entries: WorkspaceScanEntry[];
+    try {
+      entries = await this.scanWorkspaceEntries();
+    } catch (e) {
+      console.error('프로젝트 영구 삭제: 스캔 실패 — 아무것도 지우지 않음:', name, e);
+      return;
+    }
+    const activeSameName = entries.some((e) => e.name === name && e.hasJson);
+    const trashed = entries
+      .filter((e) => e.name === name && e.hasDeleted && !e.hasJson)
+      .map((e) => ({ dir: e.dir, deletedAt: this.projectDeletedAt(name, e.dir) }));
+    const targetDir = dir
+      ? trashed.find((t) => t.dir === dir)?.dir
+      : pickNewestTrashDir(trashed);
+    const remaining = trashed.filter((t) => t.dir !== targetDir).map((t) => t.dir);
+
+    if (targetDir) {
+      const registered = nameOfPhysicalDir(targetDir) !== undefined;
+      const jsonExists = await backend.existFile(workspacePath(targetDir, PROJECT_JSON_FILE));
+      if (registered || jsonExists) {
+        console.error('프로젝트 영구 삭제 거부 — 대상 폴더가 활성 상태:', targetDir);
+        return;
+      }
+      const deletedPath = workspacePath(targetDir, WORKSPACE_DELETED_FILE);
+      try {
+        await backend.deleteFile(deletedPath);
+      } catch (e) {}
+      // 남은 .bak 이 자가치유로 부활하지 않도록 함께 제거
+      await this.deleteWorkspaceBakSibling(deletedPath);
+      // 프로젝트 물리 폴더(workspace/<dir>) 통째 삭제 — 이미지 6루트 + json + meta(스펙 §A-4).
+      try {
+        await backend.deleteDir(workspacePath(targetDir));
+      } catch (e) {}
+      if (physicalDirOf(name) === targetDir) unregisterProjectDir(name);
+    }
+
+    // 기록 정리: 이 폴더 소속 씬 기록. 소속 기록이 없는 옛 씬 기록(이름만)은 같은 이름의
+    // 활성 프로젝트도 남은 휴지통 폴더도 없을 때만 지운다(누구 것인지 모르므로 보존 우선).
+    const lastOfName = !activeSameName && remaining.length === 0;
+    const prefix = name + ':';
+    for (const key of Object.keys(this.data.scenes)) {
+      if (!key.startsWith(prefix)) continue;
+      const entry = this.data.scenes[key];
+      const owned = entry?.projectDir
+        ? targetDir !== undefined && entry.projectDir === targetDir
+        : lastOfName;
+      if (owned) delete this.data.scenes[key];
+    }
+    // 에이전트 표시 색인 — 같은 이름이 더는 어디에도 없을 때만(활성 동명의 줄은 유지)
+    if (lastOfName) this.dropAgentIndexProject(name);
+    this.dropProjectRecord(name, targetDir ?? dir, remaining);
+    await this.saveTrash();
+    // 템플릿 지정 해제 — 같은 이름이 더 이상 어디에도 없을 때만(활성 동명의 지정은 유지).
+    if (lastOfName) {
+      try {
+        await templateService.removeProject(name);
+      } catch (e) {}
+    }
+  }
+
+  // dir: 신 배치에서 영구 삭제할 휴지통 폴더(동명 구분). 없으면 같은 이름 중 가장 최근 삭제분
+  // (전체 백업 덮어쓰기처럼 방금 delete 한 프로젝트를 이름으로 지우는 호출부 호환).
+  async permanentlyDeleteProject(name: string, dir?: string): Promise<void> {
+    this.ensureLoaded();
+
+    // CRITICAL: 빈/공백 이름이나 경로 문자가 섞인 이름은 이미지 디렉터리 경로가
+    // 'outs/' 처럼 데이터 루트 자체 또는 다른 위치가 되어 대량 오삭제로 이어진다
+    // (2026-07-06 outs 전체 증발 실사고). 파일시스템은 건드리지 않고
+    // 휴지통 기록의 유령 항목만 정리한 뒤 즉시 중단한다.
+    if (
+      !name ||
+      !name.trim() ||
+      name.includes('/') ||
+      name.includes('\\') ||
+      name.includes('..')
+    ) {
+      console.error(
+        '프로젝트 영구 삭제 거부 — 유효하지 않은 이름:',
+        JSON.stringify(name),
+      );
+      if (name in this.data.projects) {
+        delete this.data.projects[name];
+        await this.saveTrash();
+      }
+      return;
+    }
+
+    // 신 배치: 고유 폴더 단위 영구 삭제(S2 — 동명 공존).
+    if (isWorkspaceLayout()) {
+      await this.permanentlyDeleteWorkspaceProject(name, dir);
+      return;
+    }
+
+    // ── 이하 구 배치 ──
+    // CRITICAL: 같은 이름의 활성 .json 이 있으면(루트/폴더 어디든) 이미지 디렉터리를
+    // 절대 지우지 않는다. 이미지 디렉터리는 이름 기준(outs/<이름> 등)이라 동명의
+    // 새 프로젝트와 폴더를 공유하기 때문이다(삭제 후 동명 재생성 시 오삭제 위험).
+    //
+    // 활성 여부 판정은 파일 스캔에 의존하는데, 스캔이 실패(폴더 잠금/권한/동기화 등)하면
+    // "활성 없음" 으로 오판할 수 있다. 이 경우 안전을 위해 디렉터리 삭제를 건너뛴다.
+    let deletedPath: string | undefined;
+    let activeExists = false;
+    let scanOk = true;
+    try {
+      const deletedMap = await this.scanProjectFiles('.deleted');
+      const activeMap = await this.scanProjectFiles('.json');
+      deletedPath = deletedMap.get(name);
+      activeExists = activeMap.has(name);
+    } catch (e) {
+      console.error(
+        '프로젝트 영구 삭제: 활성 여부 스캔 실패 — 이미지 디렉터리 보존:',
+        name,
+        e,
+      );
+      scanOk = false;
+    }
+
+    // .deleted 파일 제거 (스캔으로 경로를 확인한 경우에만). 아래 안전 판정이
+    // 실패해 폴더 삭제를 건너뛰더라도 잔여 .bak 이 자가치유로 부활하지 않도록
+    // 함께 제거한다.
+    if (deletedPath) {
+      try {
+        await backend.deleteFile(deletedPath);
+      } catch (e) {}
+      await this.deleteWorkspaceBakSibling(deletedPath);
+    }
+
+    // 디렉터리를 지워도 되는지 최종 판정.
+    // (1) 스캔이 성공했고, (2) 활성 .json 이 없으며,
+    // (3) 스캔과 독립적인 직접 재확인에서도 활성 .json 이 없을 때만 삭제한다.
+    let safeToDeleteDirs = scanOk && !activeExists;
+    if (safeToDeleteDirs) {
+      try {
+        if (await this.activeProjectFileExists(name)) {
+          // 스캔은 비었다고 했지만 실제 파일이 존재 → 삭제 중단
+          safeToDeleteDirs = false;
+        }
+      } catch (e) {
+        // 재확인 자체가 실패 → 불확실하므로 삭제 중단
+        console.error(
+          '프로젝트 영구 삭제: 활성 .json 재확인 실패 — 이미지 디렉터리 보존:',
+          name,
+          e,
+        );
+        safeToDeleteDirs = false;
+      }
+    }
+
+    if (safeToDeleteDirs) {
+      // (신 배치는 위 permanentlyDeleteWorkspaceProject 가 폴더 단위로 처리한다.)
+      // 삭제 대상 이미지 루트 목록은 PROJECT_IMAGE_ROOTS 단일 출처를 따른다
+      // (references 포함 6종 — 과거 references 누락으로 영구삭제 후
+      //  references/<이름>/ 고아 디렉터리가 남던 버그 수정, 2026-07-07).
+      for (const root of PROJECT_IMAGE_ROOTS) {
+        try {
+          await backend.deleteDir(projectPath(root, name));
+        } catch (e) {}
+      }
+    }
+
+    // Clean up trash.json entries for this project's scenes
+    const prefix = name + ':';
+    for (const key of Object.keys(this.data.scenes)) {
+      if (key.startsWith(prefix)) {
+        delete this.data.scenes[key];
+      }
+    }
+    delete this.data.projects[name];
+    // 에이전트 표시 색인도 그 이름 몫을 뺀다(구 배치 — 같은 이름의 활성이 있으면 그 폴더 몫이라 남긴다)
+    if (!activeExists && scanOk) this.dropAgentIndexProject(name);
+    await this.saveTrash();
+    // 템플릿 지정 해제 — 남겨두면 나중에 동명의 새 프로젝트가 만들어졌을 때
+    // 의도치 않게 템플릿으로 지정된 것처럼 보인다. (2026-11-18 T2 부터 소프트 삭제는 지정을
+    // 휴지통 기록의 사이드카 스냅숏으로 옮긴다 — 여기서 지우는 것은 예전 휴지통 기록의 몫과
+    // 지정 목록이 막혀 옮기지 못한 몫이다)
+    try {
+      await templateService.removeProject(name);
+    } catch (e) {}
+  }
+
+  // ===== Expired project management =====
+
+  async getExpiredProjects(): Promise<DeletedProjectInfo[]> {
+    this.ensureLoaded();
+    const now = Date.now();
+    // 스캔 실패 시(폴더 잠금/권한/동기화 등) 만료 목록을 비워 시작을 막지 않고,
+    // 불확실한 상태에서 만료 다이얼로그를 띄워 삭제를 유도하지 않는다.
+    let deleted: DeletedProjectInfo[];
+    try {
+      deleted = await this.getDeletedProjects();
+    } catch (e) {
+      console.error('만료 프로젝트 조회 실패 — 이번 실행은 건너뜀:', e);
+      return [];
+    }
+    return deleted.filter(p => (now - p.deletedAt) >= PROJECT_RETENTION_MS);
+  }
+
+  // 만료 확인 창의 「미루기」. 항목은 이름(구 배치·예전 호출) 또는 {이름, 폴더}(신 배치 동명 구분).
+  async deferProjects(items: (string | { name: string; dir?: string })[]): Promise<void> {
+    this.ensureLoaded();
+    const now = Date.now();
+    for (const item of items) {
+      const name = typeof item === 'string' ? item : item.name;
+      const dir = typeof item === 'string' ? undefined : item.dir;
+      const rec = this.data.projects[name];
+      if (!rec) {
+        // 신 배치에서 기록이 없던 폴더(구버전이 지운 기록 등)는 새로 만들어 둔다 — 없으면 시각
+        // 0 으로 해석돼 미뤄도 매번 만료로 다시 뜬다.
+        if (isWorkspaceLayout() && dir) {
+          this.data.projects[name] = { deletedAt: now, dirs: { [dir]: now } };
+        }
+        continue;
+      }
+      rec.deletedAt = now;
+      if (isWorkspaceLayout()) {
+        if (dir) {
+          rec.dirs = { ...(rec.dirs ?? {}), [dir]: now };
+        } else if (rec.dirs) {
+          for (const d of Object.keys(rec.dirs)) rec.dirs[d] = now;
+        }
+      }
+    }
+    if (items.length > 0) {
+      await this.saveTrash();
+    }
+  }
+}
