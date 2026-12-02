@@ -11,6 +11,7 @@
 // · 서비스는 models/index.ts 가 configureSceneStructureUndo 로 넣는다(순환 import 회피 — 테스트는 ops 를 직접 넘긴다).
 import { runInAction } from 'mobx';
 import type { GenericScene, Session } from './types';
+import type { TrashOrigin } from './agentTrashMark';
 import {
   rebind,
   undoRef,
@@ -29,8 +30,11 @@ export interface SceneBookmarkValue {
 
 /** 이 모듈이 부르는 공개 서비스 메서드(각자 관문을 지킨다) */
 export interface SceneStructureOps {
-  /** 슬롯 이름 반환, 다른 창 잠금이면 undefined, 이동 실패는 throw */
-  moveSceneToTrash(session: Session, scene: GenericScene): Promise<string | undefined>;
+  /**
+   * 슬롯 이름 반환, 다른 창 잠금이면 undefined, 이동 실패는 throw.
+   * origin(2026-12-02 묶음 1-2) = 에이전트가 넣는 이동(휴지통 표시) — 사람 호출은 이 인자를 넘기지 않는다.
+   */
+  moveSceneToTrash(session: Session, scene: GenericScene, origin?: TrashOrigin): Promise<string | undefined>;
   /** 세션에 다시 넣은 씬 객체, 다른 창 잠금이면 undefined, 실패는 throw */
   restoreScene(session: Session, slot: string): Promise<GenericScene | undefined>;
   /** 다른 창 잠금이면 조용히 반환(호출 뒤 이름으로 확인) */
@@ -63,6 +67,8 @@ function resolveOps(ops?: SceneStructureOps): SceneStructureOps {
 export interface SceneStructureUndoOptions {
   service?: UndoService;
   ops?: SceneStructureOps;
+  /** 삭제 항목의 「다시 실행」(다시 휴지통으로)에 실을 출처 — 에이전트가 지운 씬일 때만(sceneDeletedEntry) */
+  origin?: TrashOrigin;
 }
 
 /** 세션에 그 객체가 아직 들어 있는가(이름이 아니라 객체로 — 이름 변경 중에도 판정이 흔들리지 않는다) */
@@ -98,6 +104,7 @@ function sceneTrashPair(
   scene: GenericScene,
   getOps: () => SceneStructureOps,
   initial?: TrashedSceneInfo,
+  origin?: TrashOrigin,
 ) {
   const ref: UndoRef<GenericScene> = undoRef(scene);
   const type = scene.type;
@@ -121,7 +128,9 @@ function sceneTrashPair(
     if (!sceneInSession(session, cur)) throw new Error(UNDO_TEXT.sceneGone(cur.name));
     const curName = cur.name;
     const curIndex = session.getScenes(type).indexOf(cur);
-    const s = await getOps().moveSceneToTrash(session, cur);
+    const s = origin
+      ? await getOps().moveSceneToTrash(session, cur, origin)
+      : await getOps().moveSceneToTrash(session, cur);
     // 다른 창 잠금으로 조용히 돌아온 경우(씬이 남아 있음)
     if (!s || sceneInSession(session, cur)) throw new Error(UNDO_TEXT.sceneStructureBlocked);
     slot = s;
@@ -190,7 +199,7 @@ export function sceneDeletedEntry(
   label: string,
   opts: SceneStructureUndoOptions = {},
 ): UndoEntryInit {
-  const pair = sceneTrashPair(session, scene, () => resolveOps(opts.ops), info);
+  const pair = sceneTrashPair(session, scene, () => resolveOps(opts.ops), info, opts.origin);
   return {
     label,
     kind: 'file',

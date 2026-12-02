@@ -22,6 +22,7 @@ import {
   TrashedSceneInfo,
 } from './sceneStructureUndo';
 import type { ImageTrashRestoreResult } from './TrashService';
+import type { TrashOrigin } from './agentTrashMark';
 import type { GenericScene, Session } from './types';
 import {
   undoRef,
@@ -36,12 +37,15 @@ import {
 /** 이미지 쪽 공개 메서드(각자 관문을 지킨다) */
 export interface ImageFileOps {
   outputDir(session: Session, scene: GenericScene): string;
-  /** 휴지통 이동 + 캐시 무효화 + 목록 재로딩(ImageService.deleteImageFilesDetailed — 입력 경로 그대로 돌려줌) */
+  /**
+   * 휴지통 이동 + 캐시 무효화 + 목록 재로딩(ImageService.deleteImageFilesDetailed — 입력 경로 그대로 돌려줌).
+   * origin(2026-12-02 묶음 1-2) = 에이전트가 넣는 이동(휴지통 표시) — 사람 호출은 이 칸을 넣지 않는다.
+   */
   deleteImageFiles(
     session: Session,
     scene: GenericScene,
     paths: string[],
-    opts: { notify?: boolean },
+    opts: { notify?: boolean; origin?: TrashOrigin },
   ): Promise<{ moved: string[]; failed: string[] }>;
   restoreImages(session: Session, scene: GenericScene, filenames: string[]): Promise<ImageTrashRestoreResult>;
   refreshScene(session: Session, scene: GenericScene): Promise<unknown>;
@@ -70,6 +74,11 @@ export interface DeleteUndoOptions {
   service?: UndoService;
   imageOps?: ImageFileOps;
   sceneOps?: SceneStructureOps;
+  /**
+   * 휴지통에 넣는 주체(2026-12-02 묶음 1-2). 에이전트 도구만 넘긴다 — 넘기면 휴지통 이동에 표시가 실리고,
+   * 이 기록의 「다시 실행」(다시 휴지통으로)도 같은 표시로 넣는다. 사람 호출은 넘기지 않는다(예전과 같은 호출).
+   */
+  origin?: TrashOrigin;
 }
 
 function imageOpsOf(opts: DeleteUndoOptions): ImageFileOps {
@@ -112,7 +121,9 @@ export function beginSceneDelete(
       const ops = sceneOpsOf(opts);
       const name = scene.name;
       const index = session.getScenes(scene.type).indexOf(scene);
-      const slot = await ops.moveSceneToTrash(session, scene);
+      const slot = opts.origin
+        ? await ops.moveSceneToTrash(session, scene, opts.origin)
+        : await ops.moveSceneToTrash(session, scene);
       // 다른 창 잠금으로 조용히 돌아왔으면(씬이 남아 있음) 기록하지 않는다
       if (slot && !sceneInSession(session, scene)) done.push({ scene, info: { slot, name, index } });
       return slot;
@@ -123,11 +134,12 @@ export function beginSceneDelete(
       if (!session || done.length === 0 || !service.canRecord(session)) return false;
       flushSceneFieldEdit();
       const label = UNDO_TEXT.sceneDelete(done.map((d) => d.info.name));
+      const entryOpts = { ops: sceneOpsOf(opts), ...(opts.origin ? { origin: opts.origin } : {}) };
       if (done.length === 1) {
-        return !!service.record(session, sceneDeletedEntry(session, done[0].scene, done[0].info, label, { ops: sceneOpsOf(opts) }));
+        return !!service.record(session, sceneDeletedEntry(session, done[0].scene, done[0].info, label, entryOpts));
       }
       const g = service.beginGroup(session, label);
-      for (const d of done) g.add(sceneDeletedEntry(session, d.scene, d.info, label, { ops: sceneOpsOf(opts) }));
+      for (const d of done) g.add(sceneDeletedEntry(session, d.scene, d.info, label, entryOpts));
       return g.commit();
     },
   };
@@ -212,6 +224,7 @@ async function partToTrash(
   part: ImagePart,
   ops: ImageFileOps,
   t: PartTally,
+  origin?: TrashOrigin,
 ): Promise<void> {
   const scene = part.ref.current;
   const count = part.files.length;
@@ -237,7 +250,7 @@ async function partToTrash(
       session,
       scene,
       targets.map((f) => dir + '/' + f),
-      { notify: false },
+      origin ? { notify: false, origin } : { notify: false },
     );
     moved = res.moved.map(baseName);
   }
@@ -298,18 +311,20 @@ async function partFromTrash(
  * 이미지 파일 묶음 항목 — 처음 상태가 「휴지통에 있음」(삭제 직후)이면 되돌림 = 휴지통에서 꺼냄·다시 실행 = 휴지통으로,
  * 「폴더에 있음」(휴지통 복원·복제·복사·붙여넣기 직후)이면 그 반대.
  */
+// origin = 처음 동작이 에이전트의 휴지통 이동이었을 때(그 기록의 「다시 실행」이 같은 표시로 다시 넣는다).
 function imageFilesEntry(
   session: Session,
   parts: ImagePart[],
   label: string,
   startsInTrash: boolean,
   getOps: () => ImageFileOps,
+  origin?: TrashOrigin,
 ): UndoEntryInit {
   const runParts = async (toTrash: boolean): Promise<UndoOutcome | void> => {
     const ops = getOps();
     const t = newTally();
     for (const part of toTrash ? parts : [...parts].reverse()) {
-      if (toTrash) await partToTrash(session, part, ops, t);
+      if (toTrash) await partToTrash(session, part, ops, t, startsInTrash ? origin : undefined);
       else await partFromTrash(session, part, ops, t);
     }
     return tallyOutcome(t, ops.imageRetentionDays);
@@ -368,7 +383,12 @@ export function beginImageDelete(
       const order = [...scene.imageMap];
       const mains = [...scene.mains];
       const rankBefore = cloneRanking(scene);
-      const res = await ops.deleteImageFiles(session, scene, paths, { notify: dopts?.notify });
+      const res = await ops.deleteImageFiles(
+        session,
+        scene,
+        paths,
+        opts.origin ? { notify: dopts?.notify, origin: opts.origin } : { notify: dopts?.notify },
+      );
       if (recordable && res.moved.length > 0) {
         const files = res.moved.map(baseName);
         const existing = parts.find((p) => p.ref.current === scene);
@@ -399,7 +419,10 @@ export function beginImageDelete(
         count,
         parts.map((p) => p.ref.current.name),
       );
-      return !!service.record(session, imageFilesEntry(session, parts, label, true, () => imageOpsOf(opts)));
+      return !!service.record(
+        session,
+        imageFilesEntry(session, parts, label, true, () => imageOpsOf(opts), opts.origin),
+      );
     },
   };
 }

@@ -955,7 +955,7 @@
       "entry": ["renderer/models/TrashService.ts#autoCleanup"],
       "auto": true,
       "recovery": { "desktop": "none", "android": "none" },
-      "note": "부팅 10초 뒤, 확인 없음. 활성 프로젝트의 활성 씬 폴더만 돈다"
+      "note": "부팅 10초 뒤, 확인 없음. 활성 프로젝트의 활성 씬 폴더만 돈다. 묶음 1-2(2026-12-02)부터 에이전트 표시(.trash/.agent_trash.json)가 있는 이미지는 건너뛴다(30일 뒤 확인 — 조회 getExpiredAgentTrash, 창은 1-4). 표시 파일을 읽지 못한 폴더는 그 회차에 아무것도 지우지 않는다. 기록에 없는 파일 등록은 표시가 있으면 표시의 보험 값으로"
     },
     {
       "id": "AUTO2",
@@ -964,7 +964,7 @@
       "entry": ["renderer/models/TrashService.ts#autoCleanup", "renderer/models/TrashService.ts#permanentlyDeleteScene"],
       "auto": true,
       "recovery": { "desktop": "none", "android": "none" },
-      "note": "씬 폴더째(안쪽 .trash 이미지 포함) 삭제 — 에이전트 표시를 존중해야 하는 자리(묶음 1-2)"
+      "note": "씬 폴더째(안쪽 .trash 이미지 포함) 삭제. 묶음 1-2(2026-12-02)부터 에이전트가 넣은 씬(기록의 agent.byAgent)은 건너뛰고, 사람이 넣은 씬도 안쪽에 에이전트 표시 이미지가 남아 있으면 건너뛴다(안쪽 표시가 풀리면 실제 시각으로 보통 규칙)"
     },
     {
       "id": "AUTO3",

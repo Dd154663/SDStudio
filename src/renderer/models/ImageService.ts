@@ -10,6 +10,7 @@ import {
 import { platform } from './platform';
 import type { NaiRequestOptions } from './requestTiming';
 import { getAppState } from './appStateRef';
+import type { TrashOrigin } from './agentTrashMark';
 import { GenericScene, InpaintScene, Scene, Session } from './types';
 import { assert } from './util';
 import { isOutputImageFile, outputImageExtOf, PNG_IMAGE_EXT } from './imageFormats';
@@ -1338,17 +1339,21 @@ export interface DeleteImageFilesResult {
 
 // deleteImageFiles 와 같은 동작(휴지통 이동·캐시 무효화·목록 재로딩·실패 토스트)에
 // 실제로 옮겨진 경로 목록을 함께 돌려준다(2026-11-01 U0-a T5 — 되돌리기 기록용).
+// opts.origin(2026-12-02 묶음 1-2): 에이전트가 넣는 이동이면 휴지통 표시를 싣는다(앱 휴지통 — scene 이 있을 때만).
+// 넘기지 않으면 예전 호출 그대로.
 export const deleteImageFilesDetailed = async (
   curSession: Session,
   paths: string[],
   scene?: GenericScene,
-  opts?: { notify?: boolean },
+  opts?: { notify?: boolean; origin?: TrashOrigin },
 ): Promise<DeleteImageFilesResult> => {
   if (scene) {
     let result: DeleteImageFilesResult = { moved: [], failed: [] };
     try {
       // 휴지통으로 이동
-      result = await trashService.moveImagesToTrashDetailed(curSession, scene, paths);
+      result = opts?.origin
+        ? await trashService.moveImagesToTrashDetailed(curSession, scene, paths, opts.origin)
+        : await trashService.moveImagesToTrashDetailed(curSession, scene, paths);
       for (const path of paths) {
         try {
           await imageService.invalidateCache(path);
