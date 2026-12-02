@@ -191,6 +191,17 @@ export interface AgentWriteOps {
    * editVariantScenesFields), 사전 세팅 = 대상마다 editWorkflowFields, 조각 = editPieces 와 같은 단계 처리(editPieceLibrary). 전부 프로젝트 스택.
    */
   replaceAcross(session: AgentSessionView, parts: AgentReplaceParts, label: string): void;
+  /**
+   * 씬 휴지통 보내기 묶음(덩어리 1 파트 1-3 scene_delete) — 화면의 씬 삭제와 같은 기록기(deleteUndo.beginSceneDelete)를 에이전트 출처
+   * (휴지통 표시 — 자동 정리 제외)로 하나 연다. put 을 대상마다 차례로 부르고, 끝나면 commit 한 번(지운 씬 전부 = 되돌리기 1항목).
+   */
+  openSceneBin(session: AgentSessionView): AgentSceneBinBatch;
+  /**
+   * 씬 휴지통에서 되살리기 하나(덩어리 1 파트 1-3 trash_restore) — 화면 「복원」과 같은 deleteUndo.restoreSceneFromTrashRecorded(되돌리기
+   * 1항목 — 이름표는 화면과 같음). **첫 await 전에 서비스 호출을 시작한다.** 되살린 씬(이름 = 휴지통 안 이름, 자리 = 그 종류 목록 맨 끝),
+   * 다른 창 잠금으로 조용히 돌아왔으면 undefined, 실패(같은 이름 씬·폴더 등)는 던진다.
+   */
+  bringBackScene(session: AgentSessionView, slot: string): Promise<AgentSceneView | undefined>;
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -214,6 +225,10 @@ export interface AgentWriteOps {
     pieceEdit(changed: readonly AgentPieceLabelOp[]): string;
     /** 모두 바꾸기(A4 파트 7) — 「에이전트: 모두 바꾸기: smile → grin (44곳)」 */
     promptReplace(query: string, replacement: string, count: number): string;
+    /** 씬 휴지통 보내기(덩어리 1 파트 1-3) — 「에이전트: 씬 삭제: A」·「에이전트: 씬 3개 삭제」 */
+    sceneBin(names: readonly string[]): string;
+    /** 씬 되살리기의 「에이전트가 한 일」 이름표 — 되돌리기 항목은 화면과 같은 이름표(「휴지통 복원: 씬 …」) */
+    sceneBringBack(names: readonly string[]): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -224,6 +239,20 @@ export interface AgentWriteOps {
    * (executeWrite 가 한 번 더 감싼다). 글 자체(전/후)는 넘기지 않는다 — 이름표·바뀐 항목 수·대상 이름만.
    */
   recordApplied(rec: AgentAppliedRecord): void;
+}
+
+/** scene_delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
+export interface AgentSceneBinBatch {
+  /**
+   * 씬 하나를 씬 휴지통으로(화면 삭제와 같은 기록기 — 휴지통 이동이 확인된 뒤에만 씬이 목록에서 빠진다). **첫 await 전에 서비스 호출을
+   * 시작한다.** 돌려줌 = 휴지통 안 이름(슬롯), 다른 창 잠금으로 조용히 돌아왔으면 undefined, 이동 실패는 던진다(씬·기록 그대로).
+   */
+  put(scene: AgentSceneView): Promise<string | undefined>;
+  /**
+   * 옮긴 씬 전부를 되돌리기 1항목으로(동기 — 열린 편집 세션 확정 → 바깥 묶음(labelOf(옮긴 씬 이름들)) → 기록기 commit). 두 번째부터는
+   * 아무것도 하지 않는다. 기록했으면 true.
+   */
+  commit(labelOf: (names: readonly string[]) => string): boolean;
 }
 
 /** prompt_replace 의 사전 세팅 고침 하나(대상 하나 = editWorkflowFields 한 번 — preset_edit 의 editWorkflow 와 같은 재료) */
@@ -289,7 +318,9 @@ export interface AgentAppliedActivity {
     | 'scene_rename'
     | 'preset_arrange'
     | 'piece_edit'
-    | 'prompt_replace';
+    | 'prompt_replace'
+    | 'scene_delete'
+    | 'trash_restore';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
@@ -552,7 +583,7 @@ export function sizedPreview(data: Record<string, unknown>): AgentToolResult {
  * 등록 검사(validateActionDef)는 스키마만 보지만, 설명에도 스키마 금지 낱말을 쓰지 않는다(agentWriteTools.test.ts).
  */
 export const WRITE_TOOL_COMMON_NOTE =
-  '결과에는 고친 뒤의 새 revision 이 옵니다 — 이어서 고칠 때는 그 값을 씁니다. 사용자가 SDStudio 에서 고른 권한 모드에 따라 결과가 셋 중 하나입니다: 바로 고침(편집 자동) / 고치지 않고 바뀔 내용만 답함(계획 — 결과에 preview: true) / 실행하지 않고 사유를 답함. preview: true 결과를 받으면 실제로는 아무것도 바뀌지 않았다고 사용자에게 말하세요. 권한 모드는 도구로 바꿀 수 없습니다.';
+  '결과에는 고친 뒤의 새 revision 이 옵니다 — 이어서 고칠 때는 그 값을 씁니다. 사용자가 SDStudio 에서 고른 권한 모드에 따라 결과가 셋 중 하나입니다: 바로 고침(편집 자동·자동) / 고치지 않고 바뀔 내용만 답함(계획 — 결과에 preview: true) / 실행하지 않고 사유를 답함. preview: true 결과를 받으면 실제로는 아무것도 바뀌지 않았다고 사용자에게 말하세요. 권한 모드는 도구로 바꿀 수 없습니다.';
 
 export const UNDO_HINT ='SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추) 한 번으로 이 호출이 고친 것 전부가 원래대로 돌아갑니다.';
 export const PREVIEW_NOTE = '계획 모드 — 고치지 않았습니다. 아래는 바뀔 내용입니다.';

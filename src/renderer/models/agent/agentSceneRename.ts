@@ -163,8 +163,8 @@ export function renameQueueReason(count: number): string {
   return `이 씬에 대기 중이거나 진행 중인 예약이 ${count}장 있어 바꾸지 않았습니다 — 예약이 끝나거나 취소된 뒤 다시 시도하세요(예약은 씬 이름의 이미지 폴더에 저장합니다).`;
 }
 
-/** 그 씬의 남은 예약 수. 조회가 없거나 실패하면 undefined(= 확인 불가 → 거부). */
-function queueRemainOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView): number | undefined {
+/** 그 씬의 남은 예약 수. 조회가 없거나 실패하면 undefined(= 확인 불가 → 거부). scene_delete 도 같은 판정을 쓴다(덩어리 1 파트 1-3). */
+export function queueRemainOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView): number | undefined {
   if (!deps.sceneQueueRemain) return undefined;
   try {
     const n = deps.sceneQueueRemain(session, scene);

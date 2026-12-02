@@ -1,8 +1,8 @@
 // AI 에이전트 A2 — 접속점(MCP tools/list·tools/call)에 등록부의 행동을 내놓는 규칙과 실행기.
 //
 // 노출 규칙: AGENT_ENDPOINT_KINDS 에 든 종류이고 닫히지 않은 행동만 목록에 나오고 부를 수 있다.
-// A3 파트 3(2026-11-29): read·edit 를 연다(읽기 일곱 뒤에 쓰기 셋). delete·generate 는 닫혀 있다 — 목록에 없고,
-// 부르면 모르는 도구와 같은 답이다.
+// A3 파트 3(2026-11-29): read·edit 를 연다(읽기 일곱 뒤에 쓰기 셋). 덩어리 1 파트 1-3(2026-12-02): delete 를 연다
+// (파괴적 표시 destructiveHint). generate 는 닫혀 있다 — 목록에 없고, 부르면 모르는 도구와 같은 답이다.
 //
 // 실행 순서: 찾기(노출·열림) → parse(입력 검증) → judge → run(판정 preview 면 정의의 preview, 없으면 오류).
 // ask(확인 모드, A3 파트 5): 정의의 preview → 거부면 묻지 않고 그 거부 → 통과면 ctx.confirm(확인 창) → 「허용」이면 run.
@@ -28,8 +28,8 @@ import {
 import { isActionOpen, judge } from './agentGate';
 import type { AgentPermissionMode } from './agentPermission';
 
-/** 접속점에 여는 행동 종류. */
-export const AGENT_ENDPOINT_KINDS: readonly ActionKind[] = ['read', 'edit'];
+/** 접속점에 여는 행동 종류. delete 는 덩어리 1 파트 1-3(씬 삭제 — 휴지통행)에서 열었다. generate 는 닫힘. */
+export const AGENT_ENDPOINT_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete'];
 
 export interface AgentToolResult {
   content: { type: 'text'; text: string }[];

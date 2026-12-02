@@ -4,6 +4,8 @@
 // 호환(까다로운 호스트 대비): 입력 스키마는 평평하게 — $ref·oneOf·nullable 조합 없음, additionalProperties: false.
 // 이름은 영문(MCP 권장 문자 집합), title·description 은 한국어. 모두 읽기 전용 표시(readOnlyHint — 호스트가 승인을 줄일 수 있게).
 
+import { AGENT_TRASH_RETENTION_DAYS } from '../agentTrashMark';
+
 export const AGENT_TOOL_NAMES = [
   'project_overview',
   'scene_list',
@@ -35,6 +37,38 @@ export const PROMPT_PREVIEW_DEFAULT_LIMIT = 3;
 export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
+
+// ── 씬 휴지통 도구 셋(덩어리 1 파트 1-3 — scene_delete·trash_list·trash_restore). 정의는 agentSceneDelete.ts·agentSceneTrash.ts,
+// 호스트 모델이 읽는 설명만 여기에 모은다(다른 도구와 같이 한국어). 상한도 여기에.
+
+/** scene_delete 한 호출의 씬 수 상한(scene_rename 과 같은 수준) */
+export const SCENE_DELETE_MAX = 20;
+/** trash_restore 한 호출의 씬 수 상한 */
+export const TRASH_RESTORE_MAX = 20;
+export const TRASH_LIST_DEFAULT_LIMIT = 30;
+export const TRASH_LIST_MAX_LIMIT = 100;
+
+/** 삭제 도구의 설명 끝에 붙는 문장 — 권한 모드별 결과(편집 도구의 WRITE_TOOL_COMMON_NOTE 에 해당) */
+const DELETE_MODE_NOTE =
+  '사용자가 SDStudio 에서 고른 권한 모드에 따라 결과가 셋 중 하나입니다: 바로 실행(자동) / 실행하지 않고 무엇이 휴지통으로 갈지만 답함(계획 — 결과에 preview: true) / 실행하지 않고 사유를 답함(그 사유를 사용자에게 그대로 전하세요). preview: true 결과를 받으면 실제로는 아무것도 바뀌지 않았다고 사용자에게 말하세요. 권한 모드는 도구로 바꿀 수 없습니다.';
+
+export const SCENE_DELETE_DESCRIPTION =
+  `열린 프로젝트의 씬을 SDStudio 의 씬 휴지통으로 보냅니다(한 호출 = 한 종류 type, 이름으로 최대 ${SCENE_DELETE_MAX}개). 사용자가 씬을 지우거나 정리해 달라고 할 때 씁니다. 먼저 scene_list 로 그 종류의 목록을 읽어 listRevision 을 list_revision 에 넣으세요. ` +
+  `지워 없애는 것이 아닙니다 — 씬과 그 이미지가 씬 휴지통으로 가고, trash_restore 나 SDStudio 의 되돌리기 한 번으로 돌아옵니다(되돌리기 한 번에 이 호출이 지운 씬 전부). 이 도구가 넣은 씬은 휴지통 자동 정리로 지워지지 않고, ${AGENT_TRASH_RETENTION_DAYS}일 뒤 SDStudio 가 사용자에게 묻습니다. ` +
+  '준비 단계에서 모든 씬을 검사해 하나라도 걸리면 아무것도 지우지 않고 사유를 모두 답합니다: 없는 이름, 같은 이름 두 번, 대기 중이거나 진행 중인 예약이 있는 씬, 편집 창이 열렸거나 입력 중인 씬. ' +
+  '그 뒤에는 씬을 하나씩 차례로 옮깁니다 — 중간에 하나가 실패하면 그 앞의 씬은 이미 휴지통에 있고(전부 아니면 전무가 아님), 결과의 results 에 씬별로 status 가 옵니다: trashed = 휴지통으로 감(trash_restore 에 넣을 휴지통 안 이름과 revision 이 함께 옴), failed = 실패(사유), skipped = 앞 씬 실패로 시작 안 함. 새 listRevision 도 옵니다.' +
+  '삭제는 권한 모드가 「자동」일 때만 실행됩니다. 「계획」에서는 휴지통으로 갈 씬과 그 이미지 수, 거부될 씬만 답합니다. ' +
+  DELETE_MODE_NOTE;
+
+export const TRASH_LIST_DESCRIPTION =
+  '열린 프로젝트의 씬 휴지통 목록을 읽습니다(읽기 전용). 휴지통의 씬마다 휴지통 안 이름(되살리면 이 이름이 됩니다)·원래 이름·종류·넣은 시각·에이전트가 넣었는지·trash_restore 에 넣을 revision 이 옵니다. 최근에 넣은 것부터입니다. ' +
+  `쪽 나누기: offset·limit(기본 ${TRASH_LIST_DEFAULT_LIMIT}, 최대 ${TRASH_LIST_MAX_LIMIT}) — nextOffset 부터 이어서 읽습니다(끝이면 null). 결과가 약 ${Math.round(AGENT_RESULT_MAX_BYTES / 1000)}KB 를 넘으면 자르지 않고 limit 을 줄이라는 오류를 답합니다. 이미지 휴지통은 나오지 않습니다.`;
+
+export const TRASH_RESTORE_DESCRIPTION =
+  `열린 프로젝트의 씬 휴지통에서 씬을 되살립니다(한 호출 최대 ${TRASH_RESTORE_MAX}개 — SDStudio 휴지통 화면의 복원과 같은 동작). trash_list 나 scene_delete 결과에서 받은 휴지통 안 이름과 revision 을 넣으세요. ` +
+  '되살린 씬은 휴지통 안 이름으로 그 종류의 씬 목록 맨 끝에 들어가고 이미지도 함께 돌아옵니다. 그 종류에 같은 이름의 씬이 이미 있으면 되살리지 않습니다 — 그 씬의 이름을 먼저 바꾸세요. ' +
+  '준비 단계에서 모든 항목을 검사해 하나라도 걸리면 아무것도 되살리지 않고 사유를 모두 답합니다(휴지통에 없음, 휴지통의 그 자리가 다른 씬으로 바뀌어 revision 이 다름, 같은 이름의 씬이 있음, 같은 항목 두 번). 그 뒤에는 하나씩 차례로 되살립니다 — 전부 아니면 전무가 아니어서, 결과의 results 에 항목별로 restored·failed·skipped 와 되살린 씬의 새 revision, 그 종류의 새 listRevision 이 옵니다. ' +
+  '되살리기마다 SDStudio 의 되돌리기 한 번으로 다시 휴지통으로 돌아갑니다. 이것은 편집입니다 — 권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇을 되살릴지만 답합니다(결과에 preview: true — 그때는 아무것도 바뀌지 않았다고 사용자에게 말하세요). 권한 모드는 도구로 바꿀 수 없습니다.';
 
 /** 태그 사전의 분류(Danbooru 분류 번호) — 사람이 읽을 이름 ↔ 번호. 자동완성 아이콘(PromptEditTextArea)과 같은 표. */
 export const TAG_CATEGORY_BY_NAME = {

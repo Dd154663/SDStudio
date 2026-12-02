@@ -3,20 +3,31 @@
 // 자료 구조 = 종류 3(편집·삭제(휴지통)·Anlas 소비) × 모드. 사람만 모드를 바꾼다(에이전트 불가).
 // 어떤 모드도 관문의 금지(닫힘·쓰기 불가)를 풀지 않는다. 「권한 무시」 모드는 없다.
 // 설계: guides/plans/2026-11-28-agent-a1-write-design.md 「설계안 2판 — 6번」.
+//
+// 덩어리 1 파트 1-3(2026-12-02): 판정에 연결 종류(MCP / 앱 안)를 받는다. 판정표(AGENT_MODE_TABLE)는 그대로 두고,
+// **MCP 연결에서는 「묻기(ask)」를 거부로 읽는다** — 연결한 도구(Claude 등)가 건별 승인을 하므로 SDStudio 가 같은 일을 다시 묻지 않는다.
+// 연결 종류가 앱 안이거나 주어지지 않으면 판정은 표 그대로(확인 창 장치 confirmThenRun 이 받는다).
 
 import type { ActionKind } from './agentActions';
-import { DEFAULT_AGENT_PERMISSION_MODE, type AgentPermissionMode } from '../../../shared/agentSettings';
+import {
+  AGENT_SELECTABLE_PERMISSION_MODES,
+  DEFAULT_AGENT_PERMISSION_MODE,
+  type AgentConnectionKind,
+  type AgentPermissionMode,
+} from '../../../shared/agentSettings';
 import { AGENT_CONFIRM_TIMEOUT_MS } from '../../../shared/agentPreview';
 
 // 값 목록·처음 값·정규화의 단일 출처는 shared/agentSettings.ts(main 의 설정 저장과 함께 쓴다 — A3 파트 1). 여기서는 다시 내보낸다.
 export {
+  AGENT_CONNECTION_KINDS,
   AGENT_PERMISSION_MODES,
   AGENT_SELECTABLE_PERMISSION_MODES,
   DEFAULT_AGENT_PERMISSION_MODE,
   isAgentPermissionMode,
+  normalizeAgentConnectionKind,
   normalizeAgentPermissionMode,
 } from '../../../shared/agentSettings';
-export type { AgentPermissionMode } from '../../../shared/agentSettings';
+export type { AgentConnectionKind, AgentPermissionMode } from '../../../shared/agentSettings';
 
 export type AgentPermissionKind = 'edit' | 'delete' | 'anlas';
 export const AGENT_PERMISSION_KINDS: readonly AgentPermissionKind[] = ['edit', 'delete', 'anlas'];
@@ -25,22 +36,38 @@ export const AGENT_PERMISSION_KINDS: readonly AgentPermissionKind[] = ['edit', '
 export type AgentModeDecision = 'preview' | 'deny' | 'ask' | 'allow';
 
 export const AGENT_MODE_TABLE: Readonly<Record<AgentPermissionMode, Readonly<Record<AgentPermissionKind, AgentModeDecision>>>> = {
-  plan: { edit: 'preview', delete: 'deny', anlas: 'deny' },
+  // 계획 모드의 삭제 = 미리보기(편집과 같게 — 「고치지 않고 무엇이 바뀔지만」, 덩어리 1 파트 1-3). Anlas 는 생성 묶음에서.
+  plan: { edit: 'preview', delete: 'preview', anlas: 'deny' },
   confirm: { edit: 'ask', delete: 'ask', anlas: 'ask' },
   'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask' },
   // Anlas 의 한도 판정은 나중(생성 도구가 생길 때) — 지금은 자리만.
   auto: { edit: 'allow', delete: 'allow', anlas: 'allow' },
 };
 
+/**
+ * 모드 이름·설명. description = 연결 종류를 따지지 않은 표 그대로의 뜻(앱 안 연결에서 보일 문구).
+ * MCP 연결에서 뜻이 달라지는 모드는 AGENT_MODE_MCP_DESCRIPTIONS 에 따로 — 화면은 agentModeDescription(mode, connection) 으로 읽는다.
+ */
 export const AGENT_MODE_INFO: Readonly<Record<AgentPermissionMode, { label: string; description: string }>> = {
-  plan: { label: '계획', description: '고치지 않고 무엇이 바뀔지만 알려 줍니다. 삭제·생성은 하지 않습니다.' },
+  plan: { label: '계획', description: '고치지 않고 무엇이 바뀔지(지울 씬 포함)만 알려 줍니다. 생성은 하지 않습니다.' },
   confirm: {
     label: '확인',
     description: `편집·삭제·생성 모두 SDStudio 창에서 먼저 묻습니다(「허용」을 눌러야 하고, ${Math.round(AGENT_CONFIRM_TIMEOUT_MS / 1000)}초 안에 답하지 않으면 거부됩니다).`,
   },
   'edit-auto': { label: '편집 자동', description: '편집은 바로 하고(고친 뒤 알림이 뜨고, 되돌리기로 돌아갑니다), 삭제·생성은 먼저 묻습니다.' },
-  auto: { label: '자동', description: '편집·삭제는 바로 하고, 생성은 정한 한도 안에서 바로 합니다.' },
+  auto: { label: '자동', description: '편집과 휴지통으로 보내는 삭제를 바로 합니다(지운 씬은 휴지통에서 되살릴 수 있습니다).' },
 };
+
+/** MCP 연결에서 표의 「묻기」가 거부로 읽혀 뜻이 달라지는 모드의 설명(덩어리 1 파트 1-3). */
+export const AGENT_MODE_MCP_DESCRIPTIONS: Readonly<Partial<Record<AgentPermissionMode, string>>> = {
+  'edit-auto': '편집은 바로 하고(고친 뒤 알림이 뜨고, 되돌리기로 돌아갑니다), 삭제·생성은 하지 않습니다.',
+};
+
+/** 그 연결에서 보일 모드 설명 — MCP 면 AGENT_MODE_MCP_DESCRIPTIONS 가 있을 때 그것, 아니면 AGENT_MODE_INFO 의 설명. */
+export function agentModeDescription(mode: AgentPermissionMode, connection?: AgentConnectionKind): string {
+  const mcp = connection === 'mcp' ? AGENT_MODE_MCP_DESCRIPTIONS[mode] : undefined;
+  return mcp ?? AGENT_MODE_INFO[mode].description;
+}
 
 export const AGENT_PERMISSION_KIND_LABELS: Readonly<Record<AgentPermissionKind, string>> = {
   edit: '편집',
@@ -62,12 +89,36 @@ export function permissionKindOf(kind: ActionKind): AgentPermissionKind | null {
   }
 }
 
-export function agentModeDecision(mode: AgentPermissionMode, kind: AgentPermissionKind): AgentModeDecision {
+/**
+ * 모드 판정. connection 'mcp' 면 표의 ask 를 deny 로 읽는다(SDStudio 확인 창을 띄우지 않음 — 연결한 도구가 건별 승인을 함).
+ * 앱 안이거나 주어지지 않으면 표 그대로.
+ */
+export function agentModeDecision(
+  mode: AgentPermissionMode,
+  kind: AgentPermissionKind,
+  connection?: AgentConnectionKind,
+): AgentModeDecision {
   const row = AGENT_MODE_TABLE[mode] ?? AGENT_MODE_TABLE[DEFAULT_AGENT_PERMISSION_MODE];
-  return row[kind];
+  const decision = row[kind];
+  return decision === 'ask' && connection === 'mcp' ? 'deny' : decision;
+}
+
+/** 그 연결에서 그 종류를 바로 하는(allow) 고를 수 있는 모드 — 거부 사유에 「무엇으로 바꾸면 되는지」를 적는 데 쓴다. */
+export function modesAllowing(kind: AgentPermissionKind, connection?: AgentConnectionKind): AgentPermissionMode[] {
+  return AGENT_SELECTABLE_PERMISSION_MODES.filter((m) => agentModeDecision(m, kind, connection) === 'allow');
 }
 
 /** 모드가 실행을 막을 때 에이전트가 사용자에게 그대로 전할 사유. */
-export function agentModeDenyReason(mode: AgentPermissionMode, kind: AgentPermissionKind): string {
-  return `지금 권한 모드가 「${AGENT_MODE_INFO[mode].label}」이라 ${AGENT_PERMISSION_KIND_LABELS[kind]} 작업은 실행하지 않았습니다. 실행하려면 사용자가 SDStudio 에서 권한 모드를 바꿔야 합니다.`;
+export function agentModeDenyReason(
+  mode: AgentPermissionMode,
+  kind: AgentPermissionKind,
+  connection?: AgentConnectionKind,
+): string {
+  const head = `지금 권한 모드(「${AGENT_MODE_INFO[mode].label}」)에서는 ${AGENT_PERMISSION_KIND_LABELS[kind]} 작업을 하지 않았습니다(아무것도 바뀌지 않음).`;
+  const to = modesAllowing(kind, connection);
+  const tail =
+    to.length > 0
+      ? ` 하려면 사용자가 SDStudio 에서 권한 모드를 ${to.map((m) => `「${AGENT_MODE_INFO[m].label}」`).join('·')}(으)로 바꾸면 됩니다 — 도구로는 바꿀 수 없으니 사용자에게 알려 주세요.`
+      : ' 실행하려면 사용자가 SDStudio 에서 권한 모드를 바꿔야 합니다.';
+  return head + tail;
 }

@@ -183,6 +183,9 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'piece_edit',
     'prompt_search',
     'prompt_replace',
+    'scene_delete',
+    'trash_list',
+    'trash_restore',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);

@@ -49,9 +49,17 @@ import {
   AGENT_SELECTABLE_PERMISSION_MODES,
   AgentPermissionMode,
   DEFAULT_AGENT_PERMISSION_MODE,
+  agentModeDecision,
   agentModeDenyReason,
+  agentModeDescription,
+  AGENT_MODE_MCP_DESCRIPTIONS,
+  modesAllowing,
+  normalizeAgentConnectionKind,
   normalizeAgentPermissionMode,
 } from '../agent/agentPermission';
+import type { AgentConnectionKind } from '../agent/agentPermission';
+import { applyAgentSettingsPatch, normalizeAgentSettings, runtimeAgentPermissionMode } from '../../../shared/agentSettings';
+import { contextSettingsOf } from '../agent/agentBridge';
 import { AGENT_ACTIONS, AgentReadDeps, isAgentToolName, listAgentTools } from '../agent/agentReadTools';
 import { AGENT_TOOL_DEFS, AGENT_TOOL_NAMES } from '../agent/agentToolDefs';
 import { handleAgentToolCall } from '../agent/agentBridge';
@@ -133,7 +141,8 @@ describe('열림/닫힘 계산', () => {
 
 describe('judge 판정표', () => {
   const expected: Record<AgentPermissionMode, Record<'edit' | 'delete' | 'generate', string>> = {
-    plan: { edit: 'preview', delete: 'forbidden', generate: 'forbidden' },
+    // 덩어리 1 파트 1-3 — 계획 모드의 삭제는 미리보기(편집과 같게)
+    plan: { edit: 'preview', delete: 'preview', generate: 'forbidden' },
     confirm: { edit: 'ask', delete: 'ask', generate: 'ask' },
     'edit-auto': { edit: 'allow', delete: 'ask', generate: 'ask' },
     auto: { edit: 'allow', delete: 'allow', generate: 'allow' },
@@ -240,7 +249,8 @@ describe('권한 모드', () => {
   test('모드·처음 값·고를 수 있는 것·이름', () => {
     expect(AGENT_PERMISSION_MODES).toEqual(['plan', 'confirm', 'edit-auto', 'auto']);
     // 「확인」은 고를 수 없다(2026-11-30 — 건별 승인은 연결한 도구 쪽). 판정표·확인 창 장치에는 남아 있다
-    expect(AGENT_SELECTABLE_PERMISSION_MODES).toEqual(['plan', 'edit-auto']);
+    // 덩어리 1 파트 1-3 — 「자동」을 고를 수 있게(삭제 도구와 함께)
+    expect(AGENT_SELECTABLE_PERMISSION_MODES).toEqual(['plan', 'edit-auto', 'auto']);
     expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
     expect(AGENT_MODE_INFO.plan.label).toBe('계획');
     expect(AGENT_MODE_INFO.confirm.label).toBe('확인');
@@ -251,17 +261,18 @@ describe('권한 모드', () => {
 
   test('판정표', () => {
     expect(AGENT_MODE_TABLE).toEqual({
-      plan: { edit: 'preview', delete: 'deny', anlas: 'deny' },
+      plan: { edit: 'preview', delete: 'preview', anlas: 'deny' },
       confirm: { edit: 'ask', delete: 'ask', anlas: 'ask' },
+      // 편집 자동의 삭제·Anlas 는 표에서 「묻기」 그대로 — MCP 연결에서만 거부로 읽는다(아래 「연결 종류」)
       'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask' },
       auto: { edit: 'allow', delete: 'allow', anlas: 'allow' },
     });
   });
 
-  test('정규화 — 모르는 값·아직 닫힌 auto 는 처음 값, 예전에 고른 「확인」은 계획(더 조심스러운 쪽)', () => {
-    for (const m of ['plan', 'edit-auto'] as const) expect(normalizeAgentPermissionMode(m)).toBe(m);
+  test('정규화 — 모르는 값은 처음 값, 「자동」은 그대로(덩어리 1 파트 1-3), 예전에 고른 「확인」은 계획(더 조심스러운 쪽)', () => {
+    for (const m of ['plan', 'edit-auto', 'auto'] as const) expect(normalizeAgentPermissionMode(m)).toBe(m);
     expect(normalizeAgentPermissionMode('confirm')).toBe('plan');
-    for (const bad of ['auto', 'bypass', '', null, undefined, 3, {}]) {
+    for (const bad of ['Auto', 'bypass', '', null, undefined, 3, {}]) {
       expect(normalizeAgentPermissionMode(bad)).toBe('edit-auto');
     }
   });
@@ -302,11 +313,23 @@ describe('등록 검사', () => {
     ).toThrow(ActionRegistryError);
   });
 
-  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace']);
-    const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat(AGENT_ACTIONS.defs.slice(-2, -1));
-    const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, -2).concat(AGENT_ACTIONS.defs.slice(-1));
-    expect(writes).toHaveLength(9);
+  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 그 뒤에 씬 삭제·휴지통 읽기·되살리기(덩어리 1 파트 1-3), 이름 순서 고정', () => {
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_list', 'trash_restore']);
+    const byName = (n: string) => AGENT_ACTIONS.find(n)!;
+    const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat([byName('prompt_search'), byName('trash_list')]);
+    const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, AGENT_TOOL_NAMES.length + 8).concat([byName('prompt_replace'), byName('trash_restore')]);
+    expect(writes).toHaveLength(10);
+    // 씬 삭제 — 종류 delete·사람 확인 있음(조건부 — 뜨는 쪽)·휴지통, 미리보기 있음, 관문 계산상 열림
+    const del = byName('scene_delete');
+    expect({ kind: del.kind, humanConfirm: del.humanConfirm, recovery: del.recovery, exception: del.exception }).toEqual({
+      kind: 'delete',
+      humanConfirm: true,
+      recovery: 'trash',
+      exception: undefined,
+    });
+    expect(typeof del.preview).toBe('function');
+    expect(isActionOpen(del, 'desktop')).toBe(true);
+    expect(isActionOpen(del, 'android')).toBe(true);
     for (const d of reads) {
       expect(d.kind).toBe('read');
       expect(d.humanConfirm).toBe(false);
@@ -333,25 +356,31 @@ describe('접속점 노출 규칙', () => {
       fakeDef({ name: 'fake_generate', kind: 'generate', recovery: 'none-needed' }),
     ]);
 
-  test('여는 종류는 read·edit(A3 파트 3) — delete·generate 는 닫힘', () => {
-    expect(AGENT_ENDPOINT_KINDS).toEqual(['read', 'edit']);
+  test('여는 종류는 read·edit(A3 파트 3)·delete(덩어리 1 파트 1-3) — generate 는 닫힘', () => {
+    expect(AGENT_ENDPOINT_KINDS).toEqual(['read', 'edit', 'delete']);
   });
 
-  test('삭제·생성 종류는 목록에 없고, 찾아도 없음(읽기·편집은 등록 순서대로)', () => {
+  test('생성 종류는 목록에 없고, 찾아도 없음(읽기·편집·삭제는 등록 순서대로, 삭제는 파괴적 표시)', () => {
     const reg = testRegistry();
-    expect(endpointToolList(reg, 'desktop').tools.map((t) => t.name)).toEqual(['fake_read', 'fake_edit']);
+    expect(endpointToolList(reg, 'desktop').tools.map((t) => t.name)).toEqual(['fake_read', 'fake_edit', 'fake_delete']);
+    expect(endpointToolList(reg, 'desktop').tools[2].annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+      title: '가짜 편집',
+    });
     expect(findEndpointAction(reg, 'fake_read', 'desktop')).toBe(read);
     expect(findEndpointAction(reg, 'fake_edit', 'desktop')).toBe(reg.find('fake_edit'));
-    for (const n of ['fake_delete', 'fake_generate']) {
-      expect(findEndpointAction(reg, n, 'desktop')).toBeUndefined();
-    }
+    expect(findEndpointAction(reg, 'fake_delete', 'desktop')).toBe(reg.find('fake_delete'));
+    expect(findEndpointAction(reg, 'fake_generate', 'desktop')).toBeUndefined();
   });
 
-  test('다리: 삭제·생성 종류를 부르면 모르는 도구(-32602)와 같은 답, run 은 불리지 않음', async () => {
+  test('다리: 생성 종류를 부르면 모르는 도구(-32602)와 같은 답, run 은 불리지 않음', async () => {
     const reg = testRegistry();
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, {} as AgentReadDeps, reg as any);
-    expect(list.ok && (list.result as any).tools.map((t: any) => t.name)).toEqual(['fake_read', 'fake_edit']);
-    for (const n of ['fake_delete', 'fake_generate']) {
+    expect(list.ok && (list.result as any).tools.map((t: any) => t.name)).toEqual(['fake_read', 'fake_edit', 'fake_delete']);
+    for (const n of ['fake_generate']) {
       const call = await handleAgentToolCall(
         { id: '2', method: 'tools/call', params: { name: n, arguments: {} } },
         {} as AgentReadDeps,
@@ -366,7 +395,7 @@ describe('접속점 노출 규칙', () => {
 
   test('실제 등록부: 읽기 일곱 + 쓰기 셋을 이름으로 부를 수 있음', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
-    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace']) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_list', 'trash_restore']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
   });
 
@@ -391,7 +420,7 @@ describe('접속점 노출 규칙', () => {
 
   test('편집 표시의 멱등(idempotentHint) 근거: 등록부의 edit 정의는 모두 revision 을 필수로 받는다', () => {
     const edits = AGENT_ACTIONS.defs.filter((d) => d.kind === 'edit');
-    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_replace']);
+    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_replace', 'trash_restore']);
     for (const d of edits) {
       if (d.name === 'prompt_replace') {
         // A4 파트 7 — 개정 번호 대신 바꿀 곳의 수(expected_matches)를 대조한다(같은 입력을 다시 부르면 지금 수 0 과 달라 거부 — 멱등).
@@ -596,7 +625,20 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
     expect(readTools()).toEqual(before());
     expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
     const all = listAgentTools().tools;
-    expect(all).toHaveLength(17);
+    expect(all).toHaveLength(20);
+    // 덩어리 1 파트 1-3 — 씬 삭제(파괴적)·휴지통 읽기(읽기 전용)·되살리기(편집) 가 맨 뒤에 이 순서로
+    expect(all.slice(17).map((t) => t.name)).toEqual(['scene_delete', 'trash_list', 'trash_restore']);
+    expect(all[17].annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false, title: '씬 삭제(휴지통으로)' });
+    expect(all[18].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '씬 휴지통 목록' });
+    expect(all[19].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '씬 휴지통에서 되살리기' });
+    for (const phrase of ['씬 휴지통', 'trash_restore', '되돌리기 한 번', '「자동」일 때만', '「계획」', 'preview: true', '전부 아니면 전무가 아님', '대기 중이거나 진행 중인 예약']) {
+      expect(all[17].description).toContain(phrase);
+    }
+    expect(all[19].description).toContain('trash_list');
+    expect(all[19].description).toContain('목록 맨 끝');
+    // 설명은 다른 도구와 같이 한국어
+    for (const t of all.slice(17)) expect(t.description).toMatch(/[가-힣]/);
+    for (const t of all.slice(17)) expect(t.description).not.toMatch(/[$]ref|oneOf|anyOf|allOf|nullable/);
     // A4 파트 7 — 쓰기 도구 prompt_replace 는 prompt_search 뒤, 맨 끝
     expect(all[16].name).toBe('prompt_replace');
     expect(Object.keys(all[16])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
@@ -721,5 +763,137 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
       null,
       ['name'],
     ]);
+  });
+});
+
+describe('연결 종류(덩어리 1 파트 1-3) — 판정표는 그대로, MCP 에서만 「묻기」를 거부로', () => {
+  type Conn = AgentConnectionKind | undefined;
+  const conns: [string, Conn][] = [
+    ['MCP', 'mcp'],
+    ['앱 안', 'in-app'],
+    ['없음', undefined],
+  ];
+  const recoveryOf: Record<'edit' | 'delete', ActionRecovery> = { edit: 'undo', delete: 'trash' };
+  // 고를 수 있는 세 모드 × 종류(편집·삭제) × 연결 종류
+  const expected: Record<'plan' | 'edit-auto' | 'auto', Record<'edit' | 'delete', Record<string, string>>> = {
+    plan: { edit: { MCP: 'preview', '앱 안': 'preview', 없음: 'preview' }, delete: { MCP: 'preview', '앱 안': 'preview', 없음: 'preview' } },
+    'edit-auto': { edit: { MCP: 'allow', '앱 안': 'allow', 없음: 'allow' }, delete: { MCP: 'forbidden', '앱 안': 'ask', 없음: 'ask' } },
+    auto: { edit: { MCP: 'allow', '앱 안': 'allow', 없음: 'allow' }, delete: { MCP: 'allow', '앱 안': 'allow', 없음: 'allow' } },
+  };
+  for (const mode of ['plan', 'edit-auto', 'auto'] as const) {
+    for (const kind of ['edit', 'delete'] as const) {
+      for (const [label, connection] of conns) {
+        test(`${mode} × ${kind} × ${label}`, () => {
+          const def = fakeDef({ kind, recovery: recoveryOf[kind], humanConfirm: kind === 'delete' });
+          const v = judge(def, input, { ...ctxOf(), ...(connection ? { connection } : {}) }, mode);
+          expect(v.verdict).toBe(expected[mode][kind][label]);
+        });
+      }
+    }
+  }
+
+  test('MCP 에서 편집 자동의 삭제 = 거부, 사유는 「지금 모드에서는 하지 않았고, 「자동」으로 바꾸면 된다」', () => {
+    const def = fakeDef({ kind: 'delete', recovery: 'trash', humanConfirm: true });
+    const v = judge(def, input, { ...ctxOf(), connection: 'mcp' }, 'edit-auto');
+    const reason =
+      '지금 권한 모드(「편집 자동」)에서는 삭제 작업을 하지 않았습니다(아무것도 바뀌지 않음). 하려면 사용자가 SDStudio 에서 권한 모드를 「자동」(으)로 바꾸면 됩니다 — 도구로는 바꿀 수 없으니 사용자에게 알려 주세요.';
+    expect(v).toEqual({ verdict: 'forbidden', reason });
+    expect(agentModeDenyReason('edit-auto', 'delete', 'mcp')).toBe(reason);
+    // 생성(Anlas)도 같은 규칙(지금 도구는 없음)
+    expect(agentModeDecision('edit-auto', 'anlas', 'mcp')).toBe('deny');
+    expect(agentModeDecision('edit-auto', 'anlas', 'in-app')).toBe('ask');
+    expect(modesAllowing('delete', 'mcp')).toEqual(['auto']);
+  });
+
+  test('MCP 연결에서는 편집 자동의 삭제에 확인 창을 띄우지 않는다(확인 실행기·미리보기·run 모두 안 불림), 앱 안·없음은 지금처럼 확인 창 장치로', async () => {
+    const preview = jest.fn(async () => ({ content: [{ type: 'text' as const, text: '{}' }], structuredContent: { ok: true, preview: true } }));
+    const run = jest.fn(async () => ({ content: [{ type: 'text' as const, text: 'done' }] }));
+    const reg = createActionRegistry<unknown>([fakeDef({ name: 'fake_delete', kind: 'delete', recovery: 'trash', humanConfirm: true, preview, run })]);
+    const confirm = jest.fn(async () => 'allow' as const);
+    const mcp = await callEndpointAction(reg, 'fake_delete', {}, { ...ctxOf(), confirm, connection: 'mcp' }, 'edit-auto');
+    expect(mcp).toEqual({ content: [{ type: 'text', text: agentModeDenyReason('edit-auto', 'delete', 'mcp') }], isError: true });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    for (const connection of ['in-app', undefined] as const) {
+      const r = await callEndpointAction(reg, 'fake_delete', {}, { ...ctxOf(), confirm, ...(connection ? { connection } : {}) }, 'edit-auto');
+      expect(r).toEqual({ content: [{ type: 'text', text: 'done' }] });
+    }
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(run).toHaveBeenCalledTimes(2);
+    // 계획 모드의 삭제는 어느 연결에서든 미리보기만
+    for (const connection of ['mcp', 'in-app', undefined] as const) {
+      await callEndpointAction(reg, 'fake_delete', {}, { ...ctxOf(), confirm, ...(connection ? { connection } : {}) }, 'plan');
+    }
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  test('확인 모드(꺼 둔 장치)도 연결 종류가 없거나 앱 안이면 지금처럼 ask, MCP 면 거부', () => {
+    const def = fakeDef();
+    expect(judge(def, input, ctxOf(), 'confirm').verdict).toBe('ask');
+    expect(judge(def, input, { ...ctxOf(), connection: 'in-app' }, 'confirm').verdict).toBe('ask');
+    expect(judge(def, input, { ...ctxOf(), connection: 'mcp' }, 'confirm').verdict).toBe('forbidden');
+  });
+
+  test('모드 설명 — 「자동」은 지금 되는 일(편집·휴지통 삭제), 편집 자동은 연결 종류에 따라', () => {
+    expect(AGENT_MODE_INFO.auto.description).toBe('편집과 휴지통으로 보내는 삭제를 바로 합니다(지운 씬은 휴지통에서 되살릴 수 있습니다).');
+    expect(AGENT_MODE_INFO.plan.description).toContain('지울 씬 포함');
+    expect(agentModeDescription('edit-auto', 'mcp')).toBe(AGENT_MODE_MCP_DESCRIPTIONS['edit-auto']);
+    expect(agentModeDescription('edit-auto', 'mcp')).toContain('삭제·생성은 하지 않습니다');
+    expect(agentModeDescription('edit-auto', 'in-app')).toContain('삭제·생성은 먼저 묻습니다');
+    expect(agentModeDescription('edit-auto')).toBe(AGENT_MODE_INFO['edit-auto'].description);
+    for (const m of ['plan', 'auto'] as const) expect(agentModeDescription(m, 'mcp')).toBe(AGENT_MODE_INFO[m].description);
+  });
+
+  test('연결 종류·실행 쪽 모드·설정 패치의 정규화(옛 「확인」 저장값은 계획 그대로)', () => {
+    expect(normalizeAgentConnectionKind('mcp')).toBe('mcp');
+    expect(normalizeAgentConnectionKind('in-app')).toBe('in-app');
+    for (const bad of ['MCP', 'app', '', null, undefined, 1, {}]) expect(normalizeAgentConnectionKind(bad)).toBeUndefined();
+    for (const m of ['plan', 'confirm', 'edit-auto', 'auto'] as const) expect(runtimeAgentPermissionMode(m)).toBe(m);
+    expect(runtimeAgentPermissionMode('bypass')).toBe('edit-auto');
+    expect(normalizeAgentSettings({ permissionMode: 'confirm' }).permissionMode).toBe('plan');
+    expect(normalizeAgentSettings({ permissionMode: 'auto' }).permissionMode).toBe('auto');
+    const cur = normalizeAgentSettings({});
+    expect(applyAgentSettingsPatch(cur, { permissionMode: 'auto' })).toEqual({ ...cur, permissionMode: 'auto' });
+    expect(applyAgentSettingsPatch(cur, { permissionMode: 'confirm' })).toBeNull();
+  });
+
+  test('다리: 요청의 context 에서 연결 종류를 꺼낸다(모르는 값은 없음 — 판정표 그대로)', () => {
+    expect(contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', connection: 'mcp' } })).toEqual({
+      mode: 'auto',
+      promptStyle: 'guided',
+      connection: 'mcp',
+    });
+    expect(contextSettingsOf({ context: { permissionMode: 'edit-auto', promptStyle: 'guided', connection: 'x' as any } })).toEqual({
+      mode: 'edit-auto',
+      promptStyle: 'guided',
+    });
+    expect(contextSettingsOf({})).toEqual({ mode: 'edit-auto', promptStyle: 'guided' });
+  });
+
+  test('다리: MCP 연결의 편집 자동 삭제 호출은 확인 실행기를 부르지 않고 거부 문구', async () => {
+    const run = jest.fn(async () => ({ content: [{ type: 'text' as const, text: 'done' }] }));
+    const reg = createActionRegistry<AgentReadDeps>([fakeDef({ name: 'fake_delete', kind: 'delete', recovery: 'trash', humanConfirm: true, run }) as any]);
+    const confirm = jest.fn(async () => 'allow' as const);
+    const deps = { writer: { readiness: async () => okWrite }, confirm } as unknown as AgentReadDeps;
+    const res = await handleAgentToolCall(
+      { id: '9', method: 'tools/call', params: { name: 'fake_delete', arguments: {} }, context: { permissionMode: 'edit-auto', promptStyle: 'guided', connection: 'mcp' } },
+      deps,
+      reg,
+    );
+    expect(res).toEqual({
+      id: '9',
+      ok: true,
+      result: { content: [{ type: 'text', text: agentModeDenyReason('edit-auto', 'delete', 'mcp') }], isError: true },
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    const auto = await handleAgentToolCall(
+      { id: '10', method: 'tools/call', params: { name: 'fake_delete', arguments: {} }, context: { permissionMode: 'auto', promptStyle: 'guided', connection: 'mcp' } },
+      deps,
+      reg,
+    );
+    expect(auto).toEqual({ id: '10', ok: true, result: { content: [{ type: 'text', text: 'done' }] } });
   });
 });

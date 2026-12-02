@@ -338,3 +338,39 @@ export function pieceGroupRevision(
 export function pieceLibraryRevision(project: RevisionProject, groups: readonly string[]): string {
   return makeRevision(project, { kind: 'pieceLibrary', scope: 'project', groups: Array.from(groups) });
 }
+
+// ── 씬 휴지통(덩어리 1 파트 1-3 — trash_list·trash_restore) ──
+
+/** 씬 휴지통 기록 하나에서 번호 재료로 쓰는 칸(trashService.getDeletedScenes 의 항목 — 시각은 실제 넣은 시각) */
+export interface RevisionBinnedScene {
+  /** 휴지통 안 이름(슬롯 — 복원 이름) */
+  name: string;
+  type: 'scene' | 'inpaint';
+  deletedAt: number;
+  originalName?: string;
+  byAgent?: boolean;
+}
+
+/**
+ * 씬 휴지통 기록 하나의 번호 — 슬롯·종류·원래 이름·넣은 시각·에이전트 표시. **같은 슬롯 이름이 다른 씬에 다시 쓰이면**(되살린 뒤 같은
+ * 이름을 다시 지움) 넣은 시각이 달라 번호가 바뀐다 — trash_restore 가 「읽은 그 기록」만 되살리게 하는 대조 값. 휴지통의 다른 기록이
+ * 늘거나 줄어도 이 번호는 그대로다(목록 번호와 다름).
+ */
+export function binnedSceneRevision(project: RevisionProject, item: RevisionBinnedScene): string {
+  return makeRevision(project, {
+    kind: 'sceneTrashItem',
+    name: item.name,
+    type: item.type,
+    deletedAt: item.deletedAt,
+    originalName: item.originalName ?? item.name,
+    byAgent: !!item.byAgent,
+  });
+}
+
+/** 씬 휴지통 목록 번호 — 기록들(슬롯 이름 순으로 정렬한 슬롯·종류·시각). 쪽을 나눠 읽는 동안 목록이 바뀌었는지 보는 값. */
+export function binnedSceneListRevision(project: RevisionProject, items: readonly RevisionBinnedScene[]): string {
+  const rows = items
+    .map((i) => [i.name, i.type, i.deletedAt] as const)
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return makeRevision(project, { kind: 'sceneTrashList', rows });
+}

@@ -6,7 +6,7 @@
 // webpack EnvironmentPlugin 목록에 넣지 않는다(실행 시점 process.env 를 main 이 읽어야 한다).
 // 순수 값·함수만 둔다(main·렌더러 공용, jest agentPreview 계열 테스트).
 
-import type { AgentSettings } from './agentSettings';
+import type { AgentConnectionKind, AgentSettings } from './agentSettings';
 
 /** 숨김 스위치 환경 변수 이름(PC main 프로세스가 부팅 때 읽는다). */
 export const AGENT_PREVIEW_ENV = 'SDSTUDIO_AGENT_PREVIEW';
@@ -142,8 +142,14 @@ export interface AgentToolCallCancel {
   id: string;
 }
 
-/** 도구 호출 요청에 실리는 설정 — 사람이 설정 화면에서 고른 값(에이전트가 바꿀 수 없음). */
-export type AgentToolCallContext = Pick<AgentSettings, 'permissionMode' | 'promptStyle'>;
+/**
+ * 도구 호출 요청에 실리는 설정 — 사람이 설정 화면에서 고른 값(에이전트가 바꿀 수 없음).
+ * connection(덩어리 1 파트 1-3) = 그 호출이 들어온 연결 종류. main 의 MCP 접속점 배선이 'mcp' 를 싣는다(요청 내용과 무관한 고정값).
+ * 없으면(옛 요청) 렌더러는 연결 종류가 없던 때와 같이 판정한다.
+ */
+export type AgentToolCallContext = Pick<AgentSettings, 'permissionMode' | 'promptStyle'> & {
+  connection?: AgentConnectionKind;
+};
 
 /** 렌더러 → main 응답. ok=false 는 프로토콜 오류(JSON-RPC error 로 바뀐다 — 모르는 도구 등). */
 export type AgentToolCallResponse =

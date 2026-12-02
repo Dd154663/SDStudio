@@ -130,6 +130,15 @@ const INDEX_REACH: Record<string, string[]> = {
     'renderer/models/SessionService.ts',
   ],
   sessionService: ['renderer/models/SessionService.ts'],
+  // 덩어리 1 파트 1-3 — 읽기 배선의 씬 휴지통 목록(getDeletedScenes). 휴지통 서비스 통째(층 파일 모두)
+  trashService: [
+    'renderer/models/TrashService.ts',
+    'renderer/models/trash/trashTypes.ts',
+    'renderer/models/trash/TrashCore.ts',
+    'renderer/models/trash/TrashImages.ts',
+    'renderer/models/trash/TrashScenes.ts',
+    'renderer/models/trash/TrashProjects.ts',
+  ],
 };
 
 function resolveFromAgent(spec: string): string | undefined {
@@ -277,9 +286,10 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
     expect(needRow.filter((d) => !referenced.has(d.name)).map((d) => `${d.name} 를 가리키는 행을 unrecoverableActions.json 에 넣으세요`)).toEqual([]);
   });
 
-  test('대조: 가짜 삭제 도구가 등록되면 행이 없다고 걸린다(scene_delete 가 들어올 때의 모양)', () => {
+  test('대조: 가짜 삭제 도구가 등록되면 행이 없다고 걸린다(행이 없는 다음 삭제 도구의 모양 — scene_delete 는 A5 행이 가리킴)', () => {
     const referenced = new Set(ROWS.map((r) => r.tool).filter(Boolean));
-    const fake = { name: 'scene_delete', kind: 'delete' as const, recovery: 'trash' as const, exception: undefined };
+    expect(referenced.has('scene_delete')).toBe(true);
+    const fake = { name: 'image_delete', kind: 'delete' as const, recovery: 'trash' as const, exception: undefined };
     const needs = fake.kind === 'delete' || !['undo', 'none-needed'].includes(fake.recovery);
     expect(needs && !referenced.has(fake.name)).toBe(true);
   });
@@ -333,8 +343,8 @@ describe('③ 이름 검사 연결 — 닫힌 행의 함수가 실행기에서 �
     );
   });
 
-  test('대조: 실행기가 deleteUndo 를 불러오게 되면 그 모듈의 함수도 검사 대상이 된다(지금은 닿지 않음)', () => {
-    expect(reachableModules().has('renderer/models/deleteUndo.ts')).toBe(false);
+  test('대조: 실행기가 deleteUndo 를 불러오면(덩어리 1 파트 1-3 — 씬 삭제·되살리기) 그 모듈의 함수도 검사 대상이 된다', () => {
+    expect(reachableModules().has('renderer/models/deleteUndo.ts')).toBe(true);
     expect(reachableModules().has('renderer/models/types.ts')).toBe(true);
     // 금지 이름에 걸리지 않는 이름은 닿는 순간 실패로 나온다
     expect(nameCaught('editPresetList')).toBe(false);

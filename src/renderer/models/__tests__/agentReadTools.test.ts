@@ -103,6 +103,9 @@ describe('정의', () => {
       'prompt_search',
       // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
       'prompt_replace',
+      'scene_delete',
+      'trash_list',
+      'trash_restore',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -439,7 +442,7 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    expect(list.ok && (list.result as any).tools).toHaveLength(17);
+    expect(list.ok && (list.result as any).tools).toHaveLength(20);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);

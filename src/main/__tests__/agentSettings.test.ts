@@ -64,7 +64,10 @@ describe('값 정의의 단일 출처', () => {
     expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
     expect(DEFAULT_PROMPT_STYLE_MODE).toBe('guided');
     expect(DEFAULT_AGENT_SETTINGS).toEqual({ permissionMode: 'edit-auto', promptStyle: 'guided' });
-    expect(normalizeAgentPermissionMode('auto')).toBe('edit-auto');
+    // 덩어리 1 파트 1-3 — 「자동」을 고를 수 있게 열었다(저장값 그대로), 예전 「확인」은 계획
+    expect(normalizeAgentPermissionMode('auto')).toBe('auto');
+    expect(normalizeAgentPermissionMode('confirm')).toBe('plan');
+    expect(normalizeAgentPermissionMode('god')).toBe('edit-auto');
     expect(normalizeAgentPermissionMode('plan')).toBe('plan');
     expect(normalizePromptStyleMode('strict')).toBe('strict');
     expect(normalizePromptStyleMode('x')).toBe('guided');
@@ -73,13 +76,19 @@ describe('값 정의의 단일 출처', () => {
   test('정규화·변경 검사', () => {
     expect(normalizeAgentSettings(null)).toEqual(DEFAULT_AGENT_SETTINGS);
     expect(normalizeAgentSettings({ permissionMode: 'auto', promptStyle: 'strict' })).toEqual({
+      permissionMode: 'auto',
+      promptStyle: 'strict',
+    });
+    expect(normalizeAgentSettings({ permissionMode: 'nope', promptStyle: 'strict' })).toEqual({
       permissionMode: 'edit-auto',
       promptStyle: 'strict',
     });
     const cur = { ...DEFAULT_AGENT_SETTINGS };
     expect(applyAgentSettingsPatch(cur, { permissionMode: 'plan' })).toEqual({ ...cur, permissionMode: 'plan' });
     expect(applyAgentSettingsPatch(cur, { promptStyle: 'natural' })).toEqual({ ...cur, promptStyle: 'natural' });
-    expect(applyAgentSettingsPatch(cur, { permissionMode: 'auto' })).toBeNull();
+    expect(applyAgentSettingsPatch(cur, { permissionMode: 'auto' })).toEqual({ ...cur, permissionMode: 'auto' });
+    // 「확인」은 꺼 둔 모드 — 고를 수 없다
+    expect(applyAgentSettingsPatch(cur, { permissionMode: 'confirm' })).toBeNull();
     expect(applyAgentSettingsPatch(cur, { permissionMode: 'nope' })).toBeNull();
     expect(applyAgentSettingsPatch(cur, { promptStyle: 1 })).toBeNull();
     expect(applyAgentSettingsPatch(cur, { token: 'x' })).toBeNull();
@@ -89,7 +98,7 @@ describe('값 정의의 단일 출처', () => {
 });
 
 describe('설정 파일', () => {
-  test('없음·깨짐·모르는 값·auto → 처음 값', async () => {
+  test('없음·깨짐·모르는 값 → 처음 값, auto 는 그대로, 예전 confirm 은 계획', async () => {
     const missing = await readAgentSettings(path.join(dir, 'none.json'));
     expect(missing).toEqual({ settings: DEFAULT_AGENT_SETTINGS, corrupted: false });
     const broken = path.join(dir, 'broken.json');
@@ -101,8 +110,10 @@ describe('설정 파일', () => {
       DEFAULT_AGENT_SETTINGS,
     );
     const auto = decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'auto', promptStyle: 'strict' }));
-    expect(auto.settings).toEqual({ permissionMode: 'edit-auto', promptStyle: 'strict' });
-    expect(auto.corrupted).toBe(true);
+    expect(auto).toEqual({ settings: { permissionMode: 'auto', promptStyle: 'strict' }, corrupted: false });
+    const confirm = decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'confirm', promptStyle: 'strict' }));
+    expect(confirm.settings).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
+    expect(confirm.corrupted).toBe(true);
     expect(decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'plan', promptStyle: 'natural' }))).toEqual({
       settings: { permissionMode: 'plan', promptStyle: 'natural' },
       corrupted: false,
@@ -163,7 +174,7 @@ describe('조회·변경 IPC', () => {
       promptStyle: 'strict',
     });
     // 잘못된 값은 던지고 아무것도 바꾸지 않는다
-    await expect(a.ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'auto' })).rejects.toThrow();
+    await expect(a.ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'confirm' })).rejects.toThrow();
     await expect(a.ipc.call(AGENT_CHANNEL.setSettings, {}, { token: 'x' })).rejects.toThrow();
     expect(await a.ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
 
@@ -181,7 +192,7 @@ describe('조회·변경 IPC', () => {
     await b.handle.shutdown();
   });
 
-  test('저장된 auto 는 처음 값으로 읽는다', async () => {
+  test('저장된 auto 는 그대로(덩어리 1 파트 1-3), 예전 confirm 은 계획으로 읽는다', async () => {
     const state = path.join(dir, 'agent-connection.json');
     await fs.writeFile(
       path.join(dir, AGENT_SETTINGS_FILE),
@@ -189,8 +200,16 @@ describe('조회·변경 IPC', () => {
     );
     const { ipc, handle } = setup(state);
     await handle.ready;
-    expect(await ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'edit-auto', promptStyle: 'natural' });
+    expect(await ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'auto', promptStyle: 'natural' });
     await handle.shutdown();
+    await fs.writeFile(
+      path.join(dir, AGENT_SETTINGS_FILE),
+      JSON.stringify({ version: 1, permissionMode: 'confirm', promptStyle: 'natural' }),
+    );
+    const again = setup(state);
+    await again.handle.ready;
+    expect(await again.ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'plan', promptStyle: 'natural' });
+    await again.handle.shutdown();
   });
 
   test('쓰기에 실패하면 던지고 메모리 값도 그대로', async () => {
@@ -275,7 +294,8 @@ describe('도구 전달 요청의 context', () => {
     }).then((r) => r.json());
     for (let i = 0; i < 50 && sent.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
     expect(sent[0].channel).toBe(AGENT_CHANNEL.toolCall);
-    expect(sent[0].payload.context).toEqual({ permissionMode: 'plan', promptStyle: 'natural' });
+    // 연결 종류(덩어리 1 파트 1-3) — 이 중계기는 MCP 접속점의 호출만 넘긴다
+    expect(sent[0].payload.context).toEqual({ permissionMode: 'plan', promptStyle: 'natural', connection: 'mcp' });
     expect(JSON.stringify(sent[0].payload)).not.toContain(token);
     await ipc.call(AGENT_CHANNEL.toolResult, { sender: wc }, { id: sent[0].payload.id, ok: true, result: { tools: [] } });
     await pending;
@@ -312,7 +332,7 @@ describe('접속점으로 들어온 요청은 context 를 위조할 수 없다(A
     await ipc.call(AGENT_CHANNEL.bridgeReady, { sender: wc });
     await ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'plan', promptStyle: 'strict' });
 
-    const forged = { permissionMode: 'auto', promptStyle: 'natural' };
+    const forged = { permissionMode: 'auto', promptStyle: 'natural', connection: 'in-app' };
     const post = (body: unknown) =>
       fetch(`http://127.0.0.1:${s.port}/mcp`, {
         method: 'POST',
@@ -339,7 +359,7 @@ describe('접속점으로 들어온 요청은 context 를 위조할 수 없다(A
 
     expect(sent).toHaveLength(2);
     for (const { payload } of sent) {
-      expect(payload.context).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
+      expect(payload.context).toEqual({ permissionMode: 'plan', promptStyle: 'strict', connection: 'mcp' });
       expect(Object.keys(payload).sort()).toEqual(['context', 'id', 'method', 'params']);
     }
     // tools/call 은 name·arguments 만 옮긴다(arguments 안의 값은 도구의 입력 검사가 받는다 — 모드 칸이 아님)

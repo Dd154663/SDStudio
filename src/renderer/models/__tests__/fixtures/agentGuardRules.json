@@ -104,7 +104,7 @@
   "runtimeImportsAbout": "실제 앱에 잇는 파일(agentRuntime.ts·agentWriteRuntime.ts)이 불러오는 모듈과 그 이름(names = 값, types = import type). 같은 모듈에서 이름을 하나 더 불러와도 실패한다(A5-1 — 종전은 모듈 목록만 고정). 새 이름·모듈을 들이면 여기에 이유와 함께 더한다.",
   "runtimeImports": {
     "agentRuntime.ts": [
-      { "spec": "..", "names": ["backend", "gameService", "globalPieceService", "isMobile", "promptService", "taskQueueService", "workFlowService"] },
+      { "spec": "..", "names": ["backend", "gameService", "globalPieceService", "isMobile", "promptService", "taskQueueService", "trashService", "workFlowService"], "why": "덩어리 1 파트 1-3 에서 trashService(씬 휴지통 목록 getDeletedScenes — 화면 씬 휴지통과 같은 조회, 메모리 기록 읽기만)를 더함" },
       { "spec": "../../backends/genVendors/naiModelCapabilities", "names": ["isV5ModelVersion"] },
       { "spec": "../../backends/imageGen", "types": ["ModelVersion"] },
       { "spec": "../AppService", "names": ["appState"] },
@@ -124,6 +124,7 @@
       { "spec": "../agentActivityApp", "names": ["recordAgentActivity"] },
       { "spec": "../batchInsert", "names": ["applyBatchInsertRecorded", "batchInsertSummary", "countBatchInsert", "insertTargetKind"] },
       { "spec": "../comboSlotOps", "names": ["applyComboSlotOps"], "types": ["ComboFirstPieceRule", "ComboSlotOp", "SlotPieceInit"] },
+      { "spec": "../deleteUndo", "names": ["beginSceneDelete", "restoreSceneFromTrashRecorded"], "why": "덩어리 1 파트 1-3 씬 휴지통 보내기·되살리기 — 화면의 씬 삭제·「복원」과 같은 기록 함수(휴지통 관문 경유, 이미지 삭제 함수는 들이지 않음)" },
       { "spec": "../pieceLibraryOps", "names": ["addPieceGroupTo", "appendPieceTo", "newPieceGroupJSON", "newPieceJSON"], "why": "프로젝트 조각 편집(A4 파트 5)의 새 그룹·새 조각 처음 값과 자리 — 화면(PieceEditor)과 같은 함수" },
       { "spec": "../pieceUndo", "names": ["editPieceGroups", "editPieceLibrary"], "why": "프로젝트 조각 기록(A4 파트 5) — 화면과 같은 editPieceGroups·editPieceLibrary" },
       { "spec": "../presetArrange", "names": ["duplicatePresetOf", "newPresetNamed"], "why": "사전 세팅 구성 편집(A4 파트 4)의 새 프리셋·복제본 — 화면(PreSetEdtior)과 같은 함수" },
@@ -139,7 +140,7 @@
       { "spec": "./agentActions", "types": ["AgentWriteReadiness"] },
       {
         "spec": "./agentWriteShared",
-        "types": ["AgentArrangeStep", "AgentBatchInsertCounts", "AgentBatchInsertOptions", "AgentPieceStep", "AgentPresetStep", "AgentReplaceParts", "AgentScenePromptEdit", "AgentWriteOps"]
+        "types": ["AgentArrangeStep", "AgentBatchInsertCounts", "AgentBatchInsertOptions", "AgentPieceStep", "AgentPresetStep", "AgentReplaceParts", "AgentSceneBinBatch", "AgentScenePromptEdit", "AgentWriteOps"]
       },
       { "spec": "mobx", "names": ["runInAction"] },
       { "spec": "uuid", "names": ["v4 as uuidv4"], "why": "조합 편집(A4 파트 2)의 새 조각 id·새 씬(A4 파트 3)의 빈 조각 id — 화면과 같은 uuid" }
@@ -149,9 +150,10 @@
   "allowedExpressions": {
     "agentRuntime.ts": [
       {
-        "expr": "import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, workFlowService } from '..';",
-        "why": "A5-1 에서 서비스 이름 구멍(game·globalpiece)을 막으면서 — 읽기 배선이 쓰는 그대로"
+        "expr": "import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';",
+        "why": "A5-1 에서 서비스 이름 구멍(game·globalpiece)을 막으면서 — 읽기 배선이 쓰는 그대로(덩어리 1 파트 1-3 에서 trashService 를 더함)"
       },
+      { "expr": "trashService.getDeletedScenes(", "why": "덩어리 1 파트 1-3 씬 휴지통 목록(trash_list·trash_restore 의 대조) — 화면 씬 휴지통과 같은 조회, 메모리의 trash.json 기록을 읽기만(폴더를 훑거나 파일을 쓰지 않음)" },
       { "expr": "gameService.getOutputs(", "why": "씬 카드 숫자와 같은 출처(이미 만든 목록 읽기 — refreshList 는 금지 그대로)" },
       { "expr": "globalPieceService.library", "why": "이미 메모리에 있는 전역 조각(로드·저장 안 함)" }
     ],
@@ -181,6 +183,10 @@
         "expr": "structure.renameScene(",
         "why": "A4 파트 3 씬 이름 변경 — 화면과 같은 서비스(models/index 의 sceneStructureOps 배선 = SessionService.renameScene, 다른 창 잠금·withLock·폴더 이동을 서비스가 지킨다). 변형 씬 renameInpaintScene 은 금지 이름에 걸리지 않는다."
       },
+      { "expr": "beginSceneDelete(", "why": "덩어리 1 파트 1-3 scene_delete — 화면의 씬 삭제와 같은 기록기(출처 = 에이전트, 휴지통 표시). 휴지통 이동이 확인된 뒤에만 씬을 목록에서 뺀다(TrashService.moveSceneToTrash)" },
+      { "expr": "rec.trash(", "why": "그 기록기의 휴지통 이동(대상마다 — 대상 직전 재확인 뒤)" },
+      { "expr": "restoreSceneFromTrashRecorded(", "why": "덩어리 1 파트 1-3 trash_restore — 화면 「복원」과 같은 함수(되돌리기 1항목)" },
+      { "expr": "UNDO_TEXT.sceneTrashRestore(", "why": "그 기록의 이름표(화면과 같음)로 알림의 되돌리기 단추를 잇는다 — 이름표 글자만" },
       {
         "expr": "sessionService.reloadPieceLibraryDB(",
         "why": "A4 파트 5 프로젝트 조각 편집 — 그룹·조각을 더한 뒤 화면(PieceEditor reloadDB)과 같은 자동완성 사전 갱신(조각 이름 목록만 다시 읽음)"

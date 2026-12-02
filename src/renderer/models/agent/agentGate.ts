@@ -4,7 +4,7 @@
 //   ① 닫힘(정의의 고정 속성 + 플랫폼, 입력에 따라 갈리는 recovery 는 그 입력으로 계산)
 //   ② available(ctx) 이 사유를 돌려줌
 //   ③ (read 가 아니면) 쓰기 가능 — ctx.write 의 값만 본다: 프로젝트 열림 → 미러 아님 → 잠금 내 것 → busy 아님 → 편집 중인 씬 아님
-//   ④ 권한 모드 판정표(agentPermission.ts)
+//   ④ 권한 모드 판정표(agentPermission.ts) — 연결 종류 ctx.connection 이 MCP 면 표의 「묻기」를 거부로(덩어리 1 파트 1-3)
 // read 는 ①② 만 거치고 allow. 입력 검증(parse)은 judge 앞에서 실행기가 한다.
 // 구조 계획: guides/plans/2026-11-24-ai-agent-structure.md 4장 1·2절.
 
@@ -142,8 +142,8 @@ export function judge<I, D>(
   // ③ 쓰기 가능
   const blocked = blockedForWrite(def, input, ctx);
   if (blocked) return forbidden(blocked);
-  // ④ 모드
-  switch (agentModeDecision(mode, permKind)) {
+  // ④ 모드 — 연결 종류(ctx.connection)가 MCP 면 표의 「묻기」는 거부(덩어리 1 파트 1-3)
+  switch (agentModeDecision(mode, permKind, ctx.connection)) {
     case 'allow':
       return { verdict: 'allow' };
     case 'preview':
@@ -151,6 +151,6 @@ export function judge<I, D>(
     case 'ask':
       return { verdict: 'ask', kind: permKind, summary: def.describe(input, ctx) };
     default:
-      return forbidden(agentModeDenyReason(mode, permKind));
+      return forbidden(agentModeDenyReason(mode, permKind, ctx.connection));
   }
 }

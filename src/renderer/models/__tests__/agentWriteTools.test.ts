@@ -579,6 +579,9 @@ describe('관문·접속점', () => {
       'prompt_search',
       // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
       'prompt_replace',
+      'scene_delete',
+      'trash_list',
+      'trash_restore',
     ]);
     for (const t of tools.slice(7, 15)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });

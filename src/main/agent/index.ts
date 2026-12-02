@@ -167,7 +167,8 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
     cancelChannel: AGENT_CHANNEL.toolCancel,
     timeoutMs: deps.timeoutMs,
     // 요청마다 지금의 설정을 싣는다(바꾸는 길은 아래 setSettings IPC — 설정 화면만).
-    getContext: () => ({ permissionMode: settings.permissionMode, promptStyle: settings.promptStyle }),
+    // connection: 이 중계기는 MCP 접속점(HTTP 서버)의 호출만 넘긴다 — 요청 내용과 무관한 고정값(덩어리 1 파트 1-3).
+    getContext: () => ({ permissionMode: settings.permissionMode, promptStyle: settings.promptStyle, connection: 'mcp' as const }),
     pickTarget: () => {
       const focused = deps.BrowserWindow.getFocusedWindow();
       return pickAgentTarget({

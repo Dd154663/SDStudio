@@ -368,6 +368,12 @@ export const UNDO_TEXT = {
   // A4 파트 7 — 모두 바꾸기(prompt_replace — 씬·프로젝트 사전 세팅·프로젝트 조각에 걸쳐도 한 호출 = 1항목)
   agentPromptReplace: (search: string, replace: string, count: number) =>
     `에이전트: 모두 바꾸기: ${clipUndoText(search)} → ${clipUndoText(replace)} (${count}곳)`,
+  // 덩어리 1 파트 1-3 — 씬 휴지통 보내기(scene_delete — 지운 씬 전부 = 1항목, 바깥 묶음의 이름표)
+  agentSceneBinned: (names: readonly string[]) =>
+    names.length === 1 ? `에이전트: 씬 삭제: ${names[0]}` : `에이전트: 씬 ${names.length}개 삭제`,
+  // 씬 되살리기(trash_restore)의 「에이전트가 한 일」 이름표 — 되돌리기 항목은 화면 「복원」과 같은 sceneTrashRestore 그대로
+  agentSceneBroughtBack: (names: readonly string[]) =>
+    names.length === 1 ? `에이전트: 휴지통에서 씬 되살리기: ${names[0]}` : `에이전트: 휴지통에서 씬 ${names.length}개 되살리기`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

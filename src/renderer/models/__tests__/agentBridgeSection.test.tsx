@@ -22,7 +22,7 @@ import ConfigAgentTab, {
   maskAgentToken,
   showAgentSubNav,
 } from '../../componenets/ConfigAgentTab';
-import { AGENT_MODE_INFO } from '../agent/agentPermission';
+import { AGENT_MODE_INFO, agentModeDescription } from '../agent/agentPermission';
 import { PROMPT_STYLE_MODES } from '../agent/promptStyleCheck';
 import { runInAction } from 'mobx';
 import { AGENT_ACTIVITY_TEXT, agentActivityLog } from '../agentActivity';
@@ -435,20 +435,21 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     expect(mockBackend.agentSettings).not.toHaveBeenCalled();
   });
 
-  test('「권한」: 모드 둘만(계획·편집 자동 — 확인·자동 없음, 2026-11-30), 이름·설명은 AGENT_MODE_INFO, 건별 승인은 연결한 도구 쪽이라는 안내, 색 단추 없음', async () => {
+  test('「권한」: 모드 셋(계획·편집 자동·자동 — 확인 없음, 덩어리 1 파트 1-3), 이름은 AGENT_MODE_INFO·설명은 MCP 연결 문구, 건별 승인은 연결한 도구 쪽이라는 안내, 색 단추 없음', async () => {
     await act(async () => root.render(<ConfigAgentTab />));
     await openSection(AGENT_SECTION_TEXT.permissionSection);
     expect(q('[data-agent-section="permission"]')).not.toBeNull();
     const r = radios('agentPermissionMode');
-    expect(r.map((x) => x.value)).toEqual(['plan', 'edit-auto']);
+    expect(r.map((x) => x.value)).toEqual(['plan', 'edit-auto', 'auto']);
     expect(r.find((x) => x.checked)!.value).toBe('edit-auto');
-    for (const mode of ['plan', 'edit-auto'] as const) {
+    for (const mode of ['plan', 'edit-auto', 'auto'] as const) {
       const row = q(`[data-agent-choice="${mode}"]`)!;
       expect(row.textContent).toContain(AGENT_MODE_INFO[mode].label);
-      expect(row.textContent).toContain(AGENT_MODE_INFO[mode].description);
+      expect(row.textContent).toContain(agentModeDescription(mode, 'mcp'));
     }
-    expect(container.textContent).not.toContain(AGENT_MODE_INFO.auto.description);
-    expect(q('[data-agent-choice="auto"]')).toBeNull();
+    // 편집 자동은 MCP 문구(삭제·생성은 하지 않음) — 「먼저 묻습니다」는 보이지 않는다
+    expect(q('[data-agent-choice="edit-auto"]')!.textContent).toContain('삭제·생성은 하지 않습니다');
+    expect(container.textContent).not.toContain(AGENT_MODE_INFO['edit-auto'].description);
     // 「확인」은 고를 수 없다 — 건별 승인은 연결한 도구의 권한 설정이 맡는다(양쪽에서 두 번 묻지 않음)
     expect(q('[data-agent-choice="confirm"]')).toBeNull();
     expect(container.textContent).not.toContain(AGENT_MODE_INFO.confirm.description);

@@ -36,6 +36,11 @@
 //     프로젝트 스택에만 기록된다(전역 조각은 건드리지 않음). 더한 것이 있으면 화면과 같은 자동완성 사전 갱신(reloadPieceLibraryDB).
 //   · 모두 바꾸기(A4 파트 7 prompt_replace): 바깥 묶음 하나 안에 위의 길을 그대로 — 씬 = editScenePromptsNow, 사전 세팅 = 대상마다
 //     editWorkflowFields, 조각 = piece_edit 와 같은 단계 처리(applyPieceSteps — edit_piece 만). 한 호출 = 1항목, 프로젝트 스택.
+//   · 씬 휴지통 보내기(덩어리 1 파트 1-3 scene_delete): 화면의 씬 삭제와 같은 기록기 deleteUndo.beginSceneDelete 를 에이전트 출처
+//     (origin — 휴지통 표시가 실려 14일 무확인 자동 정리에서 빠진다)로 하나 열고, 대상마다 그 기록기의 휴지통 이동(TrashService.moveSceneToTrash
+//     — 이동이 확인된 뒤에만 씬을 목록에서 뺀다)을 차례로. 다 끝나면(기다림 뒤 동기로) 열린 편집 세션 확정 → 바깥 묶음(「에이전트: 씬 삭제 …」)
+//     → 기록기 commit — 지운 씬 전부가 되돌리기 1항목. 씬 목록·휴지통 서비스를 직접 건드리지 않는다.
+//   · 씬 되살리기(덩어리 1 파트 1-3 trash_restore): 화면 「복원」과 같은 deleteUndo.restoreSceneFromTrashRecorded(되돌리기 1항목, 이름표도 화면과 같음).
 //   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
 //     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
@@ -66,6 +71,7 @@ import { nameSortMoves, newGenerationSceneJSON, newSceneResolutionFields } from 
 import { recordSceneOrder } from '../sceneOrderUndo';
 import { recordSceneRename, recordScenesCreated } from '../sceneStructureUndo';
 import type { SceneStructureOps } from '../sceneStructureUndo';
+import { beginSceneDelete, restoreSceneFromTrashRecorded } from '../deleteUndo';
 import type { AgentWriteReadiness } from './agentActions';
 import type {
   AgentArrangeStep,
@@ -74,6 +80,7 @@ import type {
   AgentPieceStep,
   AgentPresetStep,
   AgentReplaceParts,
+  AgentSceneBinBatch,
   AgentScenePromptEdit,
   AgentWriteOps,
 } from './agentWriteShared';
@@ -100,6 +107,9 @@ const NOT_OPEN: AgentWriteReadiness = {
   resourceBusy: false,
   editingScenes: [],
 };
+
+/** 에이전트가 씬을 휴지통에 넣을 때의 출처(휴지통 표시 — models/agentTrashMark.ts) */
+const AGENT_SCENE_BIN_ORIGIN = { by: 'agent', tool: 'scene_delete' } as const;
 
 /** 리소스 상태 — 'ready' 가 아니면(이름 변경·이동·삭제 중의 busy, 로드 중) 바쁨. 엔트리가 없으면 모름 → 바쁘지 않음. */
 function resourceBusyOf(name: string): boolean {
@@ -185,6 +195,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
   };
   /** 되돌리기 기록에 넘길 씬 구조 서비스(테스트가 줬을 때만 — 없으면 sceneStructureUndo 의 배선 그대로) */
   const structureOpt = options.structureOps ? { ops: options.structureOps } : {};
+  /** 같은 것을 deleteUndo 의 이름(sceneOps)으로(테스트가 줬을 때만 — 없으면 models/index 의 configureDeleteUndo 배선) */
+  const sceneOpsOpt = options.structureOps ? { sceneOps: options.structureOps } : {};
   /**
    * 씬 구성 편집(A4 파트 3 scene_arrange) — 바깥 묶음 하나(이름표 label) 안에 순서 기록(recordSceneOrder — 모든 단계를 감쌈)과
    * 새 씬 기록(recordScenesCreated — 화면의 씬 추가·복제와 같은 기록, 되돌림 = 휴지통행). 묶음을 열기 전에 열린 편집 세션을 확정한다.
@@ -509,6 +521,65 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       });
       return true;
     },
+    openSceneBin(session): AgentSceneBinBatch {
+      const s = session as unknown as Session;
+      // 화면의 씬 삭제와 같은 기록기 — 출처를 넘겨 휴지통 기록에 에이전트 표시가 실린다(「다시 실행」도 같은 표시로)
+      const rec = beginSceneDelete(s, { service, origin: AGENT_SCENE_BIN_ORIGIN, ...sceneOpsOpt });
+      let binned: string[] = [];
+      let committed = false;
+      return {
+        put: async (scene) => {
+          const sc = scene as unknown as GenericScene;
+          const name = sc.name;
+          // 첫 await 전에 서비스 호출이 시작된다(기록기의 trash 가 바로 moveSceneToTrash 를 부름 — executeAsyncWrite 규칙 1)
+          const slot = await rec.trash(sc);
+          // 다른 창 잠금으로 조용히 돌아왔으면(씬이 남아 있음) 옮기지 않은 것 — 기록기도 같은 판정으로 모으지 않는다
+          if (!slot || s.getScene(sc.type, name) === sc) return undefined;
+          binned = binned.concat([name]);
+          return slot;
+        },
+        commit: (labelOf) => {
+          if (committed) return false;
+          committed = true;
+          if (binned.length === 0) return false;
+          const label = labelOf(binned);
+          let recorded = false;
+          // 기다림 뒤 동기로 — 열린 편집 세션 확정 → 바깥 묶음(에이전트 이름표) → 기록기 commit(씬이 여럿이면 그 안의 묶음이 하위 항목)
+          marked(s, label, () => {
+            flushSceneFieldEdit();
+            const group = service.beginGroup(s, label);
+            try {
+              recorded = rec.commit();
+            } finally {
+              group.commit();
+            }
+          });
+          return recorded;
+        },
+      };
+    },
+    async bringBackScene(session, slot) {
+      const s = session as unknown as Session;
+      lastEntry = undefined;
+      let before: number | undefined;
+      let known = true;
+      try {
+        before = topUndoEntryId(service, s);
+      } catch {
+        known = false;
+      }
+      // 첫 await 전에 서비스 호출이 시작된다(restoreSceneFromTrashRecorded 의 몸이 바로 restoreScene 을 부름). 기록은 그 함수가 한다
+      const restored = await restoreSceneFromTrashRecorded(s, slot, { service, ...sceneOpsOpt });
+      if (!restored || s.getScene(restored.type, restored.name) !== restored) return undefined;
+      // 그 기록(화면과 같은 이름표)을 알림의 되돌리기 단추에 잇는다 — 잡지 못하면 단추 없이
+      try {
+        const id = known ? newTopUndoEntryId(service, s, before, UNDO_TEXT.sceneTrashRestore(restored.name)) : undefined;
+        if (id !== undefined) lastEntry = { session: s, id };
+      } catch {
+        lastEntry = undefined;
+      }
+      return restored as unknown as Awaited<ReturnType<AgentWriteOps['bringBackScene']>>;
+    },
     countBatchInsert: (scenes, opts) => countBatchInsert(scenes as unknown as GenericScene[], opts),
     batchInsertSummary: (counts, target, position, mode) => batchInsertSummary(counts, target, position, mode),
     insertTargetKind: (scene) => insertTargetKind(scene as unknown as GenericScene),
@@ -545,6 +616,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         return one.textChanged ? UNDO_TEXT.agentPieceText(ref) : UNDO_TEXT.agentPieceMulti(ref);
       },
       promptReplace: (query, replacement, count) => UNDO_TEXT.agentPromptReplace(query, replacement, count),
+      sceneBin: (names) => UNDO_TEXT.agentSceneBinned(names),
+      sceneBringBack: (names) => UNDO_TEXT.agentSceneBroughtBack(names),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

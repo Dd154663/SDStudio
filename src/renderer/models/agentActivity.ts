@@ -29,7 +29,9 @@ export type AgentActivityTool =
   | 'scene_rename'
   | 'preset_arrange'
   | 'piece_edit'
-  | 'prompt_replace';
+  | 'prompt_replace'
+  | 'scene_delete'
+  | 'trash_restore';
 
 export interface AgentActivityItem {
   readonly id: number;

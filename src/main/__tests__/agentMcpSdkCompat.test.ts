@@ -117,10 +117,20 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'prompt_search',
     // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
     'prompt_replace',
+    'scene_delete',
+    'trash_list',
+    'trash_restore',
   ]);
   expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 휴지통 읽기는 읽기 전용, 되살리기는 편집 표시
+  expect(tools[17].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+  expect(tools[18].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+  expect(tools[19].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+  expect(client.getInstructions()).toMatch(/scene_delete moves scenes to the SDStudio scene trash/);
+  expect(client.getInstructions()).toMatch(/only in the Auto permission mode/);
+  expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of tools.slice(7, 15)) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   }

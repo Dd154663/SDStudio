@@ -12,8 +12,9 @@
 //   workFlowService.createPrompts·createCharacterPrompts(씬 편집 창 미리보기와 같은 함수),
 //   buildSDImageGenJob(새 잡 객체를 만들 뿐 — 이미지생성 핸들러를 쓰는 작업 종류만).
 // A4 파트 3: taskQueueService.statsTasksFromScene(씬 카드 예약 배지와 같은 조회 — 씬 통계 표를 읽기만)으로 씬 하나의 남은 예약.
+// 덩어리 1 파트 1-3: trashService.getDeletedScenes(화면 씬 휴지통 목록과 같은 조회 — 메모리에 읽어 둔 trash.json 기록을 읽기만)로 씬 휴지통.
 
-import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, workFlowService } from '..';
+import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';
 import { appState } from '../AppService';
 import { MODEL_VERSION_LABELS } from '../imageDetailInfo';
 import {
@@ -52,6 +53,8 @@ export function agentRuntimeDeps(): AgentReadDeps {
       const st = taskQueueService.statsTasksFromScene(session as any, scene as any);
       return Math.max(0, (st?.total ?? 0) - (st?.done ?? 0));
     },
+    // 덩어리 1 파트 1-3 — 씬 휴지통 기록(화면의 씬 휴지통 목록과 같은 조회 — 메모리의 trash.json 기록 읽기만, 폴더를 훑지 않음)
+    sceneBin: (session) => trashService.getDeletedScenes(session.name),
     modelVersion: async () => {
       const config = await backend.getConfig();
       const v = (config as any)?.modelVersion;

@@ -238,8 +238,10 @@ const AGENT_FILES = [
   'agentRevision.ts',
   'agentRuntime.ts',
   'agentSceneArrange.ts',
+  'agentSceneDelete.ts', // 덩어리 1 파트 1-3 — 씬 휴지통 보내기(순수 — 실행기 openSceneBin 으로만)
   'agentSceneEdit.ts',
   'agentSceneRename.ts',
+  'agentSceneTrash.ts', // 덩어리 1 파트 1-3 — 씬 휴지통 읽기·되살리기(순수 — 읽기는 deps.sceneBin, 되살리기는 실행기 bringBackScene 으로만)
   'agentToolDefs.ts',
   'agentWriteRuntime.ts',
   'agentWriteShared.ts',
@@ -282,6 +284,7 @@ const RUNTIME_IMPORTS: Record<string, readonly RuleImport[]> = RULES.runtimeImpo
  */
 const PURE_MODULES = [
   'renderer/backends/imageGen.ts', // 열거형·해상도 표·인터페이스(값 import 는 아래 TYPE_ONLY_BY_USAGE 하나)
+  'renderer/models/agentTrashMark.ts', // 휴지통 에이전트 표시의 형식·상수(덩어리 1 파트 1-2 — 불러오는 것 없음). 도구 문구의 보관 일수 AGENT_TRASH_RETENTION_DAYS
   'renderer/models/Tags.ts', // 형식만
   'renderer/models/artistTags.ts', // 작가 태그 글자 규칙
   'renderer/models/comboMode.ts', // 조합 모드 판정(불러오는 것 없음)

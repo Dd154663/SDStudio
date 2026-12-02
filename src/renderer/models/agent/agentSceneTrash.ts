@@ -1,0 +1,440 @@
+// AI 에이전트 덩어리 1 파트 1-3 — 씬 휴지통 읽기(trash_list)와 되살리기(trash_restore). 순수 TypeScript — 앱은 deps 로만.
+//
+// · 읽는 길 = deps.sceneBin(화면의 씬 휴지통 목록과 같은 조회 — 메모리에 읽어 둔 trash.json 기록을 읽기만, 폴더를 훑거나 파일을 쓰지 않는다).
+//   이미지 휴지통은 이번에 다루지 않는다(이미지 도구는 뒤 묶음).
+// · trash_list(읽기): 휴지통 안 이름(슬롯 — 되살리면 이 이름)·원래 이름·종류·넣은 실제 시각·에이전트 표시·기록 번호. 최근 것 먼저, 쪽 나누기·크기 상한은
+//   다른 읽기 도구와 같다(조용히 자르지 않음). 목록 번호(listRevision)도 싣는다(쪽을 넘기는 사이 바뀌었는지 볼 때).
+// · trash_restore(종류 edit·사람 확인 없음·되돌리기): 화면 「복원」과 같은 함수(실행기 bringBackScene → restoreSceneFromTrashRecorded).
+//   **대조 기준 = 기록 하나의 번호**(agentRevision.binnedSceneRevision — 슬롯·종류·원래 이름·넣은 시각·표시). 목록 번호로 대조하면 사람이 다른 씬을
+//   지우기만 해도 거부되고, 슬롯 이름만 보면 되살린 뒤 같은 이름을 다시 지운 「다른 씬」을 되살릴 수 있다 — 기록 번호는 둘 다 피한다.
+//   준비 단계에서 전부 검사하고(없음·번호 다름·같은 이름 씬 있음·두 번) 하나라도 걸리면 아무것도 시작하지 않는다. 통과하면 차례로(applyEachInOrder),
+//   **대상마다 서비스 호출 직전(동기)에 같은 기록이 아직 휴지통에 있는지·이름이 비었는지 다시 확인**한다. 전부 아니면 전무가 아니다.
+//   되살린 씬의 이름 = 휴지통 안 이름, 자리 = 그 종류 목록 맨 끝(서비스 동작 그대로 — 원래 이름·자리로 되돌리지 않음).
+
+import { ActionInputError, optInt, readArgs } from './agentActions';
+import type { ActionContext, ActionDef } from './agentActions';
+import type { AgentToolResult } from './agentEndpoint';
+import { toolError } from './agentEndpoint';
+import { okResult, pageTooLarge } from './agentReadShared';
+import { binnedSceneListRevision, binnedSceneRevision, revisionOfScene, sceneListRevisionOfSession } from './agentRevision';
+import {
+  AGENT_RESULT_MAX_BYTES,
+  SCENE_NAME_MAX_LENGTH,
+  TRASH_LIST_DEFAULT_LIMIT,
+  TRASH_LIST_DESCRIPTION,
+  TRASH_LIST_MAX_LIMIT,
+  TRASH_RESTORE_DESCRIPTION,
+  TRASH_RESTORE_MAX,
+} from './agentToolDefs';
+import {
+  applyEachInOrder,
+  executeAsyncWrite,
+  findScene,
+  humanConflictReason,
+  itemArray,
+  itemString,
+  PARTIAL_CHANGE_NOTE,
+  PREVIEW_NOTE,
+  readItemArgs,
+  refusal,
+  requireWriteSession,
+  REVISION_CHANGED,
+  REVISION_MAX_LENGTH,
+  REVISION_OTHER_PROJECT,
+  revisionProblem,
+  sceneKindWord,
+  sizedPreview,
+  WRITE_EACH_TARGET_NOTE,
+  writerAvailable,
+} from './agentWriteShared';
+import type { AsyncWriteOutcome, EachTargetResult, Prepared, WriteProblem } from './agentWriteShared';
+import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
+import type { AgentBinnedSceneView, AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+import { SCENE_BIN_RETENTION_NOTE } from './agentSceneDelete';
+
+// ── 공용: 휴지통 읽기 ──
+
+export const SCENE_BIN_UNAVAILABLE =
+  '이 창에서 씬 휴지통을 읽을 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+export function sceneBinReadFailed(e: unknown): string {
+  const msg = e instanceof Error && e.message ? e.message : String(e);
+  return `씬 휴지통을 읽지 못해 실행하지 않았습니다(${msg}). 잠시 뒤 다시 시도하고, 계속 같으면 사용자에게 알려 주세요.`;
+}
+
+type BinRead = { ok: true; items: readonly AgentBinnedSceneView[] } | { ok: false; reason: string };
+
+/** 지금 프로젝트의 씬 휴지통 기록(읽기만). 조회가 없거나 던지면 사유. */
+function readBin(deps: AgentReadDeps, session: AgentSessionView): BinRead {
+  if (!deps.sceneBin) return { ok: false, reason: SCENE_BIN_UNAVAILABLE };
+  try {
+    return { ok: true, items: deps.sceneBin(session) };
+  } catch (e) {
+    return { ok: false, reason: sceneBinReadFailed(e) };
+  }
+}
+
+/** 최근 것 먼저, 같은 시각이면 이름순(화면 씬 휴지통의 최신순과 같은 방향) */
+function newestFirst(items: readonly AgentBinnedSceneView[]): AgentBinnedSceneView[] {
+  return [...items].sort((a, b) => b.deletedAt - a.deletedAt || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+function isoOf(ms: number): string | null {
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+export const SCENE_BIN_KEEP_NOTE =
+  `사람이 지운 씬은 SDStudio 의 씬 휴지통 보존 기간이 지나면 자동으로 지워집니다. ${SCENE_BIN_RETENTION_NOTE}`;
+
+// ── trash_list ──
+
+export interface BinListInput {
+  type: 'scene' | 'inpaint' | undefined;
+  offset: number;
+  limit: number;
+}
+
+export function parseBinList(args: unknown): BinListInput {
+  const obj = readArgs(args, ['type', 'offset', 'limit']);
+  const t = obj.type;
+  if (t !== undefined && t !== 'scene' && t !== 'inpaint') throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+  return {
+    type: t as 'scene' | 'inpaint' | undefined,
+    offset: optInt(obj, 'offset', 0, 0, 1_000_000),
+    limit: optInt(obj, 'limit', TRASH_LIST_DEFAULT_LIMIT, 1, TRASH_LIST_MAX_LIMIT),
+  };
+}
+
+async function binListRead(input: BinListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const session = requireWriteSession(deps);
+  const read = readBin(deps, session);
+  if (!read.ok) return toolError(read.reason);
+  const all = newestFirst(read.items);
+  const list = input.type ? all.filter((x) => x.type === input.type) : all;
+  const page = list.slice(input.offset, input.offset + input.limit);
+  const nextOffset = input.offset + page.length < list.length ? input.offset + page.length : null;
+  const items = page.map((x) => ({
+    name: x.name,
+    originalName: x.originalName ?? x.name,
+    type: x.type,
+    trashedAt: isoOf(x.deletedAt),
+    byAgent: !!x.byAgent,
+    revision: binnedSceneRevision(session, x),
+  }));
+  const { result, bytes } = okResult({
+    project: session.name,
+    ...(input.type ? { type: input.type } : {}),
+    total: list.length,
+    offset: input.offset,
+    nextOffset,
+    listRevision: binnedSceneListRevision(session, read.items),
+    items,
+    note: `name 은 휴지통 안 이름(되살리면 이 이름이 됩니다 — 지울 때 휴지통에 같은 이름이 있었으면 originalName 과 다름). ${SCENE_BIN_KEEP_NOTE} 되살리려면 trash_restore 에 name 과 revision 을 그대로 넣으세요.`,
+  });
+  if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);
+  return result;
+}
+
+export const TRASH_LIST_DEF: ActionDef<BinListInput, AgentToolResult, AgentReadDeps> = {
+  name: 'trash_list',
+  title: '씬 휴지통 목록',
+  description: TRASH_LIST_DESCRIPTION,
+  kind: 'read',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      type: {
+        type: 'string',
+        enum: ['scene', 'inpaint'],
+        description: "이 종류만 — 'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬. 빼면 둘 다.",
+      },
+      offset: { type: 'integer', minimum: 0, description: '건너뛸 개수. 기본 0.' },
+      limit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: TRASH_LIST_MAX_LIMIT,
+        description: `읽을 개수. 기본 ${TRASH_LIST_DEFAULT_LIMIT}, 최대 ${TRASH_LIST_MAX_LIMIT}.`,
+      },
+    },
+    additionalProperties: false,
+  },
+  parse: parseBinList,
+  humanConfirm: false,
+  recovery: 'none-needed',
+  available: () => true,
+  describe: () => '씬 휴지통 목록 읽기',
+  run: (input, ctx) => binListRead(input, ctx.deps),
+};
+
+// ── trash_restore ──
+
+export interface BringBackItem {
+  name: string;
+  revision: string;
+}
+
+export interface BringBackInput {
+  items: BringBackItem[];
+}
+
+export function parseBringBack(args: unknown): BringBackInput {
+  const obj = readArgs(args, ['items']);
+  const items = itemArray(obj, 'items', TRASH_RESTORE_MAX).map((raw, at): BringBackItem => {
+    const w = `items[${at}]`;
+    const o = readItemArgs(raw, w, ['name', 'revision']);
+    return {
+      name: itemString(o, 'name', w, SCENE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string,
+      revision: itemString(o, 'revision', w, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string,
+    };
+  });
+  return { items };
+}
+
+export const BRING_BACK_PREPARE_HEAD =
+  '조건에 맞지 않는 항목이 있어 아무것도 시작하지 않았습니다(되살린 씬 없음). 항목별 사유:';
+export const BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
+export const BRING_BACK_GONE_REASON =
+  '지금 씬 휴지통에 그 이름이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). trash_list 로 다시 읽으세요.';
+export const BRING_BACK_CHANGED_REASON =
+  '휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름의 씬을 다시 지웠을 수 있음) — trash_list 로 다시 읽고 새 revision 으로 정하세요.';
+export const BRING_BACK_BLOCKED_REASON =
+  '다른 SDStudio 창이 이 프로젝트를 쓰고 있어(다른 창 잠금) 되살리지 못했습니다. 그 창을 닫거나 그 창에서 되살리게 하세요.';
+export const BRING_BACK_SKIPPED_REASON = '앞 항목이 실패해 시작하지 않았습니다(휴지통에 그대로).';
+export const BRING_BACK_UNDO_NOTE =
+  '되살리기마다 SDStudio 의 되돌리기 한 번씩입니다(되돌리면 그 씬이 다시 휴지통으로 갑니다).';
+
+export function bringBackTakenReason(type: 'scene' | 'inpaint', name: string): string {
+  return `같은 이름의 ${sceneKindWord(type)} 씬 「${name}」이(가) 이미 있어 되살리지 않습니다(합치지 않음) — 사용자에게 그 씬의 이름을 먼저 바꿔 달라고 하거나 scene_rename 으로 바꾼 뒤 다시 시도하세요.`;
+}
+
+interface BringBackTarget {
+  at: number;
+  name: string;
+  type: 'scene' | 'inpaint';
+  originalName: string;
+  revision: string;
+}
+
+interface BringBackPlan {
+  session: AgentSessionView;
+  targets: BringBackTarget[];
+}
+
+/** 받은 번호와 지금 휴지통 기록의 대조 — 같으면 null. 다른 프로젝트 문구는 쓰기 도구 공용, 값이 다르면 이 도구의 문구. */
+function itemRevisionProblem(given: string, current: string): string | null {
+  const p = revisionProblem(given, current);
+  return p === REVISION_CHANGED ? BRING_BACK_CHANGED_REASON : p;
+}
+
+export function prepareBringBack(session: AgentSessionView, deps: AgentReadDeps, input: BringBackInput): Prepared<BringBackPlan> {
+  const read = readBin(deps, session);
+  if (!read.ok) return { ok: false, result: refusal(read.reason, []) };
+  let problems: WriteProblem[] = [];
+  let targets: BringBackTarget[] = [];
+  let seen: string[] = [];
+  input.items.forEach((it, at) => {
+    const add = (reason: string) => {
+      problems = problems.concat([{ item: `items[${at}] 「${it.name}」`, reason }]);
+    };
+    if (seen.includes(it.name)) return add(BRING_BACK_TWICE_REASON);
+    seen = seen.concat([it.name]);
+    const entry = read.items.find((x) => x.name === it.name);
+    if (!entry) return add(BRING_BACK_GONE_REASON);
+    const revision = binnedSceneRevision(session, entry);
+    const bad = itemRevisionProblem(it.revision, revision);
+    if (bad) return add(bad);
+    if (findScene(session, entry.type, entry.name)) return add(bringBackTakenReason(entry.type, entry.name));
+    targets = targets.concat([{ at, name: entry.name, type: entry.type, originalName: entry.originalName ?? entry.name, revision }]);
+  });
+  if (problems.length > 0) return { ok: false, result: refusal(BRING_BACK_PREPARE_HEAD, problems) };
+  return {
+    ok: true,
+    plan: { session, targets },
+    edits: [],
+    fingerprint: JSON.stringify(targets.map((t) => [t.name, t.revision])),
+  };
+}
+
+interface BringBackOutcome extends AsyncWriteOutcome {
+  results: EachTargetResult<BringBackTarget, AgentSceneView>[];
+}
+
+class BringBackStop extends Error {}
+
+/** 대상 하나의 서비스 호출 직전(동기) 재확인 — 같은 기록이 아직 휴지통에 있는지·이름이 비었는지·사람과의 충돌. 통과면 null. */
+function recheckBeforeBringBack(deps: AgentReadDeps, plan: BringBackPlan, t: BringBackTarget): string | null {
+  const writer = deps.writer;
+  const session = plan.session;
+  if (!writer) return null;
+  if (deps.getSession() !== session) return REVISION_OTHER_PROJECT;
+  if (writer.mirrorNow(session)) return WRITE_REASON_MIRROR;
+  if (writer.resourceBusyNow(session)) return WRITE_REASON_BUSY;
+  const read = readBin(deps, session);
+  if (!read.ok) return read.reason;
+  const entry = read.items.find((x) => x.name === t.name);
+  if (!entry) return BRING_BACK_GONE_REASON;
+  if (binnedSceneRevision(session, entry) !== t.revision) return BRING_BACK_CHANGED_REASON;
+  if (findScene(session, t.type, t.name)) return bringBackTakenReason(t.type, t.name);
+  return humanConflictReason(writer.humanEditOwner(), writer.editingScenesNow(), { scenes: [], workflow: false });
+}
+
+function applyBringBack(ctx: ActionContext<AgentReadDeps>, plan: BringBackPlan): Promise<BringBackOutcome> {
+  const deps = ctx.deps;
+  const writer = deps.writer;
+  if (!writer) return Promise.reject(new BringBackStop('쓰기 실행기가 없습니다.'));
+  // applyEachInOrder 의 첫 run 은 이 동기 흐름 안에서 시작된다 — 재확인(동기) → bringBackScene(첫 await 전에 서비스 호출)
+  const pending = applyEachInOrder(plan.targets, async (t): Promise<AgentSceneView> => {
+    const why = recheckBeforeBringBack(deps, plan, t);
+    if (why) throw new BringBackStop(why);
+    const scene = await writer.bringBackScene(plan.session, t.name);
+    if (!scene) throw new BringBackStop(BRING_BACK_BLOCKED_REASON);
+    return scene;
+  });
+  return pending.then((results) => ({ changed: results.some((r) => r.status === 'done'), results }));
+}
+
+const errorText = (e: unknown): string =>
+  e instanceof Error ? e.message || '되살리지 못했습니다.' : typeof e === 'string' && e ? e : '되살리지 못했습니다.';
+
+function doneOf(outcome: BringBackOutcome | null): { target: BringBackTarget; scene: AgentSceneView }[] {
+  return (outcome?.results ?? []).flatMap((r) => (r.status === 'done' ? [{ target: r.target, scene: r.value }] : []));
+}
+
+/** 건드린 종류의 지금 씬 목록 번호 */
+function listRevisionsOf(plan: BringBackPlan): { scene?: string; inpaint?: string } {
+  const types = Array.from(new Set(plan.targets.map((t) => t.type)));
+  return Object.fromEntries(types.map((ty) => [ty, sceneListRevisionOfSession(plan.session, ty)]));
+}
+
+function reportBringBack(
+  ctx: ActionContext<AgentReadDeps>,
+  plan: BringBackPlan,
+  extra: { savedNow: boolean; outcome: BringBackOutcome | null },
+): AgentToolResult {
+  const outcome = extra.outcome ?? { changed: false, results: [] };
+  const session = plan.session;
+  const rows = outcome.results.map((r) => {
+    const base = { name: r.target.name, type: r.target.type, originalName: r.target.originalName };
+    if (r.status === 'done') {
+      const list = Array.from((r.target.type === 'scene' ? session.scenes : session.inpaints).keys());
+      return {
+        ...base,
+        status: 'restored' as const,
+        restoredAs: r.value.name,
+        // 서비스 동작 그대로 — 그 종류 목록의 맨 끝에 들어간다(원래 자리로 옮기지 않음)
+        place: { at: 'end' as const, index: list.indexOf(r.value.name), count: list.length },
+        revision: revisionOfScene(session, r.value),
+      };
+    }
+    if (r.status === 'failed') return { ...base, status: 'failed' as const, reason: errorText(r.error) };
+    return { ...base, status: 'skipped' as const, reason: BRING_BACK_SKIPPED_REASON };
+  });
+  const restored = rows.filter((r) => r.status === 'restored').length;
+  const failed = rows.filter((r) => r.status === 'failed').length;
+  const data = {
+    ok: failed === 0,
+    project: session.name,
+    restoredCount: restored,
+    results: rows,
+    listRevisions: listRevisionsOf(plan),
+    undo:
+      restored > 0
+        ? { note: BRING_BACK_UNDO_NOTE }
+        : { note: '되살린 씬이 없어 되돌리기 기록도 없습니다.' },
+    ...(failed > 0 ? { note: WRITE_EACH_TARGET_NOTE } : {}),
+    ...(extra.savedNow ? { savedNow: true } : {}),
+  };
+  const r = okResult(data).result;
+  if (failed > 0) {
+    const lines = [`${rows.length}개 중 ${restored}개를 되살렸고 ${failed}개는 실패했습니다(대상별 결과 — 전부 아니면 전무가 아님).`].concat(
+      rows.filter((x) => x.status !== 'restored').map((x) => `- 「${x.name}」: ${(x as { reason?: string }).reason ?? ''}`),
+    );
+    return { ...r, content: [{ type: 'text', text: lines.join('\n') + '\n\n' + JSON.stringify(data) }], ...(restored === 0 ? { isError: true } : {}) };
+  }
+  return r;
+}
+
+function previewBringBack(plan: BringBackPlan): AgentToolResult {
+  return sizedPreview({
+    ok: true,
+    preview: true,
+    note: PREVIEW_NOTE,
+    project: plan.session.name,
+    toRestore: plan.targets.map((t) => ({ name: t.name, type: t.type, originalName: t.originalName })),
+    notes: [
+      '되살린 씬은 휴지통 안 이름(name)으로, 그 종류 목록의 맨 끝에 들어가고 이미지도 함께 돌아옵니다.',
+      WRITE_EACH_TARGET_NOTE,
+    ],
+  });
+}
+
+function bringBackSteps(ctx: ActionContext<AgentReadDeps>, input: BringBackInput) {
+  const session = requireWriteSession(ctx.deps);
+  return {
+    session,
+    prepare: () => prepareBringBack(session, ctx.deps, input),
+    preview: (plan: BringBackPlan) => previewBringBack(plan),
+    hasChanges: (plan: BringBackPlan) => plan.targets.length > 0,
+    // 되살릴 씬은 아직 목록에 없다 — 입력 중인 곳을 가릴 수 없을 때만 걸린다(편집 창 등록은 있을 수 없음)
+    targets: (_plan: BringBackPlan) => ({ scenes: [], workflow: false }),
+    applyAsync: (plan: BringBackPlan) => applyBringBack(ctx, plan),
+    report: (plan: BringBackPlan, _style: unknown, extra: { savedNow: boolean; outcome: BringBackOutcome | null }) =>
+      reportBringBack(ctx, plan, extra),
+    reportFailure: (plan: BringBackPlan, error: unknown) =>
+      refusal(`되살리는 중 오류가 났습니다: ${errorText(error)} ${PARTIAL_CHANGE_NOTE}`, [], { project: plan.session.name }),
+    mayHaveChangedOnFailure: () => true,
+    activity: (_plan: BringBackPlan, outcome: BringBackOutcome) => {
+      const done = doneOf(outcome).map((x) => x.scene.name);
+      return {
+        tool: 'trash_restore' as const,
+        label: ctx.deps.writer ? ctx.deps.writer.undoLabels.sceneBringBack(done) : '',
+        changedCount: done.length,
+        targets: done,
+        // 되살리기마다 되돌리기 1항목 — 둘 이상이면 알림의 단추 한 번이 일부만 되돌리지 않게 단추를 달지 않는다
+        linkUndo: done.length === 1,
+      };
+    },
+  };
+}
+
+export const TRASH_RESTORE_DEF: ActionDef<BringBackInput, AgentToolResult, AgentReadDeps> = {
+  name: 'trash_restore',
+  title: '씬 휴지통에서 되살리기',
+  description: TRASH_RESTORE_DESCRIPTION,
+  kind: 'edit',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      items: {
+        type: 'array',
+        minItems: 1,
+        maxItems: TRASH_RESTORE_MAX,
+        description: `되살릴 휴지통 항목(적힌 순서대로 하나씩, 최대 ${TRASH_RESTORE_MAX}개).`,
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description: '휴지통 안 이름(trash_list 의 name).' },
+            revision: {
+              type: 'string',
+              minLength: 1,
+              maxLength: REVISION_MAX_LENGTH,
+              description: 'trash_list 나 scene_delete 결과에서 받은 그 휴지통 항목의 revision.',
+            },
+          },
+          required: ['name', 'revision'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['items'],
+    additionalProperties: false,
+  },
+  parse: parseBringBack,
+  // 사람의 복원에는 확인 창이 없고 되돌리기 기록이 있다(되살리기는 안전한 쪽) — 편집으로 본다
+  humanConfirm: false,
+  recovery: 'undo',
+  available: writerAvailable,
+  describe: (input) =>
+    input.items.length === 1 ? `휴지통에서 「${input.items[0].name}」 씬 되살리기` : `휴지통에서 씬 ${input.items.length}개 되살리기`,
+  run: (input, ctx) => executeAsyncWrite(ctx, bringBackSteps(ctx, input), false),
+  preview: (input, ctx) => executeAsyncWrite(ctx, bringBackSteps(ctx, input), true),
+};

@@ -5,6 +5,7 @@
 // 구조 계획: guides/plans/2026-11-24-ai-agent-structure.md 4장 1절.
 
 import type { PromptStyleMode } from './promptStyleCheck';
+import type { AgentConnectionKind } from '../../../shared/agentSettings';
 
 export type ActionKind = 'read' | 'edit' | 'delete' | 'generate';
 export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'generate'];
@@ -99,6 +100,11 @@ export interface ActionContext<D = unknown> {
    * 취소된 호출은 고치지 않는다: 실행기 시작·확인 뒤·executeWrite 의 동기 구간(대입 직전)에서 본다.
    */
   signal?: AbortSignal;
+  /**
+   * 호출이 들어온 연결 종류(덩어리 1 파트 1-3, 선택). 다리가 요청의 context(main 이 채우는 칸 — MCP 요청 내용으로 바꿀 수 없음)에서 넣는다.
+   * 'mcp' 면 권한 판정의 「묻기」를 거부로 읽는다(agentPermission.agentModeDecision). 없으면 판정표 그대로.
+   */
+  connection?: AgentConnectionKind;
 }
 
 export type ActionRecoveryOf<I, D> = ActionRecovery | ((input: I, ctx: ActionContext<D>) => ActionRecovery);

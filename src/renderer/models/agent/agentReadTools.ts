@@ -69,6 +69,8 @@ import type { AgentConfirmRunner } from './agentActions';
 import { AGENT_WRITE_ACTIONS } from './agentWriteTools';
 import { PROMPT_SEARCH_DEF } from './agentPromptSearch';
 import { PROMPT_REPLACE_DEF } from './agentPromptReplace';
+import { SCENE_DELETE_DEF } from './agentSceneDelete';
+import { TRASH_LIST_DEF, TRASH_RESTORE_DEF } from './agentSceneTrash';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -156,6 +158,19 @@ export interface AgentImageGenJobView {
   characterPrompts: readonly { prompt: unknown; uc?: string }[];
 }
 
+/** 씬 휴지통 기록 하나(trashService.getDeletedScenes 의 항목 모양) */
+export interface AgentBinnedSceneView {
+  /** 휴지통 안 이름(슬롯) — 되살리면 이 이름이 된다 */
+  name: string;
+  type: 'scene' | 'inpaint';
+  /** 넣은 실제 시각(ms) */
+  deletedAt: number;
+  /** 지울 때의 이름(슬롯과 다를 때만 — 휴지통에 같은 이름이 이미 있었음) */
+  originalName?: string;
+  /** 에이전트가 넣었음(휴지통 표시) */
+  byAgent?: true;
+}
+
 export interface AgentQueueView {
   running: boolean;
   done: number;
@@ -175,6 +190,12 @@ export interface AgentReadDeps {
    * 같은 출처, 읽기만). scene_rename 이 「예약이 걸린 씬」을 거부할 때 쓴다. 없으면 scene_rename 은 실행하지 않는다.
    */
   sceneQueueRemain?(session: AgentSessionView, scene: AgentSceneView): number;
+  /**
+   * 덩어리 1 파트 1-3 — 이 프로젝트의 씬 휴지통 기록(trashService.getDeletedScenes(프로젝트 이름) 그대로 — 메모리에 읽어 둔 trash.json 기록을
+   * 읽기만, 폴더를 훑거나 파일을 쓰지 않는다. 시각은 실제 넣은 시각). 휴지통을 읽지 못했으면 던진다. 없으면 trash_list·trash_restore 는
+   * 실행하지 않는다.
+   */
+  sceneBin?(session: AgentSessionView): readonly AgentBinnedSceneView[];
   /** config.modelVersion(읽기만). 모르면 undefined. */
   modelVersion(): Promise<string | undefined>;
   modelLabel(version: string): string | undefined;
@@ -671,6 +692,10 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   PROMPT_SEARCH_DEF,
   // A4 파트 7 — 모두 바꾸기(쓰기 도구, 종류 edit)도 맨 뒤에 붙인다(같은 이유)
   PROMPT_REPLACE_DEF,
+  // 덩어리 1 파트 1-3 — 씬 삭제(종류 delete·휴지통행)·씬 휴지통 읽기(read)·되살리기(edit), 맨 뒤에 이 순서로(같은 이유)
+  SCENE_DELETE_DEF,
+  TRASH_LIST_DEF,
+  TRASH_RESTORE_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */
@@ -681,6 +706,8 @@ export interface AgentRunOptions {
   mode?: AgentPermissionMode;
   write?: ActionContext<AgentReadDeps>['write'];
   promptStyle?: ActionContext<AgentReadDeps>['promptStyle'];
+  /** 연결 종류(덩어리 1 파트 1-3) — 없으면 판정표 그대로 */
+  connection?: ActionContext<AgentReadDeps>['connection'];
 }
 
 export function listAgentTools() {
@@ -708,6 +735,7 @@ export async function runAgentTool(
       deps,
       write: options.write,
       ...(options.promptStyle ? { promptStyle: options.promptStyle } : {}),
+      ...(options.connection ? { connection: options.connection } : {}),
     },
     options.mode ?? DEFAULT_AGENT_PERMISSION_MODE,
   );

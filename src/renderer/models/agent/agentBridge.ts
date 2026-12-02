@@ -16,7 +16,8 @@ import {
   findEndpointAction,
   unknownToolMessage,
 } from './agentEndpoint';
-import { runtimeAgentPermissionMode } from '../../../shared/agentSettings';
+import { normalizeAgentConnectionKind, runtimeAgentPermissionMode } from '../../../shared/agentSettings';
+import type { AgentConnectionKind } from '../../../shared/agentSettings';
 import type { AgentPermissionMode } from './agentPermission';
 import { AGENT_ACTIONS } from './agentReadTools';
 import type { AgentReadDeps } from './agentReadTools';
@@ -34,18 +35,22 @@ export interface AgentBridgeBackend {
 
 /**
  * 요청의 context(main 이 사람이 고른 설정을 싣는 칸 — A3 파트 1)에서 권한 모드·작성 방식을 꺼낸다.
- * 없거나 객체가 아니거나 값이 이상하면 처음 값(정규화 — 아직 열지 않은 auto 도 처음 값).
+ * 없거나 객체가 아니거나 값이 이상하면 처음 값(정규화).
  * context 는 main 이 채운다: 접속점(MCP)에서 들어온 요청의 내용은 params.name·arguments 로만 옮겨지고 이 칸에 닿지 않는다.
  */
 export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>): {
   mode: AgentPermissionMode;
   promptStyle: PromptStyleMode;
+  /** 연결 종류(덩어리 1 파트 1-3) — main 이 실은 값이 'mcp'·'in-app' 일 때만, 아니면 없음(판정표 그대로) */
+  connection?: AgentConnectionKind;
 } {
   const raw: unknown = request.context;
   const c = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const connection = normalizeAgentConnectionKind(c.connection);
   return {
     mode: runtimeAgentPermissionMode(c.permissionMode),
     promptStyle: normalizePromptStyleMode(c.promptStyle),
+    ...(connection ? { connection } : {}),
   };
 }
 
@@ -71,12 +76,13 @@ export async function handleAgentToolCall(
     }
     // 쓰기 종류만 쓰기 가능 판정 재료를 모은다(잠금 조회가 비동기 — 읽기 호출마다 하지 않는다).
     const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
-    const { mode, promptStyle } = contextSettingsOf(request);
+    const { mode, promptStyle, connection } = contextSettingsOf(request);
     const ctx = {
       platform: 'desktop' as const,
       deps,
       ...(write ? { write } : {}),
       promptStyle,
+      ...(connection ? { connection } : {}),
       ...(deps.confirm ? { confirm: deps.confirm } : {}),
       ...(signal ? { signal } : {}),
     };

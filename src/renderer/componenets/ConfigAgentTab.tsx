@@ -20,7 +20,7 @@ import {
   type AgentStdioConfigsResult,
 } from '../../shared/agentPreview';
 import type { AgentSettings, AgentSettingsPatch, AgentPermissionMode, PromptStyleMode } from '../../shared/agentSettings';
-import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES } from '../models/agent/agentPermission';
+import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES, agentModeDescription } from '../models/agent/agentPermission';
 import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
 import {
@@ -226,12 +226,15 @@ function AgentChoiceList<T extends string>({
   );
 }
 
-/** 「권한」 구획에 보일 모드 — 고를 수 있는 셋만(「자동」 없음), 이름·설명은 AGENT_MODE_INFO. */
+/**
+ * 「권한」 구획에 보일 모드 — 고를 수 있는 셋(계획·편집 자동·자동 — 「확인」은 꺼 둠), 이름은 AGENT_MODE_INFO.
+ * 설명은 MCP 연결의 문구(agentModeDescription(mode, 'mcp') — 지금 연결은 MCP 하나뿐, 편집 자동의 삭제·생성은 묻지 않고 하지 않음).
+ */
 export function agentPermissionChoices(): AgentChoice<AgentPermissionMode>[] {
   return AGENT_SELECTABLE_PERMISSION_MODES.map((mode) => ({
     value: mode,
     label: AGENT_MODE_INFO[mode].label,
-    description: AGENT_MODE_INFO[mode].description,
+    description: agentModeDescription(mode, 'mcp'),
     note: AGENT_STAGE_NOTES.modeNotes[mode],
   }));
 }
