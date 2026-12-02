@@ -29,6 +29,7 @@ import {
   PROJECT_RETENTION_DAYS,
   SCENE_RETENTION_DAYS,
 } from '../models/TrashService';
+import { AGENT_TRASH_RETENTION_DAYS } from '../models/agentTrashMark';
 
 // 「휴지통 비우기」 확인 창의 덧붙임 줄 — 프로젝트·씬·이미지 휴지통 공통(2026-10-03 E1-5).
 export const EMPTY_TRASH_EXTRA = '휴지통에 있는 항목 전부입니다.';
@@ -66,18 +67,22 @@ export function reportEmptyResult(
   });
 }
 
-/** 휴지통 이름 옆 보조 표기(동명 구분 번호·삭제 슬롯). 라이트·다크·트루다크 공통 상태색 토큰 사용. */
+/**
+ * 휴지통 이름 옆 보조 표기(동명 구분 번호·삭제 슬롯·에이전트가 넣음). 라이트·다크·트루다크 공통 상태색 토큰 사용.
+ * gray = 「에이전트」 이름표(back-gray = --c-gray-bg/--c-gray-fg — 커스텀 테마는 uiTheme 의 setBtn('gray') 가 함께 바꾼다).
+ */
+const TRASH_BADGE_TONE = { orange: 'back-orange', sky: 'back-sky', gray: 'back-gray' } as const;
 export function TrashNameBadge({
   text,
   tone,
 }: {
   text: string;
-  tone: 'orange' | 'sky';
+  tone: keyof typeof TRASH_BADGE_TONE;
 }) {
   if (!text) return null;
   return (
     <span
-      className={`${tone === 'orange' ? 'back-orange' : 'back-sky'} rounded px-1 ml-1 text-xs font-bold align-middle`}
+      className={`${TRASH_BADGE_TONE[tone]} rounded px-1 ml-1 text-xs font-bold align-middle`}
     >
       {text}
     </span>
@@ -184,12 +189,20 @@ export function useTrashListPanel({
 // (2026-11-14 오버레이 묶음 B). 예전 SceneQueueControl.tsx 의 같은 이름 컴포넌트를 대체(T1 — 최근 삭제 순·개수 머리 줄, 동작 불변).
 
 // name = 휴지통 슬롯 이름(복원 시 씬 이름, S1), originalName = 슬롯과 다를 때 원래 이름(표시용)
+// byAgent = 에이전트가 넣은 씬(덩어리 1 파트 1-4 — 회색 「에이전트」 이름표·자동 정리 안 함 안내, 사람 줄은 예전 그대로)
 type DeletedScene = {
   name: string;
   type: 'scene' | 'inpaint';
   deletedAt: number;
   originalName?: string;
+  byAgent?: true;
 };
+
+/** 에이전트가 넣은 씬 줄의 이름표·아랫줄 끝 안내(30 은 agentTrashMark 상수) */
+export const AGENT_TRASH_BADGE = '에이전트';
+export function agentTrashRowNote(): string {
+  return ` · 자동 정리 안 함(${AGENT_TRASH_RETENTION_DAYS}일 뒤 확인)`;
+}
 
 export function SceneTrashView({
   projectName,
@@ -342,11 +355,13 @@ export function SceneTrashView({
             {item.type === 'inpaint' ? '🎨 ' : '🖼️ '}
             {label.base}
             <TrashNameBadge text={label.suffix} tone="sky" />
+            {item.byAgent && <TrashNameBadge text={AGENT_TRASH_BADGE} tone="gray" />}
           </>
         ),
         subtitle:
           `${item.type === 'inpaint' ? '인페인트' : '일반'} 씬 · ${formatTrashDate(item.deletedAt)}` +
-          (label.suffix ? ` · 복원하면 「${item.name}」 이름으로 돌아옵니다` : ''),
+          (label.suffix ? ` · 복원하면 「${item.name}」 이름으로 돌아옵니다` : '') +
+          (item.byAgent ? agentTrashRowNote() : ''),
       };
     }),
     onRestore: handleRestore,

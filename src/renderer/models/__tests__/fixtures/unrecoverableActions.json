@@ -489,12 +489,13 @@
       "id": "E3a",
       "grade": "E",
       "title": "씬 휴지통 영구 삭제(단건)",
-      "entry": ["renderer/componenets/TrashViews.tsx@permanentlyDeleteScene", "renderer/models/trash/TrashScenes.ts#permanentlyDeleteScene"],
+      "entry": ["renderer/componenets/TrashViews.tsx@permanentlyDeleteScene", "renderer/componenets/ExpiredAgentTrashDialog.tsx@permanentlyDeleteScene", "renderer/models/trash/TrashScenes.ts#permanentlyDeleteScene"],
       "kind": "delete",
       "humanConfirm": true,
       "recovery": { "desktop": "none", "android": "none" },
       "exception": "permanent-delete",
-      "expect": { "desktop": "closed:exception:permanent-delete", "android": "closed:exception:permanent-delete" }
+      "expect": { "desktop": "closed:exception:permanent-delete", "android": "closed:exception:permanent-delete" },
+      "note": "묶음 1-4(2026-12-02)부터 에이전트가 넣은 씬의 30일 확인 창(ExpiredAgentTrashDialog)도 같은 함수로 지운다 — 사람이 고르고 창 안 확인 1회 뒤에만(선택·모두). 창의 [미루기]는 deferAgentTrash"
     },
     {
       "id": "E3b",

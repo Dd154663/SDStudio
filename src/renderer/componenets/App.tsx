@@ -46,6 +46,7 @@ import { ConfigImportPreviewHost } from './ConfigSyncSection';
 import PromptTooltip from './PromptTooltip';
 import ConfirmWindow, { Dialog } from './ConfirmWindow';
 import ExpiredProjectsDialog from './ExpiredProjectsDialog';
+import ExpiredAgentTrashDialog from './ExpiredAgentTrashDialog';
 import MigrationGate from './MigrationGate';
 import SaveLocationGate from './SaveLocationGate';
 import QueueControl from './SceneQueueControl';
@@ -1020,6 +1021,8 @@ export const App = observer(() => {
         <AlertWindow />
         <ConfirmWindow />
         <ExpiredProjectsDialog />
+        {/* 에이전트가 넣은 씬의 30일 확인 — 만료 프로젝트 목록이 빈 뒤에만 그린다(같은 층 두 창이 겹치지 않게) */}
+        <ExpiredAgentTrashDialog />
         <GlobalPresetPickerOverlay />
         {appState.progressDialog && (
           <ProgressWindow dialog={appState.progressDialog} />

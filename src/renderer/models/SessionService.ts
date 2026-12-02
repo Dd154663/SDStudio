@@ -1599,6 +1599,18 @@ export class SessionService extends ResourceSyncService<Session> {
         getAppState().pendingExpiredProjects = expired;
       }
 
+      // 에이전트가 휴지통에 넣은 씬의 30일 확인(덩어리 1 파트 1-4) — 씬만(이미지 항목은 묶음 5). 창은 위 만료 프로젝트
+      // 목록이 빈 뒤에 뜨고 뜰 때 다시 읽는다. 조회가 실패하면 이번 실행은 묻지 않는다(불확실할 때 삭제를 유도하지 않음 —
+      // 따로 잡아 자동 정리 예약은 그대로 간다).
+      try {
+        const agentExpired = await trashService.getExpiredAgentTrash();
+        if (agentExpired.scenes.length > 0) {
+          getAppState().pendingExpiredAgentScenes = agentExpired.scenes;
+        }
+      } catch (e) {
+        console.error('에이전트 휴지통 확인 목록 조회 실패(이번 실행은 건너뜀):', e);
+      }
+
       // autoCleanup은 앱 시작을 블로킹하지 않도록 지연 실행
       setTimeout(() => {
         trashService.autoCleanup().catch((e) => {
