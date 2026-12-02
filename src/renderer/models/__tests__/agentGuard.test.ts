@@ -4,8 +4,11 @@
 //   ③ 실제 앱에 잇는 파일(RUNTIME_FILES)만 「정확한 호출식」 예외 표 + 불러오는 모듈 목록 고정
 //   ④ 그 밖의 파일은 같은 폴더·src/shared·이름이 적힌 순수 모듈(PURE_MODULES)에서만 불러온다(새 규칙)
 //   ⑤ 주석 제거는 글자열·정규식·템플릿 글자를 아는 작은 토큰 읽기(stripComments) — 글자열 안의 `//` 를 주석으로 읽지 않는다
+//   ⑥ (A5-1) ②③ 의 값은 fixtures/agentGuardRules.json 하나 — 61건 고정 사례(agentUnrecoverable.test.ts)가 같은 값으로 이름 검사를 잇는다.
+//      실행기 import 는 모듈뿐 아니라 이름까지 고정, 조사 A 4-2 의 구멍은 「종전 목록엔 안 걸리고 지금은 걸린다」로 하나씩 증명
 import fs from 'fs';
 import path from 'path';
+import guardRules from './fixtures/agentGuardRules.json';
 
 const AGENT_DIR = path.join(__dirname, '..', 'agent');
 const MODELS_DIR = path.join(__dirname, '..');
@@ -167,6 +170,40 @@ export function importsOf(code: string): ImportRef[] {
   return refs;
 }
 
+type BindingTable = Record<string, { names: string[]; types: string[] }>;
+
+/** import { … } from '…' 의 이름을 모듈별로 모은다(형식 전용은 types). count = 이 모양으로 읽은 import 문 수. */
+function importBindingsOf(code: string): { table: BindingTable; count: number } {
+  const table: BindingTable = {};
+  const re = /\b(?:import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
+  let m: RegExpExecArray | null;
+  let count = 0;
+  while ((m = re.exec(code))) {
+    count += 1;
+    const row = (table[m[3]] ??= { names: [], types: [] });
+    for (const raw of m[2].split(',')) {
+      const item = raw.trim().replace(/\s+/g, ' ');
+      if (!item) continue;
+      if (m[1] || item.startsWith('type ')) row.types.push(item.replace(/^type /, ''));
+      else row.names.push(item);
+    }
+  }
+  for (const row of Object.values(table)) {
+    row.names = Array.from(new Set(row.names)).sort();
+    row.types = Array.from(new Set(row.types)).sort();
+  }
+  return { table, count };
+}
+
+/** JSON 의 고정 이름을 같은 모양으로 */
+function pinnedBindings(file: string): BindingTable {
+  const out: BindingTable = {};
+  for (const r of RUNTIME_IMPORTS[file] ?? []) {
+    out[r.spec] = { names: [...(r.names ?? [])].sort(), types: [...(r.types ?? [])].sort() };
+  }
+  return out;
+}
+
 function resolveModule(fromFile: string, spec: string): string | undefined {
   if (!spec.startsWith('.')) return undefined;
   const base = path.resolve(path.dirname(fromFile), spec);
@@ -216,47 +253,28 @@ const AGENT_FILES = [
  */
 const RUNTIME_FILES = ['agentRuntime.ts', 'agentWriteRuntime.ts'];
 
-/** 실제 앱에 잇는 파일이 불러오는 모듈(정렬, 고정 — 새 모듈을 들이면 여기에 이유와 함께 더한다) */
-const RUNTIME_IMPORTS: Record<string, readonly string[]> = {
-  'agentRuntime.ts': [
-    '..',
-    '../../backends/genVendors/naiModelCapabilities',
-    '../../backends/imageGen',
-    '../AppService',
-    '../PromptService',
-    '../agentConfirmApp',
-    '../imageDetailInfo',
-    '../types',
-    '../workflows/SDWorkFlow',
-    './agentBridge',
-    './agentReadTools',
-    './agentWriteRuntime',
-  ],
-  'agentWriteRuntime.ts': [
-    '..',
-    '../AppService',
-    '../agentActivity',
-    '../agentActivityApp',
-    '../batchInsert',
-    '../comboSlotOps',
-    '../pieceLibraryOps', // 프로젝트 조각 편집(A4 파트 5)의 새 그룹·새 조각 처음 값과 자리 — 화면(PieceEditor)과 같은 함수
-    '../pieceUndo', // 프로젝트 조각 기록(A4 파트 5) — 화면과 같은 editPieceGroups·editPieceLibrary
-    '../presetArrange', // 사전 세팅 구성 편집(A4 파트 4)의 새 프리셋·복제본 — 화면(PreSetEdtior)과 같은 함수
-    '../presetUndo',
-    '../sceneArrange', // 씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수
-    '../sceneEditingRegistry',
-    '../sceneFieldUndo',
-    '../sceneOrderUndo', // 씬 순서 기록(A4 파트 3) — 화면 4경로와 같은 recordSceneOrder
-    '../sceneStructureUndo', // 씬 생성·이름 변경 기록(A4 파트 3) — 화면과 같은 recordScenesCreated·recordSceneRename
-    '../types',
-    '../undoService',
-    '../variantSceneUndo',
-    './agentActions',
-    './agentWriteShared',
-    'mobx',
-    'uuid', // 조합 편집(A4 파트 2)의 새 조각 id·새 씬(A4 파트 3)의 빈 조각 id — 화면과 같은 uuid
-  ],
+// 금지 이름·실제 앱에 잇는 파일의 import(모듈과 이름)·정확한 호출식 예외는 fixtures/agentGuardRules.json 이 단일 출처다
+// (A5-1 — 61건 고정 사례 agentUnrecoverable.test.ts 가 같은 값을 읽는다. __tests__ 아래 .ts 는 jest 가 테스트로 읽어 JSON 으로 둔다).
+interface RuleForbidden {
+  re: string;
+  flags: string;
+  added?: string;
+  why?: string;
+}
+interface RuleImport {
+  spec: string;
+  names?: string[];
+  types?: string[];
+  why?: string;
+}
+const RULES = guardRules as unknown as {
+  forbidden: RuleForbidden[];
+  runtimeImports: Record<string, RuleImport[]>;
+  allowedExpressions: Record<string, { expr: string; why?: string }[]>;
 };
+
+/** 실제 앱에 잇는 파일이 불러오는 모듈과 이름(고정 — 새 모듈·이름을 들이면 JSON 에 이유와 함께 더한다) */
+const RUNTIME_IMPORTS: Record<string, readonly RuleImport[]> = RULES.runtimeImports;
 
 /**
  * 실제 앱에 잇지 않는 파일이 폴더 밖에서 불러와도 되는 순수 모듈(src 기준 경로). 같은 폴더와 src/shared 는 따로 허용.
@@ -290,95 +308,28 @@ const TYPE_ONLY_BY_USAGE: Record<string, readonly [string, string, string][]> = 
   'renderer/backends/imageGen.ts': [['../models/types', 'CharacterPosition', 'export interface CharacterPosition']],
 };
 
-/** 금지 목록(②) — 이 폴더 전체. 줄이지 않는다(예외는 RUNTIME 파일의 정확한 호출식만). */
-const FORBIDDEN: readonly RegExp[] = [
-  /sessionService/,
-  /\brefreshList\b/,
-  /fetchImageSmall/,
-  /persistService|PersistenceService/,
-  /\bwrite[A-Z]\w*\s*\(/,
-  /\b(delete|trash|rename|remove|move|copy)(File|Dir|Scene|Session|Image)s?\s*\(/i,
-  /\bsave\w*\s*\(/i,
-  /\bscheduleSave\b|\bmarkUpdated\b|\bmarkDirty\b/,
-  /appState\.(?!curSession\b)\w+/,
-  /\bcurSession\s*=[^=]/,
-  /\bsetConfig\s*\(/,
-  /\bresourceSync\w*|ResourceSyncService/,
-  /\btrashService\b|\bimageService\b|\bbackupService\b/,
-  /\.set\(|\.delete\(|\.clear\(|\.splice\(|\.push\(/,
-  // A2 파트 4 에서 더함: 되돌리기 기록·편집 세션·즉시 저장·잠금 조회·MobX 대입 묶음은 쓰기 실행기 한 파일에서 예외 표의 호출식으로만.
-  /\b(editScenesFields|editSceneFields|editVariantScenesFields|editVariantFields|editWorkflowFields|applyBatchInsert\w*|setSceneField|setWorkflowField|setWorkflowItemValue|setVariantPresetField|setExtraPromptRecorded|captureSceneFields|captureVariantFields|touchSceneFieldEdit|touchVariantEdit|touchUndoEdit|flushSceneFieldEdit|hasOpenSceneFieldEdit)\b/,
-  /\bundoService\b|\.beginGroup\(|\.track\(/,
-  /\bflushAllNow\b|\bqueryProjectLock\b/,
-  /\brunInAction\b/,
-  // ── A4 파트 1 에서 더함 ──
-  // 대소문자 구멍: `from '../SessionService'`·`ImageService` 처럼 대문자로 시작하는 서비스 모듈·클래스 이름
-  /\b(session|persistence|resourcesync|trash|image|backup|template|projecttemplate|globalpreset|cyclingsession)service\b/i,
-  // 파괴적·덮어쓰기·합치기
-  /\b(replaceProfileImage|mergeScene\w*|mergeDuplicateArtists|overwriteFromTemplate|restoreFromBackupDir|applyProjectTemplateToSession)\b/,
-  /\b(updateEntry|updatePreset|updateVibe)\w*\b/,
-  // 휴지통 비우기·영구 삭제
-  /\b(purge\w*|emptyTrash\w*|emptyImageTrash\w*|emptyProjectImageTrash\w*|permanentlyDelete\w*)\b/i,
-  // 가져오기 계열 함수 호출(importSceneTemplate( 등 — JS 의 import 문은 `import {`·`import type` 이라 걸리지 않음)
-  /\bimport[A-Z]\w*\s*\(/,
-  // 동적 불러오기(허용 import 규칙을 비켜 가는 길)
-  /\bimport\s*\(|\brequire\s*\(/,
-  // backend 의 파일 변환·압축·복사·내려받기·드라이브·생성 계열, 설정 변경
-  /\b(convertToWebp|resizeImage|extractZip|unzipFiles|zipFiles|copyFileToAbsolute|driveTrash|generateImage|augmentImage|upscaleImage|agentSetSettings)\b/,
-  /\bdownload\w*\s*\(/i,
-  /agent-set-settings|\bsetSettings\b/,
-];
+/** 금지 목록(②) — 이 폴더 전체. 줄이지 않는다(예외는 RUNTIME 파일의 정확한 호출식만). 값은 fixtures/agentGuardRules.json. */
+const FORBIDDEN: readonly RegExp[] = RULES.forbidden.map((r) => new RegExp(r.re, r.flags));
 
-/**
- * 실제 앱에 잇는 파일별 「정확한 호출식」 예외 표 — 그 파일의 줄에서 이 글자들을 지운 뒤에도 금지 이름이 남으면 실패.
- * 표에 적은 호출식은 그 파일에 실제로 있어야 한다(표가 낡지 않게).
- */
-const ALLOWED_EXPRESSIONS: Record<string, readonly string[]> = {
-  'agentWriteRuntime.ts': [
-    // 불러오기(한 모듈에 한 줄)
-    "import { runInAction } from 'mobx';",
-    // A4 파트 4 에서 workFlowService(사전 세팅 처음 값 buildPreset·복제 presetFromJSON — 화면과 같은 함수)를 더함
-    "import { backend, sceneStructureOps, sessionService, workFlowService } from '..';",
-    "import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';",
-    "import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';",
-    "import { editWorkflowFields } from '../presetUndo';",
-    "import { editVariantScenesFields } from '../variantSceneUndo';",
-    "import { undoService, UNDO_TEXT } from '../undoService';",
-    "import type { UndoService } from '../undoService';",
-    // 되돌리기 1항목이 되는 묶음 편집 함수와 바깥 묶음
-    'editScenesFields(',
-    'editVariantScenesFields(',
-    'editWorkflowFields(',
-    'applyBatchInsertRecorded(',
-    '?? undoService',
-    'service.beginGroup(',
-    // 바깥 묶음을 열기 전 열린 편집 세션 확정
-    'flushSceneFieldEdit()',
-    // 대입을 MobX 액션 하나로
-    'runInAction(',
-    // 쓰기 가능 판정 재료(읽기만)
-    'sessionService.isMirror(',
-    'backend.queryProjectLock(',
-    'sessionService as unknown as',
-    // 창이 숨겨져 있을 때 — 창을 숨길 때 부르는 바로 그 즉시 저장
-    'sessionService.flushAllNow()',
-    // A4 파트 3 씬 구성 편집 — 화면과 같은 Session.moveScene(맨 앞/뒤·끌어 옮기기·이름순 정렬의 단일 지점)
-    's.moveScene(',
-    // A4 파트 3 씬 이름 변경 — 화면과 같은 서비스(models/index 의 sceneStructureOps 배선 = SessionService.renameScene,
-    // 다른 창 잠금·withLock·폴더 이동을 서비스가 지킨다). 변형 씬 renameInpaintScene 은 금지 이름에 걸리지 않는다.
-    'structure.renameScene(',
-    // A4 파트 5 프로젝트 조각 편집 — 그룹·조각을 더한 뒤 화면(PieceEditor reloadDB)과 같은 자동완성 사전 갱신(조각 이름 목록만 다시 읽음)
-    'sessionService.reloadPieceLibraryDB(',
-  ],
-};
+/** A5-1 전의 금지 목록(구멍을 막은 증명에서 「종전에는 안 걸렸다」를 보이는 데만 쓴다) */
+const FORBIDDEN_BEFORE_A5: readonly RegExp[] = RULES.forbidden.filter((r) => r.added === undefined).map((r) => new RegExp(r.re, r.flags));
+
+/** 실제 앱에 잇는 파일별 「정확한 호출식」 예외 표(설명은 JSON 의 allowedExpressionsAbout) */
+const ALLOWED_EXPRESSIONS: Record<string, readonly string[]> = Object.fromEntries(
+  Object.entries(RULES.allowedExpressions).map(([f, list]) => [f, list.map((x) => x.expr)]),
+);
 
 /** 금지 검사 한 파일 — 걸린 [정규식, 줄] 목록 */
-function forbiddenHits(code: string, exceptions: readonly string[]): { re: string; line: string }[] {
+function forbiddenHits(
+  code: string,
+  exceptions: readonly string[],
+  list: readonly RegExp[] = FORBIDDEN,
+): { re: string; line: string }[] {
   const strip = (line: string) => exceptions.reduce((l, expr) => l.split(expr).join(' '), line);
   // results.push 처럼 이 모듈이 새로 만든 배열에 담는 것은 허용 — 그 한 줄만 빼고 본다(종전 규칙 그대로)
   const lines = code.split('\n').filter((l) => !/\bresults\.push\(item\)/.test(l));
   const hits: { re: string; line: string }[] = [];
-  for (const re of FORBIDDEN) {
+  for (const re of list) {
     const hit = lines.find((l) => re.test(strip(l)));
     if (hit !== undefined) hits.push({ re: String(re), line: hit.trim() });
   }
@@ -419,7 +370,16 @@ describe('폴더 소스 검사 — models/agent', () => {
     for (const f of RUNTIME_FILES) {
       const code = stripComments(read(path.join(AGENT_DIR, f)));
       const specs = Array.from(new Set(importsOf(code).map((r) => r.spec))).sort();
-      expect({ file: f, specs }).toEqual({ file: f, specs: [...(RUNTIME_IMPORTS[f] ?? [])].sort() });
+      expect({ file: f, specs }).toEqual({ file: f, specs: (RUNTIME_IMPORTS[f] ?? []).map((r) => r.spec).sort() });
+    }
+  });
+
+  test('③ 실제 앱에 잇는 파일은 모듈마다 정해진 이름만 불러온다(같은 모듈에서 이름을 하나 더 불러와도 실패 — A5-1)', () => {
+    for (const f of RUNTIME_FILES) {
+      const code = stripComments(read(path.join(AGENT_DIR, f)));
+      // 모든 import 가 { … } 모양이어야 이름을 셀 수 있다(기본·전체 불러오기·부수 효과 import 는 새 모양 — 표를 먼저 넓힌다)
+      expect({ file: f, braced: importBindingsOf(code).count }).toEqual({ file: f, braced: importsOf(code).length });
+      expect({ file: f, bindings: importBindingsOf(code).table }).toEqual({ file: f, bindings: pinnedBindings(f) });
     }
   });
 
@@ -502,6 +462,74 @@ describe('검사 장치 자체(대조)', () => {
     // JS 의 import 문은 걸리지 않는다
     expect(hit("import { foo } from './agentActions';")).toBe(false);
     expect(hit("import type { Foo } from './agentActions';")).toBe(false);
+  });
+
+  // A5-1: 조사 A 4-2 가 정규식 대조로 찾은 구멍 — 종전 목록에는 안 걸리고(구멍이 있었음) 지금 목록에는 걸린다(막았음)
+  const A5_HOLES: [string, string][] = [
+    ['씬 휴지통 이동을 서비스에서 직접(sceneStructureOps — 실행기가 이미 불러옴)', 'await structure.moveSceneToTrash(s, scene);'],
+    ['씬 되살리기를 서비스에서 직접(기록 없이)', 'await structure.restoreScene(s, slot);'],
+    ['씬 삭제 기록 시작', 'const rec = beginSceneDelete(s);'],
+    ['씬 삭제 recorder 의 휴지통 이동', 'await rec.trash(scene);'],
+    ['이미지 삭제 기록 시작', 'const rec = beginImageDelete(s);'],
+    ['이미지 삭제(기록)', 'await deleteImageFilesRecorded(s, paths, scene);'],
+    ['사전 세팅 삭제(확인 창 + 되돌리기뿐 — 닫힘)', 's.removePreset(type, name);'],
+    ['로컬 캐릭터 프리셋 삭제(닫힘)', 'cur.removeCharacterPreset(name);'],
+    ['작가 삭제(영구)', 'artistLibraryService.deleteArtist(id);'],
+    ['전역 조각 그룹 삭제', 'globalPieceService.deleteLibrary(name);'],
+    ['프로젝트 삭제 흐름', 'await runProjectTrashDelete(name);'],
+    ['프로젝트 삭제(기록)', 'await deleteProjectRecorded(name);'],
+    ['글로벌 삭제 준비', "const p = prepareGlobalDelete('presets', ids);"],
+    ['토큰 프리셋 삭제(영구)', 'await loginService.deleteTokenProfile(id);'],
+    ['씬 휴지통 되살리기(기록) — 다음 파트에서 정확한 호출식 예외로 연다', 'await restoreSceneFromTrashRecorded(s, slot);'],
+    ['이미지 휴지통 되살리기(기록) — 다음 파트에서 정확한 호출식 예외로 연다', 'await restoreTrashImagesRecorded(s, scene, names);'],
+    ['서비스 이름 — 작가 라이브러리', 'const a = artistLibraryService.list;'],
+    ['서비스 이름 — 글로벌 캐릭터', 'const c = globalCharacterPresetService.list();'],
+    ['서비스 이름 — 전역 조각(읽기 배선 밖)', 'await globalPieceService.load();'],
+    ['서비스 이름 — 토큰', 'const t = loginService.profiles;'],
+    ['서비스 이름 — 이미지 목록(순서·순위 쓰기)', 'gameService.applyRanking(s, scene, snap);'],
+    ['서비스 이름 — 불러오기 줄', "import { artistLibraryService } from '..';"],
+    ['차 있는 칸 덮어쓰기(E28b)', 'await uploadVariantImageRecorded(s, scene, files);'],
+    ['로컬 캐릭터 프리셋 기록(C5)', 'editCharacterPresets(s, label, () => {});'],
+    ['바깥 파일 가져오기 입구(C7·C11)', 'handleFile(file);'],
+    ['외부 편집기(backend — E30)', 'await backend.openImageEditor(path);'],
+    ['설정 파일 백업 후 초기화(backend — D1)', 'await backend.backupFailedConfig();'],
+  ];
+  test.each(A5_HOLES)('A5-1 구멍: %s', (_name, line) => {
+    expect({ line, before: forbiddenHits(line, [], FORBIDDEN_BEFORE_A5).length > 0 }).toEqual({ line, before: false });
+    expect({ line, now: forbiddenHits(line, []).length > 0 }).toEqual({ line, now: true });
+  });
+
+  test('A5-1: 읽기 배선의 정확한 호출식(gameService.getOutputs·globalPieceService.library)만 열리고, 같은 서비스의 다른 호출은 걸린다', () => {
+    const ex = ALLOWED_EXPRESSIONS['agentRuntime.ts'];
+    expect(forbiddenHits('getOutputs: (s, c) => gameService.getOutputs(s, c) ?? [],', ex)).toEqual([]);
+    expect(forbiddenHits('globalPieceLibrary: () => globalPieceService.library,', ex)).toEqual([]);
+    expect(forbiddenHits('gameService.refreshList(s, c);', ex).length).toBeGreaterThan(0);
+    expect(forbiddenHits('globalPieceService.deleteLibrary(n);', ex).length).toBeGreaterThan(0);
+  });
+
+  test('A5-1: 이름 고정 — 같은 모듈에서 이름을 하나 더 불러오거나 같은 모듈을 한 줄 더 불러오면 고정 목록과 달라진다', () => {
+    const pinned = pinnedBindings('agentWriteRuntime.ts');
+    const base = importBindingsOf(
+      stripComments("import { backend, sceneStructureOps, sessionService, workFlowService } from '..';"),
+    ).table['..'];
+    expect(base).toEqual(pinned['..']);
+    const extraName = importBindingsOf(
+      stripComments("import { artistLibraryService, backend, sceneStructureOps, sessionService, workFlowService } from '..';"),
+    ).table['..'];
+    expect(extraName).not.toEqual(pinned['..']);
+    const extraLine = importBindingsOf(
+      stripComments(
+        [
+          "import { backend, sceneStructureOps, sessionService, workFlowService } from '..';",
+          "import { loginService } from '..';",
+        ].join('\n'),
+      ),
+    ).table['..'];
+    expect(extraLine).not.toEqual(pinned['..']);
+    // 형식 전용·as·여러 줄도 같은 표로 읽는다
+    expect(
+      importBindingsOf(stripComments("import {\n  a,\n  type B,\n} from './x';\nimport type { C } from './x';\nimport { v4 as uuidv4 } from 'uuid';")).table,
+    ).toEqual({ './x': { names: ['a'], types: ['B', 'C'] }, uuid: { names: ['v4 as uuidv4'], types: [] } });
   });
 
   test('허용 import: 폴더 밖 앱 모듈(backend 등)은 실제 앱에 잇는 파일이 아니면 걸린다', () => {

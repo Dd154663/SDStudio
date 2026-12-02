@@ -1,0 +1,190 @@
+{
+  "about": "에이전트 폴더 소스 검사의 값(금지 이름·실제 앱에 잇는 파일의 import·정확한 호출식 예외)의 단일 출처. agentGuard.test.ts 와 agentUnrecoverable.test.ts 가 함께 읽는다(__tests__ 아래 .ts 는 jest 가 테스트로 읽어 공용 값을 JSON 으로 둔다). 금지 이름은 줄이지 않고 더하기만 한다. re 는 RegExp 원문, flags 는 그 플래그.",
+  "forbidden": [
+    { "re": "sessionService", "flags": "" },
+    { "re": "\\brefreshList\\b", "flags": "" },
+    { "re": "fetchImageSmall", "flags": "" },
+    { "re": "persistService|PersistenceService", "flags": "" },
+    { "re": "\\bwrite[A-Z]\\w*\\s*\\(", "flags": "" },
+    { "re": "\\b(delete|trash|rename|remove|move|copy)(File|Dir|Scene|Session|Image)s?\\s*\\(", "flags": "i" },
+    { "re": "\\bsave\\w*\\s*\\(", "flags": "i" },
+    { "re": "\\bscheduleSave\\b|\\bmarkUpdated\\b|\\bmarkDirty\\b", "flags": "" },
+    { "re": "appState\\.(?!curSession\\b)\\w+", "flags": "" },
+    { "re": "\\bcurSession\\s*=[^=]", "flags": "" },
+    { "re": "\\bsetConfig\\s*\\(", "flags": "" },
+    { "re": "\\bresourceSync\\w*|ResourceSyncService", "flags": "" },
+    { "re": "\\btrashService\\b|\\bimageService\\b|\\bbackupService\\b", "flags": "" },
+    { "re": "\\.set\\(|\\.delete\\(|\\.clear\\(|\\.splice\\(|\\.push\\(", "flags": "" },
+    {
+      "re": "\\b(editScenesFields|editSceneFields|editVariantScenesFields|editVariantFields|editWorkflowFields|applyBatchInsert\\w*|setSceneField|setWorkflowField|setWorkflowItemValue|setVariantPresetField|setExtraPromptRecorded|captureSceneFields|captureVariantFields|touchSceneFieldEdit|touchVariantEdit|touchUndoEdit|flushSceneFieldEdit|hasOpenSceneFieldEdit)\\b",
+      "flags": "",
+      "why": "A2 파트 4: 되돌리기 기록·편집 세션·즉시 저장·잠금 조회·MobX 대입 묶음은 쓰기 실행기 한 파일에서 예외 표의 호출식으로만"
+    },
+    { "re": "\\bundoService\\b|\\.beginGroup\\(|\\.track\\(", "flags": "" },
+    { "re": "\\bflushAllNow\\b|\\bqueryProjectLock\\b", "flags": "" },
+    { "re": "\\brunInAction\\b", "flags": "" },
+    {
+      "re": "\\b(session|persistence|resourcesync|trash|image|backup|template|projecttemplate|globalpreset|cyclingsession)service\\b",
+      "flags": "i",
+      "why": "A4 파트 1: 대소문자 구멍 — from '../SessionService'·ImageService 처럼 대문자로 시작하는 서비스 모듈·클래스 이름"
+    },
+    {
+      "re": "\\b(replaceProfileImage|mergeScene\\w*|mergeDuplicateArtists|overwriteFromTemplate|restoreFromBackupDir|applyProjectTemplateToSession)\\b",
+      "flags": "",
+      "why": "A4 파트 1: 파괴적·덮어쓰기·합치기"
+    },
+    { "re": "\\b(updateEntry|updatePreset|updateVibe)\\w*\\b", "flags": "" },
+    {
+      "re": "\\b(purge\\w*|emptyTrash\\w*|emptyImageTrash\\w*|emptyProjectImageTrash\\w*|permanentlyDelete\\w*)\\b",
+      "flags": "i",
+      "why": "A4 파트 1: 휴지통 비우기·영구 삭제"
+    },
+    {
+      "re": "\\bimport[A-Z]\\w*\\s*\\(",
+      "flags": "",
+      "why": "A4 파트 1: 가져오기 계열 함수 호출(JS 의 import 문은 import { · import type 이라 걸리지 않음)"
+    },
+    { "re": "\\bimport\\s*\\(|\\brequire\\s*\\(", "flags": "", "why": "A4 파트 1: 동적 불러오기(허용 import 규칙을 비켜 가는 길)" },
+    {
+      "re": "\\b(convertToWebp|resizeImage|extractZip|unzipFiles|zipFiles|copyFileToAbsolute|driveTrash|generateImage|augmentImage|upscaleImage|agentSetSettings)\\b",
+      "flags": "",
+      "why": "A4 파트 1: backend 의 파일 변환·압축·복사·내려받기·드라이브·생성 계열, 설정 변경"
+    },
+    { "re": "\\bdownload\\w*\\s*\\(", "flags": "i" },
+    { "re": "agent-set-settings|\\bsetSettings\\b", "flags": "" },
+    {
+      "re": "\\b\\w*(delete|restore)\\w*\\s*\\(",
+      "flags": "i",
+      "added": "A5-1",
+      "why": "이름에 delete·restore 가 든 호출 — beginSceneDelete(·beginImageDelete(·deleteImageFilesRecorded(·deleteArtist(·deleteLibrary(·runProjectTrashDelete(·deleteProjectRecorded(·prepareGlobalDelete(·deleteTokenProfile(·restoreScene(·restore…Recorded( (종전 (delete…)(File|Dir|Scene…)s?( 는 이름 바로 뒤가 ( 여야 해서 놓쳤다)"
+    },
+    {
+      "re": "\\b\\w*trash\\w*\\s*\\(",
+      "flags": "i",
+      "added": "A5-1",
+      "why": "휴지통으로 보내는 호출 — moveSceneToTrash(·moveImagesToTrash…(·recorder 의 rec.trash(. sceneStructureOps 로 실행기가 이미 닿는다"
+    },
+    {
+      "re": "\\bremove[A-Z]\\w*\\s*\\(",
+      "flags": "",
+      "added": "A5-1",
+      "why": "목록에서 빼는 메서드 — Session.removePreset(·removeCharacterPreset((확인 창 + 되돌리기뿐인 닫힌 삭제), removeTasksFromScene( 등"
+    },
+    {
+      "re": "\\b(artistlibrary|globalcharacterpreset|globalpiece|login|game|batchprocess|imagehistory|exportpreset)service\\b",
+      "flags": "i",
+      "added": "A5-1",
+      "why": "서비스 이름 구멍 — 작가 라이브러리·글로벌 캐릭터·전역 조각·토큰·이미지 목록·대량 작업·히스토리·내보내기 프리셋(models/index 에서 불러올 수 있는 객체)"
+    },
+    {
+      "re": "\\bupload\\w*\\s*\\(",
+      "flags": "i",
+      "added": "A5-1",
+      "why": "바깥 파일 올리기 — 실행기가 불러오는 variantSceneUndo 의 uploadVariantImageRecorded(차 있는 칸이면 제자리 덮어쓰기, 표 E28b)"
+    },
+    {
+      "re": "\\beditCharacterPresets\\b",
+      "flags": "",
+      "added": "A5-1",
+      "why": "로컬 캐릭터 프리셋 적용·삭제 기록(표 C5 — 확인 창 + 되돌리기뿐이라 닫힘). 실행기가 불러오는 presetUndo 에 있다"
+    },
+    {
+      "re": "\\bhandle(File|JSONContent|AddSession|TarImport|PngImport)\\b",
+      "flags": "",
+      "added": "A5-1",
+      "why": "바깥 파일 가져오기 입구(appState.handleFile 등 — 표 C7·C11, 조사 ③ 진입점). 실행기가 불러오는 AppService 에 있다"
+    },
+    {
+      "re": "\\b(openImageEditor|backupFailedConfig)\\b",
+      "flags": "",
+      "added": "A5-1",
+      "why": "실행기가 불러오는 backend 의 되살릴 길 없는 메서드 — 외부 편집기(제자리 덮어쓰기 + EXIF 재기록, 표 E30)·설정 파일 백업 후 초기화(표 D1)"
+    }
+  ],
+  "runtimeImportsAbout": "실제 앱에 잇는 파일(agentRuntime.ts·agentWriteRuntime.ts)이 불러오는 모듈과 그 이름(names = 값, types = import type). 같은 모듈에서 이름을 하나 더 불러와도 실패한다(A5-1 — 종전은 모듈 목록만 고정). 새 이름·모듈을 들이면 여기에 이유와 함께 더한다.",
+  "runtimeImports": {
+    "agentRuntime.ts": [
+      { "spec": "..", "names": ["backend", "gameService", "globalPieceService", "isMobile", "promptService", "taskQueueService", "workFlowService"] },
+      { "spec": "../../backends/genVendors/naiModelCapabilities", "names": ["isV5ModelVersion"] },
+      { "spec": "../../backends/imageGen", "types": ["ModelVersion"] },
+      { "spec": "../AppService", "names": ["appState"] },
+      { "spec": "../PromptService", "names": ["combinationCount", "enumerateCombinations", "expandPieces", "lowerPromptNode"] },
+      { "spec": "../agentConfirmApp", "names": ["requestAgentConfirm"] },
+      { "spec": "../imageDetailInfo", "names": ["MODEL_VERSION_LABELS"] },
+      { "spec": "../types", "types": ["PromptNode", "Session"] },
+      { "spec": "../workflows/SDWorkFlow", "names": ["SDImageGenDef", "buildSDImageGenJob"] },
+      { "spec": "./agentBridge", "names": ["startAgentBridge"] },
+      { "spec": "./agentReadTools", "types": ["AgentReadDeps", "AgentSessionView", "AgentWorkflowDefView"] },
+      { "spec": "./agentWriteRuntime", "names": ["agentWriteOps"] }
+    ],
+    "agentWriteRuntime.ts": [
+      { "spec": "..", "names": ["backend", "sceneStructureOps", "sessionService", "workFlowService"], "why": "A4 파트 4 에서 workFlowService(사전 세팅 처음 값 buildPreset·복제 presetFromJSON — 화면과 같은 함수)를 더함" },
+      { "spec": "../AppService", "names": ["appState"] },
+      { "spec": "../agentActivity", "names": ["newTopUndoEntryId", "topUndoEntryId"], "types": ["AgentActivityRecord"] },
+      { "spec": "../agentActivityApp", "names": ["recordAgentActivity"] },
+      { "spec": "../batchInsert", "names": ["applyBatchInsertRecorded", "batchInsertSummary", "countBatchInsert", "insertTargetKind"] },
+      { "spec": "../comboSlotOps", "names": ["applyComboSlotOps"], "types": ["ComboFirstPieceRule", "ComboSlotOp", "SlotPieceInit"] },
+      { "spec": "../pieceLibraryOps", "names": ["addPieceGroupTo", "appendPieceTo", "newPieceGroupJSON", "newPieceJSON"], "why": "프로젝트 조각 편집(A4 파트 5)의 새 그룹·새 조각 처음 값과 자리 — 화면(PieceEditor)과 같은 함수" },
+      { "spec": "../pieceUndo", "names": ["editPieceGroups", "editPieceLibrary"], "why": "프로젝트 조각 기록(A4 파트 5) — 화면과 같은 editPieceGroups·editPieceLibrary" },
+      { "spec": "../presetArrange", "names": ["duplicatePresetOf", "newPresetNamed"], "why": "사전 세팅 구성 편집(A4 파트 4)의 새 프리셋·복제본 — 화면(PreSetEdtior)과 같은 함수" },
+      { "spec": "../presetUndo", "names": ["editPresetList", "editWorkflowFields", "renamePresetRecorded", "selectWorkflowRecorded"], "types": ["WorkflowFieldType"] },
+      { "spec": "../sceneArrange", "names": ["nameSortMoves", "newGenerationSceneJSON", "newSceneResolutionFields"], "why": "씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수" },
+      { "spec": "../sceneEditingRegistry", "names": ["editingScenesNow"] },
+      { "spec": "../sceneFieldUndo", "names": ["editScenesFields", "flushSceneFieldEdit", "openSceneFieldEditOwner"], "types": ["SceneFieldKey"] },
+      { "spec": "../sceneOrderUndo", "names": ["recordSceneOrder"], "why": "씬 순서 기록(A4 파트 3) — 화면 4경로와 같은 recordSceneOrder" },
+      { "spec": "../sceneStructureUndo", "names": ["recordSceneRename", "recordScenesCreated"], "types": ["SceneStructureOps"], "why": "씬 생성·이름 변경 기록(A4 파트 3) — 화면과 같은 recordScenesCreated·recordSceneRename" },
+      { "spec": "../types", "names": ["Piece", "PieceLibrary", "PromptPiece", "Scene", "genericSceneFromJSON"], "types": ["GenericScene", "InpaintScene", "Session"] },
+      { "spec": "../undoService", "names": ["UNDO_TEXT", "undoService"], "types": ["UndoService"] },
+      { "spec": "../variantSceneUndo", "names": ["editVariantScenesFields"], "types": ["VariantFieldKeys"] },
+      { "spec": "./agentActions", "types": ["AgentWriteReadiness"] },
+      {
+        "spec": "./agentWriteShared",
+        "types": ["AgentArrangeStep", "AgentBatchInsertCounts", "AgentBatchInsertOptions", "AgentPieceStep", "AgentPresetStep", "AgentReplaceParts", "AgentScenePromptEdit", "AgentWriteOps"]
+      },
+      { "spec": "mobx", "names": ["runInAction"] },
+      { "spec": "uuid", "names": ["v4 as uuidv4"], "why": "조합 편집(A4 파트 2)의 새 조각 id·새 씬(A4 파트 3)의 빈 조각 id — 화면과 같은 uuid" }
+    ]
+  },
+  "allowedExpressionsAbout": "실제 앱에 잇는 파일별 「정확한 호출식」 예외 — 그 파일의 줄에서 이 글자들을 지운 뒤에도 금지 이름이 남으면 실패. 표에 적은 호출식은 그 파일에 실제로 있어야 한다(표가 낡지 않게).",
+  "allowedExpressions": {
+    "agentRuntime.ts": [
+      {
+        "expr": "import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, workFlowService } from '..';",
+        "why": "A5-1 에서 서비스 이름 구멍(game·globalpiece)을 막으면서 — 읽기 배선이 쓰는 그대로"
+      },
+      { "expr": "gameService.getOutputs(", "why": "씬 카드 숫자와 같은 출처(이미 만든 목록 읽기 — refreshList 는 금지 그대로)" },
+      { "expr": "globalPieceService.library", "why": "이미 메모리에 있는 전역 조각(로드·저장 안 함)" }
+    ],
+    "agentWriteRuntime.ts": [
+      { "expr": "import { runInAction } from 'mobx';", "why": "불러오기(한 모듈에 한 줄)" },
+      { "expr": "import { backend, sceneStructureOps, sessionService, workFlowService } from '..';" },
+      { "expr": "import { applyBatchInsertRecorded, batchInsertSummary, countBatchInsert, insertTargetKind } from '../batchInsert';" },
+      { "expr": "import { editScenesFields, flushSceneFieldEdit, openSceneFieldEditOwner } from '../sceneFieldUndo';" },
+      { "expr": "import { editWorkflowFields } from '../presetUndo';" },
+      { "expr": "import { editVariantScenesFields } from '../variantSceneUndo';" },
+      { "expr": "import { undoService, UNDO_TEXT } from '../undoService';" },
+      { "expr": "import type { UndoService } from '../undoService';" },
+      { "expr": "editScenesFields(", "why": "되돌리기 1항목이 되는 묶음 편집 함수와 바깥 묶음" },
+      { "expr": "editVariantScenesFields(" },
+      { "expr": "editWorkflowFields(" },
+      { "expr": "applyBatchInsertRecorded(" },
+      { "expr": "?? undoService" },
+      { "expr": "service.beginGroup(" },
+      { "expr": "flushSceneFieldEdit()", "why": "바깥 묶음을 열기 전 열린 편집 세션 확정" },
+      { "expr": "runInAction(", "why": "대입을 MobX 액션 하나로" },
+      { "expr": "sessionService.isMirror(", "why": "쓰기 가능 판정 재료(읽기만)" },
+      { "expr": "backend.queryProjectLock(" },
+      { "expr": "sessionService as unknown as" },
+      { "expr": "sessionService.flushAllNow()", "why": "창이 숨겨져 있을 때 — 창을 숨길 때 부르는 바로 그 즉시 저장" },
+      { "expr": "s.moveScene(", "why": "A4 파트 3 씬 구성 편집 — 화면과 같은 Session.moveScene(맨 앞/뒤·끌어 옮기기·이름순 정렬의 단일 지점)" },
+      {
+        "expr": "structure.renameScene(",
+        "why": "A4 파트 3 씬 이름 변경 — 화면과 같은 서비스(models/index 의 sceneStructureOps 배선 = SessionService.renameScene, 다른 창 잠금·withLock·폴더 이동을 서비스가 지킨다). 변형 씬 renameInpaintScene 은 금지 이름에 걸리지 않는다."
+      },
+      {
+        "expr": "sessionService.reloadPieceLibraryDB(",
+        "why": "A4 파트 5 프로젝트 조각 편집 — 그룹·조각을 더한 뒤 화면(PieceEditor reloadDB)과 같은 자동완성 사전 갱신(조각 이름 목록만 다시 읽음)"
+      }
+    ]
+  }
+}
