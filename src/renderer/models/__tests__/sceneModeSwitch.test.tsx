@@ -204,7 +204,8 @@ describe('변형 씬 마스크 저장 기다림', () => {
 
   test('InPaintEditor: 닫힐 때 저장을 적고, 마스크를 읽기 전에 기다림', () => {
     const src = read('InPaintEditor.tsx');
-    expect(src.match(/trackPendingMaskSave\(\s*scene,/g)).toHaveLength(2);
+    // 닫을 때 저장은 새 파일 + 경로 대입 한 갈래(묶음 2 조각 3 — 제자리 덮어쓰기 갈래 없음)
+    expect(src.match(/trackPendingMaskSave\(\s*scene,/g)).toHaveLength(1);
     const load = src.slice(src.indexOf('async function loadMask()'), src.indexOf('const dispose = reaction('));
     expect(load.indexOf('await waitPendingMaskSave(editingScene);')).toBeLessThan(load.indexOf('fetchVibeImage'));
   });

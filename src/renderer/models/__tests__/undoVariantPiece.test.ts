@@ -4,7 +4,8 @@
  *    등록된 변형 씬만, 1초 병합·편집 세션, 프리셋 객체가 바뀌어도 그 씬의 지금 프리셋에 씀), 중간 프롬프트 편집 세션(slots+prompt),
  *    이미지 업로드(빈 칸·차 있는 칸 모두 새 파일 + 경로·해상도 1항목 — 저장 실패·씬 사라짐은 기록 없음), 크기 맞추기, 일괄 첨부·마스크·강도/노이즈(여러 씬 1항목·역순·바뀐 씬 수 라벨)
  *  - 「해당 이미지로 인페인트」 = 새 파일 + 이미지·해상도 1항목(소스 검사 + 같은 키 묶음 동작)
- *  - 파일 덮어쓰기 경로(마스크 저장·결과→원본·미러 업로드)는 기록 헬퍼를 부르지 않음(소스 검사)
+ *  - 파일 덮어쓰기 경로(미러 업로드·미러 캔버스)는 기록 헬퍼를 부르지 않음(소스 검사)
+ *  - 인페인트 마스크 저장(단추·닫을 때) = 새 파일 + 마스크 경로 1항목, preset.mask 반응·초기화 변경 표시(소스 검사 + 같은 키 동작)
  *  - 로컬 조각: 그룹 추가·삭제(원래 자리)·조각 추가·삭제·이름(되돌림 라벨 B → A)·내용(편집 세션)·랜덤 줄 모드·순서 드래그·
  *    JSON 불러오기·전역 → 로컬 복사(병합), 조각 객체 참조 유지, 전역 범위 미기록, 되살린 뒤 onRestored
  *  - F1: 드래그 항목에 pieceName, 이름을 못 찾으면 옮기지 않음(예전엔 마지막 조각이 옮겨짐)
@@ -542,10 +543,9 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
   };
   const RECORDERS = /Variant|editSceneFields|undoService|setWorkflowField|touch\w*Edit/;
 
-  test('마스크 저장·미러 업로드·미러 캔버스 갱신은 기록 헬퍼를 부르지 않는다', () => {
+  test('미러 업로드·미러 캔버스 갱신은 기록 헬퍼를 부르지 않는다', () => {
     const ipe = read('componenets/InPaintEditor.tsx');
     for (const marker of [
-      'const saveMask = async',
       'const uploadMirrorImage = async',
       'const refreshMirrorCanvas = async',
     ]) {
@@ -601,13 +601,127 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
     expect(fn.slice(fn.indexOf('editVariantFields(')).replace(/\}\s*finally[\s\S]*$/, '')).not.toMatch(/await/);
     // 단추는 그 함수만 부른다
     expect(block(ipe, 'aria-label="결과 이미지를 원본으로 적용"')).toMatch(/onClick=\{applyResultAsSource\}$/);
-    // 편집기에 남은 제자리 덮어쓰기는 마스크 저장·닫을 때 저장·미러 캔버스(조각 3·4 대상)뿐
-    expect(ipe.match(/writeVibeImage\(/g)).toHaveLength(4);
+    // 편집기에 남은 제자리 덮어쓰기는 미러 캔버스(조각 4 대상)의 이미지·마스크 두 곳뿐
+    expect(ipe.match(/writeVibeImage\(/g)).toHaveLength(2);
+    expect(block(ipe, 'const refreshMirrorCanvas = async').match(/writeVibeImage\(/g)).toHaveLength(2);
     // 「해당 이미지로 인페인트」도 같은 그림이면 새 파일을 만들지 않는다(해상도 맞춤은 그대로)
     const rep = block(read('componenets/SceneQueueControl.tsx'), 'const replaceInpaintSceneImage = async');
     expect(rep).toMatch(/currentImageMatches\(\(\) => imageService\.fetchVibeImage\(session, prev\), image\)/);
     expect(rep).toMatch(/const stored = same \? undefined : await imageService\.storeVibeImage\(session, image\)/);
     expect(rep).toMatch(/if \(stored !== undefined\)/);
+  });
+
+  test('묶음 2 조각 3: 마스크 저장 단추는 제자리 덮어쓰지 않고 판정 → 새 파일 → 생존·시작 경로 대조 → 동기 기록', () => {
+    const ipe = read('componenets/InPaintEditor.tsx');
+    const fn = block(ipe, 'const saveMask = async');
+    expect(fn).not.toMatch(/writeVibeImage/);
+    expect(fn).toMatch(/maskSaveDecision\(/);
+    expect(fn).toMatch(/if \(decision === 'skip'\)/);
+    expect(fn).toMatch(/imageService\.storeVibeImage\(session, data\)/);
+    expect(fn).toMatch(/!maskTargetAlive\(session, scene, wasLive\) \|\| !scene\.preset \|\| scene\.preset\.mask !== prev/);
+    expect(fn).toMatch(/editVariantFields\(session, scene, \{ preset: \['mask'\] \}, UNDO_TEXT\.variantMaskSave\(scene\.name\), assign\)/);
+    // 첫 채움(변경 없음 + 경로 없음)은 기록 없이 대입
+    expect(fn).toMatch(/if \(decision === 'fill'\) \{[\s\S]*?assign\(\);\s*return;/);
+    expect(fn.indexOf('maskSaveDecision(')).toBeLessThan(fn.indexOf('storeVibeImage('));
+    expect(fn.indexOf('storeVibeImage(')).toBeLessThan(fn.indexOf('editVariantFields('));
+    // 기록은 await 를 건너지 않는다(저장 뒤에는 await 없음)
+    expect(fn.slice(fn.indexOf('storeVibeImage(') + 1)).not.toMatch(/await/);
+    // 자기 저장 표시는 대입 직전에 적는다
+    expect(fn).toMatch(/selfMaskPathRef\.current = stored;\s*scene\.preset\.mask = stored;/);
+  });
+
+  test('묶음 2 조각 3: 닫을 때 저장은 정리 함수 시작에 판정·기록 열기, 추적 작업 안에서 대입·확정', () => {
+    const ipe = read('componenets/InPaintEditor.tsx');
+    const from = ipe.indexOf('// 닫을 때(언마운트·씬 전환) 저장 안 한 마스크 자동 저장');
+    const to = ipe.indexOf('}, [editingScene, def?.hasMask, curSession]);', from);
+    expect(from).toBeGreaterThan(0);
+    expect(to).toBeGreaterThan(from);
+    const un = ipe.slice(from, to);
+    expect(un).not.toMatch(/writeVibeImage/);
+    expect(un).toMatch(/if \(decision !== 'record'\) return;/);
+    expect(un).toMatch(/captureVariantFields\(\s*session,\s*scene,\s*\{ preset: \['mask'\] \},\s*UNDO_TEXT\.variantMaskSave\(scene\.name\),?\s*\)/);
+    // 기록 열기(동기) → 추적 → 저장 → 생존·경로 대조 → 대입 → 확정. 실패·대조 실패는 취소
+    const cap = un.indexOf('captureVariantFields(');
+    const track = un.indexOf('trackPendingMaskSave(');
+    const store = un.indexOf('imageService.storeVibeImage(session, mask)');
+    const alive = un.indexOf('!maskTargetAlive(session, scene, wasLive) || !scene.preset || scene.preset.mask !== prev');
+    const assign = un.indexOf('scene.preset.mask = stored;');
+    const commit = un.indexOf('record.commit();');
+    expect(cap).toBeGreaterThan(0);
+    expect([cap, track, store, alive, assign, commit]).toEqual([cap, track, store, alive, assign, commit].slice().sort((a, b) => a - b));
+    expect(alive).toBeGreaterThan(0);
+    expect(un.match(/record\.cancel\(\);/g)).toHaveLength(2);
+    // 첫 await 전 동기 부분에 trackPendingMaskSave 가 있다(정리 함수에 await 없음)
+    expect(un).not.toMatch(/await/);
+  });
+
+  test('묶음 2 조각 3: preset.mask 반응(자기 저장은 한 번 쓰고 비움)·초기화 변경 표시·다시 읽기 번호', () => {
+    const ipe = read('componenets/InPaintEditor.tsx');
+    // preset.image 반응 옆의 preset.mask 반응
+    const r = ipe.indexOf('() => editingScene.preset?.mask,');
+    expect(r).toBeGreaterThan(ipe.indexOf('() => editingScene.preset.image,'));
+    const body = ipe.slice(r, ipe.indexOf(': undefined;', r));
+    expect(body).toMatch(/const self = selfMaskPathRef\.current;\s*selfMaskPathRef\.current = null;\s*if \(self !== null && p === self\) return;/);
+    expect(body).toMatch(/cachedMaskRef\.current = null;/);
+    expect(body).toMatch(/void reloadMask\(\);/);
+    const reload = block(ipe, 'async function reloadMask()');
+    expect(reload.indexOf('await waitPendingMaskSave(editingScene);')).toBeLessThan(reload.indexOf('fetchVibeImage'));
+    expect(reload).toMatch(/setMaskReload\(\(n\) => n \+ 1\)/);
+    expect(ipe).toMatch(/reloadKey=\{maskReload\}/);
+    expect(ipe).toMatch(/resetKey=\{editingScene\}/);
+    // 「마스크 초기화」: 크기 0 이면 아무것도 안 함, 지운 뒤 변경 표시
+    const clear = block(ipe, 'const clearMask = () =>');
+    expect(clear).toMatch(/if \(!tool \|\| width === 0 \|\| height === 0\) return;\s*tool\.clear\(\);\s*onDrawEnd\(\);/);
+    expect(ipe).toMatch(/onClick=\{clearMask\}/);
+    expect(ipe).not.toMatch(/brushTool\.current!\.clear\(\)/);
+    // 변경 표시를 세우는 곳 = 붓질 끝·붓 되돌리기(BrushTool 이 onDrawEnd 를 부름)·초기화
+    const bt = read('componenets/BrushTool.tsx');
+    expect(block(bt, 'const undoImpl = () =>')).toMatch(/onDrawEndRef\.current\?\.\(\)/);
+    expect(block(bt, 'const stopDrawing = () =>')).toMatch(/onDrawEndRef\.current\?\.\(\)/);
+    expect(ipe).toMatch(/onDrawEnd=\{onDrawEnd\}/);
+    // BrushTool: 다시 읽기 번호를 판정에 넣고, 실제로 다시 그릴 때만 세대를 올려 늦게 온 마스크를 버린다(정리 함수 취소 아님)
+    expect(bt).toMatch(/reload: reloadKey,/);
+    expect(bt).toMatch(/\[mask, image, imageHeight, imageWidth, resetKey, reloadKey\]/);
+    const keep = bt.indexOf("=== 'keep') return;");
+    const gen = bt.indexOf('const gen = ++drawGenRef.current;');
+    expect(gen).toBeGreaterThan(keep);
+    expect(bt).toMatch(/img\.onload = \(\) => \{\s*if \(gen !== drawGenRef\.current\) return;/);
+  });
+
+  test('마스크 저장의 키 = 마스크 경로 1항목, 되돌림 = 옛 경로, 다시 실행 = 새 경로, 초안은 대입만', async () => {
+    const { service } = harness();
+    const { session, scenes } = makeSession('V');
+    const [v] = scenes;
+    editVariantFields(
+      session,
+      v,
+      { preset: ['mask'] },
+      UNDO_TEXT.variantMaskSave('V'),
+      () => {
+        v.preset.mask = 'mask-new.png';
+      },
+      { service },
+    );
+    expect(service.entries(session).past.map((e) => e.label)).toEqual([UNDO_TEXT.variantMaskSave('V')]);
+    await service.undo(session);
+    expect(v.preset.mask).toBe('V-mask.png');
+    await service.redo(session);
+    expect(v.preset.mask).toBe('mask-new.png');
+    // 경로가 비어 있던 씬: 되돌림 = 빈 값
+    const { session: s2, scenes: [w] } = makeSession('W');
+    w.preset.mask = '';
+    editVariantFields(s2, w, { preset: ['mask'] }, UNDO_TEXT.variantMaskSave('W'), () => {
+      w.preset.mask = 'first.png';
+    }, { service });
+    await service.undo(s2);
+    expect(w.preset.mask).toBe('');
+    // 미등록 초안 = 대입만
+    const draft = variant('D');
+    editVariantFields(session, draft, { preset: ['mask'] }, UNDO_TEXT.variantMaskSave('D'), () => {
+      draft.preset.mask = 'draft.png';
+    }, { service });
+    expect(draft.preset.mask).toBe('draft.png');
+    expect(service.entries(session).past.map((e) => e.label)).toEqual([UNDO_TEXT.variantMaskSave('V')]);
   });
 
   test('「결과 이미지를 원본으로」의 키 = 이미지 경로 1항목, 되돌림 = 옛 경로, 다시 실행 = 새 경로', async () => {

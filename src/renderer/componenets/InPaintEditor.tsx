@@ -23,6 +23,7 @@ import {
   imageService,
   workFlowService,
   taskQueueService,
+  sessionService,
 } from '../models';
 import { dataUriToBase64 } from '../models/ImageService';
 import { InpaintScene, PromptPiece, Scene } from '../models/types';
@@ -51,6 +52,7 @@ import { UNDO_TEXT } from '../models/undoService';
 import { commitOnPointerRelease, setWorkflowField, workflowFieldLabel } from '../models/presetUndo';
 import {
   beginVariantSlide,
+  captureVariantFields,
   editVariantFields,
   setVariantPresetField,
   touchVariantEdit,
@@ -105,7 +107,12 @@ import {
   presetSupportsFocus,
   reconcileFocusRect,
 } from '../models/focusedInpaintEditor';
-import { trackPendingMaskSave, waitPendingMaskSave } from '../models/inpaintMaskSave';
+import {
+  maskSaveDecision,
+  maskSaveTargetAlive,
+  trackPendingMaskSave,
+  waitPendingMaskSave,
+} from '../models/inpaintMaskSave';
 
 interface Props {
   editingScene: InpaintScene;
@@ -165,6 +172,24 @@ const InPaintEditor = observer(
       { image: string; width: number; height: number } | undefined
     >(undefined);
     const [mask, setMask] = useState<string | undefined>(undefined);
+    // 마스크 저장(묶음 2 「덮기 전 보관」 조각 3, models/inpaintMaskSave): 제자리에 덮지 않고 새 파일 + 경로(preset.mask) 기록.
+    // 변경 표시 = 저장하지 않은 마스크(붓질 끝·붓 되돌리기·「마스크 초기화」가 채움, 언마운트 때는 브러시 ref 가 없어 이것을 씀)
+    const cachedMaskRef = useRef<string | null>(null);
+    // 이 편집기가 마지막으로 저장한 마스크 — 그렸다가 붓 되돌리기로 원위치하면 다시 저장하지 않는다
+    const lastSavedMaskRef = useRef<string | null>(null);
+    // 자기 저장이 대입한 경로 — 대입 직전에 적고 preset.mask 반응이 한 번 맞으면 비운다(한 번 쓰고 비움: 값만 비교하면
+    // 「저장 B → 되돌리기 A → 다시 실행 B」의 B 를 자기 저장으로 잘못 무시한다)
+    const selfMaskPathRef = useRef<string | null>(null);
+    // 밖의 변화(앱 되돌리기 등)로 마스크를 다시 읽을 때 올리는 번호 — 같은 내용이어도 캔버스를 다시 그린다(maskCanvasSync)
+    const [maskReload, setMaskReload] = useState(0);
+    // 저장이 끝난 뒤 경로를 대입해도 되는가 — 프로젝트 인스턴스가 메모리에 남아 있고 시작 때 등록된 씬이면 아직 그 안에 있음
+    const maskTargetAlive = (session: NonNullable<typeof curSession>, scene: InpaintScene, wasLive: boolean) =>
+      maskSaveTargetAlive({
+        loaded: sessionService.getLoaded(session.name),
+        session,
+        wasLive,
+        inSession: sceneInSession(session, scene),
+      });
     const [brushSize, setBrushSize] = useState(brushSizeSaved);
     const [eraserMode, setEraserMode] = useState(false);
     const [brushing, setBrushing] = useState(true);
@@ -479,7 +504,11 @@ const InPaintEditor = observer(
       }
       setImage('');
       setMask(undefined);
+      cachedMaskRef.current = null;
+      lastSavedMaskRef.current = null;
+      selfMaskPathRef.current = null;
       let disposed = false;
+      let maskSeq = 0;
       async function loadImage() {
         try {
           const data = await imageService.fetchVibeImage(
@@ -493,16 +522,40 @@ const InPaintEditor = observer(
       }
       async function loadMask() {
         // 앞서 닫힌 같은 씬 편집 창의 마스크 저장(언마운트 때 비동기)이 끝난 뒤 읽는다 — 옛 마스크·빈 마스크로 시작하지 않게(2026-11-25)
+        const seq = ++maskSeq;
         await waitPendingMaskSave(editingScene);
-        if (disposed) return;
+        if (disposed || seq !== maskSeq) return;
         if (!editingScene.preset.mask) return;
         try {
           const data = await imageService.fetchVibeImage(
             curSession!,
             editingScene.preset.mask,
           );
-          if (data && !disposed) setMask(dataUriToBase64(data));
+          if (data && !disposed && seq === maskSeq) {
+            // 불러온 마스크로 캔버스를 다시 그리므로, 그 전에 칠한 붓질의 변경 표시는 버린다(화면과 어긋난 마스크 저장 방지)
+            cachedMaskRef.current = null;
+            setMask(dataUriToBase64(data));
+          }
         } catch (e) {}
+      }
+      // 밖의 변화로 preset.mask 가 바뀌었을 때 — 새 경로를 읽어(비었으면 빈 마스크) 번호를 올려 캔버스를 확실히 다시 그린다
+      async function reloadMask() {
+        const seq = ++maskSeq;
+        await waitPendingMaskSave(editingScene);
+        if (disposed || seq !== maskSeq) return;
+        const path = editingScene.preset?.mask;
+        let data: string | undefined;
+        if (path) {
+          try {
+            const raw = await imageService.fetchVibeImage(curSession!, path);
+            if (raw) data = dataUriToBase64(raw);
+          } catch (e) {}
+          if (disposed || seq !== maskSeq || !data) return;
+        }
+        cachedMaskRef.current = null;
+        lastSavedMaskRef.current = null;
+        setMask(data);
+        setMaskReload((n) => n + 1);
       }
       const dispose = reaction(
         () => editingScene.preset.image,
@@ -510,6 +563,21 @@ const InPaintEditor = observer(
           loadImage();
         },
       );
+      // preset.mask 반응(조각 3): 자기 저장은 한 번 무시, 그 밖(앱 되돌리기·다시 실행·다른 경로의 대입)은 저장 안 한 붓질을
+      // 버리고(결정 B — 버리지 않으면 다음 생성이 되돌림을 다시 덮음) 바뀐 마스크를 보인다.
+      const disposeMask = def?.hasMask
+        ? reaction(
+            () => editingScene.preset?.mask,
+            (p) => {
+              const self = selfMaskPathRef.current;
+              selfMaskPathRef.current = null;
+              if (self !== null && p === self) return;
+              cachedMaskRef.current = null;
+              lastSavedMaskRef.current = null;
+              void reloadMask();
+            },
+          )
+        : undefined;
       if (isMirror && !editingScene.preset.image && curSession?.mirrorImage) {
         refreshMirrorCanvas();
       } else {
@@ -522,6 +590,7 @@ const InPaintEditor = observer(
         disposed = true;
         imageService.removeEventListener('image-cache-invalidated', loadImage);
         dispose();
+        disposeMask?.();
       };
     }, [editingScene]);
     useEffect(() => {
@@ -627,32 +696,60 @@ const InPaintEditor = observer(
     };
 
     const brushTool = useRef<BrushToolRef | null>(null);
-    // 브러시 스트로크 후 마스크 데이터를 캐싱 (언마운트 시 ref가 null이므로)
-    const cachedMaskRef = useRef<string | null>(null);
 
+    // 붓질 끝·붓 되돌리기(BrushTool 이 부름)·「마스크 초기화」 — 변경 표시를 세운다
     const onDrawEnd = () => {
       if (brushTool.current) {
         cachedMaskRef.current = brushTool.current.getMaskBase64();
       }
     };
 
+    // 「마스크 초기화」 — 이미지 크기를 모르면(캔버스 0) 아무것도 하지 않는다. 지운 뒤 변경 표시를 세워 Esc 로 닫아도 저장된다.
+    const clearMask = () => {
+      const tool = brushTool.current;
+      if (!tool || width === 0 || height === 0) return;
+      tool.clear();
+      onDrawEnd();
+    };
+
+    // 마스크 저장(확인·생성 단추): 판정(maskSaveDecision) → 새 파일 → 프로젝트·씬 생존과 시작 경로 대조 → 동기 기록 1칸.
+    // 기록이 await 를 건너지 않는다. 미등록 초안은 editVariantFields 가 대입만 한다. 옛 파일은 지우지 않는다.
     const saveMask = async () => {
-      if (def?.hasMask && brushTool.current) {
-        const mask = brushTool.current.getMaskBase64();
-        if (!editingScene.preset.mask) {
-          editingScene.preset.mask = await imageService.storeVibeImage(
-            curSession!,
-            mask,
-          );
-        } else {
-          await imageService.writeVibeImage(
-            curSession!,
-            editingScene.preset.mask,
-            mask,
-          );
-        }
-        cachedMaskRef.current = null; // 이미 저장됨
+      const tool = brushTool.current;
+      const session = curSession;
+      const scene = editingScene;
+      if (!def?.hasMask || !tool || !session || !scene.preset) return;
+      const prev = scene.preset.mask;
+      const pending = cachedMaskRef.current;
+      const decision = maskSaveDecision({
+        pending,
+        lastSaved: lastSavedMaskRef.current,
+        hasPath: !!prev,
+      });
+      if (decision === 'skip') {
+        cachedMaskRef.current = null;
+        return;
       }
+      // 화면의 캔버스 그대로 저장한다(첫 채움이면 빈 마스크)
+      const data = tool.getMaskBase64();
+      const wasLive = sceneInSession(session, scene);
+      const stored = await imageService.storeVibeImage(session, data);
+      if (!maskTargetAlive(session, scene, wasLive) || !scene.preset || scene.preset.mask !== prev) return;
+      // 저장하는 사이 더 칠했으면 변경 표시를 남긴다
+      if (cachedMaskRef.current === pending) cachedMaskRef.current = null;
+      lastSavedMaskRef.current = data;
+      const assign = () => {
+        runInAction(() => {
+          selfMaskPathRef.current = stored;
+          scene.preset.mask = stored;
+        });
+      };
+      if (decision === 'fill') {
+        // 첫 채움 — 기록 없음(인페인트 요청에 빈 문자열 대신 검은 마스크가 가게)
+        assign();
+        return;
+      }
+      editVariantFields(session, scene, { preset: ['mask'] }, UNDO_TEXT.variantMaskSave(scene.name), assign);
     };
 
     // 「결과 이미지를 원본으로」(묶음 2 「덮기 전 보관」): 원본 파일을 덮어쓰지 않고 새 파일에 저장한 뒤 경로를 바꾼다 —
@@ -693,28 +790,51 @@ const InPaintEditor = observer(
       }
     };
 
-    // 컴포넌트 언마운트 시 캐싱된 마스크 자동 저장 (ESC로 닫을 때도 마스크 유지)
+    // 닫을 때(언마운트·씬 전환) 저장 안 한 마스크 자동 저장(Esc 로 닫아도 유지) — 새 파일 + 경로 기록 1칸.
+    // 판정과 기록 열기(닫히는 창의 글자 편집 확정 포함)는 정리 함수 시작에 동기로 — 기록을 저장 뒤에 열면 그때 다시 연 창의
+    // 글자 편집을 도중에 확정해 버린다. 경로 대입과 기록 확정은 추적하는 작업 안에서 끝내 다시 여는 창의 loadMask 가 새 경로를
+    // 읽게 한다. 대입 직전에 프로젝트·씬 생존과 경로가 시작 때 그대로인지 확인하고, 아니면 대입·기록하지 않는다(쓴 파일은 남음).
     useEffect(() => {
       return () => {
         const mask = cachedMaskRef.current;
+        cachedMaskRef.current = null;
         const scene = editingScene;
         const session = curSession;
-        if (def?.hasMask && session && mask) {
-          // 다시 여는 창이 이 저장을 기다릴 수 있게 적어 둔다(models/inpaintMaskSave)
-          if (!scene.preset.mask) {
-            trackPendingMaskSave(
-              scene,
-              imageService.storeVibeImage(session, mask).then((path) => {
-                scene.preset.mask = path;
-              }),
-            );
-          } else {
-            trackPendingMaskSave(
-              scene,
-              imageService.writeVibeImage(session, scene.preset.mask, mask),
-            );
-          }
-        }
+        if (!def?.hasMask || !session || !mask || !scene.preset) return;
+        const prev = scene.preset.mask;
+        const decision = maskSaveDecision({
+          pending: mask,
+          lastSaved: lastSavedMaskRef.current,
+          hasPath: !!prev,
+        });
+        if (decision !== 'record') return;
+        const wasLive = sceneInSession(session, scene);
+        const record = captureVariantFields(
+          session,
+          scene,
+          { preset: ['mask'] },
+          UNDO_TEXT.variantMaskSave(scene.name),
+        );
+        // 다시 여는 창이 이 저장(대입까지)을 기다릴 수 있게 적어 둔다(models/inpaintMaskSave)
+        trackPendingMaskSave(
+          scene,
+          imageService.storeVibeImage(session, mask).then(
+            (stored) => {
+              if (!maskTargetAlive(session, scene, wasLive) || !scene.preset || scene.preset.mask !== prev) {
+                record.cancel();
+                return;
+              }
+              runInAction(() => {
+                scene.preset.mask = stored;
+              });
+              record.commit();
+            },
+            (e) => {
+              record.cancel();
+              throw e;
+            },
+          ),
+        );
       };
     }, [editingScene, def?.hasMask, curSession]);
 
@@ -1073,7 +1193,7 @@ const InPaintEditor = observer(
               )}
               <button
                 className={`round-button back-sky flex-none`}
-                onClick={() => brushTool.current!.clear()}
+                onClick={clearMask}
               >
                 {isMobile ? '' : '마스크'}초기화
               </button>
@@ -1127,6 +1247,8 @@ const InPaintEditor = observer(
                   mask={mask ? base64ToDataUri(mask) : undefined}
                   // 씬이 바뀔 때만 캔버스를 mask 로 다시 그린다 — 생성 결과 표시(setImage)로는 붓질 유지
                   resetKey={editingScene}
+                  // 밖의 변화로 마스크를 다시 읽을 때(앱 되돌리기 등) — 같은 내용이어도 다시 그린다
+                  reloadKey={maskReload}
                   ref={brushTool}
                   image={base64ToDataUri(image)}
                   imageWidth={width}

@@ -81,6 +81,8 @@ interface Props {
   overlay?: ReactNode;
   /** 씬이 바뀌면 달라지는 값 — 바뀌면 캔버스를 mask 로 다시 그린다(이미지만 바뀌면 유지). */
   resetKey?: unknown;
+  /** 편집기가 마스크를 밖의 변화(앱 되돌리기 등)로 다시 읽을 때 올리는 번호 — 바뀌면 같은 mask 여도 다시 그린다. */
+  reloadKey?: number;
 }
 
 export interface BrushToolRef {
@@ -186,6 +188,7 @@ const BrushTool = forwardRef<BrushToolRef, Props>(
       onDrawEnd,
       overlay,
       resetKey,
+      reloadKey,
     },
     ref,
   ) => {
@@ -262,6 +265,10 @@ const BrushTool = forwardRef<BrushToolRef, Props>(
 
     // 마지막으로 캔버스를 다시 그린 기준(마스크·크기·씬) — 표시 이미지만 바뀌면 붓질을 지우지 않는다.
     const appliedRef = useRef<MaskCanvasInputs | undefined>(undefined);
+    // 다시 그리기 세대 — 실제로 다시 그리기를 시작할 때만 올린다. 앞 세대의 마스크 이미지가 늦게 도착하면 버린다
+    // (effect 정리로 취소하지 않는다: 의존 목록에 image 가 있어, 마스크를 읽는 중 이미지만 바뀌면 취소되고 새 실행은 keep 이라
+    // 마스크가 그려지지 않게 된다).
+    const drawGenRef = useRef(0);
     useEffect(() => {
       const canvas = canvasRef.current as any;
       const ctx = canvas.getContext('2d')!;
@@ -275,9 +282,11 @@ const BrushTool = forwardRef<BrushToolRef, Props>(
         width: imageWidth,
         height: imageHeight,
         resetKey,
+        reload: reloadKey,
       };
       if (maskCanvasAction(appliedRef.current, next) === 'keep') return;
       appliedRef.current = next;
+      const gen = ++drawGenRef.current;
 
       canvas.width = imageWidth;
       canvas.height = imageHeight;
@@ -290,6 +299,7 @@ const BrushTool = forwardRef<BrushToolRef, Props>(
         setLoaded(false);
         const img = new Image();
         img.onload = () => {
+          if (gen !== drawGenRef.current) return;
           ctx.drawImage(img, 0, 0);
           const imageData = ctx.getImageData(
             0,
@@ -327,7 +337,7 @@ const BrushTool = forwardRef<BrushToolRef, Props>(
       } else {
         setLoaded(true);
       }
-    }, [mask, image, imageHeight, imageWidth, resetKey]);
+    }, [mask, image, imageHeight, imageWidth, resetKey, reloadKey]);
 
     useEffect(() => {
       const canvas = canvasRef.current;

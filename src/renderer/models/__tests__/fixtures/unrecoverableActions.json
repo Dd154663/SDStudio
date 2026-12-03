@@ -834,23 +834,23 @@
     },
     {
       "id": "E29a",
-      "grade": "E",
+      "grade": "C",
       "title": "인페인트 마스크 저장(단추)",
-      "entry": ["renderer/componenets/InPaintEditor.tsx#saveMask", "renderer/models/ImageService.ts#writeVibeImage"],
+      "entry": ["renderer/componenets/InPaintEditor.tsx#saveMask", "renderer/componenets/InPaintEditor.tsx@storeVibeImage"],
       "kind": "edit",
       "humanConfirm": false,
-      "recovery": { "desktop": "none", "android": "none" },
-      "expect": { "desktop": "closed:recovery-none", "android": "closed:recovery-none" },
-      "note": "편집기 안 붓 Ctrl+Z 만. 묶음 2(덮기 전 보관) 대상"
+      "recovery": { "desktop": "undo", "android": "undo" },
+      "expect": { "desktop": "open", "android": "open" },
+      "note": "묶음 2 조각 3(2026-12-03): 그렸을 때만 새 파일로 저장하고 마스크 경로를 1항목에 기록(옛 파일은 남김). 고치지 않았으면 건너뜀, 경로가 비었을 때의 첫 채움은 기록 없음"
     },
     {
       "id": "E29b",
-      "grade": "E",
+      "grade": "C",
       "title": "인페인트 편집기를 닫을 때 마스크 자동 저장",
       "entry": ["renderer/componenets/InPaintEditor.tsx@trackPendingMaskSave"],
       "auto": true,
-      "recovery": { "desktop": "none", "android": "none" },
-      "note": "사람이 창을 닫을 때 저절로(마스크가 있으면 제자리 writeVibeImage)"
+      "recovery": { "desktop": "undo", "android": "undo" },
+      "note": "묶음 2 조각 3(2026-12-03): 저장 안 한 붓질이 있으면 닫을 때 새 파일로 저장하고 마스크 경로를 1항목에 기록(옛 파일은 남김). 그사이 씬이 지워졌거나 프로젝트 인스턴스가 버려졌거나 경로가 바뀌었으면 대입하지 않음"
     },
     {
       "id": "E29c",
