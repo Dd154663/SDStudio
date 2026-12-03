@@ -227,6 +227,24 @@ describe('배선 소스 계약', () => {
     expect(sq).toContain('sceneScreenRef.current = { gridScene: displayScene, editScene: editingScene };');
   });
 
+  test('씬이 프로젝트에서 빠지면 닫는 창 = 편집 창 둘(탭 종류 무관)·인페인트 편집 창·그리드(2026-12-03 — 인페인트 편집 창 누락 보완)', () => {
+    const from = sq.indexOf('const gone = (s: GenericScene | undefined) =>');
+    const to = sq.indexOf('}, [type, editingScene, inpaintEditScene, displayScene, curSession]);', from);
+    expect(from).toBeGreaterThan(0);
+    expect(to).toBeGreaterThan(from);
+    const watch = sq.slice(from, to);
+    // 객체로 판정(이름 변경 도중에도 흔들리지 않게), 탭 종류로 거르지 않는다
+    expect(watch).toContain('!curSession.getScenes(s.type).includes(s)');
+    expect(watch).not.toMatch(/type === 'scene'/);
+    expect(watch).toContain('() => [gone(editingScene), gone(displayScene), gone(inpaintEditScene)]');
+    expect(watch).toContain('if (editGone) setEditingScene(undefined);');
+    expect(watch).toContain('if (inpaintEditGone) setInpaintEditScene(undefined);');
+    expect(watch).toMatch(/if \(displayGone\) \{\s*setDisplayScene\(undefined\);/);
+    // 값이 바뀔 때만 돈다(등록 전 초안의 창은 닫지 않음) — 처음부터 도는 옵션을 쓰지 않는다
+    expect(watch).not.toContain('fireImmediately');
+    expect(watch).toContain('a[2] === b[2]');
+  });
+
   test('닫기·전환 함수는 그것을 값으로 읽는 panel useMemo 보다 먼저 선언된다(선언 전 접근 오류 방지)', () => {
     // panel useMemo 는 렌더 중 바로 실행되며 onEscape={closeSceneEditor}·onImages={showSceneImages} 를 값으로 읽는다.
     // 선언이 뒤에 있으면 편집 창을 여는 순간 「Cannot access before initialization」 — 타입 검사·빌드는 잡지 못한다(2026-11-25 실기 발견).

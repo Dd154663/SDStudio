@@ -1361,27 +1361,28 @@ const QueueControl = observer(
     useEffect(() => {
       if (displayDirect && displayDirect.scene !== displayScene) setDisplayDirect(undefined);
     }, [displayScene, displayDirect]);
-    // 열린 씬 편집 창(일반 씬)·이미지 그리드의 씬이 프로젝트에서 빠지면 그 창을 닫는다(2026-11-01 되돌리기 U2a) —
-    // 두 창은 안에서 되돌리기 단축키가 동작하므로(D9) 그 씬의 생성을 되돌리면 휴지통으로 간 씬 객체를 계속 편집하게 된다.
-    // 이름이 아니라 객체로 확인한다(이름 변경 도중 잠깐 키와 이름이 어긋나도 닫지 않게).
+    // 열린 편집 창(씬 편집 창·변형 씬 편집 창·결과에서 바로 연 인페인트 편집 창)·이미지 그리드의 씬이 프로젝트에서 빠지면
+    // 그 창을 닫는다(2026-11-01 되돌리기 U2a) — 그 씬의 생성을 되돌리면 휴지통으로 간 씬 객체를 계속 편집하게 된다.
+    // 인페인트 편집 창도 본다(2026-12-03 사용자 실기 보고): 그 창 안의 Ctrl+Z 는 붓 전용이지만 하단 되돌리기 단추는 눌리고,
+    // 남겨 두면 프로젝트에 없는 씬에 예약이 걸려 붙을 씬 없는 이미지 폴더가 생긴다.
+    // 이름이 아니라 객체로 확인한다(이름 변경 도중 잠깐 키와 이름이 어긋나도 닫지 않게). 반응은 값이 바뀔 때만 도므로
+    // 아직 등록되지 않은 씬의 창은 닫지 않는다(「있음 → 없음」으로 바뀔 때만).
     useEffect(() => {
-      const editing = type === 'scene' ? editingScene : undefined;
-      if (!editing && !displayScene) return;
+      if (!editingScene && !inpaintEditScene && !displayScene) return;
+      const gone = (s: GenericScene | undefined) => !!s && !curSession.getScenes(s.type).includes(s);
       return reaction(
-        () => [
-          !!editing && !curSession.getScenes(editing.type).includes(editing),
-          !!displayScene && !curSession.getScenes(displayScene.type).includes(displayScene),
-        ],
-        ([editGone, displayGone]) => {
+        () => [gone(editingScene), gone(displayScene), gone(inpaintEditScene)],
+        ([editGone, displayGone, inpaintEditGone]) => {
           if (editGone) setEditingScene(undefined);
           if (displayGone) {
             setDisplayScene(undefined);
             setDisplayFocus(undefined);
           }
+          if (inpaintEditGone) setInpaintEditScene(undefined);
         },
-        { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+        { equals: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] },
       );
-    }, [type, editingScene, displayScene, curSession]);
+    }, [type, editingScene, inpaintEditScene, displayScene, curSession]);
     const [focusedSceneIndex, setFocusedSceneIndex] = useState<number | null>(
       null,
     );
