@@ -154,6 +154,32 @@
       "note": "조사 A 1절에서 갈라 낸 행. trashFile = PC OS 휴지통 / Android 영구 삭제. 에이전트는 반드시 씬을 넘겨야 함"
     },
     {
+      "id": "A8",
+      "grade": "A",
+      "title": "에이전트 프로젝트 만들기(project_create)",
+      "entry": ["renderer/models/agentProjectCreateApp.ts#createProjectForAgent", "renderer/models/SessionService.ts#createSessionFromProjectTemplate"],
+      "kind": "create",
+      "humanConfirm": false,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "project_create",
+      "note": "되돌리기 기록 없음 — 사람이 프로젝트 삭제 → 프로젝트 휴지통 30일. 같은 이름(대소문자 무시)·등록된 물리 폴더는 재스캔 뒤 동기 검사로 거부. 만든 뒤 열지 않음",
+      "added": "B3-5a"
+    },
+    {
+      "id": "A9",
+      "grade": "A",
+      "title": "에이전트 프로젝트 복제 — 이미지 미포함(project_duplicate)",
+      "entry": ["renderer/models/agentProjectCreateApp.ts#duplicateProjectForAgent", "renderer/models/SessionService.ts#cloneSessionShallow"],
+      "kind": "create",
+      "humanConfirm": false,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "project_duplicate",
+      "note": "사람의 「복제 → 이미지 미포함」과 같은 함수. 되돌리기 기록 없음 — 사람이 프로젝트 삭제 → 휴지통 30일. 복제 실패 때 서비스가 되감지 않아 반쯤 남을 수 있음(결과에 안내)",
+      "added": "B3-5a"
+    },
+    {
       "id": "B1",
       "grade": "B",
       "title": "일괄 WebP 변환(원본 PNG)",

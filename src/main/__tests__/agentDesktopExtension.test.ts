@@ -190,6 +190,10 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'project_list',
     // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
     'project_open',
+    'project_create',
+    'project_duplicate',
+    // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
+    'project_folder',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);

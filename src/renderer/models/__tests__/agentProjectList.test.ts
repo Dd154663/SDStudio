@@ -359,6 +359,9 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
       templatesUnavailable: false,
       recent: ['p2', 'p1'],
       current: 'p1',
+      // 프로젝트 템플릿은 이미 읽혀 있을 때만(여기서는 loaded 가 아님 — ensureLoaded 를 부르지 않는다)
+      projectTemplates: [],
+      projectTemplatesLoaded: false,
     });
     // 서비스의 배열을 그대로 넘기지 않는다
     expect(snap.names).not.toBe(mockState.names);

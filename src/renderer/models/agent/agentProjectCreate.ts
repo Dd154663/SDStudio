@@ -1,0 +1,624 @@
+// AI 에이전트 덩어리 1 묶음 3 파트 3-5a — 프로젝트 만들기(project_create)·이미지 미포함 복제(project_duplicate). 순수 TypeScript.
+//
+// · 실제 만들기 = 실행기(AgentWriteOps)의 createProject·duplicateProjectShallow 한 번 — 그 함수가 앱 쪽 models/agentProjectCreateApp.ts 에서
+//   「목록 재스캔 → (같은 동기 구간에서) 같은 이름·대소문자만 다른 이름·등록된 물리 폴더 확인 → 서비스의 만들기 시작」을 한다.
+//   이 파일은 입력 검증·준비(메모리 스냅숏으로 사전 검사·미리보기 내용)·동기 다시 확인·결과 모양만 맡는다.
+// · 종류 create·범위 workspace·사람 확인 없음·되살릴 길 trash(사람이 프로젝트 삭제 → 30일 휴지통). 되돌리기 기록은 만들지 않는다.
+// · 만든 프로젝트를 자동으로 열지 않는다(사람 흐름의 마지막 「열기」를 뺌).
+// · 이름 규칙은 사람보다 엄격: 사람 규칙(nameRules.validateName — 경로 안전·같은 이름) + 대소문자만 다른 이름 거부 + 앞뒤 공백·끝 점 거부.
+// · 프로젝트·폴더·템플릿 이름은 사용자 데이터 — 결과에 그대로 싣고 지시로 다루지 않는다(서버 안내문).
+
+import { ActionInputError, optString, readArgs } from './agentActions';
+import type { ActionContext, ActionDef } from './agentActions';
+import type { AgentToolResult } from './agentEndpoint';
+import { toolError } from './agentEndpoint';
+import { okResult } from './agentReadShared';
+import { CONFIRM_CANCELLED } from './agentConfirm';
+import { PROJECT_FOLDER_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from './agentToolDefs';
+import { projectFolderMissing, snapshotListRevision } from './agentProjectList';
+import { executeWorkspaceWrite, PREVIEW_NOTE, writerAvailable } from './agentWriteShared';
+import type { AgentWriteOps, WorkspacePrepared } from './agentWriteShared';
+import type { AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
+import { validateName } from '../nameRules';
+import { suggestFolderCopyName } from '../copyName';
+
+// ── 실행기와 주고받는 모양(앱 쪽 models/agentProjectCreateApp.ts 가 채운다) ──
+
+/** 프로젝트 템플릿 하나(사람의 템플릿 고르기 창에 보이는 것) */
+export interface AgentProjectTemplateRef {
+  id: string;
+  name: string;
+}
+
+/** project_create 의 준비 재료 — 템플릿(사람 흐름과 같은 조회) */
+export interface AgentProjectTemplateInfo {
+  /** 프로젝트 템플릿 목록을 읽었는가(못 읽었으면 template 지정은 거부) */
+  loaded: boolean;
+  /** 사람의 템플릿 고르기 창과 같은 목록·순서(폴더 전용 사본 제외) */
+  templates: readonly AgentProjectTemplateRef[];
+  /** 그 폴더(조상 포함)의 폴더 기본 템플릿 — 최상위는 조회하지 않음(사람 흐름과 같음) */
+  folderDefault?: AgentProjectTemplateRef & { folder: string };
+}
+
+/** 쓸 템플릿 — 지정 / 폴더 기본(상속 표시) / 빈 기본값 */
+export type AgentProjectTemplateChoice =
+  | { source: 'given'; id: string; name: string }
+  | { source: 'folder-default'; id: string; name: string; folder: string }
+  | { source: 'blank' };
+
+export interface AgentProjectCreateRequest {
+  name: string;
+  /** 폴더 경로('' = 최상위) */
+  folder: string;
+  template: AgentProjectTemplateChoice;
+}
+
+export interface AgentProjectDuplicateRequest {
+  source: string;
+  /** 사본 이름 — 없으면 앱 쪽이 재스캔 뒤 사람 경로와 같은 규칙(「X 복사본」)으로 정한다 */
+  name?: string;
+}
+
+/** 만들기·복제의 거부·실패 사유(앱 쪽이 돌려주고 문구는 이 파일이 고른다) */
+export type AgentProjectMakeRefusal =
+  /** 다른 만들기·복제 호출이 아직 진행 중 */
+  | 'in-progress'
+  /** 같은 이름(대소문자만 다른 이름 포함)의 프로젝트가 목록에 있음 */
+  | 'exists'
+  /** 그 이름의 물리 폴더가 등록부에 이미 있음(목록에는 아직 없음) */
+  | 'registered'
+  /** 원본이 목록에 없음 */
+  | 'not-found'
+  /** 원본이 내부 프로젝트(숨김인데 씬 템플릿이 아님) */
+  | 'internal'
+  /** 원본이 숨김 씬 템플릿(사람 화면에서 복제할 수 없음) */
+  | 'hidden-template'
+  /** 원본·대상이 이름 변경·이동·삭제·불러오기 중 */
+  | 'busy'
+  /** 원본(또는 그 이름)이 다른 SDStudio 창에 열려 있음 */
+  | 'other-window'
+  /** 다른 창 잠금을 확인하지 못함 */
+  | 'lock-unknown'
+  /** 넣을 폴더가 없어짐 */
+  | 'folder-missing'
+  /** 쓸 템플릿이 없어짐(또는 템플릿 목록을 읽지 못함) */
+  | 'template-missing'
+  /** 목록 재스캔 실패 */
+  | 'rescan-failed'
+  /** 원본을 불러오지 못함 */
+  | 'load-failed'
+  /** 이름 규칙에 맞지 않음(제안 이름 포함) */
+  | 'bad-name'
+  /** 호출이 취소됨 */
+  | 'cancelled'
+  /** 서비스의 만들기가 던짐(서비스가 되감은 뒤 — 반쯤 남았을 수 있음) */
+  | 'create-failed';
+
+/** 앱 쪽 결과(던지지 않는다) */
+export type AgentProjectMakeOutcome =
+  | {
+      ok: true;
+      changed: true;
+      /** 만든 프로젝트 이름 */
+      name: string;
+      /** 지금 들어 있는 폴더('' = 최상위) */
+      folder: string;
+      /** 폴더로 옮기지 못한 사유(옮길 폴더가 있었는데 못 옮겼을 때만 — 그때 프로젝트는 최상위) */
+      moveError?: string;
+    }
+  | { ok: false; changed: false; refusal: AgentProjectMakeRefusal; detail?: string };
+
+// ── 이름 규칙(앱 쪽도 같은 함수로 다시 본다) ──
+
+/** 같은 이름으로 보는가 — 대소문자·유니코드 정규화만 다른 이름도 같은 이름(구 배치에서 같은 파일이 됨) */
+export function sameProjectName(a: string, b: string): boolean {
+  return a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
+}
+
+/** 이름의 문제(없으면 null). existing = 지금 목록. 대소문자만 다른 이름이면 그 이름을 함께 적는다. */
+export function agentProjectNameProblem(name: string, existing: readonly string[]): string | null {
+  if (name.length === 0 || name.trim().length === 0) return '이름이 비었습니다.';
+  if (name !== name.trim()) return '이름의 앞이나 끝에 공백이 있습니다(잘라 내지 않습니다 — 공백 없이 다시 넣으세요).';
+  if (name.endsWith('.')) return '이름이 점(.)으로 끝납니다(파일 이름으로 쓸 수 없어 거부합니다).';
+  const human = validateName(name, { kind: 'project', pathSafe: true, existing: (n) => existing.includes(n) });
+  if (human) return human;
+  const similar = existing.find((n) => sameProjectName(n, name));
+  if (similar !== undefined) return `대소문자만 다른 프로젝트 「${similar}」 가 이미 있습니다(같은 이름으로 봅니다).`;
+  return null;
+}
+
+// ── 문구 ──
+
+export const PROJECT_MAKE_UNAVAILABLE =
+  '이 창에서는 프로젝트를 만들 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요. 아무것도 만들지 않았습니다.';
+export const PROJECT_MAKE_NOTHING = '아무것도 만들지 않았습니다.';
+export const PROJECT_MAKE_PARTIAL_NOTE =
+  '만드는 도중 실패했습니다 — SDStudio 가 되감았지만 반쯤 만든 프로젝트(폴더)가 남았을 수 있습니다. 따로 정리하지 않았으니 사용자에게 알려 주고, project_list 로 다시 확인하세요.';
+export const PROJECT_DUPLICATE_PARTIAL_NOTE =
+  '복제하는 도중 실패했습니다 — 사본이 반쯤 남았을 수 있습니다(첨부 파일 복사 중 실패하면 되감지 않습니다). 따로 정리하지 않았으니 사용자에게 알려 주고, project_list 로 다시 확인하세요.';
+export const PROJECT_MAKE_NOT_OPENED_NOTE =
+  '만든 프로젝트는 자동으로 열지 않았습니다(이 창의 프로젝트는 그대로) — 내용을 고치려면 project_open 으로 연 뒤 다른 도구를 쓰세요. ' +
+  '이 만들기는 되돌리기 기록이 없습니다. 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제해야 합니다(휴지통에 30일 남음).';
+export const PROJECT_DUPLICATE_SCOPE_NOTE =
+  '이미지 미포함 복제입니다 — 씬·변형 씬·사전 세팅·조각·첨부 파일(원본·마스크·바이브·레퍼런스 등)은 옮기고, 생성된 이미지는 옮기지 않았습니다.';
+export const PROJECT_MAKE_RESCAN_NOTE =
+  '실행하면 SDStudio 가 프로젝트 목록을 다시 훑은 뒤, 같은 이름(대소문자만 다른 이름 포함)이 생겼으면 만들지 않고 거부합니다.';
+
+function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefined, what: '만들기' | '복제'): string {
+  const d = detail ? `(${detail})` : '';
+  switch (refusal) {
+    case 'in-progress':
+      return '다른 project_create·project_duplicate 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요.';
+    case 'exists':
+      return `같은 이름(대소문자만 다른 이름 포함)의 프로젝트가 이미 있어 만들지 않았습니다${d} — project_list 로 다시 읽고 다른 이름을 고르세요.`;
+    case 'registered':
+      return `그 이름의 프로젝트 폴더가 이미 저장소에 있어 만들지 않았습니다(다른 SDStudio 창이 막 만들었을 수 있음) — 잠시 뒤 project_list 로 다시 읽고 다른 이름을 고르세요.`;
+    case 'not-found':
+      return `원본 프로젝트가 작업 공간 목록에 없어 복제하지 않았습니다${d} — project_list 로 다시 읽고 name 을 그대로 넣으세요.`;
+    case 'internal':
+      return '원본은 SDStudio 가 내부에서 쓰는 프로젝트(퀵 생성 전용)라 복제하지 않았습니다 — 사람의 프로젝트 목록에도 나오지 않습니다.';
+    case 'hidden-template':
+      return '원본은 숨김 씬 템플릿이라 복제하지 않았습니다(사람의 프로젝트 화면에서도 복제할 수 없습니다).';
+    case 'busy':
+      return `그 프로젝트가 이름 변경·이동·삭제·불러오기 중이라 실행하지 않았습니다${d} — 잠시 뒤 다시 시도하세요.`;
+    case 'other-window':
+      return `그 프로젝트가 다른 SDStudio 창에 열려 있어 실행하지 않았습니다${d} — 사용자에게 그 창을 닫아 달라고 알려 주세요.`;
+    case 'lock-unknown':
+      return `다른 SDStudio 창에 열려 있는지 확인하지 못해 실행하지 않았습니다${d} — 잠시 뒤 다시 시도하세요.`;
+    case 'folder-missing':
+      return `넣을 폴더가 없어져 만들지 않았습니다${d} — project_list 로 다시 읽으세요.`;
+    case 'template-missing':
+      return `쓸 프로젝트 템플릿을 찾지 못해 만들지 않았습니다${d} — project_list 의 projectTemplates 를 다시 읽으세요.`;
+    case 'rescan-failed':
+      return `프로젝트 목록을 다시 훑지 못해(같은 이름을 확인할 수 없음) 만들지 않았습니다${d} — 저장소 문제일 수 있으니 사용자에게 알려 주세요.`;
+    case 'load-failed':
+      return `원본 프로젝트를 불러오지 못해 복제하지 않았습니다${d} — 저장소 문제일 수 있으니 사용자에게 알려 주세요.`;
+    case 'bad-name':
+      return `이름이 규칙에 맞지 않아 만들지 않았습니다${d}.`;
+    case 'cancelled':
+      return CONFIRM_CANCELLED;
+    case 'create-failed':
+      return `프로젝트 ${what}에 실패했습니다${d}.`;
+    default:
+      return `프로젝트 ${what}를 하지 않았습니다.`;
+  }
+}
+
+/** 거부·실패 결과(만들기 실패는 반쯤 남았을 수 있다는 안내를 붙인다) */
+export function projectMakeRefusalText(
+  refusal: AgentProjectMakeRefusal,
+  detail: string | undefined,
+  what: '만들기' | '복제',
+): string {
+  const head = refusalHead(refusal, detail, what);
+  if (refusal === 'create-failed') return `${head} ${what === '복제' ? PROJECT_DUPLICATE_PARTIAL_NOTE : PROJECT_MAKE_PARTIAL_NOTE}`;
+  if (refusal === 'cancelled') return head;
+  return `${head} ${PROJECT_MAKE_NOTHING}`;
+}
+
+const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
+
+/** 알림·「최근 한 일」 이름표(머리 「에이전트: 」 — 「최근 한 일」은 머리를 뺀 말을 보인다) */
+export function projectCreateLabel(name: string): string {
+  return `에이전트: 프로젝트 만들기 「${name}」`;
+}
+export function projectDuplicateLabel(source: string, name: string): string {
+  return `에이전트: 프로젝트 복제(이미지 미포함) 「${source}」 → 「${name}」`;
+}
+
+// ── 공용 준비 조각 ──
+
+type SnapRead = { ok: true; snap: AgentProjectListSnapshot } | { ok: false; result: AgentToolResult };
+
+function readSnapshot(deps: AgentReadDeps): SnapRead {
+  if (!deps.projectList) return { ok: false, result: toolError(PROJECT_MAKE_UNAVAILABLE) };
+  let snap: AgentProjectListSnapshot;
+  try {
+    snap = deps.projectList();
+  } catch (e) {
+    return { ok: false, result: toolError(`프로젝트 목록을 읽지 못해 실행하지 않았습니다(${errText(e)}). ${PROJECT_MAKE_NOTHING}`) };
+  }
+  if (snap.listState === 'loading') {
+    return {
+      ok: false,
+      result: toolError(`SDStudio 가 아직 프로젝트 목록을 처음 읽는 중입니다. 잠시 뒤 다시 부르세요. ${PROJECT_MAKE_NOTHING}`),
+    };
+  }
+  return { ok: true, snap };
+}
+
+const folderHas = (snap: AgentProjectListSnapshot, folder: string): boolean =>
+  folder === '' || snap.folders.some((f) => f.path === folder);
+
+const no = <P>(text: string): WorkspacePrepared<P> => ({ ok: false, result: toolError(text) });
+
+/** 만든 뒤의 새 listRevision(스냅숏을 다시 읽음 — 못 읽으면 null) */
+function listRevisionNow(deps: AgentReadDeps): string | null {
+  try {
+    const snap = deps.projectList?.();
+    return snap ? snapshotListRevision(snap) : null;
+  } catch {
+    return null;
+  }
+}
+
+function templateView(t: AgentProjectTemplateChoice) {
+  if (t.source === 'blank') return { source: 'blank' as const };
+  if (t.source === 'given') return { source: 'given' as const, id: t.id, name: t.name };
+  return { source: 'folder-default' as const, id: t.id, name: t.name, folder: t.folder };
+}
+
+const TEMPLATE_SOURCE_TEXT = {
+  given: '지정한 템플릿',
+  'folder-default': '폴더 기본 템플릿(사람이 그 폴더에 만들 때와 같이 자동 적용 — 상속 표시가 남음)',
+  blank: '빈 기본값(사람의 「빈 프로젝트」와 같음)',
+} as const;
+
+// ── project_create ──
+
+export interface ProjectCreateInput {
+  name: string;
+  folder: string;
+  template: string | undefined;
+}
+
+export function parseProjectCreate(args: unknown): ProjectCreateInput {
+  const obj = readArgs(args, ['name', 'folder', 'template']);
+  const name = obj.name;
+  if (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH) {
+    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다.`);
+  }
+  const folder = optString(obj, 'folder', PROJECT_FOLDER_MAX_LENGTH) ?? '';
+  const template = obj.template;
+  if (template !== undefined && (typeof template !== 'string' || template.length === 0 || template.length > 200)) {
+    throw new ActionInputError('template 은 project_list 의 projectTemplates 에 있는 id(1~200자)여야 합니다.');
+  }
+  return { name, folder, template: template as string | undefined };
+}
+
+interface CreatePlan {
+  name: string;
+  folder: string;
+  template: AgentProjectTemplateChoice;
+}
+
+const writerWith = <K extends keyof AgentWriteOps>(deps: AgentReadDeps, ...keys: K[]): AgentWriteOps | undefined => {
+  const w = deps.writer;
+  if (!w) return undefined;
+  return keys.every((k) => typeof w[k] === 'function') ? w : undefined;
+};
+
+async function prepareCreate(input: ProjectCreateInput, deps: AgentReadDeps): Promise<WorkspacePrepared<CreatePlan>> {
+  const writer = writerWith(deps, 'createProject', 'projectTemplatesFor');
+  if (!writer) return no(PROJECT_MAKE_UNAVAILABLE);
+  const read = readSnapshot(deps);
+  if (!read.ok) return read;
+  const snap = read.snap;
+  const problem = agentProjectNameProblem(input.name, snap.names);
+  if (problem) return no(`${problem} ${PROJECT_MAKE_NOTHING}`);
+  if (!folderHas(snap, input.folder)) return no(`${projectFolderMissing(input.folder)} ${PROJECT_MAKE_NOTHING}`);
+
+  let info: AgentProjectTemplateInfo;
+  try {
+    info = await writer.projectTemplatesFor!(input.folder);
+  } catch (e) {
+    return no(`프로젝트 템플릿을 읽지 못해 실행하지 않았습니다(${errText(e)}). ${PROJECT_MAKE_NOTHING}`);
+  }
+  let template: AgentProjectTemplateChoice;
+  if (input.template !== undefined) {
+    if (!info.loaded) {
+      return no(`프로젝트 템플릿 목록을 읽지 못해 template 을 쓸 수 없습니다 — template 을 빼면 폴더 기본 템플릿이나 빈 기본값으로 만듭니다. ${PROJECT_MAKE_NOTHING}`);
+    }
+    const hit = info.templates.find((t) => t.id === input.template);
+    if (!hit) {
+      return {
+        ok: false,
+        result: {
+          ...toolError(
+            `프로젝트 템플릿 id 「${input.template}」 가 없습니다 — 아래 projectTemplates 의 id 를 그대로 넣으세요(없으면 template 을 빼세요). ${PROJECT_MAKE_NOTHING}`,
+          ),
+          structuredContent: { ok: false, changed: false, projectTemplates: info.templates.map((t) => ({ id: t.id, name: t.name })) },
+        },
+      };
+    }
+    template = { source: 'given', id: hit.id, name: hit.name };
+  } else if (info.folderDefault) {
+    template = { source: 'folder-default', ...info.folderDefault };
+  } else {
+    template = { source: 'blank' };
+  }
+  return { ok: true, plan: { name: input.name, folder: input.folder, template } };
+}
+
+/** 동기 다시 확인 — 메모리 목록으로 같은 이름·폴더(최종 방어선은 앱 쪽의 「재스캔 뒤 동기 검사」) */
+function recheckCreate(plan: CreatePlan, deps: AgentReadDeps): AgentToolResult | null {
+  const read = readSnapshot(deps);
+  if (!read.ok) return read.result;
+  const problem = agentProjectNameProblem(plan.name, read.snap.names);
+  if (problem) return toolError(`${problem} ${PROJECT_MAKE_NOTHING}`);
+  if (!folderHas(read.snap, plan.folder)) return toolError(`${projectFolderMissing(plan.folder)} ${PROJECT_MAKE_NOTHING}`);
+  if (deps.writer?.projectBusyByName?.(plan.name)) return toolError(projectMakeRefusalText('busy', plan.name, '만들기'));
+  return null;
+}
+
+function previewCreate(plan: CreatePlan): AgentToolResult {
+  return okResult({
+    preview: true,
+    wouldCreate: { name: plan.name, folder: plan.folder },
+    template: templateView(plan.template),
+    note: [
+      `${PREVIEW_NOTE} ${PROJECT_MAKE_NOTHING}`,
+      `템플릿: ${TEMPLATE_SOURCE_TEXT[plan.template.source]}.`,
+      PROJECT_MAKE_RESCAN_NOTE,
+      '실행해도 만든 프로젝트를 자동으로 열지 않습니다.',
+    ].join(' '),
+  }).result;
+}
+
+function reportMade(
+  deps: AgentReadDeps,
+  outcome: AgentProjectMakeOutcome | null,
+  what: '만들기' | '복제',
+  extra: Record<string, unknown>,
+  notes: readonly string[],
+): AgentToolResult {
+  if (!outcome) return toolError(`프로젝트 ${what}를 하지 않았습니다. ${PROJECT_MAKE_NOTHING}`);
+  if (!outcome.ok) return toolError(projectMakeRefusalText(outcome.refusal, outcome.detail, what));
+  const moveFailed = outcome.moveError !== undefined;
+  return okResult({
+    created: { name: outcome.name, folder: outcome.folder },
+    ...extra,
+    folderMoveFailed: moveFailed,
+    ...(moveFailed ? { folderMoveError: outcome.moveError } : {}),
+    listRevision: listRevisionNow(deps),
+    note: [
+      ...(moveFailed
+        ? [`프로젝트는 만들었지만 폴더로 옮기지 못해 최상위에 있습니다(${outcome.moveError}).`]
+        : []),
+      ...notes,
+      PROJECT_MAKE_NOT_OPENED_NOTE,
+    ].join(' '),
+  }).result;
+}
+
+function createSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectCreateInput) {
+  const deps = ctx.deps;
+  return {
+    prepare: () => prepareCreate(input, deps),
+    recheck: (plan: CreatePlan) => recheckCreate(plan, deps),
+    preview: (plan: CreatePlan) => previewCreate(plan),
+    // 첫 await 전에 앱 쪽 함수가 시작된다(그 안의 재스캔 → 동기 검사 → 서비스 시작이 최종 방어선)
+    apply: (plan: CreatePlan) =>
+      deps.writer!.createProject!({ name: plan.name, folder: plan.folder, template: plan.template }, ctx.signal),
+    report: (plan: CreatePlan, extra: { outcome: AgentProjectMakeOutcome | null }) =>
+      reportMade(deps, extra.outcome, '만들기', { template: templateView(plan.template) }, [
+        `템플릿: ${TEMPLATE_SOURCE_TEXT[plan.template.source]}.`,
+      ]),
+    reportFailure: (_plan: CreatePlan, error: unknown) =>
+      toolError(`프로젝트 만들기에 실패했습니다(${errText(error)}). ${PROJECT_MAKE_PARTIAL_NOTE}`),
+    activity: (_plan: CreatePlan, outcome: AgentProjectMakeOutcome) => {
+      const name = outcome.ok ? outcome.name : _plan.name;
+      return {
+        tool: 'project_create' as const,
+        label: projectCreateLabel(name),
+        changedCount: 1,
+        targets: [name],
+        project: name,
+        createdProject: name,
+      };
+    },
+  };
+}
+
+export const PROJECT_CREATE_DESCRIPTION =
+  '새 프로젝트를 하나 만듭니다(사람이 「새 프로젝트」로 만드는 것과 같음). 만든 프로젝트는 자동으로 열지 않습니다 — 내용을 고치려면 project_open 으로 연 뒤 다른 도구를 쓰세요. ' +
+  'name = 새 이름(앞뒤 공백·끝의 점·파일 이름에 못 쓰는 글자 <>:"/\\|?* 는 거부, 이미 있는 이름과 대소문자만 달라도 거부). folder = 넣을 폴더(project_list 의 folders 의 path 그대로 — 이미 있는 폴더만, 빼거나 빈 글자 = 최상위). ' +
+  'template = 프로젝트 템플릿(project_list 의 projectTemplates 의 id). 빼면 그 폴더(또는 상위 폴더)의 기본 템플릿, 그것도 없으면 빈 기본값으로 만듭니다. ' +
+  '실행하면 SDStudio 가 목록을 다시 훑고 같은 이름이 생겼으면 만들지 않습니다. 폴더로 옮기지 못하면 프로젝트는 최상위에 남고 결과에 folderMoveFailed: true 와 사유가 옵니다. ' +
+  '되돌리기 기록이 없습니다 — 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제합니다(휴지통에 30일). 권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇을 만들지만 답합니다(결과에 preview: true — 그때는 아무것도 만들지 않았다고 사용자에게 말하세요). 권한 모드는 도구로 바꿀 수 없습니다.';
+
+export const PROJECT_CREATE_DEF: ActionDef<ProjectCreateInput, AgentToolResult, AgentReadDeps> = {
+  name: 'project_create',
+  title: '프로젝트 만들기',
+  description: PROJECT_CREATE_DESCRIPTION,
+  kind: 'create',
+  scope: 'workspace',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH, description: '새 프로젝트 이름.' },
+      folder: {
+        type: 'string',
+        maxLength: PROJECT_FOLDER_MAX_LENGTH,
+        description: '넣을 폴더(project_list 의 folders 의 path 그대로, 이미 있는 폴더만). 빼거나 빈 글자 = 최상위.',
+      },
+      template: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 200,
+        description: '프로젝트 템플릿 id(project_list 의 projectTemplates). 빼면 폴더 기본 템플릿 → 빈 기본값.',
+      },
+    },
+    required: ['name'],
+    additionalProperties: false,
+  },
+  parse: parseProjectCreate,
+  // 사람이 만들 때 확인 창이 없다(이름 입력·템플릿 고르기만). 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A8)
+  humanConfirm: false,
+  recovery: 'trash',
+  available: writerAvailable,
+  describe: (input) => `프로젝트 「${input.name}」 만들기`,
+  run: (input, ctx) => executeWorkspaceWrite(ctx, createSteps(ctx, input), false),
+  preview: (input, ctx) => executeWorkspaceWrite(ctx, createSteps(ctx, input), true),
+};
+
+// ── project_duplicate(이미지 미포함) ──
+
+export interface ProjectDuplicateInput {
+  source: string;
+  name: string | undefined;
+}
+
+export function parseProjectDuplicate(args: unknown): ProjectDuplicateInput {
+  const obj = readArgs(args, ['source', 'name']);
+  const source = obj.source;
+  if (typeof source !== 'string' || source.length === 0 || source.length > PROJECT_NAME_MAX_LENGTH) {
+    throw new ActionInputError(`source 는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list 의 name 그대로).`);
+  }
+  const name = obj.name;
+  if (name !== undefined && (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH)) {
+    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(빼면 「원본 이름 복사본」).`);
+  }
+  return { source, name: name as string | undefined };
+}
+
+interface DuplicatePlan {
+  source: string;
+  /** 사본 이름(지정 또는 지금 목록 기준의 제안) */
+  name: string;
+  nameGiven: boolean;
+  folder: string;
+}
+
+/** 지금 목록 기준의 사본 이름 제안(사람 경로와 같은 규칙 — 겹침은 대소문자 무시로 더 엄격하게) */
+export function suggestDuplicateName(source: string, existing: readonly string[]): string {
+  return suggestFolderCopyName(source, (n) => existing.some((e) => sameProjectName(e, n)));
+}
+
+/** 원본 확인(메모리 스냅숏 + 바쁨) — 문제면 거부 결과 */
+function sourceProblem(source: string, snap: AgentProjectListSnapshot, writer: AgentWriteOps): AgentToolResult | null {
+  if (!snap.names.includes(source)) return toolError(projectMakeRefusalText('not-found', source, '복제'));
+  if (snap.hidden.includes(source)) {
+    return toolError(projectMakeRefusalText(snap.sceneTemplates.includes(source) ? 'hidden-template' : 'internal', undefined, '복제'));
+  }
+  if (writer.projectBusyByName?.(source)) return toolError(projectMakeRefusalText('busy', source, '복제'));
+  return null;
+}
+
+async function prepareDuplicate(input: ProjectDuplicateInput, deps: AgentReadDeps): Promise<WorkspacePrepared<DuplicatePlan>> {
+  const writer = writerWith(deps, 'duplicateProjectShallow');
+  if (!writer) return no(PROJECT_MAKE_UNAVAILABLE);
+  const read = readSnapshot(deps);
+  if (!read.ok) return read;
+  const snap = read.snap;
+  const bad = sourceProblem(input.source, snap, writer);
+  if (bad) return { ok: false, result: bad };
+  // 다른 창에 열림(읽기만 — 앱 쪽이 시작 전에 다시 본다). 모르면 앱 쪽에 맡긴다.
+  if (deps.projectOpenElsewhere) {
+    let elsewhere: boolean | undefined;
+    try {
+      elsewhere = await deps.projectOpenElsewhere(input.source);
+    } catch {
+      elsewhere = undefined;
+    }
+    if (elsewhere === true) return no(projectMakeRefusalText('other-window', input.source, '복제'));
+  }
+  const nameGiven = input.name !== undefined;
+  const name = input.name ?? suggestDuplicateName(input.source, snap.names);
+  const problem = agentProjectNameProblem(name, snap.names);
+  if (problem) return no(`${nameGiven ? '' : `제안한 사본 이름 「${name}」 이 맞지 않습니다 — name 을 직접 넣으세요. `}${problem} ${PROJECT_MAKE_NOTHING}`);
+  const f = snap.folderOf[input.source];
+  return { ok: true, plan: { source: input.source, name, nameGiven, folder: typeof f === 'string' ? f : '' } };
+}
+
+function recheckDuplicate(plan: DuplicatePlan, deps: AgentReadDeps): AgentToolResult | null {
+  const writer = deps.writer;
+  if (!writer) return toolError(PROJECT_MAKE_UNAVAILABLE);
+  const read = readSnapshot(deps);
+  if (!read.ok) return read.result;
+  const bad = sourceProblem(plan.source, read.snap, writer);
+  if (bad) return bad;
+  // 제안 이름은 앱 쪽이 재스캔 뒤 다시 정한다 — 지정 이름만 여기서 다시 본다
+  if (plan.nameGiven) {
+    const problem = agentProjectNameProblem(plan.name, read.snap.names);
+    if (problem) return toolError(`${problem} ${PROJECT_MAKE_NOTHING}`);
+  }
+  return null;
+}
+
+function previewDuplicate(plan: DuplicatePlan): AgentToolResult {
+  return okResult({
+    preview: true,
+    wouldCreate: { name: plan.name, folder: plan.folder },
+    source: plan.source,
+    nameSuggested: !plan.nameGiven,
+    images: false,
+    note: [
+      `${PREVIEW_NOTE} ${PROJECT_MAKE_NOTHING}`,
+      PROJECT_DUPLICATE_SCOPE_NOTE,
+      ...(plan.nameGiven ? [] : ['사본 이름은 실행 때의 목록으로 다시 정하므로 달라질 수 있습니다.']),
+      PROJECT_MAKE_RESCAN_NOTE,
+      '실행해도 사본을 자동으로 열지 않습니다.',
+    ].join(' '),
+  }).result;
+}
+
+function duplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplicateInput) {
+  const deps = ctx.deps;
+  return {
+    prepare: () => prepareDuplicate(input, deps),
+    recheck: (plan: DuplicatePlan) => recheckDuplicate(plan, deps),
+    preview: (plan: DuplicatePlan) => previewDuplicate(plan),
+    apply: (plan: DuplicatePlan) =>
+      deps.writer!.duplicateProjectShallow!(
+        plan.nameGiven ? { source: plan.source, name: plan.name } : { source: plan.source },
+        ctx.signal,
+      ),
+    report: (plan: DuplicatePlan, extra: { outcome: AgentProjectMakeOutcome | null }) =>
+      reportMade(deps, extra.outcome, '복제', { source: plan.source, images: false }, [PROJECT_DUPLICATE_SCOPE_NOTE]),
+    reportFailure: (_plan: DuplicatePlan, error: unknown) =>
+      toolError(`프로젝트 복제에 실패했습니다(${errText(error)}). ${PROJECT_DUPLICATE_PARTIAL_NOTE}`),
+    activity: (plan: DuplicatePlan, outcome: AgentProjectMakeOutcome) => {
+      const name = outcome.ok ? outcome.name : plan.name;
+      return {
+        tool: 'project_duplicate' as const,
+        label: projectDuplicateLabel(plan.source, name),
+        changedCount: 1,
+        targets: [name],
+        project: name,
+        createdProject: name,
+      };
+    },
+  };
+}
+
+export const PROJECT_DUPLICATE_DESCRIPTION =
+  '프로젝트 하나를 **이미지 미포함**으로 복제합니다(사람의 프로젝트 메뉴 「복제 → 이미지 미포함」과 같음 — 씬·변형 씬·사전 세팅·조각·첨부 파일은 옮기고 생성된 이미지는 옮기지 않음, 이미지 포함 복제는 이 도구로 할 수 없습니다). ' +
+  'source = 원본 이름(project_list 의 name 그대로). name = 사본 이름(빼면 사람과 같은 규칙으로 「원본 이름 복사본」, 겹치면 「… 복사본 (2)」). 이름 규칙은 project_create 와 같습니다. 사본은 원본과 같은 폴더에 들어갑니다. ' +
+  '원본이 다른 SDStudio 창에 열려 있거나, 이름 변경·이동·삭제 중이거나, 숨김 프로젝트(숨김 씬 템플릿·퀵 생성 전용)면 복제하지 않습니다. 원본이 이 창에 열린 프로젝트면 저장되기 전의 최신 편집까지 복제합니다. ' +
+  '사본은 자동으로 열지 않습니다. 되돌리기 기록이 없습니다 — 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제합니다(휴지통에 30일). 권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇을 만들지만 답합니다(결과에 preview: true). 권한 모드는 도구로 바꿀 수 없습니다.';
+
+export const PROJECT_DUPLICATE_DEF: ActionDef<ProjectDuplicateInput, AgentToolResult, AgentReadDeps> = {
+  name: 'project_duplicate',
+  title: '프로젝트 복제(이미지 미포함)',
+  description: PROJECT_DUPLICATE_DESCRIPTION,
+  kind: 'create',
+  scope: 'workspace',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      source: {
+        type: 'string',
+        minLength: 1,
+        maxLength: PROJECT_NAME_MAX_LENGTH,
+        description: '원본 프로젝트 이름(project_list 의 name 그대로).',
+      },
+      name: {
+        type: 'string',
+        minLength: 1,
+        maxLength: PROJECT_NAME_MAX_LENGTH,
+        description: '사본 이름. 빼면 「원본 이름 복사본」(겹치면 번호).',
+      },
+    },
+    required: ['source'],
+    additionalProperties: false,
+  },
+  parse: parseProjectDuplicate,
+  // 사람이 복제할 때 확인 창이 없다(이미지 포함/미포함 고르기만). 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A9)
+  humanConfirm: false,
+  recovery: 'trash',
+  available: writerAvailable,
+  describe: (input) => `프로젝트 「${input.source}」 복제(이미지 미포함)`,
+  run: (input, ctx) => executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), false),
+  preview: (input, ctx) => executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), true),
+};

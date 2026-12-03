@@ -1,0 +1,342 @@
+// AI 에이전트 묶음 3 — project_folder(프로젝트 폴더 정리)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스 이름을 모른다).
+// 부르는 쪽은 agentWriteRuntime.ts 의 실행기 하나.
+//
+// 사람 화면과 같은 기록 래퍼(projectFolderUndo 의 …Recorded)만 쓴다 — 폴더 만들기 createFolderRecorded(folderFlow 와 같음)·옮기기
+// moveToFolderRecorded(드로어·브라우저 드래그와 같음)·색 setFolderColorRecorded·순서 setFolderOrderRecorded·즐겨찾기 toggleFavoriteRecorded.
+// 호출 전체를 groupProjectFolderOps 하나로 감싸 전역 되돌리기 1항목(이름표 = 요청의 label). 폴더 이름 변경·이동·삭제·기본 템플릿은 부르지 않는다.
+//
+// 조작마다(적힌 순서): 직전에 동기로 지금 값을 다시 보고(없음·숨김·바쁨·사이드카 저장 막힘·이름 규칙·색·순열) → 이미 그 값이면 unchanged →
+// 래퍼 호출 → 실제 값으로 판정(조용히 돌아온 것은 failed). 옮기기는 프로젝트마다 다른 창 잠금을 **먼저** 조회하고(서비스는 잠금이면
+// 소유 창에 포커스를 넘기고 말없이 돌아온다 — 그 부작용을 피하려고), 조회 뒤 동기로 다시 본 다음 래퍼를 부른다.
+// 하나라도 failed 면 그 뒤 조작은 skipped(이미 바뀐 앞 조작은 그대로 — 묶음 하나라 되돌리기 한 번으로 함께 돌아간다).
+// 동시에 둘은 하지 않는다(두 번째 호출은 in-progress).
+import { backend, sessionService, templateService } from '.';
+import {
+  createFolderRecorded,
+  groupProjectFolderOps,
+  moveToFolderRecorded,
+  setFolderColorRecorded,
+  setFolderOrderRecorded,
+  toggleFavoriteRecorded,
+} from './projectFolderUndo';
+import type { ProjectFolderOps } from './projectFolderUndo';
+import { GLOBAL_UNDO_SCOPE, undoService } from './undoService';
+import type { UndoService } from './undoService';
+import { newTopUndoEntryId, topUndoEntryId } from './agentActivity';
+import {
+  agentFolderPathProblem,
+  folderColorProblem,
+  folderOrderProblem,
+  sidecarBlockedReason,
+  sidecarOf,
+} from './agent/agentProjectFolder';
+import type {
+  AgentFolderOp,
+  AgentFolderOpResult,
+  AgentFolderProjectResult,
+  AgentFolderRunOutcome,
+  AgentFolderRunRequest,
+  AgentFolderSidecarState,
+} from './agent/agentProjectFolder';
+
+const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
+
+/** 실행 중 지금 값을 읽는 곳과 바깥 조회(테스트는 메모리 가짜로 바꾼다) */
+export interface AgentFolderAppEnv {
+  /** 지금 값 읽기(래퍼가 쓰는 공개 서비스 메서드와 같은 출처). 래퍼에 넘길 ops 이기도 하다(없으면 앱이 배선한 기본값). */
+  read: Pick<
+    ProjectFolderOps,
+    'listProjects' | 'listFolders' | 'getOrderedFolders' | 'isFavorite' | 'getFolderColor' | 'getFolderOf'
+  >;
+  /** 래퍼에 넘길 ops(테스트용 — 앱에서는 비워 models/index 의 배선을 쓴다) */
+  ops?: ProjectFolderOps;
+  /** 사람의 프로젝트 목록에서 숨긴 프로젝트(숨김 지정을 못 읽었으면 true — 모르면 안전한 쪽) */
+  hidden(name: string): boolean;
+  /** 리소스 상태가 ready 가 아님(이름 변경·이동·삭제·불러오기 중) */
+  busy(name: string): boolean;
+  /** 다른 SDStudio 창이 쥐었는가 — 조회가 던지면 그대로 던진다 */
+  lockedElsewhere(name: string): Promise<boolean>;
+  /** 사이드카 저장 막힘(알 수 없으면 null) */
+  sidecar(): AgentFolderSidecarState | null;
+}
+
+export interface AgentFolderAppOptions {
+  service?: UndoService;
+  env?: AgentFolderAppEnv;
+}
+
+// ── 기본 배선 ──
+
+/** 리소스 상태가 ready 가 아닌가 — 실행기의 resourceBusyOf 와 같은 조회(엔트리가 없으면 바쁘지 않음) */
+const resourceBusy = (name: string): boolean => {
+  const entries = (sessionService as unknown as { entries?: { get(n: string): { state?: string } | undefined } }).entries;
+  const state = entries?.get(name)?.state;
+  return state !== undefined && state !== 'ready';
+};
+
+const hiddenNow = (name: string): boolean => {
+  try {
+    if (templateService?.loadFailed) return true;
+    return templateService?.isHiddenProject?.(name) === true;
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * 사이드카 저장 막힘 — SessionService 의 부팅 읽기 실패 표시(metaLoadFailed, 공개 조회 없음)를 읽기만 한다. 모양이 예상과 다르면
+ * null(알 수 없음 — 결과 note 에 한 줄). 서비스는 고치지 않는다.
+ */
+export function projectFolderSidecarForAgent(): AgentFolderSidecarState | null {
+  try {
+    const failed = (sessionService as unknown as { metaLoadFailed?: unknown }).metaLoadFailed;
+    if (!(failed instanceof Set)) return null;
+    return {
+      favorites: failed.has('favorites.json'),
+      folderColors: failed.has('folderColors.json'),
+      folderOrder: failed.has('folderOrder.json'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function defaultEnv(): AgentFolderAppEnv {
+  return {
+    read: {
+      listProjects: () => sessionService.list(),
+      listFolders: () => sessionService.listFolders(),
+      getOrderedFolders: () => sessionService.getOrderedFolders(),
+      isFavorite: (name) => sessionService.isFavorite(name),
+      getFolderColor: (folder) => sessionService.getFolderColor(folder),
+      getFolderOf: (name) => sessionService.getFolderOf(name),
+    },
+    hidden: hiddenNow,
+    busy: resourceBusy,
+    lockedElsewhere: async (name) => {
+      const q = await backend.queryProjectLock(name);
+      return !!q && q.locked === true && q.mine !== true;
+    },
+    sidecar: projectFolderSidecarForAgent,
+  };
+}
+
+// ── 실행 ──
+
+let running = false;
+
+/** 테스트용 — 진행 중 표시를 비운다 */
+export function resetAgentProjectFolderForTest(): void {
+  running = false;
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+type Step = { status: 'applied' | 'unchanged' } & Partial<AgentFolderOpResult>;
+class StepFailed extends Error {}
+const failStep = (reason: string): never => {
+  throw new StepFailed(reason);
+};
+
+/** 프로젝트 하나의 지금 상태(동기) — 문제(없으면 null) */
+function projectNowProblem(env: AgentFolderAppEnv, name: string): string | null {
+  if (!strings(env.read.listProjects()).includes(name)) return `프로젝트 「${name}」 가 이제 목록에 없습니다.`;
+  if (env.hidden(name)) return `「${name}」 는 숨김 프로젝트이거나 숨김 지정을 확인할 수 없어 하지 않았습니다.`;
+  if (env.busy(name)) return `프로젝트 「${name}」 가 이름 변경·이동·삭제·불러오기 중입니다.`;
+  return null;
+}
+
+function sidecarNowProblem(env: AgentFolderAppEnv, op: AgentFolderOp['op']): string | null {
+  const key = sidecarOf(op);
+  if (!key) return null;
+  const s = env.sidecar();
+  return s && s[key] ? sidecarBlockedReason(key) : null;
+}
+
+const folderNow = (env: AgentFolderAppEnv, name: string): string => env.read.getFolderOf(name) ?? '';
+
+async function runCreate(env: AgentFolderAppEnv, o: Extract<AgentFolderOp, { op: 'create' }>, wrap: WrapOpts): Promise<Step> {
+  const before = strings(env.read.listFolders());
+  const r = agentFolderPathProblem(o.path, before, strings(env.read.listProjects()));
+  if (!r.ok) return failStep(r.problem);
+  await createFolderRecorded(o.path, wrap);
+  const after = strings(env.read.listFolders());
+  const created = after.filter((f) => !before.includes(f));
+  if (!after.includes(o.path) || created.length === 0) return failStep('폴더가 만들어지지 않았습니다.');
+  return { status: 'applied', createdFolders: created };
+}
+
+async function runMove(
+  env: AgentFolderAppEnv,
+  o: Extract<AgentFolderOp, { op: 'move' }>,
+  wrap: WrapOpts,
+  signal: AbortSignal | undefined,
+  onProjects: (rows: AgentFolderProjectResult[]) => void,
+): Promise<Step> {
+  const target = o.folder;
+  const targetExists = () => target === '' || strings(env.read.listFolders()).includes(target);
+  let rows: AgentFolderProjectResult[] = [];
+  const publish = () => onProjects(rows);
+  const stop = (name: string, reason: string): never => {
+    rows = rows.concat([{ name, status: 'failed', reason }]);
+    const rest = o.projects.slice(o.projects.indexOf(name) + 1);
+    rows = rows.concat(rest.map((n) => ({ name: n, status: 'skipped' as const, reason: '앞 프로젝트가 실패해 하지 않았습니다.' })));
+    publish();
+    return failStep(`프로젝트 「${name}」: ${reason}`);
+  };
+  if (!targetExists()) return failStep(`폴더 「${target}」 가 이제 없습니다.`);
+  for (const name of o.projects) {
+    if (signal?.aborted) stop(name, '중단되었습니다.');
+    const p0 = projectNowProblem(env, name);
+    if (p0) stop(name, p0);
+    if (folderNow(env, name) === target) {
+      rows = rows.concat([{ name, status: 'unchanged' }]);
+      continue;
+    }
+    // 다른 창 잠금을 먼저(서비스는 잠금이면 소유 창에 포커스를 넘기고 말없이 돌아온다)
+    let locked: boolean;
+    try {
+      locked = await env.lockedElsewhere(name);
+    } catch (e) {
+      return stop(name, `다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
+    }
+    if (locked) stop(name, '다른 SDStudio 창에 열려 있어 옮기지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.');
+    // 조회 뒤 동기로 다시 → 래퍼(사이에 await 없음)
+    const p1 = projectNowProblem(env, name);
+    if (p1) stop(name, p1);
+    if (!targetExists()) stop(name, `폴더 「${target}」 가 이제 없습니다.`);
+    if (folderNow(env, name) === target) {
+      rows = rows.concat([{ name, status: 'unchanged' }]);
+      continue;
+    }
+    try {
+      await moveToFolderRecorded(name, target === '' ? null : target, wrap);
+    } catch (e) {
+      return stop(name, errText(e));
+    }
+    if (folderNow(env, name) !== target) stop(name, '폴더 이동이 반영되지 않았습니다(다른 창에 열렸을 수 있음).');
+    rows = rows.concat([{ name, status: 'applied' }]);
+  }
+  publish();
+  return { status: rows.some((r) => r.status === 'applied') ? 'applied' : 'unchanged', projects: rows };
+}
+
+async function runColor(env: AgentFolderAppEnv, o: Extract<AgentFolderOp, { op: 'color' }>, wrap: WrapOpts): Promise<Step> {
+  if (!strings(env.read.listFolders()).includes(o.folder)) return failStep(`폴더 「${o.folder}」 가 이제 없습니다.`);
+  const cp = folderColorProblem(o.color);
+  if (cp) return failStep(cp);
+  const now = () => env.read.getFolderColor(o.folder) || null;
+  if (now() === o.color) return { status: 'unchanged' };
+  await setFolderColorRecorded(o.folder, o.color, wrap);
+  if (now() !== o.color) return failStep('폴더 색이 바뀌지 않았습니다.');
+  return { status: 'applied' };
+}
+
+async function runOrder(env: AgentFolderAppEnv, o: Extract<AgentFolderOp, { op: 'order' }>, wrap: WrapOpts): Promise<Step> {
+  const op = folderOrderProblem(o.folders, strings(env.read.listFolders()));
+  if (op) return failStep(op);
+  if (sameList(strings(env.read.getOrderedFolders()), o.folders)) return { status: 'unchanged' };
+  await setFolderOrderRecorded(o.folders.slice(), wrap);
+  if (!sameList(strings(env.read.getOrderedFolders()), o.folders)) return failStep('폴더 순서가 그대로 반영되지 않았습니다.');
+  return { status: 'applied' };
+}
+
+async function runFavorite(env: AgentFolderAppEnv, o: Extract<AgentFolderOp, { op: 'favorite' }>, wrap: WrapOpts): Promise<Step> {
+  const p = projectNowProblem(env, o.project);
+  if (p) return failStep(p);
+  // 래퍼는 뒤집기라 바로 앞에서 지금 값을 본다(이미 그 값이면 부르지 않음)
+  if (env.read.isFavorite(o.project) === o.on) return { status: 'unchanged' };
+  await toggleFavoriteRecorded(o.project, wrap);
+  if (env.read.isFavorite(o.project) !== o.on) return failStep('즐겨찾기가 바뀌지 않았습니다.');
+  return { status: 'applied' };
+}
+
+type WrapOpts = { service: UndoService; ops?: ProjectFolderOps };
+
+async function runOne(
+  env: AgentFolderAppEnv,
+  o: AgentFolderOp,
+  wrap: WrapOpts,
+  signal: AbortSignal | undefined,
+  onProjects: (rows: AgentFolderProjectResult[]) => void,
+): Promise<Step> {
+  const side = sidecarNowProblem(env, o.op);
+  if (side) return failStep(side);
+  switch (o.op) {
+    case 'create':
+      return runCreate(env, o, wrap);
+    case 'move':
+      return runMove(env, o, wrap, signal, onProjects);
+    case 'color':
+      return runColor(env, o, wrap);
+    case 'order':
+      return runOrder(env, o, wrap);
+    default:
+      return runFavorite(env, o, wrap);
+  }
+}
+
+/** 폴더 정리 — 조작을 차례로, 묶음 하나(전역 되돌리기 1항목). 던지지 않고 결과로 답한다. */
+export async function applyProjectFolderForAgent(
+  req: AgentFolderRunRequest,
+  signal?: AbortSignal,
+  opts: AgentFolderAppOptions = {},
+): Promise<AgentFolderRunOutcome> {
+  if (running) return { changed: false, results: [], refused: 'in-progress' };
+  running = true;
+  try {
+    const env = opts.env ?? defaultEnv();
+    const service = opts.service ?? undoService;
+    const wrap: WrapOpts = { service, ...(env.ops ? { ops: env.ops } : {}) };
+    const results: AgentFolderOpResult[] = [];
+    let changed = false;
+    const before = topUndoEntryId(service, GLOBAL_UNDO_SCOPE);
+    const runAll = async () => {
+      let failed = false;
+      for (let index = 0; index < req.ops.length; index++) {
+        const o = req.ops[index];
+        if (failed) {
+          results.push({ index, status: 'skipped' });
+          continue;
+        }
+        let projects: AgentFolderProjectResult[] | undefined;
+        try {
+          if (signal?.aborted) failStep('중단되었습니다.');
+          const step = await runOne(env, o, wrap, signal, (rows) => {
+            projects = rows;
+          });
+          if (step.status === 'applied') changed = true;
+          results.push({
+            index,
+            status: step.status,
+            ...(step.createdFolders ? { createdFolders: step.createdFolders } : {}),
+            ...(projects ? { projects } : {}),
+          });
+        } catch (e) {
+          failed = true;
+          if ((projects ?? []).some((p) => p.status === 'applied')) changed = true;
+          results.push({
+            index,
+            status: 'failed',
+            reason: e instanceof StepFailed ? e.message : `오류: ${errText(e)}`,
+            ...(projects ? { projects } : {}),
+          });
+        }
+      }
+    };
+    try {
+      await groupProjectFolderOps(req.label, runAll, { service });
+    } catch (e) {
+      // runAll 은 던지지 않는다 — 묶음 자체가 던진 경우만(남은 조작은 skipped 로 채운다)
+      const start = results.length;
+      for (let index = start; index < req.ops.length; index++) {
+        results.push(index === start ? { index, status: 'failed', reason: `오류: ${errText(e)}` } : { index, status: 'skipped' });
+      }
+    }
+    const undoEntryId = changed ? newTopUndoEntryId(service, GLOBAL_UNDO_SCOPE, before, req.label) : undefined;
+    return { changed, results, ...(undoEntryId !== undefined ? { undoEntryId } : {}) };
+  } finally {
+    running = false;
+  }
+}

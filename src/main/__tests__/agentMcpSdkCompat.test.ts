@@ -124,6 +124,10 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'project_list',
     // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
     'project_open',
+    'project_create',
+    'project_duplicate',
+    // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
+    'project_folder',
   ]);
   expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });

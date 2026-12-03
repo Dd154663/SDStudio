@@ -95,6 +95,29 @@ export const PROJECT_OPEN_DESCRIPTION =
   '이미 이 창의 프로젝트면 아무것도 하지 않고 alreadyOpen: true 로 답합니다. 연 뒤에는 다른 도구들이 모두 새 프로젝트에 작용하고, 이전 프로젝트에서 받은 revision 은 쓸 수 없습니다 — project_overview 등으로 새로 읽으세요. ' +
   '권한 모드와 관계없이(계획 모드 포함) 실행되며, 열 때 사용자에게 SDStudio 알림이 하나 뜹니다.';
 
+// ── 프로젝트 폴더 정리(묶음 3 — project_folder). 정의는 agentProjectFolder.ts, 설명·상한만 여기에. ──
+
+/** 한 호출의 조작 수 상한 */
+export const PROJECT_FOLDER_OPS_MAX = 20;
+/** move 조작 하나의 프로젝트 수 상한 */
+export const PROJECT_FOLDER_MOVE_MAX = 50;
+/** order 조작의 폴더 수 상한(지금 폴더 전부를 넣는 순열) */
+export const PROJECT_FOLDER_ORDER_MAX = 1000;
+
+export const PROJECT_FOLDER_DESCRIPTION =
+  `작업 공간의 프로젝트 폴더를 정리합니다(사람의 프로젝트 서랍·탐색 창에서 하는 것과 같은 동작) — 폴더 만들기, 프로젝트를 폴더로 옮기기, 폴더 색, 폴더 순서, 프로젝트 즐겨찾기. 먼저 project_list 로 읽어 listRevision 을 revision 에 넣으세요. ops 는 적힌 순서대로 하는 조작 목록입니다(최대 ${PROJECT_FOLDER_OPS_MAX}개): ` +
+  "create(path — 새 폴더, '상위/하위' 면 없는 상위 폴더도 함께 만듦) / " +
+  `move(projects — 프로젝트 이름 목록 최대 ${PROJECT_FOLDER_MOVE_MAX}개, folder — 넣을 폴더, 빈 글자 = 최상위로 꺼내기. 지금 있는 폴더나 같은 호출의 앞선 create 가 만드는 폴더) / ` +
+  "color(folder, color — '#rrggbb' 소문자 6자리, null = 지정 해제) / " +
+  'order(folders — 지금 폴더 전부를 원하는 순서로, 같은 호출에서 앞서 만든 폴더 포함. 빠지거나 모르는 경로가 있으면 거부) / ' +
+  'favorite(project, on — true 켬·false 끔, 이미 그 값이면 변화 없음). ' +
+  '폴더 이름 규칙은 사람보다 엄격합니다: 파일 이름에 못 쓰는 글자 <>:"/\\|?*·점으로 시작·빈 단계는 거부, 마디의 앞뒤 공백이나 끝의 점도 거부(잘라 내지 않음), 이미 있는 폴더와 대소문자만 달라도 거부, 같은 이름(대소문자 무시)의 프로젝트가 있는 마디도 거부. ' +
+  '폴더 이름 바꾸기·폴더를 다른 폴더로 옮기기·폴더 지우기·폴더 기본 템플릿 지정은 이 도구로 못 합니다. 숨김 프로젝트(숨김 씬 템플릿·퀵 생성 전용)·다른 SDStudio 창에 열린 프로젝트·이름 변경이나 이동 중인 프로젝트는 옮기지 않습니다. ' +
+  '준비 단계에서 모든 조작을 검사해 하나라도 걸리면(revision 이 다름 포함) 아무것도 바꾸지 않고 사유를 모두 답합니다. 모두 이미 그 값이면 실행하지 않고 그렇게 답합니다. ' +
+  '그 뒤에는 조작을 하나씩 차례로 합니다 — 중간에 하나가 실패하면 그 앞의 조작은 이미 바뀌어 있고 뒤의 조작은 하지 않습니다(전부 아니면 전무가 아님). 결과의 results 에 조작별 status(applied·unchanged·failed·skipped)와 새 listRevision 이 옵니다. ' +
+  'SDStudio 의 되돌리기 한 번으로 이 호출이 바꾼 것 전부가 함께 돌아갑니다(폴더 만들기의 되돌리기는 그 폴더가 비어 있고 폴더 기본 템플릿이 없을 때만 폴더를 지움). ' +
+  '권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇이 바뀔지만 답합니다(결과에 preview: true — 그때는 아무것도 바뀌지 않았다고 사용자에게 말하세요). 권한 모드는 도구로 바꿀 수 없습니다.';
+
 /** 태그 사전의 분류(Danbooru 분류 번호) — 사람이 읽을 이름 ↔ 번호. 자동완성 아이콘(PromptEditTextArea)과 같은 표. */
 export const TAG_CATEGORY_BY_NAME = {
   general: 0,

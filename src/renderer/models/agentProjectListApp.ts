@@ -5,6 +5,8 @@
 // 즐겨찾기·목록 상태(listState)·씬 템플릿/숨김 지정·폴더 기본 템플릿(지정과 그 템플릿 이름)·최근 연 목록(localStorage)·이 창의 프로젝트.
 // 부르지 않는 것: 목록 재스캔(update·refreshList 류), 프로젝트 로드(get — 마이그레이션·.bak 쓰기 부수효과), 지연 로드(ensureLoaded),
 // 저장·쓰기 계열 전부. 돌려주는 배열·객체는 새로 만든 사본이다(서비스의 observable 을 넘기지 않음).
+// 프로젝트 템플릿(project_create 의 template 고르기)은 사람의 고르기 창과 같은 listGlobal(폴더 전용 사본 제외)을, 이미 읽혀 있을 때만
+// 싣는다(loaded 가 아니면 빈 목록 + projectTemplatesLoaded false — 여기서 ensureLoaded 를 부르지 않는다).
 // 다른 창 잠금 조회는 main 의 project-lock-query(잠금 표를 읽기만 — 소유 창이 사라진 줄을 메모리에서 걷어 내는 것 말고는 바꾸지 않음).
 import { backend, projectTemplateService, sessionService, templateService } from '.';
 import { appState } from './AppService';
@@ -45,7 +47,24 @@ export function readAgentProjectList(): AgentProjectListSnapshot {
     templatesUnavailable: !!templateService.loadFailed,
     recent: strings(getRecentProjects()),
     current: typeof current === 'string' && current ? current : null,
+    ...projectTemplatesView(),
   };
+}
+
+/** 메모리에 읽혀 있는 프로젝트 템플릿(사람의 고르기 창과 같은 목록·순서). 읽기 전이거나 읽다 던지면 빈 목록 + 미로드 표시. */
+function projectTemplatesView(): Pick<AgentProjectListSnapshot, 'projectTemplates' | 'projectTemplatesLoaded'> {
+  try {
+    if (projectTemplateService.loaded !== true) return { projectTemplates: [], projectTemplatesLoaded: false };
+    const list = projectTemplateService.listGlobal();
+    return {
+      projectTemplates: (Array.isArray(list) ? list : [])
+        .filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string')
+        .map((t) => ({ id: t.id, name: t.name })),
+      projectTemplatesLoaded: true,
+    };
+  } catch {
+    return { projectTemplates: [], projectTemplatesLoaded: false };
+  }
 }
 
 /** 다른 SDStudio 창에 열려 있는가(잠금 조회 — 읽기만). 조회가 던지면 그대로 던진다(도구가 그 항목을 「모름」으로). */

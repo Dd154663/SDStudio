@@ -35,7 +35,10 @@ export type AgentActivityTool =
   | 'piece_edit'
   | 'prompt_replace'
   | 'scene_delete'
-  | 'trash_restore';
+  | 'trash_restore'
+  | 'project_create'
+  | 'project_duplicate'
+  | 'project_folder';
 
 export interface AgentActivityItem {
   readonly id: number;
@@ -80,6 +83,8 @@ export interface AgentWorkspaceActivityRecord {
   project?: string;
   /** 그 호출이 쌓은 **전역** 되돌리기 스택의 항목(UndoEntry.id) — 없으면 단추 없는 알림 */
   undoEntryId?: number;
+  /** 만들기 종류의 기록이면 만든 프로젝트 이름 — 한 건짜리 알림이 AGENT_ACTIVITY_TEXT.created(되돌리기 단추·안내 없음) */
+  createdProject?: string;
 }
 
 export const AGENT_ACTIVITY_TEXT = {
@@ -96,6 +101,8 @@ export const AGENT_ACTIVITY_TEXT = {
   recentGroup: '최근 한 일',
   recentNote: '이 목록은 앱을 켜 둔 동안만 남습니다. 되돌리기는 아래 되돌리기 단추(Ctrl+Z)로 합니다.',
   changed: (count: number) => `${count}곳`,
+  /** 만들기 종류(project_create·project_duplicate)의 한 건짜리 알림 — 되돌리기가 없으므로 단추·안내 없음 */
+  created: (name: string) => `에이전트가 만들었습니다: 프로젝트 「${name}」`,
 } as const;
 
 const LABEL_HEAD = '에이전트: ';
@@ -255,7 +262,7 @@ export interface AgentActivityNotifierDeps {
 /** 미뤄 둔 알림 — project = 프로젝트 스택 항목(session 필수), workspace = 전역 스택 항목(세션 없음) */
 type PendingNotice =
   | { scope: 'project'; session: object; label: string; undoEntryId?: number }
-  | { scope: 'workspace'; label: string; undoEntryId?: number };
+  | { scope: 'workspace'; label: string; undoEntryId?: number; createdProject?: string };
 
 export interface AgentActivityNotifier {
   report(rec: AgentActivityRecord): void;
@@ -303,7 +310,17 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
     );
   };
 
-  const show = (list: readonly PendingNotice[]) => {
+  /** 만들기 기록인가(되돌리기가 없어 「고쳤습니다 … 되돌리기 단추로」 문구에 섞지 않는다) */
+  const createdOf = (n: PendingNotice): string | undefined =>
+    n.scope === 'workspace' && typeof n.createdProject === 'string' ? n.createdProject : undefined;
+
+  const show = (all: readonly PendingNotice[]) => {
+    // 만들기는 건마다 따로(되돌리기 안내가 붙는 「N건 고쳤습니다」에 세지 않는다), 나머지는 종전대로
+    for (const n of all) {
+      const made = createdOf(n);
+      if (made !== undefined) deps.notify(AGENT_ACTIVITY_TEXT.created(made));
+    }
+    const list = all.filter((n) => createdOf(n) === undefined);
     if (list.length === 0) return;
     if (list.length > 1) {
       deps.notify(AGENT_ACTIVITY_TEXT.many(list.length));
@@ -352,6 +369,7 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
         scope: 'workspace',
         label: rec.label,
         ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
+        ...(typeof rec.createdProject === 'string' ? { createdProject: rec.createdProject } : {}),
       });
     },
     pendingCount: () => pending.length,

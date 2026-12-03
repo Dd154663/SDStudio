@@ -232,6 +232,8 @@ const AGENT_FILES = [
   'agentPresetEdit.ts',
   'agentProjectList.ts', // 묶음 3 — 작업 공간 읽기 project_list(순수 — 스냅숏은 deps.projectList, 잠금은 deps.projectOpenElsewhere 로만)
   'agentProjectOpen.ts', // 묶음 3 — 이 창의 프로젝트 바꾸기 project_open(순수 — 전환은 deps.openProject 로만)
+  'agentProjectCreate.ts', // 묶음 3 파트 3-5a — 프로젝트 만들기·이미지 미포함 복제(순수 — 만들기는 실행기의 createProject·duplicateProjectShallow 로만)
+  'agentProjectFolder.ts', // 묶음 3 — 프로젝트 폴더 정리(순수 — 실제 조작은 실행기의 applyProjectFolder 로만)
   'agentPromptReplace.ts', // A4 파트 7 — 모두 바꾸기(순수 — 실행기 replaceAcross 로만 고침)
   'agentPromptSearch.ts',
   'agentPromptTools.ts',

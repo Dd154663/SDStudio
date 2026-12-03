@@ -586,6 +586,10 @@ describe('관문·접속점', () => {
       'project_list',
       // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
       'project_open',
+      'project_create',
+      'project_duplicate',
+      // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
+      'project_folder',
     ]);
     for (const t of tools.slice(7, 15)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });

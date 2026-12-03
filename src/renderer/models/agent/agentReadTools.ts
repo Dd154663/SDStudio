@@ -73,6 +73,8 @@ import { SCENE_DELETE_DEF } from './agentSceneDelete';
 import { TRASH_LIST_DEF, TRASH_RESTORE_DEF } from './agentSceneTrash';
 import { PROJECT_LIST_DEF } from './agentProjectList';
 import { PROJECT_OPEN_DEF } from './agentProjectOpen';
+import { PROJECT_CREATE_DEF, PROJECT_DUPLICATE_DEF } from './agentProjectCreate';
+import { PROJECT_FOLDER_DEF } from './agentProjectFolder';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -206,6 +208,13 @@ export interface AgentProjectListSnapshot {
   recent: readonly string[];
   /** 이 창에 열린 프로젝트 이름 */
   current: string | null;
+  /**
+   * 프로젝트 템플릿(묶음 3 파트 3-5a — project_create 의 template 입력) — 사람의 템플릿 고르기 창과 같은 목록·순서(폴더 전용 사본 제외).
+   * 메모리에 읽어 둔 것만(지연 로드를 부르지 않음). 없으면 빈 목록.
+   */
+  projectTemplates?: readonly { id: string; name: string }[];
+  /** 프로젝트 템플릿 목록이 메모리에 있는가(false = 아직 읽지 않음 — projectTemplates 가 비어 있을 수 있음) */
+  projectTemplatesLoaded?: boolean;
 }
 
 /**
@@ -804,6 +813,11 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   PROJECT_LIST_DEF,
   // 묶음 3 — 이 창의 프로젝트 바꾸기(종류 read·읽기 전용 표시만 끔), 맨 뒤(같은 이유)
   PROJECT_OPEN_DEF,
+  // 묶음 3 파트 3-5a — 프로젝트 만들기·이미지 미포함 복제(종류 create·범위 workspace), 맨 뒤에 이 순서로(같은 이유)
+  PROJECT_CREATE_DEF,
+  PROJECT_DUPLICATE_DEF,
+  // 묶음 3 — 프로젝트 폴더 정리(종류 edit·범위 workspace), 맨 뒤에(같은 이유)
+  PROJECT_FOLDER_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

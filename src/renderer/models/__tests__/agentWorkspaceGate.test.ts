@@ -345,13 +345,15 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     for (const kind of ACTION_KINDS) expect(annotationsForDef({ kind })).toEqual(annotationsForKind(kind));
   });
 
-  test('실제 등록부: scope 칸은 project_list·project_open(묶음 3 — workspace 의 read)만, annotations 칸은 project_open(읽기 전용 표시 끔)만, create 종류 정의는 없다(기존 도구의 판정·표시 그대로)', () => {
-    const workspace = ['project_list', 'project_open'];
+  test('실제 등록부: scope 칸은 project_list·project_open·project_create·project_duplicate·project_folder(묶음 3 — workspace)만, annotations 칸은 project_open(읽기 전용 표시 끔)만, create 종류 정의는 만들기 두 개만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
+    const workspace = ['project_list', 'project_open', 'project_create', 'project_duplicate', 'project_folder'];
+    const creates = ['project_create', 'project_duplicate'];
     for (const d of AGENT_ACTIONS.defs) {
       const scope = workspace.includes(d.name) ? 'workspace' : undefined;
       const annotations = d.name === 'project_open' ? { readOnlyHint: false } : undefined;
       expect({ name: d.name, scope: d.scope, annotations: d.annotations }).toEqual({ name: d.name, scope, annotations });
-      expect(d.kind).not.toBe('create');
+      expect({ name: d.name, create: d.kind === 'create' }).toEqual({ name: d.name, create: creates.includes(d.name) });
+      if (d.name === 'project_folder') expect(d.kind).toBe('edit');
       if (d.name === 'project_open') {
         expect(d.kind).toBe('read');
         expect(annotationsForDef(d)).toEqual({ ...annotationsForKind('read'), readOnlyHint: false });

@@ -37,6 +37,13 @@ import type {
 } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 import type { ComboFirstPieceRule, ComboSlotOp } from '../comboSlotOps';
+import type {
+  AgentProjectCreateRequest,
+  AgentProjectDuplicateRequest,
+  AgentProjectMakeOutcome,
+  AgentProjectTemplateInfo,
+} from './agentProjectCreate';
+import type { AgentFolderRunOutcome, AgentFolderRunRequest, AgentFolderSidecarState } from './agentProjectFolder';
 
 // ── 입력 상한 ──
 
@@ -246,6 +253,27 @@ export interface AgentWriteOps {
    * (executeWorkspaceWrite 가 한 번 더 감싼다). 되돌리기 단추는 넘긴 전역 되돌리기 항목 id 가 있을 때만.
    */
   recordWorkspaceApplied(rec: AgentWorkspaceAppliedActivity): void;
+  // ── 묶음 3 파트 3-5a — 프로젝트 만들기·이미지 미포함 복제(작업 공간 범위). 실제 호출은 앱 쪽 models/agentProjectCreateApp.ts ──
+  /** 그 이름의 프로젝트가 지금 이름 변경·이동·삭제·불러오기 중인가(리소스 상태 — 열린 프로젝트가 아니어도). 동기. */
+  projectBusyByName?(name: string): boolean;
+  /** project_create 의 준비 재료 — 템플릿 목록(사람의 고르기 창과 같은 것)과 그 폴더(조상 포함)의 폴더 기본 템플릿(사람 흐름과 같은 조회) */
+  projectTemplatesFor?(folder: string): Promise<AgentProjectTemplateInfo>;
+  /**
+   * 프로젝트 만들기 — 목록 재스캔 → **같은 동기 구간에서** 같은 이름(대소문자 무시)·등록된 물리 폴더 확인 → 서비스의 만들기 시작 →
+   * 폴더로 옮기기(실패는 결과에). 열지 않는다. 던지지 않고 결과로 답한다. 동시에 둘은 하지 않는다(두 번째 = in-progress).
+   */
+  createProject?(req: AgentProjectCreateRequest, signal?: AbortSignal): Promise<AgentProjectMakeOutcome>;
+  /** 이미지 미포함 복제 — 사람의 「복제 → 이미지 미포함」과 같은 서비스 함수. 순서·결과는 createProject 와 같은 틀. */
+  duplicateProjectShallow?(req: AgentProjectDuplicateRequest, signal?: AbortSignal): Promise<AgentProjectMakeOutcome>;
+  // ── 묶음 3 — 프로젝트 폴더 정리(project_folder). 실제 호출은 앱 쪽 models/agentProjectFolderApp.ts ──
+  /** 즐겨찾기·폴더 색·폴더 순서 파일의 저장이 막혀 있는가(true = 막힘). 알 수 없으면 null. 동기, 읽기만. */
+  projectFolderSidecar?(): AgentFolderSidecarState | null;
+  /**
+   * 폴더 정리 — 조작을 적힌 순서대로, 사람 화면과 같은 기록 래퍼로(전체를 묶음 하나로 감싸 전역 되돌리기 1항목). 조작마다 직전에 동기로
+   * 다시 보고, 옮기기는 프로젝트마다 다른 창 잠금을 먼저 조회한다. 실패한 조작 뒤는 skipped. **첫 await 전에 첫 조작을 시작한다.**
+   * 동시에 둘은 하지 않는다(두 번째 = in-progress).
+   */
+  applyProjectFolder?(req: AgentFolderRunRequest, signal?: AbortSignal): Promise<AgentFolderRunOutcome>;
 }
 
 /** scene_delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
@@ -327,7 +355,10 @@ export interface AgentAppliedActivity {
     | 'piece_edit'
     | 'prompt_replace'
     | 'scene_delete'
-    | 'trash_restore';
+    | 'trash_restore'
+    | 'project_create'
+    | 'project_duplicate'
+    | 'project_folder';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
@@ -355,6 +386,8 @@ export interface AgentWorkspaceAppliedActivity {
   project?: string;
   /** 그 호출이 쌓은 전역 되돌리기 스택(GLOBAL_UNDO_SCOPE)의 항목 id — 있을 때만 알림에 「되돌리기」 단추 */
   undoEntryId?: number;
+  /** 만들기 종류의 기록이면 만든 프로젝트 이름 — 알림이 「에이전트가 만들었습니다: 프로젝트 「이름」」(되돌리기 단추 없음) */
+  createdProject?: string;
 }
 
 export interface AgentAppliedRecord extends AgentAppliedActivity {

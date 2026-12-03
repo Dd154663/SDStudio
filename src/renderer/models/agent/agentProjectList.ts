@@ -45,6 +45,9 @@ export const PROJECT_LIST_ERROR_NOTE =
 export const PROJECT_LIST_TEMPLATES_NOTE =
   '템플릿 지정 목록을 읽지 못한 상태라 sceneTemplate·hidden·폴더의 hasDefaultTemplate 가 실제와 다를 수 있습니다.';
 
+export const PROJECT_LIST_PROJECT_TEMPLATES_NOTE =
+  'SDStudio 가 프로젝트 템플릿 목록을 아직 읽지 않아 projectTemplates 가 비어 있을 수 있습니다 — project_create 에 template 을 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
+
 export interface ProjectListInput {
   /** 이 폴더만(빈 글자 = 최상위). 없으면 전체. */
   folder: string | undefined;
@@ -79,6 +82,17 @@ function inFolder(folder: string, target: string, includeSubfolders: boolean): b
   // 최상위의 하위 = 전체
   if (target === '') return true;
   return folder.startsWith(target + '/');
+}
+
+/** 스냅숏 전체의 listRevision(쪽·folder 와 무관 — project_create·project_duplicate 가 만든 뒤 다시 계산할 때도 같은 함수) */
+export function snapshotListRevision(snap: AgentProjectListSnapshot): string {
+  const favorites = new Set(snap.favorites);
+  const placed = Array.from(new Set(snap.names)).map((name) => ({
+    name,
+    folder: folderText(snap.folderOf[name]),
+    favorite: favorites.has(name),
+  }));
+  return projectListRevision(placed, snap.folders);
 }
 
 type SnapRead = { ok: true; snap: AgentProjectListSnapshot } | { ok: false; reason: string };
@@ -118,7 +132,7 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
   const favorites = new Set(snap.favorites);
   const placed = names.map((name) => ({ name, folder: folderText(snap.folderOf[name]), favorite: favorites.has(name) }));
   const folderPaths = snap.folders.map((f) => f.path);
-  const listRevision = projectListRevision(placed, snap.folders);
+  const listRevision = snapshotListRevision(snap);
 
   if (input.folder !== undefined && input.folder !== '' && !folderPaths.includes(input.folder)) {
     return toolError(projectFolderMissing(input.folder));
@@ -166,6 +180,7 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
     PROJECT_LIST_NOTE,
     ...(snap.listState === 'error' ? [PROJECT_LIST_ERROR_NOTE] : []),
     ...(snap.templatesUnavailable ? [PROJECT_LIST_TEMPLATES_NOTE] : []),
+    ...(snap.projectTemplatesLoaded === false ? [PROJECT_LIST_PROJECT_TEMPLATES_NOTE] : []),
   ];
   const { result, bytes } = okResult({
     current,
@@ -176,6 +191,8 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
     listRevision,
     folders,
     items,
+    // project_create 의 template 에 넣을 id — 사람의 템플릿 고르기 창과 같은 목록·순서(listRevision 재료 아님)
+    projectTemplates: (snap.projectTemplates ?? []).map((t) => ({ id: t.id, name: t.name })),
     note: notes.join(' '),
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);

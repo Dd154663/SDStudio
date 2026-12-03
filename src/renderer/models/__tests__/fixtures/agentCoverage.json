@@ -4,8 +4,8 @@
     "note": "폴더 복제"
   },
   "drawer:folder:color": {
-    "excluded": "other-scope",
-    "note": "폴더 색"
+    "by": "project_folder",
+    "note": "폴더 색(묶음 3 project_folder — 소문자 #rrggbb 또는 지정 해제)"
   },
   "drawer:folder:delete": {
     "later": "A5",
@@ -20,12 +20,12 @@
     "note": "폴더 기본 템플릿"
   },
   "drawer:folder:new-project": {
-    "excluded": "other-scope",
-    "note": "폴더에 새 프로젝트"
+    "by": "project_create",
+    "note": "폴더에 새 프로젝트(묶음 3 파트 3-5a — folder 지정, 폴더 기본 템플릿 자동 적용. 만든 뒤 열지 않음)"
   },
   "drawer:folder:new-subfolder": {
-    "excluded": "other-scope",
-    "note": "서브폴더 — 폴더"
+    "by": "project_folder",
+    "note": "서브폴더 — project_folder 의 create(상위/하위 경로)"
   },
   "drawer:folder:queue-all": {
     "later": "A7",
@@ -44,8 +44,9 @@
     "note": "폴더 템플릿 상속 끊기 — 폴더·템플릿 영역"
   },
   "drawer:project:clone": {
-    "excluded": "other-scope",
-    "note": "프로젝트 복제 — 다른 프로젝트"
+    "by": "project_duplicate",
+    "partial": true,
+    "note": "프로젝트 복제 중 「이미지 미포함」만(묶음 3 파트 3-5a). 이미지 포함 복제는 나중"
   },
   "drawer:project:delete": {
     "later": "A5",
@@ -80,8 +81,8 @@
     "note": "프로젝트 이름 변경 — 프로젝트 단위(폴더 이동)"
   },
   "global:add-session": {
-    "excluded": "other-scope",
-    "note": "새 프로젝트 — 다른 프로젝트"
+    "by": "project_create",
+    "note": "새 프로젝트(묶음 3 파트 3-5a — 템플릿 고르기는 template 입력. 만든 뒤 열지 않음)"
   },
   "global:artist-tag": {
     "excluded": "other-scope",
@@ -417,8 +418,8 @@
     "note": "이미지 복사"
   },
   "recorded:createFolderRecorded": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "note": "폴더 만들기(묶음 3 project_folder create — 같은 래퍼)"
   },
   "recorded:createGlobalCharacterFolderRecorded": {
     "excluded": "other-scope",
@@ -453,12 +454,13 @@
     "note": "글로벌 캐릭터 프리셋 → 프로젝트(나중 — 범위안 「넣지 않는 것」)"
   },
   "recorded:moveProjectsToFolderRecorded": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "partial": true,
+    "note": "여러 프로젝트 일괄 이동 — project_folder move 가 프로젝트마다 moveToFolderRecorded 로(같은 결과, 일괄 래퍼 자체는 쓰지 않음 — 실패를 삼키지 않으려고)"
   },
   "recorded:moveToFolderRecorded": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "note": "프로젝트 폴더 이동(묶음 3 project_folder move — 프로젝트마다 같은 래퍼, 잠금 조회 먼저)"
   },
   "recorded:removeArtistTagPresetRecorded": {
     "excluded": "other-scope",
@@ -542,12 +544,12 @@
     "note": "추가 프롬프트(extraPrompt 칸)"
   },
   "recorded:setFolderColorRecorded": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "note": "폴더 색(묶음 3 project_folder color — 같은 래퍼)"
   },
   "recorded:setFolderOrderRecorded": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "note": "폴더 순서(묶음 3 project_folder order — 같은 래퍼)"
   },
   "recorded:setGlobalCharacterFolderRecorded": {
     "excluded": "other-scope",
@@ -578,8 +580,8 @@
     "note": "작가 라이브러리(전역 스택)"
   },
   "recorded:toggleFavoriteRecorded": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "note": "프로젝트 즐겨찾기(묶음 3 project_folder favorite — 절대값, 지금 값이 다를 때만 같은 래퍼)"
   },
   "recorded:toggleImageBookmarkRecorded": {
     "later": "A8",
@@ -783,8 +785,8 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:toggle-project-favorite": {
-    "excluded": "other-scope",
-    "note": "프로젝트 즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "note": "프로젝트 즐겨찾기(묶음 3 project_folder favorite)"
   },
   "shortcut:undo": {
     "excluded": "by-design",
@@ -796,8 +798,8 @@
     "note": "빈 씬 추가 — 생성 씬만(op add, 화면과 같은 처음 값·맨 끝). 변형 씬 새로 만들기는 나중"
   },
   "toolbar:add-session": {
-    "excluded": "other-scope",
-    "note": "새 프로젝트 — 다른 프로젝트"
+    "by": "project_create",
+    "note": "새 프로젝트(묶음 3 파트 3-5a — 템플릿 고르기는 template 입력. 만든 뒤 열지 않음)"
   },
   "toolbar:artist-breakdown": {
     "later": "A7",
@@ -1019,8 +1021,8 @@
     "note": "프롬프트 칸만(스텝·샘플링 등 비용 값은 A7)"
   },
   "undo:groupProjectFolderOps": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더 작업 묶음"
+    "by": "project_folder",
+    "note": "프로젝트 폴더 작업 묶음 — project_folder 한 호출 = 묶음 하나(전역 되돌리기 1항목)"
   },
   "undo:movePieceInLibrary": {
     "excluded": "not-yet",

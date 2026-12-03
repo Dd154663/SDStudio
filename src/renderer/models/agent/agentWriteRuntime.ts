@@ -46,6 +46,10 @@
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
 //   · 작업 공간 범위의 기록(묶음 3 파트 3-2 — 세션 없음): recordWorkspaceApplied 가 넘겨받은 것(전역 되돌리기 항목 id 포함)을 그대로
 //     models/agentActivityApp 의 recordAgentWorkspaceActivity 에 넘긴다. 이 실행기가 잡아 둔 프로젝트 스택 항목(lastEntry)은 쓰지 않는다.
+//   · 프로젝트 만들기·이미지 미포함 복제(묶음 3 파트 3-5a project_create·project_duplicate): 실제 호출은 models/agentProjectCreateApp.ts
+//     (재스캔 → 같은 동기 구간의 이름·물리 폴더 확인 → 서비스 시작). 여기서는 넘기기만 한다. 바쁨 조회는 위 resourceBusyOf 그대로.
+//   · 프로젝트 폴더 정리(묶음 3 project_folder): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
+//     여기서는 넘기기만 한다.
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -89,6 +93,8 @@ import type {
 import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
 import type { AgentActivityRecord, AgentWorkspaceActivityRecord } from '../agentActivity';
 import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActivityApp';
+import { agentProjectTemplatesFor, createProjectForAgent, duplicateProjectForAgent } from '../agentProjectCreateApp';
+import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
@@ -655,10 +661,17 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
           ...(rec.targets ? { targets: rec.targets } : {}),
           ...(typeof rec.project === 'string' ? { project: rec.project } : {}),
           ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
+          ...(typeof rec.createdProject === 'string' ? { createdProject: rec.createdProject } : {}),
         });
       } catch {
         /* 기록·알림 실패는 도구 결과와 무관 */
       }
     },
+    projectBusyByName: (name) => resourceBusyOf(name),
+    projectTemplatesFor: (folder) => agentProjectTemplatesFor(folder),
+    createProject: (req, signal) => createProjectForAgent(req, signal),
+    duplicateProjectShallow: (req, signal) => duplicateProjectForAgent(req, signal),
+    projectFolderSidecar: () => projectFolderSidecarForAgent(),
+    applyProjectFolder: (req, signal) => applyProjectFolderForAgent(req, signal),
   };
 }
