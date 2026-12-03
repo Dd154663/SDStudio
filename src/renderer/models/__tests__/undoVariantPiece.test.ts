@@ -4,7 +4,7 @@
  *    등록된 변형 씬만, 1초 병합·편집 세션, 프리셋 객체가 바뀌어도 그 씬의 지금 프리셋에 씀), 중간 프롬프트 편집 세션(slots+prompt),
  *    이미지 업로드(빈 칸·차 있는 칸 모두 새 파일 + 경로·해상도 1항목 — 저장 실패·씬 사라짐은 기록 없음), 크기 맞추기, 일괄 첨부·마스크·강도/노이즈(여러 씬 1항목·역순·바뀐 씬 수 라벨)
  *  - 「해당 이미지로 인페인트」 = 새 파일 + 이미지·해상도 1항목(소스 검사 + 같은 키 묶음 동작)
- *  - 파일 덮어쓰기 경로(미러 업로드·미러 캔버스)는 기록 헬퍼를 부르지 않음(소스 검사)
+ *  - 미러 업로드는 기록 헬퍼를 부르지 않음(소스 검사). 미러 캔버스 갱신 = 같으면 건너뜀·다르면 새 파일 + 두 경로·해상도·자르기 위치 1항목
  *  - 인페인트 마스크 저장(단추·닫을 때) = 새 파일 + 마스크 경로 1항목, preset.mask 반응·초기화 변경 표시(소스 검사 + 같은 키 동작)
  *  - 로컬 조각: 그룹 추가·삭제(원래 자리)·조각 추가·삭제·이름(되돌림 라벨 B → A)·내용(편집 세션)·랜덤 줄 모드·순서 드래그·
  *    JSON 불러오기·전역 → 로컬 복사(병합), 조각 객체 참조 유지, 전역 범위 미기록, 되살린 뒤 onRestored
@@ -28,6 +28,7 @@ import {
   editVariantScenesFields,
   IMAGE_ATTACH_KEYS,
   MASK_APPLY_KEYS,
+  MIRROR_CANVAS_KEYS,
   resetVariantUndoState,
   setVariantPresetField,
   STRENGTH_BATCH_KEYS,
@@ -543,12 +544,9 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
   };
   const RECORDERS = /Variant|editSceneFields|undoService|setWorkflowField|touch\w*Edit/;
 
-  test('미러 업로드·미러 캔버스 갱신은 기록 헬퍼를 부르지 않는다', () => {
+  test('미러 업로드는 기록 헬퍼를 부르지 않는다(미러 캔버스 갱신은 묶음 2 조각 4 부터 기록 — 아래 테스트)', () => {
     const ipe = read('componenets/InPaintEditor.tsx');
-    for (const marker of [
-      'const uploadMirrorImage = async',
-      'const refreshMirrorCanvas = async',
-    ]) {
+    for (const marker of ['const uploadMirrorImage = async']) {
       expect(block(ipe, marker)).not.toMatch(RECORDERS);
     }
     // 이미지 로드 뒤 Focused 사각형 맞춤(시스템 보정)도 기록하지 않는다
@@ -601,9 +599,8 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
     expect(fn.slice(fn.indexOf('editVariantFields(')).replace(/\}\s*finally[\s\S]*$/, '')).not.toMatch(/await/);
     // 단추는 그 함수만 부른다
     expect(block(ipe, 'aria-label="결과 이미지를 원본으로 적용"')).toMatch(/onClick=\{applyResultAsSource\}$/);
-    // 편집기에 남은 제자리 덮어쓰기는 미러 캔버스(조각 4 대상)의 이미지·마스크 두 곳뿐
-    expect(ipe.match(/writeVibeImage\(/g)).toHaveLength(2);
-    expect(block(ipe, 'const refreshMirrorCanvas = async').match(/writeVibeImage\(/g)).toHaveLength(2);
+    // 편집기에 제자리 덮어쓰기는 남아 있지 않다(조각 4 로 미러 캔버스까지 새 파일)
+    expect(ipe).not.toMatch(/writeVibeImage\(/);
     // 「해당 이미지로 인페인트」도 같은 그림이면 새 파일을 만들지 않는다(해상도 맞춤은 그대로)
     const rep = block(read('componenets/SceneQueueControl.tsx'), 'const replaceInpaintSceneImage = async');
     expect(rep).toMatch(/currentImageMatches\(\(\) => imageService\.fetchVibeImage\(session, prev\), image\)/);
@@ -653,6 +650,79 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
     expect(un.match(/record\.cancel\(\);/g)).toHaveLength(2);
     // 첫 await 전 동기 부분에 trackPendingMaskSave 가 있다(정리 함수에 await 없음)
     expect(un).not.toMatch(/await/);
+  });
+
+  test('묶음 2 조각 4: 미러 캔버스 키 묶음 = 두 경로·해상도 3·자르기 위치 1항목, 되돌림·다시 실행', async () => {
+    const { service } = harness();
+    const { session, scenes } = makeSession('M');
+    const [m] = scenes;
+    m.preset.image = 'result.png';
+    m.preset.mask = 'old-mask.png';
+    m.resolution = 'custom';
+    m.resolutionWidth = 1600;
+    m.resolutionHeight = 1024;
+    m.mirrorCropX = 832;
+    editVariantFields(session, m, MIRROR_CANVAS_KEYS, UNDO_TEXT.mirrorCanvasRefresh('M'), () => {
+      m.preset.image = 'canvas.png';
+      m.preset.mask = 'new-mask.png';
+      m.resolutionWidth = 1856;
+      m.mirrorCropX = 960;
+    }, { service });
+    expect(service.entries(session).past.map((e) => e.label)).toEqual([UNDO_TEXT.mirrorCanvasRefresh('M')]);
+    await service.undo(session);
+    expect([m.preset.image, m.preset.mask, m.resolution, m.resolutionWidth, m.resolutionHeight, m.mirrorCropX]).toEqual([
+      'result.png',
+      'old-mask.png',
+      'custom',
+      1600,
+      1024,
+      832,
+    ]);
+    await service.redo(session);
+    expect([m.preset.image, m.preset.mask, m.resolutionWidth, m.mirrorCropX]).toEqual(['canvas.png', 'new-mask.png', 1856, 960]);
+    // 자르기 위치가 없던 씬(undefined)으로도 되돌아간다
+    const { session: s2, scenes: sc2 } = makeSession('N');
+    const [n] = sc2;
+    editVariantFields(s2, n, MIRROR_CANVAS_KEYS, UNDO_TEXT.mirrorCanvasRefresh('N'), () => {
+      n.preset.image = 'canvas2.png';
+      n.mirrorCropX = 960;
+    }, { service });
+    await service.undo(s2);
+    expect(n.mirrorCropX).toBeUndefined();
+    expect(n.preset.image).toBe('N-img.png');
+  });
+
+  test('묶음 2 조각 4: 미러 캔버스 갱신은 메모 → 내용 비교 → 새 파일 → 생존·시작 값 대조 → 동기 기록', () => {
+    const ipe = read('componenets/InPaintEditor.tsx');
+    const fn = block(ipe, 'const refreshMirrorCanvas = async');
+    expect(fn).not.toMatch(/writeVibeImage/);
+    // ① 메모가 맞으면 캔버스를 만들지도 않고 돌아간다
+    const hit = fn.indexOf('mirrorCanvasMemoHit(');
+    expect(hit).toBeGreaterThan(0);
+    expect(hit).toBeLessThan(fn.indexOf('prepareMirrorCanvas('));
+    // ② 지금 파일 내용과 칸마다 비교(data URI 머리를 뗀 내용 비교 = currentImageMatches) → 판정 → 새 파일
+    expect(fn).toMatch(/currentImageMatches\(\(\) => imageService\.fetchVibeImage\(session, prevImage\), result\.canvas\)/);
+    expect(fn).toMatch(/currentImageMatches\(\(\) => imageService\.fetchVibeImage\(session, prevMask\), result\.mask\)/);
+    expect(fn).toMatch(/planMirrorCanvasWrite\(\{ image: prevImage, mask: prevMask, imageSame, maskSame \}\)/);
+    expect(fn).toMatch(/plan\.storeImage \? await imageService\.storeVibeImage\(session, result\.canvas\) : prevImage!/);
+    expect(fn).toMatch(/plan\.storeMask \? await imageService\.storeVibeImage\(session, result\.mask\) : prevMask!/);
+    // 대입 직전: 프로젝트·씬 생존, 두 경로·미러 원본·모드가 시작 때 그대로
+    expect(fn).toMatch(/!maskTargetAlive\(session, scene, wasLive\)/);
+    expect(fn).toMatch(/scene\.preset\.image !== prevImage/);
+    expect(fn).toMatch(/scene\.preset\.mask !== prevMask/);
+    expect(fn).toMatch(/session\.mirrorImage !== source/);
+    // 차 있던 칸이 바뀔 때만 기록(빈 칸 첫 채움은 대입만), 기록은 await 를 건너지 않는다
+    expect(fn).toMatch(
+      /if \(plan\.record\) \{\s*editVariantFields\(session, scene, MIRROR_CANVAS_KEYS, UNDO_TEXT\.mirrorCanvasRefresh\(scene\.name\), assign\);\s*\} else \{\s*assign\(\);\s*\}/,
+    );
+    expect(fn.lastIndexOf('storeVibeImage(')).toBeLessThan(fn.indexOf('editVariantFields('));
+    expect(fn.slice(fn.indexOf('const assign = ()'))).not.toMatch(/await/);
+    // 기록 키 = 캔버스·마스크 경로 + 해상도 3 + 자르기 위치
+    const vsu = read('models/variantSceneUndo.ts');
+    expect(vsu).toMatch(
+      /MIRROR_CANVAS_KEYS: VariantFieldKeys = \{\s*scene: \[\.\.\.VARIANT_RESOLUTION_KEYS, 'mirrorCropX'\],\s*preset: \['image', 'mask'\],\s*\}/,
+    );
+    expect(read('models/sceneFieldUndo.ts')).toMatch(/\| 'mirrorCropX'/);
   });
 
   test('묶음 2 조각 3: preset.mask 반응(자기 저장은 한 번 쓰고 비움)·초기화 변경 표시·다시 읽기 번호', () => {

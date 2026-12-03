@@ -3,12 +3,15 @@
 //
 // · 기록은 호출부(InPaintEditor·PreSetEditor 이미지 칸·i2iBatchFlow·variantBatchFlow)의 사용자 동작 지점에서만 이 모듈의
 //   헬퍼로 한다. 편집 창의 이미지 크기 변경 때 Focused 사각형 맞춤(마운트·이미지 로드 보정)·조합 탭을 열 때 첫 조각 보장·
-//   미러 캔버스 갱신은 헬퍼를 거치지 않는다(기록 금지).
+//   미러 캔버스의 빈 칸 첫 채움은 헬퍼를 거치지 않는다(기록 금지).
 // · 씬은 손잡이(undoRef)로, 프리셋은 실행 시점에 「그 씬의 지금 프리셋」으로 따라간다(씬 내용 복제 되돌림이 프리셋 객체를
 //   새로 만들어도 이어진다). 세션에 등록되지 않은 변형 씬(초안)은 대입만 하고 기록하지 않는다.
 // · 조합(slots) 편집은 같은 SlotEditor 라 sceneFieldUndo(U2b)가 이미 기록한다 — 여기서는 중간 프롬프트처럼 slots 와 프리셋 칸을
 //   함께 바꾸는 동작만 slots 를 담는다(중복 기록 없음).
-// · 파일을 덮어쓰는 동작(미러 이미지 업로드·미러 캔버스 갱신·외부 편집기)은 기록하지 않는다(보류 D20).
+// · 미러 이미지 업로드·외부 편집기는 기록하지 않는다(보류 D20).
+//   미러 캔버스 갱신(InPaintEditor.refreshMirrorCanvas, 판정 models/mirrorCanvasRefresh)은 재료가 같으면 건너뛰고, 차 있던 칸의
+//   내용이 달라질 때만 **새 파일에 저장한 뒤 경로를 바꾸며** 두 경로·해상도 3·자르기 위치(MIRROR_CANVAS_KEYS)를 1항목
+//   (「미러 캔버스 다시 만들기: X」)에 담는다(묶음 2 조각 4). 옛 파일은 남김.
 //   인페인트 편집기의 마스크 저장(확인·생성 단추와 닫을 때 자동 저장)은 덮어쓰지 않고 **새 파일에 저장한 뒤 경로(preset.mask)를
 //   바꾼다** — 실제로 그렸을 때만(models/inpaintMaskSave 의 판정) 경로 1항목(「인페인트 마스크 저장: X」), 되돌림 = 옛 경로,
 //   옛 파일은 남김. 경로가 비었을 때의 첫 채움(빈 마스크)은 기록하지 않는다. 단추는 저장 뒤 editVariantFields, 닫을 때는
@@ -45,6 +48,11 @@ export const IMAGE_ATTACH_KEYS: VariantFieldKeys = {
   preset: ['image', 'strength', 'noise', 'mask', ...VARIANT_FOCUS_KEYS],
 };
 /** 「인페인트 마스크 일괄 적용」(variantBatchFlow.applyMaskToScenes) */
+/** 미러 캔버스 다시 만들기 = 캔버스·마스크 경로 + 캔버스 크기에 맞춘 해상도 3필드·자르기 위치(묶음 2 조각 4) */
+export const MIRROR_CANVAS_KEYS: VariantFieldKeys = {
+  scene: [...VARIANT_RESOLUTION_KEYS, 'mirrorCropX'],
+  preset: ['image', 'mask'],
+};
 export const MASK_APPLY_KEYS: VariantFieldKeys = { preset: ['mask', ...VARIANT_FOCUS_KEYS] };
 /** 「강도·노이즈 일괄 변경」(variantBatchFlow.openStrengthBatchFlow) */
 export const STRENGTH_BATCH_KEYS: VariantFieldKeys = { preset: ['strength', 'noise'] };

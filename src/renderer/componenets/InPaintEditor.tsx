@@ -54,6 +54,7 @@ import {
   beginVariantSlide,
   captureVariantFields,
   editVariantFields,
+  MIRROR_CANVAS_KEYS,
   setVariantPresetField,
   touchVariantEdit,
   VARIANT_FOCUS_RECT_KEYS,
@@ -61,6 +62,7 @@ import {
 } from '../models/variantSceneUndo';
 import { sceneInSession } from '../models/sceneStructureUndo';
 import { currentImageMatches } from '../models/variantImageSame';
+import { mirrorCanvasMemoHit, MirrorCanvasMemo, planMirrorCanvasWrite } from '../models/mirrorCanvasRefresh';
 import { observer } from 'mobx-react-lite';
 import { InnerPreSetEditor } from './PreSetEdtior';
 import { ComboPromptEditor } from './ComboPromptEditor';
@@ -190,6 +192,8 @@ const InPaintEditor = observer(
         wasLive,
         inSession: sceneInSession(session, scene),
       });
+    // 이 편집기가 마지막으로 만든 미러 캔버스의 재료·결과 — 같으면 다음 갱신을 건너뛴다(mirrorCanvasRefresh)
+    const mirrorMemoRef = useRef<MirrorCanvasMemo | null>(null);
     const [brushSize, setBrushSize] = useState(brushSizeSaved);
     const [eraserMode, setEraserMode] = useState(false);
     const [brushing, setBrushing] = useState(true);
@@ -450,43 +454,77 @@ const InPaintEditor = observer(
       input.click();
     };
 
+    // 미러 캔버스 갱신(묶음 2 조각 4) — 재료가 같으면 건너뛰고, 다르면 새 파일 + 경로 기록(옛 파일은 지우지 않는다).
+    // 두 겹: ① 이 편집기가 마지막으로 만든 것과 재료(씬·미러 원본·모드·두 경로)가 같으면 캔버스를 만들지도 않는다
+    // ② 아니면 만들어서 지금 파일 내용과 비교하고, 칸마다 같으면 그대로 둔다. 빈 칸을 처음 채우는 것은 기록하지 않는다
+    // (마운트·미러 이미지 올리기 직후의 자동 채움). 차 있던 칸의 경로가 바뀔 때만 1항목 — 「결과 이미지를 원본으로」로
+    // 들어간 결과를 캔버스가 밀어내도 되돌리기로 꺼낼 수 있다. 저장(await) 뒤 생존·시작 값을 다시 확인하고 대입·기록은
+    // 동기로 한다. 해상도·자르기 위치는 전처럼 매번 캔버스에 맞춘다.
+    const applyMirrorSize = (scene: InpaintScene, r: { width: number; height: number; cropX: number }) => {
+      scene.resolution = 'custom';
+      scene.resolutionWidth = r.width;
+      scene.resolutionHeight = r.height;
+      scene.mirrorCropX = r.cropX;
+    };
     const refreshMirrorCanvas = async () => {
-      if (!curSession?.mirrorImage) return;
-      const srcData = await imageService.fetchVibeImage(
-        curSession!,
-        curSession.mirrorImage,
-      );
+      const session = curSession;
+      const scene = editingScene;
+      const source = session?.mirrorImage;
+      if (!session || !source || !scene.preset) return;
+      const mode = session.mirrorMode || 'blank';
+      const prevImage: string | undefined = scene.preset.image;
+      const prevMask: string | undefined = scene.preset.mask;
+      const memo = mirrorMemoRef.current;
+      if (memo && mirrorCanvasMemoHit(memo, { scene, source, mode, image: prevImage, mask: prevMask })) {
+        runInAction(() => applyMirrorSize(scene, memo));
+        return;
+      }
+      const wasLive = sceneInSession(session, scene);
+      const srcData = await imageService.fetchVibeImage(session, source);
       if (!srcData) return;
-      const srcBase64 = dataUriToBase64(srcData);
-      const result = await prepareMirrorCanvas(srcBase64, curSession!.mirrorMode || 'blank');
-      if (!editingScene.preset.image) {
-        editingScene.preset.image = await imageService.storeVibeImage(
-          curSession!,
-          result.canvas,
-        );
+      const result = await prepareMirrorCanvas(dataUriToBase64(srcData), mode);
+      const [imageSame, maskSame] = await Promise.all([
+        prevImage
+          ? currentImageMatches(() => imageService.fetchVibeImage(session, prevImage), result.canvas)
+          : false,
+        prevMask ? currentImageMatches(() => imageService.fetchVibeImage(session, prevMask), result.mask) : false,
+      ]);
+      const plan = planMirrorCanvasWrite({ image: prevImage, mask: prevMask, imageSame, maskSame });
+      const nextImage = plan.storeImage ? await imageService.storeVibeImage(session, result.canvas) : prevImage!;
+      const nextMask = plan.storeMask ? await imageService.storeVibeImage(session, result.mask) : prevMask!;
+      // 그사이 프로젝트·씬이 사라졌거나 경로·미러 원본·모드가 바뀌었으면 대입하지 않는다(쓴 파일은 남음)
+      if (
+        !maskTargetAlive(session, scene, wasLive) ||
+        !scene.preset ||
+        scene.preset.image !== prevImage ||
+        scene.preset.mask !== prevMask ||
+        session.mirrorImage !== source ||
+        (session.mirrorMode || 'blank') !== mode
+      )
+        return;
+      const assign = () => {
+        runInAction(() => {
+          if (nextImage !== prevImage) scene.preset.image = nextImage;
+          if (nextMask !== prevMask) scene.preset.mask = nextMask;
+          applyMirrorSize(scene, result);
+        });
+      };
+      if (plan.record) {
+        editVariantFields(session, scene, MIRROR_CANVAS_KEYS, UNDO_TEXT.mirrorCanvasRefresh(scene.name), assign);
       } else {
-        await imageService.writeVibeImage(
-          curSession!,
-          editingScene.preset.image,
-          result.canvas,
-        );
+        assign();
       }
-      if (!editingScene.preset.mask) {
-        editingScene.preset.mask = await imageService.storeVibeImage(
-          curSession!,
-          result.mask,
-        );
-      } else {
-        await imageService.writeVibeImage(
-          curSession!,
-          editingScene.preset.mask,
-          result.mask,
-        );
-      }
-      editingScene.resolution = 'custom';
-      editingScene.resolutionWidth = result.width;
-      editingScene.resolutionHeight = result.height;
-      editingScene.mirrorCropX = result.cropX;
+      mirrorMemoRef.current = {
+        scene,
+        source,
+        mode,
+        image: nextImage,
+        mask: nextMask,
+        width: result.width,
+        height: result.height,
+        cropX: result.cropX,
+      };
+      if (scene !== editingSceneRef.current) return;
       setImage(result.canvas);
       setWidth(result.width);
       setHeight(result.height);

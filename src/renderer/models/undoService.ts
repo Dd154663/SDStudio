@@ -324,6 +324,7 @@ export const UNDO_TEXT = {
   variantImageFromResult: (name: string) => `해당 이미지로 인페인트: ${name}`,
   variantResultToSource: (name: string) => `결과 이미지를 원본으로: ${name}`,
   variantMaskSave: (name: string) => `인페인트 마스크 저장: ${name}`,
+  mirrorCanvasRefresh: (name: string) => `미러 캔버스 다시 만들기: ${name}`,
   variantFitResolution: (name: string) => `이미지 크기로 해상도 맞추기: ${name}`,
   imageAttachBatch: (count: number) => `일괄 이미지 첨부 ${count}개 씬`,
   maskApplyBatch: (count: number) => `인페인트 마스크 일괄 적용 ${count}개 씬`,

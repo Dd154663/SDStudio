@@ -854,14 +854,14 @@
     },
     {
       "id": "E29c",
-      "grade": "E",
+      "grade": "C",
       "title": "미러 캔버스 갱신(변형 씬 이미지·마스크)",
       "entry": ["renderer/componenets/InPaintEditor.tsx#refreshMirrorCanvas"],
       "kind": "edit",
       "humanConfirm": false,
-      "recovery": { "desktop": "none", "android": "none" },
-      "expect": { "desktop": "closed:recovery-none", "android": "closed:recovery-none" },
-      "note": "단추 외에 편집기 안에서 저절로도 불림"
+      "recovery": { "desktop": "undo", "android": "undo" },
+      "expect": { "desktop": "open", "android": "open" },
+      "note": "묶음 2 조각 4(2026-12-03): 재료(미러 원본·모드·두 경로)가 같거나 만든 캔버스가 지금 파일과 같으면 건너뜀. 다르면 새 파일로 저장하고 경로·해상도·자르기 위치를 1항목에 기록(옛 파일은 남김). 빈 칸의 첫 채움은 기록 없음. 단추 외에 편집기 안에서 저절로도 불림"
     },
     {
       "id": "E29d",

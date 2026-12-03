@@ -45,6 +45,7 @@ export type SceneFieldKey =
   | 'resolution'
   | 'resolutionWidth'
   | 'resolutionHeight'
+  | 'mirrorCropX'
   | 'workflowType'
   | 'preset'
   | 'comboMode';
