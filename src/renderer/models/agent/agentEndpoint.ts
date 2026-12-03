@@ -10,6 +10,7 @@
 // 취소(ctx.signal): 시작 때·확인 뒤에 보고, 쓰기 도구는 executeWrite 의 동기 구간에서 한 번 더 본다.
 
 import {
+  ActionAnnotationKey,
   ActionContext,
   ActionInputError,
   ActionKind,
@@ -28,8 +29,11 @@ import {
 import { isActionOpen, judge } from './agentGate';
 import type { AgentPermissionMode } from './agentPermission';
 
-/** 접속점에 여는 행동 종류. delete 는 덩어리 1 파트 1-3(씬 삭제 — 휴지통행)에서 열었다. generate 는 닫힘. */
-export const AGENT_ENDPOINT_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete'];
+/**
+ * 접속점에 여는 행동 종류. delete 는 덩어리 1 파트 1-3(씬 삭제 — 휴지통행)에서 열었다. create(만들기)는 묶음 3 파트 3-2 에서 열었다
+ * (그 종류의 도구는 뒤 파트에서 등록). generate 는 닫힘.
+ */
+export const AGENT_ENDPOINT_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'create'];
 
 export interface AgentToolResult {
   content: { type: 'text'; text: string }[];
@@ -52,9 +56,11 @@ export const NOT_YET_PREVIEWABLE = '이 작업의 미리보기(계획 모드)는
  * edit: 읽기 전용 아님 / 파괴적 아님(고친 것은 되돌리기 한 번으로 돌아간다 — recovery 'undo') /
  *   멱등(같은 입력으로 다시 부르면 첫 호출이 바꾼 개정 번호와 맞지 않아 거부되고, 바뀔 것이 없던 호출은 다시 불러도 바뀔 것이 없다 —
  *   같은 입력의 반복이 더 바꾸는 것이 없다). 이 표시는 「edit 종류는 모두 revision 을 받아 대조한다」는 계약에 기댄다
- *   (agentGate.test.ts 가 등록부의 edit 정의마다 revision 필수를 확인한다).
+ *   (agentGate.test.ts 가 등록부의 edit 정의마다 revision 필수를 확인한다 — 종류 'edit' 만 거른다).
+ * create(묶음 3 파트 3-2): 읽기 전용 아님 / 파괴적 아님(아무것도 지우거나 덮지 않음) / 멱등 아님(같은 호출을 다시 보내면 두 번째는
+ *   이름 충돌로 거절되겠지만, 만들기는 개정 번호 대조가 없어 MCP 뜻의 멱등이라고 적지 않는다). revision 필수 계약은 create 에 걸지 않는다.
  */
-export function annotationsForKind(kind: ActionKind) {
+export function annotationsForKind(kind: ActionKind): Record<ActionAnnotationKey, boolean> {
   switch (kind) {
     case 'read':
       return { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -62,9 +68,19 @@ export function annotationsForKind(kind: ActionKind) {
       return { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
     case 'delete':
       return { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+    case 'create':
+      return { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
     default:
       return { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
   }
+}
+
+/**
+ * 정의 하나의 annotations — 종류의 값(annotationsForKind)에 정의의 annotations 칸을 덮는다(칸 순서는 종류의 값 그대로).
+ * 칸이 없는 정의는 annotationsForKind 와 같다. 덮어쓰기는 조심스러운 쪽만 허용된다(등록 검사 validateActionDef).
+ */
+export function annotationsForDef(def: Pick<AnyActionDef<unknown>, 'kind' | 'annotations'>): Record<ActionAnnotationKey, boolean> {
+  return def.annotations ? { ...annotationsForKind(def.kind), ...def.annotations } : annotationsForKind(def.kind);
 }
 
 function exposed<D>(
@@ -89,7 +105,7 @@ export function endpointToolList<D>(
         title: d.title,
         description: d.description,
         inputSchema: d.inputSchema,
-        annotations: { ...annotationsForKind(d.kind), title: d.title },
+        annotations: { ...annotationsForDef(d), title: d.title },
       })),
   };
 }

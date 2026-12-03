@@ -1,0 +1,55 @@
+// AI 에이전트 묶음 3 — project_list(작업 공간 읽기)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스 이름을 모른다).
+//
+// 부르는 쪽은 agentRuntime.ts 의 deps(projectList·projectOpenElsewhere) 하나. 숨김 스위치가 없으면 접속점이 없어 부르는 길이 없다.
+// **메모리에 이미 있는 값만 읽는다**: 프로젝트 목록(list)·폴더 배치(folderMap)·폴더(getOrderedFolders — 사람 화면과 같은 순서)·폴더 색·
+// 즐겨찾기·목록 상태(listState)·씬 템플릿/숨김 지정·폴더 기본 템플릿(지정과 그 템플릿 이름)·최근 연 목록(localStorage)·이 창의 프로젝트.
+// 부르지 않는 것: 목록 재스캔(update·refreshList 류), 프로젝트 로드(get — 마이그레이션·.bak 쓰기 부수효과), 지연 로드(ensureLoaded),
+// 저장·쓰기 계열 전부. 돌려주는 배열·객체는 새로 만든 사본이다(서비스의 observable 을 넘기지 않음).
+// 다른 창 잠금 조회는 main 의 project-lock-query(잠금 표를 읽기만 — 소유 창이 사라진 줄을 메모리에서 걷어 내는 것 말고는 바꾸지 않음).
+import { backend, projectTemplateService, sessionService, templateService } from '.';
+import { appState } from './AppService';
+import { getRecentProjects } from './recentProjects';
+import type { AgentProjectListSnapshot, AgentWorkspaceFolderView } from './agent/agentReadTools';
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** 작업 공간 스냅숏(부작용 없음). 서비스가 준비되지 않아 읽다 던지면 그대로 던진다(도구가 오류로 답함). */
+export function readAgentProjectList(): AgentProjectListSnapshot {
+  const names = strings(sessionService.list());
+  const map = sessionService.folderMap ?? {};
+  const folderOf: Record<string, string> = {};
+  for (const n of names) {
+    const f = map[n];
+    folderOf[n] = typeof f === 'string' ? f : '';
+  }
+  const folders: AgentWorkspaceFolderView[] = strings(sessionService.getOrderedFolders()).map((path) => {
+    const color = sessionService.getFolderColor(path);
+    const ft = templateService.getFolderTemplate(path);
+    const tplName = ft ? projectTemplateService.get(ft.templateId)?.name : undefined;
+    return {
+      path,
+      ...(typeof color === 'string' && color ? { color } : {}),
+      ...(ft ? { defaultTemplate: typeof tplName === 'string' && tplName ? { name: tplName } : {} } : {}),
+    };
+  });
+  const state = sessionService.listState;
+  const current = appState.curSession?.name;
+  return {
+    listState: state === 'ready' || state === 'error' ? state : 'loading',
+    names,
+    folderOf,
+    folders,
+    favorites: Array.from(sessionService.favorites ?? []),
+    sceneTemplates: strings(templateService.sceneNames),
+    hidden: strings(templateService.hiddenNames),
+    templatesUnavailable: !!templateService.loadFailed,
+    recent: strings(getRecentProjects()),
+    current: typeof current === 'string' && current ? current : null,
+  };
+}
+
+/** 다른 SDStudio 창에 열려 있는가(잠금 조회 — 읽기만). 조회가 던지면 그대로 던진다(도구가 그 항목을 「모름」으로). */
+export async function projectOpenInOtherWindow(name: string): Promise<boolean> {
+  const r = await backend.queryProjectLock(name);
+  return !!r && r.locked === true && r.mine !== true;
+}

@@ -7,8 +7,40 @@
 import type { PromptStyleMode } from './promptStyleCheck';
 import type { AgentConnectionKind } from '../../../shared/agentSettings';
 
-export type ActionKind = 'read' | 'edit' | 'delete' | 'generate';
-export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'generate'];
+/**
+ * 행동 종류. create = 새것을 만들기(프로젝트·사본·씬 템플릿 — 덩어리 1 묶음 3 파트 3-2). 아무것도 지우거나 덮지 않으므로 권한 종류는
+ * 편집과 같다(agentPermission.permissionKindOf('create') = 'edit'). 되살릴 길은 정의마다 적는다(만든 프로젝트 = 사람이 프로젝트 삭제 →
+ * 30일 휴지통이라 recovery 'trash') — 「복원 불필요」(RECOVERY_NONE_NEEDED_KINDS)에는 넣지 않는다.
+ */
+export type ActionKind = 'read' | 'edit' | 'delete' | 'generate' | 'create';
+export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'generate', 'create'];
+
+/**
+ * 대상 범위(덩어리 1 묶음 3 파트 3-2). project = 이 창에 열린 프로젝트를 다룸(기본값 — 칸을 적지 않은 정의는 모두 이것).
+ * workspace = 작업 공간(프로젝트 목록·폴더·새 프로젝트) — 관문이 「프로젝트가 열려 있음·그 프로젝트가 미러 아님·그 프로젝트의 잠금이
+ * 이 창의 것·편집 중인 씬」을 요구하지 않는다(agentGate.blockedForWrite 의 갈래). 대상 프로젝트별 확인은 정의의 준비 단계가 한다.
+ */
+export type ActionScope = 'project' | 'workspace';
+export const ACTION_SCOPES: readonly ActionScope[] = ['project', 'workspace'];
+
+/** 정의의 대상 범위(칸이 없으면 project). */
+export function actionScopeOf(def: { scope?: ActionScope }): ActionScope {
+  return def.scope ?? 'project';
+}
+
+/** MCP annotations 의 칸(접속점이 종류에서 계산한 값 — agentEndpoint.annotationsForKind) */
+export type ActionAnnotationKey = 'readOnlyHint' | 'destructiveHint' | 'idempotentHint' | 'openWorldHint';
+
+/**
+ * 정의 단위로 annotations 를 덮어쓸 때 허용되는 값 = 조심스러운 쪽뿐(등록 검사). 덮어쓰기는 호스트가 확인 없이 부르지 않게 하려는
+ * 쪽으로만 쓴다 — 예: 데이터는 안 바꾸지만 화면을 바꾸는 read 도구(project_open)를 readOnlyHint false 로.
+ */
+export const ACTION_ANNOTATION_CAUTIOUS: Readonly<Record<ActionAnnotationKey, boolean>> = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: true,
+};
 
 /**
  * 되살릴 방법.
@@ -117,6 +149,13 @@ export interface ActionDef<I = unknown, O = unknown, D = unknown> {
   /** 모델에게 주는 설명 */
   description: string;
   kind: ActionKind;
+  /** 대상 범위(선택 — 없으면 project, 열린 프로젝트). 위 ActionScope 참고. */
+  scope?: ActionScope;
+  /**
+   * MCP annotations 를 정의 단위로 덮어쓰는 칸(선택). 접속점은 종류의 값에 이 칸을 덮는다. 값은 ACTION_ANNOTATION_CAUTIOUS 의
+   * 조심스러운 쪽만 허용된다(등록 검사).
+   */
+  annotations?: Readonly<Partial<Record<ActionAnnotationKey, boolean>>>;
   /** 평평한 JSON Schema(type object·additionalProperties false·$ref/oneOf/anyOf/allOf/nullable 없음) */
   inputSchema: Record<string, unknown>;
   /** 실행 전 입력 검증. 맞지 않으면 ActionInputError(사유)를 던진다. */
@@ -213,6 +252,29 @@ export function validateActionDef(def: AnyActionDef<unknown>): void {
     }
   } else if (typeof def.recovery !== 'function') {
     throw new ActionRegistryError(`${where}: recovery 가 없습니다.`);
+  }
+  if (def.scope !== undefined && !ACTION_SCOPES.includes(def.scope)) {
+    throw new ActionRegistryError(`${where}: scope 는 'project' 또는 'workspace' 여야 합니다.`);
+  }
+  if (def.scope === 'workspace' && def.targetScenes !== undefined) {
+    // 작업 공간 범위는 「편집 중인 씬」 판정을 하지 않는다 — 씬을 건드리는 정의는 열린 프로젝트 범위여야 한다.
+    throw new ActionRegistryError(`${where}: 작업 공간(workspace) 범위에는 targetScenes 를 둘 수 없습니다.`);
+  }
+  if (def.annotations !== undefined) {
+    const a = def.annotations as unknown;
+    if (!a || typeof a !== 'object' || Array.isArray(a)) {
+      throw new ActionRegistryError(`${where}: annotations 는 객체여야 합니다.`);
+    }
+    for (const [key, value] of Object.entries(a as Record<string, unknown>)) {
+      if (!Object.prototype.hasOwnProperty.call(ACTION_ANNOTATION_CAUTIOUS, key)) {
+        throw new ActionRegistryError(`${where}: annotations 의 「${key}」 를 알 수 없습니다.`);
+      }
+      if (value !== ACTION_ANNOTATION_CAUTIOUS[key as ActionAnnotationKey]) {
+        throw new ActionRegistryError(
+          `${where}: annotations 의 ${key} 는 조심스러운 쪽(${String(ACTION_ANNOTATION_CAUTIOUS[key as ActionAnnotationKey])})으로만 덮어쓸 수 있습니다.`,
+        );
+      }
+    }
   }
   if (def.exception !== undefined && !Object.prototype.hasOwnProperty.call(ACTION_EXCEPTION_LABELS, def.exception)) {
     throw new ActionRegistryError(`${where}: exception 을 알 수 없습니다.`);

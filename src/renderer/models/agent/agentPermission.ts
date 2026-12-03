@@ -54,13 +54,19 @@ export const AGENT_MODE_INFO: Readonly<Record<AgentPermissionMode, { label: stri
     label: '확인',
     description: `편집·삭제·생성 모두 SDStudio 창에서 먼저 묻습니다(「허용」을 눌러야 하고, ${Math.round(AGENT_CONFIRM_TIMEOUT_MS / 1000)}초 안에 답하지 않으면 거부됩니다).`,
   },
-  'edit-auto': { label: '편집 자동', description: '편집은 바로 하고(고친 뒤 알림이 뜨고, 되돌리기로 돌아갑니다), 삭제·생성은 먼저 묻습니다.' },
+  // 만들기(프로젝트·씬 템플릿 — 행동 종류 create)는 편집과 같은 급(permissionKindOf). 「생성」은 이미지 생성(Anlas)을 뜻한다(묶음 3 파트 3-2).
+  'edit-auto': {
+    label: '편집 자동',
+    description:
+      '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 먼저 묻습니다.',
+  },
   auto: { label: '자동', description: '편집과 휴지통으로 보내는 삭제를 바로 합니다(지운 씬은 휴지통에서 되살릴 수 있습니다).' },
 };
 
 /** MCP 연결에서 표의 「묻기」가 거부로 읽혀 뜻이 달라지는 모드의 설명(덩어리 1 파트 1-3). */
 export const AGENT_MODE_MCP_DESCRIPTIONS: Readonly<Partial<Record<AgentPermissionMode, string>>> = {
-  'edit-auto': '편집은 바로 하고(고친 뒤 알림이 뜨고, 되돌리기로 돌아갑니다), 삭제·생성은 하지 않습니다.',
+  'edit-auto':
+    '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 하지 않습니다.',
 };
 
 /** 그 연결에서 보일 모드 설명 — MCP 면 AGENT_MODE_MCP_DESCRIPTIONS 가 있을 때 그것, 아니면 AGENT_MODE_INFO 의 설명. */
@@ -75,17 +81,27 @@ export const AGENT_PERMISSION_KIND_LABELS: Readonly<Record<AgentPermissionKind, 
   anlas: 'Anlas 소비',
 };
 
-/** 행동 종류 → 권한 종류. read 는 권한 판정을 거치지 않는다(null). */
+/**
+ * 행동 종류 → 권한 종류. read 만 권한 판정을 거치지 않는다(null). create(만들기)는 편집과 같은 급('edit' — 묶음 3 파트 3-2).
+ * 새 종류를 더하면 이 switch 에 반드시 넣는다 — 빠뜨리면 타입 검사(never)가 실패하고, 관문(judge)도 read 가 아닌데 null 인 종류를
+ * 허용으로 흘리지 않고 금지한다(agentGate CLOSED_REASON_BAD_KIND).
+ */
 export function permissionKindOf(kind: ActionKind): AgentPermissionKind | null {
   switch (kind) {
+    case 'read':
+      return null;
     case 'edit':
+    case 'create':
       return 'edit';
     case 'delete':
       return 'delete';
     case 'generate':
       return 'anlas';
-    default:
+    default: {
+      const unknownKind: never = kind;
+      void unknownKind;
       return null;
+    }
   }
 }
 

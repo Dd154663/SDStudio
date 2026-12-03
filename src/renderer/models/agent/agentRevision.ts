@@ -374,3 +374,30 @@ export function binnedSceneListRevision(project: RevisionProject, items: readonl
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return makeRevision(project, { kind: 'sceneTrashList', rows });
 }
+
+// ── 작업 공간 목록(묶음 3 — project_list, 뒤 파트의 폴더 도구가 대조) ──
+
+/** 작업 공간 번호의 프로젝트 부분 — 작업 공간은 프로젝트에 속하지 않아 고정 키(전역 조각과 같은 방식). */
+export const WORKSPACE_REVISION_PROJECT: RevisionProject = { id: 'sdstudio-workspace', name: '' };
+
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * 프로젝트 목록 번호 — 폴더 도구가 고치는 값 전부: 「프로젝트 이름·그 폴더(최상위 = 빈 글자)·즐겨찾기」(이름순) +
+ * 「폴더 경로·색」(빈 폴더 포함, **넘겨받은 순서 그대로** — 사람 화면의 폴더 순서가 재료다).
+ * 넣지 않는 것: 최근 연 순서·잠금(열림) 상태·이 창의 프로젝트 — 사람이 보기만 하거나 창을 열고 닫아도 바뀌는 값 — 과
+ * 숨김·씬 템플릿 지정·폴더 기본 템플릿(폴더 도구가 고치지 않음). 쪽·folder 거르기와 무관하게 전체에서 계산한다.
+ */
+export function projectListRevision(
+  projects: readonly { name: string; folder: string; favorite?: boolean }[],
+  folders: readonly { path: string; color?: string }[],
+): string {
+  const rows = projects
+    .map((p) => [p.name, p.folder, p.favorite ? 1 : 0] as const)
+    .sort((a, b) => byCodeUnit(a[0], b[0]) || byCodeUnit(a[1], b[1]));
+  // 같은 경로가 두 번 오면 처음 것만(순서 유지)
+  const paths = folders
+    .filter((f, i) => folders.findIndex((g) => g.path === f.path) === i)
+    .map((f) => [f.path, typeof f.color === 'string' ? f.color : ''] as const);
+  return makeRevision(WORKSPACE_REVISION_PROJECT, { kind: 'projectList', rows, folders: paths });
+}

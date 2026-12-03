@@ -70,6 +70,31 @@ export const TRASH_RESTORE_DESCRIPTION =
   '준비 단계에서 모든 항목을 검사해 하나라도 걸리면 아무것도 되살리지 않고 사유를 모두 답합니다(휴지통에 없음, 휴지통의 그 자리가 다른 씬으로 바뀌어 revision 이 다름, 같은 이름의 씬이 있음, 같은 항목 두 번). 그 뒤에는 하나씩 차례로 되살립니다 — 전부 아니면 전무가 아니어서, 결과의 results 에 항목별로 restored·failed·skipped 와 되살린 씬의 새 revision, 그 종류의 새 listRevision 이 옵니다. ' +
   '되살리기마다 SDStudio 의 되돌리기 한 번으로 다시 휴지통으로 돌아갑니다. 이것은 편집입니다 — 권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇을 되살릴지만 답합니다(결과에 preview: true — 그때는 아무것도 바뀌지 않았다고 사용자에게 말하세요). 권한 모드는 도구로 바꿀 수 없습니다.';
 
+// ── 작업 공간 읽기(묶음 3 — project_list). 정의는 agentProjectList.ts, 설명·상한만 여기에. ──
+
+export const PROJECT_LIST_DEFAULT_LIMIT = 100;
+export const PROJECT_LIST_MAX_LIMIT = 300;
+/** folder 입력의 글자 수 상한(폴더 경로 — 「상위/하위」) */
+export const PROJECT_FOLDER_MAX_LENGTH = 1000;
+
+export const PROJECT_LIST_DESCRIPTION =
+  '이 SDStudio 작업 공간의 프로젝트 목록과 폴더 목록을 읽습니다(읽기 전용 — 프로젝트를 열거나 바꾸지 않고, 열린 프로젝트가 없어도 됩니다). ' +
+  '프로젝트마다 이름·폴더(최상위면 빈 글자)·즐겨찾기·씬 템플릿인지·숨김(사람의 프로젝트 선택 화면에 안 보임)인지·이 창에 열렸는지·다른 SDStudio 창에 열렸는지(모르면 null)·최근에 연 순서가 옵니다. ' +
+  '폴더마다 경로·기본 템플릿 지정 여부·색이 오고, current 는 이 창에 열린 프로젝트 이름입니다. folder 를 주면 그 폴더 바로 아래 프로젝트만(includeSubfolders 가 true 면 하위 폴더까지, 빈 글자 = 최상위) 나옵니다. ' +
+  `쪽 나누기: offset·limit(기본 ${PROJECT_LIST_DEFAULT_LIMIT}, 최대 ${PROJECT_LIST_MAX_LIMIT}) — 이름순이고 nextOffset 부터 이어서 읽습니다(끝이면 null). 결과가 약 ${Math.round(AGENT_RESULT_MAX_BYTES / 1000)}KB 를 넘으면 자르지 않고 limit 을 줄이라는 오류를 답합니다. ` +
+  'listRevision 은 프로젝트 이름·폴더 배치·즐겨찾기와 폴더 목록·폴더 순서·폴더 색의 지문입니다(쪽·folder 와 무관하게 전체 기준). 휴지통에 있는 프로젝트는 나오지 않습니다.';
+
+// ── 이 창의 프로젝트 바꾸기(묶음 3 — project_open). 정의는 agentProjectOpen.ts, 설명·상한만 여기에. ──
+
+/** name 입력의 글자 수 상한(프로젝트 이름) */
+export const PROJECT_NAME_MAX_LENGTH = 300;
+
+export const PROJECT_OPEN_DESCRIPTION =
+  '이 SDStudio 창에 열린 프로젝트를 다른 프로젝트로 바꿉니다(사람이 프로젝트 목록에서 다른 프로젝트를 고르는 것과 같음 — 데이터는 바꾸지 않습니다). name 은 project_list 의 name 그대로 넣으세요(씬 템플릿도 열 수 있습니다). ' +
+  '사용자가 SDStudio 에서 일하는 중이면(확인·선택 창이나 진행 창이 떠 있음, 씬 편집 창·인페인트 편집 창·「크게 편집」 창이 열려 있음, 글 입력 칸에 커서가 있음, 사이클 생성이 진행 중) 또는 그 프로젝트가 다른 SDStudio 창에 열려 있으면 바꾸지 않고 사유를 답합니다 — 그때 화면은 그대로입니다. 예약 생성(큐)이 도는 중에는 바꿀 수 있고 예약된 이미지는 원래 프로젝트에 들어갑니다. ' +
+  '이미 이 창의 프로젝트면 아무것도 하지 않고 alreadyOpen: true 로 답합니다. 연 뒤에는 다른 도구들이 모두 새 프로젝트에 작용하고, 이전 프로젝트에서 받은 revision 은 쓸 수 없습니다 — project_overview 등으로 새로 읽으세요. ' +
+  '권한 모드와 관계없이(계획 모드 포함) 실행되며, 열 때 사용자에게 SDStudio 알림이 하나 뜹니다.';
+
 /** 태그 사전의 분류(Danbooru 분류 번호) — 사람이 읽을 이름 ↔ 번호. 자동완성 아이콘(PromptEditTextArea)과 같은 표. */
 export const TAG_CATEGORY_BY_NAME = {
   general: 0,

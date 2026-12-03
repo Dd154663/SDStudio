@@ -3,7 +3,7 @@
 // 넣는 것은 부작용 없는 조회뿐: appState.curSession(지금 창에 열린 프로젝트 — 열지 않은 프로젝트를 열지 않는다),
 // gameService.getOutputs(이미 만든 목록을 읽기만 — refreshList 를 부르지 않는다), taskQueueService 의 통계 조회,
 // backend.getConfig(설정 읽기)·searchTags·lookupTag, workFlowService.getDef(정의 표 읽기).
-// 쓰기·저장·삭제·세션 열기 계열은 여기서도 부르지 않는다(agentGuard.test.ts 의 소스 검사가 이 폴더 전체를 본다 — 이 파일은 「실제 앱에 잇는 파일」이라 불러오는 모듈 목록도 고정).
+// 쓰기·저장·삭제·세션 열기 계열은 여기서 직접 부르지 않는다(프로젝트 전환은 폴더 밖 models/agentProjectOpenApp.ts 의 함수 하나로만. agentGuard.test.ts 의 소스 검사가 이 폴더 전체를 본다 — 이 파일은 「실제 앱에 잇는 파일」이라 불러오는 모듈 목록도 고정).
 //
 // A2 파트 2 에서 더한 조회(모두 읽기만 — 근거는 각 함수의 본문):
 //   Session.getCommonSetup(프리셋 목록에서 찾기·공용 값 Map 읽기·getDef), PromptService 의 combinationCount·
@@ -13,6 +13,8 @@
 //   buildSDImageGenJob(새 잡 객체를 만들 뿐 — 이미지생성 핸들러를 쓰는 작업 종류만).
 // A4 파트 3: taskQueueService.statsTasksFromScene(씬 카드 예약 배지와 같은 조회 — 씬 통계 표를 읽기만)으로 씬 하나의 남은 예약.
 // 덩어리 1 파트 1-3: trashService.getDeletedScenes(화면 씬 휴지통 목록과 같은 조회 — 메모리에 읽어 둔 trash.json 기록을 읽기만)로 씬 휴지통.
+// 묶음 3: 작업 공간 스냅숏·다른 창 잠금 조회(project_list) — 서비스를 만지는 일은 이 폴더 밖(models/agentProjectListApp.ts)에만 있다.
+// 묶음 3: 이 창의 프로젝트 바꾸기(project_open) — 함수 이름만 들인다(실제 전환은 models/agentProjectOpenApp.ts).
 
 import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';
 import { appState } from '../AppService';
@@ -30,6 +32,8 @@ import type { ModelVersion } from '../../backends/imageGen';
 import { startAgentBridge } from './agentBridge';
 import { agentWriteOps } from './agentWriteRuntime';
 import { requestAgentConfirm } from '../agentConfirmApp';
+import { projectOpenInOtherWindow, readAgentProjectList } from '../agentProjectListApp';
+import { openProjectForAgent } from '../agentProjectOpenApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -55,6 +59,11 @@ export function agentRuntimeDeps(): AgentReadDeps {
     },
     // 덩어리 1 파트 1-3 — 씬 휴지통 기록(화면의 씬 휴지통 목록과 같은 조회 — 메모리의 trash.json 기록 읽기만, 폴더를 훑지 않음)
     sceneBin: (session) => trashService.getDeletedScenes(session.name),
+    // 묶음 3 — 작업 공간 스냅숏(메모리 값만 — 목록 재스캔·프로젝트 로드·저장 없음)과 다른 창 잠금 조회(읽기만)
+    projectList: readAgentProjectList,
+    projectOpenElsewhere: projectOpenInOtherWindow,
+    // 묶음 3 — 이 창의 프로젝트 바꾸기(project_open). 대입·잠금·「사람이 일하는 중」 판정은 이 폴더 밖(models/agentProjectOpenApp.ts)에만 있다.
+    openProject: openProjectForAgent,
     modelVersion: async () => {
       const config = await backend.getConfig();
       const v = (config as any)?.modelVersion;

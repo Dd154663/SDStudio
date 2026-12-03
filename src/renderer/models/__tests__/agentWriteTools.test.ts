@@ -582,6 +582,10 @@ describe('관문·접속점', () => {
       'scene_delete',
       'trash_list',
       'trash_restore',
+      // 묶음 3 — 작업 공간 읽기(맨 뒤)
+      'project_list',
+      // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
+      'project_open',
     ]);
     for (const t of tools.slice(7, 15)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
@@ -1302,6 +1306,27 @@ describe('A3 파트 4 — 「에이전트가 한 일」 기록', () => {
     expect(log.items[0].targets).toHaveLength(AGENT_ACTIVITY_TARGETS_MAX);
     expect(log.items[0].targets[0].length).toBeLessThanOrEqual(40);
     expect(Object.keys(log.items[0]).sort()).toEqual(['at', 'changedCount', 'id', 'label', 'project', 'targets', 'tool']);
+  });
+
+  test('작업 공간 범위의 기록(묶음 3 파트 3-2 — 세션 없음): 실행기는 넘겨받은 것만 그대로(프로젝트 스택 항목을 섞지 않음), 던져도 삼킴', () => {
+    const { service } = harness();
+    const ws: unknown[] = [];
+    const project: unknown[] = [];
+    const ops = agentWriteOps({ service, activity: (r) => project.push(r), workspaceActivity: (r) => ws.push(r) });
+    ops.recordWorkspaceApplied({ tool: 'scene_arrange', label: '에이전트: 만들기', project: 'P', undoEntryId: 3 });
+    ops.recordWorkspaceApplied({ tool: 'scene_arrange', label: '에이전트: 만들기 2' });
+    expect(ws).toEqual([
+      { tool: 'scene_arrange', label: '에이전트: 만들기', project: 'P', undoEntryId: 3 },
+      { tool: 'scene_arrange', label: '에이전트: 만들기 2' },
+    ]);
+    expect(project).toEqual([]);
+    const throwing = agentWriteOps({
+      service,
+      workspaceActivity: () => {
+        throw new Error('x');
+      },
+    });
+    expect(() => throwing.recordWorkspaceApplied({ tool: 'scene_arrange', label: 'y' })).not.toThrow();
   });
 });
 

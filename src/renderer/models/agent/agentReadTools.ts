@@ -71,6 +71,8 @@ import { PROMPT_SEARCH_DEF } from './agentPromptSearch';
 import { PROMPT_REPLACE_DEF } from './agentPromptReplace';
 import { SCENE_DELETE_DEF } from './agentSceneDelete';
 import { TRASH_LIST_DEF, TRASH_RESTORE_DEF } from './agentSceneTrash';
+import { PROJECT_LIST_DEF } from './agentProjectList';
+import { PROJECT_OPEN_DEF } from './agentProjectOpen';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -171,6 +173,93 @@ export interface AgentBinnedSceneView {
   byAgent?: true;
 }
 
+/** 작업 공간의 폴더 하나(project_list — 사람 화면과 같은 순서로 온다) */
+export interface AgentWorkspaceFolderView {
+  path: string;
+  /** 폴더 색(사람이 고른 것만 — 기본 색이면 없음) */
+  color?: string;
+  /** 폴더 기본 템플릿 지정 — 있으면 지정됨, name 은 템플릿을 찾았을 때만 */
+  defaultTemplate?: { name?: string };
+}
+
+/**
+ * 작업 공간 스냅숏(project_list — 앱 쪽 models/agentProjectListApp.ts 가 메모리에 이미 있는 값만 모아 새 배열로 준다).
+ * 목록 재스캔·프로젝트 로드·저장은 하지 않는다.
+ */
+export interface AgentProjectListSnapshot {
+  /** 프로젝트 목록 상태 — loading = 아직 한 번도 훑지 않음, error = 마지막 훑기 실패(직전 목록 유지) */
+  listState: 'loading' | 'ready' | 'error';
+  /** 프로젝트 이름(숨김 씬 템플릿 포함, 휴지통 제외) */
+  names: readonly string[];
+  /** 이름 → 폴더 경로(최상위면 없음 또는 빈 글자) */
+  folderOf: Readonly<Record<string, string | null | undefined>>;
+  /** 폴더(빈 폴더 포함, 사람 화면과 같은 순서) */
+  folders: readonly AgentWorkspaceFolderView[];
+  favorites: readonly string[];
+  /** 씬 템플릿으로 지정된 이름 */
+  sceneTemplates: readonly string[];
+  /** 숨김 이름(사람의 프로젝트 목록·선택 화면에서 빠짐 — 숨김 씬 템플릿과 퀵 생성 전용 프로젝트) */
+  hidden: readonly string[];
+  /** 템플릿 지정 목록을 읽지 못한 상태(씬 템플릿·숨김·폴더 기본 템플릿 표시를 믿을 수 없음) */
+  templatesUnavailable: boolean;
+  /** 최근 연 프로젝트(최근 것 먼저) */
+  recent: readonly string[];
+  /** 이 창에 열린 프로젝트 이름 */
+  current: string | null;
+}
+
+/**
+ * project_open 이 거부한 사유(앱 쪽 models/agentProjectOpenApp.ts 가 돌려주고, 문구는 agentProjectOpen.ts 가 고른다).
+ * 어느 사유든 화면(이 창에 열린 프로젝트)은 그대로다.
+ */
+export type AgentProjectOpenRefusal =
+  /** 다른 project_open 이 아직 진행 중 */
+  | 'in-progress'
+  /** 프로젝트 목록(메모리)에 그 이름이 없음 */
+  | 'not-found'
+  /** 사람의 프로젝트 목록에 없는 내부 프로젝트(숨김인데 씬 템플릿이 아님 — 퀵 생성 전용) */
+  | 'internal'
+  /** 대상이나 이 창의 프로젝트가 이름 변경·이동·삭제·불러오기 중 */
+  | 'busy'
+  /** 확인·선택 창(에이전트 확인 창 포함)이 떠 있음 */
+  | 'dialog'
+  /** 화면을 막는 진행 창·내보내기 진행 표시가 떠 있음 */
+  | 'progress'
+  /** 씬 편집 창·인페인트 편집 창 등 씬 편집기가 열려 있음 */
+  | 'scene-editor'
+  /** 프롬프트 「크게 편집」 창이 열려 있음 */
+  | 'large-editor'
+  /** 글 입력 칸에 초점이 있음(열린 입력 세션 포함) */
+  | 'typing'
+  /** 사이클(순차) 생성이 실행·일시정지 중 */
+  | 'cycling'
+  /** 다른 SDStudio 창에 열려 있음(잠금) */
+  | 'other-window'
+  /** 잠금을 얻지 못함 */
+  | 'lock-failed'
+  /** 프로젝트를 불러오지 못함 */
+  | 'load-failed'
+  /** 기다리는 사이 사람이 이 창의 프로젝트를 바꿈 */
+  | 'switched'
+  /** 호출이 취소됨 */
+  | 'cancelled';
+
+/** project_open 의 앱 쪽 결과 */
+export type AgentProjectOpenOutcome =
+  | {
+      ok: true;
+      opened: string;
+      /** 이전에 이 창에 열려 있던 프로젝트(없으면 null) */
+      previous: string | null;
+      /** 이미 이 창의 프로젝트였음(아무것도 하지 않음) */
+      alreadyOpen: boolean;
+      /** 씬 템플릿인지(알 수 없으면 없음) */
+      sceneTemplate?: boolean;
+      /** 연 뒤 이미지 목록 새로 읽기가 실패한 사유(전환은 성공) */
+      refreshError?: string;
+    }
+  | { ok: false; refusal: AgentProjectOpenRefusal; detail?: string };
+
 export interface AgentQueueView {
   running: boolean;
   done: number;
@@ -196,6 +285,21 @@ export interface AgentReadDeps {
    * 실행하지 않는다.
    */
   sceneBin?(session: AgentSessionView): readonly AgentBinnedSceneView[];
+  /**
+   * 묶음 3 — 작업 공간의 프로젝트·폴더 스냅숏(읽기만 — 목록 재스캔·프로젝트 로드·저장 없음). 읽지 못했으면 던진다.
+   * 없으면 project_list 는 실행하지 않는다.
+   */
+  projectList?(): AgentProjectListSnapshot;
+  /**
+   * 묶음 3 — 그 프로젝트가 다른 SDStudio 창에 열려 있는가(잠금 조회 locked && !mine — 읽기만). project_list 가 돌려줄 쪽의
+   * 이름에만 부른다. 던지면 그 항목은 「모름」(null). 없으면 모두 null.
+   */
+  projectOpenElsewhere?(name: string): Promise<boolean>;
+  /**
+   * 묶음 3 — 이 창에 열린 프로젝트를 그 이름의 프로젝트로 바꾼다(앱 쪽 models/agentProjectOpenApp.ts — 사람이 일하는 중·다른 창 잠금이면
+   * 거부하고 화면을 그대로 둔다). 던지지 않고 결과로 답한다. 없으면 project_open 은 실행하지 않는다.
+   */
+  openProject?(name: string, signal?: AbortSignal): Promise<AgentProjectOpenOutcome>;
   /** config.modelVersion(읽기만). 모르면 undefined. */
   modelVersion(): Promise<string | undefined>;
   modelLabel(version: string): string | undefined;
@@ -696,6 +800,10 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   SCENE_DELETE_DEF,
   TRASH_LIST_DEF,
   TRASH_RESTORE_DEF,
+  // 묶음 3 — 작업 공간 읽기(프로젝트·폴더 목록), 맨 뒤(같은 이유)
+  PROJECT_LIST_DEF,
+  // 묶음 3 — 이 창의 프로젝트 바꾸기(종류 read·읽기 전용 표시만 끔), 맨 뒤(같은 이유)
+  PROJECT_OPEN_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

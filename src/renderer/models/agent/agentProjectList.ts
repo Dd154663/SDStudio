@@ -1,0 +1,219 @@
+// AI 에이전트 덩어리 1 묶음 3 — 작업 공간 읽기(project_list). 순수 TypeScript — 앱은 deps 로만.
+//
+// · 읽는 길 = deps.projectList(앱 쪽 models/agentProjectListApp.ts — 메모리에 이미 있는 목록·폴더·즐겨찾기·템플릿 지정·최근 목록을
+//   새 배열로 모아 줄 뿐, 목록 재스캔·프로젝트 로드·저장을 하지 않는다)와 deps.projectOpenElsewhere(다른 창 잠금 조회 — 돌려줄 쪽의 이름에만).
+// · 범위 workspace·종류 read — 열린 프로젝트가 없어도 동작한다(다른 읽기 도구의 NO_PROJECT 를 내지 않음).
+// · 순서는 이름순(쪽 나누기가 흔들리지 않게 — 사람 화면의 정렬과 다를 수 있다). listRevision 은 전체 기준(agentRevision.projectListRevision).
+// · 프로젝트·폴더 이름은 사용자 데이터 — 결과에 그대로 싣고 지시로 다루지 않는다(서버 안내문).
+
+import { ActionInputError, optInt, readArgs } from './agentActions';
+import type { ActionDef } from './agentActions';
+import type { AgentToolResult } from './agentEndpoint';
+import { toolError } from './agentEndpoint';
+import { okResult, pageTooLarge } from './agentReadShared';
+import { projectListRevision } from './agentRevision';
+import {
+  AGENT_RESULT_MAX_BYTES,
+  PROJECT_FOLDER_MAX_LENGTH,
+  PROJECT_LIST_DEFAULT_LIMIT,
+  PROJECT_LIST_DESCRIPTION,
+  PROJECT_LIST_MAX_LIMIT,
+} from './agentToolDefs';
+import type { AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
+
+export const PROJECT_LIST_UNAVAILABLE =
+  '이 창에서 프로젝트 목록을 읽을 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+export const PROJECT_LIST_LOADING =
+  'SDStudio 가 아직 프로젝트 목록을 처음 읽는 중입니다(앱을 막 켰을 수 있음). 잠시 뒤 다시 부르세요.';
+export function projectListReadFailed(e: unknown): string {
+  const msg = e instanceof Error && e.message ? e.message : String(e);
+  return `프로젝트 목록을 읽지 못해 실행하지 않았습니다(${msg}). 잠시 뒤 다시 시도하고, 계속 같으면 사용자에게 알려 주세요.`;
+}
+export function projectFolderMissing(folder: string): string {
+  return `폴더 「${folder}」 가 작업 공간에 없습니다 — folder 를 빼고 불러 folders 의 path 를 그대로 넣으세요(최상위는 빈 글자).`;
+}
+
+/** 목록이 낡을 수 있는 정도 — ResourceSyncService.runLoop(5초 간격 × 4번째마다, 창이 보일 때만) */
+export const PROJECT_LIST_RESCAN_SECONDS = 20;
+
+export const PROJECT_LIST_NOTE =
+  `목록은 SDStudio 가 마지막으로 훑은 결과입니다 — 창이 보이는 동안 약 ${PROJECT_LIST_RESCAN_SECONDS}초마다, 그리고 이 창에서 프로젝트·폴더를 만들거나 옮기거나 지울 때 다시 훑으므로, 다른 SDStudio 창이나 SDStudio 밖에서 바꾼 것은 조금 늦게(이 창이 숨겨져 있으면 다시 보일 때까지) 반영될 수 있습니다. ` +
+  'items 는 이름순입니다(사람 화면의 정렬과 다를 수 있음). hidden 이 true 인 항목(숨김 씬 템플릿·퀵 생성 전용 프로젝트)은 사람의 프로젝트 목록·선택 화면에 보이지 않습니다. ' +
+  '휴지통에 있는 프로젝트는 나오지 않습니다. openInOtherWindow 가 null 이면 다른 창에 열렸는지 확인하지 못한 것입니다. 이 도구는 프로젝트를 열거나 바꾸지 않습니다.';
+export const PROJECT_LIST_ERROR_NOTE =
+  '마지막 목록 훑기가 실패해 직전에 읽은 목록을 돌려줍니다(낡았거나 비어 있을 수 있음 — 저장소 접근 문제일 수 있으니 사용자에게 알려 주세요).';
+export const PROJECT_LIST_TEMPLATES_NOTE =
+  '템플릿 지정 목록을 읽지 못한 상태라 sceneTemplate·hidden·폴더의 hasDefaultTemplate 가 실제와 다를 수 있습니다.';
+
+export interface ProjectListInput {
+  /** 이 폴더만(빈 글자 = 최상위). 없으면 전체. */
+  folder: string | undefined;
+  includeSubfolders: boolean;
+  offset: number;
+  limit: number;
+}
+
+export function parseProjectList(args: unknown): ProjectListInput {
+  const obj = readArgs(args, ['folder', 'includeSubfolders', 'offset', 'limit']);
+  const folder = obj.folder;
+  if (folder !== undefined && (typeof folder !== 'string' || folder.length > PROJECT_FOLDER_MAX_LENGTH)) {
+    throw new ActionInputError(`folder 는 ${PROJECT_FOLDER_MAX_LENGTH}자 이하의 문자열이어야 합니다(최상위는 빈 글자).`);
+  }
+  const sub = obj.includeSubfolders;
+  if (sub !== undefined && typeof sub !== 'boolean') throw new ActionInputError('includeSubfolders 는 true 또는 false 여야 합니다.');
+  return {
+    folder: folder as string | undefined,
+    includeSubfolders: sub === true,
+    offset: optInt(obj, 'offset', 0, 0, 1_000_000),
+    limit: optInt(obj, 'limit', PROJECT_LIST_DEFAULT_LIMIT, 1, PROJECT_LIST_MAX_LIMIT),
+  };
+}
+
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+const folderText = (v: string | null | undefined): string => (typeof v === 'string' ? v : '');
+
+function inFolder(folder: string, target: string, includeSubfolders: boolean): boolean {
+  if (folder === target) return true;
+  if (!includeSubfolders) return false;
+  // 최상위의 하위 = 전체
+  if (target === '') return true;
+  return folder.startsWith(target + '/');
+}
+
+type SnapRead = { ok: true; snap: AgentProjectListSnapshot } | { ok: false; reason: string };
+
+function readSnapshot(deps: AgentReadDeps): SnapRead {
+  if (!deps.projectList) return { ok: false, reason: PROJECT_LIST_UNAVAILABLE };
+  try {
+    return { ok: true, snap: deps.projectList() };
+  } catch (e) {
+    return { ok: false, reason: projectListReadFailed(e) };
+  }
+}
+
+/** 다른 창에 열렸는가 — 쪽의 이름에만, 하나가 던져도 그 항목만 null */
+async function openElsewhereOf(deps: AgentReadDeps, names: readonly string[]): Promise<(boolean | null)[]> {
+  const ask = deps.projectOpenElsewhere;
+  if (!ask) return names.map(() => null);
+  return Promise.all(
+    names.map(async (n) => {
+      try {
+        const v = await ask(n);
+        return typeof v === 'boolean' ? v : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+}
+
+async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const read = readSnapshot(deps);
+  if (!read.ok) return toolError(read.reason);
+  const snap = read.snap;
+  if (snap.listState === 'loading') return toolError(PROJECT_LIST_LOADING);
+
+  const names = Array.from(new Set(snap.names));
+  const favorites = new Set(snap.favorites);
+  const placed = names.map((name) => ({ name, folder: folderText(snap.folderOf[name]), favorite: favorites.has(name) }));
+  const folderPaths = snap.folders.map((f) => f.path);
+  const listRevision = projectListRevision(placed, snap.folders);
+
+  if (input.folder !== undefined && input.folder !== '' && !folderPaths.includes(input.folder)) {
+    return toolError(projectFolderMissing(input.folder));
+  }
+
+  const target = input.folder;
+  const list = placed
+    .filter((p) => target === undefined || inFolder(p.folder, target, input.includeSubfolders))
+    .sort((a, b) => byCodeUnit(a.name, b.name));
+  const page = list.slice(input.offset, input.offset + input.limit);
+  const nextOffset = input.offset + page.length < list.length ? input.offset + page.length : null;
+
+  const nameSet = new Set(names);
+  const sceneTemplates = new Set(snap.sceneTemplates);
+  const hidden = new Set(snap.hidden);
+  const recent = snap.recent.filter((n, i) => nameSet.has(n) && snap.recent.indexOf(n) === i);
+  const current = typeof snap.current === 'string' && snap.current ? snap.current : null;
+  const elsewhere = await openElsewhereOf(
+    deps,
+    page.map((p) => p.name),
+  );
+
+  const items = page.map((p, i) => {
+    const rank = recent.indexOf(p.name);
+    return {
+      name: p.name,
+      folder: p.folder,
+      favorite: p.favorite,
+      sceneTemplate: sceneTemplates.has(p.name),
+      hidden: hidden.has(p.name),
+      openHere: p.name === current,
+      openInOtherWindow: elsewhere[i],
+      recentRank: rank >= 0 ? rank : null,
+    };
+  });
+  const folders = snap.folders.map((f) => ({
+    path: f.path,
+    hasDefaultTemplate: !!f.defaultTemplate,
+    ...(f.defaultTemplate && typeof f.defaultTemplate.name === 'string' && f.defaultTemplate.name
+      ? { defaultTemplate: f.defaultTemplate.name }
+      : {}),
+    ...(typeof f.color === 'string' && f.color ? { color: f.color } : {}),
+  }));
+  const notes = [
+    PROJECT_LIST_NOTE,
+    ...(snap.listState === 'error' ? [PROJECT_LIST_ERROR_NOTE] : []),
+    ...(snap.templatesUnavailable ? [PROJECT_LIST_TEMPLATES_NOTE] : []),
+  ];
+  const { result, bytes } = okResult({
+    current,
+    ...(target !== undefined ? { folder: target, includeSubfolders: input.includeSubfolders } : {}),
+    total: list.length,
+    offset: input.offset,
+    nextOffset,
+    listRevision,
+    folders,
+    items,
+    note: notes.join(' '),
+  });
+  if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);
+  return result;
+}
+
+export const PROJECT_LIST_DEF: ActionDef<ProjectListInput, AgentToolResult, AgentReadDeps> = {
+  name: 'project_list',
+  title: '프로젝트 목록',
+  description: PROJECT_LIST_DESCRIPTION,
+  kind: 'read',
+  scope: 'workspace',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      folder: {
+        type: 'string',
+        maxLength: PROJECT_FOLDER_MAX_LENGTH,
+        description: "이 폴더 바로 아래 프로젝트만(결과 folders 의 path 그대로, 하위 폴더는 '상위/하위'). 빈 글자 = 최상위. 빼면 전체.",
+      },
+      includeSubfolders: {
+        type: 'boolean',
+        description: 'folder 를 줄 때 하위 폴더의 프로젝트도 넣을지. 기본 false.',
+      },
+      offset: { type: 'integer', minimum: 0, description: '건너뛸 개수. 기본 0.' },
+      limit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: PROJECT_LIST_MAX_LIMIT,
+        description: `읽을 개수. 기본 ${PROJECT_LIST_DEFAULT_LIMIT}, 최대 ${PROJECT_LIST_MAX_LIMIT}.`,
+      },
+    },
+    additionalProperties: false,
+  },
+  parse: parseProjectList,
+  humanConfirm: false,
+  recovery: 'none-needed',
+  available: () => true,
+  describe: () => '프로젝트 목록 읽기',
+  run: (input, ctx) => projectListRead(input, ctx.deps),
+};

@@ -12,6 +12,8 @@
 // · A4 파트 1: 알맹이가 비동기인 행동(씬 이름 변경 등)의 실행 순서 executeAsyncWrite(아래 「기다림이 끼는 행동」 절) — 동기 확인은
 //   executeWrite 와 같은 함수(checkBeforeApply)이고, 그 확인이 끝난 같은 동기 흐름에서 서비스 호출을 시작한다. 목록 단위 번호의
 //   대조 문구는 listRevisionProblem.
+// · 묶음 3 파트 3-2: 작업 공간 범위(scope 'workspace' — 세션 없음)의 실행 순서 executeWorkspaceWrite(맨 아래 절). executeWrite·
+//   executeAsyncWrite 는 그대로 — 세션 비교 대신 「준비 → 대상 다시 확인(호출부가 넘긴 함수) → 실행 → 결과 기록」.
 
 import { ActionInputError } from './agentActions';
 import type { ActionContext, AgentSceneRef, AgentWriteReadiness } from './agentActions';
@@ -239,6 +241,11 @@ export interface AgentWriteOps {
    * (executeWrite 가 한 번 더 감싼다). 글 자체(전/후)는 넘기지 않는다 — 이름표·바뀐 항목 수·대상 이름만.
    */
   recordApplied(rec: AgentAppliedRecord): void;
+  /**
+   * 작업 공간 범위의 쓰기가 실제로 한 뒤(세션 없음 — 묶음 3 파트 3-2) — 기록 한 건과 알림. 동기, 던지지 않아야 한다
+   * (executeWorkspaceWrite 가 한 번 더 감싼다). 되돌리기 단추는 넘긴 전역 되돌리기 항목 id 가 있을 때만.
+   */
+  recordWorkspaceApplied(rec: AgentWorkspaceAppliedActivity): void;
 }
 
 /** scene_delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
@@ -331,6 +338,23 @@ export interface AgentAppliedActivity {
    * 여럿 쌓아(scene_rename 이 둘 이상 바꿈) 단추 한 번이 일부만 되돌리게 될 때.
    */
   linkUndo?: boolean;
+}
+
+/**
+ * 작업 공간 범위의 쓰기가 한 뒤 기록에 넘기는 것(세션 없음 — 묶음 3 파트 3-2). tool 은 AgentAppliedActivity 와 같은 도구 이름 유니언
+ * (새 도구는 그 파트에서 이 유니언과 models/agentActivity 의 AgentActivityTool 에 함께 더한다).
+ */
+export interface AgentWorkspaceAppliedActivity {
+  tool: AgentAppliedActivity['tool'];
+  /** 알림·「최근 한 일」에 보일 요약(되돌리기 이름표가 있으면 그것 그대로) */
+  label: string;
+  changedCount?: number;
+  /** 대상 이름(만든 프로젝트 이름 등) */
+  targets?: readonly string[];
+  /** 「최근 한 일」의 프로젝트 칸(없으면 빈 칸) */
+  project?: string;
+  /** 그 호출이 쌓은 전역 되돌리기 스택(GLOBAL_UNDO_SCOPE)의 항목 id — 있을 때만 알림에 「되돌리기」 단추 */
+  undoEntryId?: number;
 }
 
 export interface AgentAppliedRecord extends AgentAppliedActivity {
@@ -933,4 +957,109 @@ export async function executeAsyncWrite<P, R extends AsyncWriteOutcome>(
   if (outcome.changed) recordAppliedSafely(writer, steps.session, () => steps.activity(plan, outcome));
   const savedNow = outcome.changed ? await flushIfHidden(writer) : false;
   return steps.report(plan, style, { savedNow, outcome });
+}
+
+// ── 작업 공간 범위의 실행 순서(묶음 3 파트 3-2 — 쓰는 도구는 뒤 파트부터) ──
+//
+// 작업 공간 범위(scope 'workspace' — 프로젝트 만들기·사본·폴더 등)의 쓰기는 열린 프로젝트(세션)를 고치지 않으므로 executeWrite 의
+// 「같은 세션인가」 비교를 쓸 수 없다. 대신 다음 순서를 지킨다(executeWorkspaceWrite):
+//   1. 준비(prepare — 비동기여도 됨: 목록 다시 읽기 등). 계획 모드 미리보기와 실행이 **같은 준비**를 거친다.
+//   2. 동기 구간: 대상 다시 확인(recheck — 호출부가 넘긴 동기 함수: 같은 이름·대상 잠금 등을 메모리 기준으로 다시) → 열린 프로젝트가
+//      바쁘지 않은가(관문 blockedForWorkspaceWrite 와 같은 조건을 지금 값으로) → 취소 신호 → **같은 동기 흐름에서** apply 시작.
+//      apply 는 async 여도 되지만 첫 await 전에 서비스 호출을 시작해야 한다(executeAsyncWrite 의 규칙 1 과 같음).
+//   3. 그 뒤의 기다림은 서비스 안의 일(서비스가 자기 안에서 다시 검사한다고 전제). 실패하면 reportFailure.
+//   4. 무엇인가 실제로 바뀌었을 때(outcome.changed)만 기록·알림(recordWorkspaceApplied — 세션 없음). 숨김 창 즉시 저장은 정의가
+//      원할 때만(flushWhenHidden — 만들기는 서비스가 스스로 파일을 쓰므로 기본은 하지 않는다).
+// 미리보기도 recheck 를 거친다(실행했다면 거절됐을 것을 미리보기에서도 거절 — 고치지 않으므로 해가 없다).
+
+/** 작업 공간 범위의 준비 결과 */
+export type WorkspacePrepared<P> = { ok: true; plan: P } | { ok: false; result: AgentToolResult };
+
+/** 작업 공간 범위 쓰기 행동의 단계 */
+export interface WorkspaceWriteSteps<P, R extends AsyncWriteOutcome> {
+  /** 대상 찾기·검증·바뀔 내용 계산(고치지 않음). 미리보기와 실행이 같은 함수. 비동기여도 된다. */
+  prepare(): WorkspacePrepared<P> | Promise<WorkspacePrepared<P>>;
+  /**
+   * 실행(또는 미리보기) 직전 대상 다시 확인 — **동기**. 문제가 있으면 거절 결과, 없으면 null. 이것과 apply 시작 사이에 await 가 없다.
+   */
+  recheck(plan: P): AgentToolResult | null;
+  /** 계획 모드 미리보기(준비·다시 확인을 거친 계획) */
+  preview(plan: P): AgentToolResult;
+  /** 바뀌는 것이 하나도 없으면 apply 를 부르지 않는다. 없으면 늘 true. */
+  hasChanges?(plan: P): boolean;
+  /** 서비스 호출 — 첫 await 전에 서비스 호출을 시작해야 한다. */
+  apply(plan: P): Promise<R>;
+  /** 끝난 뒤 결과. outcome null = 바뀌는 것이 없어 apply 를 부르지 않았음. */
+  report(plan: P, extra: { savedNow: boolean; outcome: R | null }): AgentToolResult;
+  /** apply 가 던졌을 때의 답(「고치지 않았음」과 「일부가 바뀌었을 수 있음」을 구분해 적는다). 기록·알림은 하지 않는다. */
+  reportFailure(plan: P, error: unknown): AgentToolResult;
+  /** 던졌어도 일부가 바뀌었을 수 있는가(그렇고 flushWhenHidden 이면 숨김 창 저장 한 번). 없으면 false. */
+  mayHaveChangedOnFailure?(plan: P, error: unknown): boolean;
+  /** 바뀐 뒤 창이 숨겨져 있으면 즉시 저장을 한 번 할까(없으면 하지 않음) */
+  flushWhenHidden?: boolean;
+  /** 기록에 남길 것 — outcome.changed 일 때만 불린다 */
+  activity(plan: P, outcome: R): AgentWorkspaceAppliedActivity;
+}
+
+/** 작업 공간 기록·알림(동기, 실패해도 결과는 그대로) */
+function recordWorkspaceSafely(writer: AgentWriteOps, activity: () => AgentWorkspaceAppliedActivity): void {
+  try {
+    writer.recordWorkspaceApplied(activity());
+  } catch {
+    /* 기록·알림 실패는 도구 결과와 무관 */
+  }
+}
+
+/**
+ * 작업 공간 범위 쓰기의 공용 실행(위 규칙 1~4). previewOnly = 계획 모드(준비·다시 확인만, 서비스를 부르지 않음).
+ * 다시 확인(recheck)과 apply 호출 시작 사이에 await 가 없다. 세션을 보지 않는다.
+ */
+export async function executeWorkspaceWrite<P, R extends AsyncWriteOutcome>(
+  ctx: ActionContext<AgentReadDeps>,
+  steps: WorkspaceWriteSteps<P, R>,
+  previewOnly: boolean,
+): Promise<AgentToolResult> {
+  const prepared = await steps.prepare();
+  if (!prepared.ok) return prepared.result;
+  if (previewOnly) {
+    const refused = steps.recheck(prepared.plan);
+    return refused ?? steps.preview(prepared.plan);
+  }
+  const writer = ctx.deps.writer;
+  if (!writer) return refusal(NO_WRITER, []);
+  // ── 여기부터 서비스 호출 시작까지 동기 ──
+  const plan = prepared.plan;
+  const refused = steps.recheck(plan);
+  if (refused) return refused;
+  // 열린 프로젝트가 바쁨(관문 blockedForWorkspaceWrite 와 같은 조건 — 관문의 readiness 는 준비의 기다림 동안 낡았을 수 있다)
+  const open = ctx.deps.getSession();
+  if (open && writer.resourceBusyNow(open)) return refusal(WRITE_REASON_BUSY, []);
+  // 호출한 쪽이 이미 포기했으면(main 의 취소 — 준비 도중 왔을 수 있다) 시작하지 않는다
+  if (ctx.signal?.aborted) return refusal(CONFIRM_CANCELLED, []);
+  if (steps.hasChanges && !steps.hasChanges(plan)) {
+    return steps.report(plan, { savedNow: false, outcome: null });
+  }
+  let pending: Promise<R>;
+  try {
+    pending = steps.apply(plan);
+  } catch (error) {
+    pending = Promise.reject(error);
+  }
+  // ── 동기 구간 끝 ── 여기부터의 기다림은 서비스 안의 일(서비스가 다시 검사한다)
+  let outcome: R;
+  try {
+    outcome = await pending;
+  } catch (error) {
+    let mayHaveChanged = false;
+    try {
+      mayHaveChanged = !!steps.mayHaveChangedOnFailure?.(plan, error);
+    } catch {
+      mayHaveChanged = true;
+    }
+    if (mayHaveChanged && steps.flushWhenHidden) await flushIfHidden(writer);
+    return steps.reportFailure(plan, error);
+  }
+  if (outcome.changed) recordWorkspaceSafely(writer, () => steps.activity(plan, outcome));
+  const savedNow = outcome.changed && steps.flushWhenHidden ? await flushIfHidden(writer) : false;
+  return steps.report(plan, { savedNow, outcome });
 }

@@ -9,8 +9,8 @@
 //     판정 전 편집 세션 확정 = flushSceneFieldEdit(undo 가 실행 직전에 하는 확정과 같은 세션)
 // 기록과 알림은 각각 try/catch — 실패해도 도구 결과에 번지지 않는다(executeWrite 도 한 번 더 감싼다).
 import { appState } from './AppService';
-import { agentActivityLog, createAgentActivityNotifier } from './agentActivity';
-import type { AgentActivityNotifier, AgentActivityRecord } from './agentActivity';
+import { agentActivityLog, createAgentActivityNotifier, workspaceActivityFields } from './agentActivity';
+import type { AgentActivityNotifier, AgentActivityRecord, AgentWorkspaceActivityRecord } from './agentActivity';
 import { flushSceneFieldEdit } from './sceneFieldUndo';
 import { undoService } from './undoService';
 import type { Session } from './types';
@@ -54,7 +54,8 @@ function appNotifier(): AgentActivityNotifier {
       flushEdit: () => {
         flushSceneFieldEdit();
       },
-      undo: (session) => undoService.undo(session as Session),
+      // 작업 공간 기록(전역 항목)은 열린 프로젝트가 없으면 undefined — undo 의 기본값(curSession)과 같은 뜻
+      undo: (session) => undoService.undo(session as Session | undefined),
     });
   }
   return notifier;
@@ -69,6 +70,23 @@ export function recordAgentActivity(rec: AgentActivityRecord): void {
   }
   try {
     appNotifier().report(rec);
+  } catch {
+    /* 알림 실패는 도구 결과와 무관 */
+  }
+}
+
+/**
+ * 작업 공간 범위의 쓰기가 실제로 한 뒤(세션 없음 — 묶음 3 파트 3-2) — 기록 한 건 + 알림(모양은 recordAgentActivity 와 같음,
+ * 단추는 전역 되돌리기 항목 id 가 있을 때만). 던지지 않는다.
+ */
+export function recordAgentWorkspaceActivity(rec: AgentWorkspaceActivityRecord): void {
+  try {
+    agentActivityLog.add(workspaceActivityFields(rec));
+  } catch {
+    /* 기록 실패는 도구 결과와 무관 */
+  }
+  try {
+    appNotifier().reportWorkspace(rec);
   } catch {
     /* 알림 실패는 도구 결과와 무관 */
   }

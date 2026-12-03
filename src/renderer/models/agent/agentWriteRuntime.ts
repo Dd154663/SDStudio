@@ -44,6 +44,8 @@
 //   · 고친 뒤 기록·알림(A3 파트 4): 묶음 편집 함수를 부르기 전·후의 프로젝트 스택 맨 위(UndoEntry.id — 공개 조회 entries)를 견줘
 //     그 호출이 쌓은 항목을 잡아 두고, recordApplied 가 그 id 와 함께 models/agentActivityApp 의 recordAgentActivity 에 넘긴다
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
+//   · 작업 공간 범위의 기록(묶음 3 파트 3-2 — 세션 없음): recordWorkspaceApplied 가 넘겨받은 것(전역 되돌리기 항목 id 포함)을 그대로
+//     models/agentActivityApp 의 recordAgentWorkspaceActivity 에 넘긴다. 이 실행기가 잡아 둔 프로젝트 스택 항목(lastEntry)은 쓰지 않는다.
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -85,14 +87,16 @@ import type {
   AgentWriteOps,
 } from './agentWriteShared';
 import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
-import type { AgentActivityRecord } from '../agentActivity';
-import { recordAgentActivity } from '../agentActivityApp';
+import type { AgentActivityRecord, AgentWorkspaceActivityRecord } from '../agentActivity';
+import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActivityApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
   service?: UndoService;
   /** 고친 뒤 기록·알림(테스트용 — 기본은 앱의 recordAgentActivity) */
   activity?: (rec: AgentActivityRecord) => void;
+  /** 작업 공간 범위의 기록·알림(테스트용 — 기본은 앱의 recordAgentWorkspaceActivity) */
+  workspaceActivity?: (rec: AgentWorkspaceActivityRecord) => void;
   /**
    * 씬 구조 서비스(테스트용 — 기본은 models/index 의 sceneStructureOps: 휴지통 이동·복원·renameScene·renameInpaintScene, 되돌리기
    * 기록 sceneStructureUndo 가 쓰는 것과 같은 배선). 주면 이름 변경과 되돌리기 기록 모두 이것을 쓴다.
@@ -122,6 +126,7 @@ function resourceBusyOf(name: string): boolean {
 export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWriteOps {
   const service = options.service ?? undoService;
   const activity = options.activity ?? recordAgentActivity;
+  const workspaceActivity = options.workspaceActivity ?? recordAgentWorkspaceActivity;
   let lastEntry: { session: object; id: number } | undefined;
 
   /** 씬 프롬프트 편집(생성 씬 editScenesFields, 변형 씬 editVariantScenesFields, 섞이면 바깥 묶음 하나) */
@@ -636,6 +641,20 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
           changedCount: rec.changedCount,
           targets: rec.targets,
           ...(undoEntryId !== undefined ? { undoEntryId } : {}),
+        });
+      } catch {
+        /* 기록·알림 실패는 도구 결과와 무관 */
+      }
+    },
+    recordWorkspaceApplied(rec) {
+      try {
+        workspaceActivity({
+          tool: rec.tool,
+          label: rec.label,
+          ...(typeof rec.changedCount === 'number' ? { changedCount: rec.changedCount } : {}),
+          ...(rec.targets ? { targets: rec.targets } : {}),
+          ...(typeof rec.project === 'string' ? { project: rec.project } : {}),
+          ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
         });
       } catch {
         /* 기록·알림 실패는 도구 결과와 무관 */

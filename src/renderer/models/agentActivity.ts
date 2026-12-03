@@ -10,6 +10,10 @@
 //   (전역 스택 맨 위보다 최근 — undoService 의 고르기 규칙)일 때만. 판정 전에 열린 편집 세션을 확정한다(undo 가 실행 직전에
 //   하는 확정과 같은 것 — 판정 뒤에 확정되면 사람의 입력이 맨 위가 되어 엉뚱한 것이 되돌아가므로).
 // · 앱 배선(appState 알림·창 초점 이벤트·편집 세션 확정)은 agentActivityApp.ts — 이 파일은 주입받은 것만 쓴다(테스트용).
+// · 작업 공간 범위의 기록(묶음 3 파트 3-2 — 프로젝트 만들기·폴더 등, 세션 없음): AgentWorkspaceActivityRecord. 기록 줄의 프로젝트 칸은
+//   넘긴 이름(없으면 빈 칸). 알림의 모양·문구 틀은 같고, 「되돌리기」 단추는 **전역 되돌리기 스택(GLOBAL_UNDO_SCOPE)의 항목 id** 가 있을
+//   때만 잇는다(없으면 단추 없는 알림). 누르는 시점에 그 항목이 「다음에 되돌아갈 항목」(전역 스택 맨 위이고, 열린 프로젝트 스택
+//   맨 위보다 최근)일 때만 보통 되돌리기 한 번 — 열린 프로젝트가 바뀌었는지는 보지 않는다(전역 항목은 프로젝트에 매이지 않음).
 import { makeObservable, observable, runInAction } from 'mobx';
 import { GLOBAL_UNDO_SCOPE } from './undoService';
 import type { UndoEntry, UndoScope } from './undoService';
@@ -58,6 +62,23 @@ export interface AgentActivityRecord {
   changedCount: number;
   targets: readonly string[];
   /** 그 호출이 쌓은 되돌리기 항목(UndoEntry.id) — 잡지 못했으면 없음(단추 없이 안내만) */
+  undoEntryId?: number;
+}
+
+/**
+ * 작업 공간 범위의 쓰기가 실제로 한 뒤 넘기는 것(세션 없음 — 묶음 3 파트 3-2). label = 알림·「최근 한 일」에 보일 요약
+ * (되돌리기 이름표가 있으면 그것 그대로, 머리 「에이전트: 」는 있어도 없어도 됨).
+ */
+export interface AgentWorkspaceActivityRecord {
+  tool: AgentActivityTool;
+  label: string;
+  /** 바뀐 항목 수(없으면 1) */
+  changedCount?: number;
+  /** 대상 이름(만든 프로젝트 이름 등 — 없으면 빈 목록) */
+  targets?: readonly string[];
+  /** 「최근 한 일」의 프로젝트 칸(만든 프로젝트 이름 등 — 없으면 빈 칸) */
+  project?: string;
+  /** 그 호출이 쌓은 **전역** 되돌리기 스택의 항목(UndoEntry.id) — 없으면 단추 없는 알림 */
   undoEntryId?: number;
 }
 
@@ -127,6 +148,19 @@ export class AgentActivityLog {
   }
 }
 
+/** 작업 공간 기록을 기록 줄의 모양으로(없는 칸은 빈 값 — 화면이 같은 모양을 그린다) */
+export function workspaceActivityFields(
+  rec: AgentWorkspaceActivityRecord,
+): Pick<AgentActivityRecord, 'project' | 'tool' | 'label' | 'changedCount' | 'targets'> {
+  return {
+    project: typeof rec.project === 'string' ? rec.project : '',
+    tool: rec.tool,
+    label: rec.label,
+    changedCount: typeof rec.changedCount === 'number' ? rec.changedCount : 1,
+    targets: Array.isArray(rec.targets) ? rec.targets : [],
+  };
+}
+
 /** 앱의 기록(창을 닫으면 사라짐) — 「권한」 구역의 「최근 한 일」이 읽는다 */
 export const agentActivityLog = new AgentActivityLog();
 
@@ -177,6 +211,28 @@ export function agentUndoState(service: UndoEntriesReader, session: object, entr
   return 'gone';
 }
 
+/**
+ * 전역 스택 항목이 지금 어디에 있는가(작업 공간 기록의 단추 — 묶음 3 파트 3-2). next = 전역 스택 맨 위이고 열린 프로젝트 스택 맨 위보다
+ * 최근(보통 되돌리기가 고르는 쪽 — undoService 의 고르기 규칙) / buried / undone / gone 은 agentUndoState 와 같은 뜻.
+ * 열린 프로젝트가 미러면 undoService 는 그 프로젝트 스택을 고르지 않지만, 여기서는 그래도 견준다(맞지 않으면 「그 뒤에 다른 편집」
+ * 안내로 끝남 — 엉뚱한 것을 되돌리지 않는 쪽).
+ */
+export function agentGlobalUndoState(
+  service: UndoEntriesReader,
+  curSession: object | undefined,
+  entryId: number,
+): AgentUndoState {
+  const st = service.entries(GLOBAL_UNDO_SCOPE);
+  const top = lastOf(st.past);
+  if (top && top.id === entryId) {
+    const p = curSession ? lastOf(service.entries(curSession as UndoScope).past) : undefined;
+    return !p || p.seq < top.seq ? 'next' : 'buried';
+  }
+  if (st.past.some((e) => e.id === entryId)) return 'buried';
+  if (st.future.some((e) => e.id === entryId)) return 'undone';
+  return 'gone';
+}
+
 // ── 알림(초점이 없으면 미루고 합침) ──
 
 export interface AgentActivityNotifierDeps {
@@ -192,18 +248,19 @@ export interface AgentActivityNotifierDeps {
   service: UndoEntriesReader;
   /** 열린 편집 세션 확정 — 보통 되돌리기가 실행 직전에 하는 확정을 판정 전에 */
   flushEdit(): void;
-  /** 앱의 보통 되돌리기 한 번(Ctrl+Z·하단 단추 바와 같은 길) */
-  undo(session: object): unknown;
+  /** 앱의 보통 되돌리기 한 번(Ctrl+Z·하단 단추 바와 같은 길). 작업 공간 기록은 열린 프로젝트가 없으면 undefined 로 부른다. */
+  undo(session: object | undefined): unknown;
 }
 
-interface PendingNotice {
-  session: object;
-  label: string;
-  undoEntryId?: number;
-}
+/** 미뤄 둔 알림 — project = 프로젝트 스택 항목(session 필수), workspace = 전역 스택 항목(세션 없음) */
+type PendingNotice =
+  | { scope: 'project'; session: object; label: string; undoEntryId?: number }
+  | { scope: 'workspace'; label: string; undoEntryId?: number };
 
 export interface AgentActivityNotifier {
   report(rec: AgentActivityRecord): void;
+  /** 작업 공간 범위의 기록(세션 없음 — 묶음 3 파트 3-2). 알림 모양은 report 와 같다. */
+  reportWorkspace(rec: AgentWorkspaceActivityRecord): void;
   /** 미뤄 둔 알림 수(테스트·진단용) */
   pendingCount(): number;
 }
@@ -214,6 +271,19 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
 
   const runUndo = (n: PendingNotice & { undoEntryId: number }) => {
     const cur = deps.curSession();
+    if (n.scope === 'workspace') {
+      // 전역 항목 — 열린 프로젝트와 무관(프로젝트가 없어도 된다). 판정 전 확정은 프로젝트 쪽과 같다.
+      deps.flushEdit();
+      const g = agentGlobalUndoState(deps.service, deps.curSession(), n.undoEntryId);
+      if (g === 'next') {
+        void deps.undo(deps.curSession());
+        return;
+      }
+      deps.notify(
+        g === 'buried' ? AGENT_ACTIVITY_TEXT.notTop : g === 'undone' ? AGENT_ACTIVITY_TEXT.alreadyUndone : AGENT_ACTIVITY_TEXT.gone,
+      );
+      return;
+    }
     if (!cur || cur !== n.session) {
       deps.notify(AGENT_ACTIVITY_TEXT.otherProject);
       return;
@@ -264,14 +334,25 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
     show(list);
   };
 
+  const enqueue = (n: PendingNotice) => {
+    pending = pending.concat([n]);
+    if (deps.attended()) {
+      flush();
+      return;
+    }
+    if (!detach) detach = deps.onAttend(flush);
+  };
+
   return {
     report(rec) {
-      pending = pending.concat([{ session: rec.session, label: rec.label, undoEntryId: rec.undoEntryId }]);
-      if (deps.attended()) {
-        flush();
-        return;
-      }
-      if (!detach) detach = deps.onAttend(flush);
+      enqueue({ scope: 'project', session: rec.session, label: rec.label, undoEntryId: rec.undoEntryId });
+    },
+    reportWorkspace(rec) {
+      enqueue({
+        scope: 'workspace',
+        label: rec.label,
+        ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
+      });
     },
     pendingCount: () => pending.length,
   };

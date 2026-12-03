@@ -230,6 +230,8 @@ const AGENT_FILES = [
   'agentPieceEdit.ts',
   'agentPresetArrange.ts',
   'agentPresetEdit.ts',
+  'agentProjectList.ts', // 묶음 3 — 작업 공간 읽기 project_list(순수 — 스냅숏은 deps.projectList, 잠금은 deps.projectOpenElsewhere 로만)
+  'agentProjectOpen.ts', // 묶음 3 — 이 창의 프로젝트 바꾸기 project_open(순수 — 전환은 deps.openProject 로만)
   'agentPromptReplace.ts', // A4 파트 7 — 모두 바꾸기(순수 — 실행기 replaceAcross 로만 고침)
   'agentPromptSearch.ts',
   'agentPromptTools.ts',
@@ -500,6 +502,49 @@ describe('검사 장치 자체(대조)', () => {
   test.each(A5_HOLES)('A5-1 구멍: %s', (_name, line) => {
     expect({ line, before: forbiddenHits(line, [], FORBIDDEN_BEFORE_A5).length > 0 }).toEqual({ line, before: false });
     expect({ line, now: forbiddenHits(line, []).length > 0 }).toEqual({ line, now: true });
+  });
+
+  // 묶음 3 파트 3-1: 프로젝트·사본·씬 템플릿 만들기와 폴더 조작 원본 — 도구를 붙이기 전에 직접 호출 길을 막는다.
+  // (서비스 객체 이름은 이미 금지지만, deps 로 건네받은 손잡이의 메서드 호출은 종전 목록에 걸리지 않았다)
+  const B3_HOLES: [string, string][] = [
+    ['템플릿으로 프로젝트 만들기', 'await projects.createSessionFromProjectTemplate(id, name);'],
+    ['프로젝트 템플릿 쪽 만들기 입구', 'await tpl.createFromTemplate(id, name);'],
+    ['템플릿으로 여러 개 만들기', 'await projects.batchCreateFromTemplate(opts);'],
+    ['이미지 미포함 복제', 'await projects.cloneSessionShallow(src, name);'],
+    ['이미지 포함 복제', 'await projects.duplicateSessionDeep(src, name);'],
+    ['물리 폴더 등록', 'await projects.ensureWorkspaceProject(name);'],
+    ['프로젝트(씬 템플릿 포함) 이름 변경 — 되돌리기 없음', 'await projects.renameProject(a, b);'],
+    ['씬 템플릿 만들기(서비스 안에서 이름 입력 창을 띄움)', 'await tpl.createSceneTemplate(session);'],
+    ['빈 씬 템플릿 만들기(만든 뒤 연다)', 'await tpl.createEmptySceneTemplate();'],
+    ['숨김 템플릿 지정', 'await tpl.designateHiddenTemplate(name);'],
+    ['폴더 만들기 원본(기록 없음)', 'await projects.createFolder(path);'],
+    ['폴더 이름 변경 원본', 'await projects.renameFolder(a, b);'],
+    ['폴더 이동 원본(다른 창 잠금이면 말없이 돌아옴)', 'await projects.moveToFolder(name, folder);'],
+    ['폴더 색 원본', 'projects.setFolderColor(folder, color);'],
+    ['폴더 순서 원본', 'projects.setFolderOrder(order);'],
+    ['즐겨찾기 원본', 'projects.toggleFavorite(name);'],
+    ['폴더 기본 템플릿 지정', 'tpl.setFolderTemplate(folder, id);'],
+  ];
+  const FORBIDDEN_BEFORE_B3: readonly RegExp[] = RULES.forbidden
+    .filter((r) => r.added !== 'B3-1')
+    .map((r) => new RegExp(r.re, r.flags));
+  test.each(B3_HOLES)('묶음 3 파트 3-1 구멍: %s', (_name, line) => {
+    expect({ line, before: forbiddenHits(line, [], FORBIDDEN_BEFORE_B3).length > 0 }).toEqual({ line, before: false });
+    expect({ line, now: forbiddenHits(line, []).length > 0 }).toEqual({ line, now: true });
+  });
+
+  test('묶음 3 파트 3-1: 기록 래퍼 이름은 새 금지 이름에 걸리지 않는다(뒤 파트가 정확한 호출식 예외 없이 쓸 수 있는지는 그 파트에서 확인)', () => {
+    const b3 = RULES.forbidden.filter((r) => r.added === 'B3-1').map((r) => new RegExp(r.re, r.flags));
+    expect(b3).toHaveLength(2);
+    for (const line of [
+      'createFolderRecorded(path);',
+      'await moveToFolderRecorded(name, folder);',
+      'setFolderColorRecorded(folder, color);',
+      'setFolderOrderRecorded(order);',
+      'toggleFavoriteRecorded(name);',
+    ]) {
+      expect({ line, hit: forbiddenHits(line, [], b3).length > 0 }).toEqual({ line, hit: false });
+    }
   });
 
   test('A5-1: 읽기 배선의 정확한 호출식(gameService.getOutputs·globalPieceService.library)만 열리고, 같은 서비스의 다른 호출은 걸린다', () => {

@@ -99,6 +99,18 @@
       "flags": "",
       "added": "A5-1",
       "why": "실행기가 불러오는 backend 의 되살릴 길 없는 메서드 — 외부 편집기(제자리 덮어쓰기 + EXIF 재기록, 표 E30)·설정 파일 백업 후 초기화(표 D1)"
+    },
+    {
+      "re": "\\b(createSessionFromProjectTemplate|createFromTemplate|batchCreateFromTemplate|cloneSessionShallow|duplicateSessionDeep|ensureWorkspaceProject|renameProject|createSceneTemplate|createEmptySceneTemplate|designateHiddenTemplate)\\b",
+      "flags": "",
+      "added": "B3-1",
+      "why": "묶음 3 파트 3-1: 프로젝트·사본·씬 템플릿을 만들거나 이름을 바꾸는 서비스 함수 — 이 함수들은 같은 이름을 메모리 기준으로만 보고(목록 재스캔 없음) 실패하면 그 이름의 물리 폴더를 지운다. 에이전트는 목록 재스캔·같은 이름·대상 잠금 확인을 거치는 앱 쪽 함수(에이전트 폴더 밖)로만 닿는다"
+    },
+    {
+      "re": "\\b(createFolder|renameFolder|moveToFolder|setFolderColor|setFolderOrder|toggleFavorite|setFolderTemplate)\\s*\\(",
+      "flags": "",
+      "added": "B3-1",
+      "why": "묶음 3 파트 3-1: 폴더 조작의 기록 없는 원본 호출 — 되돌리기 기록 래퍼(createFolderRecorded( 등 projectFolderUndo)만 쓴다. moveToFolder( 원본은 다른 창 잠금이면 말없이 돌아와 성공으로 잘못 보고하게 된다"
     }
   ],
   "runtimeImportsAbout": "실제 앱에 잇는 파일(agentRuntime.ts·agentWriteRuntime.ts)이 불러오는 모듈과 그 이름(names = 값, types = import type). 같은 모듈에서 이름을 하나 더 불러와도 실패한다(A5-1 — 종전은 모듈 목록만 고정). 새 이름·모듈을 들이면 여기에 이유와 함께 더한다.",
@@ -110,6 +122,8 @@
       { "spec": "../AppService", "names": ["appState"] },
       { "spec": "../PromptService", "names": ["combinationCount", "enumerateCombinations", "expandPieces", "lowerPromptNode"] },
       { "spec": "../agentConfirmApp", "names": ["requestAgentConfirm"] },
+      { "spec": "../agentProjectListApp", "names": ["projectOpenInOtherWindow", "readAgentProjectList"], "why": "묶음 3 project_list — 작업 공간 스냅숏(메모리 값만 읽음 — 목록 재스캔·프로젝트 로드·저장 없음)과 다른 창 잠금 조회(읽기만). 서비스를 만지는 일은 그 파일에만" },
+      { "spec": "../agentProjectOpenApp", "names": ["openProjectForAgent"], "why": "묶음 3 project_open — 이 창의 프로젝트 바꾸기(사람이 일하는 중·다른 창 잠금이면 거부, 잠금 선점 → get → 대입 직전 동기 재확인 → 대입). 대입·잠금·서비스를 만지는 일은 그 파일에만" },
       { "spec": "../imageDetailInfo", "names": ["MODEL_VERSION_LABELS"] },
       { "spec": "../types", "types": ["PromptNode", "Session"] },
       { "spec": "../workflows/SDWorkFlow", "names": ["SDImageGenDef", "buildSDImageGenJob"] },
@@ -120,8 +134,8 @@
     "agentWriteRuntime.ts": [
       { "spec": "..", "names": ["backend", "sceneStructureOps", "sessionService", "workFlowService"], "why": "A4 파트 4 에서 workFlowService(사전 세팅 처음 값 buildPreset·복제 presetFromJSON — 화면과 같은 함수)를 더함" },
       { "spec": "../AppService", "names": ["appState"] },
-      { "spec": "../agentActivity", "names": ["newTopUndoEntryId", "topUndoEntryId"], "types": ["AgentActivityRecord"] },
-      { "spec": "../agentActivityApp", "names": ["recordAgentActivity"] },
+      { "spec": "../agentActivity", "names": ["newTopUndoEntryId", "topUndoEntryId"], "types": ["AgentActivityRecord", "AgentWorkspaceActivityRecord"], "why": "묶음 3 파트 3-2 에서 형식 AgentWorkspaceActivityRecord(작업 공간 범위 기록 — 세션 없음)를 더함" },
+      { "spec": "../agentActivityApp", "names": ["recordAgentActivity", "recordAgentWorkspaceActivity"], "why": "묶음 3 파트 3-2 에서 recordAgentWorkspaceActivity(작업 공간 범위의 기록·알림 — 기록 한 건과 알림만, 저장·되돌리기 기록 없음)를 더함" },
       { "spec": "../batchInsert", "names": ["applyBatchInsertRecorded", "batchInsertSummary", "countBatchInsert", "insertTargetKind"] },
       { "spec": "../comboSlotOps", "names": ["applyComboSlotOps"], "types": ["ComboFirstPieceRule", "ComboSlotOp", "SlotPieceInit"] },
       { "spec": "../deleteUndo", "names": ["beginSceneDelete", "restoreSceneFromTrashRecorded"], "why": "덩어리 1 파트 1-3 씬 휴지통 보내기·되살리기 — 화면의 씬 삭제·「복원」과 같은 기록 함수(휴지통 관문 경유, 이미지 삭제 함수는 들이지 않음)" },

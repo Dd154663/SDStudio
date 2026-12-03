@@ -120,6 +120,10 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'scene_delete',
     'trash_list',
     'trash_restore',
+    // 묶음 3 — 작업 공간 읽기(맨 뒤)
+    'project_list',
+    // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
+    'project_open',
   ]);
   expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
