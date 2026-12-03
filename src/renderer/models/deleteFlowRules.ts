@@ -380,6 +380,23 @@ export async function runTrashDelete(
   return deps.stillExists() ? { kind: 'still-present' } : { kind: 'deleted' };
 }
 
+/**
+ * 여러 씬 삭제에서 일부가 남았을 때 덧붙이는 안내 — 예약이 남아 보내지 않은 씬(queueBusy)은 파일 문제가 아니므로
+ * 「파일이 잠겨 있을 수 있음」 대신 예약 안내를 낸다(둘이 섞였으면 둘 다). 2026-12-03
+ */
+export function sceneDeleteFailureHint(failed: number, queueBusy: number): string {
+  const lines: string[] = [];
+  if (queueBusy > 0) {
+    lines.push(
+      `대기 중이거나 생성 중인 예약이 남은 씬 ${queueBusy}개는 휴지통으로 보내지 않았습니다. 예약이 끝나거나 예약을 뺀 뒤 다시 시도해 주세요.`,
+    );
+  }
+  if (failed - queueBusy > 0) {
+    lines.push('파일이 다른 프로그램에서 열려 있거나 잠겨 있을 수 있습니다. 잠시 뒤 다시 시도해 주세요.');
+  }
+  return lines.join('\n');
+}
+
 export const DELETE_RESULT_TEXT = {
   projectDeleted: (retentionDays: number) =>
     `프로젝트가 휴지통으로 이동되었습니다(${retentionDays}일 보관)`,

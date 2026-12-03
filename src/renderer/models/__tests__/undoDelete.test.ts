@@ -132,7 +132,8 @@ import { sessionService } from '../index';
 import { setWorkspaceLayoutActive } from '../storageLayout';
 import { Scene, Session } from '../types';
 import { undoRef, UNDO_TEXT, UndoService } from '../undoService';
-import { SceneStructureOps } from '../sceneStructureUndo';
+import { SceneQueueBusyError, SceneStructureOps } from '../sceneStructureUndo';
+import { sceneDeleteFailureHint } from '../deleteFlowRules';
 import { cleanGameRanks, mergeImageOrder, rankingForFiles } from '../imageRanking';
 import { allocateImageCopyNames, copyImageFilesInto } from '../ImageService';
 import {
@@ -269,6 +270,50 @@ describe('씬 삭제 — 되돌림 = 휴지통에서 원래 이름·자리로, �
     expect(trashKeys()).toEqual(['P:Y']);
     expect(await service.undo(session)).toBe(true);
     expect(order(session)).toEqual(['X', 'Y', 'Z']);
+  });
+
+  test('★ 예약이 남은 씬은 휴지통으로 보내지 않는다 — 삭제는 SceneQueueBusyError, 삭제의 다시 실행은 미룸(2026-12-03)', async () => {
+    const { service, toast } = makeService();
+    const remain = { n: 3 };
+    const { sceneOps } = await makeOps();
+    const ops = { ...sceneOps, sceneQueueRemain: jest.fn(() => remain.n) };
+    const y = scene('Y', ['1.png']);
+    const session = makeSession(scene('X'), y);
+
+    // 사람의 삭제 — 서비스 호출 전에 거부, 씬·폴더·휴지통 그대로, 기록 없음
+    const rec = beginSceneDelete(session, { service, sceneOps: ops });
+    await expect(rec.trash(y)).rejects.toBeInstanceOf(SceneQueueBusyError);
+    await expect(beginSceneDelete(session, { service, sceneOps: ops }).trash(y)).rejects.toThrow(
+      UNDO_TEXT.sceneQueueBusy('Y', 3),
+    );
+    expect(rec.commit()).toBe(false);
+    expect(session.getScene('scene', 'Y')).toBe(y);
+    expect(files.has('outs/P/Y/1.png')).toBe(true);
+    expect(trashKeys()).toEqual([]);
+    expect(service.canUndoFor(session)).toBe(false);
+
+    // 예약이 없을 때 지우고 → 되돌려 되살린 뒤 예약이 걸리면 「다시 실행」(다시 휴지통으로)은 미뤄진다
+    remain.n = 0;
+    const rec2 = beginSceneDelete(session, { service, sceneOps: ops });
+    await rec2.trash(y);
+    rec2.commit();
+    expect(await service.undo(session)).toBe(true);
+    remain.n = 1;
+    expect(await service.redo(session)).toBe(false);
+    expect(toast).toHaveBeenLastCalledWith(UNDO_TEXT.redoFailed(UNDO_TEXT.sceneQueueBusy('Y', 1)), 'error');
+    expect(session.hasScene('scene', 'Y')).toBe(true);
+    expect(service.canRedoFor(session)).toBe(true); // 항목 유지
+    remain.n = 0;
+    expect(await service.redo(session)).toBe(true);
+    expect(session.hasScene('scene', 'Y')).toBe(false);
+  });
+
+  test('여러 씬 삭제 안내: 예약 때문에 남은 씬과 파일 문제로 남은 씬을 가려 알린다', () => {
+    expect(sceneDeleteFailureHint(2, 2)).toMatch(/예약이 남은 씬 2개/);
+    expect(sceneDeleteFailureHint(2, 2)).not.toMatch(/잠겨/);
+    expect(sceneDeleteFailureHint(1, 0)).toMatch(/잠겨 있을 수 있습니다/);
+    expect(sceneDeleteFailureHint(1, 0)).not.toMatch(/예약/);
+    expect(sceneDeleteFailureHint(3, 1).split(String.fromCharCode(10))).toHaveLength(2);
   });
 
   test('다중 = 1항목, 되돌림 역순으로 원래 순서·부분 실패는 집계하고 나머지는 복원', async () => {

@@ -50,6 +50,39 @@ export interface SceneStructureOps {
   hasTrashedScene?(session: Session, slot: string): boolean;
   /** 실패 문구용 씬 휴지통 보존 기간(일, TrashService.SCENE_RETENTION_DAYS) */
   sceneRetentionDays?: number;
+  /**
+   * 그 씬에 남은 예약 수(대기 + 진행 중 — 씬 카드 예약 배지와 같은 조회, 읽기만). 0 보다 크면 휴지통으로 보내지 않는다.
+   * 없으면(테스트 등) 검사를 건너뛴다.
+   */
+  sceneQueueRemain?(session: Session, scene: GenericScene): number;
+}
+
+/**
+ * 예약이 남은 씬을 휴지통으로 보내려 할 때의 거부(2026-12-03 사용자 실기 보고). 예약은 저장 폴더를 예약할 때 정해 두므로,
+ * 씬이 휴지통으로 간 뒤 예약이 돌면 옛 이름의 이미지 폴더가 다시 생겨 이미지가 붙을 씬이 없고, 그 폴더 때문에 휴지통에서
+ * 되살리지도 못한다. 사람의 삭제(deleteUndo.beginSceneDelete)·씬 생성 되돌림·삭제 다시 실행이 같은 판정을 쓴다.
+ */
+export class SceneQueueBusyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SceneQueueBusyError';
+  }
+}
+
+/** 예약이 남아 지금 휴지통으로 보낼 수 없으면 그 사유, 아니면 undefined. 조회가 없거나 던지면 막지 않는다(예전 동작). */
+export function sceneQueueBusyReason(
+  ops: SceneStructureOps,
+  session: Session,
+  scene: GenericScene,
+): string | undefined {
+  if (!ops.sceneQueueRemain) return undefined;
+  let n = 0;
+  try {
+    n = ops.sceneQueueRemain(session, scene);
+  } catch {
+    return undefined;
+  }
+  return typeof n === 'number' && n > 0 ? UNDO_TEXT.sceneQueueBusy(scene.name, n) : undefined;
 }
 
 let configuredOps: SceneStructureOps | undefined;
@@ -123,9 +156,15 @@ function sceneTrashPair(
     if (session.hasScene(type, slot)) return UNDO_TEXT.sceneSlotTaken(slot);
     return true;
   };
+  /** 지금 휴지통으로 보낼 수 없는 사유(예약이 남음) — 항목을 버리지 않고 미루는 판정(UndoEntryInit.blocked) */
+  const busy = (): string | undefined =>
+    sceneInSession(session, ref.current) ? sceneQueueBusyReason(getOps(), session, ref.current) : undefined;
   const toTrash = async (): Promise<void> => {
     const cur = ref.current;
     if (!sceneInSession(session, cur)) throw new Error(UNDO_TEXT.sceneGone(cur.name));
+    // 서비스 호출 직전(동기) 재확인 — 묶음의 앞 항목을 기다리는 사이 예약이 걸렸을 수 있다
+    const busyNow = sceneQueueBusyReason(getOps(), session, cur);
+    if (busyNow) throw new SceneQueueBusyError(busyNow);
     const curName = cur.name;
     const curIndex = session.getScenes(type).indexOf(cur);
     const s = origin
@@ -161,7 +200,7 @@ function sceneTrashPair(
     if (index >= 0 && sceneInSession(session, restored)) session.moveScene(restored, index);
     return notice ? { total: 1, failed: 0, notice } : undefined;
   };
-  return { ref, checkInSession, checkInTrash, toTrash, fromTrash };
+  return { ref, checkInSession, checkInTrash, busy, toTrash, fromTrash };
 }
 
 function createdEntry(
@@ -176,6 +215,7 @@ function createdEntry(
     label,
     kind: 'file',
     verify: (dir) => (dir === 'undo' ? pair.checkInSession() : pair.checkInTrash()),
+    blocked: (dir) => (dir === 'undo' ? pair.busy() : undefined),
     undo: async () => {
       await pair.toTrash();
       hooks.afterUndo?.();
@@ -204,6 +244,7 @@ export function sceneDeletedEntry(
     label,
     kind: 'file',
     verify: (dir) => (dir === 'undo' ? pair.checkInTrash() : pair.checkInSession()),
+    blocked: (dir) => (dir === 'redo' ? pair.busy() : undefined),
     undo: () => pair.fromTrash(),
     redo: () => pair.toTrash(),
   };

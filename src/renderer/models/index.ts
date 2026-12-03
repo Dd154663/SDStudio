@@ -113,6 +113,11 @@ export const sceneStructureOps: SceneStructureOps = {
   moveSceneToTrash: (s, scene, origin) =>
     origin ? trashService.moveSceneToTrash(s, scene, origin) : trashService.moveSceneToTrash(s, scene),
   restoreScene: (s, slot) => trashService.restoreScene(s, slot),
+  // 남은 예약(대기 + 진행 중) — 씬 카드 예약 배지와 같은 조회. 0 보다 크면 그 씬을 휴지통으로 보내지 않는다(2026-12-03)
+  sceneQueueRemain: (s, scene) => {
+    const st = taskQueueService.statsTasksFromScene(s, scene);
+    return Math.max(0, (st?.total ?? 0) - (st?.done ?? 0));
+  },
   renameScene: (s, from, to) => renameScene(s, from, to),
   renameInpaintScene: (s, from, to) => renameInpaintScene(s, from, to),
   getSceneBookmark: (project) => sessionService.getSceneBookmark(project),

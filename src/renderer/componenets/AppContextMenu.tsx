@@ -36,6 +36,7 @@ import {
   imageCopyResultText,
   imageDeleteScopeLine,
   runTrashDelete,
+  sceneDeleteFailureHint,
   shouldSkipImageDeleteConfirm,
   showImageDeleteSkipOption,
 } from '../models/deleteFlowRules';
@@ -73,7 +74,7 @@ import { sceneSelectorHost } from '../models/sceneSelectorHost';
 import { recordSceneOrder } from '../models/sceneOrderUndo';
 import { editPresetList } from '../models/presetUndo';
 import { confirmPresetDelete } from '../models/presetDeleteConfirm';
-import { recordScenesCreated } from '../models/sceneStructureUndo';
+import { recordScenesCreated, SceneQueueBusyError } from '../models/sceneStructureUndo';
 import {
   beginImageDelete,
   beginSceneDelete,
@@ -517,6 +518,8 @@ export const AppContextMenu = observer(() => {
             // 휴지통 이동에 실패한 씬은 그대로 남는다(2026-10-02 S1) — 건수·이름을 알린다.
             // 실제로 옮긴 씬 전부 = 되돌리기 1항목(U4, 되돌림은 역순으로 원래 이름·자리)
             const failedNames: string[] = [];
+            // 예약이 남아 보내지 않은 씬(파일 문제가 아님 — 안내 문구를 따로)
+            let queueBusy = 0;
             const targets = selectedScenesLike(ctx.scene);
             const rec = beginSceneDelete(session);
             for (const scene of targets) {
@@ -525,7 +528,8 @@ export const AppContextMenu = observer(() => {
                 // 다른 창 잠금 등으로 조용히 돌아온 경우도 실패로 센다
                 if (session.hasScene(scene.type, scene.name)) failedNames.push(scene.name);
               } catch (e) {
-                console.error('씬 휴지통 이동 실패:', scene.name, e);
+                if (e instanceof SceneQueueBusyError) queueBusy++;
+                else console.error('씬 휴지통 이동 실패:', scene.name, e);
                 failedNames.push(scene.name);
               }
             }
@@ -537,7 +541,7 @@ export const AppContextMenu = observer(() => {
                 text:
                   `${targets.length - failedNames.length}개를 휴지통으로 옮겼습니다.\n` +
                   `옮기지 못해 남겨 둔 씬 ${failedNames.length}개: ${failedNames.slice(0, 5).join(', ')}${failedNames.length > 5 ? ' 외' : ''}\n` +
-                  '파일이 다른 프로그램에서 열려 있거나 잠겨 있을 수 있습니다. 잠시 뒤 다시 시도해 주세요.',
+                  sceneDeleteFailureHint(failedNames.length, queueBusy),
               });
             }
           },

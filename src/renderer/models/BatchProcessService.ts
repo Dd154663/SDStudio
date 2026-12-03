@@ -30,6 +30,7 @@ import {
   NO_IMAGES_TO_DELETE_MESSAGE,
   pickFavoriteImagePaths,
   planFavOnlyImageDelete,
+  sceneDeleteFailureHint,
   shouldSkipImageDeleteConfirm,
   showImageDeleteSkipOption,
 } from './deleteFlowRules';
@@ -85,7 +86,7 @@ import { VARIANT_BATCH_TEXT } from './variantBatch';
 import { copyComboContent } from './variantCombo';
 import { recordSceneOrder } from './sceneOrderUndo';
 import { nameSortMoves } from './sceneArrange';
-import { recordScenesCreated } from './sceneStructureUndo';
+import { recordScenesCreated, SceneQueueBusyError } from './sceneStructureUndo';
 import { UNDO_TEXT } from './undoService';
 import { editScenesFields, restoreSceneFieldValue, SCENE_CONTENT_COPY_KEYS } from './sceneFieldUndo';
 import { setFavoritesInScenes } from './imageStateUndo';
@@ -145,6 +146,8 @@ export class BatchProcessService {
           // 예전에는 예외가 루프를 끊어 일부만 삭제된 채 알림 없이 끝났다(2026-09-21).
           // 실제로 옮긴 씬 전부 = 되돌리기 1항목(U4)
           const failedNames: string[] = [];
+          // 예약이 남아 보내지 않은 씬(파일 문제가 아님 — 사유를 따로 알린다)
+          let queueBusy = 0;
           const rec = beginSceneDelete(appState.curSession);
           for (const scene of selected) {
             try {
@@ -154,7 +157,8 @@ export class BatchProcessService {
                 failedNames.push(scene.name);
               }
             } catch (e) {
-              console.error('씬 휴지통 이동 실패:', scene.name, e);
+              if (e instanceof SceneQueueBusyError) queueBusy++;
+              else console.error('씬 휴지통 이동 실패:', scene.name, e);
               failedNames.push(scene.name);
             }
           }
@@ -163,7 +167,8 @@ export class BatchProcessService {
           const failedText =
             failedNames.length === 0
               ? ''
-              : `\n이동하지 못한 씬 ${failedNames.length}개: ${failedNames.slice(0, 5).join(', ')}${failedNames.length > 5 ? ' 외' : ''}`;
+              : `\n이동하지 못한 씬 ${failedNames.length}개: ${failedNames.slice(0, 5).join(', ')}${failedNames.length > 5 ? ' 외' : ''}` +
+                (queueBusy > 0 ? `\n${sceneDeleteFailureHint(queueBusy, queueBusy)}` : '');
           appState.pushDialog({
             type: 'yes-only',
             text: `${moved}개의 씬이 휴지통으로 이동되었습니다.${failedText}`,

@@ -17,6 +17,8 @@ import { flushSceneFieldEdit } from './sceneFieldUndo';
 import {
   sceneDeletedEntry,
   sceneInSession,
+  SceneQueueBusyError,
+  sceneQueueBusyReason,
   sceneRestoredEntry,
   SceneStructureOps,
   TrashedSceneInfo,
@@ -121,6 +123,9 @@ export function beginSceneDelete(
       const ops = sceneOpsOf(opts);
       const name = scene.name;
       const index = session.getScenes(scene.type).indexOf(scene);
+      // 예약이 남은 씬은 휴지통으로 보내지 않는다(서비스 호출 직전 동기 확인 — sceneStructureUndo.SceneQueueBusyError)
+      const busy = sceneQueueBusyReason(ops, session, scene);
+      if (busy) throw new SceneQueueBusyError(busy);
       const slot = opts.origin
         ? await ops.moveSceneToTrash(session, scene, opts.origin)
         : await ops.moveSceneToTrash(session, scene);

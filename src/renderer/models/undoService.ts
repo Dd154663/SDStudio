@@ -51,6 +51,11 @@ export interface UndoEntryInit {
    * (폐기 아님 — 다시 누르면 다시 묻는다). 통째 복원 항목(capture·drag·focusEdit)이 「현재 값 ≠ 기록 시 결과」로 판정한다.
    */
   conflict?(dir: UndoDirection): boolean;
+  /**
+   * 지금만 할 수 없는 사유(2026-12-03 — 예약이 남은 씬을 휴지통으로 보내는 되돌림 등). 문자열이면 실행하지 않고 알리기만 하며
+   * **항목은 그대로 둔다**(verify 와 다름 — 사유가 풀린 뒤 다시 누르면 된다). verify 를 통과한 뒤에 본다.
+   */
+  blocked?(dir: UndoDirection): string | undefined;
 }
 
 export interface UndoEntry extends UndoEntryInit {
@@ -167,6 +172,9 @@ export const UNDO_TEXT = {
   sceneBookmarkOff: (name: string) => `씬 북마크 해제: ${name}`,
   // 실패 이유(되돌릴 수 없습니다: …)
   sceneGone: (name: string) => `씬 "${name}"이(가) 이미 없습니다`,
+  // 예약이 남은 씬은 휴지통으로 보내지 않는다(삭제·씬 생성 되돌리기·삭제 다시 실행 공통, 2026-12-03)
+  sceneQueueBusy: (name: string, count: number) =>
+    `씬 "${name}"에 대기 중이거나 생성 중인 예약이 ${count}장 있어 휴지통으로 보내지 않았습니다. 예약이 끝나거나 예약을 뺀 뒤 다시 시도하세요`,
   sceneStructureBlocked: '다른 창에서 열려 있는 프로젝트라 처리하지 못했습니다',
   sceneNotInTrash: '휴지통에 기록이 없습니다',
   sceneNameChanged: (name: string) => `씬 이름이 그사이 바뀌었습니다(현재 "${name}")`,
@@ -935,6 +943,15 @@ export class UndoService {
     try {
       const v = entry.verify?.(dir);
       if (v !== undefined && v !== true) return fail(v);
+      // 지금만 못 하는 사유 — 알리고 항목은 그대로 둔다(사유가 풀리면 다시 누를 수 있게)
+      const busyReason = entry.blocked?.(dir);
+      if (busyReason) {
+        this.#deps.toast(
+          dir === 'undo' ? UNDO_TEXT.undoFailed(busyReason) : UNDO_TEXT.redoFailed(busyReason),
+          'error',
+        );
+        return false;
+      }
       // D16 — 기록 밖 변경과 겹쳤으면 묻는다. 취소면 항목을 그대로 둔다(다시 누르면 다시 묻는다).
       if (entry.conflict?.(dir)) {
         const label = dir === 'undo' ? (entry.undoLabel ?? entry.label) : entry.label;
@@ -1305,6 +1322,14 @@ export class UndoService {
           kind,
           // D16 — 하위 항목 하나라도 겹치면 묶음 전체를 한 번 묻는다(하위마다 묻지 않음)
           conflict: (dir) => children.some((c) => !!c.conflict?.(dir)),
+          // 하위 항목 하나라도 지금 못 하면 묶음 전체를 미룬다(일부만 실행하지 않음)
+          blocked: (dir) => {
+            for (const c of children) {
+              const b = c.blocked?.(dir);
+              if (b) return b;
+            }
+            return undefined;
+          },
           undo: () => runAll('undo'),
           redo: () => runAll('redo'),
         });

@@ -317,6 +317,64 @@ describe('씬 생성 — 되돌림 = 휴지통행, 다시 실행 = 휴지통 복
     expect(service.canRedoFor(session)).toBe(false);
   });
 
+  test('★ 예약이 남은 씬: 생성 되돌림은 실행하지 않고 알리기만 — 항목은 남고, 예약이 끝나면 되돌릴 수 있다(2026-12-03)', async () => {
+    const { service, toast } = makeService();
+    const remain = { n: 2 };
+    const { ops } = await makeOps({ sceneQueueRemain: jest.fn(() => remain.n) });
+    const session = makeSession('X');
+    const a = inpaint('A');
+    session.addScene(a);
+    recordScenesCreated(session, [a], UNDO_TEXT.sceneAdd(['A']), { service, ops });
+
+    expect(await service.undo(session)).toBe(false);
+    expect(toast).toHaveBeenLastCalledWith(UNDO_TEXT.undoFailed(UNDO_TEXT.sceneQueueBusy('A', 2)), 'error');
+    expect(ops.moveSceneToTrash).not.toHaveBeenCalled();
+    expect(session.getScene('inpaint', 'A')).toBe(a);
+    expect(trashKeys()).toEqual([]);
+    // 폐기하지 않는다 — 다시 누를 수 있다
+    expect(service.peekLabel(session, 'undo')).toBe('씬 추가: A');
+
+    remain.n = 0;
+    expect(await service.undo(session)).toBe(true);
+    expect(session.hasScene('inpaint', 'A')).toBe(false);
+    expect(trashKeys()).toEqual(['P:A']);
+  });
+
+  test('여러 씬 생성 묶음: 하나라도 예약이 남았으면 묶음 전체를 미룬다(일부만 휴지통으로 가지 않음)', async () => {
+    const { service, toast } = makeService();
+    const busy = new Set<string>(['B']);
+    const { ops } = await makeOps({ sceneQueueRemain: jest.fn((_s, sc) => (busy.has(sc.name) ? 1 : 0)) });
+    const session = makeSession();
+    const made = [scene('A'), scene('B'), scene('C')];
+    for (const s of made) session.addScene(s);
+    recordScenesCreated(session, made, UNDO_TEXT.sceneAdd(['A', 'B', 'C']), { service, ops });
+
+    expect(await service.undo(session)).toBe(false);
+    expect(toast).toHaveBeenLastCalledWith(UNDO_TEXT.undoFailed(UNDO_TEXT.sceneQueueBusy('B', 1)), 'error');
+    expect(order(session)).toEqual(['A', 'B', 'C']);
+    expect(ops.moveSceneToTrash).not.toHaveBeenCalled();
+    expect(service.canUndoFor(session)).toBe(true);
+
+    busy.clear();
+    expect(await service.undo(session)).toBe(true);
+    expect(order(session)).toEqual([]);
+  });
+
+  test('예약 조회가 없거나 던지면 막지 않는다(예전 동작)', async () => {
+    const { service } = makeService();
+    const { ops } = await makeOps({
+      sceneQueueRemain: jest.fn(() => {
+        throw new Error('조회 실패');
+      }),
+    });
+    const session = makeSession();
+    const a = scene('A');
+    session.addScene(a);
+    recordScenesCreated(session, [a], 'x', { service, ops });
+    expect(await service.undo(session)).toBe(true);
+    expect(session.hasScene('scene', 'A')).toBe(false);
+  });
+
   test('그사이 기록 밖 경로로 씬이 지워졌으면 되돌림은 실행하지 않고 폐기', async () => {
     const { service, toast } = makeService();
     const { ops, trash } = await makeOps();
