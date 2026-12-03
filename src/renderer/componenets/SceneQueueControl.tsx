@@ -182,6 +182,7 @@ import { backStackService } from '../models/BackStackService';
 import { recordSceneOrder } from '../models/sceneOrderUndo';
 import { mirrorImageHooks, recordScenesCreated, sceneInSession, toggleSceneBookmarkRecorded } from '../models/sceneStructureUndo';
 import { editVariantFields, VARIANT_RESOLUTION_KEYS } from '../models/variantSceneUndo';
+import { currentImageMatches } from '../models/variantImageSame';
 import { UNDO_TEXT } from '../models/undoService';
 import { UNDO_BAR_HEIGHT_PX } from './UndoBarSlot';
 import { editSceneFields, editSeedGroups } from '../models/sceneFieldUndo';
@@ -2320,7 +2321,12 @@ const QueueControl = observer(
       const fromImage = workflowUsesImageResolution(scene.workflowType)
         ? await resolutionFromImage(image)
         : undefined;
-      const stored = await imageService.storeVibeImage(session, image);
+      // 그 그림이 이미 이 씬의 원본이면 새 파일을 만들지 않는다(같은 결과로 편집기를 다시 열 때마다 파일이 늘지 않게) —
+      // 해상도 맞춤은 그대로 하고, 바뀐 것이 없으면 기록도 생기지 않는다.
+      const prev = scene.preset?.image;
+      const same =
+        !!prev && (await currentImageMatches(() => imageService.fetchVibeImage(session, prev), image));
+      const stored = same ? undefined : await imageService.storeVibeImage(session, image);
       if (appState.curSession !== session || !sceneInSession(session, scene) || !scene.preset) return false;
       editVariantFields(
         session,
@@ -2328,9 +2334,11 @@ const QueueControl = observer(
         { scene: VARIANT_RESOLUTION_KEYS, preset: ['image'] },
         UNDO_TEXT.variantImageFromResult(scene.name),
         () => {
-          runInAction(() => {
-            scene.preset.image = stored;
-          });
+          if (stored !== undefined) {
+            runInAction(() => {
+              scene.preset.image = stored;
+            });
+          }
           if (fromImage) applyImageResolution(scene, fromImage);
         },
       );

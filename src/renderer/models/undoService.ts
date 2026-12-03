@@ -314,6 +314,7 @@ export const UNDO_TEXT = {
   variantComboOn: (name: string) => `조합 모드 켜기: ${name}`,
   variantImageUpload: (name: string) => `변형 씬 이미지 교체: ${name}`,
   variantImageFromResult: (name: string) => `해당 이미지로 인페인트: ${name}`,
+  variantResultToSource: (name: string) => `결과 이미지를 원본으로: ${name}`,
   variantFitResolution: (name: string) => `이미지 크기로 해상도 맞추기: ${name}`,
   imageAttachBatch: (count: number) => `일괄 이미지 첨부 ${count}개 씬`,
   maskApplyBatch: (count: number) => `인페인트 마스크 일괄 적용 ${count}개 씬`,

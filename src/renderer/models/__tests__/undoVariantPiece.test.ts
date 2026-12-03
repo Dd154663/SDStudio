@@ -542,13 +542,12 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
   };
   const RECORDERS = /Variant|editSceneFields|undoService|setWorkflowField|touch\w*Edit/;
 
-  test('마스크 저장·미러 업로드·미러 캔버스 갱신·결과 → 원본은 기록 헬퍼를 부르지 않는다', () => {
+  test('마스크 저장·미러 업로드·미러 캔버스 갱신은 기록 헬퍼를 부르지 않는다', () => {
     const ipe = read('componenets/InPaintEditor.tsx');
     for (const marker of [
       'const saveMask = async',
       'const uploadMirrorImage = async',
       'const refreshMirrorCanvas = async',
-      'aria-label="결과 이미지를 원본으로 적용"',
     ]) {
       expect(block(ipe, marker)).not.toMatch(RECORDERS);
     }
@@ -583,6 +582,53 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
     expect(rep).toMatch(/\{ scene: VARIANT_RESOLUTION_KEYS, preset: \['image'\] \}/);
     expect(rep).toMatch(/UNDO_TEXT\.variantImageFromResult\(/);
     expect(rep.indexOf('storeVibeImage')).toBeLessThan(rep.indexOf('editVariantFields('));
+  });
+
+  test('묶음 2 조각 2: 「결과 이미지를 원본으로」는 제자리 덮어쓰지 않고 새 파일 + 경로 1항목, 같은 그림이면 건너뜀', () => {
+    const ipe = read('componenets/InPaintEditor.tsx');
+    const fn = block(ipe, 'const applyResultAsSource = async');
+    expect(fn).not.toMatch(/writeVibeImage/);
+    // 같은 그림 판정 → 새 파일 → 프로젝트·씬·원본 경로 확인 → 동기 기록(기록이 await 를 건너지 않음)
+    expect(fn).toMatch(/currentImageMatches\(\(\) => imageService\.fetchVibeImage\(session, prev\), image\)/);
+    expect(fn).toMatch(/imageService\.storeVibeImage\(session, image\)/);
+    expect(fn).toMatch(/appState\.curSession !== session/);
+    expect(fn).toMatch(/wasLive && !sceneInSession\(session, scene\)/);
+    expect(fn).toMatch(/scene\.preset\.image !== prev/);
+    expect(fn).toMatch(/\{ preset: \['image'\] \}/);
+    expect(fn).toMatch(/UNDO_TEXT\.variantResultToSource\(/);
+    expect(fn.indexOf('currentImageMatches(')).toBeLessThan(fn.indexOf('storeVibeImage('));
+    expect(fn.indexOf('storeVibeImage(')).toBeLessThan(fn.indexOf('editVariantFields('));
+    expect(fn.slice(fn.indexOf('editVariantFields(')).replace(/\}\s*finally[\s\S]*$/, '')).not.toMatch(/await/);
+    // 단추는 그 함수만 부른다
+    expect(block(ipe, 'aria-label="결과 이미지를 원본으로 적용"')).toMatch(/onClick=\{applyResultAsSource\}$/);
+    // 편집기에 남은 제자리 덮어쓰기는 마스크 저장·닫을 때 저장·미러 캔버스(조각 3·4 대상)뿐
+    expect(ipe.match(/writeVibeImage\(/g)).toHaveLength(4);
+    // 「해당 이미지로 인페인트」도 같은 그림이면 새 파일을 만들지 않는다(해상도 맞춤은 그대로)
+    const rep = block(read('componenets/SceneQueueControl.tsx'), 'const replaceInpaintSceneImage = async');
+    expect(rep).toMatch(/currentImageMatches\(\(\) => imageService\.fetchVibeImage\(session, prev\), image\)/);
+    expect(rep).toMatch(/const stored = same \? undefined : await imageService\.storeVibeImage\(session, image\)/);
+    expect(rep).toMatch(/if \(stored !== undefined\)/);
+  });
+
+  test('「결과 이미지를 원본으로」의 키 = 이미지 경로 1항목, 되돌림 = 옛 경로, 다시 실행 = 새 경로', async () => {
+    const { service } = harness();
+    const { session, scenes } = makeSession('V');
+    const [v] = scenes;
+    editVariantFields(
+      session,
+      v,
+      { preset: ['image'] },
+      UNDO_TEXT.variantResultToSource('V'),
+      () => {
+        v.preset.image = 'result-new.png';
+      },
+      { service },
+    );
+    expect(service.entries(session).past.map((e) => e.label)).toEqual([UNDO_TEXT.variantResultToSource('V')]);
+    await service.undo(session);
+    expect(v.preset.image).toBe('V-img.png');
+    await service.redo(session);
+    expect(v.preset.image).toBe('result-new.png');
   });
 });
 

@@ -57,6 +57,8 @@ import {
   VARIANT_FOCUS_RECT_KEYS,
   VARIANT_RESOLUTION_KEYS,
 } from '../models/variantSceneUndo';
+import { sceneInSession } from '../models/sceneStructureUndo';
+import { currentImageMatches } from '../models/variantImageSame';
 import { observer } from 'mobx-react-lite';
 import { InnerPreSetEditor } from './PreSetEdtior';
 import { ComboPromptEditor } from './ComboPromptEditor';
@@ -565,8 +567,8 @@ const InPaintEditor = observer(
         () => applyResolution(editingScene, r),
       );
     // 편집 창 이미지 입력칸에 새 이미지를 올리면(ⓑ) 저장 뒤 씬 해상도를 그 크기로 맞춘다.
-    // 등록된 씬의 비어 있던 이미지 칸이면 ImageSelect → uploadVariantImageRecorded 가 경로 설정 + 이 해상도 맞춤을 1항목으로 담는다
-    // (이미 있던 이미지를 덮어쓴 업로드는 기록하지 않음).
+    // 등록된 씬이면 칸이 비었든 차 있든 ImageSelect → uploadVariantImageRecorded 가 새 파일 경로 설정 + 이 해상도 맞춤을
+    // 1항목으로 담는다.
     const onImageUploaded = async (field: string, base64: string) => {
       const scene = editingScene;
       if (field !== 'image' || !workflowUsesImageResolution(scene.workflowType)) return;
@@ -650,6 +652,44 @@ const InPaintEditor = observer(
           );
         }
         cachedMaskRef.current = null; // 이미 저장됨
+      }
+    };
+
+    // 「결과 이미지를 원본으로」(묶음 2 「덮기 전 보관」): 원본 파일을 덮어쓰지 않고 새 파일에 저장한 뒤 경로를 바꾼다 —
+    // 이미지 경로 1항목, 되돌림 = 옛 경로(옛 파일은 지우지 않음). 화면의 그림이 지금 원본과 같으면(생성 전·적용 직후)
+    // 파일도 기록도 만들지 않는다. 저장하는 사이 프로젝트·씬·원본 경로가 바뀌었으면 대입하지 않는다(쓴 파일은 남음).
+    // 화면은 preset.image 반응이 다시 읽는다(같은 그림).
+    const applyingResultRef = useRef(false);
+    const applyResultAsSource = async () => {
+      const session = curSession;
+      const scene = editingScene;
+      const prev = scene.preset?.image;
+      if (!image || !prev || !session || applyingResultRef.current) return;
+      applyingResultRef.current = true;
+      const wasLive = sceneInSession(session, scene);
+      try {
+        if (await currentImageMatches(() => imageService.fetchVibeImage(session, prev), image)) return;
+        const stored = await imageService.storeVibeImage(session, image);
+        if (
+          appState.curSession !== session ||
+          (wasLive && !sceneInSession(session, scene)) ||
+          !scene.preset ||
+          scene.preset.image !== prev
+        )
+          return;
+        editVariantFields(
+          session,
+          scene,
+          { preset: ['image'] },
+          UNDO_TEXT.variantResultToSource(scene.name),
+          () => {
+            runInAction(() => {
+              scene.preset.image = stored;
+            });
+          },
+        );
+      } finally {
+        applyingResultRef.current = false;
       }
     };
 
@@ -1119,14 +1159,7 @@ const InPaintEditor = observer(
             <button
               className={`round-button back-gray h-8 w-16 flex items-center justify-center`}
               aria-label="결과 이미지를 원본으로 적용"
-              onClick={async () => {
-                if (!image || !editingScene.preset.image) return;
-                await imageService.writeVibeImage(
-                  curSession!,
-                  editingScene.preset.image,
-                  image,
-                );
-              }}
+              onClick={applyResultAsSource}
             >
               <FaArrowLeft size={20} />
             </button>

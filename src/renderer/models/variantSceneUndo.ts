@@ -8,10 +8,11 @@
 //   새로 만들어도 이어진다). 세션에 등록되지 않은 변형 씬(초안)은 대입만 하고 기록하지 않는다.
 // · 조합(slots) 편집은 같은 SlotEditor 라 sceneFieldUndo(U2b)가 이미 기록한다 — 여기서는 중간 프롬프트처럼 slots 와 프리셋 칸을
 //   함께 바꾸는 동작만 slots 를 담는다(중복 기록 없음).
-// · 파일을 덮어쓰는 동작(마스크 저장·결과 이미지를 원본으로·미러 이미지 업로드·외부 편집기)은 기록하지 않는다(보류 D20).
+// · 파일을 덮어쓰는 동작(마스크 저장·미러 이미지 업로드·미러 캔버스 갱신·외부 편집기)은 기록하지 않는다(보류 D20).
 //   이미지 칸 업로드는 칸이 비었든 차 있든 **새 파일에 저장하고 경로를 바꾼다** — 경로 + 해상도 맞춤 1항목, 되돌림 = 옛 경로
 //   (비어 있었으면 빈 값)·옛 해상도, 옛 파일·새 파일 모두 남김(지우는 곳 없음). 「해당 이미지로 인페인트」(SceneQueueControl)도
-//   같은 방식(새 파일 + editVariantFields 로 경로·해상도 1항목).
+//   같은 방식(새 파일 + editVariantFields 로 경로·해상도 1항목), 「결과 이미지를 원본으로」(InPaintEditor)는 경로 1항목.
+//   이 둘은 넣으려는 그림이 지금 원본과 같으면 새 파일을 만들지 않는다(variantImageSame).
 // · 이미지 필드(imageMap·mains·game·round)는 다루지 않는다(SceneFieldKey 에 없음). 이 모듈은 잠금을 쓰지 않는다(MobX 대입만).
 import { runInAction } from 'mobx';
 import { editTargetId, flushSceneFieldEdit, restoreSceneFieldValue, touchUndoEdit } from './sceneFieldUndo';

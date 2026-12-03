@@ -865,13 +865,14 @@
     },
     {
       "id": "E29d",
-      "grade": "E",
+      "grade": "C",
       "title": "「결과 이미지를 원본으로 적용」",
-      "entry": ["renderer/componenets/InPaintEditor.tsx@writeVibeImage"],
+      "entry": ["renderer/componenets/InPaintEditor.tsx#applyResultAsSource"],
       "kind": "edit",
       "humanConfirm": false,
-      "recovery": { "desktop": "none", "android": "none" },
-      "expect": { "desktop": "closed:recovery-none", "android": "closed:recovery-none" }
+      "recovery": { "desktop": "undo", "android": "undo" },
+      "expect": { "desktop": "open", "android": "open" },
+      "note": "묶음 2 조각 2(2026-12-03): 결과를 새 파일로 저장하고 이미지 경로를 1항목에 기록(옛 파일은 남김). 화면 그림이 지금 원본과 같으면 건너뜀"
     },
     {
       "id": "E29e",
@@ -882,7 +883,7 @@
       "humanConfirm": false,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "open", "android": "open" },
-      "note": "묶음 2 조각 1(2026-12-03): 결과를 새 파일로 저장하고 이미지 경로와 해상도를 같은 1항목에 기록(옛 파일은 남김)"
+      "note": "묶음 2 조각 1(2026-12-03): 결과를 새 파일로 저장하고 이미지 경로와 해상도를 같은 1항목에 기록(옛 파일은 남김). 그 그림이 이미 원본이면 새 파일 없음(조각 2)"
     },
     {
       "id": "E30",
