@@ -590,6 +590,9 @@ describe('관문·접속점', () => {
       'project_duplicate',
       // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
       'project_folder',
+      // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
+      'job_status',
+      'job_cancel',
     ]);
     for (const t of tools.slice(7, 15)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });

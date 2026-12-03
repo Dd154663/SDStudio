@@ -29,6 +29,8 @@ import { ResourceSyncService } from './ResourceSyncService';
 import { persistService } from './PersistenceService';
 import { isOutputImageFile } from './imageFormats';
 import { isWorkspaceBakHealCandidate } from './trashList';
+import { DeepCopyCancelledError } from './deepCopyHooks';
+import type { DeepCopyHooks } from './deepCopyHooks';
 import {
   copySceneAttachments,
   defaultSceneCopyDeps,
@@ -2908,10 +2910,13 @@ export class SessionService extends ResourceSyncService<Session> {
   // 디렉터리를 하위까지 재귀 복사한다. (copyFile + listFiles 재사용, 새 IPC 불필요)
   // 소스가 없으면 조용히 건너뛴다.
   // strict=true 이면 복사 실패 시 예외를 던진다(부분 복원 방지용). 기본은 기존처럼 무시.
+  // progress(선택, 이미지 포함 복제의 진행·중단 — 묶음 3 파트 3-6): 파일 하나를 복사하기 전에 중단을 묻고(참이면 던짐),
+  // 복사한 뒤 누적 수를 알린다. 생략하면 종전과 같다.
   private async copyDirRecursive(
     srcDir: string,
     destDir: string,
     strict = false,
+    progress?: { hooks: DeepCopyHooks; copied: number },
   ) {
     let entries: string[] = [];
     try {
@@ -2932,10 +2937,22 @@ export class SessionService extends ResourceSyncService<Session> {
     const fileSet = new Set(fileStats.map((s: any) => s.name));
     for (const entry of entries) {
       if (fileSet.has(entry)) {
+        // 파일과 파일 사이에서만 중단을 본다(복사 도중의 파일을 반쯤 남기지 않게)
+        if (progress?.hooks.shouldCancel?.()) throw new DeepCopyCancelledError();
+        let copied = false;
         try {
           await backend.copyFile(srcDir + '/' + entry, destDir + '/' + entry);
+          copied = true;
         } catch (e) {
           if (strict) throw e;
+        }
+        if (copied && progress) {
+          progress.copied += 1;
+          try {
+            progress.hooks.onProgress?.(progress.copied);
+          } catch (e) {
+            // 진행 표시의 실패로 복사를 되감지 않는다
+          }
         }
       } else {
         // 하위 디렉터리 → 재귀
@@ -2943,6 +2960,7 @@ export class SessionService extends ResourceSyncService<Session> {
           srcDir + '/' + entry,
           destDir + '/' + entry,
           strict,
+          progress,
         );
       }
     }
@@ -2950,7 +2968,11 @@ export class SessionService extends ResourceSyncService<Session> {
 
   // 프로젝트를 이미지 포함하여 앱 내에서 복제한다.
   // (프로젝트 백업 내보내기 → 재임포트와 동일한 결과: JSON + 모든 이미지 디렉터리)
-  async duplicateSessionDeep(session: Session, newName: string) {
+  // opts(선택 — 묶음 3 파트 3-6, 에이전트의 긴 작업): onProgress = 파일 하나를 복사할 때마다 누적 수, shouldCancel = 파일과
+  // 파일 사이(와 project.json 을 만들기 직전 한 번)에 묻고 참이면 DeepCopyCancelledError 를 아래 try 안에서 던져 같은 되감기로 간다.
+  // createFrom 이 시작된 뒤에는 중단을 보지 않는다. 생략하면 종전과 같다(사람 쪽 호출부는 넘기지 않음).
+  async duplicateSessionDeep(session: Session, newName: string, opts?: DeepCopyHooks) {
+    const progress = opts ? { hooks: opts, copied: 0 } : undefined;
     if (this.isLoaded(newName)) {
       throw new Error('Resource already exists');
     }
@@ -2984,9 +3006,10 @@ export class SessionService extends ResourceSyncService<Session> {
         if (!exists) continue;
         const dest = projectPath(dir, newName);
         // strict=true: 파일 복사 실패를 삼키지 않고 던져 반쪽 복제를 막는다.
-        await this.copyDirRecursive(src, dest, true);
+        await this.copyDirRecursive(src, dest, true, progress);
         createdDests.push(dest);
       }
+      if (opts?.shouldCancel?.()) throw new DeepCopyCancelledError();
       const json = session.toJSON();
       json.name = newName;
       if (isWorkspaceLayout() && dupPreId) {

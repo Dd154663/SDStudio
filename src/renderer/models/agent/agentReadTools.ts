@@ -75,6 +75,8 @@ import { PROJECT_LIST_DEF } from './agentProjectList';
 import { PROJECT_OPEN_DEF } from './agentProjectOpen';
 import { PROJECT_CREATE_DEF, PROJECT_DUPLICATE_DEF } from './agentProjectCreate';
 import { PROJECT_FOLDER_DEF } from './agentProjectFolder';
+import { JOB_CANCEL_DEF, JOB_STATUS_DEF } from './agentJobs';
+import type { AgentJobsPort } from './agentJobs';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -365,6 +367,11 @@ export interface AgentReadDeps {
    * 넣는다. 없으면 확인 모드의 쓰기는 실행하지 않는다. 다리가 ctx.confirm 으로 옮긴다.
    */
   confirm?: AgentConfirmRunner;
+  /**
+   * 묶음 3 파트 3-6 — 긴 작업 등록부의 창(기록 읽기·기다리기·중단 요청 — models/agentJobsApp.ts). 실제 값은 agentRuntime.ts 가 넣는다.
+   * 없으면 job_status·job_cancel 은 실행하지 않는다.
+   */
+  jobs?: AgentJobsPort;
 }
 
 // ── 결과 모양(접속점 공용 — agentEndpoint.ts) ──
@@ -818,6 +825,9 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   PROJECT_DUPLICATE_DEF,
   // 묶음 3 — 프로젝트 폴더 정리(종류 edit·범위 workspace), 맨 뒤에(같은 이유)
   PROJECT_FOLDER_DEF,
+  // 묶음 3 파트 3-6 — 긴 작업 상태 읽기·중단 요청(종류 read·범위 workspace — 모든 권한 모드), 맨 뒤에 이 순서로(같은 이유)
+  JOB_STATUS_DEF,
+  JOB_CANCEL_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

@@ -45,8 +45,7 @@
   },
   "drawer:project:clone": {
     "by": "project_duplicate",
-    "partial": true,
-    "note": "프로젝트 복제 중 「이미지 미포함」만(묶음 3 파트 3-5a). 이미지 포함 복제는 나중"
+    "note": "프로젝트 복제 — 이미지 미포함(묶음 3 파트 3-5a)과 이미지 포함(includeImages: true — 파트 3-6, 긴 작업: job_status·job_cancel) 둘 다"
   },
   "drawer:project:delete": {
     "later": "A5",

@@ -21,6 +21,19 @@ import type { AgentWriteOps, WorkspacePrepared } from './agentWriteShared';
 import type { AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
 import { validateName } from '../nameRules';
 import { suggestFolderCopyName } from '../copyName';
+import {
+  bytesText,
+  DEEP_DUPLICATE_BLOCKS_SCREEN_NOTE,
+  DEEP_DUPLICATE_JOB_KIND,
+  DEEP_DUPLICATE_SCOPE_NOTE,
+  DEEP_DUPLICATE_STARTED_NOTE,
+  DEEP_DUPLICATE_SUGGESTED_NAME_NOTE,
+  deepCopyNeededBytes,
+  deepCopySpaceShort,
+  humanBusyText,
+  projectDeepDuplicateLabel,
+} from './agentProjectDeepCopy';
+import type { AgentDeepCopyInspection } from './agentProjectDeepCopy';
 
 // ── 실행기와 주고받는 모양(앱 쪽 models/agentProjectCreateApp.ts 가 채운다) ──
 
@@ -59,6 +72,28 @@ export interface AgentProjectDuplicateRequest {
   name?: string;
 }
 
+/** 이미지 포함 복제의 시작 요청(묶음 3 파트 3-6) — images = 준비 때 센 수·용량(진행률의 전체 수로 쓴다) */
+export interface AgentProjectDeepDuplicateRequest extends AgentProjectDuplicateRequest {
+  images: { files: number; bytes: number | null };
+}
+
+/**
+ * 이미지 포함 복제의 시작 결과(앱 쪽 — 던지지 않는다). ok = 복사를 시작했음(아직 끝나지 않음 — changed false: 시작만 한 답은
+ * 「만들었습니다」 기록·알림을 남기지 않는다. 기록·알림은 복사가 끝날 때 앱 쪽이 남긴다).
+ */
+export type AgentProjectDeepStartOutcome =
+  | {
+      ok: true;
+      changed: false;
+      jobId: string;
+      /** 만들 사본 이름(시작 때 정한 것) */
+      name: string;
+      /** 넣을 폴더(원본 폴더 — '' = 최상위) */
+      folder: string;
+      images: { files: number; bytes: number | null };
+    }
+  | { ok: false; changed: false; refusal: AgentProjectMakeRefusal; detail?: string };
+
 /** 만들기·복제의 거부·실패 사유(앱 쪽이 돌려주고 문구는 이 파일이 고른다) */
 export type AgentProjectMakeRefusal =
   /** 다른 만들기·복제 호출이 아직 진행 중 */
@@ -92,7 +127,13 @@ export type AgentProjectMakeRefusal =
   /** 호출이 취소됨 */
   | 'cancelled'
   /** 서비스의 만들기가 던짐(서비스가 되감은 뒤 — 반쯤 남았을 수 있음) */
-  | 'create-failed';
+  | 'create-failed'
+  /** (이미지 포함 복제) 다른 이미지 포함 복제 작업이 아직 진행 중 — detail = 그 작업 번호 */
+  | 'job-running'
+  /** (이미지 포함 복제) 사람이 SDStudio 에서 일하는 중 — detail = projectOpenBlocker 의 사유 */
+  | 'human-busy'
+  /** (이미지 포함 복제) 원본에 대기 중·진행 중인 예약 생성이 있음 */
+  | 'queue-pending';
 
 /** 앱 쪽 결과(던지지 않는다) */
 export type AgentProjectMakeOutcome =
@@ -179,6 +220,12 @@ function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefine
       return CONFIRM_CANCELLED;
     case 'create-failed':
       return `프로젝트 ${what}에 실패했습니다${d}.`;
+    case 'job-running':
+      return `다른 이미지 포함 복제 작업${detail ? `(작업 번호 ${detail})` : ''}이 아직 진행 중이라 시작하지 않았습니다 — job_status 로 그 작업이 끝난 것을 확인한 뒤 다시 부르세요(파일 복사 작업은 한 번에 하나).`;
+    case 'human-busy':
+      return `사용자가 SDStudio 에서 작업 중이라(${humanBusyText(detail)}) 시작하지 않았습니다 — 이미지 포함 복제는 복사하는 동안 화면을 진행 창으로 막으므로, 사용자가 하던 일을 마친 뒤 다시 시도하세요.`;
+    case 'queue-pending':
+      return `원본 프로젝트에 대기 중이거나 진행 중인 예약 생성이 있어 복제하지 않았습니다${d} — 생성이 끝난 뒤 다시 부르세요(복사 도중 생긴 이미지는 사본에서 빠지므로).`;
     default:
       return `프로젝트 ${what}를 하지 않았습니다.`;
   }
@@ -452,15 +499,17 @@ export const PROJECT_CREATE_DEF: ActionDef<ProjectCreateInput, AgentToolResult, 
   preview: (input, ctx) => executeWorkspaceWrite(ctx, createSteps(ctx, input), true),
 };
 
-// ── project_duplicate(이미지 미포함) ──
+// ── project_duplicate(이미지 미포함 — 이미지 포함은 아래 「이미지 포함 복제」 절) ──
 
 export interface ProjectDuplicateInput {
   source: string;
   name: string | undefined;
+  /** 이미지 포함 복제(묶음 3 파트 3-6) — 있을 때만 true(없거나 false 면 이미지 미포함 — 종전과 같음) */
+  includeImages?: true;
 }
 
 export function parseProjectDuplicate(args: unknown): ProjectDuplicateInput {
-  const obj = readArgs(args, ['source', 'name']);
+  const obj = readArgs(args, ['source', 'name', 'includeImages']);
   const source = obj.source;
   if (typeof source !== 'string' || source.length === 0 || source.length > PROJECT_NAME_MAX_LENGTH) {
     throw new ActionInputError(`source 는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list 의 name 그대로).`);
@@ -469,7 +518,11 @@ export function parseProjectDuplicate(args: unknown): ProjectDuplicateInput {
   if (name !== undefined && (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH)) {
     throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(빼면 「원본 이름 복사본」).`);
   }
-  return { source, name: name as string | undefined };
+  const includeImages = obj.includeImages;
+  if (includeImages !== undefined && typeof includeImages !== 'boolean') {
+    throw new ActionInputError('includeImages 는 true 또는 false 여야 합니다(빼면 false — 이미지 미포함).');
+  }
+  return { source, name: name as string | undefined, ...(includeImages === true ? { includeImages: true as const } : {}) };
 }
 
 interface DuplicatePlan {
@@ -495,8 +548,12 @@ function sourceProblem(source: string, snap: AgentProjectListSnapshot, writer: A
   return null;
 }
 
-async function prepareDuplicate(input: ProjectDuplicateInput, deps: AgentReadDeps): Promise<WorkspacePrepared<DuplicatePlan>> {
-  const writer = writerWith(deps, 'duplicateProjectShallow');
+async function prepareDuplicate(
+  input: ProjectDuplicateInput,
+  deps: AgentReadDeps,
+  need: keyof AgentWriteOps = 'duplicateProjectShallow',
+): Promise<WorkspacePrepared<DuplicatePlan>> {
+  const writer = writerWith(deps, need);
   if (!writer) return no(PROJECT_MAKE_UNAVAILABLE);
   const read = readSnapshot(deps);
   if (!read.ok) return read;
@@ -582,15 +639,162 @@ function duplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplica
   };
 }
 
+// ── 이미지 포함 복제(묶음 3 파트 3-6 — project_duplicate 의 includeImages: true, 긴 작업) ──
+//
+// 준비(prepare): 미포함 복제와 같은 검사 + 원본의 예약 생성·진행 중인 복제 작업 확인 + 이미지 수·용량 세기(실행기 inspectDeepCopy — 읽기만)
+// + 여유 공간 확인. 시작(apply): 실행기 duplicateProjectDeep 한 번 — 앱 쪽이 「사람이 일하는 중」·원본·예약을 다시 보고, 같은 동기 구간에서
+// 이름을 정해 작업 기록·진행 창·서비스의 복사를 시작한 뒤 **기다리지 않고** 작업 번호를 답한다(changed false — 이 답에서는 기록·알림 없음).
+// 끝맺음(폴더 배치·기록·알림·작업 기록)은 앱 쪽이 복사가 끝난 뒤에 한다. 결과는 job_status.
+
+interface DeepDuplicatePlan extends DuplicatePlan {
+  images: AgentDeepCopyInspection;
+}
+
+/** 원본의 예약 생성(대기 중 + 진행 중) — 남아 있으면 그 수(모르면 0) */
+function sourceQueueRemain(deps: AgentReadDeps, source: string): { remain: number; running: boolean } {
+  try {
+    const q = deps.queue();
+    const r = q.projectRemains?.[source];
+    return { remain: typeof r === 'number' && r > 0 ? r : 0, running: q.runningProject === source };
+  } catch {
+    return { remain: 0, running: false };
+  }
+}
+
+function queueProblem(deps: AgentReadDeps, source: string): AgentToolResult | null {
+  const q = sourceQueueRemain(deps, source);
+  if (q.remain === 0 && !q.running) return null;
+  return toolError(projectMakeRefusalText('queue-pending', q.remain > 0 ? `남은 ${q.remain}장` : '진행 중', '복제'));
+}
+
+/** 같은 종류의 진행 중 작업(등록부를 못 읽으면 앱 쪽에 맡김) */
+function runningDeepJob(deps: AgentReadDeps): string | undefined {
+  try {
+    return deps.jobs?.list().find((r) => r.kind === DEEP_DUPLICATE_JOB_KIND && r.status === 'running')?.jobId;
+  } catch {
+    return undefined;
+  }
+}
+
+async function prepareDeepDuplicate(
+  input: ProjectDuplicateInput,
+  deps: AgentReadDeps,
+  signal: AbortSignal | undefined,
+): Promise<WorkspacePrepared<DeepDuplicatePlan>> {
+  const writer = writerWith(deps, 'duplicateProjectDeep', 'inspectDeepCopy');
+  if (!writer) return no(PROJECT_MAKE_UNAVAILABLE);
+  const base = await prepareDuplicate(input, deps, 'duplicateProjectDeep');
+  if (!base.ok) return base;
+  const running = runningDeepJob(deps);
+  if (running !== undefined) return no(projectMakeRefusalText('job-running', running, '복제'));
+  const queued = queueProblem(deps, input.source);
+  if (queued) return { ok: false, result: queued };
+  let images: AgentDeepCopyInspection;
+  try {
+    images = await writer.inspectDeepCopy!(input.source, signal);
+  } catch (e) {
+    return no(`원본의 이미지를 세지 못해 복제하지 않았습니다(${errText(e)}) — 저장소 문제일 수 있으니 사용자에게 알려 주세요. ${PROJECT_MAKE_NOTHING}`);
+  }
+  if (signal?.aborted) return { ok: false, result: toolError(CONFIRM_CANCELLED) };
+  if (deepCopySpaceShort(images)) {
+    return no(
+      `저장소의 여유 공간이 모자라 복제하지 않았습니다(복사할 이미지 ${images.files}개 ${bytesText(images.bytes)}, 여유 공간 ${bytesText(images.freeBytes)}, 필요한 공간 약 ${bytesText(deepCopyNeededBytes(images.bytes))} — 복사할 크기에 여유분을 더한 값). 사용자에게 공간을 비워 달라고 알려 주세요. ${PROJECT_MAKE_NOTHING}`,
+    );
+  }
+  return { ok: true, plan: { ...base.plan, images } };
+}
+
+function recheckDeepDuplicate(plan: DeepDuplicatePlan, deps: AgentReadDeps): AgentToolResult | null {
+  const base = recheckDuplicate(plan, deps);
+  if (base) return base;
+  const running = runningDeepJob(deps);
+  if (running !== undefined) return toolError(projectMakeRefusalText('job-running', running, '복제'));
+  return queueProblem(deps, plan.source);
+}
+
+const imagesView = (ins: AgentDeepCopyInspection) => ({ files: ins.files, bytes: ins.bytes });
+
+function previewDeepDuplicate(plan: DeepDuplicatePlan): AgentToolResult {
+  return okResult({
+    preview: true,
+    wouldCreate: { name: plan.name, folder: plan.folder },
+    source: plan.source,
+    nameSuggested: !plan.nameGiven,
+    includeImages: true,
+    images: imagesView(plan.images),
+    note: [
+      `${PREVIEW_NOTE} ${PROJECT_MAKE_NOTHING}`,
+      DEEP_DUPLICATE_SCOPE_NOTE,
+      `복사할 파일 ${plan.images.files}개, 약 ${bytesText(plan.images.bytes)}.`,
+      ...(plan.nameGiven ? [] : [DEEP_DUPLICATE_SUGGESTED_NAME_NOTE]),
+      `실행하면 바로 작업 번호를 답하고 복사는 SDStudio 안에서 이어집니다(job_status 로 확인). ${DEEP_DUPLICATE_BLOCKS_SCREEN_NOTE}`,
+      '사용자가 SDStudio 에서 작업 중이면(확인 창·편집 창·입력 칸 등) 실행해도 시작하지 않습니다.',
+      PROJECT_MAKE_RESCAN_NOTE,
+      '끝나도 사본을 자동으로 열지 않습니다.',
+    ].join(' '),
+  }).result;
+}
+
+/** 시작 답(시작했으면 작업 번호, 아니면 거부 — 시작 전이라 아무것도 만들지 않음) */
+function reportDeepStart(plan: DeepDuplicatePlan, outcome: AgentProjectDeepStartOutcome | null): AgentToolResult {
+  if (!outcome) return toolError(`프로젝트 복제를 시작하지 않았습니다. ${PROJECT_MAKE_NOTHING}`);
+  if (!outcome.ok) {
+    const head = refusalHead(outcome.refusal, outcome.detail, '복제');
+    return toolError(outcome.refusal === 'cancelled' ? head : `${head} ${PROJECT_MAKE_NOTHING}`);
+  }
+  return okResult({
+    started: true,
+    job: { id: outcome.jobId, status: 'running' },
+    wouldCreate: { name: outcome.name, folder: outcome.folder },
+    source: plan.source,
+    includeImages: true,
+    images: { files: outcome.images.files, bytes: outcome.images.bytes },
+    note: [DEEP_DUPLICATE_STARTED_NOTE, DEEP_DUPLICATE_SCOPE_NOTE].join(' '),
+  }).result;
+}
+
+function deepDuplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplicateInput) {
+  const deps = ctx.deps;
+  return {
+    prepare: () => prepareDeepDuplicate(input, deps, ctx.signal),
+    recheck: (plan: DeepDuplicatePlan) => recheckDeepDuplicate(plan, deps),
+    preview: (plan: DeepDuplicatePlan) => previewDeepDuplicate(plan),
+    // 첫 await 전에 앱 쪽 함수가 시작된다(그 안의 「일하는 중·원본·예약 다시 → 재스캔 → 같은 동기 구간의 이름 확인 → 복사 시작」이 최종 방어선)
+    apply: (plan: DeepDuplicatePlan) =>
+      deps.writer!.duplicateProjectDeep!(
+        {
+          source: plan.source,
+          ...(plan.nameGiven ? { name: plan.name } : {}),
+          images: imagesView(plan.images),
+        },
+        ctx.signal,
+      ),
+    report: (plan: DeepDuplicatePlan, extra: { outcome: AgentProjectDeepStartOutcome | null }) =>
+      reportDeepStart(plan, extra.outcome),
+    reportFailure: (_plan: DeepDuplicatePlan, error: unknown) =>
+      toolError(`프로젝트 복제를 시작하지 못했습니다(${errText(error)}). ${PROJECT_MAKE_NOTHING}`),
+    // 시작 답은 changed false 라 불리지 않는다(만든 뒤의 기록은 앱 쪽이 복사가 끝난 뒤 남김) — 모양만 맞춘다
+    activity: (plan: DeepDuplicatePlan) => ({
+      tool: 'project_duplicate' as const,
+      label: projectDeepDuplicateLabel(plan.source, plan.name),
+      changedCount: 1,
+      targets: [plan.name],
+      project: plan.name,
+      createdProject: plan.name,
+    }),
+  };
+}
+
 export const PROJECT_DUPLICATE_DESCRIPTION =
-  '프로젝트 하나를 **이미지 미포함**으로 복제합니다(사람의 프로젝트 메뉴 「복제 → 이미지 미포함」과 같음 — 씬·변형 씬·사전 세팅·조각·첨부 파일은 옮기고 생성된 이미지는 옮기지 않음, 이미지 포함 복제는 이 도구로 할 수 없습니다). ' +
+  '프로젝트 하나를 복제합니다. 기본은 **이미지 미포함**(사람의 프로젝트 메뉴 「복제 → 이미지 미포함」과 같음 — 씬·변형 씬·사전 세팅·조각·첨부 파일은 옮기고 생성된 이미지는 옮기지 않음)이고 바로 끝납니다. ' +
+  'includeImages: true 면 **이미지 포함**(사람의 「복제 → 이미지 포함」과 같음 — 생성된 이미지까지 모두 복사)이며 긴 작업입니다: 바로 job.id 를 답하고 복사는 SDStudio 안에서 이어지니 job_status 로 끝날 때까지 확인하세요(job_cancel 로 중단 — 중단·실패하면 이번에 복사한 사본을 지움). 복사하는 동안 SDStudio 화면은 진행 창으로 막히고(사용자도 「중단」 가능), 그동안 project_open 과 사용자 확인이 필요한 호출은 거절됩니다. 이미지 포함 복제는 한 번에 하나만 되고, 사용자가 SDStudio 에서 작업 중이거나(확인 창·편집 창·입력 칸 등) 원본에 예약 생성이 남아 있거나 저장소 여유 공간이 모자라면 시작하지 않습니다. ' +
   'source = 원본 이름(project_list 의 name 그대로). name = 사본 이름(빼면 사람과 같은 규칙으로 「원본 이름 복사본」, 겹치면 「… 복사본 (2)」). 이름 규칙은 project_create 와 같습니다. 사본은 원본과 같은 폴더에 들어갑니다. ' +
   '원본이 다른 SDStudio 창에 열려 있거나, 이름 변경·이동·삭제 중이거나, 숨김 프로젝트(숨김 씬 템플릿·퀵 생성 전용)면 복제하지 않습니다. 원본이 이 창에 열린 프로젝트면 저장되기 전의 최신 편집까지 복제합니다. ' +
   '사본은 자동으로 열지 않습니다. 되돌리기 기록이 없습니다 — 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제합니다(휴지통에 30일). 권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇을 만들지만 답합니다(결과에 preview: true). 권한 모드는 도구로 바꿀 수 없습니다.';
 
 export const PROJECT_DUPLICATE_DEF: ActionDef<ProjectDuplicateInput, AgentToolResult, AgentReadDeps> = {
   name: 'project_duplicate',
-  title: '프로젝트 복제(이미지 미포함)',
+  title: '프로젝트 복제',
   description: PROJECT_DUPLICATE_DESCRIPTION,
   kind: 'create',
   scope: 'workspace',
@@ -609,16 +813,26 @@ export const PROJECT_DUPLICATE_DEF: ActionDef<ProjectDuplicateInput, AgentToolRe
         maxLength: PROJECT_NAME_MAX_LENGTH,
         description: '사본 이름. 빼면 「원본 이름 복사본」(겹치면 번호).',
       },
+      includeImages: {
+        type: 'boolean',
+        description: 'true = 생성된 이미지까지 복사(긴 작업 — job.id 를 받아 job_status 로 확인). 빼거나 false = 이미지 미포함(바로 끝남).',
+      },
     },
     required: ['source'],
     additionalProperties: false,
   },
   parse: parseProjectDuplicate,
-  // 사람이 복제할 때 확인 창이 없다(이미지 포함/미포함 고르기만). 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A9)
+  // 사람이 복제할 때 확인 창이 없다(이미지 포함/미포함 고르기만). 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A9·A10)
   humanConfirm: false,
   recovery: 'trash',
   available: writerAvailable,
-  describe: (input) => `프로젝트 「${input.source}」 복제(이미지 미포함)`,
-  run: (input, ctx) => executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), false),
-  preview: (input, ctx) => executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), true),
+  describe: (input) => `프로젝트 「${input.source}」 복제(${input.includeImages ? '이미지 포함' : '이미지 미포함'})`,
+  run: (input, ctx) =>
+    input.includeImages
+      ? executeWorkspaceWrite(ctx, deepDuplicateSteps(ctx, input), false)
+      : executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), false),
+  preview: (input, ctx) =>
+    input.includeImages
+      ? executeWorkspaceWrite(ctx, deepDuplicateSteps(ctx, input), true)
+      : executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), true),
 };

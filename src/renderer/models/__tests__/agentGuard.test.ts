@@ -233,6 +233,8 @@ const AGENT_FILES = [
   'agentProjectList.ts', // 묶음 3 — 작업 공간 읽기 project_list(순수 — 스냅숏은 deps.projectList, 잠금은 deps.projectOpenElsewhere 로만)
   'agentProjectOpen.ts', // 묶음 3 — 이 창의 프로젝트 바꾸기 project_open(순수 — 전환은 deps.openProject 로만)
   'agentProjectCreate.ts', // 묶음 3 파트 3-5a — 프로젝트 만들기·이미지 미포함 복제(순수 — 만들기는 실행기의 createProject·duplicateProjectShallow 로만)
+  'agentProjectDeepCopy.ts', // 묶음 3 파트 3-6 — 이미지 포함 복제의 모양·여유 공간 판정·문구(순수 — 복사는 실행기의 duplicateProjectDeep 로만)
+  'agentJobs.ts', // 묶음 3 파트 3-6 — 긴 작업 읽기·중단 도구 job_status·job_cancel(순수 — 등록부는 deps.jobs, 상태는 폴더 밖 agentJobsApp.ts)
   'agentProjectFolder.ts', // 묶음 3 — 프로젝트 폴더 정리(순수 — 실제 조작은 실행기의 applyProjectFolder 로만)
   'agentPromptReplace.ts', // A4 파트 7 — 모두 바꾸기(순수 — 실행기 replaceAcross 로만 고침)
   'agentPromptSearch.ts',

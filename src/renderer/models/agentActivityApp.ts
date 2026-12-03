@@ -91,3 +91,15 @@ export function recordAgentWorkspaceActivity(rec: AgentWorkspaceActivityRecord):
     /* 알림 실패는 도구 결과와 무관 */
   }
 }
+
+/**
+ * 긴 작업의 끝 안내(묶음 3 파트 3-6 — 이미지 포함 복제의 중단·실패) — 알림 한 건만(기록 줄 없음, 단추 없음). 창을 보고 있지 않으면
+ * 다른 알림과 같이 미룬다. 던지지 않는다.
+ */
+export function notifyAgentWorkspaceNotice(text: string): void {
+  try {
+    appNotifier().reportNotice(text);
+  } catch {
+    /* 알림 실패는 작업 결과와 무관 */
+  }
+}

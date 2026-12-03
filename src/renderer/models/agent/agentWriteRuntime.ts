@@ -48,6 +48,8 @@
 //     models/agentActivityApp 의 recordAgentWorkspaceActivity 에 넘긴다. 이 실행기가 잡아 둔 프로젝트 스택 항목(lastEntry)은 쓰지 않는다.
 //   · 프로젝트 만들기·이미지 미포함 복제(묶음 3 파트 3-5a project_create·project_duplicate): 실제 호출은 models/agentProjectCreateApp.ts
 //     (재스캔 → 같은 동기 구간의 이름·물리 폴더 확인 → 서비스 시작). 여기서는 넘기기만 한다. 바쁨 조회는 위 resourceBusyOf 그대로.
+//   · 이미지 포함 복제(묶음 3 파트 3-6 project_duplicate includeImages): 세기(읽기만)·시작(검사 → 진행 창 → 서비스의 복사 시작, 기다리지 않음)·
+//     끝맺음은 models/agentProjectDeepCopyApp.ts. 여기서는 넘기기만 한다.
 //   · 프로젝트 폴더 정리(묶음 3 project_folder): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
 //     여기서는 넘기기만 한다.
 
@@ -95,6 +97,7 @@ import type { AgentActivityRecord, AgentWorkspaceActivityRecord } from '../agent
 import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActivityApp';
 import { agentProjectTemplatesFor, createProjectForAgent, duplicateProjectForAgent } from '../agentProjectCreateApp';
 import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
+import { inspectDeepCopyForAgent, startDeepDuplicateForAgent } from '../agentProjectDeepCopyApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
@@ -671,6 +674,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     projectTemplatesFor: (folder) => agentProjectTemplatesFor(folder),
     createProject: (req, signal) => createProjectForAgent(req, signal),
     duplicateProjectShallow: (req, signal) => duplicateProjectForAgent(req, signal),
+    inspectDeepCopy: (source, signal) => inspectDeepCopyForAgent(source, signal),
+    duplicateProjectDeep: (req, signal) => startDeepDuplicateForAgent(req, signal),
     projectFolderSidecar: () => projectFolderSidecarForAgent(),
     applyProjectFolder: (req, signal) => applyProjectFolderForAgent(req, signal),
   };

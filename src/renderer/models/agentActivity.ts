@@ -14,6 +14,8 @@
 //   넘긴 이름(없으면 빈 칸). 알림의 모양·문구 틀은 같고, 「되돌리기」 단추는 **전역 되돌리기 스택(GLOBAL_UNDO_SCOPE)의 항목 id** 가 있을
 //   때만 잇는다(없으면 단추 없는 알림). 누르는 시점에 그 항목이 「다음에 되돌아갈 항목」(전역 스택 맨 위이고, 열린 프로젝트 스택
 //   맨 위보다 최근)일 때만 보통 되돌리기 한 번 — 열린 프로젝트가 바뀌었는지는 보지 않는다(전역 항목은 프로젝트에 매이지 않음).
+// · 긴 작업의 끝 안내(묶음 3 파트 3-6 — 이미지 포함 복제의 중단·실패): reportNotice(문구). 기록 줄은 남기지 않고 알림만, 만들기 알림처럼
+//   건마다 그대로 보이며(「N건 고쳤습니다 … 되돌리기」 건수에서 빠짐) 되돌리기 단추가 없다. 창을 보고 있지 않으면 같은 방식으로 미룬다.
 import { makeObservable, observable, runInAction } from 'mobx';
 import { GLOBAL_UNDO_SCOPE } from './undoService';
 import type { UndoEntry, UndoScope } from './undoService';
@@ -103,6 +105,13 @@ export const AGENT_ACTIVITY_TEXT = {
   changed: (count: number) => `${count}곳`,
   /** 만들기 종류(project_create·project_duplicate)의 한 건짜리 알림 — 되돌리기가 없으므로 단추·안내 없음 */
   created: (name: string) => `에이전트가 만들었습니다: 프로젝트 「${name}」`,
+  /** 이미지 포함 복제(묶음 3 파트 3-6)의 진행 창 문구 */
+  duplicateProgress: (source: string) => `에이전트: 프로젝트 「${source}」 복제 중`,
+  /** 중단을 받은 뒤의 진행 창 문구(「중단」 단추는 숨긴다) */
+  duplicateStopping: (source: string) => `에이전트: 프로젝트 「${source}」 복제를 중단하는 중`,
+  /** 이미지 포함 복제의 끝 안내 — 중단·실패(단추 없음, 「N건 고쳤습니다」에 세지 않음) */
+  duplicateCancelled: (source: string) => `에이전트의 프로젝트 복제를 중단했습니다: 「${source}」`,
+  duplicateFailed: (source: string, reason: string) => `에이전트의 프로젝트 복제가 실패했습니다: 「${source}」 (${reason})`,
 } as const;
 
 const LABEL_HEAD = '에이전트: ';
@@ -259,15 +268,21 @@ export interface AgentActivityNotifierDeps {
   undo(session: object | undefined): unknown;
 }
 
-/** 미뤄 둔 알림 — project = 프로젝트 스택 항목(session 필수), workspace = 전역 스택 항목(세션 없음) */
+/** 미뤄 둔 알림 — project = 프로젝트 스택 항목(session 필수), workspace = 전역 스택 항목(세션 없음), notice = 긴 작업의 끝 안내(문구 그대로) */
 type PendingNotice =
   | { scope: 'project'; session: object; label: string; undoEntryId?: number }
-  | { scope: 'workspace'; label: string; undoEntryId?: number; createdProject?: string };
+  | { scope: 'workspace'; label: string; undoEntryId?: number; createdProject?: string }
+  | { scope: 'notice'; text: string };
+
+/** 되돌리기 단추를 달 수 있는 알림(끝 안내 제외) */
+type EditNotice = Exclude<PendingNotice, { scope: 'notice' }>;
 
 export interface AgentActivityNotifier {
   report(rec: AgentActivityRecord): void;
   /** 작업 공간 범위의 기록(세션 없음 — 묶음 3 파트 3-2). 알림 모양은 report 와 같다. */
   reportWorkspace(rec: AgentWorkspaceActivityRecord): void;
+  /** 긴 작업의 끝 안내 한 건(문구 그대로 — 단추 없음, 「N건 고쳤습니다」에 세지 않음). 묶음 3 파트 3-6. */
+  reportNotice(text: string): void;
   /** 미뤄 둔 알림 수(테스트·진단용) */
   pendingCount(): number;
 }
@@ -276,7 +291,7 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
   let pending: PendingNotice[] = [];
   let detach: (() => void) | undefined;
 
-  const runUndo = (n: PendingNotice & { undoEntryId: number }) => {
+  const runUndo = (n: EditNotice & { undoEntryId: number }) => {
     const cur = deps.curSession();
     if (n.scope === 'workspace') {
       // 전역 항목 — 열린 프로젝트와 무관(프로젝트가 없어도 된다). 판정 전 확정은 프로젝트 쪽과 같다.
@@ -315,12 +330,16 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
     n.scope === 'workspace' && typeof n.createdProject === 'string' ? n.createdProject : undefined;
 
   const show = (all: readonly PendingNotice[]) => {
-    // 만들기는 건마다 따로(되돌리기 안내가 붙는 「N건 고쳤습니다」에 세지 않는다), 나머지는 종전대로
+    // 만들기·긴 작업의 끝 안내는 건마다 따로(되돌리기 안내가 붙는 「N건 고쳤습니다」에 세지 않는다), 나머지는 종전대로
     for (const n of all) {
+      if (n.scope === 'notice') {
+        deps.notify(n.text);
+        continue;
+      }
       const made = createdOf(n);
       if (made !== undefined) deps.notify(AGENT_ACTIVITY_TEXT.created(made));
     }
-    const list = all.filter((n) => createdOf(n) === undefined);
+    const list = all.filter((n): n is EditNotice => n.scope !== 'notice' && createdOf(n) === undefined);
     if (list.length === 0) return;
     if (list.length > 1) {
       deps.notify(AGENT_ACTIVITY_TEXT.many(list.length));
@@ -371,6 +390,9 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
         ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
         ...(typeof rec.createdProject === 'string' ? { createdProject: rec.createdProject } : {}),
       });
+    },
+    reportNotice(text) {
+      enqueue({ scope: 'notice', text });
     },
     pendingCount: () => pending.length,
   };

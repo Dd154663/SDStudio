@@ -241,7 +241,8 @@ describe('project_folder — 정의', () => {
     expect(annotationsForDef(d as any)).toEqual(annotationsForKind('edit'));
     expect((d.inputSchema as any).required).toEqual(['revision', 'ops']);
     expect(JSON.stringify(d.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-    expect(AGENT_ACTIONS.defs[AGENT_ACTIONS.defs.length - 1].name).toBe('project_folder');
+    // 그 뒤에 묶음 3 파트 3-6 의 긴 작업 도구 둘
+    expect(AGENT_ACTIONS.defs.slice(-3).map((x) => x.name)).toEqual(['project_folder', 'job_status', 'job_cancel']);
   });
 
   test('입력 검사: 모르는 op·칸, 빈 ops, 상한 초과', () => {

@@ -39,10 +39,13 @@ import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentRea
 import type { ComboFirstPieceRule, ComboSlotOp } from '../comboSlotOps';
 import type {
   AgentProjectCreateRequest,
+  AgentProjectDeepDuplicateRequest,
+  AgentProjectDeepStartOutcome,
   AgentProjectDuplicateRequest,
   AgentProjectMakeOutcome,
   AgentProjectTemplateInfo,
 } from './agentProjectCreate';
+import type { AgentDeepCopyInspection } from './agentProjectDeepCopy';
 import type { AgentFolderRunOutcome, AgentFolderRunRequest, AgentFolderSidecarState } from './agentProjectFolder';
 
 // ── 입력 상한 ──
@@ -265,6 +268,18 @@ export interface AgentWriteOps {
   createProject?(req: AgentProjectCreateRequest, signal?: AbortSignal): Promise<AgentProjectMakeOutcome>;
   /** 이미지 미포함 복제 — 사람의 「복제 → 이미지 미포함」과 같은 서비스 함수. 순서·결과는 createProject 와 같은 틀. */
   duplicateProjectShallow?(req: AgentProjectDuplicateRequest, signal?: AbortSignal): Promise<AgentProjectMakeOutcome>;
+  // ── 묶음 3 파트 3-6 — 이미지 포함 복제(긴 작업). 실제 호출은 앱 쪽 models/agentProjectDeepCopyApp.ts ──
+  /**
+   * 원본의 이미지 수·용량(서비스가 복사할 범위와 같은 범위)과 저장소 여유 공간 — 목록 읽기만(아무것도 쓰지 않음). signal 이 abort 되면
+   * 세기를 그만두고 던진다. 원본을 읽지 못하면 던진다.
+   */
+  inspectDeepCopy?(source: string, signal?: AbortSignal): Promise<AgentDeepCopyInspection>;
+  /**
+   * 이미지 포함 복제 시작 — 「사람이 일하는 중」·원본·예약·다른 창 잠금 확인 → 원본 Session 확보 → 목록 재스캔 → **같은 동기 구간에서**
+   * 다시 확인·이름 정하기·작업 기록·진행 창·서비스의 복사 시작 → 기다리지 않고 작업 번호로 답한다(changed false). 끝맺음(폴더 배치·
+   * 기록·알림·작업 기록의 결과)은 복사가 끝난 뒤 앱 쪽이 한다. 던지지 않는다. 만들기·복제와 같은 진행 중 표시를 복사가 끝날 때까지 쥔다.
+   */
+  duplicateProjectDeep?(req: AgentProjectDeepDuplicateRequest, signal?: AbortSignal): Promise<AgentProjectDeepStartOutcome>;
   // ── 묶음 3 — 프로젝트 폴더 정리(project_folder). 실제 호출은 앱 쪽 models/agentProjectFolderApp.ts ──
   /** 즐겨찾기·폴더 색·폴더 순서 파일의 저장이 막혀 있는가(true = 막힘). 알 수 없으면 null. 동기, 읽기만. */
   projectFolderSidecar?(): AgentFolderSidecarState | null;

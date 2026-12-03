@@ -118,6 +118,23 @@ export const PROJECT_FOLDER_DESCRIPTION =
   'SDStudio 의 되돌리기 한 번으로 이 호출이 바꾼 것 전부가 함께 돌아갑니다(폴더 만들기의 되돌리기는 그 폴더가 비어 있고 폴더 기본 템플릿이 없을 때만 폴더를 지움). ' +
   '권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇이 바뀔지만 답합니다(결과에 preview: true — 그때는 아무것도 바뀌지 않았다고 사용자에게 말하세요). 권한 모드는 도구로 바꿀 수 없습니다.';
 
+// ── 긴 작업(묶음 3 파트 3-6 — job_status·job_cancel). 정의는 agentJobs.ts, 설명·상한만 여기에. ──
+
+/** jobId 입력의 글자 수 상한 */
+export const JOB_ID_MAX_LENGTH = 100;
+/** job_status 한 번에 기다리는 최대 초 — 옛 확장 중계기가 한 호출을 40초에 끊으므로 그 안쪽(근거는 agentJobs.ts 머리 주석) */
+export const JOB_WAIT_MAX_SECONDS = 30;
+
+export const JOB_STATUS_DESCRIPTION =
+  '긴 작업(한 번의 호출로 끝나지 않는 일 — 지금은 project_duplicate 의 includeImages: true)의 상태를 읽습니다(읽기 전용). 긴 작업을 시작한 도구는 바로 job.id 를 답하고 일은 SDStudio 안에서 이어집니다 — 이 도구에 그 jobId 를 넣어 끝날 때까지 되풀이해 부르세요. ' +
+  `waitSeconds(0~${JOB_WAIT_MAX_SECONDS}, 기본 0)를 주면 진행 중일 때 끝나거나 그 시간이 지날 때까지 기다렸다가 답합니다(결과에 waited = 기다린 초, timedOut). ` +
+  'job 에는 id·kind(시작한 도구)·status(running = 진행 중, done = 끝남, failed = 실패, cancelled = 중단)·시작/끝 시각·progress(done/total/unit)·result(끝난 뒤의 결과)·error(실패·중단 사유)가 옵니다. ' +
+  'jobId 를 빼면 이 창의 최근 작업 목록(진행 중 먼저)을 답합니다. 작업 기록은 SDStudio 를 다시 켜면 사라지고 끝난 작업은 최근 20건만 남습니다. 권한 모드와 관계없이(계획 모드 포함) 실행됩니다.';
+
+export const JOB_CANCEL_DESCRIPTION =
+  '진행 중인 긴 작업에 중단을 요청합니다(사용자가 SDStudio 진행 창의 「중단」을 누르는 것과 같음). 작업은 파일과 파일 사이에서 멈추고 이번에 만든 것을 되감습니다 — 결과의 cancelRequested 가 true 여도 바로 멈춘 것은 아니니 job_status 로 status 가 cancelled 가 됐는지 확인하세요(중단 직전에 끝났으면 done). ' +
+  '이미 끝난 작업이면 아무것도 하지 않고 cancelRequested: false 와 그 기록을 답합니다. 멈추는 쪽이라 권한 모드와 관계없이(계획 모드 포함) 실행됩니다.';
+
 /** 태그 사전의 분류(Danbooru 분류 번호) — 사람이 읽을 이름 ↔ 번호. 자동완성 아이콘(PromptEditTextArea)과 같은 표. */
 export const TAG_CATEGORY_BY_NAME = {
   general: 0,

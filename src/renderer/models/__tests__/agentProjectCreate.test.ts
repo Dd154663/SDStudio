@@ -450,8 +450,8 @@ describe('project_create — 정의', () => {
     }
     const tools = endpointToolList(AGENT_ACTIONS as any, 'desktop').tools.map((t: any) => t.name);
     // 그 뒤에 묶음 3 의 폴더 정리
-    expect(tools.slice(-3)).toEqual(['project_create', 'project_duplicate', 'project_folder']);
-    expect(AGENT_ACTIONS.defs).toHaveLength(25);
+    expect(tools.slice(-5)).toEqual(['project_create', 'project_duplicate', 'project_folder', 'job_status', 'job_cancel']);
+    expect(AGENT_ACTIONS.defs).toHaveLength(27);
   });
 
   test('계획 모드 = 미리보기(실행기의 만들기를 부르지 않음, 이름·폴더·템플릿 출처·아무것도 만들지 않음)', async () => {

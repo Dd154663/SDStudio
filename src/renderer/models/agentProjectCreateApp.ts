@@ -12,6 +12,8 @@
 // 목록에 있는지 · 그 이름의 물리 폴더가 등록부(physicalDirOf)에 있는지 · 바쁨·폴더·템플릿을 다시 보고 → ③ 서비스 함수 시작.
 // ②와 ③ 사이에 await 가 없다. 서비스 함수 안의 남은 틈(첫 등록 전 await)은 서비스를 고치지 않고 그대로 둔다.
 // 동시에 둘은 하지 않는다(진행 중 표시 하나 — 두 번째 호출은 in-progress).
+// 묶음 3 파트 3-6: 이미지 포함 복제(models/agentProjectDeepCopyApp.ts)가 같은 진행 중 표시와 검사 함수를 쓴다(아래 「함께 쓰는 것」) —
+// 복사가 끝날 때까지 표시를 쥐어 그동안 만들기·복제 호출이 in-progress 로 거절되게.
 import { appState } from './AppService';
 import { backend, projectTemplateService, sessionService, templateService } from '.';
 import { physicalDirOf } from './storageLayout';
@@ -26,9 +28,9 @@ import type {
 } from './agent/agentProjectCreate';
 import type { Session } from './types';
 
-const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
+export const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
 
-const refuse = (refusal: AgentProjectMakeRefusal, detail?: string): AgentProjectMakeOutcome => ({
+export const refuse = (refusal: AgentProjectMakeRefusal, detail?: string): AgentProjectMakeOutcome => ({
   ok: false,
   changed: false,
   refusal,
@@ -40,6 +42,24 @@ let making = false;
 /** 테스트용 — 진행 중 표시를 비운다 */
 export function resetAgentProjectCreateForTest(): void {
   making = false;
+}
+
+// ── 함께 쓰는 것(이미지 포함 복제 — models/agentProjectDeepCopyApp.ts) ──
+
+/** 진행 중 표시를 세운다 — 이미 서 있으면 false(세우지 않음). 세운 쪽이 endAgentProjectMaking 으로 내린다. */
+export function beginAgentProjectMaking(): boolean {
+  if (making) return false;
+  making = true;
+  return true;
+}
+
+export function endAgentProjectMaking(): void {
+  making = false;
+}
+
+/** 진행 중 표시가 서 있는가(테스트·진단용) */
+export function agentProjectMakingNow(): boolean {
+  return making;
 }
 
 /** 진행 중 표시 하나로 감싼다(두 번째 호출은 바로 거부) */
@@ -62,7 +82,7 @@ const resourceBusy = (name: string): boolean => {
   return state !== undefined && state !== 'ready';
 };
 
-const listNow = (): string[] => {
+export const listNow = (): string[] => {
   const list = sessionService.list();
   return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
 };
@@ -90,13 +110,13 @@ const folderExists = (folder: string): boolean => {
 };
 
 /** 다른 창 잠금 — 다른 창이 쥐었으면 true. 조회가 던지면 그대로 던진다. */
-async function lockedElsewhere(name: string): Promise<boolean> {
+export async function lockedElsewhere(name: string): Promise<boolean> {
   const q = await backend.queryProjectLock(name);
   return !!q && q.locked === true && q.mine !== true;
 }
 
 /** 같은 동기 구간의 이름 검사 — 목록(대소문자 무시)·등록된 물리 폴더·바쁨 */
-function nameBlockedNow(name: string, list: readonly string[]): AgentProjectMakeOutcome | null {
+export function nameBlockedNow(name: string, list: readonly string[]): AgentProjectMakeOutcome | null {
   const hit = list.find((n) => sameProjectName(n, name));
   if (hit !== undefined) return refuse('exists', hit);
   if (physicalDirOf(name) !== undefined) return refuse('registered');
@@ -105,7 +125,7 @@ function nameBlockedNow(name: string, list: readonly string[]): AgentProjectMake
 }
 
 /** 만든 뒤 폴더로 옮기기 — 실패는 던지지 않고 사유로 */
-async function moveIntoFolder(name: string, folder: string): Promise<{ folder: string; moveError?: string }> {
+export async function moveIntoFolder(name: string, folder: string): Promise<{ folder: string; moveError?: string }> {
   const now = (): string => sessionService.getFolderOf(name) ?? '';
   if (folder === '') return { folder: now() };
   try {
@@ -206,7 +226,7 @@ export function duplicateProjectForAgent(
 }
 
 /** 원본 상태(목록·숨김·바쁨) — 동기 */
-function sourceBlocked(source: string): AgentProjectMakeOutcome | null {
+export function sourceBlocked(source: string): AgentProjectMakeOutcome | null {
   if (!listNow().includes(source)) return refuse('not-found', source);
   if (hiddenFromLists(source)) return refuse(isSceneTemplate(source) ? 'hidden-template' : 'internal');
   if (resourceBusy(source)) return refuse('busy', source);
@@ -214,7 +234,7 @@ function sourceBlocked(source: string): AgentProjectMakeOutcome | null {
 }
 
 /** 사본 이름 제안 — 사람 경로와 같은 규칙, 겹침은 대소문자 무시·등록된 물리 폴더까지 */
-function suggestNow(source: string, list: readonly string[]): string {
+export function suggestNow(source: string, list: readonly string[]): string {
   return suggestFolderCopyName(source, (n) => list.some((e) => sameProjectName(e, n)) || physicalDirOf(n) !== undefined);
 }
 

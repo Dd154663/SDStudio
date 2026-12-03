@@ -15,6 +15,7 @@
 // 덩어리 1 파트 1-3: trashService.getDeletedScenes(화면 씬 휴지통 목록과 같은 조회 — 메모리에 읽어 둔 trash.json 기록을 읽기만)로 씬 휴지통.
 // 묶음 3: 작업 공간 스냅숏·다른 창 잠금 조회(project_list) — 서비스를 만지는 일은 이 폴더 밖(models/agentProjectListApp.ts)에만 있다.
 // 묶음 3: 이 창의 프로젝트 바꾸기(project_open) — 함수 이름만 들인다(실제 전환은 models/agentProjectOpenApp.ts).
+// 묶음 3 파트 3-6: 긴 작업 등록부의 창(job_status·job_cancel — models/agentJobsApp.ts 의 agentJobsPort, 메모리 기록 읽기·중단 표시만).
 
 import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';
 import { appState } from '../AppService';
@@ -34,6 +35,7 @@ import { agentWriteOps } from './agentWriteRuntime';
 import { requestAgentConfirm } from '../agentConfirmApp';
 import { projectOpenInOtherWindow, readAgentProjectList } from '../agentProjectListApp';
 import { openProjectForAgent } from '../agentProjectOpenApp';
+import { agentJobsPort } from '../agentJobsApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -121,6 +123,8 @@ export function agentRuntimeDeps(): AgentReadDeps {
     writer: agentWriteOps(),
     // A3 파트 5 — 확인 모드의 확인 실행기(SDStudio 창의 확인 창). 확인 창을 띄우는 일은 이 폴더 밖(models/agentConfirmApp.ts)에만 있다.
     confirm: requestAgentConfirm,
+    // 묶음 3 파트 3-6 — 긴 작업 등록부(기록 읽기·기다리기·중단 표시 — 메모리만). 등록부의 상태는 이 폴더 밖(models/agentJobsApp.ts)에만 있다.
+    jobs: agentJobsPort,
   };
 }
 
