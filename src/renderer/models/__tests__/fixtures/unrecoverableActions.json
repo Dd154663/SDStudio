@@ -821,16 +821,16 @@
     },
     {
       "id": "E28b",
-      "grade": "E",
+      "grade": "C",
       "title": "변형 씬 이미지 칸 「차 있는 칸 업로드」",
       "entry": ["renderer/models/variantSceneUndo.ts#uploadVariantImageRecorded"],
       "kind": "edit",
       "humanConfirm": false,
-      "recovery": { "desktop": "none", "android": "none" },
+      "recovery": { "desktop": "undo", "android": "undo" },
       "exception": "external-import",
       "expect": { "desktop": "closed:exception:external-import", "android": "closed:exception:external-import" },
       "coverage": ["recorded:uploadVariantImageRecorded"],
-      "note": "이름은 Recorded 지만 차 있는 칸(overwrite 갈래)은 기록하지 않음(빈 칸 업로드만 기록). 실행기가 불러오는 variantSceneUndo 에 있어 이름 검사에 건다"
+      "note": "묶음 2 조각 1(2026-12-03): 차 있는 칸도 새 파일 + 경로·해상도 1항목 기록(옛 파일은 남김) — 되돌리기로 복원. 바깥 파일 올리기라 예외로 닫힘은 그대로. 실행기가 불러오는 variantSceneUndo 에 있어 이름 검사에 건다"
     },
     {
       "id": "E29a",
@@ -875,14 +875,14 @@
     },
     {
       "id": "E29e",
-      "grade": "E",
+      "grade": "C",
       "title": "「해당 이미지로 인페인트」(기존 변형 씬 이미지 교체)",
       "entry": ["renderer/componenets/SceneQueueControl.tsx#replaceInpaintSceneImage"],
       "kind": "edit",
       "humanConfirm": false,
-      "recovery": { "desktop": "none", "android": "none" },
-      "expect": { "desktop": "closed:recovery-none", "android": "closed:recovery-none" },
-      "note": "해상도도 기록 없이 맞춤"
+      "recovery": { "desktop": "undo", "android": "undo" },
+      "expect": { "desktop": "open", "android": "open" },
+      "note": "묶음 2 조각 1(2026-12-03): 결과를 새 파일로 저장하고 이미지 경로와 해상도를 같은 1항목에 기록(옛 파일은 남김)"
     },
     {
       "id": "E30",

@@ -199,8 +199,8 @@ const ImageSelect = observer(({ input }: { input: WFIInlineInput }) => {
       <div className="w-24 md:w-48">
         <FileUploadBase64
           onFileSelect={async (file: string) => {
-            // 변형 씬의 이미지 칸(U5): 저장 방식은 그대로(비었으면 새 파일, 있으면 제자리 덮어쓰기). 비어 있던 칸에 경로를
-            // 넣은 경우만 되돌리기 1항목(경로 + 해상도 맞춤) — 덮어쓰기는 파일 덮어쓰기라 기록하지 않는다(보류 D20).
+            // 변형 씬의 이미지 칸(U5): 칸이 비었든 차 있든 새 파일에 저장하고 경로를 바꾼다 — 되돌리기 1항목(경로 + 해상도
+            // 맞춤), 옛 파일은 남김. 저장하는 사이 프로젝트가 바뀌었으면 대입하지 않는다. 미등록 초안은 아래 기존 갈래.
             const variant =
               input.fieldType === 'preset' && input.field === 'image'
                 ? variantSceneOfPreset(curSession, preset)
@@ -211,7 +211,7 @@ const ImageSelect = observer(({ input }: { input: WFIInlineInput }) => {
                 variant,
                 {
                   store: () => imageService.storeVibeImage(curSession!, file),
-                  overwrite: (p) => imageService.writeVibeImage(curSession!, p, file),
+                  alive: () => appState.curSession === curSession,
                 },
                 () => onImageUploaded?.(input.field, file),
               );

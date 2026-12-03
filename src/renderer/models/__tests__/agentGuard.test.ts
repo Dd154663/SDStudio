@@ -491,7 +491,7 @@ describe('검사 장치 자체(대조)', () => {
     ['서비스 이름 — 토큰', 'const t = loginService.profiles;'],
     ['서비스 이름 — 이미지 목록(순서·순위 쓰기)', 'gameService.applyRanking(s, scene, snap);'],
     ['서비스 이름 — 불러오기 줄', "import { artistLibraryService } from '..';"],
-    ['차 있는 칸 덮어쓰기(E28b)', 'await uploadVariantImageRecorded(s, scene, files);'],
+    ['변형 씬 이미지 칸 업로드 — 바깥 파일(E28b)','await uploadVariantImageRecorded(s, scene, files);'],
     ['로컬 캐릭터 프리셋 기록(C5)', 'editCharacterPresets(s, label, () => {});'],
     ['바깥 파일 가져오기 입구(C7·C11)', 'handleFile(file);'],
     ['외부 편집기(backend — E30)', 'await backend.openImageEditor(path);'],

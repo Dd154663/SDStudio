@@ -30,7 +30,7 @@ import { getEmptyImage } from 'react-dnd-html5-backend';
 import { useContextMenu } from 'react-contexify';
 import { v4 } from 'uuid';
 import { observer } from 'mobx-react-lite';
-import { reaction } from 'mobx';
+import { reaction, runInAction } from 'mobx';
 import { FloatView } from './FloatView';
 import { SceneModeHeaderPortal } from './SceneModeHeader';
 import {
@@ -180,7 +180,8 @@ import {
 import CompactCombinationPieces from './CompactCombinationPieces';
 import { backStackService } from '../models/BackStackService';
 import { recordSceneOrder } from '../models/sceneOrderUndo';
-import { mirrorImageHooks, recordScenesCreated, toggleSceneBookmarkRecorded } from '../models/sceneStructureUndo';
+import { mirrorImageHooks, recordScenesCreated, sceneInSession, toggleSceneBookmarkRecorded } from '../models/sceneStructureUndo';
+import { editVariantFields, VARIANT_RESOLUTION_KEYS } from '../models/variantSceneUndo';
 import { UNDO_TEXT } from '../models/undoService';
 import { UNDO_BAR_HEIGHT_PX } from './UndoBarSlot';
 import { editSceneFields, editSeedGroups } from '../models/sceneFieldUndo';
@@ -2310,18 +2311,34 @@ const QueueControl = observer(
 
     // 기존 변형 씬의 이미지를 결과 이미지로 바꾸고 씬 해상도를 그 크기로 맞춘다(R-res ⓒ·ⓓ).
     // 미러·이미지 수정 등 대상 아닌 워크플로우는 이미지만 바꾼다(기존 동작).
-    const replaceInpaintSceneImage = async (scene: InpaintScene, path: string) => {
+    // 결과는 새 파일로 저장하고 경로·해상도를 되돌리기 1항목으로 담는다(옛 파일은 남김 — 되돌림 = 옛 경로·옛 해상도).
+    // 저장하는 사이 프로젝트가 바뀌었거나 씬이 지워졌으면 대입·기록하지 않는다(새 파일은 남음). 반환 = 바꿨는가.
+    const replaceInpaintSceneImage = async (scene: InpaintScene, path: string): Promise<boolean> => {
+      const session = curSession;
       let image = await imageService.fetchImage(path);
       image = dataUriToBase64(image!);
       const fromImage = workflowUsesImageResolution(scene.workflowType)
         ? await resolutionFromImage(image)
         : undefined;
-      await imageService.writeVibeImage(curSession!, scene.preset.image, image);
+      const stored = await imageService.storeVibeImage(session, image);
+      if (appState.curSession !== session || !sceneInSession(session, scene) || !scene.preset) return false;
+      editVariantFields(
+        session,
+        scene,
+        { scene: VARIANT_RESOLUTION_KEYS, preset: ['image'] },
+        UNDO_TEXT.variantImageFromResult(scene.name),
+        () => {
+          runInAction(() => {
+            scene.preset.image = stored;
+          });
+          if (fromImage) applyImageResolution(scene, fromImage);
+        },
+      );
       if (fromImage) {
-        applyImageResolution(scene, fromImage);
         const notice = paidResolutionNotice(fromImage);
         if (notice) appState.pushMessage(notice, 'info');
       }
+      return true;
     };
 
     const buttons: any =
@@ -2352,9 +2369,9 @@ const QueueControl = observer(
                 path: string,
                 close: () => void,
               ) => {
-                await replaceInpaintSceneImage(scene, path);
+                const replaced = await replaceInpaintSceneImage(scene, path);
                 close();
-                setInpaintEditScene(scene as InpaintScene);
+                if (replaced) setInpaintEditScene(scene as InpaintScene);
               },
             },
             {
@@ -3427,9 +3444,9 @@ const QueueControl = observer(
                 );
                 return;
               }
-              await replaceInpaintSceneImage(scene, path);
+              const replaced = await replaceInpaintSceneImage(scene, path);
               setImageReview(undefined);
-              setInpaintEditScene(scene);
+              if (replaced) setInpaintEditScene(scene);
             }}
           />
         )}

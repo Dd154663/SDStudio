@@ -80,7 +80,7 @@
       "re": "\\bupload\\w*\\s*\\(",
       "flags": "i",
       "added": "A5-1",
-      "why": "바깥 파일 올리기 — 실행기가 불러오는 variantSceneUndo 의 uploadVariantImageRecorded(차 있는 칸이면 제자리 덮어쓰기, 표 E28b)"
+      "why": "바깥 파일 올리기 — 실행기가 불러오는 variantSceneUndo 의 uploadVariantImageRecorded(바깥 파일 가져오기 예외로 닫힘, 표 E28b)"
     },
     {
       "re": "\\beditCharacterPresets\\b",

@@ -8,9 +8,10 @@
 //   새로 만들어도 이어진다). 세션에 등록되지 않은 변형 씬(초안)은 대입만 하고 기록하지 않는다.
 // · 조합(slots) 편집은 같은 SlotEditor 라 sceneFieldUndo(U2b)가 이미 기록한다 — 여기서는 중간 프롬프트처럼 slots 와 프리셋 칸을
 //   함께 바꾸는 동작만 slots 를 담는다(중복 기록 없음).
-// · 파일을 덮어쓰는 동작(마스크 저장·결과 이미지를 원본으로·해당 이미지로 인페인트·미러 이미지 업로드·외부 편집기)은 기록하지
-//   않는다(보류 D20). 이미지 칸 업로드는 **비어 있던 칸에 새 파일 경로를 넣은 경우**만 기록한다 — 되돌림 = 경로를 비움, 새 파일은
-//   남김. 이미 있던 이미지를 바꾸는 업로드는 기존대로 제자리 덮어쓰기라 기록하지 않는다.
+// · 파일을 덮어쓰는 동작(마스크 저장·결과 이미지를 원본으로·미러 이미지 업로드·외부 편집기)은 기록하지 않는다(보류 D20).
+//   이미지 칸 업로드는 칸이 비었든 차 있든 **새 파일에 저장하고 경로를 바꾼다** — 경로 + 해상도 맞춤 1항목, 되돌림 = 옛 경로
+//   (비어 있었으면 빈 값)·옛 해상도, 옛 파일·새 파일 모두 남김(지우는 곳 없음). 「해당 이미지로 인페인트」(SceneQueueControl)도
+//   같은 방식(새 파일 + editVariantFields 로 경로·해상도 1항목).
 // · 이미지 필드(imageMap·mains·game·round)는 다루지 않는다(SceneFieldKey 에 없음). 이 모듈은 잠금을 쓰지 않는다(MobX 대입만).
 import { runInAction } from 'mobx';
 import { editTargetId, flushSceneFieldEdit, restoreSceneFieldValue, touchUndoEdit } from './sceneFieldUndo';
@@ -304,31 +305,27 @@ export function editVariantScenesFields<R>(
 }
 
 /**
- * 편집 창 이미지 칸 업로드(변형 씬) — 기존 동작 그대로: 칸이 **비어 있으면** 새 파일에 저장하고 경로를 넣고,
- * **이미 있으면 같은 파일을 제자리에서 덮어쓴다**(경로 불변). 그 뒤 after(해상도 맞춤 등).
- * 되돌리기 기록은 **비어 있던 칸에 경로를 넣은 경우만**(등록된 씬) — 경로 설정 + 해상도 맞춤 1항목, 되돌림 = 경로를 비우고
- * 해상도 복원(새 파일은 남김), 다시 실행 = 경로 재설정. 덮어쓰기 업로드는 파일 덮어쓰기라 기록하지 않는다(보류 D20).
- * 저장이 실패하면 바뀐 것이 없어 기록도 없다. 파일 쓰기는 호출부가 넘긴 함수로만 한다(이 모듈은 파일을 쓰지 않음).
+ * 편집 창 이미지 칸 업로드(변형 씬) — 칸이 비었든 차 있든 **새 파일에 저장하고 경로를 바꾼다**(옛 파일은 지우지 않음).
+ * 그 뒤 after(해상도 맞춤 등). 등록된 씬이면 경로 + 해상도 맞춤 1항목(라벨 variantImageUpload) — 되돌림 = 옛 경로(비어
+ * 있었으면 빈 값)·옛 해상도, 다시 실행 = 새 경로·새 해상도. 미러 프로젝트는 대입만(기록 없음).
+ * 순서: 기록을 연다 → 저장 → 씬이 아직 그 세션에 있고(시작 때 있었던 경우) alive 가 거짓이 아니면 대입·after·확정,
+ * 아니면 기록을 취소하고 아무것도 대입하지 않는다(쓴 파일은 남음). 저장이 실패하면 값·기록 모두 그대로(예외는 위로).
+ * 파일 쓰기는 호출부가 넘긴 함수로만 한다(이 모듈은 파일을 쓰지 않음).
  */
 export async function uploadVariantImageRecorded(
   session: Session | undefined,
   scene: InpaintScene,
   files: {
-    /** 새 파일에 저장하고 경로(파일 이름)를 돌려준다 — 칸이 비었을 때 */
+    /** 새 파일에 저장하고 경로(파일 이름)를 돌려준다 */
     store: () => Promise<string>;
-    /** 지금 경로의 파일을 제자리에서 덮어쓴다 — 칸이 이미 있을 때 */
-    overwrite: (path: string) => Promise<unknown>;
+    /** 저장 뒤 대입해도 되는가(호출부의 프로젝트 확인 등) — 없으면 씬 소속만 본다 */
+    alive?: () => boolean;
   },
   after?: () => unknown,
   opts: VariantUndoOptions = {},
 ): Promise<void> {
   const service = opts.service ?? undoService;
-  const current: string | undefined = scene.preset?.image;
-  if (current) {
-    await files.overwrite(current);
-    await after?.();
-    return;
-  }
+  const wasLive = !!session && sceneInSession(session, scene);
   let pending = NOOP;
   if (recordable(service, session, scene)) {
     flushSceneFieldEdit();
@@ -338,8 +335,19 @@ export async function uploadVariantImageRecorded(
       variantFieldsAdapter(session, scene, { scene: VARIANT_RESOLUTION_KEYS, preset: ['image'] }),
     );
   }
+  let path: string;
   try {
-    const path = await files.store();
+    path = await files.store();
+  } catch (e) {
+    pending.cancel();
+    throw e;
+  }
+  // 저장하는 사이 씬이 지워졌거나(휴지통) 프로젝트가 바뀌었으면 대입하지 않는다 — 낡은 객체에 쓰지 않음
+  if ((wasLive && !sceneInSession(session!, scene)) || files.alive?.() === false || !scene.preset) {
+    pending.cancel();
+    return;
+  }
+  try {
     runInAction(() => {
       if (scene.preset) scene.preset.image = path;
     });

@@ -2,7 +2,8 @@
  * 변형 씬(I2I·인페인트) 필드·일괄 작업과 로컬 조각의 되돌리기 — 2026-11-02 U5 (SPEC_GUIDE 「되돌리기 계약」).
  *  - 변형 씬: Focused 켜기/끄기(1초 병합)·영역·맥락 슬라이더(누름~뗌 1항목), 조합 모드 끄기, 프리셋 칸(setWorkflowField 범위 확장 —
  *    등록된 변형 씬만, 1초 병합·편집 세션, 프리셋 객체가 바뀌어도 그 씬의 지금 프리셋에 씀), 중간 프롬프트 편집 세션(slots+prompt),
- *    이미지 업로드(비어 있던 칸에 경로를 넣은 경우만 — 덮어쓰기 업로드·저장 실패는 기록 없음), 크기 맞추기, 일괄 첨부·마스크·강도/노이즈(여러 씬 1항목·역순·바뀐 씬 수 라벨)
+ *    이미지 업로드(빈 칸·차 있는 칸 모두 새 파일 + 경로·해상도 1항목 — 저장 실패·씬 사라짐은 기록 없음), 크기 맞추기, 일괄 첨부·마스크·강도/노이즈(여러 씬 1항목·역순·바뀐 씬 수 라벨)
+ *  - 「해당 이미지로 인페인트」 = 새 파일 + 이미지·해상도 1항목(소스 검사 + 같은 키 묶음 동작)
  *  - 파일 덮어쓰기 경로(마스크 저장·결과→원본·미러 업로드)는 기록 헬퍼를 부르지 않음(소스 검사)
  *  - 로컬 조각: 그룹 추가·삭제(원래 자리)·조각 추가·삭제·이름(되돌림 라벨 B → A)·내용(편집 세션)·랜덤 줄 모드·순서 드래그·
  *    JSON 불러오기·전역 → 로컬 복사(병합), 조각 객체 참조 유지, 전역 범위 미기록, 되살린 뒤 onRestored
@@ -278,9 +279,6 @@ describe('변형 씬 — 이미지 업로드·크기 맞추기', () => {
           calls.push('store');
           return newPath;
         },
-        overwrite: async (p: string) => {
-          calls.push(`overwrite:${p}`);
-        },
       },
     };
   };
@@ -310,37 +308,69 @@ describe('변형 씬 — 이미지 업로드·크기 맞추기', () => {
     expect(v.resolutionWidth).toBe(1024);
   });
 
-  test('이미 이미지가 있으면 같은 파일 제자리 덮어쓰기(경로 불변)·기록 없음(파일 덮어쓰기 = 보류)', async () => {
+  test('차 있는 칸 = 새 파일 1회·경로 교체·1항목, 되돌림 = 옛 경로·옛 해상도, 다시 실행 = 새 경로(옛 파일은 건드리지 않음)', async () => {
     const { service } = harness();
     const { session, scenes } = makeSession('V');
     const [v] = scenes;
-    const f = fakeFiles('unused.png');
+    const f = fakeFiles('new-file.png');
     await uploadVariantImageRecorded(session, v, f.files, fitTo(v, 640, 640), { service });
-    expect(f.calls).toEqual(['overwrite:V-img.png']);
+    expect(f.calls).toEqual(['store']);
+    expect(v.preset.image).toBe('new-file.png');
+    expect(v.resolutionWidth).toBe(640);
+    expect(service.entries(session).past.map((e) => e.label)).toEqual([UNDO_TEXT.variantImageUpload('V')]);
+    await service.undo(session);
     expect(v.preset.image).toBe('V-img.png');
-    expect(v.resolutionWidth).toBe(640); // 해상도 맞춤은 그대로 일어난다
-    expect(service.entries(session).past).toHaveLength(0);
+    expect([v.resolution, v.resolutionWidth, v.resolutionHeight]).toEqual(['portrait', undefined, undefined]);
+    await service.redo(session);
+    expect(v.preset.image).toBe('new-file.png');
+    expect([v.resolution, v.resolutionWidth, v.resolutionHeight]).toEqual(['custom', 640, 640]);
+    expect(f.calls).toEqual(['store']); // 되돌림·다시 실행은 파일을 쓰지 않는다
   });
 
-  test('저장 실패면 기록 없음, 미등록 초안·미러 프로젝트는 저장·대입만', async () => {
+  test('저장하는 사이 씬이 지워지거나 alive 가 거짓이면 대입·after·기록 없음(새 파일은 남음)', async () => {
+    const { service } = harness();
+    const { session, scenes } = makeSession('V');
+    const [v] = scenes;
+    const after = jest.fn();
+    await uploadVariantImageRecorded(
+      session,
+      v,
+      {
+        store: async () => {
+          session.removeScene('inpaint', 'V');
+          return 'orphan.png';
+        },
+      },
+      after,
+      { service },
+    );
+    expect(v.preset.image).toBe('V-img.png');
+    expect(after).not.toHaveBeenCalled();
+    expect(service.entries(session).past).toHaveLength(0);
+    const again = makeSession('W');
+    const [w] = again.scenes;
+    await uploadVariantImageRecorded(again.session, w, { ...fakeFiles('x.png').files, alive: () => false }, after, {
+      service,
+    });
+    expect(w.preset.image).toBe('W-img.png');
+    expect(after).not.toHaveBeenCalled();
+    expect(service.entries(again.session).past).toHaveLength(0);
+  });
+
+  test('저장 실패면 기록 없음(빈 칸·차 있는 칸), 미등록 초안·미러 프로젝트는 저장·대입만', async () => {
     const { service, mirror } = harness();
     const { session, scenes } = makeSession('V');
     const [v] = scenes;
+    const failing = {
+      store: async (): Promise<string> => {
+        throw new Error('disk');
+      },
+    };
+    await expect(uploadVariantImageRecorded(session, v, failing, undefined, { service })).rejects.toThrow('disk');
+    expect(v.preset.image).toBe('V-img.png');
+    expect(service.entries(session).past).toHaveLength(0);
     v.preset.image = '';
-    await expect(
-      uploadVariantImageRecorded(
-        session,
-        v,
-        {
-          store: async () => {
-            throw new Error('disk');
-          },
-          overwrite: async () => {},
-        },
-        undefined,
-        { service },
-      ),
-    ).rejects.toThrow('disk');
+    await expect(uploadVariantImageRecorded(session, v, failing, undefined, { service })).rejects.toThrow('disk');
     expect(v.preset.image).toBe('');
     expect(service.entries(session).past).toHaveLength(0);
     const draft = variant('draft');
@@ -350,8 +380,37 @@ describe('변형 씬 — 이미지 업로드·크기 맞추기', () => {
     mirror.on = true;
     await uploadVariantImageRecorded(session, v, fakeFiles('m.png').files, undefined, { service });
     expect(v.preset.image).toBe('m.png');
+    // 차 있는 칸도 같다 — 새 경로 대입만
+    await uploadVariantImageRecorded(session, v, fakeFiles('m2.png').files, undefined, { service });
+    expect(v.preset.image).toBe('m2.png');
     mirror.on = false;
+    await uploadVariantImageRecorded(session, draft, fakeFiles('d2.png').files, undefined, { service });
+    expect(draft.preset.image).toBe('d2.png');
     expect(service.entries(session).past).toHaveLength(0);
+  });
+
+  test('「해당 이미지로 인페인트」의 키 묶음 = 이미지 경로·해상도 1항목, 되돌림 = 옛 경로·해상도 함께, 다시 실행 = 새 경로', async () => {
+    const { service } = harness();
+    const { session, scenes } = makeSession('V');
+    const [v] = scenes;
+    editVariantFields(
+      session,
+      v,
+      { scene: VARIANT_RESOLUTION_KEYS, preset: ['image'] },
+      UNDO_TEXT.variantImageFromResult('V'),
+      () => {
+        v.preset.image = 'result-copy.png';
+        v.resolution = 'custom';
+        v.resolutionWidth = 832;
+        v.resolutionHeight = 1216;
+      },
+      { service },
+    );
+    expect(service.entries(session).past.map((e) => e.label)).toEqual([UNDO_TEXT.variantImageFromResult('V')]);
+    await service.undo(session);
+    expect([v.preset.image, v.resolution, v.resolutionWidth]).toEqual(['V-img.png', 'portrait', undefined]);
+    await service.redo(session);
+    expect([v.preset.image, v.resolution, v.resolutionWidth]).toEqual(['result-copy.png', 'custom', 832]);
   });
 
   test('이미지 크기로 맞추기 = 해상도 3필드 1항목', async () => {
@@ -502,6 +561,28 @@ describe('파일 덮어쓰기 경로는 기록하지 않는다(소스 검사)', 
     // 되돌리기 모듈은 파일을 쓰지 않는다
     expect(read('models/variantSceneUndo.ts')).not.toMatch(/writeVibeImage|storeVibeImage/);
     expect(read('models/pieceUndo.ts')).not.toMatch(/writeFile|writeVibeImage/);
+  });
+
+  test('묶음 2 조각 1: 변형 씬 이미지 칸 업로드·「해당 이미지로 인페인트」는 제자리 덮어쓰지 않고 새 파일 + 기록', () => {
+    // 변형 씬 갈래(PreSetEditor 이미지 칸) — 새 파일·프로젝트 확인만, 덮어쓰기 없음
+    const pse = read('componenets/PreSetEdtior.tsx');
+    const from = pse.indexOf('await uploadVariantImageRecorded(');
+    const to = pse.indexOf('return;', from);
+    expect(from).toBeGreaterThan(0);
+    expect(to).toBeGreaterThan(from);
+    const variantBranch = pse.slice(from, to);
+    expect(variantBranch).toMatch(/store: \(\) => imageService\.storeVibeImage\(/);
+    expect(variantBranch).toMatch(/alive: \(\) => appState\.curSession === curSession/);
+    expect(variantBranch).not.toMatch(/writeVibeImage|overwrite/);
+    // 해당 이미지로 인페인트 — 새 파일, 프로젝트·씬 생존 확인 뒤 이미지·해상도 1항목
+    const rep = block(read('componenets/SceneQueueControl.tsx'), 'const replaceInpaintSceneImage = async');
+    expect(rep).not.toMatch(/writeVibeImage/);
+    expect(rep).toMatch(/imageService\.storeVibeImage\(session,/);
+    expect(rep).toMatch(/appState\.curSession !== session \|\| !sceneInSession\(session, scene\)/);
+    expect(rep).toMatch(/editVariantFields\(/);
+    expect(rep).toMatch(/\{ scene: VARIANT_RESOLUTION_KEYS, preset: \['image'\] \}/);
+    expect(rep).toMatch(/UNDO_TEXT\.variantImageFromResult\(/);
+    expect(rep.indexOf('storeVibeImage')).toBeLessThan(rep.indexOf('editVariantFields('));
   });
 });
 
