@@ -458,11 +458,7 @@ function createSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectCreateInpu
 }
 
 export const PROJECT_CREATE_DESCRIPTION =
-  '새 프로젝트를 하나 만듭니다(사람이 「새 프로젝트」로 만드는 것과 같음). 만든 프로젝트는 자동으로 열지 않습니다 — 내용을 고치려면 project_open 으로 연 뒤 다른 도구를 쓰세요. ' +
-  'name = 새 이름(앞뒤 공백·끝의 점·파일 이름에 못 쓰는 글자 <>:"/\\|?* 는 거부, 이미 있는 이름과 대소문자만 달라도 거부). folder = 넣을 폴더(project_list 의 folders 의 path 그대로 — 이미 있는 폴더만, 빼거나 빈 글자 = 최상위). ' +
-  'template = 프로젝트 템플릿(project_list 의 projectTemplates 의 id). 빼면 그 폴더(또는 상위 폴더)의 기본 템플릿, 그것도 없으면 빈 기본값으로 만듭니다. ' +
-  '실행하면 SDStudio 가 목록을 다시 훑고 같은 이름이 생겼으면 만들지 않습니다. 폴더로 옮기지 못하면 프로젝트는 최상위에 남고 결과에 folderMoveFailed: true 와 사유가 옵니다. ' +
-  '되돌리기 기록이 없습니다 — 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제합니다(휴지통에 30일). 권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇을 만들지만 답합니다(결과에 preview: true — 그때는 아무것도 만들지 않았다고 사용자에게 말하세요). 권한 모드는 도구로 바꿀 수 없습니다.';
+  '새 프로젝트를 만듭니다(열지 않음, 되돌리기 없음). folder = 이미 있는 폴더, template = project_list 의 projectTemplates id(빼면 폴더 기본 템플릿, 없으면 빈 기본값).';
 
 export const PROJECT_CREATE_DEF: ActionDef<ProjectCreateInput, AgentToolResult, AgentReadDeps> = {
   name: 'project_create',
@@ -473,17 +469,15 @@ export const PROJECT_CREATE_DEF: ActionDef<ProjectCreateInput, AgentToolResult, 
   inputSchema: {
     type: 'object',
     properties: {
-      name: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH, description: '새 프로젝트 이름.' },
+      name: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
       folder: {
         type: 'string',
         maxLength: PROJECT_FOLDER_MAX_LENGTH,
-        description: '넣을 폴더(project_list 의 folders 의 path 그대로, 이미 있는 폴더만). 빼거나 빈 글자 = 최상위.',
       },
       template: {
         type: 'string',
         minLength: 1,
         maxLength: 200,
-        description: '프로젝트 템플릿 id(project_list 의 projectTemplates). 빼면 폴더 기본 템플릿 → 빈 기본값.',
       },
     },
     required: ['name'],
@@ -786,11 +780,7 @@ function deepDuplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDup
 }
 
 export const PROJECT_DUPLICATE_DESCRIPTION =
-  '프로젝트 하나를 복제합니다. 기본은 **이미지 미포함**(사람의 프로젝트 메뉴 「복제 → 이미지 미포함」과 같음 — 씬·변형 씬·사전 세팅·조각·첨부 파일은 옮기고 생성된 이미지는 옮기지 않음)이고 바로 끝납니다. ' +
-  'includeImages: true 면 **이미지 포함**(사람의 「복제 → 이미지 포함」과 같음 — 생성된 이미지까지 모두 복사)이며 긴 작업입니다: 바로 job.id 를 답하고 복사는 SDStudio 안에서 이어지니 job_status 로 끝날 때까지 확인하세요(job_cancel 로 중단 — 중단·실패하면 이번에 복사한 사본을 지움). 복사하는 동안 SDStudio 화면은 진행 창으로 막히고(사용자도 「중단」 가능), 그동안 project_open 과 사용자 확인이 필요한 호출은 거절됩니다. 이미지 포함 복제는 한 번에 하나만 되고, 사용자가 SDStudio 에서 작업 중이거나(확인 창·편집 창·입력 칸 등) 원본에 예약 생성이 남아 있거나 저장소 여유 공간이 모자라면 시작하지 않습니다. ' +
-  'source = 원본 이름(project_list 의 name 그대로). name = 사본 이름(빼면 사람과 같은 규칙으로 「원본 이름 복사본」, 겹치면 「… 복사본 (2)」). 이름 규칙은 project_create 와 같습니다. 사본은 원본과 같은 폴더에 들어갑니다. ' +
-  '원본이 다른 SDStudio 창에 열려 있거나, 이름 변경·이동·삭제 중이거나, 숨김 프로젝트(숨김 씬 템플릿·퀵 생성 전용)면 복제하지 않습니다. 원본이 이 창에 열린 프로젝트면 저장되기 전의 최신 편집까지 복제합니다. ' +
-  '사본은 자동으로 열지 않습니다. 되돌리기 기록이 없습니다 — 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제합니다(휴지통에 30일). 권한 모드 「편집 자동」과 「자동」에서 실행되고, 「계획」에서는 무엇을 만들지만 답합니다(결과에 preview: true). 권한 모드는 도구로 바꿀 수 없습니다.';
+  '프로젝트를 같은 폴더에 복제합니다(열지 않음, 되돌리기 없음). 기본은 이미지 미포함(씬·사전 세팅·조각·첨부 파일만), includeImages: true 면 이미지까지 복사하는 긴 작업(jobId → job_status). name 을 빼면 「원본 이름 복사본」.';
 
 export const PROJECT_DUPLICATE_DEF: ActionDef<ProjectDuplicateInput, AgentToolResult, AgentReadDeps> = {
   name: 'project_duplicate',
@@ -805,17 +795,14 @@ export const PROJECT_DUPLICATE_DEF: ActionDef<ProjectDuplicateInput, AgentToolRe
         type: 'string',
         minLength: 1,
         maxLength: PROJECT_NAME_MAX_LENGTH,
-        description: '원본 프로젝트 이름(project_list 의 name 그대로).',
       },
       name: {
         type: 'string',
         minLength: 1,
         maxLength: PROJECT_NAME_MAX_LENGTH,
-        description: '사본 이름. 빼면 「원본 이름 복사본」(겹치면 번호).',
       },
       includeImages: {
         type: 'boolean',
-        description: 'true = 생성된 이미지까지 복사(긴 작업 — job.id 를 받아 job_status 로 확인). 빼거나 false = 이미지 미포함(바로 끝남).',
       },
     },
     required: ['source'],

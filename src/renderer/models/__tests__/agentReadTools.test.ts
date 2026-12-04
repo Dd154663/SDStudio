@@ -117,6 +117,8 @@ describe('정의', () => {
       // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
       'job_status',
       'job_cancel',
+      // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
+      'project_batch_create',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -453,7 +455,7 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    expect(list.ok && (list.result as any).tools).toHaveLength(27);
+    expect(list.ok && (list.result as any).tools).toHaveLength(28);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);

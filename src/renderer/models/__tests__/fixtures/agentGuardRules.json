@@ -139,6 +139,7 @@
       { "spec": "../agentActivityApp", "names": ["recordAgentActivity", "recordAgentWorkspaceActivity"], "why": "묶음 3 파트 3-2 에서 recordAgentWorkspaceActivity(작업 공간 범위의 기록·알림 — 기록 한 건과 알림만, 저장·되돌리기 기록 없음)를 더함" },
       { "spec": "../agentProjectCreateApp", "names": ["agentProjectTemplatesFor", "createProjectForAgent", "duplicateProjectForAgent"], "why": "묶음 3 파트 3-5a 프로젝트 만들기·이미지 미포함 복제 — 재스캔과 동기 이름·물리 폴더 확인 뒤 사람과 같은 서비스 함수를 부르는 앱 파일(넘기기만)" },
       { "spec": "../agentProjectDeepCopyApp", "names": ["inspectDeepCopyForAgent", "startDeepDuplicateForAgent"], "why": "묶음 3 파트 3-6 이미지 포함 복제 — 원본 이미지 세기(목록 읽기만)와, 사람이 일하는 중·원본·예약·재스캔 뒤 같은 동기 구간의 이름 확인을 거쳐 진행 창과 사람과 같은 서비스 함수(duplicateSessionDeep)를 시작하는 앱 파일(넘기기만)" },
+      { "spec": "../agentProjectBatchApp", "names": ["batchCreateProjectsForAgent", "projectBatchAxesForAgent"], "why": "묶음 3 파트 3-7 여러 개 만들기 — 축 읽기(사람의 일괄 생성 탭이 열 때와 같은 읽기)와, 쓰기 가능 확인·재스캔 뒤 (새 폴더면 폴더·폴더 전용 사본·방금 만든 사본에만 덮기·지정을 한 함수로) 항목마다 같은 동기 구간의 이름 확인을 거쳐 사람과 같은 서비스 함수를 부르는 앱 파일(넘기기만)" },
       { "spec": "../agentProjectFolderApp", "names": ["applyProjectFolderForAgent", "projectFolderSidecarForAgent"], "why": "묶음 3 프로젝트 폴더 정리 — 사람 화면과 같은 기록 래퍼(projectFolderUndo)를 묶음 하나로 부르는 앱 파일과 사이드카 저장 막힘 읽기(넘기기만)" },
       { "spec": "../batchInsert", "names": ["applyBatchInsertRecorded", "batchInsertSummary", "countBatchInsert", "insertTargetKind"] },
       { "spec": "../comboSlotOps", "names": ["applyComboSlotOps"], "types": ["ComboFirstPieceRule", "ComboSlotOp", "SlotPieceInit"] },

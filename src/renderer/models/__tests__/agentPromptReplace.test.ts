@@ -33,6 +33,7 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
+import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { InpaintScene, PieceLibrary, PromptPiece, Scene, Session } from '../types';
 import { PromptService } from '../PromptService';
 import { WorkFlowService, WorkFlowCategoryFlag as WFF } from '../workflows/WorkFlowService';
@@ -588,25 +589,23 @@ describe('입력·설명·확인 창 글', () => {
     expect((await replace(deps, { query: 'smile', replacement: 'grin, blush', dry_run: true })).isError).toBeFalsy();
   });
 
-  test('설명 — 범위·두 방식·두 단계·전부 아니면 전무·되돌리기 한 번·못 바꾸는 것·scene_edit 안내', () => {
+  test('설명 — 범위·두 방식·두 단계·못 바꾸는 것(전부 아니면 전무·되돌리기·권한 모드는 서버 안내문)', () => {
     const d = PROMPT_REPLACE_DESCRIPTION;
     for (const phrase of [
-      'prompt_search 와 같고',
-      "'text'(기본)",
-      "'tag'",
-      'smiley face 는 그대로',
+      'prompt_search 와 같음',
+      'tag 는 장식을 두고 이름만',
       'dry_run: true',
       'expected_matches',
-      'currentMatches',
-      '전부 아니면 전무',
-      '되돌리기 한 번',
-      '전역 조각·글로벌 프리셋·캐릭터 프리셋·씬 이름·프로젝트 이름',
-      'duplicates',
-      '칸마다 다르게 고치려면 scene_edit·preset_edit·piece_edit',
-      '권한 모드',
+      '전역 조각·글로벌 프리셋 제외',
+      'scenes = 이 씬만',
     ]) {
       expect(d).toContain(phrase);
     }
+    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('prompt_replace replaces a word or tag everywhere at once (call it with dry_run first, then with expected_matches)');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('no tool can change it');
     expect(AGENT_ACTIONS.find('prompt_replace')!.description).toBe(d);
   });
 

@@ -124,7 +124,6 @@ export const PROJECT_OPEN_DEF: ActionDef<ProjectOpenInput, AgentToolResult, Agen
         type: 'string',
         minLength: 1,
         maxLength: PROJECT_NAME_MAX_LENGTH,
-        description: '열 프로젝트 이름(project_list 의 name 그대로).',
       },
     },
     required: ['name'],

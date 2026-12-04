@@ -33,7 +33,6 @@ import {
   SLOT_INDEX_MAX,
   styleReport,
   UNDO_HINT,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentBatchInsertCounts, AgentBatchInsertOptions, Prepared, WriteProblem } from './agentWriteShared';
@@ -229,8 +228,7 @@ export const BATCH_INSERT_DEF: ActionDef<BatchInsertInput, AgentToolResult, Agen
   name: 'batch_insert',
   title: '일괄 삽입',
   description:
-    "여러 씬의 프롬프트에 같은 말을 한 번에 넣습니다(SDStudio 의 「일괄 삽입」 창과 같은 규칙 — 프롬프트 글자만 바뀝니다). 먼저 scene_list 나 scene_detail 로 읽어 씬마다 revision 을 받고 그대로 넣으세요. slot = 'all'(모든 조합 조각의 앞이나 뒤) / 'column'(column 번 열의 조각만) / 'new-column'(그 말을 담은 새 열을 맨 뒤에 추가). 단일 프롬프트 변형 씬은 프롬프트 앞이나 뒤에 넣습니다. 이미 있는 글과는 쉼표로 잇습니다. 씬 하나라도 맞지 않으면 아무것도 바꾸지 않고 사유를 답합니다(전부 아니면 전무). 한 호출 = SDStudio 되돌리기 한 번. " +
-    WRITE_TOOL_COMMON_NOTE,
+    '여러 씬의 프롬프트에 같은 말을 넣습니다(「일괄 삽입」과 같은 규칙, 글자만 바뀜, 쉼표로 이음). 먼저 scene_list 로 읽어 씬마다 revision 을 받으세요. slot: all(기본) = 모든 조각, column = 그 열만, new-column = 새 열을 끝에. position 기본 append.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -239,30 +237,27 @@ export const BATCH_INSERT_DEF: ActionDef<BatchInsertInput, AgentToolResult, Agen
         type: 'array',
         minItems: 1,
         maxItems: BATCH_SCENES_MAX,
-        description: `넣을 씬(최대 ${BATCH_SCENES_MAX}개).`,
         items: {
           type: 'object',
           properties: {
             type: {
               type: 'string',
               enum: ['scene', 'inpaint'],
-              description: "'scene' = 이미지생성 씬, 'inpaint' = 이미지변형(I2I·인페인트·미러) 씬. 기본 'scene'.",
             },
-            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description: '씬 이름(scene_list 의 name 그대로).' },
-            revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH, description: '그 씬을 읽을 때 받은 revision.' },
+            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+            revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
           },
           required: ['name', 'revision'],
           additionalProperties: false,
         },
       },
-      text: { type: 'string', minLength: 1, maxLength: BATCH_TEXT_MAX_LENGTH, description: '넣을 말(예: "smile, outdoors").' },
-      position: { type: 'string', enum: ['prepend', 'append'], description: "'prepend' = 앞, 'append' = 뒤(기본)." },
+      text: { type: 'string', minLength: 1, maxLength: BATCH_TEXT_MAX_LENGTH },
+      position: { type: 'string', enum: ['prepend', 'append'] },
       slot: {
         type: 'string',
         enum: ['all', 'column', 'new-column'],
-        description: "'all' = 모든 조각(기본), 'column' = column 번 열의 조각만, 'new-column' = 새 열 추가.",
       },
-      column: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX, description: "slot 'column' 일 때 열 번호(0부터)." },
+      column: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX },
     },
     required: ['scenes', 'text'],
     additionalProperties: false,

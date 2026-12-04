@@ -45,7 +45,6 @@ import {
   sizedResult,
   UNDO_HINT,
   WRITE_EDITS_MAX,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentPresetLabelOp, AgentPresetStep, Prepared } from './agentWriteShared';
@@ -408,15 +407,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput) {
 
 // ── 4. 행동 정의 ──
 
-const NAME_PROP = (description: string) => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH, description });
+const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH });
 
 export const PRESET_ARRANGE_DESCRIPTION =
-  '열린 프로젝트의 사전 세팅(그림체 프리셋) 목록 하나의 구성을 바꿉니다: 프리셋 추가, 복제, 이름 바꾸기, 고르기. workflow 를 생략하면 지금 고른 작업 종류(preset_detail 과 같은 규칙). SDStudio 화면의 사전 세팅 「새 사전 세팅」·「그림체 복제」·「이름 변경」·프리셋 고르기와 같은 규칙입니다. 먼저 preset_detail 로 읽어 listRevision 을 받고 list_revision 에 그대로 넣으세요. ' +
-  'ops 는 적힌 순서대로 적용되고, 뒤 연산은 앞 연산이 끝난 뒤의 목록을 봅니다(예: 앞에서 추가한 프리셋을 뒤 연산에서 고르거나 이름을 바꿀 수 있음). 연산 하나라도 안 되면(없는 프리셋·이미 있는 이름·이름 규칙 위반 등) 아무것도 바꾸지 않고 몇 번째 연산이 왜 안 되는지 답합니다(전부 아니면 전무). ' +
-  "연산: add = name 이름의 새 프리셋을 목록 맨 끝에(화면의 추가와 같은 처음 값) / duplicate = name 프리셋을 복제해 목록 맨 끝에(새 이름은 new_name, 없으면 화면과 같이 「name 복사본」·「name 복사본 (2)」… — 값을 모두 베끼고 대표 이미지는 원본과 같은 파일을 가리킴, 그림체 카드 화면(이지 모드)의 작업 종류는 화면에 복제가 없어 안 됨) / rename = name 을 new_name 으로(지금 고른 프리셋이면 고른 것도 새 이름을 따라감) / select = name 프리셋을 고름. " +
-  'add·duplicate 는 고른 것을 바꾸지 않습니다(화면의 「새 사전 세팅」은 추가와 함께 고르지만 이 도구는 고르지 않음 — 고르려면 select 를 따로 적으세요). select 는 그 뒤의 이미지 생성이 쓰는 그림체를 바꿉니다 — 사용자가 바란 때만 쓰세요. select 는 지금 고른 작업 종류 안에서만 됩니다(작업 종류는 바꾸지 않음). ' +
-  '같은 목록에 이미 있는 이름은 거부합니다. 프리셋의 프롬프트 칸 글자는 preset_edit 로 고치세요(새 프리셋은 결과의 created[].revision). 프리셋 지우기·순서 바꾸기, 샘플링·스텝 같은 프롬프트가 아닌 값, 캐릭터 프리셋, 글로벌 프리셋은 이 도구로 못 합니다. 변형 작업 종류는 사전 세팅이 씬마다 있어 받지 않습니다(scene_edit). 한 호출 = SDStudio 의 되돌리기 한 번. 결과에는 새 listRevision 과 고른 것(selected)도 옵니다. ' +
-  WRITE_TOOL_COMMON_NOTE;
+  '사전 세팅(그림체 프리셋) 목록을 바꿉니다: add·duplicate(끝에, 고른 것은 그대로)·rename·select. select 는 이후 생성의 그림체를 바꾸니 사용자가 바랄 때만. 먼저 preset_detail 로 읽어 listRevision 을 받으세요. 프롬프트 글은 preset_edit, 지우기·순서는 못 합니다.';
 
 export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'preset_arrange',
@@ -430,29 +424,25 @@ export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, 
         type: 'string',
         minLength: 1,
         maxLength: WORKFLOW_TYPE_MAX_LENGTH,
-        description: '작업 종류(preset_detail 의 workflow). 생략 = 지금 고른 것.',
       },
       list_revision: {
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
-        description: 'preset_detail 이 준 listRevision.',
       },
       ops: {
         type: 'array',
         minItems: 1,
         maxItems: WRITE_EDITS_MAX,
-        description: `적용할 연산(적힌 순서대로, 최대 ${WRITE_EDITS_MAX}개). 연산마다 그 op 에 맞는 칸만 씁니다.`,
         items: {
           type: 'object',
           properties: {
             op: {
               type: 'string',
               enum: [...PRESET_ARRANGE_OP_NAMES],
-              description: 'add(name) / duplicate(name, new_name 선택) / rename(name, new_name) / select(name).',
             },
-            name: NAME_PROP('add: 새 프리셋 이름 / duplicate: 복제할 프리셋 / rename: 바꿀 프리셋 / select: 고를 프리셋(그 연산 직전 목록의 이름 그대로).'),
-            new_name: NAME_PROP('duplicate: 복제본의 이름(없으면 「name 복사본」 규칙) / rename: 새 이름.'),
+            name: NAME_PROP(),
+            new_name: NAME_PROP(),
           },
           required: ['op', 'name'],
           additionalProperties: false,

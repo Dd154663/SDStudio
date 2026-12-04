@@ -30,6 +30,7 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
+import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { spy } from 'mobx';
 import { PromptPiece, Scene, Session } from '../types';
 import { PromptService } from '../PromptService';
@@ -50,7 +51,6 @@ import {
   ALL_OR_NOTHING_HEAD,
   HUMAN_TYPING_PRESET,
   REVISION_LIST_CHANGED,
-  WRITE_TOOL_COMMON_NOTE,
 } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
@@ -446,17 +446,19 @@ describe('preset_arrange — 계획 모드·입력 중·확인 창 글', () => {
     expect(t).not.toContain('「c」');
   });
 
-  test('설명: 읽기 → listRevision, 고르기의 뜻, add·duplicate 는 선택 불변, 못 하는 것, 공통 끝 문장, 금지 낱말 없음', () => {
+  test('설명: 읽기 → listRevision, 고르기의 뜻, add·duplicate 는 선택 불변, 못 하는 것, 공통 규칙은 서버 안내문, 금지 낱말 없음', () => {
     const def = AGENT_ACTIONS.find('preset_arrange')!;
     expect(def.description).toBe(PRESET_ARRANGE_DESCRIPTION);
     expect(def.kind).toBe('edit');
     expect(def.description).toContain('먼저 preset_detail 로 읽어 listRevision');
     expect(def.description).toContain('preset_edit');
-    expect(def.description).toContain('select 는 그 뒤의 이미지 생성이 쓰는 그림체를 바꿉니다');
-    expect(def.description).toContain('add·duplicate 는 고른 것을 바꾸지 않습니다');
-    expect(def.description).toContain('프리셋 지우기');
-    expect(def.description).toContain('전부 아니면 전무');
-    expect(def.description.endsWith(WRITE_TOOL_COMMON_NOTE)).toBe(true);
+    expect(def.description).toContain('select 는 이후 생성의 그림체를 바꾸니 사용자가 바랄 때만');
+    expect(def.description).toContain('add·duplicate(끝에, 고른 것은 그대로)');
+    expect(def.description).toContain('지우기·순서는 못 합니다');
+    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
     expect(def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(JSON.stringify(def.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });

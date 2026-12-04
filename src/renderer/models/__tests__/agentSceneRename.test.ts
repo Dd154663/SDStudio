@@ -38,6 +38,7 @@ jest.mock('..', () => ({
 jest.mock('../AppService', () => ({ appState: { curSession: undefined, pushMessage: jest.fn() } }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
+import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { InpaintScene, PromptPiece, Scene, Session } from '../types';
 import type { GenericScene } from '../types';
 import { PromptService } from '../PromptService';
@@ -74,7 +75,6 @@ import {
   REVISION_CHANGED,
   REVISION_LIST_CHANGED,
   WRITE_EACH_TARGET_NOTE,
-  WRITE_TOOL_COMMON_NOTE,
 } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
@@ -624,16 +624,17 @@ describe('확인 창 글·도구 정의', () => {
     expect(one).not.toContain(CONFIRM_TEXT.renameEach);
   });
 
-  test('설명: 읽기 → listRevision·revision, 폴더 이동, 대상별 결과(전부 아니면 전무가 아님), 합치기·지우기 안 함, 공통 끝 문장', () => {
+  test('설명: 읽기 → listRevision·revision, 폴더 이동, 하나씩 차례로, 대상별 결과·되돌리기는 서버 안내문', () => {
     const def = AGENT_ACTIONS.find('scene_rename')!;
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.description).toBe(SCENE_RENAME_DESCRIPTION);
-    expect(def.description).toMatch(/먼저 scene_list 로 .*읽어 listRevision 과 씬마다의 revision/);
+    expect(def.description).toMatch(/먼저 scene_list 로 .*읽어 listRevision 과 씬별 revision/);
     expect(def.description).toContain('이미지 폴더도 새 이름으로 옮겨집니다');
-    expect(def.description).toContain(WRITE_EACH_TARGET_NOTE);
-    expect(def.description).toContain('씬을 합치거나 지우는 일은 하지 않습니다');
-    expect(def.description.endsWith(WRITE_TOOL_COMMON_NOTE)).toBe(true);
+    expect(def.description).toContain('하나씩 차례로');
+    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
+    expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/item by item \(scene_rename[^)]*\) are not all or nothing/);
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('scene_rename and trash_restore: one undo per item');
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(
       def.targetScenes!(def.parse({ type: 'inpaint', list_revision: 'r1.a.b', items: [{ name: 'V', new_name: 'X', revision: 'r1.a.c' }] }), {} as any),

@@ -48,6 +48,9 @@ export const PROJECT_LIST_TEMPLATES_NOTE =
 export const PROJECT_LIST_PROJECT_TEMPLATES_NOTE =
   'SDStudio 가 프로젝트 템플릿 목록을 아직 읽지 않아 projectTemplates 가 비어 있을 수 있습니다 — project_create 에 template 을 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
 
+export const PROJECT_LIST_CHARACTER_PRESETS_NOTE =
+  'SDStudio 가 전역 캐릭터 프리셋 목록을 아직 읽지 않아(또는 읽기 실패) characterPresets 가 비어 있을 수 있습니다 — project_batch_create 에 characterPresets 를 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
+
 export interface ProjectListInput {
   /** 이 폴더만(빈 글자 = 최상위). 없으면 전체. */
   folder: string | undefined;
@@ -181,6 +184,7 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
     ...(snap.listState === 'error' ? [PROJECT_LIST_ERROR_NOTE] : []),
     ...(snap.templatesUnavailable ? [PROJECT_LIST_TEMPLATES_NOTE] : []),
     ...(snap.projectTemplatesLoaded === false ? [PROJECT_LIST_PROJECT_TEMPLATES_NOTE] : []),
+    ...(snap.characterPresetsLoaded === false ? [PROJECT_LIST_CHARACTER_PRESETS_NOTE] : []),
   ];
   const { result, bytes } = okResult({
     current,
@@ -193,6 +197,13 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
     items,
     // project_create 의 template 에 넣을 id — 사람의 템플릿 고르기 창과 같은 목록·순서(listRevision 재료 아님)
     projectTemplates: (snap.projectTemplates ?? []).map((t) => ({ id: t.id, name: t.name })),
+    // project_batch_create 의 캐릭터 축 id — 사람의 일괄 생성 탭과 같은 목록·순서(읽혀 있을 때만, listRevision 재료 아님, 내용은 싣지 않음)
+    characterPresets: (snap.characterPresets ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      ...(typeof p.folder === 'string' && p.folder ? { folder: p.folder } : {}),
+    })),
+    characterPresetsLoaded: snap.characterPresetsLoaded === true,
     note: notes.join(' '),
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);
@@ -211,18 +222,15 @@ export const PROJECT_LIST_DEF: ActionDef<ProjectListInput, AgentToolResult, Agen
       folder: {
         type: 'string',
         maxLength: PROJECT_FOLDER_MAX_LENGTH,
-        description: "이 폴더 바로 아래 프로젝트만(결과 folders 의 path 그대로, 하위 폴더는 '상위/하위'). 빈 글자 = 최상위. 빼면 전체.",
       },
       includeSubfolders: {
         type: 'boolean',
-        description: 'folder 를 줄 때 하위 폴더의 프로젝트도 넣을지. 기본 false.',
       },
-      offset: { type: 'integer', minimum: 0, description: '건너뛸 개수. 기본 0.' },
+      offset: { type: 'integer', minimum: 0 },
       limit: {
         type: 'integer',
         minimum: 1,
         maximum: PROJECT_LIST_MAX_LIMIT,
-        description: `읽을 개수. 기본 ${PROJECT_LIST_DEFAULT_LIMIT}, 최대 ${PROJECT_LIST_MAX_LIMIT}.`,
       },
     },
     additionalProperties: false,

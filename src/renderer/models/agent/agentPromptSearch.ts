@@ -521,10 +521,6 @@ export const PROMPT_SEARCH_EMPTY_NOTE =
 
 // ── 5. 행동 정의 ──
 
-/** comments 입력의 설명 구절(prompt_search·prompt_replace 가 함께 쓴다 — A4 파트 8, 화면의 「주석도 검색」과 같은 뜻) */
-export const COMMENTS_PHRASE =
-  "comments(선택) = ##주석## 안도 볼지: 생략하면 'text' 는 봄·'tag' 는 안 봄(종전 그대로), true 면 'tag' 도 주석 기호만 빼고 그 안의 글을 같은 규칙으로 봄, false 면 'text' 도 주석 안의 일치를 뺌. ";
-
 /** comments 입력 칸(두 도구 공용) */
 export const COMMENTS_INPUT_SCHEMA = {
   type: 'boolean',
@@ -532,13 +528,7 @@ export const COMMENTS_INPUT_SCHEMA = {
 } as const;
 
 export const PROMPT_SEARCH_DESCRIPTION =
-  '열린 프로젝트에서 어떤 말이 어느 프롬프트 칸에 쓰였는지 한 번에 찾습니다(읽기만 — 아무것도 바꾸지 않음). 찾는 범위는 쓰기 도구가 고칠 수 있는 프롬프트 칸과 같습니다: 씬(생성·변형)의 조합 조각 글·조각의 캐릭터 덧붙임·씬 네거티브·씬 캐릭터 프롬프트의 글과 네거티브·씬 캐릭터 공통 네거티브·변형 씬 사전 세팅의 프롬프트 칸(scene_edit 의 target 들), 프로젝트 사전 세팅의 프롬프트 칸(모든 작업 종류·모든 프리셋 — preset_detail 의 prompts), 프롬프트 조각의 글(이 프로젝트 + 전역 — 전역 조각은 읽기만). 씬 이름·이미지·생성 결과·해상도 같은 값은 찾지 않습니다. 태그 사전에서 태그를 찾는 것은 이 도구가 아니라 tag_search 입니다. ' +
-  "일치 방식(match): 'text'(기본) = 글자 그대로의 부분 일치, 대소문자 무시, ##주석## 안의 글자도 찾음(결과의 inComment = 주석 안에서 찾은 수) / 'tag' = 쉼표·줄바꿈으로 나눈 구획 하나가 통째로 그 말과 같을 때만 — 가중치(1.2::…::)·괄호({ } [ ])·artist: 를 벗기고 밑줄과 공백·대소문자를 같게 보고 비교, 주석 안은 보지 않음(생성에 쓰이는 구획만). 예: 'tag' 로 smile 을 찾으면 smiley face 는 걸리지 않음. 'tag' 의 query 는 구획 하나(쉼표 없이)이고, artist:이름 으로 찾으면 작가 접두가 있는 구획만, 이름만 쓰면 접두와 무관. 조각 참조(<그룹.이름>)를 쓰는 곳은 'text' 로 <그룹.이름> 을 찾거나, 'tag' 로 그 참조 하나를 찾습니다(참조만 있는 구획). " +
-  COMMENTS_PHRASE +
-  'scope = all(기본)·scenes·presets·pieces, type(scene·inpaint)은 씬 종류만 좁힘. ' +
-  '결과 items 의 where 는 tool 에 적힌 쓰기 도구(scene_edit·preset_edit·piece_edit)의 입력과 같은 말이고 revision 은 그 대상의 개정 번호라, 찾은 뒤 바로 그 도구를 부를 수 있습니다(text 에는 칸의 새 글 전체 — context 는 찾은 곳 앞뒤 일부뿐이니 새 글을 만들 때는 상세 도구로 칸 전체를 읽으세요). count = 그 칸에서 찾은 횟수, context = 첫 곳의 앞뒤. summary 는 범위별 결과 수와 몇 개의 씬·사전 세팅·조각에서 나왔는지. ' +
-  `쪽을 나눠 읽습니다 — offset 부터 limit 개, 다음 쪽은 nextOffset(없으면 null). 결과가 약 ${Math.round(AGENT_RESULT_MAX_BYTES / 1000)}KB 를 넘으면 자르지 않고 limit 을 줄이라는 오류를 돌려줍니다. ` +
-  '찾은 것을 모두 같은 말로 바꾸려면 칸마다 읽고 고치지 말고 prompt_replace 를 쓰세요(같은 범위·같은 일치 방식으로 한 번에 바꿈).';
+  "어떤 말이 쓰인 프롬프트 칸(씬·프로젝트 사전 세팅·조각)을 찾습니다. match: text(기본) = 부분 일치, tag = 쉼표로 나눈 구획이 통째로 같음(가중치·괄호·밑줄 무시). 결과의 where·revision 은 쓰기 도구 입력 그대로 씁니다. 모두 바꾸기는 prompt_replace, 태그 사전은 tag_search.";
 
 export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_search',
@@ -552,29 +542,24 @@ export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, Ag
         type: 'string',
         minLength: 1,
         maxLength: PROMPT_SEARCH_QUERY_MAX_LENGTH,
-        description: "찾을 말. match 'tag' 면 구획 하나(태그 하나 또는 <그룹.이름> 하나, 쉼표 없이).",
       },
       match: {
         type: 'string',
         enum: [...MATCHES],
-        description: "'text'(기본) = 부분 일치·대소문자 무시·주석 안 포함 / 'tag' = 구획이 통째로 같음(장식·밑줄/공백·대소문자 무시, 주석 제외).",
       },
       scope: {
         type: 'string',
         enum: [...SCOPES],
-        description: "'all'(기본)·'scenes'(씬)·'presets'(프로젝트 사전 세팅)·'pieces'(프롬프트 조각).",
       },
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
-        description: "씬 종류만 좁힘 — 'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬. 생략 = 둘 다. scope 'all'·'scenes' 에서만.",
       },
-      offset: { type: 'integer', minimum: 0, description: '건너뛸 결과 수. 기본 0.' },
+      offset: { type: 'integer', minimum: 0 },
       limit: {
         type: 'integer',
         minimum: 1,
         maximum: PROMPT_SEARCH_MAX_LIMIT,
-        description: `가져올 결과 수. 기본 ${PROMPT_SEARCH_DEFAULT_LIMIT}, 최대 ${PROMPT_SEARCH_MAX_LIMIT}.`,
       },
       comments: COMMENTS_INPUT_SCHEMA,
     },

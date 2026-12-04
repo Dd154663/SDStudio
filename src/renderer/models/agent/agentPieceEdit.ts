@@ -43,7 +43,6 @@ import {
   UNDO_HINT,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentPieceLabelOp, AgentPieceStep, Prepared, WriteProblem } from './agentWriteShared';
@@ -506,14 +505,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
 // ── 4. 행동 정의 ──
 
 export const PIECE_EDIT_DESCRIPTION =
-  '열린 프로젝트의 프롬프트 조각(이 프로젝트의 것만)을 고칩니다: 그룹 추가, 조각 추가, 조각의 글 고치기. 조각은 프롬프트에 <그룹.이름> 으로 넣으면 그 조각의 글로 펼쳐지는 글 묶음입니다. SDStudio 화면의 프롬프트조각 편집 창 「조각그룹 추가」·「조각 추가」·조각 글 입력·「랜덤 줄 선택 모드」와 같은 규칙입니다. 먼저 piece_list(scope project)로 읽어 고칠 그룹의 groups[].revision 과, 그룹을 더할 때는 libraryRevision 을 받으세요. ' +
-  'ops 는 적힌 순서대로 적용되고, 뒤 연산은 앞 연산이 끝난 뒤의 라이브러리를 봅니다(예: 앞의 add_group 으로 만든 그룹에는 뒤 연산에서 revision 없이 조각을 넣음). 연산 하나라도 안 되면(없는 그룹·조각, 이미 있는 이름, 이름 규칙 위반, 읽은 뒤 바뀐 그룹 등) 아무것도 바꾸지 않고 몇 번째 연산이 왜 안 되는지 답합니다(전부 아니면 전무). ' +
-  '연산: add_group = group 이름의 빈 그룹을 라이브러리 맨 끝에(library_revision 필요) / add_piece = group 그룹의 맨 끝에 name 조각(글은 text, 없으면 빈 글 / multi 선택) / edit_piece = group 그룹의 name 조각의 글을 text 로 통째로 바꿈(multi 를 주면 그것도). add_piece·edit_piece 에는 그 그룹의 revision 을 넣고, 같은 그룹을 건드리는 연산은 같은 revision 을 씁니다. ' +
-  'multi 가 true 인 조각은 생성할 때마다 글의 줄(##주석## 밖의 줄바꿈으로 나눈 줄) 하나를 무작위로 골라 씁니다 — 후보를 한 줄에 하나씩 적으세요. ' +
-  '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로 — 결과는 prompt_preview 로 확인). ' +
-  '그룹·조각 이름에는 . < > , ## 와 줄바꿈을 쓸 수 없습니다(프롬프트에서 <그룹.이름> 으로 가리킬 수 없게 되므로). 같은 그룹에 이미 있는 이름은 거부합니다. ' +
-  '조각 이름 바꾸기, 조각·그룹 지우기, 조각 순서 바꾸기, 전역 조각(모든 프로젝트 공용)은 이 도구로 못 합니다 — 이름을 바꾸면 씬에 적힌 <그룹.이름> 이 따라 바뀌지 않아 그 조각을 쓰던 씬이 깨지고, 전역 조각은 SDStudio 화면에서 고칩니다. 같은 <그룹.이름> 이 전역에도 있으면 프롬프트에서는 이 프로젝트의 것이 먼저 쓰입니다(결과의 alsoInGlobal·shadowsGlobal·notes). 한 호출 = SDStudio 의 되돌리기 한 번. 결과에는 건드린 그룹의 새 revision(groups)과 새 libraryRevision 도 옵니다. ' +
-  WRITE_TOOL_COMMON_NOTE;
+  '이 프로젝트의 프롬프트 조각을 고칩니다: add_group(library_revision 필요)·add_piece·edit_piece(글 통째로). 먼저 piece_list 로 읽어 그룹의 revision 을 받으세요. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. multi = 생성마다 줄 하나를 무작위로. 이름 변경·삭제·전역 조각은 못 합니다.';
 
 export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'piece_edit',
@@ -527,47 +519,39 @@ export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentRea
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
-        description: 'piece_list 가 준 libraryRevision(이 프로젝트의 그룹 목록 번호). add_group 이 있으면 필요.',
       },
       ops: {
         type: 'array',
         minItems: 1,
         maxItems: WRITE_EDITS_MAX,
-        description: `적용할 연산(적힌 순서대로, 최대 ${WRITE_EDITS_MAX}개). 연산마다 그 op 에 맞는 칸만 씁니다.`,
         items: {
           type: 'object',
           properties: {
             op: {
               type: 'string',
               enum: [...PIECE_EDIT_OP_NAMES],
-              description: 'add_group(group) / add_piece(group, name, text·multi 선택, revision) / edit_piece(group, name, text 또는 multi, revision).',
             },
             group: {
               type: 'string',
               minLength: 1,
               maxLength: PIECE_GROUP_MAX_LENGTH,
-              description: 'add_group: 새 그룹 이름 / add_piece·edit_piece: 이 프로젝트의 그룹 이름(그 연산 직전의 이름 그대로).',
             },
             name: {
               type: 'string',
               minLength: 1,
               maxLength: PIECE_NAME_MAX_LENGTH,
-              description: 'add_piece: 새 조각 이름 / edit_piece: 고칠 조각 이름.',
             },
             text: {
               type: 'string',
               maxLength: WRITE_TEXT_MAX_LENGTH,
-              description: 'add_piece: 새 조각의 글(없으면 빈 글) / edit_piece: 바꿀 글 전체(통째로 바꿈).',
             },
             multi: {
               type: 'boolean',
-              description: '랜덤 줄 선택 — true 면 생성할 때마다 줄 하나를 무작위로 고름. add_piece 기본 false, edit_piece 는 주면 바꿈.',
             },
             revision: {
               type: 'string',
               minLength: 1,
               maxLength: REVISION_MAX_LENGTH,
-              description: 'add_piece·edit_piece: piece_list 의 groups[].revision(그 그룹). 같은 호출의 add_group 으로 만든 그룹이면 쓰지 않음.',
             },
           },
           required: ['op', 'group'],

@@ -29,6 +29,7 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
+import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { spy } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
 import { InpaintScene, PromptPiece, Scene, Session } from '../types';
@@ -62,7 +63,6 @@ import {
   humanTypingSceneReason,
   REVISION_CHANGED,
   STYLE_REFUSED_HEAD,
-  WRITE_TOOL_COMMON_NOTE,
 } from '../agent/agentWriteShared';
 import type { ActionKind, AgentConfirmRequest, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
@@ -694,16 +694,18 @@ describe('확인 창 글·도구 정의', () => {
     expect(service.entries(s).past).toHaveLength(1);
   });
 
-  test('설명: 읽기 → revision, 순서 규칙, 전부 아니면 전무, scene_edit·batch_insert 안내, 되돌리기, 공통 끝 문장, 스키마 금지 낱말 없음', () => {
+  test('설명: 읽기 → revision, 순서 규칙, scene_edit 안내, 공통 규칙은 서버 안내문, 스키마 금지 낱말 없음', () => {
     const def = AGENT_ACTIONS.find('combo_edit')!;
     expect(def.kind).toBe('edit');
     expect(def.description).toBe(COMBO_EDIT_DESCRIPTION);
     expect(def.description).toMatch(/먼저 scene_detail 로 .*읽어/);
-    expect(def.description).toContain('뒤 연산의 자리(column·row·to_column·to_row)는 앞 연산이 끝난 뒤의 조합');
-    expect(def.description).toContain('전부 아니면 전무');
-    expect(def.description).toContain('조각의 글·켬끔을 고치는 것은 scene_edit, 여러 씬에 같은 말을 넣는 것은 batch_insert');
-    expect(def.description).toContain('지운 조각도 SDStudio 의 되돌리기로 돌아옵니다');
-    expect(def.description.endsWith(WRITE_TOOL_COMMON_NOTE)).toBe(true);
+    expect(def.description).toContain('자리(column·row)는 앞 연산이 끝난 뒤 기준');
+    expect(def.description).toContain('조각의 글·켬끔은 scene_edit');
+    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('each op sees the result of the ops before it');
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
     for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);

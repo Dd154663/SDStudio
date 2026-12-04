@@ -197,6 +197,8 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
     'job_status',
     'job_cancel',
+    // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
+    'project_batch_create',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);

@@ -36,7 +36,6 @@ import type { PresetChange } from './agentPresetEdit';
 import {
   collectPromptHits,
   COMMENTS_INPUT_SCHEMA,
-  COMMENTS_PHRASE,
   contextOf,
   defaultCommentsOf,
   matcherOf,
@@ -67,7 +66,6 @@ import {
   sizedResult,
   styleReport,
   UNDO_HINT,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentPieceStep, AgentWorkflowReplace, Prepared, WriteProblem } from './agentWriteShared';
@@ -702,13 +700,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PromptReplaceInput, pre
 // ── 6. 행동 정의 ──
 
 export const PROMPT_REPLACE_DESCRIPTION =
-  '열린 프로젝트에서 어떤 말을 다른 말로 한 번에 모두 바꿉니다(모두 바꾸기 — 씬을 하나씩 읽고 고칠 필요가 없습니다). 찾는 범위와 일치 방식은 prompt_search 와 같고, 그중 쓰기 도구가 고칠 수 있는 칸만 바꿉니다: 씬(생성·변형)의 프롬프트 칸(scene_edit 의 칸), 프로젝트 사전 세팅의 프롬프트 칸(preset_edit 의 칸), 이 프로젝트의 프롬프트 조각 글(가려지지 않은 것). 전역 조각·글로벌 프리셋·캐릭터 프리셋·씬 이름·프로젝트 이름과 해상도·시드·이미지 같은 값은 바꾸지 않습니다(전역·가려진 조각에서 찾은 곳은 결과의 notReplaced 로 개수만). ' +
-  "일치 방식(match): 'text'(기본) = 글자 그대로의 부분 일치를 대소문자 무시로 찾아 replacement 를 준 그대로 넣음(##주석## 안의 글자도 바꿈) / 'tag' = 쉼표·줄바꿈으로 나눈 구획이 통째로 그 태그인 곳만(prompt_search 의 'tag' 와 같은 판정 — smile 로 바꾸면 smiley face 는 그대로) — 가중치(1.2::…::)·괄호({ } [ ])·앞뒤 공백·artist: 접두는 그 자리의 것을 그대로 두고 태그 이름만 바꿈(예: {{smile}} → {{grin}}), 주석 안은 건드리지 않음, {a|b} 무작위 묶음 안의 일치도 바꿈. 'tag' 의 query 와 replacement 는 각각 태그 하나(쉼표·줄바꿈·장식 없이) 또는 <그룹.이름> 조각 참조 하나입니다. replacement 는 비울 수 없습니다(지우기는 이 도구의 일이 아님). " +
-  COMMENTS_PHRASE +
-  "범위: scope(all 기본·scenes·presets·pieces)와 type(scene·inpaint)은 prompt_search 와 같고, scenes 에 씬 이름 목록을 주면 그 씬만 바꿉니다(그때 scope 는 scenes). " +
-  '순서: 먼저 dry_run: true 로 부르세요 — 아무것도 바꾸지 않고 바꿀 곳의 수(matches)·범위별 수·바뀔 내용의 표본을 답합니다. 사용자와 확인한 뒤 dry_run 없이 expected_matches 에 그 수를 넣어 부르면 바꿉니다. 지금 센 수가 expected_matches 와 다르면(그사이 사용자가 고쳤거나 범위가 달라짐) 아무것도 바꾸지 않고 지금의 수(currentMatches)를 답합니다. ' +
-  '전부 아니면 전무: 깔끔하게 바꿀 수 없는 모양(태그 안에 ##주석## 이 끼어 있음, 무작위 묶음의 안팎에 걸친 일치 등)이 하나라도 있거나, 사용자가 대상 씬의 편집 창을 열어 두었거나 대상에서 입력 중이면 아무것도 바꾸지 않고 걸린 곳을 모두 답합니다. 한 호출 = SDStudio 되돌리기 한 번(여러 씬·사전 세팅·조각에 걸쳐도). 바꾼 뒤 같은 태그가 한 칸에 둘 이상이 된 곳은 duplicates 로 알립니다(지우지 않음). 칸마다 다르게 고치려면 scene_edit·preset_edit·piece_edit 를 쓰세요. ' +
-  WRITE_TOOL_COMMON_NOTE;
+  "어떤 말을 다른 말로 모두 바꿉니다(범위·match 는 prompt_search 와 같음, 전역 조각·글로벌 프리셋 제외, tag 는 장식을 두고 이름만). 먼저 dry_run: true 로 바꿀 곳의 수(matches)를 받고, 사용자 확인 뒤 expected_matches 에 그 수를 넣어 부르세요. scenes = 이 씬만.";
 
 export const PROMPT_REPLACE_DEF: ActionDef<PromptReplaceInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_replace',
@@ -722,44 +714,36 @@ export const PROMPT_REPLACE_DEF: ActionDef<PromptReplaceInput, AgentToolResult, 
         type: 'string',
         minLength: 1,
         maxLength: PROMPT_SEARCH_QUERY_MAX_LENGTH,
-        description: "찾을 말(prompt_search 의 query 와 같음). match 'tag' 면 태그 하나 또는 <그룹.이름> 하나.",
       },
       replacement: {
         type: 'string',
         minLength: 1,
         maxLength: PROMPT_REPLACE_TEXT_MAX_LENGTH,
-        description: "바꿀 말(비울 수 없음). match 'tag' 면 장식 없는 태그 하나 또는 <그룹.이름> 하나.",
       },
       match: {
         type: 'string',
         enum: ['text', 'tag'],
-        description: "'text'(기본) = 글자 그대로의 부분 일치(대소문자 무시·주석 안 포함) / 'tag' = 구획이 통째로 그 태그인 곳의 이름만(장식은 그대로, 주석 제외).",
       },
       scope: {
         type: 'string',
         enum: ['all', 'scenes', 'presets', 'pieces'],
-        description: "'all'(기본)·'scenes'(씬)·'presets'(프로젝트 사전 세팅)·'pieces'(이 프로젝트의 조각).",
       },
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
-        description: "씬 종류만 좁힘 — 'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬. 생략 = 둘 다. scope 'all'·'scenes' 에서만.",
       },
       scenes: {
         type: 'array',
         minItems: 1,
         maxItems: PROMPT_REPLACE_SCENES_MAX,
         items: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
-        description: `이 이름의 씬만 바꿈(scene_list 의 name 그대로, 최대 ${PROMPT_REPLACE_SCENES_MAX}개). 쓰면 씬만 바꿉니다(scope 생략 또는 'scenes').`,
       },
       dry_run: {
         type: 'boolean',
-        description: 'true = 바꾸지 않고 바꿀 곳의 수(matches)와 표본만 답함. 먼저 이것으로 확인하세요.',
       },
       expected_matches: {
         type: 'integer',
         minimum: 0,
-        description: 'dry_run 결과의 matches(바꿀 곳의 수). 실제로 바꿀 때 필수 — 지금 센 수와 다르면 아무것도 바꾸지 않음.',
       },
       comments: COMMENTS_INPUT_SCHEMA,
     },

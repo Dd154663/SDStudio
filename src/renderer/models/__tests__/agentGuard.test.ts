@@ -236,6 +236,7 @@ const AGENT_FILES = [
   'agentProjectDeepCopy.ts', // 묶음 3 파트 3-6 — 이미지 포함 복제의 모양·여유 공간 판정·문구(순수 — 복사는 실행기의 duplicateProjectDeep 로만)
   'agentJobs.ts', // 묶음 3 파트 3-6 — 긴 작업 읽기·중단 도구 job_status·job_cancel(순수 — 등록부는 deps.jobs, 상태는 폴더 밖 agentJobsApp.ts)
   'agentProjectFolder.ts', // 묶음 3 — 프로젝트 폴더 정리(순수 — 실제 조작은 실행기의 applyProjectFolder 로만)
+  'agentProjectBatch.ts', // 묶음 3 파트 3-7 — 여러 개 만들기(순수 — 축 읽기는 실행기의 projectBatchAxes, 만들기는 batchCreateProjects 로만)
   'agentPromptReplace.ts', // A4 파트 7 — 모두 바꾸기(순수 — 실행기 replaceAcross 로만 고침)
   'agentPromptSearch.ts',
   'agentPromptTools.ts',
@@ -293,6 +294,7 @@ const PURE_MODULES = [
   'renderer/models/agentTrashMark.ts', // 휴지통 에이전트 표시의 형식·상수(덩어리 1 파트 1-2 — 불러오는 것 없음). 도구 문구의 보관 일수 AGENT_TRASH_RETENTION_DAYS
   'renderer/models/Tags.ts', // 형식만
   'renderer/models/artistTags.ts', // 작가 태그 글자 규칙
+  'renderer/models/batchCreatePlan.ts', // 일괄 생성의 조합·이름 규칙(묶음 3 파트 3-7 — 사람의 일괄 생성 탭과 project_batch_create 가 함께 쓰는 단일 출처, 불러오는 것 없음)
   'renderer/models/comboMode.ts', // 조합 모드 판정(불러오는 것 없음)
   'renderer/models/comboSlotOps.ts', // 조합 구조 계산(A4 파트 2 — 화면의 조합 에디터와 combo_edit 가 함께 쓰는 단일 출처)
   'renderer/models/comboPieceDuplicate.ts', // 조각 복제 계획(comboSlotOps 가 불러옴)

@@ -98,6 +98,7 @@ import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActiv
 import { agentProjectTemplatesFor, createProjectForAgent, duplicateProjectForAgent } from '../agentProjectCreateApp';
 import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
 import { inspectDeepCopyForAgent, startDeepDuplicateForAgent } from '../agentProjectDeepCopyApp';
+import { batchCreateProjectsForAgent, projectBatchAxesForAgent } from '../agentProjectBatchApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
@@ -665,6 +666,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
           ...(typeof rec.project === 'string' ? { project: rec.project } : {}),
           ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
           ...(typeof rec.createdProject === 'string' ? { createdProject: rec.createdProject } : {}),
+          ...(rec.createdBatch ? { createdBatch: rec.createdBatch } : {}),
         });
       } catch {
         /* 기록·알림 실패는 도구 결과와 무관 */
@@ -678,5 +680,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     duplicateProjectDeep: (req, signal) => startDeepDuplicateForAgent(req, signal),
     projectFolderSidecar: () => projectFolderSidecarForAgent(),
     applyProjectFolder: (req, signal) => applyProjectFolderForAgent(req, signal),
+    projectBatchAxes: (folder) => projectBatchAxesForAgent(folder),
+    batchCreateProjects: (req, signal) => batchCreateProjectsForAgent(req, signal),
   };
 }

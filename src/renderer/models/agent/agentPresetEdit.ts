@@ -33,7 +33,6 @@ import {
   withCharacterPart,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentWorkflowTarget, Prepared, WriteProblem } from './agentWriteShared';
@@ -309,8 +308,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
   name: 'preset_edit',
   title: '사전 세팅 프롬프트 편집',
   description:
-    '열린 프로젝트의 사전 세팅(그림체 프리셋·공용 값·추가 프롬프트)의 프롬프트 칸 글자만 고칩니다. 먼저 preset_detail 로 읽어 revision 과 고칠 칸을 확인하고, 받은 revision 을 그대로 넣으세요. 고칠 수 있는 칸은 preset_detail 의 prompts 와 같습니다(source·field 를 그대로, 캐릭터 프롬프트 목록은 index 와 part). workflow·name 을 생략하면 지금 고른 것. text 는 덧붙일 말이 아니라 그 칸의 새 글 전체입니다. 항목 하나라도 맞지 않으면 아무것도 바꾸지 않고 사유를 답합니다(전부 아니면 전무). 샘플링·스텝·시드 같은 프롬프트가 아닌 값과 글로벌 라이브러리는 고치지 않습니다. 변형 씬의 사전 세팅은 scene_edit 로 고칩니다. 한 호출 = SDStudio 되돌리기 한 번. ' +
-    WRITE_TOOL_COMMON_NOTE,
+    '열린 프로젝트의 사전 세팅 프롬프트 칸의 글자만 고칩니다. 먼저 preset_detail 로 읽어 revision 과 칸(prompts 의 source·field, 캐릭터 칸은 index·part)을 확인하세요. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로 고칩니다.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -319,33 +317,29 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
         type: 'string',
         minLength: 1,
         maxLength: WORKFLOW_TYPE_MAX_LENGTH,
-        description: '작업 종류(preset_detail 의 workflow). 생략 = 지금 고른 것.',
       },
       name: {
         type: 'string',
         minLength: 1,
         maxLength: PRESET_NAME_MAX_LENGTH,
-        description: '프리셋 이름(preset_detail 의 presetName). 생략 = 지금 고른 것.',
       },
-      revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH, description: 'preset_detail 이 준 revision.' },
+      revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
       edits: {
         type: 'array',
         minItems: 1,
         maxItems: WRITE_EDITS_MAX,
-        description: `고칠 칸 목록(최대 ${WRITE_EDITS_MAX}개).`,
         items: {
           type: 'object',
           properties: {
-            source: { type: 'string', enum: [...SOURCES], description: 'preset_detail 의 prompts[].source.' },
-            field: { type: 'string', minLength: 1, maxLength: FIELD_NAME_MAX_LENGTH, description: 'preset_detail 의 prompts[].field.' },
+            source: { type: 'string', enum: [...SOURCES] },
+            field: { type: 'string', minLength: 1, maxLength: FIELD_NAME_MAX_LENGTH },
             index: {
               type: 'integer',
               minimum: 0,
               maximum: CHARACTER_INDEX_MAX,
-              description: '캐릭터 프롬프트 목록 칸이면 캐릭터 번호(prompts[].characters[].index).',
             },
-            part: { type: 'string', enum: ['prompt', 'uc'], description: "캐릭터의 'prompt'(기본) 또는 'uc'(네거티브)." },
-            text: { type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH, description: '새 글 전체(빈 글 = 비우기).' },
+            part: { type: 'string', enum: ['prompt', 'uc'] },
+            text: { type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH },
           },
           required: ['source', 'field', 'text'],
           additionalProperties: false,

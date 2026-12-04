@@ -32,6 +32,7 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
+import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import fs from 'fs';
 import path from 'path';
 import { spy } from 'mobx';
@@ -70,7 +71,6 @@ import {
   humanConflictReason,
   REVISION_LIST_CHANGED,
   STYLE_REFUSED_HEAD,
-  WRITE_TOOL_COMMON_NOTE,
 } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
@@ -648,20 +648,22 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
     expect(t).toContain('· 외 1건');
   });
 
-  test('설명: 읽기 → 번호, <그룹.이름>, multi 의 뜻, 못 하는 것과 이유, 모든 씬이 바뀜, 전부 아니면 전무, 공통 끝 문장, 금지 낱말 없음', () => {
+  test('설명: 읽기 → 번호, <그룹.이름>(piece_list), multi 의 뜻, 못 하는 것, 모든 씬이 바뀜, 공통 규칙은 서버 안내문, 금지 낱말 없음', () => {
     const def = AGENT_ACTIONS.find('piece_edit')!;
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.humanConfirm).toBe(false);
     expect(def.description).toBe(PIECE_EDIT_DESCRIPTION);
     expect(def.description).toMatch(/먼저 piece_list.*읽어/);
-    expect(def.description).toContain('<그룹.이름>');
-    expect(def.description).toContain('multi 가 true 인 조각은 생성할 때마다');
-    expect(def.description).toContain('조각 이름 바꾸기, 조각·그룹 지우기, 조각 순서 바꾸기, 전역 조각');
-    expect(def.description).toContain('그 조각을 쓰던 씬이 깨지고');
-    expect(def.description).toContain('그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다');
-    expect(def.description).toContain('전부 아니면 전무');
-    expect(def.description.endsWith(WRITE_TOOL_COMMON_NOTE)).toBe(true);
+    // <그룹.이름> 의 뜻은 형제 도구 piece_list 의 설명에 한 번만(2026-12-04)
+    expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('<그룹.이름>');
+    expect(def.description).toContain('multi = 생성마다 줄 하나를 무작위로');
+    expect(def.description).toContain('이름 변경·삭제·전역 조각은 못 합니다');
+    expect(def.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
+    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
     for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);

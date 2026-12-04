@@ -52,7 +52,6 @@ import {
   UNDO_HINT,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { Prepared } from './agentWriteShared';
@@ -439,15 +438,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ComboEditInput) {
 
 // ── 4. 행동 정의 ──
 
-const INDEX_PROP = (description: string) => ({ type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX, description });
+const INDEX_PROP = () => ({ type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX });
 
 export const COMBO_EDIT_DESCRIPTION =
-  '열린 프로젝트의 씬 하나의 조합 구조(열·조각)를 고칩니다 — 열 추가, 조각 추가·복제·이동·삭제·이름 붙이기, 조각의 캐릭터 칸 추가·삭제, 빈 조합에 첫 조각 만들기. SDStudio 편집 창의 조합 에디터와 같은 규칙입니다. 먼저 scene_detail 로 그 씬을 읽어 revision 과 조각 자리(slots 의 열 column·행 row, 0부터)를 확인하고, 받은 revision 을 그대로 넣으세요. ' +
-  'ops 는 적힌 순서대로 적용되고, 뒤 연산의 자리(column·row·to_column·to_row)는 앞 연산이 끝난 뒤의 조합을 가리킵니다(예: 조각을 지우면 같은 열의 뒤 조각 row 가 하나씩 당겨지고, 열의 마지막 조각을 지우거나 옮기면 그 열이 사라져 뒤 열의 column 이 하나씩 당겨집니다). 연산 하나라도 안 되면(없는 자리·첫 조각 삭제 등) 아무것도 바꾸지 않고 몇 번째 연산이 왜 안 되는지 답합니다(전부 아니면 전무). ' +
-  '연산: add_column = 맨 끝에 조각 하나짜리 새 열(text = 그 조각의 글, 없으면 빈 글) / add_piece = column 열의 맨 끝에 새 조각(text 같음) / duplicate_piece = 그 조각 바로 다음 자리에 사본(이름이 있으면 「이름 복사본」) / move_piece = (column,row) 조각을 (to_column,to_row) 조각이 있는 자리로 옮김(화면에서 그 조각 위에 끌어 놓는 것과 같음 — 옮긴 조각이 to_column 열의 to_row 번째가 되고, to 자리는 지금 조각이 있는 자리여야 함) / remove_piece = 조각 삭제(첫 조각 = 열 0·행 0 은 지울 수 없음) / rename_piece = 조각 이름(piece_name, 빈 글 = 이름 없앰) / add_character_slot = 그 조각 끝에 빈 캐릭터 칸 / remove_character_slot = 그 조각의 index 번째 캐릭터 칸 삭제 / create_first_piece = 빈 조합이면 첫 조각만 만들고, 조각이 있으면 아무것도 하지 않음. ' +
-  '빈 조합(slots 가 [] 이거나 조각 없는 열 하나)은 편집 창이 보여 주는 대로 첫 조각(열 0·행 0 — 생성 씬은 빈 글, 변형 씬은 사전 세팅의 prompt)이 있는 것으로 보고 연산보다 먼저 그 조각을 만듭니다(첫 조각의 글은 결과의 revision 으로 scene_edit 에서 고치세요). 조합을 쓰지 않는 변형 씬(단일 프롬프트)은 고치지 않습니다. ' +
-  '조각의 글·켬끔을 고치는 것은 scene_edit, 여러 씬에 같은 말을 넣는 것은 batch_insert 입니다. 해상도·시드·이미지·씬 추가/삭제/이름은 고치지 않습니다. 지운 조각도 SDStudio 의 되돌리기로 돌아옵니다(한 호출 = 되돌리기 한 번). ' +
-  WRITE_TOOL_COMMON_NOTE;
+  '씬 하나의 조합 구조(열·조각)를 고칩니다: 열·조각 추가, 조각 복제·이동·삭제·이름, 캐릭터 칸 추가·삭제. 먼저 scene_detail 로 읽어 revision 을 받으세요. 자리(column·row)는 앞 연산이 끝난 뒤 기준, move_piece 의 to_column·to_row 는 지금 조각이 있는 자리. 조각의 글·켬끔은 scene_edit.';
 
 export const COMBO_EDIT_DEF: ActionDef<ComboEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'combo_edit',
@@ -460,39 +454,33 @@ export const COMBO_EDIT_DEF: ActionDef<ComboEditInput, AgentToolResult, AgentRea
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
-        description: "'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬(조합을 쓰는 미러·조합 모드 I2I·인페인트만). 기본 'scene'.",
       },
-      name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description: '씬 이름(scene_list 의 name 그대로).' },
-      revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH, description: '그 씬을 읽을 때 받은 revision.' },
+      name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+      revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
       ops: {
         type: 'array',
         minItems: 1,
         maxItems: WRITE_EDITS_MAX,
-        description: `적용할 연산(적힌 순서대로, 최대 ${WRITE_EDITS_MAX}개). 연산마다 그 op 에 맞는 칸만 씁니다.`,
         items: {
           type: 'object',
           properties: {
             op: {
               type: 'string',
               enum: [...COMBO_SLOT_OP_NAMES],
-              description:
-                'create_first_piece() / add_column(text 선택) / add_piece(column, text 선택) / duplicate_piece(column·row) / move_piece(column·row·to_column·to_row) / remove_piece(column·row) / rename_piece(column·row·piece_name) / add_character_slot(column·row) / remove_character_slot(column·row·index).',
             },
-            column: INDEX_PROP('조합 열(0부터) — 앞 연산이 끝난 뒤의 번호.'),
-            row: INDEX_PROP('그 열 안의 조각 번호(0부터).'),
-            to_column: INDEX_PROP('move_piece: 옮겨 갈 열(0부터).'),
-            to_row: INDEX_PROP('move_piece: 옮겨 갈 자리 — 그 열에 지금 있는 조각 번호(0부터).'),
+            column: INDEX_PROP(),
+            row: INDEX_PROP(),
+            to_column: INDEX_PROP(),
+            to_row: INDEX_PROP(),
             index: {
               type: 'integer',
               minimum: 0,
               maximum: CHARACTER_INDEX_MAX,
-              description: 'remove_character_slot: 지울 캐릭터 칸 번호(0부터).',
             },
-            text: { type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH, description: 'add_column·add_piece: 새 조각의 글(없으면 빈 글).' },
+            text: { type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH },
             piece_name: {
               type: 'string',
               maxLength: PIECE_NAME_MAX_LENGTH,
-              description: 'rename_piece: 새 이름(앞뒤 공백은 지움, 빈 글 = 이름 없앰).',
             },
           },
           required: ['op'],

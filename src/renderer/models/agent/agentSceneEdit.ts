@@ -41,7 +41,6 @@ import {
   textOf,
   UNDO_HINT,
   WRITE_EDITS_MAX,
-  WRITE_TOOL_COMMON_NOTE,
   withCharacterPart,
   WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
@@ -575,15 +574,13 @@ export function sceneChangeAt(
 const SCENE_TYPE_PROP = {
   type: 'string',
   enum: ['scene', 'inpaint'],
-  description: "'scene' = 이미지생성 씬, 'inpaint' = 이미지변형(I2I·인페인트·미러) 씬. 기본 'scene'.",
 };
 
 export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_edit',
   title: '씬 프롬프트 편집',
   description:
-    '열린 프로젝트의 씬 프롬프트 글자만 고칩니다(여러 씬·여러 칸을 한 번에). 먼저 scene_detail 로 그 씬을 읽어 revision 과 조각 자리(slots 의 열 column·행 row, 0부터)를 확인하고, 받은 revision 을 그대로 넣으세요(같은 씬의 항목은 같은 값). 고칠 수 있는 것(target): 조합 조각의 글(piece_prompt)·켬끔(piece_enabled)·조각의 캐릭터 덧붙임(piece_character), 씬 네거티브(scene_negative), 씬 캐릭터 프롬프트의 글(character_prompt)·네거티브(character_negative), 씬 캐릭터 공통 네거티브(scene_character_negative), 변형 씬 사전 세팅의 프롬프트 칸(preset_field — 예: prompt·uc). text 는 덧붙일 말이 아니라 그 칸의 새 글 전체입니다. 항목 하나라도 맞지 않으면 아무것도 바꾸지 않고 항목별 사유를 모두 답합니다(전부 아니면 전무). 해상도·시드·이미지·씬 추가/삭제/이름·조합 열 추가/삭제는 고치지 않습니다(조합의 열·조각 구조는 combo_edit). 한 호출 = SDStudio 되돌리기 한 번. ' +
-    WRITE_TOOL_COMMON_NOTE,
+    '열린 프로젝트의 씬 프롬프트 글자만 고칩니다(여러 씬·여러 칸 한 번에, 조각 켬끔 포함). 먼저 scene_detail 로 읽어 revision 과 자리(slots 의 column·row, 캐릭터 index)를 확인하세요. 조합의 열·조각 구조는 combo_edit, 여러 씬에 같은 말 넣기는 batch_insert.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -592,30 +589,27 @@ export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentRea
         type: 'array',
         minItems: 1,
         maxItems: WRITE_EDITS_MAX,
-        description: `고칠 항목 목록(최대 ${WRITE_EDITS_MAX}개). 항목마다 target 에 맞는 칸만 씁니다.`,
         items: {
           type: 'object',
           properties: {
             type: SCENE_TYPE_PROP,
-            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description: '씬 이름(scene_list 의 name 그대로).' },
-            revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH, description: '그 씬을 읽을 때 받은 revision.' },
+            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+            revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
             target: {
               type: 'string',
               enum: [...SCENE_EDIT_TARGETS],
-              description:
-                'piece_prompt(column·row·text) / piece_enabled(column·row·enabled) / piece_character(column·row·index·text) / scene_negative(text) / character_prompt(index·text) / character_negative(index·text) / scene_character_negative(text) / preset_field(field·text — 변형 씬만).',
+              description: 'piece_* = column·row(+enabled, piece_character 는 +index), character_* = index, preset_field = field',
             },
-            column: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX, description: '조합 열(slots 바깥 배열 번호, 0부터).' },
-            row: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX, description: '그 열 안의 조각 번호(0부터).' },
+            column: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX },
+            row: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX },
             index: {
               type: 'integer',
               minimum: 0,
               maximum: CHARACTER_INDEX_MAX,
-              description: '캐릭터 번호(0부터) — piece_character 는 기준 캐릭터 번호, character_* 는 캐릭터 프롬프트 목록 번호.',
             },
-            field: { type: 'string', minLength: 1, maxLength: FIELD_NAME_MAX_LENGTH, description: '변형 씬 사전 세팅의 프롬프트 칸 이름(예: prompt·uc).' },
-            text: { type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH, description: '새 글 전체(빈 글 = 비우기).' },
-            enabled: { type: 'boolean', description: '조각 켬(true)·끔(false).' },
+            field: { type: 'string', minLength: 1, maxLength: FIELD_NAME_MAX_LENGTH },
+            text: { type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH },
+            enabled: { type: 'boolean' },
           },
           required: ['name', 'revision', 'target'],
           additionalProperties: false,

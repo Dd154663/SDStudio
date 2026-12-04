@@ -145,14 +145,12 @@ export const TRASH_LIST_DEF: ActionDef<BinListInput, AgentToolResult, AgentReadD
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
-        description: "이 종류만 — 'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬. 빼면 둘 다.",
       },
-      offset: { type: 'integer', minimum: 0, description: '건너뛸 개수. 기본 0.' },
+      offset: { type: 'integer', minimum: 0 },
       limit: {
         type: 'integer',
         minimum: 1,
         maximum: TRASH_LIST_MAX_LIMIT,
-        description: `읽을 개수. 기본 ${TRASH_LIST_DEFAULT_LIMIT}, 최대 ${TRASH_LIST_MAX_LIMIT}.`,
       },
     },
     additionalProperties: false,
@@ -408,16 +406,14 @@ export const TRASH_RESTORE_DEF: ActionDef<BringBackInput, AgentToolResult, Agent
         type: 'array',
         minItems: 1,
         maxItems: TRASH_RESTORE_MAX,
-        description: `되살릴 휴지통 항목(적힌 순서대로 하나씩, 최대 ${TRASH_RESTORE_MAX}개).`,
         items: {
           type: 'object',
           properties: {
-            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description: '휴지통 안 이름(trash_list 의 name).' },
+            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
             revision: {
               type: 'string',
               minLength: 1,
               maxLength: REVISION_MAX_LENGTH,
-              description: 'trash_list 나 scene_delete 결과에서 받은 그 휴지통 항목의 revision.',
             },
           },
           required: ['name', 'revision'],

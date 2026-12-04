@@ -40,7 +40,8 @@ export type AgentActivityTool =
   | 'trash_restore'
   | 'project_create'
   | 'project_duplicate'
-  | 'project_folder';
+  | 'project_folder'
+  | 'project_batch_create';
 
 export interface AgentActivityItem {
   readonly id: number;
@@ -87,6 +88,23 @@ export interface AgentWorkspaceActivityRecord {
   undoEntryId?: number;
   /** 만들기 종류의 기록이면 만든 프로젝트 이름 — 한 건짜리 알림이 AGENT_ACTIVITY_TEXT.created(되돌리기 단추·안내 없음) */
   createdProject?: string;
+  /**
+   * 여러 개 만들기(묶음 3 파트 3-7)의 기록이면 — 알림 한 건 AGENT_ACTIVITY_TEXT.createdMany(만든 프로젝트가 없고 폴더·사본만 남았으면
+   * createdFoldersOnly). createdProject 처럼 되돌리기 단추·안내가 없고 「N건 고쳤습니다」 건수에 세지 않는다.
+   */
+  createdBatch?: AgentCreatedBatchNotice;
+}
+
+/** 여러 개 만들기 알림의 재료 */
+export interface AgentCreatedBatchNotice {
+  /** 만든 프로젝트 수 */
+  projects: number;
+  /** 새로 만든 대상 폴더(있을 때만 — 알림 뒤에 「 · 폴더 「이름」」) */
+  newFolder?: string;
+  /** 만든 폴더 전부(새 폴더·하위 폴더) — 프로젝트가 0개일 때 문구에 */
+  folders: readonly string[];
+  /** 만든 폴더 전용 템플릿 사본 이름 — 프로젝트가 0개일 때 문구에 */
+  folderTemplate?: string;
 }
 
 export const AGENT_ACTIVITY_TEXT = {
@@ -105,6 +123,15 @@ export const AGENT_ACTIVITY_TEXT = {
   changed: (count: number) => `${count}곳`,
   /** 만들기 종류(project_create·project_duplicate)의 한 건짜리 알림 — 되돌리기가 없으므로 단추·안내 없음 */
   created: (name: string) => `에이전트가 만들었습니다: 프로젝트 「${name}」`,
+  /** 여러 개 만들기(묶음 3 파트 3-7)의 알림 한 건 — 프로젝트마다 띄우지 않는다. 새 폴더를 만들었으면 뒤에 그 폴더 */
+  createdMany: (count: number, newFolder?: string) =>
+    `에이전트가 만들었습니다: 프로젝트 ${count}개${newFolder !== undefined ? ` · 폴더 「${newFolder}」` : ''}`,
+  /** 여러 개 만들기가 프로젝트는 하나도 못 만들고 폴더·폴더 전용 템플릿 사본만 남겼을 때 */
+  createdFoldersOnly: (folders: readonly string[], folderTemplate?: string) =>
+    `에이전트가 ${[
+      ...(folders.length > 0 ? [`폴더 ${folders.map((f) => `「${f}」`).join('·')}`] : []),
+      ...(folderTemplate !== undefined ? [`폴더 전용 템플릿 사본 「${folderTemplate}」`] : []),
+    ].join('와 ')}를 만들었지만 프로젝트는 하나도 만들지 못했습니다`,
   /** 이미지 포함 복제(묶음 3 파트 3-6)의 진행 창 문구 */
   duplicateProgress: (source: string) => `에이전트: 프로젝트 「${source}」 복제 중`,
   /** 중단을 받은 뒤의 진행 창 문구(「중단」 단추는 숨긴다) */
@@ -271,7 +298,7 @@ export interface AgentActivityNotifierDeps {
 /** 미뤄 둔 알림 — project = 프로젝트 스택 항목(session 필수), workspace = 전역 스택 항목(세션 없음), notice = 긴 작업의 끝 안내(문구 그대로) */
 type PendingNotice =
   | { scope: 'project'; session: object; label: string; undoEntryId?: number }
-  | { scope: 'workspace'; label: string; undoEntryId?: number; createdProject?: string }
+  | { scope: 'workspace'; label: string; undoEntryId?: number; createdProject?: string; createdBatch?: AgentCreatedBatchNotice }
   | { scope: 'notice'; text: string };
 
 /** 되돌리기 단추를 달 수 있는 알림(끝 안내 제외) */
@@ -325,9 +352,14 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
     );
   };
 
-  /** 만들기 기록인가(되돌리기가 없어 「고쳤습니다 … 되돌리기 단추로」 문구에 섞지 않는다) */
-  const createdOf = (n: PendingNotice): string | undefined =>
-    n.scope === 'workspace' && typeof n.createdProject === 'string' ? n.createdProject : undefined;
+  /** 만들기 기록이면 그 알림 문구(되돌리기가 없어 「고쳤습니다 … 되돌리기 단추로」 문구에 섞지 않는다) */
+  const createdOf = (n: PendingNotice): string | undefined => {
+    if (n.scope !== 'workspace') return undefined;
+    if (typeof n.createdProject === 'string') return AGENT_ACTIVITY_TEXT.created(n.createdProject);
+    const b = n.createdBatch;
+    if (!b) return undefined;
+    return b.projects > 0 ? AGENT_ACTIVITY_TEXT.createdMany(b.projects, b.newFolder) : AGENT_ACTIVITY_TEXT.createdFoldersOnly(b.folders, b.folderTemplate);
+  };
 
   const show = (all: readonly PendingNotice[]) => {
     // 만들기·긴 작업의 끝 안내는 건마다 따로(되돌리기 안내가 붙는 「N건 고쳤습니다」에 세지 않는다), 나머지는 종전대로
@@ -337,7 +369,7 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
         continue;
       }
       const made = createdOf(n);
-      if (made !== undefined) deps.notify(AGENT_ACTIVITY_TEXT.created(made));
+      if (made !== undefined) deps.notify(made);
     }
     const list = all.filter((n): n is EditNotice => n.scope !== 'notice' && createdOf(n) === undefined);
     if (list.length === 0) return;
@@ -389,6 +421,16 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
         label: rec.label,
         ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
         ...(typeof rec.createdProject === 'string' ? { createdProject: rec.createdProject } : {}),
+        ...(rec.createdBatch && typeof rec.createdBatch.projects === 'number'
+          ? {
+              createdBatch: {
+                projects: rec.createdBatch.projects,
+                ...(typeof rec.createdBatch.newFolder === 'string' ? { newFolder: rec.createdBatch.newFolder } : {}),
+                folders: Array.isArray(rec.createdBatch.folders) ? rec.createdBatch.folders.slice() : [],
+                ...(typeof rec.createdBatch.folderTemplate === 'string' ? { folderTemplate: rec.createdBatch.folderTemplate } : {}),
+              },
+            }
+          : {}),
       });
     },
     reportNotice(text) {

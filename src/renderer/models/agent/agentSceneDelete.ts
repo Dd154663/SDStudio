@@ -356,20 +356,17 @@ export const SCENE_DELETE_DEF: ActionDef<SceneBinInput, AgentToolResult, AgentRe
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
-        description: "'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬. 기본 'scene'. 한 호출의 names 는 모두 이 종류.",
       },
       list_revision: {
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
-        description: '그 종류의 씬 목록을 scene_list 로 읽을 때 받은 listRevision.',
       },
       names: {
         type: 'array',
         minItems: 1,
         maxItems: SCENE_DELETE_MAX,
         items: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
-        description: `휴지통으로 보낼 씬의 이름(scene_list 의 이름 그대로, 적힌 순서대로 하나씩, 최대 ${SCENE_DELETE_MAX}개).`,
       },
     },
     required: ['list_revision', 'names'],

@@ -47,6 +47,17 @@ const mockProjectTemplates: any = {
   get: jest.fn((id: string) => (id === 'tpl-1' ? { id, name: '기본 틀' } : undefined)),
   ensureLoaded: jest.fn(async () => {}),
 };
+// 묶음 3 파트 3-7 — 전역 캐릭터 프리셋(읽혀 있을 때만 싣는다 — load 를 부르면 안 된다)
+const mockCharPresets: any = {
+  get loaded() {
+    return mockState.charLoaded;
+  },
+  get loadFailed() {
+    return mockState.charFailed;
+  },
+  list: jest.fn(() => mockState.charList),
+  load: jest.fn(async () => {}),
+};
 const mockLock = jest.fn(async (_name: string) => ({ locked: false, mine: false }));
 const mockState: any = {};
 
@@ -74,6 +85,9 @@ jest.mock('..', () => ({
   },
   get projectTemplateService() {
     return mockProjectTemplates;
+  },
+  get globalCharacterPresetService() {
+    return mockCharPresets;
   },
 }));
 jest.mock('../AppService', () => ({ appState: { curSession: undefined, pushMessage: jest.fn() } }));
@@ -317,6 +331,22 @@ describe('project_list — 도구', () => {
     expect(unknown.content[0].text).toContain('알 수 없는 입력');
   });
 
+  test('characterPresets — 스냅숏 그대로 싣고 listRevision 재료가 아니며, 미로드일 때만 안내', async () => {
+    const without = data(await runAgentTool('project_list' as any, {}, depsOf(snapshot())));
+    expect(without.characterPresets).toEqual([]);
+    expect(without.characterPresetsLoaded).toBe(false);
+    const loaded = data(
+      await runAgentTool('project_list' as any, {}, depsOf(snapshot({ characterPresets: [{ id: 'c1', name: '갑', folder: '팀' }], characterPresetsLoaded: true }))),
+    );
+    expect(loaded.characterPresets).toEqual([{ id: 'c1', name: '갑', folder: '팀' }]);
+    expect(loaded.characterPresetsLoaded).toBe(true);
+    expect(loaded.listRevision).toBe(without.listRevision);
+    expect(String(loaded.note ?? '')).not.toContain('캐릭터');
+    const notLoaded = data(await runAgentTool('project_list' as any, {}, depsOf(snapshot({ characterPresets: [], characterPresetsLoaded: false }))));
+    expect(notLoaded.note).toContain('캐릭터');
+    expect(notLoaded.listRevision).toBe(without.listRevision);
+  });
+
   test('계획 모드에서도 그대로 읽는다(읽기는 권한 모드와 무관)', async () => {
     const reg = createActionRegistry([PROJECT_LIST_DEF as any]);
     const r = await callEndpointAction(reg, 'project_list', {}, { platform: 'desktop', deps: depsOf(snapshot()) }, 'plan');
@@ -337,6 +367,9 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
       hidden: ['tpl'],
       templatesFailed: false,
       folderTemplates: { 폴더: { templateId: 'tpl-1' }, '빈 폴더': { templateId: 'gone' } },
+      charLoaded: false,
+      charFailed: false,
+      charList: [],
     });
     (appState as any).curSession = { name: 'p1' };
     localStorage.setItem(RECENT_KEY, JSON.stringify(['p2', 'p1']));
@@ -362,6 +395,9 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
       // 프로젝트 템플릿은 이미 읽혀 있을 때만(여기서는 loaded 가 아님 — ensureLoaded 를 부르지 않는다)
       projectTemplates: [],
       projectTemplatesLoaded: false,
+      // 전역 캐릭터 프리셋도 이미 읽혀 있을 때만(load 를 부르지 않는다)
+      characterPresets: [],
+      characterPresetsLoaded: false,
     });
     // 서비스의 배열을 그대로 넘기지 않는다
     expect(snap.names).not.toBe(mockState.names);
@@ -378,12 +414,32 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
       mockTemplates.reloadIfFailed,
       mockTemplates.save,
       mockProjectTemplates.ensureLoaded,
+      mockCharPresets.load,
       mockLock,
     ]) {
       expect(fn).not.toHaveBeenCalled();
     }
     expect(mockSession.list).toHaveBeenCalled();
     expect(mockSession.getOrderedFolders).toHaveBeenCalled();
+  });
+
+  test('전역 캐릭터 프리셋 — 읽혀 있을 때만 id·이름·폴더를 싣고, 읽기 실패·읽다 던짐은 빈 목록 + 미로드(load 는 부르지 않음)', () => {
+    mockState.charLoaded = true;
+    mockState.charList = [{ id: 'c1', name: '갑', folder: '팀' }, { id: 'c2', name: '을', folder: '', prompt: '비밀 내용' }, { id: 3, name: '깨짐' }];
+    expect(readAgentProjectList()).toMatchObject({
+      characterPresets: [{ id: 'c1', name: '갑', folder: '팀' }, { id: 'c2', name: '을' }],
+      characterPresetsLoaded: true,
+    });
+    // 내용(prompt 등)은 싣지 않는다
+    expect(JSON.stringify(readAgentProjectList().characterPresets)).not.toContain('비밀');
+    mockState.charFailed = true;
+    expect(readAgentProjectList()).toMatchObject({ characterPresets: [], characterPresetsLoaded: false });
+    mockState.charFailed = false;
+    mockCharPresets.list.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    expect(readAgentProjectList()).toMatchObject({ characterPresets: [], characterPresetsLoaded: false });
+    expect(mockCharPresets.load).not.toHaveBeenCalled();
   });
 
   test('목록 상태·템플릿 못 읽음·열린 프로젝트 없음', () => {

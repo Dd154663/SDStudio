@@ -706,12 +706,11 @@ function folderSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectFolderInpu
   };
 }
 
-const NAME_LIST = (description: string, maxItems: number) => ({
+const NAME_LIST = (maxItems: number) => ({
   type: 'array',
   minItems: 1,
   maxItems,
   items: { type: 'string', minLength: 1, maxLength: PROJECT_FOLDER_MAX_LENGTH },
-  description,
 });
 
 export const PROJECT_FOLDER_DEF: ActionDef<ProjectFolderInput, AgentToolResult, AgentReadDeps> = {
@@ -727,46 +726,39 @@ export const PROJECT_FOLDER_DEF: ActionDef<ProjectFolderInput, AgentToolResult, 
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
-        description: 'project_list 가 준 listRevision 그대로.',
       },
       ops: {
         type: 'array',
         minItems: 1,
         maxItems: PROJECT_FOLDER_OPS_MAX,
-        description: `적힌 순서대로 할 조작(최대 ${PROJECT_FOLDER_OPS_MAX}개). 조작마다 그 op 에 맞는 칸만 씁니다.`,
         items: {
           type: 'object',
           properties: {
             op: {
               type: 'string',
               enum: [...PROJECT_FOLDER_OP_NAMES],
-              description: 'create(path) / move(projects, folder) / color(folder, color) / order(folders) / favorite(project, on).',
             },
             path: {
               type: 'string',
               minLength: 1,
               maxLength: PROJECT_FOLDER_MAX_LENGTH,
-              description: "create: 새 폴더 경로(하위 폴더는 '상위/하위').",
             },
-            projects: NAME_LIST(`move: 옮길 프로젝트 이름(project_list 의 name 그대로, 최대 ${PROJECT_FOLDER_MOVE_MAX}개).`, PROJECT_FOLDER_MOVE_MAX),
+            projects: NAME_LIST(PROJECT_FOLDER_MOVE_MAX),
             folder: {
               type: 'string',
               maxLength: PROJECT_FOLDER_MAX_LENGTH,
-              description: 'move: 넣을 폴더(빈 글자 = 최상위) / color: 색을 바꿀 폴더. project_list 의 folders 의 path 그대로.',
             },
             color: {
               type: ['string', 'null'],
               maxLength: 32,
-              description: "color: '#rrggbb'(소문자) 또는 null(지정 해제 — 기본 색).",
             },
-            folders: NAME_LIST('order: 지금 폴더 전부(같은 호출에서 앞서 만든 폴더 포함)를 원하는 순서로.', PROJECT_FOLDER_ORDER_MAX),
+            folders: NAME_LIST(PROJECT_FOLDER_ORDER_MAX),
             project: {
               type: 'string',
               minLength: 1,
               maxLength: PROJECT_NAME_MAX_LENGTH,
-              description: 'favorite: 프로젝트 이름(project_list 의 name 그대로).',
             },
-            on: { type: 'boolean', description: 'favorite: true = 즐겨찾기 켬, false = 끔.' },
+            on: { type: 'boolean' },
           },
           required: ['op'],
           additionalProperties: false,

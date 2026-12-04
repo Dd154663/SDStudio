@@ -193,6 +193,24 @@
       "added": "B3-6"
     },
     {
+      "id": "A11",
+      "grade": "A",
+      "title": "에이전트 프로젝트 여러 개 만들기(project_batch_create — 새 폴더·폴더 전용 템플릿 사본 포함)",
+      "entry": [
+        "renderer/models/agentProjectBatchApp.ts#batchCreateProjectsForAgent",
+        "renderer/models/agentProjectBatchApp.ts#setUpNewBatchFolder",
+        "renderer/models/SessionService.ts#createSessionFromProjectTemplate",
+        "renderer/models/ProjectTemplateService.ts#overwriteFromTemplate"
+      ],
+      "kind": "create",
+      "humanConfirm": false,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "project_batch_create",
+      "note": "사람의 「일괄 생성」과 같은 서비스 함수(베이스 × 축). 프로젝트 N개·새 폴더(와 상위 폴더)·캐릭터별 하위 폴더·폴더 전용 템플릿 사본 모두 되돌리기 기록 없음 — 정리는 사람이 프로젝트 삭제(휴지통 30일)·폴더 템플릿 삭제·폴더 삭제. 덮기는 같은 호출이 방금 만든 사본에만(setUpNewBatchFolder 안). 실패·중단해도 만든 것을 정리하지 않고 결과에 남은 것을 적음",
+      "added": "B3-7"
+    },
+    {
       "id": "B1",
       "grade": "B",
       "title": "일괄 WebP 변환(원본 PNG)",

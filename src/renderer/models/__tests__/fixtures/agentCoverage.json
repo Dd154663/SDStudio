@@ -16,8 +16,9 @@
     "note": "폴더 내보내기·불러오기(바깥 불러오기 포함)"
   },
   "drawer:folder:folder-template": {
-    "excluded": "other-scope",
-    "note": "폴더 기본 템플릿"
+    "by": "project_batch_create",
+    "partial": true,
+    "note": "폴더 기본 템플릿 창 — 그 창(과 템플릿 관리 창)의 「일괄 생성」 탭만 project_batch_create(묶음 3 파트 3-7 — 이미 있는 폴더 = folder, 전역 템플릿에서 새 폴더 = newFolder + template). 템플릿 내용 편집·지정·해제, 일괄 생성 탭의 전역 캐릭터 프리셋 즉석 만들기·프롬프트 섹션 편집은 하지 않음(other-scope 그대로)"
   },
   "drawer:folder:new-project": {
     "by": "project_create",

@@ -346,8 +346,8 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
   });
 
   test('실제 등록부: scope 칸은 project_list·project_open·project_create·project_duplicate·project_folder(묶음 3 — workspace)와 job_status·job_cancel(파트 3-6)만, annotations 칸은 project_open·job_cancel(읽기 전용 표시 끔)만, create 종류 정의는 만들기 두 개만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
-    const workspace = ['project_list', 'project_open', 'project_create', 'project_duplicate', 'project_folder', 'job_status', 'job_cancel'];
-    const creates = ['project_create', 'project_duplicate'];
+    const workspace = ['project_list', 'project_open', 'project_create', 'project_duplicate', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create'];
+    const creates = ['project_create', 'project_duplicate', 'project_batch_create'];
     const readOnlyOff = ['project_open', 'job_cancel'];
     for (const d of AGENT_ACTIONS.defs) {
       const scope = workspace.includes(d.name) ? 'workspace' : undefined;

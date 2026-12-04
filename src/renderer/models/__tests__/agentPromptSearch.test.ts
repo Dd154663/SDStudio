@@ -32,6 +32,7 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
+import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { spy } from 'mobx';
 import { InpaintScene, PieceLibrary, PromptPiece, Scene, Session } from '../types';
 import { PromptService } from '../PromptService';
@@ -700,20 +701,17 @@ describe('읽기 전용·비용', () => {
 });
 
 describe('설명', () => {
-  test('범위·두 방식·쓰기 도구에 넣는 법·찾지 않는 것·tag_search 와의 차이·쪽 나누기', () => {
+  test('범위·두 방식·쓰기 도구에 넣는 법·tag_search 와의 차이(쪽 나누기는 서버 안내문)', () => {
     const d = PROMPT_SEARCH_DESCRIPTION;
-    expect(d).toContain('읽기만 — 아무것도 바꾸지 않음');
-    expect(d).toContain('scene_edit 의 target');
-    expect(d).toContain('preset_detail 의 prompts');
-    expect(d).toContain('전역 조각은 읽기만');
-    expect(d).toContain("'text'(기본)");
-    expect(d).toContain("'tag'");
-    expect(d).toContain('smiley face 는 걸리지 않음');
-    expect(d).toContain('이미지·생성 결과');
+    expect(d).toContain('프롬프트 칸(씬·프로젝트 사전 세팅·조각)');
+    expect(d).toContain('text(기본) = 부분 일치');
+    expect(d).toContain('tag = 쉼표로 나눈 구획이 통째로 같음');
     expect(d).toContain('tag_search');
-    expect(d).toContain('scene_edit·preset_edit·piece_edit');
-    expect(d).toContain('nextOffset');
-    expect(d).toContain('limit 을 줄이라는 오류');
+    expect(d).toContain('where·revision 은 쓰기 도구 입력 그대로');
+    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_list, scene_detail, preset_detail, piece_list, prompt_preview, tag_search, prompt_search');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('continue from nextOffset');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('asking for a smaller limit instead of truncating silently');
     // A4 파트 7 — 같은 말로 전부 바꾸는 길 안내
     expect(d).toContain('prompt_replace');
     expect(AGENT_ACTIONS.find('prompt_search')!.description).toBe(d);

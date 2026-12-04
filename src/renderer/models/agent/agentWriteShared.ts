@@ -47,6 +47,7 @@ import type {
 } from './agentProjectCreate';
 import type { AgentDeepCopyInspection } from './agentProjectDeepCopy';
 import type { AgentFolderRunOutcome, AgentFolderRunRequest, AgentFolderSidecarState } from './agentProjectFolder';
+import type { AgentBatchAxisInfo, AgentBatchCreateOutcome, AgentBatchCreateRequest } from './agentProjectBatch';
 
 // ── 입력 상한 ──
 
@@ -289,6 +290,19 @@ export interface AgentWriteOps {
    * 동시에 둘은 하지 않는다(두 번째 = in-progress).
    */
   applyProjectFolder?(req: AgentFolderRunRequest, signal?: AbortSignal): Promise<AgentFolderRunOutcome>;
+  // ── 묶음 3 파트 3-7 — 여러 개 만들기(project_batch_create). 실제 호출은 앱 쪽 models/agentProjectBatchApp.ts ──
+  /**
+   * 준비 재료 — 사람의 일괄 생성 탭이 열 때 하는 것과 같은 읽기(전역 캐릭터 프리셋은 읽혀 있지 않으면 읽고, 템플릿 지정·프로젝트 템플릿은
+   * 지연 로드) 뒤의 축 목록·프로젝트 템플릿·그 폴더 자신의 기본 템플릿·조용한 쓰기 가능 판정. 아무것도 쓰지 않는다.
+   */
+  projectBatchAxes?(folder: string | undefined): Promise<AgentBatchAxisInfo>;
+  /**
+   * 여러 개 만들기 — 쓰기 가능 확인(조용한 판정 → 사람 흐름과 같은 확인) → 목록 재스캔 → (새 폴더면) 폴더·폴더 전용 사본·덮기·지정을
+   * 「방금 만든 사본에만 덮는」 한 함수로 → 항목마다 **같은 동기 구간에서** 이름 정하기·검사·서비스의 만들기 시작 → 폴더로 옮기기.
+   * 한 항목이 실패해도 다음으로, 취소·시간 여유를 넘기면 항목 사이에서 멈춘다. 열지 않는다. 던지지 않고 결과로 답한다.
+   * 만들기·복제와 같은 진행 중 표시를 쥔다(두 번째 = in-progress).
+   */
+  batchCreateProjects?(req: AgentBatchCreateRequest, signal?: AbortSignal): Promise<AgentBatchCreateOutcome>;
 }
 
 /** scene_delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
@@ -373,7 +387,8 @@ export interface AgentAppliedActivity {
     | 'trash_restore'
     | 'project_create'
     | 'project_duplicate'
-    | 'project_folder';
+    | 'project_folder'
+    | 'project_batch_create';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
@@ -403,6 +418,19 @@ export interface AgentWorkspaceAppliedActivity {
   undoEntryId?: number;
   /** 만들기 종류의 기록이면 만든 프로젝트 이름 — 알림이 「에이전트가 만들었습니다: 프로젝트 「이름」」(되돌리기 단추 없음) */
   createdProject?: string;
+  /**
+   * 여러 개 만들기의 기록이면(묶음 3 파트 3-7) 만든 프로젝트 수·새 폴더·만든 폴더 전부·폴더 전용 템플릿 사본 이름 — 알림이 한 건
+   * 「에이전트가 만들었습니다: 프로젝트 N개」(되돌리기 단추 없음). 프로젝트마다 알리지 않는다.
+   */
+  createdBatch?: AgentCreatedBatch;
+}
+
+/** 여러 개 만들기 알림의 재료(models/agentActivity 의 같은 이름 칸과 같은 모양) */
+export interface AgentCreatedBatch {
+  projects: number;
+  newFolder?: string;
+  folders: readonly string[];
+  folderTemplate?: string;
 }
 
 export interface AgentAppliedRecord extends AgentAppliedActivity {
@@ -650,13 +678,6 @@ export function sizedPreview(data: Record<string, unknown>): AgentToolResult {
   };
 }
 
-/**
- * 쓰기 도구 셋의 설명 끝에 붙는 공통 문장(모델에게 — A3 파트 3). revision 순서·결과의 새 revision·권한 모드별 결과·계획 모드의 뜻.
- * 등록 검사(validateActionDef)는 스키마만 보지만, 설명에도 스키마 금지 낱말을 쓰지 않는다(agentWriteTools.test.ts).
- */
-export const WRITE_TOOL_COMMON_NOTE =
-  '결과에는 고친 뒤의 새 revision 이 옵니다 — 이어서 고칠 때는 그 값을 씁니다. 사용자가 SDStudio 에서 고른 권한 모드에 따라 결과가 셋 중 하나입니다: 바로 고침(편집 자동·자동) / 고치지 않고 바뀔 내용만 답함(계획 — 결과에 preview: true) / 실행하지 않고 사유를 답함. preview: true 결과를 받으면 실제로는 아무것도 바뀌지 않았다고 사용자에게 말하세요. 권한 모드는 도구로 바꿀 수 없습니다.';
-
 export const UNDO_HINT ='SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추) 한 번으로 이 호출이 고친 것 전부가 원래대로 돌아갑니다.';
 export const PREVIEW_NOTE = '계획 모드 — 고치지 않았습니다. 아래는 바뀔 내용입니다.';
 
@@ -878,7 +899,7 @@ export async function executeWrite<P>(
 //   4. 서비스가 실패하면(던짐·거부) reportFailure 가 「고치지 않았다 / 일부가 바뀌었을 수 있다」를 구분해 답을 만든다.
 //      기록·알림(recordApplied)은 성공해서 무엇인가 바뀌었을 때(outcome.changed)만.
 //   5. 여러 대상을 차례로 처리하는 행동은 「전부 아니면 전무」를 지킬 수 없다 — 대상 하나씩의 결과를 모아 답한다
-//      (applyEachInOrder). 그런 도구는 설명에 그 사실을 적는다(WRITE_EACH_TARGET_NOTE).
+//      (applyEachInOrder). 그런 도구는 설명에 「하나씩 차례로」를 적고(2026-12-04 부터 짧게 — 뜻은 서버 안내문), 결과 note 에 WRITE_EACH_TARGET_NOTE 를 싣는다.
 
 /** applyAsync 가 돌려주는 결과의 공통 칸 — changed = 무엇인가 실제로 바뀌었는가(기록·알림·숨김 창 저장의 조건). */
 export interface AsyncWriteOutcome {

@@ -76,6 +76,7 @@ import { PROJECT_OPEN_DEF } from './agentProjectOpen';
 import { PROJECT_CREATE_DEF, PROJECT_DUPLICATE_DEF } from './agentProjectCreate';
 import { PROJECT_FOLDER_DEF } from './agentProjectFolder';
 import { JOB_CANCEL_DEF, JOB_STATUS_DEF } from './agentJobs';
+import { PROJECT_BATCH_CREATE_DEF } from './agentProjectBatch';
 import type { AgentJobsPort } from './agentJobs';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
@@ -217,6 +218,13 @@ export interface AgentProjectListSnapshot {
   projectTemplates?: readonly { id: string; name: string }[];
   /** 프로젝트 템플릿 목록이 메모리에 있는가(false = 아직 읽지 않음 — projectTemplates 가 비어 있을 수 있음) */
   projectTemplatesLoaded?: boolean;
+  /**
+   * 전역 캐릭터 프리셋(묶음 3 파트 3-7 — project_batch_create 의 캐릭터 축) — 사람의 일괄 생성 탭과 같은 목록·순서, id·이름·프리셋 폴더만
+   * (내용은 싣지 않음). 메모리에 읽어 둔 것만(읽기를 부르지 않음). listRevision 재료 아님. 없으면 빈 목록.
+   */
+  characterPresets?: readonly { id: string; name: string; folder?: string }[];
+  /** 전역 캐릭터 프리셋 목록이 메모리에 있는가(false = 아직 읽지 않았거나 읽기 실패 — characterPresets 가 비어 있을 수 있음) */
+  characterPresetsLoaded?: boolean;
 }
 
 /**
@@ -828,6 +836,8 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   // 묶음 3 파트 3-6 — 긴 작업 상태 읽기·중단 요청(종류 read·범위 workspace — 모든 권한 모드), 맨 뒤에 이 순서로(같은 이유)
   JOB_STATUS_DEF,
   JOB_CANCEL_DEF,
+  // 묶음 3 파트 3-7 — 여러 개 만들기(종류 create·범위 workspace), 맨 뒤에(같은 이유)
+  PROJECT_BATCH_CREATE_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

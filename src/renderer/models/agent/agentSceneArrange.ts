@@ -40,7 +40,6 @@ import {
   sizedResult,
   UNDO_HINT,
   WRITE_EDITS_MAX,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentArrangeLabelOp, AgentArrangeStep, Prepared } from './agentWriteShared';
@@ -364,14 +363,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput) {
 
 // ── 4. 행동 정의 ──
 
-const NAME_PROP = (description: string) => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description });
+const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  "열린 프로젝트의 씬 목록 하나(type — 생성 씬 'scene' 또는 변형 씬 'inpaint')의 구성을 바꿉니다: 빈 씬 추가(생성 씬만), 씬 복제, 순서 바꾸기, 이름순 정렬. SDStudio 화면의 「씬 추가」·「해당 씬 복제」·「해당 씬 맨 위로/맨 뒤로」·끌어 옮기기·대량 작업 「씬 이름순 정렬」과 같은 규칙입니다. 먼저 scene_list 로 그 종류의 목록을 읽어 listRevision 을 받고 list_revision 에 그대로 넣으세요(복제할 씬의 revision 은 필요 없습니다). " +
-  'ops 는 적힌 순서대로 적용되고, 뒤 연산은 앞 연산이 끝난 뒤의 목록을 봅니다(예: 앞에서 추가한 씬을 뒤 연산에서 옮기거나 복제할 수 있음). 연산 하나라도 안 되면(없는 씬·이미 있는 이름·이름 규칙 위반 등) 아무것도 바꾸지 않고 몇 번째 연산이 왜 안 되는지 답합니다(전부 아니면 전무). ' +
-  "연산: add = name 이름의 빈 생성 씬을 목록 맨 끝에(화면의 「씬 추가」와 같은 처음 값 — 프로젝트의 새 씬 기본 해상도, 빈 조각 하나) / duplicate = name 씬을 복제해 목록 맨 끝에(새 이름은 new_name, 없으면 화면과 같이 「name 복사본」·「name 복사본 (2)」… — 프롬프트·해상도 등 설정을 베끼고 이미지 파일은 베끼지 않음) / move = name 씬을 before 씬 바로 앞으로, 또는 to 'first'(맨 앞)·'last'(맨 뒤) / sort_by_name = 그 종류의 씬 전체를 이름순으로. " +
-  '씬 이름은 이미지 폴더 이름이 됩니다 — 쓸 수 없는 글자(< > : " / \\ | ? * 와 제어 문자)·점으로 시작·시스템 예약 이름·같은 종류에 이미 있는 이름(대소문자·끝의 점/공백만 다른 이름 포함)은 거부합니다. 씬을 지우는 일은 이 도구로 못 합니다. 이름 바꾸기는 scene_rename, 새 씬의 프롬프트는 결과의 created[].revision 으로 scene_edit·combo_edit 에서 고치세요. 한 호출 = SDStudio 의 되돌리기 한 번(추가·복제한 씬은 되돌리면 휴지통으로 갑니다). 결과에는 새 listRevision 도 옵니다. ' +
-  WRITE_TOOL_COMMON_NOTE;
+  '씬 목록 하나의 구성을 바꿉니다: add = 빈 생성 씬을 끝에, duplicate = 복제(이미지 제외, 이름 기본 「이름 복사본」), move = before 씬 앞이나 to first·last, sort_by_name. 먼저 scene_list 로 읽어 listRevision 을 받으세요. 삭제는 scene_delete, 이름 변경은 scene_rename.';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_arrange',
@@ -384,31 +379,27 @@ export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, Ag
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
-        description: "'scene' = 이미지생성 씬 목록, 'inpaint' = 이미지변형 씬 목록(빈 씬 추가는 안 됨). 기본 'scene'.",
       },
       list_revision: {
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
-        description: '그 종류의 씬 목록을 scene_list 로 읽을 때 받은 listRevision.',
       },
       ops: {
         type: 'array',
         minItems: 1,
         maxItems: WRITE_EDITS_MAX,
-        description: `적용할 연산(적힌 순서대로, 최대 ${WRITE_EDITS_MAX}개). 연산마다 그 op 에 맞는 칸만 씁니다.`,
         items: {
           type: 'object',
           properties: {
             op: {
               type: 'string',
               enum: [...SCENE_ARRANGE_OP_NAMES],
-              description: "add(name) / duplicate(name, new_name 선택) / move(name, before 또는 to) / sort_by_name().",
             },
-            name: NAME_PROP('add: 새 씬 이름 / duplicate: 복제할 씬 / move: 옮길 씬(그 연산 직전 목록의 이름 그대로).'),
-            new_name: NAME_PROP('duplicate: 복제본의 이름(없으면 「name 복사본」 규칙).'),
-            before: NAME_PROP('move: 이 씬의 바로 앞으로 옮깁니다(to 와 함께 쓰지 않음).'),
-            to: { type: 'string', enum: ['first', 'last'], description: "move: 'first' = 맨 앞, 'last' = 맨 뒤(before 와 함께 쓰지 않음)." },
+            name: NAME_PROP(),
+            new_name: NAME_PROP(),
+            before: NAME_PROP(),
+            to: { type: 'string', enum: ['first', 'last'] },
           },
           required: ['op'],
           additionalProperties: false,

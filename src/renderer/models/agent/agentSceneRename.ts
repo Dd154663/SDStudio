@@ -45,7 +45,6 @@ import {
   sceneKindWord,
   sizedPreview,
   WRITE_EACH_TARGET_NOTE,
-  WRITE_TOOL_COMMON_NOTE,
   writerAvailable,
 } from './agentWriteShared';
 import type { AsyncWriteOutcome, EachTargetResult, Prepared, WriteProblem } from './agentWriteShared';
@@ -442,12 +441,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneRenameInput) {
 // ── 4. 행동 정의 ──
 
 export const SCENE_RENAME_DESCRIPTION =
-  `열린 프로젝트의 씬 이름을 바꿉니다(한 호출 = 한 종류 type, 최대 ${SCENE_RENAME_MAX}개). 먼저 scene_list 로 그 종류의 목록을 읽어 listRevision 과 씬마다의 revision 을 받고 그대로 넣으세요. ` +
-  '이름을 바꾸면 그 씬의 이미지 폴더도 새 이름으로 옮겨집니다(SDStudio 화면의 이름 변경과 같은 서비스). 새 이름은 끝의 공백만 지우고 화면과 같은 이름 규칙(쓸 수 없는 글자·점으로 시작 등)으로 검사합니다. ' +
-  '같은 종류에 이미 있는 이름(대소문자·끝의 점/공백만 다른 이름 포함 — 그 이름으로 바꾸면 씬이 합쳐지므로), 같은 호출 안에서 겹치는 이름(서로 맞바꾸기 포함), 대소문자만 바꾸기, 대기 중이거나 진행 중인 예약이 있는 씬, 편집 창이 열렸거나 입력 중인 씬, 옛 이름이나 새 이름과 같은 이름의 변형 씬이 있는 생성 씬(그 변형 씬의 이미지 폴더가 딸려 가거나 부딪히므로)은 바꾸지 않습니다 — 준비 단계에서 하나라도 걸리면 아무것도 바꾸지 않고 사유를 모두 답합니다. 씬을 합치거나 지우는 일은 하지 않습니다. ' +
-  `${WRITE_EACH_TARGET_NOTE} 결과의 results 에 대상별로 renamed(바뀜 — 새 revision)·failed(사유)·skipped(앞 대상 실패로 시작 안 함)가 오고, 새 listRevision 도 옵니다. ` +
-  '되돌리기는 이름 변경마다 한 번씩입니다. ' +
-  WRITE_TOOL_COMMON_NOTE;
+  '씬 이름을 바꿉니다(한 종류, 하나씩 차례로). 그 씬의 이미지 폴더도 새 이름으로 옮겨집니다. 먼저 scene_list 로 읽어 listRevision 과 씬별 revision 을 받으세요.';
 
 export const SCENE_RENAME_DEF: ActionDef<SceneRenameInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_rename',
@@ -460,25 +454,22 @@ export const SCENE_RENAME_DEF: ActionDef<SceneRenameInput, AgentToolResult, Agen
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
-        description: "'scene' = 이미지생성 씬, 'inpaint' = 이미지변형 씬. 기본 'scene'. 한 호출의 items 는 모두 이 종류.",
       },
       list_revision: {
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
-        description: '그 종류의 씬 목록을 scene_list 로 읽을 때 받은 listRevision.',
       },
       items: {
         type: 'array',
         minItems: 1,
         maxItems: SCENE_RENAME_MAX,
-        description: `바꿀 씬(적힌 순서대로 하나씩, 최대 ${SCENE_RENAME_MAX}개).`,
         items: {
           type: 'object',
           properties: {
-            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description: '지금 이름(scene_list 의 name 그대로).' },
-            new_name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH, description: '새 이름.' },
-            revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH, description: '그 씬을 읽을 때 받은 revision.' },
+            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+            new_name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+            revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
           },
           required: ['name', 'new_name', 'revision'],
           additionalProperties: false,

@@ -131,6 +131,8 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
     'job_status',
     'job_cancel',
+    // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
+    'project_batch_create',
   ]);
   expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
@@ -139,8 +141,9 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(tools[17].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
   expect(tools[18].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
   expect(tools[19].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
-  expect(client.getInstructions()).toMatch(/scene_delete moves scenes to the SDStudio scene trash/);
-  expect(client.getInstructions()).toMatch(/only in the Auto permission mode/);
+  // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
+  expect(client.getInstructions()).toMatch(/scene_delete moves scenes and their images to the scene trash/);
+  expect(client.getInstructions()).toMatch(/Auto = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of tools.slice(7, 15)) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
