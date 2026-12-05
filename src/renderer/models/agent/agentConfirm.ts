@@ -192,6 +192,14 @@ function changeLines(changes: unknown, targetOf: (c: any) => string): string[] {
   return list.length > CONFIRM_LINES_MAX ? shown.concat([`· 외 ${list.length - CONFIRM_LINES_MAX}건`]) : shown;
 }
 
+/** preset_edit — 글 칸 줄 + 기본 캐릭터 순서를 바꾸면 한 줄(빈 곳 메우기 1차 character_order) */
+function presetEditLines(p: any): string[] {
+  const order = p?.characterOrder?.changed === true ? ['· 기본 캐릭터 순서 바꾸기'] : [];
+  const texts = Array.isArray(p?.changes) ? p.changes.filter((c: any) => c && c.changed !== false) : [];
+  if (texts.length === 0 && order.length > 0) return order;
+  return changeLines(p?.changes, presetTargetOf).concat(texts.length > 0 ? order : []);
+}
+
 function batchLines(p: any): string[] {
   const insert = p?.insert ?? {};
   const where = insert.position === 'prepend' ? '앞' : '뒤';
@@ -303,6 +311,8 @@ function presetArrangeOpLine(v: any): string {
       return typeof v?.current === 'string'
         ? `${sceneNameOf(v.name)} 고르기(지금 ${sceneNameOf(v.current)})`
         : `${sceneNameOf(v.name)} 고르기`;
+    case 'order':
+      return '프리셋 순서 바꾸기';
     default:
       return String(v?.op ?? '');
   }
@@ -336,6 +346,8 @@ function pieceEditOpLine(v: any): string {
           : [];
       return `${ref} ${text.concat(multi).join(' / ')}`;
     }
+    case 'order':
+      return `${group} 조각 순서 바꾸기`;
     default:
       return String(v?.op ?? '');
   }
@@ -351,6 +363,7 @@ function replaceTargetOf(s: any): string {
   const w = s?.where ?? {};
   if (w.kind === 'scene') return sceneTargetOf(w);
   if (w.kind === 'preset') return presetTargetOf({ ...w, label: s?.label });
+  if (w.kind === 'character_preset') return `캐릭터 프리셋 ${sceneNameOf(w.name)} ${String(s?.label ?? w.field ?? '')}`;
   return `조각 ${clipText(String(w.reference ?? ''), CONFIRM_NAME_MAX)}`;
 }
 
@@ -365,6 +378,7 @@ function replaceLines(p: any): string[] {
     sm.scenes?.variant ? `변형 씬 ${sm.scenes.variant}개` : '',
     sm.presets?.presets ? `사전 세팅 ${sm.presets.presets}개` : '',
     sm.pieces?.pieces ? `조각 ${sm.pieces.pieces}개` : '',
+    sm.characterPresets?.presets ? `캐릭터 프리셋 ${sm.characterPresets.presets}개` : '',
   ].filter((x) => x);
   const head = `· 「${clipText(String(p?.query ?? ''), CONFIRM_NAME_MAX)}」 → 「${clipText(String(p?.replacement ?? ''), CONFIRM_NAME_MAX)}」 모두 바꾸기(${how}) — ${matches}곳${parts.length > 0 ? `: ${parts.join('·')}` : ''}`;
   const samples = Array.isArray(p?.samples) ? p.samples : [];
@@ -389,7 +403,7 @@ export function buildAgentConfirmText(input: {
   const p: any = input.preview && typeof input.preview === 'object' ? input.preview : {};
   let lines: string[] = [];
   if (input.tool === 'scene_edit') lines = changeLines(p.changes, sceneTargetOf);
-  else if (input.tool === 'preset_edit') lines = changeLines(p.changes, presetTargetOf);
+  else if (input.tool === 'preset_edit') lines = presetEditLines(p);
   else if (input.tool === 'batch_insert') lines = batchLines(p);
   else if (input.tool === 'combo_edit') lines = comboLines(p);
   else if (input.tool === 'scene_arrange') lines = arrangeLines(p);

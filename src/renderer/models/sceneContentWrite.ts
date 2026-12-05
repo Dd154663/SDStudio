@@ -306,6 +306,147 @@ export function sceneContentTextEdits(
   return out;
 }
 
+// ── 변형 씬(scene_write 의 type 'inpaint' — 빈 곳 메우기 1차) ──
+//
+// 규칙(새로 만들지 않고 이미 있는 것을 그대로):
+//   · 조합의 재료 = 개정 번호(agentRevision)와 같은 정규화 — 변형 씬의 빈 조합(`[]`)은 preset.prompt 한 조각
+//     (comboSlotOps.variantFirstSlots — 조합 에디터 탭이 빈 조합에 만드는 첫 조각과 같음).
+//   · 첫 조각(1열 1행)과 preset.prompt 의 이중 보관 = scene_edit 의 piece_prompt 와 같은 규칙: 지금 preset.prompt 가 지금 첫 조각 글과
+//     글자까지 같을 때만 새 첫 조각 글로 함께 바꾼다. 빈 조합이면 첫 조각이 preset.prompt 에서 만들어지므로 언제나 함께 바뀐다
+//     (scene_edit 가 빈 조합의 첫 조각 글을 preset.prompt 에 쓰는 것과 같은 결과).
+//   · 프롬프트 칸 글·캐릭터 항목·강도·노이즈는 준 것만, 준 값 전체로. 캐릭터 항목은 생성 씬 sceneCharacterPrompts 와 같은 짝짓기.
+//   · 바뀐 칸 이름: 'slots' · 'preset.<칸>'(preset.prompt·preset.characterPrompts·preset.strength·preset.noise 등).
+
+/** 변형 씬 하나에 쓸 칸(없는 칸은 그대로). texts = 사전 세팅의 프롬프트 칸(부르는 쪽이 작업 종류 정의로 거른 것) */
+export interface VariantContentSpec {
+  slots?: ScenePieceSpec[][];
+  texts?: Record<string, string>;
+  characterPrompts?: SceneCharacterSpec[];
+  strength?: number;
+  noise?: number;
+}
+
+/** 변형 씬 쪽 모양(InpaintScene 과 일반 객체 공용) */
+export interface VariantContentHolder {
+  slots?: SlotPieceLike[][];
+  preset?: Record<string, any> | null;
+}
+
+export interface VariantContentMakers<P extends SlotPieceLike> {
+  makePiece: MakeSlotPiece<P>;
+  newId: () => string;
+  /** 강도·노이즈 대입(undefined = 그 값은 그대로) — 화면 일괄 강도 적용(variantBatch.applyStrengthBatch)과 같은 함수를 넘긴다 */
+  setStrengthNoise: (holder: VariantContentHolder, strength: number | undefined, noise: number | undefined) => void;
+}
+
+/** 변형 씬 조합의 재료 — 빈 조합 = preset.prompt 한 조각 */
+function variantSlotsMaterial(slots: readonly (readonly SlotPieceLike[])[] | readonly (readonly ScenePieceSpec[])[], presetPrompt: unknown) {
+  if (isEmptyCombo(slots, { kind: 'variant', presetPrompt: textOf(presetPrompt) })) return [[pieceMaterial({ prompt: textOf(presetPrompt) })]];
+  return (slots as readonly (readonly SlotPieceLike[])[]).map((slot) => slot.map(pieceMaterial));
+}
+
+/** 변형 씬 조합이 바뀌는가(빈 배열 = 빈 조합) */
+export function variantSlotsWouldChange(holder: VariantContentHolder, next: readonly (readonly ScenePieceSpec[])[]): boolean {
+  const presetPrompt = holder.preset?.prompt;
+  return JSON.stringify(variantSlotsMaterial(holder.slots ?? [], presetPrompt)) !== JSON.stringify(variantSlotsMaterial(next, presetPrompt));
+}
+
+/** slots 를 쓰면 preset.prompt 가 무엇이 되는가(이중 보관 — 머리 규칙). undefined = 그대로 */
+function syncedPresetPrompt(holder: VariantContentHolder, next: readonly (readonly ScenePieceSpec[])[]): string | undefined {
+  const preset = holder.preset;
+  const newFirst = next[0]?.[0]?.prompt;
+  if (!preset || newFirst === undefined) return undefined;
+  const cur = holder.slots ?? [];
+  if (cur.length === 0) return textOf(preset.prompt) !== newFirst ? newFirst : undefined;
+  return preset.prompt === cur[0]?.[0]?.prompt && preset.prompt !== newFirst ? newFirst : undefined;
+}
+
+/** 준 칸 가운데 실제로 바뀌는 칸 */
+export function variantContentChanges(holder: VariantContentHolder, spec: VariantContentSpec): string[] {
+  const preset = holder.preset ?? {};
+  let out: string[] = [];
+  if (spec.slots !== undefined && variantSlotsWouldChange(holder, spec.slots)) {
+    out = out.concat(['slots']);
+    if (syncedPresetPrompt(holder, spec.slots) !== undefined) out = out.concat(['preset.prompt']);
+  }
+  for (const key of Object.keys(spec.texts ?? {})) {
+    const field = `preset.${key}`;
+    if (!out.includes(field) && textOf(preset[key]) !== (spec.texts as Record<string, string>)[key]) out = out.concat([field]);
+  }
+  if (spec.characterPrompts !== undefined && charactersWouldChange(preset.characterPrompts, spec.characterPrompts)) {
+    out = out.concat(['preset.characterPrompts']);
+  }
+  if (spec.strength !== undefined && preset.strength !== spec.strength) out = out.concat(['preset.strength']);
+  if (spec.noise !== undefined && preset.noise !== spec.noise) out = out.concat(['preset.noise']);
+  return out;
+}
+
+/** 되돌리기에 담을 칸(variantSceneUndo 의 VariantFieldKeys 모양) */
+export function variantContentUndoKeys(fields: readonly string[]): { scene: string[]; preset: string[] } {
+  return {
+    scene: fields.includes('slots') ? ['slots'] : [],
+    preset: fields.filter((f) => f.startsWith('preset.')).map((f) => f.slice('preset.'.length)),
+  };
+}
+
+/** 바뀌는 칸(fields — variantContentChanges 의 결과)만 대입한다. 부르는 쪽이 되돌리기 기록·MobX 액션으로 감싼다. */
+export function applyVariantContent<P extends SlotPieceLike>(
+  holder: VariantContentHolder,
+  spec: VariantContentSpec,
+  fields: readonly string[],
+  makers: VariantContentMakers<P>,
+): void {
+  const preset = holder.preset;
+  if (fields.includes('slots') && spec.slots !== undefined) {
+    // 이중 보관 판정은 조각을 다시 쓰기 전의 첫 조각 글로(nextSceneSlots 가 같은 id 의 조각 객체를 제자리에서 바꾼다)
+    const synced = syncedPresetPrompt(holder, spec.slots);
+    holder.slots = nextSceneSlots(holder.slots as P[][] | undefined, spec.slots, makers.makePiece);
+    if (synced !== undefined && preset) preset.prompt = synced;
+  }
+  if (!preset) return;
+  for (const key of Object.keys(spec.texts ?? {})) {
+    if (fields.includes(`preset.${key}`)) preset[key] = (spec.texts as Record<string, string>)[key];
+  }
+  if (fields.includes('preset.characterPrompts') && spec.characterPrompts !== undefined) {
+    preset.characterPrompts = nextSceneCharacters(preset.characterPrompts, spec.characterPrompts, makers.newId);
+  }
+  const strength = fields.includes('preset.strength') ? spec.strength : undefined;
+  const noise = fields.includes('preset.noise') ? spec.noise : undefined;
+  if (strength !== undefined || noise !== undefined) makers.setStrengthNoise(holder, strength, noise);
+}
+
+/** 바뀌는 칸의 글 변경(작성 방식 검사 대상) — 조각은 생성 씬과 같은 규칙(빈 조합의 옛 첫 조각 = preset.prompt), 프롬프트 칸은 「씬:칸」 */
+export function variantContentTextEdits(
+  sceneName: string,
+  holder: VariantContentHolder,
+  spec: VariantContentSpec,
+  fields: readonly string[],
+): SceneContentTextEdit[] {
+  const preset = holder.preset ?? {};
+  let out: SceneContentTextEdit[] = [];
+  const add = (field: string, before: string, after: string) => {
+    if (before !== after) out = out.concat([{ field, before, after }]);
+  };
+  if (fields.includes('slots') && spec.slots !== undefined) {
+    const cur = holder.slots ?? [];
+    const oldSlots = cur.length === 0 ? [[{ prompt: textOf(preset.prompt), characterPrompts: [] as string[] }]] : cur;
+    out = out.concat(sceneContentTextEdits(sceneName, { slots: oldSlots as SlotPieceLike[][] }, { slots: spec.slots }, ['slots']));
+  }
+  for (const key of Object.keys(spec.texts ?? {})) {
+    if (fields.includes(`preset.${key}`)) add(`${sceneName}:${key}`, textOf(preset[key]), (spec.texts as Record<string, string>)[key]);
+  }
+  if (fields.includes('preset.characterPrompts') && spec.characterPrompts !== undefined) {
+    const oldList: any[] = Array.isArray(preset.characterPrompts) ? preset.characterPrompts : [];
+    const pairs = pairById(oldList, spec.characterPrompts);
+    spec.characterPrompts.forEach((c, i) => {
+      const old = pairs[i] ?? oldList[i];
+      add(`${sceneName}:캐릭터 ${i}`, textOf(old?.prompt), c.prompt);
+      add(`${sceneName}:캐릭터 ${i} 네거티브`, textOf(old?.uc), c.uc);
+    });
+  }
+  return out;
+}
+
 /** 조합의 열·조각 수 */
 export function sceneSlotCounts(slots: readonly (readonly unknown[])[] | undefined): { columns: number; pieces: number } {
   const list = slots ?? [];

@@ -89,6 +89,7 @@ import {
   recordScenesCreated,
   SceneBookmarkValue,
   SceneStructureOps,
+  setSceneBookmarkRecorded,
   toggleSceneBookmarkRecorded,
 } from '../sceneStructureUndo';
 
@@ -581,3 +582,39 @@ describe('씬 북마크 — setSceneBookmark 절대값', () => {
   });
 });
 
+
+describe('씬 북마크 — setSceneBookmarkRecorded(절대값 — 에이전트 scene_arrange 의 bookmark)', () => {
+  test('다른 씬으로·변형 씬으로·풂: 토글과 같은 이름표, 되돌림·다시 실행, 돌려줌 = 이름표', async () => {
+    const { service } = makeService();
+    const { ops, bookmarks } = await makeOps();
+    const session = makeSession('X', 'A');
+    bookmarks.P = { name: 'X', type: 'scene' };
+    expect(await setSceneBookmarkRecorded(session, { name: 'A', type: 'scene' }, { service, ops })).toBe(UNDO_TEXT.sceneBookmarkOn('A'));
+    expect(bookmarks.P).toEqual({ name: 'A', type: 'scene' });
+    expect(service.peekLabel(session, 'undo')).toBe(UNDO_TEXT.sceneBookmarkOn('A'));
+    await service.undo(session);
+    expect(bookmarks.P).toEqual({ name: 'X', type: 'scene' });
+    await service.redo(session);
+    expect(bookmarks.P).toEqual({ name: 'A', type: 'scene' });
+    expect(await setSceneBookmarkRecorded(session, undefined, { service, ops })).toBe(UNDO_TEXT.sceneBookmarkOff('A'));
+    expect(bookmarks.P).toBeUndefined();
+    await service.undo(session);
+    expect(bookmarks.P).toEqual({ name: 'A', type: 'scene' });
+  });
+
+  test('같은 값(이름·종류 모두) → 아무것도 하지 않음(저장·기록 없음, undefined). 이름이 같아도 종류가 다르면 바꿈', async () => {
+    const { service } = makeService();
+    const { ops, bookmarks } = await makeOps();
+    const session = makeSession('A');
+    bookmarks.P = { name: 'A', type: 'scene' };
+    (ops.setSceneBookmark as jest.Mock).mockClear();
+    expect(await setSceneBookmarkRecorded(session, { name: 'A', type: 'scene' }, { service, ops })).toBeUndefined();
+    const other = makeSession('B');
+    other.name = 'Q';
+    expect(await setSceneBookmarkRecorded(other, undefined, { service, ops })).toBeUndefined();
+    expect(ops.setSceneBookmark).not.toHaveBeenCalled();
+    expect(service.peekLabel(session, 'undo')).toBeUndefined();
+    await setSceneBookmarkRecorded(session, { name: 'A', type: 'inpaint' }, { service, ops });
+    expect(bookmarks.P).toEqual({ name: 'A', type: 'inpaint' });
+  });
+});

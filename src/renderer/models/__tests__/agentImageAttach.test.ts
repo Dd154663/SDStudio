@@ -52,6 +52,10 @@ import {
   IMAGE_ATTACH_CYCLING_SHARED,
   IMAGE_ATTACH_DEF,
   IMAGE_ATTACH_DESCRIPTION,
+  IMAGE_ATTACH_EDIT_NO_MODEL,
+  IMAGE_ATTACH_EDITS_MAX,
+  IMAGE_ATTACH_ENABLE_NOTE,
+  IMAGE_ATTACH_NO_CHANGE,
   IMAGE_ATTACH_MAX_BYTES,
   IMAGE_ATTACH_OPTIONS_NO_MODEL,
   IMAGE_ATTACH_PREVIEW_NOTE,
@@ -263,14 +267,19 @@ describe('image_attach — 입력 검증', () => {
     const schema = IMAGE_ATTACH_DEF.inputSchema as any;
     expect(schema.additionalProperties).toBe(false);
     expect(schema.required).toEqual(['revision']);
-    expect(Object.keys(schema.properties)).toEqual(['revision', 'character_preset', 'representative_image', 'add_references']);
+    expect(Object.keys(schema.properties)).toEqual(['revision', 'character_preset', 'representative_image', 'add_references', 'edit_references']);
+    const edit = schema.properties.edit_references;
+    expect(edit).toMatchObject({ type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_EDITS_MAX });
+    expect(edit.description.length).toBeLessThanOrEqual(100);
+    expect(edit.items).toMatchObject({ type: 'object', required: ['index'], additionalProperties: false });
+    expect(Object.keys(edit.items.properties)).toEqual(['index', 'referenceType', 'strength', 'enabled']);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
     const item = schema.properties.add_references.items;
     expect(item).toMatchObject({ type: 'object', required: ['path'], additionalProperties: false });
     expect(Object.keys(item.properties)).toEqual(['path', 'referenceType', 'strength']);
     expect(item.properties.referenceType.enum).toEqual(['character', 'style', 'character&style', 'costume']);
-    for (const phrase of ['절대 경로', 'PNG·JPEG·WebP', '20MB', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더합니다', '바꾸고', '둘 다에 써도 됨', '고치거나 빼지 못하고', '바이브는 붙이지 못합니다']) {
+    for (const phrase of ['절대 경로', 'PNG·JPEG·WebP', '20MB', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더합니다', '바꾸고', '둘 다에 써도 됨', 'edit_references', '종류·세기·켬끔만 고칩니다', '빼지는 못하고', '바이브는 붙이지 못합니다']) {
       expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     }
     expect(IMAGE_ATTACH_MAX_BYTES).toBe(EXTERNAL_IMAGE_MAX_BYTES_CEILING);
@@ -625,7 +634,273 @@ describe('image_attach — 공용 설정 레퍼런스', () => {
   });
 });
 
+// ── 2-2. edit_references(이미 붙은 레퍼런스의 종류·세기·켬끔 고치기) ──
+
+describe('image_attach — edit_references 입력', () => {
+  test('거부: 빈 배열·상한 초과·객체 아님·모르는 칸·index 꼴·enabled 꼴·고칠 칸 없음·같은 index 두 번·세기 음수', () => {
+    const p = (edit: unknown) => () => parseImageAttach({ revision: 'r', edit_references: edit });
+    expect(p([])).toThrow('1개 이상');
+    expect(p(Array.from({ length: IMAGE_ATTACH_EDITS_MAX + 1 }, (_, i) => ({ index: i, enabled: true })))).toThrow(`${IMAGE_ATTACH_EDITS_MAX}개까지`);
+    expect(p([3])).toThrow('{ index, referenceType?, strength?, enabled? }');
+    expect(p([{ index: 0, path: 'x.png' }])).toThrow('모르는 칸 「path」');
+    expect(p([{ index: 0, fidelity: 1 }])).toThrow('모르는 칸 「fidelity」');
+    for (const bad of [-1, 1.5, '0', undefined]) expect(p([{ index: bad, enabled: true }])).toThrow('0 이상의 정수');
+    expect(p([{ index: 0, enabled: 'yes' }])).toThrow('true·false');
+    expect(p([{ index: 0 }])).toThrow('고칠 칸이 없습니다');
+    expect(p([{ index: 0, strength: -0.5 }])).toThrow('0 이상의 수');
+    expect(p([{ index: 0, referenceType: '의상' }])).toThrow('character·style·character&style·costume');
+    expect(p([{ index: 1, enabled: true }, { index: 1, strength: 1 }])).toThrow('같은 index(1)를 두 번');
+    // 셋 다 없으면 셋의 이름을 알린다
+    expect(() => parseImageAttach({ revision: 'r' })).toThrow('representative_image·add_references·edit_references 중 하나 이상');
+  });
+
+  test('통과: 파일 없이 고치기만, 세기는 소수 둘째 자리, 옛 모양 호출에는 칸이 생기지 않음', () => {
+    expect(parseImageAttach({ revision: 'r', edit_references: [{ index: 0, referenceType: 'style', strength: 0.456, enabled: false }] })).toEqual({
+      revision: 'r',
+      addReferences: [],
+      editReferences: [{ index: 0, referenceType: 'style', strength: 0.46, enabled: false }],
+    });
+    expect(parseImageAttach({ revision: 'r', add_references: ['C:\\a.png'] })).not.toHaveProperty('editReferences');
+  });
+});
+
+describe('image_attach — edit_references 적용', () => {
+  test('캐릭터 프리셋: 고치기만 = 파일을 읽지 않고 되돌리기 1항목, 종류를 바꾸면 같은 옷 지움, 되돌리면 처음과 같음', async () => {
+    const { s, a, ref } = makeSession();
+    ref.preferSameOutfit = true;
+    ref.enabled = false;
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const { deps, reads, stores } = depsWith(service, { model: V5 }, recs);
+    const before = json(s);
+    const r = await call(deps, {
+      revision: await listRev(deps),
+      character_preset: 'A',
+      edit_references: [{ index: 0, referenceType: 'style', strength: 3.2, enabled: true }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(reads).toEqual([]);
+    expect(stores).toEqual([]);
+    expect(a.characterReferences[0]).toBe(ref);
+    expect(ref).toMatchObject({ path: 'ref_a.png', referenceType: 'style', strength: 3.2, enabled: true });
+    expect(ref.preferSameOutfit).toBeUndefined();
+    const label = UNDO_TEXT.agentReferenceEditPreset('A');
+    expect(label).toBe('에이전트: 캐릭터 프리셋 레퍼런스 고치기: A');
+    expect(service.entries(s).past.map((x) => x.label)).toEqual([label]);
+    expect(data(r)).toMatchObject({
+      ok: true,
+      target: { kind: 'character_preset', name: 'A' },
+      editedReferences: [{ index: 0, referenceType: 'style', strength: 3.2, enabled: true }],
+      referenceCount: 1,
+      revision: await listRev(deps),
+      undo: { label },
+      notes: [IMAGE_ATTACH_ENABLE_NOTE],
+    });
+    expect(data(r)).not.toHaveProperty('addedReferences');
+    expect(recs[0]).toMatchObject({ tool: 'image_attach', label, changedCount: 1, targets: ['A'] });
+    // 읽기가 고친 값을 보인다
+    const row = data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).characterPresets.find((p: any) => p.name === 'A');
+    expect(row.references).toEqual([{ index: 0, referenceType: 'style', strength: 3.2, enabled: true }]);
+    await service.undo(s);
+    expect(json(s)).toBe(before);
+    expect(s.characterPresets.get('A')!.characterReferences[0].preferSameOutfit).toBe(true);
+  });
+
+  test('공용 설정: 고치기 + 붙이기가 한 호출 = 되돌리기 1항목, index 는 더하기 전 목록, fromPreset 항목의 세기는 고침', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const shared = s.presetShareds.get('SDImageGen');
+    const m0 = ReferenceItem.fromJSON({ path: 'm0.png', info: 1, strength: 1, fidelity: 1, referenceType: 'character' } as any);
+    const m1 = ReferenceItem.fromJSON({ path: 'm1.png', info: 1, strength: 1, fidelity: 1, referenceType: 'character', fromPreset: 'A' } as any);
+    shared.characterReferences = [m0, m1];
+    // 공용 설정 읽기에 항목별 값(경로는 빼고)
+    const read = data(await runAgentTool('preset_detail', {}, deps));
+    expect(read.values.shared.characterReferences).toEqual({
+      omitted: 'references',
+      count: 2,
+      items: [
+        { index: 0, referenceType: 'character', strength: 1, enabled: true },
+        { index: 1, referenceType: 'character', strength: 1, enabled: true, fromPreset: 'A' },
+      ],
+    });
+    expect(JSON.stringify(read)).not.toContain('m0.png');
+    const before = json(s);
+    const r = await call(deps, {
+      revision: read.revision,
+      add_references: ['C:\\r1.png'],
+      edit_references: [
+        { index: 0, enabled: false, strength: 0.5 },
+        { index: 1, strength: 1.5, referenceType: 'style' },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(shared.characterReferences.map((x: any) => x.path)).toEqual(['m0.png', 'm1.png', 'refnew_1.png']);
+    expect(m0).toMatchObject({ enabled: false, strength: 0.5 });
+    expect(m1).toMatchObject({ strength: 1.5, referenceType: 'style', enabled: true, fromPreset: 'A' });
+    // 붙이는 것이 있으면 이름표는 붙이기
+    expect(service.entries(s).past.map((x) => x.label)).toEqual([UNDO_TEXT.agentReferenceAdd(1)]);
+    expect(data(r).editedReferences).toEqual([
+      { index: 0, referenceType: 'character', strength: 0.5, enabled: false },
+      { index: 1, referenceType: 'style', strength: 1.5, enabled: true },
+    ]);
+    // 켜는 편집이 없으면 켜기 안내 없음
+    expect(data(r).notes).toEqual([IMAGE_ATTACH_ANLAS_NOTE]);
+    expect(data(r).revision).toBe(await presetRev(deps));
+    await service.undo(s);
+    expect(json(s)).toBe(before);
+    // 고치기만이면 「레퍼런스 값 변경 N개」
+    const r2 = await call(deps, { revision: await presetRev(deps), edit_references: [{ index: 0, strength: 0.7 }] });
+    expect(r2.isError).toBeFalsy();
+    expect(service.entries(s).past.map((x) => x.label).slice(-1)).toEqual([UNDO_TEXT.agentReferenceEdit(1)]);
+    expect(UNDO_TEXT.agentReferenceEdit(1)).toBe('에이전트: 레퍼런스 값 변경 1개');
+  });
+
+  test('준비 거부(전부 아니면 전무): 없는 번호·fromPreset 켬끔·의상·세기 상한 — 사유를 모두, 아무것도 바뀌지 않음', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service); // V4.5: 의상 없음·상한 2
+    const shared = s.presetShareds.get('SDImageGen');
+    shared.characterReferences = [
+      ReferenceItem.fromJSON({ path: 'm0.png', info: 1, strength: 1, fidelity: 1, referenceType: 'character', fromPreset: 'A' } as any),
+    ];
+    const before = json(s);
+    const r = await call(deps, {
+      revision: await presetRev(deps),
+      edit_references: [
+        { index: 0, enabled: false, referenceType: 'costume', strength: 2.5 },
+        { index: 4, strength: 1 },
+      ],
+    });
+    expect(r.isError).toBe(true);
+    const t = text(r);
+    expect(t).toContain(ALL_OR_NOTHING_HEAD);
+    expect(t).toContain('edit_references[0].enabled');
+    expect(t).toContain('character_preset_write 의 unapply');
+    expect(t).toContain('edit_references[0].referenceType');
+    expect(t).toContain('의상(costume) 레퍼런스를 받지 않습니다');
+    expect(t).toContain('edit_references[0].strength');
+    expect(t).toContain('세기 상한 2 를 넘습니다');
+    expect(t).toContain('edit_references[1].index');
+    expect(t).toContain('지금 1개(0~0)');
+    // 캐릭터 프리셋의 빈 목록
+    const empty = await call(deps, { revision: await listRev(deps), character_preset: 'B', edit_references: [{ index: 0, enabled: false }] });
+    expect(text(empty)).toContain('이 목록에는 레퍼런스가 없습니다');
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('이미 의상인 항목은 의상을 받지 않는 모델에서도 그대로 둘 수 있음, 모델을 못 읽으면 종류·세기만 거부', async () => {
+    const { s, ref } = makeSession();
+    ref.referenceType = 'costume';
+    const service = makeService();
+    const { deps } = depsWith(service); // V4.5
+    const ok = await call(deps, { revision: await listRev(deps), character_preset: 'A', edit_references: [{ index: 0, referenceType: 'costume', strength: 1 }] });
+    expect(ok.isError).toBeFalsy();
+    expect(ref).toMatchObject({ referenceType: 'costume', strength: 1 });
+    const noModel = depsWith(service);
+    (noModel.deps.writer as any).imageAttachModel = async () => {
+      throw new Error('x');
+    };
+    const refused = await call(noModel.deps, { revision: await listRev(noModel.deps), character_preset: 'A', edit_references: [{ index: 0, strength: 0.3 }] });
+    expect(text(refused)).toContain(IMAGE_ATTACH_EDIT_NO_MODEL);
+    const toggled = await call(noModel.deps, { revision: await listRev(noModel.deps), character_preset: 'A', edit_references: [{ index: 0, enabled: false }] });
+    expect(toggled.isError).toBeFalsy();
+    expect(ref.enabled).toBe(false);
+    expect(s.characterPresets.get('A')!.characterReferences[0]).toBe(ref);
+  });
+
+  test('준 값이 모두 지금 값과 같으면 바뀐 것 없음 — 대입을 부르지 않고 기록 없음, 미리보기도 같은 안내', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const assign = jest.spyOn(deps.writer as any, 'imageAttachAssign');
+    const before = json(s);
+    const args = { revision: await listRev(deps), character_preset: 'A', edit_references: [{ index: 0, referenceType: 'character', strength: 0.6, enabled: true }] };
+    const r = await call(deps, args);
+    expect(r.isError).toBeFalsy();
+    expect(data(r)).toMatchObject({ ok: true, changed: false, note: IMAGE_ATTACH_NO_CHANGE, revision: args.revision });
+    expect(assign).not.toHaveBeenCalled();
+    expect(service.entries(s).past).toHaveLength(0);
+    const pv = await call(deps, args, 'plan');
+    expect(data(pv)).toMatchObject({ preview: true, editReferences: [] });
+    expect(data(pv).notes).toEqual([IMAGE_ATTACH_NO_CHANGE]);
+    expect(json(s)).toBe(before);
+  });
+
+  test('미리보기는 바뀌는 칸만 보이고 아무것도 바꾸지 않음, 끈 것을 켜면 Anlas 안내', async () => {
+    const { s, ref } = makeSession();
+    ref.enabled = false;
+    const service = makeService();
+    const { deps, reads } = depsWith(service);
+    const before = json(s);
+    const r = await call(
+      deps,
+      { revision: await listRev(deps), character_preset: 'A', edit_references: [{ index: 0, strength: 0.6, enabled: true }] },
+      'plan',
+    );
+    expect(data(r)).toMatchObject({ preview: true, editReferences: [{ index: 0, enabled: true }] });
+    expect(data(r).editReferences[0]).not.toHaveProperty('strength');
+    expect(data(r).notes).toEqual([IMAGE_ATTACH_ENABLE_NOTE]);
+    expect(reads).toEqual([]);
+    expect(json(s)).toBe(before);
+  });
+
+  test('개정 번호가 사람의 세기·종류·켬끔 변경을 잡는다(캐릭터 프리셋 목록·공용 설정) — 낡은 편집은 거부', async () => {
+    const { s, ref } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const list1 = await listRev(deps);
+    ref.strength = 0.9;
+    const list2 = await listRev(deps);
+    expect(list2).not.toBe(list1);
+    ref.referenceType = 'style';
+    expect(await listRev(deps)).not.toBe(list2);
+    const stale = await call(deps, { revision: list1, character_preset: 'A', edit_references: [{ index: 0, enabled: false }] });
+    expect(text(stale)).toContain(REVISION_LIST_CHANGED);
+    const shared = s.presetShareds.get('SDImageGen');
+    const m = ReferenceItem.fromJSON({ path: 'm.png', info: 1, strength: 1, fidelity: 1, referenceType: 'character' } as any);
+    shared.characterReferences = [m];
+    const p1 = await presetRev(deps);
+    m.enabled = false;
+    expect(await presetRev(deps)).not.toBe(p1);
+    const staleShared = await call(deps, { revision: p1, edit_references: [{ index: 0, strength: 0.5 }] });
+    expect(staleShared.isError).toBe(true);
+    expect(m.strength).toBe(1);
+  });
+
+  test('관리 창이 열려 있거나 순차 생성 중이면 캐릭터 프리셋 고치기도 거부', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const before = json(s);
+    const rev = await listRev(deps);
+    appStateMock.characterPresetsOpen = true;
+    const open = await call(deps, { revision: rev, character_preset: 'A', edit_references: [{ index: 0, enabled: false }] });
+    expect(text(open)).toContain(CHARACTER_PRESET_MANAGER_OPEN);
+    appStateMock.characterPresetsOpen = false;
+    index.cyclingSessionService = { state: 'running' };
+    const cyc = await call(deps, { revision: rev, character_preset: 'A', edit_references: [{ index: 0, enabled: false }] });
+    expect(text(cyc)).toContain(CHARACTER_PRESET_CYCLING);
+    index.cyclingSessionService = { state: 'idle' };
+    expect(json(s)).toBe(before);
+  });
+});
+
 describe('assignAttachedImagesForAgent — 대상이 없거나 지금 창이 아니면 바꾸지 않음', () => {
+  test('고칠 번호가 목록 밖이면 gone(아무것도 바뀌지 않음)', () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const before = json(s);
+    const req = (target: any) => ({ target, references: [], modelVersion: ModelVersion.V4_5, edits: [{ index: 3, strength: 1 }] });
+    expect(assignAttachedImagesForAgent(s, req({ kind: 'preset', name: 'A' }), 'L', { service })).toEqual({ ok: false, reason: 'gone' });
+    expect(
+      assignAttachedImagesForAgent(s, req({ kind: 'shared', workflowType: 'SDImageGen', field: 'characterReferences' }), 'L', { service }),
+    ).toEqual({ ok: false, reason: 'gone' });
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
   test('없는 프리셋 = gone, 공용 설정인데 지금 창이 아님 = not-current, 고른 작업 종류가 다름 = gone', () => {
     const { s } = makeSession();
     const service = makeService();

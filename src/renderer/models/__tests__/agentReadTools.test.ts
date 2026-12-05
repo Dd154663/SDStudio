@@ -146,12 +146,39 @@ describe('project_overview', () => {
     expect(r.isError).toBeFalsy();
     expect(data(r)).toEqual({
       project: '프로젝트',
+      // 빈 곳 메우기 1차 — 북마크 읽기가 없으면(또는 북마크가 없으면) null
+      sceneBookmark: null,
       scenes: { count: 2, images: 2, favorites: 1 },
       inpaints: { count: 1, images: 1, favorites: 2 },
       queue: { running: true, remainingTotal: 7, remainingThisProject: 4, runningProject: '프로젝트' },
       model: { id: '5-full', label: 'V5 Full' },
     });
     expect(JSON.parse(r.content[0].text)).toEqual(data(r));
+  });
+
+  test('빈 곳 메우기 1차 — 씬 북마크(있으면 이름·종류, 읽기가 던지면 null)', async () => {
+    const session = sessionOf([makeScene('a')]);
+    const { deps } = makeDeps(session, { sceneBookmark: () => ({ name: 'a', type: 'scene' }) });
+    expect(data(await runAgentTool('project_overview', {}, deps)).sceneBookmark).toEqual({ name: 'a', type: 'scene' });
+    const { deps: broken } = makeDeps(session, {
+      sceneBookmark: () => {
+        throw new Error('x');
+      },
+    });
+    const r = await runAgentTool('project_overview', {}, broken);
+    expect(r.isError).toBeFalsy();
+    expect(data(r).sceneBookmark).toBeNull();
+  });
+
+  test('빈 곳 메우기 1차 — scene_list 요약의 seedGroup(그룹에 든 씬만, 목록당 한 번 읽음)', async () => {
+    const read = jest.fn(() => [{ id: 'g1', label: 'A', names: ['b'], hasSeed: true }]);
+    const { deps } = makeDeps(sessionOf([makeScene('a'), makeScene('b')]), { sceneSeedGroups: read });
+    const r = await runAgentTool('scene_list', {}, deps);
+    expect(r.isError).toBeFalsy();
+    const items = data(r).items;
+    expect(items.find((i: any) => i.name === 'a').seedGroup).toBeUndefined();
+    expect(items.find((i: any) => i.name === 'b').seedGroup).toBe('A');
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   test('열린 프로젝트 없음 → 사유를 담은 오류', async () => {

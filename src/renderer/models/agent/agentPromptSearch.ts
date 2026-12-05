@@ -6,6 +6,9 @@
 //       나누는 switch(새 target 이 생기면 컴파일이 멈춘다).
 //     프로젝트 사전 세팅 = preset_detail·preset_edit 와 같은 대상 고르기(resolvePresetTarget)·같은 칸 판정(promptFieldsOf).
 //     조각 = piece_list 와 같은 목록·가려짐 판정(pieceItems). 전역 조각은 읽기만(편집 도구 없음 — editable false).
+//     캐릭터 프리셋(빈 곳 메우기 1차 — scope 'character_presets', 'all' 에도 포함: 사람 화면의 찾기·바꾸기 전체 범위가 포함하므로) = 이 프로젝트
+//       캐릭터 프리셋의 characterPrompt·characterUC·backgroundPrompt(화면 FindReplaceDialog 와 같은 세 칸). 쓰기 도구 = character_preset_write,
+//       번호 = 그 도구의 목록 번호(characterPresetRevisionOf). 글로벌 캐릭터 프리셋은 범위 밖.
 // · 결과의 자리(where)는 그 쓰기 도구의 입력과 같은 말 + 그 대상의 개정 번호(revision). 번호는 이번 쪽에 나온 대상만,
 //   대상마다 한 번 계산한다(같은 씬의 여러 결과는 한 번).
 // · 일치 방식: text = 화면의 「이 칸에서 찾기」와 같은 함수(promptFind.findPromptMatches — 대소문자 무시, 주석 안 포함) /
@@ -26,6 +29,7 @@ import type { ActionDef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject } from './agentReadShared';
 import { pieceGroupRevision, revisionOfScene } from './agentRevision';
+import { characterPresetRevisionOf } from './agentCharacterPresetWrite';
 import { pieceItems, presetRevisionOfTarget, promptFieldsOf, resolvePresetTarget, workflowsOf } from './agentPromptTools';
 import type { PresetTarget } from './agentPromptTools';
 import { SCENE_EDIT_TARGETS, sceneEditTextAt } from './agentSceneEdit';
@@ -40,9 +44,10 @@ export const PROMPT_SEARCH_MAX_LIMIT = 100;
 export const PROMPT_SEARCH_CONTEXT_CHARS = 30;
 
 export type PromptSearchMatch = 'text' | 'tag';
-export type PromptSearchScope = 'all' | 'scenes' | 'presets' | 'pieces';
+export type PromptSearchScope = 'all' | 'scenes' | 'presets' | 'pieces' | 'character_presets';
 const MATCHES: readonly PromptSearchMatch[] = ['text', 'tag'];
-const SCOPES: readonly PromptSearchScope[] = ['all', 'scenes', 'presets', 'pieces'];
+export const PROMPT_SEARCH_SCOPES: readonly PromptSearchScope[] = ['all', 'scenes', 'presets', 'pieces', 'character_presets'];
+const SCOPES = PROMPT_SEARCH_SCOPES;
 
 export interface PromptSearchInput {
   query: string;
@@ -141,7 +146,7 @@ export function parsePromptSearch(args: unknown): PromptSearchInput {
   if (!(MATCHES as readonly unknown[]).includes(match)) throw new ActionInputError("match 는 'text' 또는 'tag' 여야 합니다.");
   const scope = obj.scope === undefined ? 'all' : obj.scope;
   if (!(SCOPES as readonly unknown[]).includes(scope)) {
-    throw new ActionInputError("scope 는 'all'·'scenes'·'presets'·'pieces' 중 하나여야 합니다.");
+    throw new ActionInputError(`scope 는 ${SCOPES.map((x) => `'${x}'`).join('·')} 중 하나여야 합니다.`);
   }
   const type = obj.type;
   if (type !== undefined && type !== 'scene' && type !== 'inpaint') {
@@ -192,13 +197,23 @@ type Where =
       index?: number;
       part?: 'prompt' | 'uc';
     }
-  | { kind: 'piece'; scope: 'project' | 'global'; group: string; name: string; reference: string };
+  | { kind: 'piece'; scope: 'project' | 'global'; group: string; name: string; reference: string }
+  | { kind: 'character_preset'; name: string; field: CharacterPresetSearchField };
+
+/** 찾고 바꾸는 캐릭터 프리셋 칸(화면의 찾기·바꾸기와 같은 세 칸) */
+export type CharacterPresetSearchField = 'characterPrompt' | 'characterUC' | 'backgroundPrompt';
+export const CHARACTER_PRESET_SEARCH_FIELDS: readonly CharacterPresetSearchField[] = ['characterPrompt', 'characterUC', 'backgroundPrompt'];
+const CHARACTER_PRESET_FIELD_LABEL: Readonly<Record<CharacterPresetSearchField, string>> = {
+  characterPrompt: '캐릭터 프롬프트',
+  characterUC: '캐릭터 네거티브',
+  backgroundPrompt: '배경 프롬프트',
+};
 
 interface Hit {
-  group: 'scenes' | 'presets' | 'pieces';
+  group: 'scenes' | 'presets' | 'pieces' | 'character_presets';
   /** 범위별 「몇 개에서」를 세는 대상 열쇠 */
   owner: string;
-  tool: 'scene_edit' | 'preset_edit' | 'piece_edit' | null;
+  tool: 'scene_edit' | 'preset_edit' | 'piece_edit' | 'character_preset_write' | null;
   where: Where;
   revision: () => string;
   text: string;
@@ -431,6 +446,33 @@ function pieceHits(session: AgentSessionView, deps: AgentReadDeps, m: Matcher): 
     });
 }
 
+/** 이 프로젝트 캐릭터 프리셋의 세 글 칸(목록 순서 → 칸 순서). 번호는 character_preset_write 의 목록 번호 하나. */
+function characterPresetHits(session: AgentSessionView, m: Matcher): Hit[] {
+  const entries = session.characterPresets ? Array.from(session.characterPresets.entries()) : [];
+  const revision = lazy(() => characterPresetRevisionOf(session));
+  return entries.reduce<Hit[]>((acc, [name, p]) => {
+    const hits = CHARACTER_PRESET_SEARCH_FIELDS.map((field) => {
+      const v = (p as unknown as Record<string, unknown> | undefined)?.[field];
+      return { field, text: typeof v === 'string' ? v : '' };
+    })
+      .map((x) => ({ ...x, hit: m.hitIn(x.text) }))
+      .filter((x) => x.hit !== undefined)
+      .map(
+        (x): Hit => ({
+          group: 'character_presets',
+          owner: `character\u0000${name}`,
+          tool: 'character_preset_write',
+          where: { kind: 'character_preset', name, field: x.field },
+          revision,
+          text: x.text,
+          hit: x.hit as FieldHit,
+          extra: { label: CHARACTER_PRESET_FIELD_LABEL[x.field] },
+        }),
+      );
+    return acc.concat(hits);
+  }, []);
+}
+
 // ── 4. 결과 ──
 
 /** 찾은 곳 앞뒤 문맥(짧게 — 칸의 글 전체를 싣지 않는다). 잘린 쪽에는 … */
@@ -459,7 +501,7 @@ function itemOf(h: Hit) {
 const distinct = (list: readonly string[]) => list.filter((x, i) => list.indexOf(x) === i).length;
 
 export const PROMPT_SEARCH_NOTE =
-  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_list(names)·preset_detail·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
+  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name, character_preset_write = presets 항목의 name·그 칸). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_list(names)·preset_detail·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
 
 /** 찾는 범위(prompt_search 의 scope·type + prompt_replace 의 씬 이름 좁히기) */
 export interface PromptHitRange {
@@ -478,7 +520,8 @@ export function collectPromptHits(session: AgentSessionView, deps: AgentReadDeps
   return ([] as Hit[])
     .concat(scope === 'all' || scope === 'scenes' ? sceneHits(session, deps, range, m) : [])
     .concat(scope === 'all' || scope === 'presets' ? presetHits(session, deps, m) : [])
-    .concat(scope === 'all' || scope === 'pieces' ? pieceHits(session, deps, m) : []);
+    .concat(scope === 'all' || scope === 'pieces' ? pieceHits(session, deps, m) : [])
+    .concat(scope === 'all' || scope === 'character_presets' ? characterPresetHits(session, m) : []);
 }
 
 export async function promptSearch(input: PromptSearchInput, deps: AgentReadDeps): Promise<AgentToolResult> {
@@ -495,6 +538,7 @@ export async function promptSearch(input: PromptSearchInput, deps: AgentReadDeps
     ...(scope === 'all' || scope === 'scenes' ? { scenes: summaryOf('scenes', 'scenes') } : {}),
     ...(scope === 'all' || scope === 'presets' ? { presets: summaryOf('presets', 'presets') } : {}),
     ...(scope === 'all' || scope === 'pieces' ? { pieces: summaryOf('pieces', 'pieces') } : {}),
+    ...(scope === 'all' || scope === 'character_presets' ? { characterPresets: summaryOf('character_presets', 'presets') } : {}),
   };
   const page = hits.slice(input.offset, input.offset + input.limit);
   const nextOffset = input.offset + page.length < hits.length ? input.offset + page.length : null;
@@ -528,7 +572,7 @@ export const COMMENTS_INPUT_SCHEMA = {
 } as const;
 
 export const PROMPT_SEARCH_DESCRIPTION =
-  "어떤 말이 쓰인 프롬프트 칸(씬·프로젝트 사전 세팅·조각)을 찾습니다. match: text(기본) = 부분 일치, tag = 쉼표로 나눈 구획이 통째로 같음(가중치·괄호·밑줄 무시). 결과의 where·revision 은 쓰기 도구 입력 그대로 씁니다. 모두 바꾸기는 prompt_replace, 태그 사전은 tag_search.";
+  "어떤 말이 쓰인 프롬프트 칸(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋)을 찾습니다. match: text(기본) = 부분 일치, tag = 쉼표로 나눈 구획이 통째로 같음(가중치·괄호·밑줄 무시). 결과의 where·revision 은 쓰기 도구 입력 그대로 씁니다. 모두 바꾸기는 prompt_replace, 태그 사전은 tag_search.";
 
 export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_search',

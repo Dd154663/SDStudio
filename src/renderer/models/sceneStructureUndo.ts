@@ -378,3 +378,29 @@ export function toggleSceneBookmarkRecorded(
     },
   );
 }
+
+/**
+ * 씬 북마크를 절대값으로(프로젝트당 1개 — 에이전트 scene_arrange 의 bookmark). value = {이름, 종류}, undefined = 풂.
+ * 토글(위)과 같은 service.run·같은 이름표(sceneBookmarkOn/Off)이고, 종류까지 같으면(이름만 같은 다른 종류 씬과 구분) 아무것도 하지
+ * 않는다(기록 없음). 저장이 끝난 뒤 기록된다. 돌려줌 = 기록한 이름표, 바뀌지 않았으면 undefined.
+ */
+export function setSceneBookmarkRecorded(
+  session: Session,
+  value: SceneBookmarkValue | undefined,
+  opts: SceneStructureUndoOptions = {},
+): Promise<string | undefined> {
+  const service = opts.service ?? undoService;
+  const ops = resolveOps(opts.ops);
+  const before = ops.getSceneBookmark(session.name);
+  if (before?.name === value?.name && before?.type === value?.type) return Promise.resolve(undefined);
+  const prev = before ? { ...before } : undefined;
+  const after = value ? { name: value.name, type: value.type } : undefined;
+  const label = after ? UNDO_TEXT.sceneBookmarkOn(after.name) : UNDO_TEXT.sceneBookmarkOff(prev?.name ?? '');
+  return Promise.resolve(
+    service.run(session, label, {
+      // 프로젝트 이름은 실행 시점 값(토글과 같음)
+      apply: () => ops.setSceneBookmark(session.name, after),
+      revert: () => ops.setSceneBookmark(session.name, prev),
+    }),
+  ).then(() => label);
+}

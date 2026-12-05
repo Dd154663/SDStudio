@@ -125,6 +125,7 @@
       { "spec": "../agentProjectListApp", "names": ["projectOpenInOtherWindow", "readAgentProjectList"], "why": "묶음 3 project_list — 작업 공간 스냅숏(메모리 값만 읽음 — 목록 재스캔·프로젝트 로드·저장 없음)과 다른 창 잠금 조회(읽기만). 서비스를 만지는 일은 그 파일에만" },
       { "spec": "../agentJobsApp", "names": ["agentJobsPort"], "why": "묶음 3 파트 3-6 job_status·job_cancel — 긴 작업 등록부의 창(메모리 기록 읽기·기다리기·중단 표시 세우기만, 저장·서비스 호출 없음). 등록부의 상태는 그 파일에만" },
       { "spec": "../agentProjectOpenApp", "names": ["openProjectForAgent"], "why": "묶음 3 project_open — 이 창의 프로젝트 바꾸기(사람이 일하는 중·다른 창 잠금이면 거부, 잠금 선점 → get → 대입 직전 동기 재확인 → 대입). 대입·잠금·서비스를 만지는 일은 그 파일에만" },
+      { "spec": "../agentSceneMarkApp", "names": ["sceneBookmarkForAgent", "sceneSeedGroupsForAgent"], "why": "빈 곳 메우기 1차 — 시드 그룹 읽기(화면 메뉴와 같은 listSceneSeedGroups)·씬 북마크 읽기(SessionService.getSceneBookmark, 메모리 값만). 읽기만" },
       { "spec": "../imageDetailInfo", "names": ["MODEL_VERSION_LABELS"] },
       { "spec": "../types", "types": ["PromptNode", "Session"] },
       { "spec": "../workflows/SDWorkFlow", "names": ["SDImageGenDef", "buildSDImageGenJob"] },
@@ -141,8 +142,9 @@
       { "spec": "../agentProjectDeepCopyApp", "names": ["inspectDeepCopyForAgent", "startDeepDuplicateForAgent"], "why": "묶음 3 파트 3-6 이미지 포함 복제 — 원본 이미지 세기(목록 읽기만)와, 사람이 일하는 중·원본·예약·재스캔 뒤 같은 동기 구간의 이름 확인을 거쳐 진행 창과 사람과 같은 서비스 함수(duplicateSessionDeep)를 시작하는 앱 파일(넘기기만)" },
       { "spec": "../agentProjectBatchApp", "names": ["batchCreateProjectsForAgent", "projectBatchAxesForAgent"], "why": "묶음 3 파트 3-7 여러 개 만들기 — 축 읽기(사람의 일괄 생성 탭이 열 때와 같은 읽기)와, 쓰기 가능 확인·재스캔 뒤 (새 폴더면 폴더·폴더 전용 사본·방금 만든 사본에만 덮기·지정을 한 함수로) 항목마다 같은 동기 구간의 이름 확인을 거쳐 사람과 같은 서비스 함수를 부르는 앱 파일(넘기기만)" },
       { "spec": "../agentSceneTemplateApp", "names": ["loadSceneTemplateForAgent", "makeSceneTemplateForAgent"], "why": "묶음 3 파트 3-8 씬 템플릿 — 만들기(조용한 쓰기 가능 판정·사람과 같은 마지막 방어선 → 재스캔 뒤 같은 동기 구간의 이름 확인 → 사람과 같은 서비스 함수 → 화면 없는 지정)와 불러오기(읽기만 — 사본 만들기 함수를 돌려주고 넣기는 scene_arrange 묶음)를 하는 앱 파일(넘기기만)" },
-      { "spec": "../agentCharacterPresetApp", "names": ["applyCharacterPresetWriteForAgent", "characterPresetBlockForAgent"], "why": "프로젝트 캐릭터 프리셋 쓰기(character_preset_write) — 닫혀 있는 기록 함수 editCharacterPresets 를 이 앱 파일에서만 부르고(삭제 함수 없음), 같은 기록 안에서 있던 프리셋 객체가 줄었으면 통째로 되돌려 실패로 답한다. 사람 충돌 재료(관리 창·순차 생성)는 읽기만(넘기기만)" },
+      { "spec": "../agentCharacterPresetApp", "names": ["applyCharacterPresetWriteForAgent", "characterPresetBlockForAgent", "replaceCharacterPresetTextsForAgent"], "why": "프로젝트 캐릭터 프리셋 쓰기(character_preset_write) — 닫혀 있는 기록 함수 editCharacterPresets 를 이 앱 파일에서만 부르고(삭제 함수 없음), 같은 기록 안에서 있던 프리셋 객체가 줄었으면 통째로 되돌려 실패로 답한다. 사람 충돌 재료(관리 창·순차 생성)는 읽기만(넘기기만). 빈 곳 메우기 1차에서 replaceCharacterPresetTextsForAgent(prompt_replace 의 캐릭터 프리셋 글 칸 — 모두 바꾸기 바깥 묶음 안의 editCharacterPresets 하위 칸, 글 칸 대입만)를 더함" },
       { "spec": "../agentImageAttachApp", "names": ["assignAttachedImagesForAgent", "readImageFileForAgent", "referenceModelForAgent", "storeImageForAgent"], "why": "이미지 붙이기(image_attach) — 바깥 이미지 읽기(backend.readExternalImage)·저장(imageService)·닫혀 있는 기록 함수 editCharacterPresets 와 editWorkflowFields 를 이 앱 파일에서만 부르고(삭제 함수 없음), 같은 기록 안에서 있던 프리셋·레퍼런스 항목이 빠졌으면 되돌려 실패로 답한다. 사람 충돌 재료는 agentCharacterPresetApp 의 것을 그대로(넘기기만)" },
+      { "spec": "../agentSceneMarkApp", "names": ["applySeedGroupStepForAgent", "recordSeedGroupsForAgent", "setSceneBookmarkForAgent"], "why": "빈 곳 메우기 1차 scene_arrange 의 seed_group·seed_ungroup·bookmark — 화면 우클릭 메뉴와 같은 시드 그룹 함수(create·assign·removeScenesFromSeedGroups)와 기록(editSeedGroups)을 이 앱 파일에서만 부르고(그룹 시드 값 setSceneSeedGroupSeed 는 두지 않음), 북마크는 토글과 같은 service.run·이름표의 절대값 기록 함수 setSceneBookmarkRecorded 로(넘기기만)" },
       { "spec": "../agentProjectFolderApp", "names": ["applyProjectFolderForAgent", "projectFolderSidecarForAgent"], "why": "묶음 3 프로젝트 폴더 정리 — 사람 화면과 같은 기록 래퍼(projectFolderUndo)를 묶음 하나로 부르는 앱 파일과 사이드카 저장 막힘 읽기(넘기기만)" },
       { "spec": "../batchInsert", "names": ["applyBatchInsertRecorded", "batchInsertSummary", "countBatchInsert", "insertTargetKind"] },
       { "spec": "../comboSlotOps", "names": ["applyComboSlotOps"], "types": ["ComboFirstPieceRule", "ComboSlotOp", "SlotPieceInit"] },
@@ -151,7 +153,9 @@
       { "spec": "../pieceUndo", "names": ["editPieceGroups", "editPieceLibrary"], "why": "프로젝트 조각 기록(A4 파트 5) — 화면과 같은 editPieceGroups·editPieceLibrary" },
       { "spec": "../presetArrange", "names": ["duplicatePresetOf", "newPresetNamed"], "why": "사전 세팅 구성 편집(A4 파트 4)의 새 프리셋·복제본 — 화면(PreSetEdtior)과 같은 함수" },
       { "spec": "../presetUndo", "names": ["editPresetList", "editWorkflowFields", "renamePresetRecorded", "selectWorkflowRecorded"], "types": ["WorkflowFieldType"] },
-      { "spec": "../sceneContentWrite", "names": ["applySceneContent"], "types": ["SceneContentHolder"], "why": "scene_write(생성 씬 내용 통째로 쓰기)의 대입 — 준비 단계(agentSceneWrite.ts)와 같은 순수 모듈의 함수(바뀌는 칸만 대입, 같은 id 의 살아 있는 조각 객체 다시 쓰기)" },
+      { "spec": "../sceneContentWrite", "names": ["applySceneContent", "applyVariantContent"], "types": ["SceneContentHolder", "VariantContentHolder"], "why": "scene_write(생성 씬 내용 통째로 쓰기)의 대입 — 준비 단계(agentSceneWrite.ts)와 같은 순수 모듈의 함수(바뀌는 칸만 대입, 같은 id 의 살아 있는 조각 객체 다시 쓰기). 빈 곳 메우기 1차에서 applyVariantContent·VariantContentHolder(변형 씬 — 같은 모듈의 대입, 첫 조각과 preset.prompt 이중 보관은 scene_edit 와 같은 규칙)를 더함" },
+      { "spec": "../variantBatch", "names": ["applyStrengthBatch", "splitStrengthTargets"], "why": "빈 곳 메우기 1차 scene_write(변형 씬)의 강도·노이즈 — 화면 일괄 강도 적용(P4)과 같은 대상 판정·대입 함수(순수 대입, 호출부가 editVariantScenesFields 기록 안에서 부름)" },
+      { "spec": "../i2iBatch", "names": ["parseUnitInterval", "workflowHasNoise"], "why": "빈 곳 메우기 1차 scene_write(변형 씬)의 강도·노이즈 값 — 화면과 같은 0~1·0.01 반올림 판정과 노이즈 칸이 있는 작업 종류(I2I) 판정(읽기만)" },
       { "spec": "../sceneCharacterPrompts", "names": ["getSceneCharacterPromptMode", "setSceneCharacterPromptMode"], "why": "scene_write 의 씬 캐릭터 방식 — 화면과 같은 단일 출처(유효 방식 읽기, 방식과 useSceneCharacterPrompts 를 함께 대입)" },
       { "spec": "../sceneArrange", "names": ["nameSortMoves", "newGenerationSceneJSON", "newGenerationSceneJSONWithColumns", "newSceneResolutionFields"], "why": "씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수" },
       { "spec": "../sceneEditingRegistry", "names": ["editingScenesNow"] },
@@ -164,7 +168,7 @@
       { "spec": "./agentActions", "types": ["AgentWriteReadiness"] },
       {
         "spec": "./agentWriteShared",
-        "types": ["AgentArrangeStep", "AgentBatchInsertCounts", "AgentBatchInsertOptions", "AgentPieceStep", "AgentPresetStep", "AgentReplaceParts", "AgentSceneBinBatch", "AgentSceneContentWrite", "AgentScenePromptEdit", "AgentWriteOps"]
+        "types": ["AgentArrangeStep", "AgentBatchInsertCounts", "AgentBatchInsertOptions", "AgentPieceStep", "AgentPresetStep", "AgentReplaceParts", "AgentSceneBinBatch", "AgentSceneContentWrite", "AgentScenePromptEdit", "AgentVariantContentWrite", "AgentWriteOps"]
       },
       { "spec": "mobx", "names": ["runInAction"] },
       { "spec": "uuid", "names": ["v4 as uuidv4"], "why": "조합 편집(A4 파트 2)의 새 조각 id·새 씬(A4 파트 3)의 빈 조각 id — 화면과 같은 uuid" }

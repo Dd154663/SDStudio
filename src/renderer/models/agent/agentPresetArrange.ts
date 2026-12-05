@@ -18,6 +18,10 @@
 // · 개정 번호: 사전 세팅 목록 번호(preset_detail 의 listRevision — 작업 종류별 이름 순서 + 지금 고른 것)만 대조한다.
 // · 충돌 대상(targets) = workflow: true — 사람이 사전 세팅 칸에서 입력 중이면 거부(preset_edit 와 같은 방식). 씬은 건드리지 않는다.
 // · 프리셋 이름은 프롬프트가 아니라 작성 방식 검사 대상이 아니다(edits 빈 목록).
+// · 순서(order — 빈 곳 메우기 1차): 그 작업 종류 프리셋 이름 **전부**를 새 순서로(순열 — 빠짐·없음·겹침은 각각 사유, 앞 연산이 만든·이름 바꾼
+//   프리셋도 그 뒤 이름으로). 지금 순서와 같으면 바뀐 것 없음. 실행은 화면의 그림체 카드 끌어 옮기기와 같은 Session.movePreset 을 자리마다
+//   (editPresetList 안 — 같은 프리셋 객체·새 배열, 고른 프리셋은 이름으로 고르므로 그대로). 사람 화면에서 순서를 바꾸는 곳은 그림체 카드 줄뿐이지만
+//   배열 순서는 드롭다운에도 그대로 보인다.
 // · 되돌리기: 실행기 arrangePresets 한 번 = 바깥 묶음 하나 = 1항목.
 // · 배열 변경 메서드를 쓰지 않는다(소스 검사) — 사본은 concat·filter·map 으로만.
 
@@ -25,6 +29,7 @@ import { validateName } from '../nameRules';
 import { PRESET_PANEL_NAME_KIND, presetCopyName, presetNameRules, presetPanelOf } from '../presetArrange';
 import type { PresetNameKind, PresetPanel } from '../presetArrange';
 import { ActionInputError, readArgs } from './agentActions';
+import { orderListProblem, readOrderNames } from './agentPieceEdit';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { presetListRevisionOf, presetRevisionOfTarget, resolvePresetTarget } from './agentPromptTools';
@@ -50,14 +55,18 @@ import {
 import type { AgentPresetLabelOp, AgentPresetStep, Prepared } from './agentWriteShared';
 import type { AgentReadDeps, AgentSessionView } from './agentReadTools';
 
-export const PRESET_ARRANGE_OP_NAMES = ['add', 'duplicate', 'rename', 'select'] as const;
+export const PRESET_ARRANGE_OP_NAMES = ['add', 'duplicate', 'rename', 'select', 'order'] as const;
 export type PresetArrangeOpName = (typeof PRESET_ARRANGE_OP_NAMES)[number];
 
 export type PresetArrangeOp =
   | { op: 'add'; name: string }
   | { op: 'duplicate'; name: string; newName?: string }
   | { op: 'rename'; name: string; newName: string }
-  | { op: 'select'; name: string };
+  | { op: 'select'; name: string }
+  | { op: 'order'; names: string[] };
+
+/** order 의 names 개수 상한(한 작업 종류의 프리셋 전부) */
+export const PRESET_ORDER_MAX = 500;
 
 export interface PresetArrangeInput {
   workflow: string | undefined;
@@ -65,13 +74,14 @@ export interface PresetArrangeInput {
   ops: PresetArrangeOp[];
 }
 
-type OpKey = 'name' | 'new_name';
-const OP_KEYS: readonly OpKey[] = ['name', 'new_name'];
+type OpKey = 'name' | 'new_name' | 'names';
+const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'names'];
 const OP_NEEDS: Readonly<Record<PresetArrangeOpName, readonly OpKey[]>> = {
   add: ['name'],
   duplicate: ['name'],
   rename: ['name', 'new_name'],
   select: ['name'],
+  order: ['names'],
 };
 const OP_OPTIONAL: Readonly<Partial<Record<PresetArrangeOpName, readonly OpKey[]>>> = {
   duplicate: ['new_name'],
@@ -103,6 +113,8 @@ export function parsePresetArrange(args: unknown): PresetArrangeInput {
     }
     const str = (k: OpKey) => itemString(o, k, w, PRESET_NAME_MAX_LENGTH, { nonEmpty: true });
     switch (n) {
+      case 'order':
+        return { op: n, names: readOrderNames(o, w, PRESET_NAME_MAX_LENGTH, PRESET_ORDER_MAX) };
       case 'add':
         return { op: n, name: str('name') as string };
       case 'duplicate': {
@@ -124,8 +136,10 @@ export function parsePresetArrange(args: unknown): PresetArrangeInput {
 export interface PresetArrangeOpView {
   at: number;
   op: PresetArrangeOpName;
-  /** add = 새 프리셋 이름, duplicate·rename = 원본, select = 고를 프리셋 */
-  name: string;
+  /** add = 새 프리셋 이름, duplicate·rename = 원본, select = 고를 프리셋(order 에는 없음) */
+  name?: string;
+  /** order: 고친 뒤 이름 순서 */
+  names?: string[];
   /** duplicate·rename 의 새 이름 */
   new_name?: string;
   /** select: 그 연산 직전에 고른 프리셋 */
@@ -167,6 +181,9 @@ export function noPresetListReason(title: string): string {
 export function noPanelReason(title: string): string {
   return `「${title}」 은 SDStudio 화면에 사전 세팅 목록 칸이 없는 작업 종류라 이 도구로 고치지 않습니다.`;
 }
+
+export const PRESET_ORDER_PROBLEM = (title: string, detail: string) =>
+  `order 의 names 는 「${title}」 의 프리셋 이름 전부(앞 연산이 만들거나 바꾼 이름은 그 뒤 이름)를 한 번씩 넣은 새 순서여야 합니다 — ${detail}. preset_detail 의 presetNames 를 고쳐서 넣으세요.`;
 
 function notFound(session: AgentSessionView, title: string, name: string): string {
   return `「${title}」 에 「${name}」 프리셋이 (그 연산 직전의) 목록에 없습니다(프로젝트 ${session.name}). preset_detail 의 presetNames 로 이름을 확인하세요.`;
@@ -261,6 +278,16 @@ export function preparePresetArrange(
       if (selIsType && selName === op.name) selName = name;
       steps = steps.concat([{ kind: 'rename', from: op.name, name }]);
       views = views.concat([{ at, op: 'rename', name: op.name, new_name: name, changed: true }]);
+    } else if (op.op === 'order') {
+      const now = names();
+      const bad = orderListProblem(op.names, now);
+      if (bad) return fail(at, op, PRESET_ORDER_PROBLEM(title, bad));
+      const changed = op.names.some((x, i) => x !== now[i]);
+      if (changed) {
+        list = op.names.map((x) => list.find((p) => p.name === x) as { name: string });
+        steps = steps.concat([{ kind: 'order', names: op.names.slice() }]);
+      }
+      views = views.concat([{ at, op: 'order', names: op.names.slice(), changed }]);
     } else {
       if (!selIsType) return fail(at, op, selectOtherWorkflowReason(sel?.workflowType, type));
       if (!names().includes(op.name)) return fail(at, op, notFound(session, title, op.name));
@@ -309,15 +336,18 @@ function labelOpsOf(plan: PresetArrangePlan): AgentPresetLabelOp[] {
   return plan.views
     .filter((v) => v.changed)
     .map((v): AgentPresetLabelOp => {
+      const name = v.name ?? '';
       switch (v.op) {
         case 'add':
-          return { op: 'add', name: v.name };
+          return { op: 'add', name };
         case 'duplicate':
-          return { op: 'duplicate', name: v.name, newName: v.new_name ?? '' };
+          return { op: 'duplicate', name, newName: v.new_name ?? '' };
         case 'rename':
-          return { op: 'rename', name: v.name, newName: v.new_name ?? '' };
+          return { op: 'rename', name, newName: v.new_name ?? '' };
+        case 'order':
+          return { op: 'order' };
         default:
-          return { op: 'select', name: v.name };
+          return { op: 'select', name };
       }
     });
 }
@@ -400,7 +430,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput) {
       tool: 'preset_arrange' as const,
       label: labelOf(ctx.deps, plan),
       changedCount: changedCountOf(plan),
-      targets: plan.views.filter((v) => v.changed).map((v) => v.new_name ?? v.name),
+      targets: plan.views.filter((v) => v.changed).map((v) => v.new_name ?? v.name ?? plan.workflowTitle),
     }),
   };
 }
@@ -410,7 +440,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput) {
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH });
 
 export const PRESET_ARRANGE_DESCRIPTION =
-  '사전 세팅(그림체 프리셋) 목록을 순서대로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit, 지우기·순서는 못 함). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만).';
+  '사전 세팅(그림체 프리셋) 목록을 순서대로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit, 지우기는 못 함). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
 
 export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'preset_arrange',
@@ -443,8 +473,9 @@ export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, 
             },
             name: NAME_PROP(),
             new_name: NAME_PROP(),
+            names: { type: 'array', minItems: 1, maxItems: PRESET_ORDER_MAX, items: NAME_PROP() },
           },
-          required: ['op', 'name'],
+          required: ['op'],
           additionalProperties: false,
         },
       },

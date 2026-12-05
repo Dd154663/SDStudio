@@ -45,6 +45,7 @@ import { recordScenesCreated } from '../sceneStructureUndo';
 import type { SceneStructureOps } from '../sceneStructureUndo';
 import { nameSortMoves, newGenerationSceneJSON, newGenerationSceneJSONWithColumns, newSceneResolutionFields } from '../sceneArrange';
 import { suggestFolderCopyName } from '../copyName';
+import { createSceneSeedGroup, readSceneSeedGroup, setSceneSeedGroupSeed } from '../sceneSeedGroups';
 import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
@@ -821,5 +822,212 @@ describe('scene_arrange — order(그 종류 씬 이름 전부를 새 순서로)
       expect(r.isError).toBe(true);
     }
     expect(SCENE_ARRANGE_DESCRIPTION).toContain('order(names');
+  });
+});
+
+// ── 빈 곳 메우기 1차 — 시드 그룹(seed_group·seed_ungroup)·씬 북마크(bookmark) ──
+
+const groupOf = (s: Session, name: string, type: 'scene' | 'inpaint' = 'scene') =>
+  readSceneSeedGroup(s.getScene(type, name) as any)?.id;
+
+describe('scene_arrange — seed_group·seed_ungroup', () => {
+  test('새 그룹(2개 이상) → 같은 그룹 id, 결과 seedGroups, 1항목 「시드 그룹 설정」, 되돌리기 한 번에 처음과 같음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_group', names: ['A', 'b'] }] });
+    expect(r.isError).toBeFalsy();
+    expect(groupOf(s, 'A')).toBeDefined();
+    expect(groupOf(s, 'A')).toBe(groupOf(s, 'b'));
+    expect(groupOf(s, 'C')).toBeUndefined();
+    expect(data(r).ops).toEqual([{ at: 0, op: 'seed_group', names: ['A', 'b'], newGroup: true, changed: true }]);
+    expect(data(r).seedGroups).toEqual([{ label: 'A', names: ['A', 'b'], hasSeed: false }]);
+    const label = UNDO_TEXT.agentSeedGroupSet(2);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    await service.redo(s);
+    expect(groupOf(s, 'A')).toBe(groupOf(s, 'b'));
+  });
+
+  test('name 을 주면 그 씬의 그룹에 넣음(그룹 시드가 있으면 따라감), seed_ungroup 은 그룹에 있던 씬만 바뀜', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    createSceneSeedGroup(s, [s.scenes.get('A')!, s.scenes.get('b')!] as any);
+    setSceneSeedGroupSeed(s, groupOf(s, 'A')!, 1234);
+    let r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_group', name: 'A', names: ['C', 'b'] }] });
+    expect(r.isError).toBeFalsy();
+    expect(groupOf(s, 'C')).toBe(groupOf(s, 'A'));
+    expect(readSceneSeedGroup(s.scenes.get('C') as any)?.seed).toBe(1234);
+    // b 는 이미 그 그룹 — 바뀐 씬에서 빠짐
+    expect(data(r).ops).toEqual([{ at: 0, op: 'seed_group', name: 'A', names: ['C'], newGroup: false, changed: true }]);
+    expect(data(r).seedGroups).toEqual([{ label: 'A', names: ['C', 'A', 'b'], hasSeed: true }]);
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_ungroup', names: ['C', 'A'] }] });
+    expect(r.isError).toBeFalsy();
+    expect([groupOf(s, 'C'), groupOf(s, 'A')]).toEqual([undefined, undefined]);
+    expect(groupOf(s, 'b')).toBeDefined();
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentSeedGroupSet(1), UNDO_TEXT.agentSeedGroupRemove(2)]);
+    // 이미 그룹에 없는 씬만 → 바뀐 것 없음(기록 없음)
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_ungroup', names: ['C'] }] });
+    expect(data(r).ops).toEqual([{ at: 0, op: 'seed_ungroup', names: [], changed: false }]);
+    expect(service.entries(s).past).toHaveLength(2);
+  });
+
+  test('다른 연산과 섞어도 1항목 — 복제한 씬은 원본 그룹을 따라가고, 추가한 씬을 새 그룹으로 묶을 수 있음. 되돌리기 한 번에 처음과 같음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops, trash } = fakeStructure();
+    const deps = depsWith(service, ops);
+    createSceneSeedGroup(s, [s.scenes.get('A')!, s.scenes.get('b')!] as any);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [
+        { op: 'duplicate', name: 'A', new_name: 'A2' },
+        { op: 'add', name: 'N' },
+        { op: 'seed_group', names: ['N', 'C'] },
+        { op: 'seed_ungroup', names: ['b'] },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(groupOf(s, 'A2')).toBe(groupOf(s, 'A'));
+    expect(groupOf(s, 'N')).toBe(groupOf(s, 'C'));
+    expect(groupOf(s, 'b')).toBeUndefined();
+    expect(data(r).seedGroups).toEqual([
+      { label: 'A', names: ['A', 'A2'], hasSeed: false },
+      { label: 'B', names: ['C', 'N'], hasSeed: false },
+    ]);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentSceneArrange('생성', 4)]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(Array.from(trash.keys()).sort()).toEqual(['A2', 'N']);
+  });
+
+  test('거부: 새 그룹 1개·그룹에 없는 name·없는 씬·겹친 이름(입력)·읽기 없음 — 아무것도 바꾸지 않음, 미리보기는 불변', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const before = JSON.stringify(s.toJSON());
+    const rev = await listRev(deps);
+    let r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_group', names: ['A'] }] });
+    expect(data(r).problems[0].reason).toMatch(/2개 이상/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_group', name: 'C', names: ['A'] }] });
+    expect(data(r).problems[0].reason).toMatch(/시드 그룹에 없습니다/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'add', name: 'N' }, { op: 'seed_group', names: ['A', 'Z'] }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/Z/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_ungroup', names: ['A', 'A'] }] });
+    expect(r.isError).toBe(true);
+    const noRead = { ...deps, sceneSeedGroups: undefined };
+    r = await call(noRead, { list_revision: rev, ops: [{ op: 'seed_group', names: ['A', 'b'] }] });
+    expect(data(r).problems[0].reason).toMatch(/시드 그룹을 읽을 수 없어/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_group', names: ['A', 'b'] }] }, { mode: 'plan' });
+    expect(data(r).preview).toBe(true);
+    expect(data(r).seedGroups).toEqual([{ label: null, names: ['A', 'b'], hasSeed: false }]);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('변형 씬 목록도(탭별 그룹)', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const r = await call(deps, { type: 'inpaint', list_revision: await listRev(deps, 'inpaint'), ops: [{ op: 'seed_group', names: ['V', 'W'] }] });
+    expect(r.isError).toBeFalsy();
+    expect(groupOf(s, 'V', 'inpaint')).toBe(groupOf(s, 'W', 'inpaint'));
+    // 요약에 이름표
+    const items = data(await runAgentTool('scene_list', { type: 'inpaint' }, deps)).items;
+    expect(items.map((i: any) => i.seedGroup)).toEqual(['A', 'A']);
+  });
+});
+
+describe('scene_arrange — bookmark', () => {
+  function bookmarkStructure() {
+    const base = fakeStructure();
+    let mark: { name: string; type: 'scene' | 'inpaint' } | undefined;
+    const ops: SceneStructureOps = {
+      ...base.ops,
+      getSceneBookmark: () => mark,
+      setSceneBookmark: jest.fn(async (_p: string, v: { name: string; type: 'scene' | 'inpaint' } | undefined) => {
+        mark = v;
+      }),
+    };
+    return { ops, now: () => mark };
+  }
+  function bookmarkDeps(service: UndoService, ops: SceneStructureOps, recs?: AgentActivityRecord[]): AgentReadDeps {
+    return {
+      ...depsWith(service, ops, recs),
+      sceneBookmark: () => ops.getSceneBookmark('프로젝트') as { name: string; type: 'scene' | 'inpaint' } | undefined,
+    };
+  }
+
+  test('북마크를 그 씬으로 → 결과 sceneBookmark, 1항목(토글과 같은 이름표), 되돌리기·다시 실행, 같은 값은 바뀐 것 없음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops, now } = bookmarkStructure();
+    const recs: AgentActivityRecord[] = [];
+    const deps = bookmarkDeps(service, ops, recs);
+    let r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'bookmark', name: 'A' }] });
+    expect(r.isError).toBeFalsy();
+    expect(now()).toEqual({ name: 'A', type: 'scene' });
+    expect(data(r).sceneBookmark).toEqual({ name: 'A', type: 'scene' });
+    expect(data(r).ops).toEqual([{ at: 0, op: 'bookmark', name: 'A', changed: true }]);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.sceneBookmarkOn('A')]);
+    expect(data(r).undo.label).toBe(UNDO_TEXT.sceneBookmarkOn('A'));
+    expect(recs[0].undoEntryId).toBe(service.entries(s).past[0].id);
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'bookmark', name: 'A' }] });
+    expect(data(r).changedCount).toBe(0);
+    expect(service.entries(s).past).toHaveLength(1);
+    await service.undo(s);
+    expect(now()).toBeUndefined();
+    await service.redo(s);
+    expect(now()).toEqual({ name: 'A', type: 'scene' });
+    // 변형 씬으로 옮기고, 생략 = 풂
+    r = await call(deps, { type: 'inpaint', list_revision: await listRev(deps, 'inpaint'), ops: [{ op: 'bookmark', name: 'V' }] });
+    expect(now()).toEqual({ name: 'V', type: 'inpaint' });
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'bookmark' }] });
+    expect(r.isError).toBeFalsy();
+    expect(now()).toBeUndefined();
+    expect(service.entries(s).past.map((e) => e.label).slice(-1)).toEqual([UNDO_TEXT.sceneBookmarkOff('V')]);
+  });
+
+  test('거부: 다른 op 과 함께(입력)·없는 씬·목록 번호 다름·읽기 없음. 계획 모드는 불변', async () => {
+    makeSession();
+    const service = makeService();
+    const { ops, now } = bookmarkStructure();
+    const deps = bookmarkDeps(service, ops);
+    const rev = await listRev(deps);
+    let r = await call(deps, { list_revision: rev, ops: [{ op: 'bookmark', name: 'A' }, { op: 'sort_by_name' }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/혼자/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'bookmark', name: 'Z' }] });
+    expect(data(r).problems[0].reason).toMatch(/Z/);
+    r = await call(deps, { list_revision: 'x', ops: [{ op: 'bookmark', name: 'A' }] });
+    expect(r.isError).toBe(true);
+    r = await call({ ...deps, sceneBookmark: undefined }, { list_revision: rev, ops: [{ op: 'bookmark', name: 'A' }] });
+    expect(data(r).problems[0].reason).toMatch(/북마크를 읽거나 쓸 수 없어/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'bookmark', name: 'A' }] }, { mode: 'plan' });
+    expect(data(r).preview).toBe(true);
+    expect(data(r).sceneBookmark).toEqual({ name: 'A', type: 'scene' });
+    expect(now()).toBeUndefined();
+    expect(ops.setSceneBookmark).not.toHaveBeenCalled();
+    expect(SCENE_ARRANGE_DESCRIPTION).toContain('bookmark(name?');
+  });
+
+  test('저장 실패 → 실패 답(일부 바뀌었을 수 있음 문장), 기록 없음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops } = bookmarkStructure();
+    (ops.setSceneBookmark as jest.Mock).mockImplementationOnce(async () => {
+      throw new Error('디스크');
+    });
+    const deps = bookmarkDeps(service, ops);
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'bookmark', name: 'A' }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/디스크/);
+    expect(text(r)).toMatch(/일부만 바뀌었을 수 있습니다/);
+    expect(service.entries(s).past).toHaveLength(0);
   });
 });

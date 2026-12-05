@@ -63,6 +63,9 @@
 //     여기서는 넘기기만 한다(되돌리기 1항목을 잡는 marked 로 감쌈).
 //   · 이미지 붙이기(image_attach): 실제 호출(바깥 이미지 읽기·저장·기록 함수·줄어듦 확인)은 models/agentImageAttachApp.ts.
 //     여기서는 넘기기만 한다(대입만 marked 로 감쌈 — 읽기·저장은 프로젝트 상태를 바꾸지 않음).
+//   · 순서 연산(빈 곳 메우기 1차): 조각 order = 같은 묶음의 editPieceLibrary 안에서 같은 조각 객체를 새 순서로 한 번 대입(화면 끌어 옮기기와 같은 자료),
+//     사전 세팅 order = editPresetList 안에서 화면 카드 끌어 옮기기와 같은 Session.movePreset 을 자리마다. 모두 바꾸기의 캐릭터 프리셋 칸 = 같은 바깥
+//     묶음 안에서 models/agentCharacterPresetApp.ts 의 replaceCharacterPresetTextsForAgent(editCharacterPresets 하위 칸 — 넘기기만).
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -91,8 +94,10 @@ import { recordSceneOrder } from '../sceneOrderUndo';
 import { recordSceneRename, recordScenesCreated } from '../sceneStructureUndo';
 import type { SceneStructureOps } from '../sceneStructureUndo';
 import { beginSceneDelete, restoreSceneFromTrashRecorded } from '../deleteUndo';
-import { applySceneContent } from '../sceneContentWrite';
-import type { SceneContentHolder } from '../sceneContentWrite';
+import { applySceneContent, applyVariantContent } from '../sceneContentWrite';
+import type { SceneContentHolder, VariantContentHolder } from '../sceneContentWrite';
+import { applyStrengthBatch, splitStrengthTargets } from '../variantBatch';
+import { parseUnitInterval, workflowHasNoise } from '../i2iBatch';
 import { getSceneCharacterPromptMode, setSceneCharacterPromptMode } from '../sceneCharacterPrompts';
 import type { AgentWriteReadiness } from './agentActions';
 import type {
@@ -105,6 +110,7 @@ import type {
   AgentSceneBinBatch,
   AgentSceneContentWrite,
   AgentScenePromptEdit,
+  AgentVariantContentWrite,
   AgentWriteOps,
 } from './agentWriteShared';
 import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
@@ -115,7 +121,12 @@ import { loadSceneTemplateForAgent, makeSceneTemplateForAgent } from '../agentSc
 import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
 import { inspectDeepCopyForAgent, startDeepDuplicateForAgent } from '../agentProjectDeepCopyApp';
 import { batchCreateProjectsForAgent, projectBatchAxesForAgent } from '../agentProjectBatchApp';
-import { applyCharacterPresetWriteForAgent, characterPresetBlockForAgent } from '../agentCharacterPresetApp';
+import {
+  applyCharacterPresetWriteForAgent,
+  characterPresetBlockForAgent,
+  replaceCharacterPresetTextsForAgent,
+} from '../agentCharacterPresetApp';
+import { applySeedGroupStepForAgent, recordSeedGroupsForAgent, setSceneBookmarkForAgent } from '../agentSceneMarkApp';
 import {
   assignAttachedImagesForAgent,
   readImageFileForAgent,
@@ -259,6 +270,40 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       { service },
     );
   };
+  /**
+   * 변형 씬 내용 통째로 쓰기(scene_write type 'inpaint' — 빈 곳 메우기 1차) — editVariantScenesFields(바뀌는 씬들, keys) 한 번 = 1항목.
+   * 그 안에서 준비 단계와 같은 sceneContentWrite.applyVariantContent 를 씬마다. 강도·노이즈 = 화면 일괄 편집과 같은 applyStrengthBatch
+   * (강도를 주지 않고 노이즈만 줬으면 지금 강도 값을 그대로 넘긴다).
+   */
+  const applyVariantContentsNow = (
+    s: Session,
+    items: readonly AgentVariantContentWrite[],
+    keys: VariantFieldKeys,
+    label: string,
+  ): void => {
+    const makers = {
+      makePiece: (init: SlotPieceInit) => PromptPiece.fromJSON({ ...init, id: uuidv4() }),
+      newId: () => uuidv4(),
+      setStrengthNoise: (holder: VariantContentHolder, strength: number | undefined, noise: number | undefined) => {
+        const sc = holder as unknown as InpaintScene;
+        const cur = sc.preset?.strength;
+        const st = strength ?? (typeof cur === 'number' ? cur : undefined);
+        if (st === undefined) throw new Error(`변형 씬 「${sc.name}」의 강도 값을 읽지 못해 노이즈를 쓰지 않았습니다.`);
+        applyStrengthBatch([sc], { strength: st, ...(noise !== undefined ? { noise } : {}) });
+      },
+    };
+    editVariantScenesFields(
+      s,
+      items.map((it) => it.scene as unknown as InpaintScene),
+      keys,
+      () => label,
+      () =>
+        runInAction(() => {
+          for (const it of items) applyVariantContent(it.scene as unknown as VariantContentHolder, it.spec, it.fields, makers);
+        }),
+      { service },
+    );
+  };
   /** 되돌리기 기록에 넘길 씬 구조 서비스(테스트가 줬을 때만 — 없으면 sceneStructureUndo 의 배선 그대로) */
   const structureOpt = options.structureOps ? { ops: options.structureOps } : {};
   /** 같은 것을 deleteUndo 의 이름(sceneOps)으로(테스트가 줬을 때만 — 없으면 models/index 의 configureDeleteUndo 배선) */
@@ -284,6 +329,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       return sc;
     };
     flushSceneFieldEdit();
+    // 시드 그룹 단계(빈 곳 메우기 1차)가 있으면 단계 전체를 화면과 같은 editSeedGroups 기록으로 한 번 더 감싼다(같은 바깥 묶음 = 1항목)
+    const hasSeedStep = steps.some((st) => st.kind === 'seed_new' || st.kind === 'seed_join' || st.kind === 'seed_leave');
+    const withSeedRecord = (run: () => void) =>
+      hasSeedStep ? recordSeedGroupsForAgent(s, type, label, run, { service }) : run();
     const group = service.beginGroup(s, label);
     try {
       recordSceneOrder(
@@ -291,6 +340,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         type,
         label,
         () =>
+          withSeedRecord(() =>
           runInAction(() => {
             for (const step of steps) {
               if (step.kind === 'add') {
@@ -323,12 +373,16 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
               } else if (step.kind === 'order') {
                 // 그 종류 씬 이름 전부의 순열(준비 단계가 거름) — 순서 변경의 단일 지점 한 번
                 s.reorderScenes(type, step.names.map(sceneOf));
+              } else if (step.kind === 'seed_new' || step.kind === 'seed_join' || step.kind === 'seed_leave') {
+                // 화면 우클릭 메뉴와 같은 시드 그룹 함수(폴더 밖 agentSceneMarkApp). 준비 단계가 사본에서 된다고 본 단계 — 안 되면 던진다
+                applySeedGroupStepForAgent(s, type, step);
               } else {
                 const list = s.getScenes(type);
                 for (const m of nameSortMoves(list, list)) s.moveScene(m.scene, m.index);
               }
             }
           }),
+          ),
         service,
       );
       recordScenesCreated(s, created, label, { service, ...structureOpt });
@@ -374,6 +428,20 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
           created = created.concat([preset]);
         } else if (step.kind === 'rename') {
           renamePresetRecorded(s, presetOf(step.from), step.name, { service });
+        } else if (step.kind === 'order') {
+          // 화면의 카드 끌어 옮기기와 같은 Session.movePreset(새 배열로 갈아 끼움 — 같은 프리셋 객체·고른 이름 그대로)을 자리마다
+          editPresetList(
+            s,
+            label,
+            () => {
+              step.names.forEach((name, to) => {
+                const from = (s.presets.get(type) ?? []).findIndex((p) => p?.name === name);
+                if (from < 0) throw new Error(`사전 세팅 구성 편집: 프리셋 「${name}」을(를) 찾지 못했습니다.`);
+                if (from !== to) s.movePreset(type, from, to);
+              });
+            },
+            { service },
+          );
         } else {
           selectWorkflowRecorded(s, { workflowType: type, presetName: step.name }, UNDO_TEXT.presetSelect(step.name), {
             service,
@@ -423,6 +491,23 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
           service,
         });
         added = true;
+      } else if (step.kind === 'order') {
+        // 화면의 조각 끌어 옮기기(movePieceInLibrary)와 같은 자료 — 같은 조각 객체를 새 순서로(준비 단계가 이름이 겹치지 않는 순열만 넘김)
+        const lib = groupOf(step.group);
+        const next = step.names.map((name) => lib.pieces.find((p) => p.name === name));
+        if (next.length !== lib.pieces.length || next.some((p) => !p)) {
+          throw new Error(`조각 편집: 그룹 「${step.group}」의 조각 순서를 맞추지 못했습니다.`);
+        }
+        editPieceLibrary(
+          s,
+          lib,
+          (g) => UNDO_TEXT.pieceMove(g),
+          () =>
+            runInAction(() => {
+              lib.pieces = next as Piece[];
+            }),
+          { service },
+        );
       } else {
         const lib = groupOf(step.group);
         const piece = lib.pieces.find((p) => p.name === step.name);
@@ -481,6 +566,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         );
       }
       if (parts.pieces.length > 0) applyPieceSteps(s, parts.pieces);
+      // 캐릭터 프리셋 글 칸(빈 곳 메우기 1차) — 앱 쪽 editCharacterPresets 하위 칸(적용된 사본은 그대로 — 화면의 「모두 변환」과 같음)
+      if (parts.characterPresets && parts.characterPresets.length > 0) {
+        replaceCharacterPresetTextsForAgent(s, parts.characterPresets, label, { service });
+      }
     } finally {
       group.commit();
     }
@@ -555,6 +644,15 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       marked(s, label, () => applySceneContentsNow(s, items, keys, label));
     },
+    applyVariantContents(session, items, keys, label) {
+      const s = session as unknown as Session;
+      marked(s, label, () => applyVariantContentsNow(s, items, keys as VariantFieldKeys, label));
+    },
+    variantStrengthKinds: (scene) => {
+      const sc = scene as unknown as InpaintScene;
+      return { strength: splitStrengthTargets([sc]).targets.length > 0, noise: workflowHasNoise(sc.workflowType) && !!sc.preset };
+    },
+    unitValue: (raw) => parseUnitInterval(String(raw)),
     characterPresetBlockNow: () => characterPresetBlockForAgent(),
     applyCharacterPresetWrite(session, steps, label) {
       const s = session as unknown as Session;
@@ -679,6 +777,27 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return restored as unknown as Awaited<ReturnType<AgentWriteOps['bringBackScene']>>;
     },
+    async setSceneBookmark(session, value) {
+      const s = session as unknown as Session;
+      lastEntry = undefined;
+      let before: number | undefined;
+      let known = true;
+      try {
+        before = topUndoEntryId(service, s);
+      } catch {
+        known = false;
+      }
+      // 첫 await 전에 저장이 시작된다(setSceneBookmarkRecorded 의 service.run 이 apply 를 바로 부름). 기록은 저장이 끝난 뒤 그 함수가 한다
+      const label = await setSceneBookmarkForAgent(s, value, { service, ...structureOpt });
+      if (label === undefined) return { changed: false, label: null };
+      try {
+        const id = known ? newTopUndoEntryId(service, s, before, label) : undefined;
+        if (id !== undefined) lastEntry = { session: s, id };
+      } catch {
+        lastEntry = undefined;
+      }
+      return { changed: true, label };
+    },
     countBatchInsert: (scenes, opts) => countBatchInsert(scenes as unknown as GenericScene[], opts),
     batchInsertSummary: (counts, target, position, mode) => batchInsertSummary(counts, target, position, mode),
     insertTargetKind: (scene) => insertTargetKind(scene as unknown as GenericScene),
@@ -689,8 +808,14 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
       sceneWrite: (names) => UNDO_TEXT.agentSceneWrite(names),
       characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
-      imageAttach: (preset, count) =>
-        preset === null ? UNDO_TEXT.agentReferenceAdd(count) : UNDO_TEXT.agentImageAttachPreset(preset),
+      imageAttach: (preset, count, editCount = 0) =>
+        editCount > 0
+          ? preset === null
+            ? UNDO_TEXT.agentReferenceEdit(editCount)
+            : UNDO_TEXT.agentReferenceEditPreset(preset)
+          : preset === null
+            ? UNDO_TEXT.agentReferenceAdd(count)
+            : UNDO_TEXT.agentImageAttachPreset(preset),
       // 실제로 바뀐 연산이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기 — 문구는 UNDO_TEXT 한 곳)
       sceneArrange: (kindWord, changed) => {
         const one = changed.length === 1 ? changed[0] : undefined;
@@ -700,6 +825,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         if (one.op === 'move') return UNDO_TEXT.agentSceneMove(one.name);
         if (one.op === 'order') return UNDO_TEXT.agentSceneOrder(kindWord);
         if (one.op === 'add_from_template') return UNDO_TEXT.agentSceneTemplateImport(one.template, one.count);
+        if (one.op === 'seed_group') return UNDO_TEXT.agentSeedGroupSet(one.count);
+        if (one.op === 'seed_ungroup') return UNDO_TEXT.agentSeedGroupRemove(one.count);
         return UNDO_TEXT.agentSceneSort(kindWord);
       },
       sceneRename: (from, to) => UNDO_TEXT.agentSceneRename(from, to),
@@ -710,12 +837,14 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         if (one.op === 'add') return UNDO_TEXT.agentPresetAdd(one.name);
         if (one.op === 'duplicate') return UNDO_TEXT.agentPresetDuplicate(one.name, one.newName);
         if (one.op === 'rename') return UNDO_TEXT.agentPresetRename(one.name, one.newName);
+        if (one.op === 'order') return UNDO_TEXT.agentPresetOrder(title);
         return UNDO_TEXT.agentPresetSelect(one.name);
       },
       pieceEdit: (changed) => {
         const one = changed.length === 1 ? changed[0] : undefined;
         if (!one) return UNDO_TEXT.agentPieceEdit(changed.length);
         if (one.op === 'add_group') return UNDO_TEXT.agentPieceGroupAdd(one.group);
+        if (one.op === 'order') return UNDO_TEXT.agentPieceOrder(one.group);
         const ref = `<${one.group}.${one.name}>`;
         if (one.op === 'add_piece') return UNDO_TEXT.agentPieceAdd(ref);
         return one.textChanged ? UNDO_TEXT.agentPieceText(ref) : UNDO_TEXT.agentPieceMulti(ref);

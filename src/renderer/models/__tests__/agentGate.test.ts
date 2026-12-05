@@ -718,7 +718,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         // A4 파트 4 — 사전 세팅 목록 구성(추가·복제·이름·고르기), 고르기는 생성에 쓰는 그림체를 바꿈, add·duplicate 는 선택 불변
         expect(t.description).toContain('duplicate(name, new_name? — 끝에, 고른 것은 그대로)');
         expect(t.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
-        expect(t.description).toContain('지우기·순서는 못 함');
+        expect(t.description).toContain('지우기는 못 함');
       } else if (t.name === 'piece_edit') {
         // A4 파트 5 — 이 프로젝트의 조각만, 이름 바꾸기·지우기·전역은 못 함, 글을 고치면 쓰는 씬이 모두 바뀜
         expect(t.description).toContain('이 프로젝트의 프롬프트 조각');

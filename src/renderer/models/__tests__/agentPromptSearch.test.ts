@@ -259,6 +259,7 @@ describe('prompt_search — 범위와 결과', () => {
       scenes: { results: 8, scenes: 3 },
       presets: { results: 5, presets: 4 }, // 기본·두번째·추가 프롬프트·이지 공용 값
       pieces: { results: 4, pieces: 4 },
+      characterPresets: { results: 0, presets: 0 },
     });
     expect(d.total).toBe(17);
     expect(d.matches).toBe(17);
@@ -464,6 +465,7 @@ describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
       scenes: { results: 0, scenes: 0 },
       presets: { results: 0, presets: 0 },
       pieces: { results: 0, pieces: 0 },
+      characterPresets: { results: 0, presets: 0 },
     });
   });
 
@@ -703,7 +705,7 @@ describe('읽기 전용·비용', () => {
 describe('설명', () => {
   test('범위·두 방식·쓰기 도구에 넣는 법·tag_search 와의 차이(쪽 나누기는 서버 안내문)', () => {
     const d = PROMPT_SEARCH_DESCRIPTION;
-    expect(d).toContain('프롬프트 칸(씬·프로젝트 사전 세팅·조각)');
+    expect(d).toContain('프롬프트 칸(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋)');
     expect(d).toContain('text(기본) = 부분 일치');
     expect(d).toContain('tag = 쉼표로 나눈 구획이 통째로 같음');
     expect(d).toContain('tag_search');

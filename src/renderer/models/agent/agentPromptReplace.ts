@@ -3,8 +3,12 @@
 //
 // · 찾는 규칙·범위 = prompt_search 와 한 벌: 같은 함수(agentPromptSearch.collectPromptHits·matcherOf·tagQueryOf)로 같은 칸을 같은 일치
 //   방식으로 찾는다. 그중 쓰기 도구가 고칠 수 있는 칸(결과의 tool 이 있는 것)만 바꾼다 — 씬(생성·변형) 프롬프트 칸, 프로젝트 사전 세팅의
-//   프롬프트 칸, 이 프로젝트의 가려지지 않은 조각. 전역 조각·가려진 조각은 세기만 하고 바꾸지 않는다(notReplaced). 글로벌 프리셋·캐릭터
-//   프리셋·씬 이름·프로젝트 이름은 찾는 범위에도 없다(화면의 「모두 변환」보다 좁음 — 그래서 사람 확인 창 없이 scene_edit 여러 건과 같은 위험).
+//   프롬프트 칸, 이 프로젝트의 가려지지 않은 조각, 이 프로젝트 캐릭터 프리셋의 세 글 칸(빈 곳 메우기 1차). 전역 조각·가려진 조각은 세기만 하고
+//   바꾸지 않는다(notReplaced). 글로벌 프리셋·글로벌 캐릭터 프리셋·씬 이름·프로젝트 이름은 찾는 범위에도 없다(화면의 「모두 변환」보다 좁음 —
+//   그래서 사람 확인 창 없이 scene_edit 여러 건과 같은 위험).
+// · 캐릭터 프리셋: 화면의 「모두 변환」과 같이 프리셋의 글 칸만 바꾸고 적용된 사본(공용 설정)은 건드리지 않는다(다시 적용은 character_preset_write
+//   의 apply). 바꿀 곳이 캐릭터 프리셋에 있을 때만 character_preset_write 와 같은 차단(관리 창 열림·순차 생성 중 — characterPresetBlockNow,
+//   같은 사유 글)을 건다 — 실제 호출이면 거부, 미리보기면 conflicts 로 알림. 실행은 같은 바깥 묶음 안의 앱 쪽 editCharacterPresets 하위 칸.
 // · 바꾸는 규칙:
 //     text = promptFind.findPromptMatches(화면의 「이 칸에서 찾기」와 같은 함수 — 대소문자 무시, 주석 안 포함)의 일치를 replacement 로
 //     tag  = 구획(쉼표·줄바꿈)의 장식(가중치·괄호·앞뒤 공백·artist: 접두)은 두고 알맹이만. 구획 나누기는 작성 방식 검사(promptCheckTerms)와
@@ -41,6 +45,7 @@ import {
   matcherOf,
   parsePromptSearch,
   PROMPT_SEARCH_QUERY_MAX_LENGTH,
+  PROMPT_SEARCH_SCOPES,
   tagQueryOf,
 } from './agentPromptSearch';
 import type { PromptHit, PromptHitWhere, PromptSearchMatch, PromptSearchScope, TagQuery } from './agentPromptSearch';
@@ -68,7 +73,14 @@ import {
   UNDO_HINT,
   writerAvailable,
 } from './agentWriteShared';
-import type { AgentPieceStep, AgentWorkflowReplace, Prepared, WriteProblem } from './agentWriteShared';
+import type {
+  AgentCharacterPresetReplace,
+  AgentPieceStep,
+  AgentWorkflowReplace,
+  Prepared,
+  WriteProblem,
+} from './agentWriteShared';
+import { CHARACTER_PRESET_CYCLING, CHARACTER_PRESET_MANAGER_OPEN, characterPresetRevisionOf } from './agentCharacterPresetWrite';
 import { promptCheckTerms } from './promptStyleCheck';
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSessionView } from './agentReadTools';
@@ -269,6 +281,7 @@ function whereLabel(w: PromptHitWhere): string {
     const idx = w.index !== undefined ? ` 캐릭터 ${w.index}${w.part === 'uc' ? ' 네거티브' : ''}` : '';
     return `사전 세팅 ${w.workflow}${w.presetName ? `/${w.presetName}` : ''} ${w.source}.${w.field}${idx}`;
   }
+  if (w.kind === 'character_preset') return `캐릭터 프리셋 「${w.name}」 ${w.field}`;
   return `조각 ${w.reference}`;
 }
 
@@ -302,6 +315,8 @@ interface ReplacePlan {
   sceneChanges: SceneChange[];
   workflows: WorkflowGroup[];
   pieceSteps: AgentPieceStep[];
+  /** 캐릭터 프리셋 글 칸 고침(빈 곳 메우기 1차) */
+  characterPresets: AgentCharacterPresetReplace[];
   /** 고치는 씬(적힌 순서, 겹치지 않게) */
   sceneRefs: AgentSceneRef[];
   /** 찾았지만 고칠 도구가 없어 그대로 두는 것(전역 조각·가려진 조각) */
@@ -310,6 +325,9 @@ interface ReplacePlan {
   conflicts: string[];
 }
 
+export const CHARACTER_PRESET_NO_WRITER =
+  '이 SDStudio 에서는 캐릭터 프리셋을 바꿀 수 없습니다 — scope 를 좁혀(캐릭터 프리셋 제외) 다시 부르세요.';
+
 export const NOT_FOUND_SCENES = (names: readonly string[], type: string | undefined) =>
   `이 프로젝트에 없는 씬: ${names.map((n) => `「${n}」`).join(', ')}${type ? `(${type === 'scene' ? '생성' : '변형'} 씬에서 찾음)` : ''}. scene_list 로 이름을 확인하세요.`;
 export const TOO_MANY_FIELDS = (n: number) =>
@@ -317,6 +335,9 @@ export const TOO_MANY_FIELDS = (n: number) =>
 export const EXPECTED_MISMATCH_HEAD =
   '바꿀 곳의 수가 expected_matches 와 달라 아무것도 바꾸지 않았습니다(미리 본 뒤 사용자가 고쳤거나 범위가 달라졌을 수 있음).';
 export const SHAPE_REFUSED_HEAD = '깔끔하게 바꿀 수 없는 곳이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무).';
+export const CHARACTER_PRESET_REAPPLY_NOTE =
+  '캐릭터 프리셋의 글을 바꿨습니다 — 지금 적용 중인 프리셋은 character_preset_write 의 apply 로 다시 적용해야 생성에 반영됩니다(적용된 사본은 그대로).';
+
 export const CONFLICT_HEAD =
   '사용자가 SDStudio 에서 편집 중인 대상이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무). 아래를 사용자에게 알리고, 닫거나 입력을 마친 뒤 다시 시도하세요.';
 
@@ -406,6 +427,7 @@ export function preparePromptReplace(
   let sceneRefs: AgentSceneRef[] = [];
   let workflows: WorkflowGroup[] = [];
   let pieceSteps: AgentPieceStep[] = [];
+  let characterPresets: AgentCharacterPresetReplace[] = [];
   for (const f of fields) {
     const w = f.hit.where;
     if (w.kind === 'scene') {
@@ -444,11 +466,24 @@ export function preparePromptReplace(
       }
       const g = group;
       workflows = workflows.map((x) => (x === g ? { ...x, changes: x.changes.concat([c]) } : x));
+    } else if (w.kind === 'character_preset') {
+      characterPresets = characterPresets.concat([{ name: w.name, field: w.field, text: f.after }]);
     } else {
       pieceSteps = pieceSteps.concat([{ kind: 'edit_piece', group: w.group, name: w.name, prompt: f.after }]);
     }
   }
   if (problems.length > 0) return no(ALL_OR_NOTHING_HEAD, problems);
+  // 캐릭터 프리셋에 바꿀 곳이 있을 때만 — character_preset_write 와 같은 차단(관리 창·순차 생성), 같은 사유 글
+  let blocked: WriteProblem[] = [];
+  if (characterPresets.length > 0) {
+    const blockNow = deps.writer?.characterPresetBlockNow;
+    if (!blockNow) return no(ALL_OR_NOTHING_HEAD, [{ item: '캐릭터 프리셋', reason: CHARACTER_PRESET_NO_WRITER }]);
+    const block = blockNow();
+    blocked = ([] as WriteProblem[])
+      .concat(block.managerOpen ? [{ item: '캐릭터 프리셋 관리 창', reason: CHARACTER_PRESET_MANAGER_OPEN }] : [])
+      .concat(block.cycling ? [{ item: '순차 생성', reason: CHARACTER_PRESET_CYCLING }] : []);
+    if (!previewOnly && blocked.length > 0) return no(ALL_OR_NOTHING_HEAD, blocked);
+  }
   const conflicts = conflictsOf(deps, sceneRefs, workflows.length > 0, pieceSteps.length > 0);
   if (!previewOnly && conflicts.length > 0) return no(CONFLICT_HEAD, conflicts.map((reason) => ({ item: '편집 중', reason })));
 
@@ -463,9 +498,10 @@ export function preparePromptReplace(
       sceneChanges,
       workflows,
       pieceSteps,
+      characterPresets,
       sceneRefs,
       skipped: { places: skippedHits.reduce((n, h) => n + h.hit.count, 0), fields: skippedHits.length },
-      conflicts,
+      conflicts: conflicts.concat(blocked.map((b) => b.reason)),
     },
     edits,
     fingerprint: JSON.stringify([count, fields.map((f) => [whereKey(f.hit.where), f.before, f.after])]),
@@ -488,6 +524,9 @@ function summaryOf(plan: ReplacePlan) {
       : {}),
     ...(scope === 'all' || scope === 'presets' ? { presets: { places: places(of('presets')), presets: owners(of('presets')) } } : {}),
     ...(scope === 'all' || scope === 'pieces' ? { pieces: { places: places(of('pieces')), pieces: owners(of('pieces')) } } : {}),
+    ...(scope === 'all' || scope === 'character_presets'
+      ? { characterPresets: { places: places(of('character_presets')), presets: owners(of('character_presets')) } }
+      : {}),
   };
 }
 
@@ -602,6 +641,7 @@ function revisionsOf(deps: AgentReadDeps, plan: ReplacePlan, max: number) {
     ...(plan.sceneRefs.length > max ? { scenesMore: plan.sceneRefs.length - max } : {}),
     ...(presets.length > 0 ? { presets } : {}),
     ...(groups.length > 0 ? { pieceGroups: groups } : {}),
+    ...(plan.characterPresets.length > 0 ? { characterPresets: characterPresetRevisionOf(s) } : {}),
   };
 }
 
@@ -619,6 +659,7 @@ function reportReplace(deps: AgentReadDeps, plan: ReplacePlan, style: PromptStyl
     summary: summaryOf(plan),
     ...skippedView(plan),
     ...(changed ? {} : { note: NOTHING_TO_REPLACE }),
+    ...(changed && plan.characterPresets.length > 0 ? { characterPresetNote: CHARACTER_PRESET_REAPPLY_NOTE } : {}),
     undo:
       changed && deps.writer
         ? { label: labelOf(deps, plan), note: UNDO_HINT }
@@ -658,6 +699,7 @@ function applyReplace(deps: AgentReadDeps, plan: ReplacePlan): void {
       scenes: plan.sceneChanges.length > 0 ? scenePromptEditOf(plan.sceneChanges) : null,
       workflows,
       pieces: plan.pieceSteps,
+      ...(plan.characterPresets.length > 0 ? { characterPresets: plan.characterPresets } : {}),
     },
     labelOf(deps, plan),
   );
@@ -691,7 +733,8 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PromptReplaceInput, pre
       targets: plan.sceneRefs
         .map((r) => r.name)
         .concat(plan.workflows.map(presetOwnerName))
-        .concat(plan.pieceSteps.map((p) => (p.kind === 'add_group' ? p.group : `<${p.group}.${p.name}>`)))
+        .concat(plan.pieceSteps.map((p) => (p.kind === 'add_group' || p.kind === 'order' ? p.group : `<${p.group}.${p.name}>`)))
+        .concat(plan.characterPresets.map((c) => c.name))
         .filter((x, i, all) => all.indexOf(x) === i),
     }),
   };
@@ -700,7 +743,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PromptReplaceInput, pre
 // ── 6. 행동 정의 ──
 
 export const PROMPT_REPLACE_DESCRIPTION =
-  '어떤 말을 다른 말로 모두 바꿉니다(씬·프로젝트 사전 세팅·프로젝트 조각에서, 전역 조각·글로벌 프리셋 제외; 지우기는 못 함). match: text(기본) = 부분 일치, tag = 쉼표 구획이 통째로 같을 때 장식은 두고 이름만(replacement 는 태그 하나). 먼저 dry_run: true 로 matches 를 받아 expected_matches 에 넣어 부르세요. scenes = 그 씬들만.';
+  '어떤 말을 다른 말로 모두 바꿉니다(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋에서, 전역 조각·글로벌 프리셋 제외; 지우기는 못 함). match: text(기본) = 부분 일치, tag = 쉼표 구획이 통째로 같을 때 장식은 두고 이름만(replacement 는 태그 하나). 먼저 dry_run: true 로 matches 를 받아 expected_matches 에 넣어 부르세요. scenes = 그 씬들만.';
 
 export const PROMPT_REPLACE_DEF: ActionDef<PromptReplaceInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_replace',
@@ -726,7 +769,7 @@ export const PROMPT_REPLACE_DEF: ActionDef<PromptReplaceInput, AgentToolResult, 
       },
       scope: {
         type: 'string',
-        enum: ['all', 'scenes', 'presets', 'pieces'],
+        enum: [...PROMPT_SEARCH_SCOPES],
       },
       type: {
         type: 'string',

@@ -367,6 +367,9 @@ export const UNDO_TEXT = {
   // image_attach — 바깥 이미지 파일 붙이기(한 호출 = 1항목). 캐릭터 프리셋의 대표 이미지·레퍼런스 / 공용 설정의 레퍼런스
   agentImageAttachPreset: (name: string) => `에이전트: 캐릭터 프리셋 이미지 붙이기: ${name}`,
   agentReferenceAdd: (count: number) => `에이전트: 레퍼런스 추가 ${count}장`,
+  // image_attach 의 edit_references 만 있는 호출(붙이는 것 없이 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기)
+  agentReferenceEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스 고치기: ${name}`,
+  agentReferenceEdit: (count: number) => `에이전트: 레퍼런스 값 변경 ${count}개`,
   // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
   agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
   agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,
@@ -383,10 +386,17 @@ export const UNDO_TEXT = {
   agentSceneOrder: (kindWord: string) => `에이전트: 씬 순서 바꾸기(${kindWord} 씬)`,
   // 묶음 3 파트 3-8 — scene_arrange 의 add_from_template 하나만 바뀐 호출(씬 템플릿의 생성 씬을 끝에)
   agentSceneTemplateImport: (template: string, count: number) => `에이전트: 씬 템플릿에서 씬 ${count}개 불러오기: ${template}`,
+  // 빈 곳 메우기 1차 — scene_arrange 의 seed_group·seed_ungroup 하나만 바뀐 호출(count = 그룹이 바뀐 씬 수)
+  agentSeedGroupSet: (count: number) => `에이전트: 시드 그룹 설정 ${count}개 씬`,
+  agentSeedGroupRemove: (count: number) => `에이전트: 시드 그룹 해제 ${count}개 씬`,
   agentPresetAdd: (name: string) => `에이전트: 프리셋 추가: ${name}`,
   agentPresetDuplicate: (from: string, to: string) => `에이전트: 프리셋 복제: ${from} → ${to}`,
   agentPresetRename: (from: string, to: string) => `에이전트: 프리셋 이름 변경: ${from} → ${to}`,
   agentPresetSelect: (name: string) => `에이전트: 프리셋 고르기: ${name}`,
+  // preset_arrange 의 order(그 작업 종류 프리셋 이름 전부를 새 순서로) 하나만 바뀐 호출. title = 작업 종류 이름
+  agentPresetOrder: (title: string) => `에이전트: 사전 세팅 순서 바꾸기(${title})`,
+  // piece_edit 의 order(그 그룹 조각 이름 전부를 새 순서로) 하나만 바뀐 호출
+  agentPieceOrder: (group: string) => `에이전트: 조각 순서 바꾸기: ${group}`,
   // A4 파트 5 — 프로젝트 조각 편집(그룹 추가·조각 추가·글 고침, 한 호출 = 1항목). ref = <그룹.이름>
   agentPieceGroupAdd: (group: string) => `에이전트: 조각 그룹 추가: ${group}`,
   agentPieceAdd: (ref: string) => `에이전트: 조각 추가: ${ref}`,

@@ -12,6 +12,8 @@
 // · 실행 순서: presets(적힌 순서, 뒤 항목은 앞 항목 뒤의 목록을 봄) → order → apply → unapply. 준비 단계(planCharacterPresetWrite — 순수)가
 //   사본 위에서 끝까지 돌려 보고 문제를 모두 모은다. 하나라도 있으면 아무것도 바꾸지 않는다(전부 아니면 전무).
 // · 개정 번호 하나(agentRevision.characterPresetListRevision — 읽기와 쓰기가 같은 함수, 지문도 이것).
+// · 읽기의 references(2026-12-05 빈 곳 메우기 1차) = 레퍼런스 항목별 { index, referenceType, strength, enabled }(agentReadShared.referenceViewsOf —
+//   경로·이미지는 내보내지 않음). image_attach 의 edit_references 가 이 번호로 고친다. 같은 값이 개정 번호 재료에도 들어간다.
 // · 사람과의 충돌(거부): 캐릭터 프리셋 관리 창이 열려 있음(편집 폼이 사본을 들고 있다 저장 때 덮음) / apply·unapply 가 있으면 사전 세팅·공용
 //   설정에 입력 중(targets.workflow) / 순차 생성 중(일시정지 포함)이면 **전부** 거부 — 도는 목록이 프리셋 객체를 쥐고 있고 끝날 때 적용
 //   상태를 시작 전으로 되돌리는데, 이 도구의 되돌리기 기록은 공용 설정의 캐릭터 항목까지 통째로 담아(editCharacterPresets) 새로 만들기만
@@ -26,7 +28,8 @@ import { validateName } from '../nameRules';
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
-import { okResult, sanitizeForAgent } from './agentReadShared';
+import { okResult, referenceViewsOf, sanitizeForAgent } from './agentReadShared';
+import type { AgentReferenceView } from './agentReadShared';
 import { characterPresetListRevision } from './agentRevision';
 import { AGENT_RESULT_MAX_BYTES, PRESET_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
@@ -158,6 +161,8 @@ export interface CharacterPresetSnapItem {
   imageFile?: string;
   /** 레퍼런스 path 목록(개정 번호 재료만 — 읽기 결과에는 내보내지 않음) */
   referenceFiles?: string[];
+  /** 레퍼런스 항목별 종류·세기·켬끔(읽기 결과의 references·개정 번호 재료 — agentReadShared.referenceViewsOf) */
+  references?: AgentReferenceView[];
 }
 
 export interface CharacterPresetSnapshot {
@@ -188,6 +193,7 @@ export function characterPresetSnapshotOf(session: AgentSessionView): CharacterP
       referenceFiles: Array.isArray(p?.characterReferences)
         ? p.characterReferences.map((r) => textOf((r as { path?: unknown } | null)?.path))
         : [],
+      references: Array.isArray(p?.characterReferences) ? referenceViewsOf(p.characterReferences) : [],
     })),
     workflow: session.selectedWorkflow?.workflowType ?? null,
     applied: appliedCharacterPresetNamesOf(session),
@@ -209,8 +215,11 @@ export function characterPresetRevisionOfSnapshot(session: AgentSessionView, sna
             filenamePrefix: p.filenamePrefix,
             filenameSuffix: p.filenameSuffix,
             vibes: new Array(p.vibes).fill(0),
-            // 레퍼런스 path·대표 이미지 파일 이름은 번호 재료로만(image_attach 가 갈아 끼움을 잡게) — 없으면(옛 스냅숏 모양) 개수·있음만
-            characterReferences: p.referenceFiles ? p.referenceFiles.map((path) => ({ path })) : new Array(p.characterReferences).fill(0),
+            // 레퍼런스 path·대표 이미지 파일 이름은 번호 재료로만(image_attach 가 갈아 끼움을 잡게) — 없으면(옛 스냅숏 모양) 개수·있음만.
+            // 항목별 종류·세기·켬끔도 같이(edit_references — 읽은 뒤 사람이 세기를 바꾸면 번호가 달라지게)
+            characterReferences: p.referenceFiles
+              ? p.referenceFiles.map((path, i) => ({ ...(p.references?.[i] ?? {}), path }))
+              : new Array(p.characterReferences).fill(0),
             representativeImage: p.imageFile ?? (p.hasImage ? 'y' : ''),
             fromGlobalId: p.fromGlobal ? 'y' : '',
           },
@@ -236,6 +245,7 @@ function presetReadRow(p: CharacterPresetSnapItem, applied: readonly string[]) {
     ...(p.filenameSuffix ? { filenameSuffix: sanitizeForAgent(p.filenameSuffix) } : {}),
     vibes: p.vibes,
     characterReferences: p.characterReferences,
+    ...(p.references && p.references.length > 0 ? { references: p.references } : {}),
     hasImage: p.hasImage,
     fromGlobal: p.fromGlobal,
     applied: applied.includes(p.name),

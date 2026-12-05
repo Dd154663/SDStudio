@@ -37,7 +37,7 @@ import type {
 } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 import type { ComboFirstPieceRule, ComboSlotOp } from '../comboSlotOps';
-import type { SceneCharacterModeName, SceneContentField, SceneContentSpec } from '../sceneContentWrite';
+import type { SceneCharacterModeName, SceneContentField, SceneContentSpec, VariantContentSpec } from '../sceneContentWrite';
 import type {
   AgentProjectCreateRequest,
   AgentProjectDeepDuplicateRequest,
@@ -186,6 +186,33 @@ export interface AgentWriteOps {
   /** 씬의 지금 유효한 캐릭터 방식(sceneCharacterPrompts.getSceneCharacterPromptMode — 방식이 없으면 useSceneCharacterPrompts 로 base/scene). 읽기만. */
   sceneCharacterPromptModeOf(scene: AgentSceneView): SceneCharacterModeName;
   /**
+   * 변형 씬 내용 통째로 쓰기(scene_write 의 type 'inpaint' — 빈 곳 메우기 1차) = editVariantScenesFields(session, 바뀌는 씬들, keys, …) 한 번 = 1항목.
+   * 그 안에서 씬마다 sceneContentWrite.applyVariantContent(준비 단계와 같은 모듈) — 새 조각 = PromptPiece.fromJSON + uuid, 새 캐릭터 id = uuid,
+   * 강도·노이즈 = 화면 일괄 편집과 같은 variantBatch.applyStrengthBatch. keys = 바뀌는 칸의 합집합(씬 필드 + 프리셋 키).
+   */
+  applyVariantContents?(
+    session: AgentSessionView,
+    items: readonly AgentVariantContentWrite[],
+    keys: AgentVariantKeys,
+    label: string,
+  ): void;
+  /**
+   * 변형 씬의 강도·노이즈 칸이 있는가 — 화면 일괄 편집과 같은 판정(variantBatch.splitStrengthTargets — I2I·인페인트·미러, 노이즈는
+   * i2iBatch.workflowHasNoise — I2I 만). 읽기만.
+   */
+  variantStrengthKinds?(scene: AgentSceneView): { strength: boolean; noise: boolean };
+  /** 0~1 값 하나(화면 일괄 편집과 같은 i2iBatch.parseUnitInterval — 0.01 단위 반올림). 범위 밖·수가 아니면 undefined. */
+  unitValue?(raw: number): number | undefined;
+  /**
+   * 씬 북마크를 절대값으로(scene_arrange 의 bookmark — 앱 쪽 models/agentSceneMarkApp.ts 의 sceneStructureUndo.setSceneBookmarkRecorded).
+   * value 없음 = 풂. **첫 await 전에 저장이 시작된다.** 저장이 끝난 뒤 기록된다(되돌리기 1항목). 지금 값과 같으면 아무것도 하지 않는다
+   * (changed false, label null). 저장 실패는 던진다.
+   */
+  setSceneBookmark?(
+    session: AgentSessionView,
+    value: { name: string; type: 'scene' | 'inpaint' } | undefined,
+  ): Promise<{ changed: boolean; label: string | null }>;
+  /**
    * 캐릭터 프리셋 쓰기(character_preset_write)의 사람 충돌 재료 — 캐릭터 프리셋 관리 창이 열려 있음·순차 생성이 도는 중(일시정지 포함).
    * 동기, 읽기만(앱 쪽 models/agentCharacterPresetApp.ts). 준비 단계가 두 번(관문 뒤 첫 준비·대입 직전) 본다.
    */
@@ -291,8 +318,12 @@ export interface AgentWriteOps {
     sceneWrite(names: readonly string[]): string;
     /** 캐릭터 프리셋 쓰기 — 「에이전트: 캐릭터 프리셋 쓰기: A」·「… 3개」, 순서만이면 「에이전트: 캐릭터 프리셋 순서 바꾸기」 */
     characterPresetWrite?(names: readonly string[]): string;
-    /** 이미지 붙이기 — 캐릭터 프리셋 = 「에이전트: 캐릭터 프리셋 이미지 붙이기: A」, 공용 설정(preset null) = 「에이전트: 레퍼런스 추가 N장」 */
-    imageAttach?(preset: string | null, referenceCount: number): string;
+    /**
+     * 이미지 붙이기 — 캐릭터 프리셋 = 「에이전트: 캐릭터 프리셋 이미지 붙이기: A」, 공용 설정(preset null) = 「에이전트: 레퍼런스 추가 N장」,
+     * 붙이는 것 없이 고치기만(editCount > 0 — 붙이는 것이 있으면 부르는 쪽이 0 을 줌) = 「에이전트: 캐릭터 프리셋 레퍼런스 고치기: A」·
+     * 「에이전트: 레퍼런스 값 변경 N개」
+     */
+    imageAttach?(preset: string | null, referenceCount: number, editCount?: number): string;
     /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
     sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
     sceneRename(from: string, to: string): string;
@@ -413,6 +444,18 @@ export interface AgentReplaceParts {
   scenes: AgentScenePromptEdit | null;
   workflows: readonly AgentWorkflowReplace[];
   pieces: readonly AgentPieceStep[];
+  /**
+   * 프로젝트 캐릭터 프리셋의 글 칸 고침(빈 곳 메우기 1차 — 없으면 비움). 실행기는 같은 바깥 묶음 안에서 앱 쪽
+   * models/agentCharacterPresetApp.ts 의 함수(editCharacterPresets 하위 칸)로 넘긴다. 적용된 사본(공용 설정)은 건드리지 않는다.
+   */
+  characterPresets?: readonly AgentCharacterPresetReplace[];
+}
+
+/** prompt_replace 의 캐릭터 프리셋 칸 하나의 새 글(이름 = 지금 목록의 이름) */
+export interface AgentCharacterPresetReplace {
+  name: string;
+  field: 'characterPrompt' | 'characterUC' | 'backgroundPrompt';
+  text: string;
 }
 
 /** scene_write 의 씬 하나(바뀌는 씬만 — fields = 그 씬에서 바뀌는 칸) */
@@ -420,6 +463,15 @@ export interface AgentSceneContentWrite {
   scene: AgentSceneView;
   spec: SceneContentSpec;
   fields: readonly SceneContentField[];
+}
+
+/** scene_write(type 'inpaint')의 변형 씬 하나(바뀌는 씬만 — fields = sceneContentWrite.variantContentChanges 의 결과) */
+export interface AgentVariantContentWrite {
+  scene: AgentSceneView;
+  spec: VariantContentSpec;
+  fields: readonly string[];
+  /** 조합을 쓰는 변형 씬인가(comboMode.isComboVariant — 준비 단계에서 정함) */
+  combo: boolean;
 }
 
 /** character_preset_write 가 받는 글 칸(바이브·레퍼런스·대표 이미지·글로벌 링크는 받지 않음) */
@@ -504,6 +556,19 @@ export interface AgentImageAttachAssign {
   }[];
   /** 새 레퍼런스 기본값을 고를 모델(imageAttachModel 의 version) */
   modelVersion: string;
+  /**
+   * 이미 붙은 레퍼런스 고치기(edit_references — 준비 단계가 지금 값과 다른 칸만 남긴 것). index = 더하기 전 목록의 번호. referenceType 이
+   * 있으면 preferSameOutfit 을 지운다(화면과 같음). 더하기와 같은 기록 안에서 먼저 고친다. 없거나 빈 배열 = 고치지 않음.
+   */
+  edits?: readonly AgentReferenceEdit[];
+}
+
+/** 레퍼런스 하나 고치기(바뀌는 칸만) */
+export interface AgentReferenceEdit {
+  index: number;
+  referenceType?: AgentReferenceType;
+  strength?: number;
+  enabled?: boolean;
 }
 
 /**
@@ -518,6 +583,8 @@ export type AgentImageAttachRunOutcome =
       referenceCount: number;
       /** 새로 더한 항목의 값(더한 순서) */
       added: readonly { referenceType: string; strength: number }[];
+      /** 고친 항목의 고친 뒤 값(edits 순서) — edits 가 없으면 생략 */
+      edited?: readonly { index: number; referenceType: string; strength: number; enabled: boolean }[];
     }
   | { ok: false; reason: 'gone' | 'not-current' | 'shrank' | 'failed'; detail?: string };
 
@@ -551,7 +618,13 @@ export type AgentArrangeStep =
    * 씬 템플릿의 씬 하나를 맨 끝에(묶음 3 파트 3-8 add_from_template). from = 템플릿 안 이름, name = 넣을 이름(번호가 붙었으면 바뀐 이름).
    * make = 앱 쪽 불러오기(AgentSceneTemplateScenes)가 준 사본 만들기(부를 때마다 새 사본 — 이미지·월드컵 흔적을 뗀 것). 함수라 JSON 지문에 들지 않는다.
    */
-  | { kind: 'import'; template: string; from: string; name: string; make: () => AgentSceneView | undefined };
+  | { kind: 'import'; template: string; from: string; name: string; make: () => AgentSceneView | undefined }
+  /** 빈 곳 메우기 1차 — names 를 새 시드 그룹으로(화면 메뉴 「새 그룹으로 묶기」와 같은 createSceneSeedGroup — 2개 이상) */
+  | { kind: 'seed_new'; names: readonly string[] }
+  /** names 를 anchor 씬이 든 그룹에(그룹은 실행 시점에 anchor 의 그룹으로 찾는다 — 앞 단계가 만든 그룹도) — assignScenesToSeedGroup */
+  | { kind: 'seed_join'; anchor: string; names: readonly string[] }
+  /** names 를 그룹에서 뺌(removeScenesFromSeedGroups) */
+  | { kind: 'seed_leave'; names: readonly string[] };
 
 /** 씬 템플릿의 생성 씬 하나(앱 쪽 불러오기가 준 것 — 템플릿 순서) */
 export interface AgentSceneTemplateScene {
@@ -585,13 +658,17 @@ export type AgentPresetStep =
   | { kind: 'add'; name: string }
   | { kind: 'duplicate'; from: string; name: string }
   | { kind: 'rename'; from: string; name: string }
-  | { kind: 'select'; name: string };
+  | { kind: 'select'; name: string }
+  /** 그 작업 종류 프리셋 이름 전부의 새 순서(준비 단계가 거른 순열) — 화면의 카드 끌어 옮기기와 같은 Session.movePreset 을 자리마다 */
+  | { kind: 'order'; names: readonly string[] };
 
 /** piece_edit 의 실행 단계(준비에서 정한 그대로 — 바뀌는 것만. group·name 은 이 프로젝트 라이브러리의 이름) */
 export type AgentPieceStep =
   | { kind: 'add_group'; group: string }
   | { kind: 'add_piece'; group: string; name: string; prompt: string; multi: boolean }
-  | { kind: 'edit_piece'; group: string; name: string; prompt?: string; multi?: boolean };
+  | { kind: 'edit_piece'; group: string; name: string; prompt?: string; multi?: boolean }
+  /** 그 그룹 조각 이름 전부의 새 순서(준비 단계가 거른 순열 — 같은 조각 객체를 새 순서로) */
+  | { kind: 'order'; group: string; names: readonly string[] };
 
 /** 되돌리기 이름표를 고르는 데 쓰는 「실제로 바뀐 연산」(A4 파트 5 다듬기 — 하나면 그 연산을 이름표에) */
 export type AgentArrangeLabelOp =
@@ -600,18 +677,23 @@ export type AgentArrangeLabelOp =
   | { op: 'move'; name: string }
   | { op: 'sort_by_name' }
   | { op: 'order' }
-  | { op: 'add_from_template'; template: string; count: number };
+  | { op: 'add_from_template'; template: string; count: number }
+  /** 시드 그룹에 넣음(새 그룹·있는 그룹) — count = 그룹이 바뀐 씬 수 */
+  | { op: 'seed_group'; count: number }
+  | { op: 'seed_ungroup'; count: number };
 
 export type AgentPresetLabelOp =
   | { op: 'add'; name: string }
   | { op: 'duplicate'; name: string; newName: string }
   | { op: 'rename'; name: string; newName: string }
-  | { op: 'select'; name: string };
+  | { op: 'select'; name: string }
+  | { op: 'order' };
 
 export type AgentPieceLabelOp =
   | { op: 'add_group'; group: string }
   | { op: 'add_piece'; group: string; name: string }
-  | { op: 'edit_piece'; group: string; name: string; textChanged: boolean };
+  | { op: 'edit_piece'; group: string; name: string; textChanged: boolean }
+  | { op: 'order'; group: string };
 
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {

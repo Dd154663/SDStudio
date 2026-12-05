@@ -296,6 +296,20 @@ export type AgentProjectOpenOutcome =
     }
   | { ok: false; refusal: AgentProjectOpenRefusal; detail?: string };
 
+/** 시드 그룹 하나(한 종류 — 이름표 A·B… 는 탭마다, names = 그 그룹의 씬 이름(목록 순서)). id 는 내부 값(결과에 싣지 않음). */
+export interface AgentSeedGroupView {
+  id: string;
+  label: string;
+  names: readonly string[];
+  hasSeed: boolean;
+}
+
+/** 이 프로젝트의 씬 북마크(프로젝트당 하나) */
+export interface AgentSceneBookmarkView {
+  name: string;
+  type: 'scene' | 'inpaint';
+}
+
 export interface AgentQueueView {
   running: boolean;
   done: number;
@@ -336,6 +350,16 @@ export interface AgentReadDeps {
    * 거부하고 화면을 그대로 둔다). 던지지 않고 결과로 답한다. 없으면 project_open 은 실행하지 않는다.
    */
   openProject?(name: string, signal?: AbortSignal): Promise<AgentProjectOpenOutcome>;
+  /**
+   * 빈 곳 메우기 1차 — 그 종류의 시드 그룹(앱 쪽 models/agentSceneMarkApp.ts — 화면 메뉴와 같은 listSceneSeedGroups, 읽기만).
+   * 없으면 scene_list 요약에 seedGroup 을 싣지 않고 scene_arrange 의 seed_group·seed_ungroup 은 실행하지 않는다.
+   */
+  sceneSeedGroups?(session: AgentSessionView, type: 'scene' | 'inpaint'): readonly AgentSeedGroupView[];
+  /**
+   * 빈 곳 메우기 1차 — 이 프로젝트의 씬 북마크(전역 bookmarks.json — 앱 쪽 models/agentSceneMarkApp.ts, 읽기만). 없으면 undefined.
+   * 없으면 project_overview 의 sceneBookmark 는 null, scene_arrange 의 bookmark 는 실행하지 않는다.
+   */
+  sceneBookmark?(session: AgentSessionView): AgentSceneBookmarkView | undefined;
   /** config.modelVersion(읽기만). 모르면 undefined. */
   modelVersion(): Promise<string | undefined>;
   modelLabel(version: string): string | undefined;
@@ -462,8 +486,17 @@ async function projectOverview(_input: Record<string, never>, deps: AgentReadDep
   } catch {
     model = null;
   }
+  // 씬 북마크(프로젝트당 하나 — 전역 파일) — 못 읽으면 null
+  let sceneBookmark: AgentSceneBookmarkView | null = null;
+  try {
+    const b = deps.sceneBookmark?.(session);
+    if (b) sceneBookmark = { name: b.name, type: b.type };
+  } catch {
+    sceneBookmark = null;
+  }
   return okResult({
     project: session.name,
+    sceneBookmark,
     scenes: sum('scene'),
     inpaints: sum('inpaint'),
     queue: {
@@ -478,7 +511,17 @@ async function projectOverview(_input: Record<string, never>, deps: AgentReadDep
 
 // ── 2. 씬 목록 ──
 
-function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView) {
+/** 목록 한 번의 씬 이름 → 시드 그룹 이름표(그룹에 든 씬만 — 목록마다 한 번 계산). 못 읽으면 빈 표. */
+function seedGroupLabelsOf(deps: AgentReadDeps, session: AgentSessionView, type: 'scene' | 'inpaint'): ReadonlyMap<string, string> {
+  try {
+    const groups = deps.sceneSeedGroups?.(session, type) ?? [];
+    return new Map(groups.flatMap((g) => g.names.map((n): [string, string] => [n, g.label])));
+  } catch {
+    return new Map();
+  }
+}
+
+function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView, seedLabels?: ReadonlyMap<string, string>) {
   const base: Record<string, unknown> = {
     name: scene.name,
     type: scene.type,
@@ -492,6 +535,8 @@ function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: Age
   } else {
     base.slotCount = scene.slots?.length ?? 0;
   }
+  const seedGroup = seedLabels?.get(scene.name);
+  if (seedGroup !== undefined) base.seedGroup = seedGroup;
   base.revision = revisionOfScene(session, scene);
   return base;
 }
@@ -621,13 +666,14 @@ async function sceneList(input: SceneSummaryListInput, deps: AgentReadDeps): Pro
   if (query) list = list.filter((s) => s.name.toLowerCase().includes(query));
   const page = list.slice(offset, offset + limit);
   const nextOffset = offset + page.length < list.length ? offset + page.length : null;
+  const seedLabels = seedGroupLabelsOf(deps, session, type);
   const { result, bytes } = okResult({
     project: session.name,
     type,
     total: list.length,
     offset,
     nextOffset,
-    items: page.map((s) => sceneSummary(deps, session, s)),
+    items: page.map((s) => sceneSummary(deps, session, s, seedLabels)),
     listRevision,
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, limit, offset);

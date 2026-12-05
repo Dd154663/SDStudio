@@ -51,8 +51,42 @@ export function pageTooLarge(bytes: number, limit: number, offset: number): Agen
 
 /** 이미지 값(경로·base64)이 드는 칸 — 내용 대신 있음 여부만. */
 export const IMAGE_VALUE_KEYS: ReadonlySet<string> = new Set(['image', 'mask', 'sourceImage', 'mirrorImage']);
-/** 참조 이미지 목록 칸 — 내용 대신 개수만. */
+/** 참조 이미지 목록 칸 — 내용 대신 개수만(캐릭터 레퍼런스는 개수 + 항목별 값 — referenceViewsOf). */
 export const REFERENCE_LIST_KEYS: ReadonlySet<string> = new Set(['vibes', 'characterReferences']);
+/** 캐릭터 레퍼런스 목록 칸(공용 설정·변형 씬 프리셋·캐릭터 프리셋 — 칸 이름이 모두 이것) */
+export const CHARACTER_REFERENCE_LIST_KEY = 'characterReferences';
+
+/** 캐릭터 레퍼런스 항목 하나의 읽기 모양 — 경로·이미지·info·fidelity·같은 옷은 내보내지 않는다 */
+export interface AgentReferenceView {
+  /** 목록 안 번호(0부터) — image_attach 의 edit_references.index */
+  index: number;
+  referenceType: string;
+  strength: number;
+  enabled: boolean;
+  /** 캐릭터 프리셋 적용으로 실린 항목이면 그 프리셋 이름(공용 설정 — 화면에서 켬끔이 잠김) */
+  fromPreset?: string;
+}
+
+/**
+ * 레퍼런스 목록 → 항목별 읽기 모양. 읽기(sanitizeForAgent·preset_detail 의 characterPresets)와 개정 번호 재료(agentRevision 의
+ * canonicalString·characterPresetListRevision)가 같은 함수 — 사람이 읽기 뒤에 세기·종류·켬끔을 바꾸면 번호가 달라진다.
+ * 값이 없거나 꼴이 틀리면 ReferenceItem.fromJSON 의 기본값(character·0.6·켜짐). 원본은 읽기만 한다.
+ */
+export function referenceViewsOf(list: readonly unknown[]): AgentReferenceView[] {
+  return Array.from(list).map((r, index) => {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+    const type = o.referenceType;
+    const strength = o.strength;
+    const from = o.fromPreset;
+    return {
+      index,
+      referenceType: typeof type === 'string' && type.length > 0 ? type : 'character',
+      strength: typeof strength === 'number' && Number.isFinite(strength) ? strength : 0.6,
+      enabled: o.enabled !== false,
+      ...(typeof from === 'string' && from.length > 0 ? { fromPreset: from } : {}),
+    };
+  });
+}
 const MAX_PLAIN_STRING = 20_000;
 const MAX_DEPTH = 8;
 
@@ -91,12 +125,17 @@ export function isSetLike(value: object): value is SetLike {
   );
 }
 
-/** 큰 이진 값·이미지 경로·참조 이미지 목록을 빼고 개수·있음 여부만 남긴다. 원본은 건드리지 않는다(새 값을 만든다). */
+/**
+ * 큰 이진 값·이미지 경로·참조 이미지 목록을 빼고 개수·있음 여부만 남긴다(캐릭터 레퍼런스는 개수 + items — 항목별 종류·세기·켬끔·
+ * fromPreset). 원본은 건드리지 않는다(새 값을 만든다).
+ */
 export function sanitizeForAgent(value: unknown, key = '', depth = 0): unknown {
   if (IMAGE_VALUE_KEYS.has(key)) {
     return { omitted: 'image', present: typeof value === 'string' ? value.length > 0 : value != null };
   }
   if (REFERENCE_LIST_KEYS.has(key) && Array.isArray(value)) {
+    // 캐릭터 레퍼런스는 항목별 종류·세기·켬끔도(image_attach 의 edit_references 가 고칠 지금 값) — 경로·이미지는 여전히 빼고
+    if (key === CHARACTER_REFERENCE_LIST_KEY) return { omitted: 'references', count: value.length, items: referenceViewsOf(value) };
     return { omitted: 'references', count: value.length };
   }
   if (typeof value === 'string') {

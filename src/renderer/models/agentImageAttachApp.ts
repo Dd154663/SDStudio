@@ -17,6 +17,8 @@
 //       요청이 항목마다 종류·세기를 주면 그 값을 쓴다(「같은 의상 선호」·Fidelity 는 받지 않음 — 종류의 기본·기본값).
 //     공용 설정 = editWorkflowFields(session, {shared}, [['shared', 칸]], label, 더하기) — 사람 화면(CharacterReferenceEditor.referenceChange)과
 //       같은 기록 함수·같은 기본값(readReferenceDefaults(referenceDefaultsFamily(모델))). 있던 항목이 빠졌으면 같은 기록 안에서 되돌린다.
+//     고치기(req.edits — edit_references, 2026-12-05): 같은 기록 안에서 더하기 전에, 있던 항목을 그 자리에서 고친다(화면과 같이 종류를
+//       바꾸면 preferSameOutfit 을 지움). 번호 = 더하기 전 목록. path·이미지 파일은 건드리지 않는다. 번호가 목록 밖이면 gone.
 import { runInAction } from 'mobx';
 import { backend, imageService } from '.';
 import { appState } from './AppService';
@@ -138,6 +140,56 @@ function addedOf(items: readonly ReferenceItem[]) {
   return items.map((i) => ({ referenceType: String(i.referenceType), strength: Number(i.strength) }));
 }
 
+type ReferenceEdits = NonNullable<AgentImageAttachAssign['edits']>;
+
+/** 고칠 번호가 모두 지금 목록 안에 있는가(준비 단계가 이미 봤다 — 대입 직전에 한 번 더) */
+function editsFit(list: readonly unknown[], edits: ReferenceEdits): boolean {
+  return edits.every((e) => Number.isInteger(e.index) && e.index >= 0 && e.index < list.length && !!list[e.index]);
+}
+
+/** 고칠 항목들의 지금 값(실패 때 제자리로 — 공용 설정은 항목을 그 자리에서 고치므로) */
+function snapEditValues(list: readonly ReferenceItem[], edits: ReferenceEdits) {
+  return edits.map((e) => {
+    const item = list[e.index];
+    return { item, referenceType: item.referenceType, strength: item.strength, enabled: item.enabled, preferSameOutfit: item.preferSameOutfit };
+  });
+}
+
+function restoreEditValues(snap: ReturnType<typeof snapEditValues>): void {
+  for (const s of snap) {
+    s.item.referenceType = s.referenceType;
+    s.item.strength = s.strength;
+    s.item.enabled = s.enabled;
+    s.item.preferSameOutfit = s.preferSameOutfit;
+  }
+}
+
+/**
+ * 이미 붙은 항목을 그 자리에서 고친다(사람 화면 CharacterReferenceEditor 와 같이 — 종류를 바꾸면 「같은 의상 선호」 명시 값을 지운다).
+ * runInAction 안에서 부른다.
+ */
+function applyEdits(list: readonly ReferenceItem[], edits: ReferenceEdits): void {
+  for (const e of edits) {
+    const item = list[e.index];
+    if (e.referenceType !== undefined) {
+      item.referenceType = e.referenceType;
+      item.preferSameOutfit = undefined;
+    }
+    if (e.strength !== undefined) item.strength = e.strength;
+    if (e.enabled !== undefined) item.enabled = e.enabled;
+  }
+}
+
+function editedOf(list: readonly ReferenceItem[], edits: ReferenceEdits) {
+  if (edits.length === 0) return {};
+  return {
+    edited: edits.map((e) => {
+      const item = list[e.index];
+      return { index: e.index, referenceType: String(item.referenceType), strength: Number(item.strength), enabled: item.enabled !== false };
+    }),
+  };
+}
+
 function assignToPreset(
   session: Session,
   name: string,
@@ -151,6 +203,8 @@ function assignToPreset(
   const before = snapCharacterState(session);
   const objects = Array.from(session.characterPresets.values());
   const oldRefs = Array.isArray(target.characterReferences) ? target.characterReferences.slice() : [];
+  const edits = req.edits ?? [];
+  if (!editsFit(oldRefs, edits)) return { ok: false, reason: 'gone' };
   let outcome: AgentImageAttachRunOutcome = { ok: false, reason: 'failed' };
   editCharacterPresets(
     session,
@@ -159,6 +213,8 @@ function assignToPreset(
       try {
         runInAction(() => {
           if (req.representativeImage !== undefined) target.representativeImage = req.representativeImage;
+          // 고치기 먼저(번호 = 더하기 전 목록) — 같은 기록 안(실패하면 restoreCharacterState 가 통째로 되돌림)
+          applyEdits(oldRefs, edits);
           if (items.length > 0) target.characterReferences = oldRefs.concat(items);
         });
       } catch (e) {
@@ -174,7 +230,7 @@ function assignToPreset(
         outcome = { ok: false, reason: 'shrank' };
         return;
       }
-      outcome = { ok: true, referenceCount: target.characterReferences.length, added: addedOf(items) };
+      outcome = { ok: true, referenceCount: target.characterReferences.length, added: addedOf(items), ...editedOf(oldRefs, edits) };
     },
     opts.service ? { service: opts.service } : {},
   );
@@ -202,6 +258,9 @@ function assignToShared(
   if (!shared || !Array.isArray(shared[field])) return { ok: false, reason: 'gone' };
   const list = shared[field] as ReferenceItem[];
   const oldItems = list.slice();
+  const edits = req.edits ?? [];
+  if (!editsFit(oldItems, edits)) return { ok: false, reason: 'gone' };
+  const editSnap = snapEditValues(oldItems, edits);
   const items = newReferenceItems(req.references, readReferenceDefaults(referenceDefaultsFamily(req.modelVersion)));
   let outcome: AgentImageAttachRunOutcome = { ok: false, reason: 'failed' };
   editWorkflowFields(
@@ -211,12 +270,14 @@ function assignToShared(
     label,
     () => {
       try {
-        // 사람 화면(CharacterReferenceEditor.referenceChange)과 같이 살아 있는 배열 뒤에 더한다
+        // 사람 화면(CharacterReferenceEditor)과 같이 있던 항목은 그 자리에서 고치고(번호 = 더하기 전 목록), 새 항목은 살아 있는 배열 뒤에 더한다
         runInAction(() => {
+          applyEdits(oldItems, edits);
           for (const item of items) list.push(item);
         });
       } catch (e) {
         runInAction(() => {
+          restoreEditValues(editSnap);
           list.splice(0, list.length, ...oldItems);
         });
         outcome = { ok: false, reason: 'failed', detail: errText(e) };
@@ -226,12 +287,13 @@ function assignToShared(
       if (shared[field] !== list || oldItems.some((r) => !now.has(r))) {
         runInAction(() => {
           shared[field] = list;
+          restoreEditValues(editSnap);
           list.splice(0, list.length, ...oldItems);
         });
         outcome = { ok: false, reason: 'shrank' };
         return;
       }
-      outcome = { ok: true, referenceCount: list.length, added: addedOf(items) };
+      outcome = { ok: true, referenceCount: list.length, added: addedOf(items), ...editedOf(oldItems, edits) };
     },
     opts.service ? { service: opts.service } : {},
   );

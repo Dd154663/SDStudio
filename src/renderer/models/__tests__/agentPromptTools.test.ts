@@ -164,7 +164,7 @@ describe('preset_detail', () => {
     expect(d.prompts[0]).toMatchObject({ kind: 'text', value: '1girl, <style.main>' });
     expect(d.prompts[1].value).toBe('night');
     expect(d.prompts[4].characters).toEqual([
-      { index: 0, prompt: 'girl, red hair', uc: 'bad hands', enabled: true },
+      { index: 0, order: 0, prompt: 'girl, red hair', uc: 'bad hands', enabled: true },
     ]);
     expect(d.values.preset.steps).toBe(23);
     expect(d.values.preset).not.toHaveProperty('frontPrompt');

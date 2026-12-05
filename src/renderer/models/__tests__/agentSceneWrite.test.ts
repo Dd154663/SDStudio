@@ -48,7 +48,9 @@ import {
   SCENE_WRITE_DEF,
   SCENE_WRITE_EMPTY_SLOTS_REASON,
   SCENE_WRITE_INPAINT_REASON,
+  SCENE_WRITE_NOT_COMBO_REASON,
   SCENE_WRITE_PIECES_MAX,
+  SCENE_WRITE_SCENE_IN_VARIANT_REASON,
 } from '../agent/agentSceneWrite';
 import { ALL_OR_NOTHING_HEAD, REVISION_CHANGED, STYLE_REFUSED_HEAD } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -436,5 +438,175 @@ describe('scene_write — 계획 모드·작성 방식 검사·정의', () => {
     expect(schema.properties.scenes.items.additionalProperties).toBeUndefined();
     expect(schema.properties.scenes.items.required).toEqual(['name', 'revision']);
     expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-3)).toEqual(['scene_write', 'character_preset_write', 'image_attach']);
+  });
+});
+
+// ── 빈 곳 메우기 1차 — 변형 씬(최상위 type 'inpaint') ──
+
+describe('scene_write — 변형 씬(type: inpaint)', () => {
+  function variant(name: string, workflowType: string, extra: Record<string, unknown>, preset: Record<string, unknown>) {
+    return InpaintScene.fromJSON({
+      type: 'inpaint',
+      name,
+      workflowType,
+      resolution: 'portrait',
+      slots: [],
+      meta: {},
+      imageMap: [],
+      mains: [],
+      ...extra,
+      preset: { ...svc.buildPreset(workflowType).toJSON(), image: `${name}.png`, ...preset },
+    } as any)!;
+  }
+  function makeVariants() {
+    const base = makeSession();
+    // 조합(미러) — 첫 조각과 preset.prompt 이중 보관(같은 글)
+    const m = variant('M', 'SDMirror', { slots: [[{ prompt: 'mid', characterPrompts: [], enabled: true, id: 'm1' }], [{ prompt: 'x', characterPrompts: [], enabled: true, id: 'm2' }]] }, { prompt: 'mid', strength: 0.5 });
+    // 조합 I2I 빈 조합 — 첫 조각 = preset.prompt
+    const k = variant('K', 'SDI2I', { comboMode: 'shared' }, { prompt: 'base', strength: 0.4, noise: 0.1 });
+    base.s.inpaints = new Map([
+      ['V', base.s.inpaints.get('V')!],
+      ['M', m],
+      ['K', k],
+    ]);
+    return { ...base, m, k, v: base.s.inpaints.get('V') as InpaintScene };
+  }
+  async function vrevOf(deps: AgentReadDeps, name: string) {
+    return data(await runAgentTool('scene_list', { type: 'inpaint', names: [name] }, deps)).items[0];
+  }
+
+  test('읽은 그대로 돌려주면 바뀐 것 없음(읽기 전용 칸·preset 의 다른 칸은 무시, 조합 씬의 preset.prompt 는 무시)', async () => {
+    const { s } = makeVariants();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    const items = await Promise.all(['V', 'M', 'K'].map((n) => vrevOf(deps, n)));
+    const r = await call(deps, { type: 'inpaint', scenes: items });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).changedCount).toBe(0);
+    expect(data(r).unchangedCount).toBe(3);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('비조합 I2I: preset.prompt·uc·characterPrompts·strength·noise(0.01 반올림) — 1항목, 되돌리기 한 번에 처음과 같음', async () => {
+    const { s, v } = makeVariants();
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const deps = depsWith(service, recs);
+    const before = JSON.stringify(s.toJSON());
+    const it = await vrevOf(deps, 'V');
+    const r = await call(deps, {
+      type: 'inpaint',
+      scenes: [
+        {
+          ...it,
+          preset: {
+            ...it.preset,
+            prompt: 'sitting',
+            uc: 'lowres',
+            characterPrompts: [{ prompt: 'girl', uc: 'bad', position: { x: 0.1, y: 0.9 } }],
+            strength: 0.333,
+            noise: 0.2,
+          },
+        },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).type).toBe('inpaint');
+    expect(data(r).scenes[0].changed).toEqual(['preset.prompt', 'preset.uc', 'preset.characterPrompts', 'preset.strength', 'preset.noise']);
+    expect(v.preset.prompt).toBe('sitting');
+    expect(v.preset.uc).toBe('lowres');
+    expect(v.preset.strength).toBe(0.33);
+    expect(v.preset.noise).toBe(0.2);
+    expect(v.preset.characterPrompts).toHaveLength(1);
+    expect(v.preset.characterPrompts[0]).toMatchObject({ prompt: 'girl', uc: 'bad', position: { x: 0.1, y: 0.9 }, enabled: true });
+    expect(v.preset.image).toBe('v.png');
+    const label = UNDO_TEXT.agentSceneWrite(['V']);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    expect(recs[0].targets).toEqual(['V']);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+  });
+
+  test('조합 씬: slots 를 쓰면 첫 조각과 같던 preset.prompt 도 함께(scene_edit 와 같은 규칙), 빈 조합은 언제나 함께', async () => {
+    const { s, m, k } = makeVariants();
+    const service = makeService();
+    const deps = depsWith(service);
+    const im = await vrevOf(deps, 'M');
+    const ik = await vrevOf(deps, 'K');
+    const r = await call(deps, {
+      type: 'inpaint',
+      scenes: [
+        { ...im, slots: [[{ id: 'm1', prompt: 'MID2' }], [{ id: 'm2', prompt: 'x' }, { prompt: 'y' }]] },
+        { ...ik, slots: [[{ prompt: 'base2' }, { prompt: 'alt' }]] },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).scenes.map((x: any) => x.changed)).toEqual([
+      ['slots', 'preset.prompt'],
+      ['slots', 'preset.prompt'],
+    ]);
+    expect(m.slots[0][0].prompt).toBe('MID2');
+    expect(m.slots[0][0].id).toBe('m1');
+    expect(m.slots[1].map((p) => p.prompt)).toEqual(['x', 'y']);
+    expect(m.preset.prompt).toBe('MID2');
+    expect(k.slots[0].map((p) => p.prompt)).toEqual(['base2', 'alt']);
+    expect(k.preset.prompt).toBe('base2');
+    expect(service.entries(s).past).toHaveLength(1);
+    // 첫 조각과 preset.prompt 가 다르면 preset.prompt 는 그대로
+    m.preset.prompt = '따로';
+    const im2 = await vrevOf(deps, 'M');
+    const r2 = await call(deps, { type: 'inpaint', scenes: [{ ...im2, slots: [[{ id: 'm1', prompt: 'MID3' }], im2.slots[1]] }] });
+    expect(data(r2).scenes[0].changed).toEqual(['slots']);
+    expect(m.preset.prompt).toBe('따로');
+  });
+
+  test('거부: 비조합 씬의 slots 변경·조합 씬을 빈 조합으로·생성 전용 칸·item type scene·preset 의 모르는 칸·범위 밖 강도·없는 씬', async () => {
+    const { s } = makeVariants();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    const iv = await vrevOf(deps, 'V');
+    const im = await vrevOf(deps, 'M');
+    let r = await call(deps, { type: 'inpaint', scenes: [{ name: 'V', revision: iv.revision, slots: [[{ prompt: 'a' }]] }] });
+    expect(data(r).problems[0].reason).toBe(SCENE_WRITE_NOT_COMBO_REASON);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'M', revision: im.revision, slots: [] }] });
+    expect(data(r).problems[0].reason).toBe(SCENE_WRITE_EMPTY_SLOTS_REASON);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'V', revision: iv.revision, sceneUC: 'x' }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/preset/);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'V', revision: iv.revision, type: 'scene' }] });
+    expect(text(r)).toContain(SCENE_WRITE_SCENE_IN_VARIANT_REASON);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'V', revision: iv.revision, preset: { promt: 'x' } }] });
+    expect(data(r).problems[0].reason).toMatch(/알 수 없는 칸 「promt」 — 받는 칸: .*prompt/);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'V', revision: iv.revision, preset: { strength: 2 } }] });
+    expect(data(r).problems[0].reason).toMatch(/0~1/);
+    // 미러에는 노이즈 칸이 없다 — 읽기 모양에도 없으면 거부
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'M', revision: im.revision, preset: { noise: 0.2 } }] });
+    expect(data(r).problems[0].reason).toMatch(/알 수 없는 칸 「noise」/);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'A', revision: iv.revision, preset: {} }] });
+    expect(data(r).problems[0].reason).toContain(SCENE_WRITE_SCENE_IN_VARIANT_REASON);
+    // 생성 씬 호출에 변형 씬 항목
+    r = await call(deps, { scenes: [{ name: 'V', revision: iv.revision, type: 'inpaint' }] });
+    expect(text(r)).toContain(SCENE_WRITE_INPAINT_REASON);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('계획 모드는 바꾸지 않음, 작성 방식 검사는 바뀐 글만(「씬:칸」 이름)', async () => {
+    const { s } = makeVariants();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    const iv = await vrevOf(deps, 'V');
+    const r = await call(deps, { type: 'inpaint', scenes: [{ name: 'V', revision: iv.revision, preset: { uc: 'lowres', prompt: 'standing' } }] }, { mode: 'plan' });
+    expect(data(r).preview).toBe(true);
+    expect(data(r).scenes[0].changed).toEqual(['preset.uc']);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(SCENE_WRITE_DEF.targetScenes!({ type: 'inpaint', scenes: [], variants: [{ at: 0, name: 'V', revision: 'r' }] }, { platform: 'desktop', deps })).toEqual([
+      { type: 'inpaint', name: 'V' },
+    ]);
+    expect(SCENE_WRITE_DESCRIPTION.length).toBeLessThanOrEqual(600);
   });
 });

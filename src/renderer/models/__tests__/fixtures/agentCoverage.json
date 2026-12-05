@@ -102,7 +102,7 @@
   "global:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
   },
   "global:delete-session": {
     "later": "A5",
@@ -119,7 +119,7 @@
   "global:find-replace": {
     "by": "prompt_replace",
     "partial": true,
-    "note": "대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 화면보다 좁음 — 씬·프로젝트 사전 세팅·프로젝트 조각만(캐릭터 프리셋·글로벌 프리셋·씬 이름·프로젝트 이름은 없음). 화면의 「모두 변환」 자체는 닫힘(recorded:replaceAllRecorded)"
+    "note": "대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 화면보다 좁음 — 씬·프로젝트 사전 세팅·프로젝트 조각·이 프로젝트 캐릭터 프리셋의 글 칸(빈 곳 메우기 1차 2026-12-05 — 적용된 사본은 화면과 같이 그대로). 글로벌 프리셋·씬 이름·프로젝트 이름은 없음. 화면의 「모두 변환」 자체는 닫힘(recorded:replaceAllRecorded)"
   },
   "global:import-image": {
     "excluded": "exception",
@@ -132,7 +132,7 @@
   "global:piece-editor": {
     "by": "piece_edit",
     "partial": true,
-    "note": "프로젝트 조각 추가·글·multi·그룹 추가(op add_piece·edit_piece·add_group). 조각 이름 변경·삭제·순서, 전역 조각, 불러오기·내보내기·복사는 범위 밖"
+    "note": "프로젝트 조각 추가·글·multi·그룹 추가·그룹 안 조각 순서(op add_piece·edit_piece·add_group·order — 순서는 빈 곳 메우기 1차 2026-12-05). 조각 이름 변경·삭제·그룹끼리의 순서, 전역 조각, 불러오기·내보내기·복사는 범위 밖"
   },
   "global:project-browser": {
     "excluded": "screen-only",
@@ -361,12 +361,13 @@
     "note": "이미지별 설정으로 다시 생성"
   },
   "menu:Scene:seed-group-remove": {
-    "excluded": "not-yet",
-    "note": "시드 그룹 — 비용과 무관한 편집이라 열 수 있지만 A4 범위에 넣지 않음(2026-11-30 결정 5: 대안으로만 언급)"
+    "by": "scene_arrange",
+    "note": "시드 그룹에서 빼기 — scene_arrange 의 seed_ungroup(화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05)"
   },
   "menu:Scene:seed-group-set": {
-    "excluded": "not-yet",
-    "note": "시드 그룹 — 비용과 무관한 편집이라 열 수 있지만 A4 범위에 넣지 않음(2026-11-30 결정 5: 대안으로만 언급)"
+    "by": "scene_arrange",
+    "partial": true,
+    "note": "시드 그룹에 넣기 — scene_arrange 의 seed_group(새 그룹·있는 그룹에 넣기, 화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05). 그룹 시드 값 정하기는 하지 않음"
   },
   "menu:Scene:variant-apply-mask": {
     "later": "A6",
@@ -377,8 +378,8 @@
     "note": "변형 씬 이미지 첨부"
   },
   "menu:Scene:variant-strength": {
-    "excluded": "not-yet",
-    "note": "변형 씬 강도·노이즈 — 조사상 열림이지만 A4 범위(파트 2~6)에도 A5~A8 에도 배정되지 않음"
+    "by": "scene_write",
+    "note": "변형 씬 강도·노이즈 — scene_write(type inpaint)의 preset.strength·preset.noise(화면 일괄 편집과 같은 대상 판정·값 규칙, 빈 곳 메우기 1차 2026-12-05)"
   },
   "menu:Style:delete": {
     "later": "A5",
@@ -574,6 +575,10 @@
     "later": "A7",
     "note": "새 씬 해상도 — 결정 5"
   },
+  "recorded:setSceneBookmarkRecorded": {
+    "by": "scene_arrange",
+    "note": "씬 북마크를 절대값으로(프로젝트당 1개, 생략 = 풂) — scene_arrange 의 bookmark 전용(앱 쪽 agentSceneMarkApp 에서만 부름, 저장이 끝난 뒤 1항목, 빈 곳 메우기 1차 2026-12-05)"
+  },
   "recorded:setTemplateBadgeColorRecorded": {
     "excluded": "other-scope",
     "note": "템플릿 라이브러리"
@@ -591,8 +596,8 @@
     "note": "이미지 북마크(이미지 상태 — 검수 묶음의 즐겨찾기·순위와 함께)"
   },
   "recorded:toggleSceneBookmarkRecorded": {
-    "excluded": "not-yet",
-    "note": "씬 북마크 — 조사 후보(열림, 전역 파일 bookmarks.json 비동기)이나 A4 파트 3 범위(추가·복제·순서·이름)에 없음"
+    "by": "scene_arrange",
+    "note": "씬 북마크 — scene_arrange 의 bookmark(절대값 기록 setSceneBookmarkRecorded 로 같은 결과, 이 토글 함수 자체는 부르지 않음, 빈 곳 메우기 1차 2026-12-05)"
   },
   "recorded:uploadVariantImageRecorded": {
     "later": "A6",
@@ -605,7 +610,7 @@
   "shortcut:find-replace": {
     "by": "prompt_replace",
     "partial": true,
-    "note": "찾기 창 — 대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 씬·프로젝트 사전 세팅·프로젝트 조각만(화면보다 좁음)"
+    "note": "찾기 창 — 대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 씬·프로젝트 사전 세팅·프로젝트 조각·캐릭터 프리셋의 글 칸(화면보다 좁음)"
   },
   "shortcut:image-clear-select": {
     "excluded": "screen-only",
@@ -752,7 +757,7 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:scene-toggle-bookmark": {
-    "excluded": "not-yet",
+    "by": "scene_arrange",
     "note": "씬 북마크 — recorded:toggleSceneBookmarkRecorded 와 같은 판단"
   },
   "shortcut:scene-toggle-select": {
@@ -842,7 +847,7 @@
   "toolbar:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
   },
   "toolbar:delete-session": {
     "later": "A5",
@@ -859,7 +864,7 @@
   "toolbar:find-replace": {
     "by": "prompt_replace",
     "partial": true,
-    "note": "대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 화면보다 좁음 — 씬·프로젝트 사전 세팅·프로젝트 조각만(캐릭터 프리셋·글로벌 프리셋·씬 이름·프로젝트 이름은 없음). 화면의 「모두 변환」 자체는 닫힘(recorded:replaceAllRecorded)"
+    "note": "대표 = 모두 바꾸기 prompt_replace(A4 파트 7), 찾기 = prompt_search. 범위는 화면보다 좁음 — 씬·프로젝트 사전 세팅·프로젝트 조각·이 프로젝트 캐릭터 프리셋의 글 칸(빈 곳 메우기 1차 2026-12-05 — 적용된 사본은 화면과 같이 그대로). 글로벌 프리셋·씬 이름·프로젝트 이름은 없음. 화면의 「모두 변환」 자체는 닫힘(recorded:replaceAllRecorded)"
   },
   "toolbar:image-review": {
     "later": "A8",
@@ -880,7 +885,7 @@
   "toolbar:piece-editor": {
     "by": "piece_edit",
     "partial": true,
-    "note": "프로젝트 조각 추가·글·multi·그룹 추가(op add_piece·edit_piece·add_group). 조각 이름 변경·삭제·순서, 전역 조각, 불러오기·내보내기·복사는 범위 밖"
+    "note": "프로젝트 조각 추가·글·multi·그룹 추가·그룹 안 조각 순서(op add_piece·edit_piece·add_group·order — 순서는 빈 곳 메우기 1차 2026-12-05). 조각 이름 변경·삭제·그룹끼리의 순서, 전역 조각, 불러오기·내보내기·복사는 범위 밖"
   },
   "toolbar:project-browser": {
     "excluded": "screen-only",
@@ -934,7 +939,7 @@
   },
   "undo:beginCharacterPresetRecord": {
     "later": "A7",
-    "note": "캐릭터 프리셋 — 결정 5"
+    "note": "캐릭터 프리셋 — 결정 5 — 모두 바꾸기의 캐릭터 프리셋 글 칸은 에이전트가 이 함수가 아니라 editCharacterPresets 로(빈 곳 메우기 1차 2026-12-05)"
   },
   "undo:beginImageDelete": {
     "later": "A5",
@@ -945,8 +950,8 @@
     "note": "이미지의 생성 설정 적용"
   },
   "undo:beginPieceDrag": {
-    "excluded": "not-yet",
-    "note": "조각 순서 끌어 놓기 — 조사 후보(순서)이나 승인된 파트 5 범위(추가·글·그룹 추가)에 순서가 없음"
+    "by": "piece_edit",
+    "note": "조각 순서 — piece_edit 의 order(그룹의 조각 이름 전부를 새 순서로, 빈 곳 메우기 1차 2026-12-05). 에이전트는 이 끌어 놓기 함수가 아니라 editPieceLibrary 로 같은 자료를 만듦"
   },
   "undo:beginPresetListRecord": {
     "by": "preset_arrange",
@@ -974,13 +979,13 @@
     "note": "사람의 끌기 세션(캐릭터 위치 등)"
   },
   "undo:editBaseCharacterOrder": {
-    "excluded": "not-yet",
-    "note": "씬 편집 창 「기본 캐릭터 프롬프트」 순서 — 조사 표에 없음"
+    "by": "preset_edit",
+    "note": "기본 캐릭터 프롬프트 순서 — preset_edit 의 character_order(화면의 reorderBaseCharacterPrompts 와 같은 자료, 빈 곳 메우기 1차 2026-12-05). 에이전트는 이 함수가 아니라 editWorkflowFields(characterPrompts 칸 통째 보관)로 기록"
   },
   "undo:editCharacterPresets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). image_attach 의 캐릭터 프리셋 대표 이미지·레퍼런스 붙이기도 한 호출 = 이 기록 1항목(agentImageAttachApp). 삭제·이지 모드 적용은 하지 않음"
+    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). image_attach 의 캐릭터 프리셋 대표 이미지·레퍼런스 붙이기도 한 호출 = 이 기록 1항목(agentImageAttachApp). image_attach 의 edit_references(이미 붙은 레퍼런스의 종류·세기·켬끔)와 prompt_replace 의 캐릭터 프리셋 글 칸도 같은 기록(빈 곳 메우기 1차 2026-12-05). 삭제·이지 모드 적용은 하지 않음"
   },
   "undo:editPieceGroups": {
     "by": "piece_edit",
@@ -995,7 +1000,7 @@
   "undo:editPresetList": {
     "by": "preset_arrange",
     "partial": true,
-    "note": "사전 세팅 추가·복제(op add·duplicate — 화면과 같은 함수). 삭제는 A5, 카드 순서는 범위 밖"
+    "note": "사전 세팅 추가·복제·순서(op add·duplicate·order — 화면과 같은 함수, 순서는 빈 곳 메우기 1차 2026-12-05). 삭제는 A5"
   },
   "undo:editSceneFields": {
     "by": "scene_edit",
@@ -1008,31 +1013,32 @@
     "note": "프롬프트 글자(scene_edit)·조합 구조(combo_edit — 실행기가 이 함수 한 번)·생성 씬 내용 통째로 쓰기(scene_write — 조합·씬 네거티브·씬 캐릭터 프롬프트 칸의 추가·삭제·순서·켬끔·위치·방식, 여러 씬 = 이 함수 한 번)"
   },
   "undo:editSeedGroups": {
-    "excluded": "not-yet",
-    "note": "시드 그룹 — 비용과 무관한 편집이라 열 수 있지만 A4 범위에 넣지 않음(2026-11-30 결정 5: 대안으로만 언급)"
+    "by": "scene_arrange",
+    "partial": true,
+    "note": "시드 그룹 넣기·빼기 — scene_arrange 의 seed_group·seed_ungroup 이 씬 구성 편집 묶음 안에서 이 기록으로(앱 쪽 agentSceneMarkApp, 한 호출 = 1항목, 빈 곳 메우기 1차 2026-12-05). 그룹 시드 값은 하지 않음"
   },
   "undo:editVariantFields": {
     "by": "scene_edit",
     "partial": true,
-    "note": "변형 씬 프롬프트 글자만(강도·노이즈·이미지는 아님)"
+    "note": "변형 씬 프롬프트 글자만(scene_edit). 강도·노이즈와 통째로 쓰기는 scene_write(editVariantScenesFields)"
   },
   "undo:editVariantScenesFields": {
     "by": "scene_edit",
     "partial": true,
-    "note": "변형 씬 프롬프트 글자만"
+    "note": "변형 씬 프롬프트 글자(scene_edit)와 scene_write(type inpaint)의 통째로 쓰기 — 조합·프롬프트 칸·캐릭터·강도·노이즈(빈 곳 메우기 1차 2026-12-05). 이미지·마스크는 아님"
   },
   "undo:editWorkflowFields": {
     "by": "preset_edit",
     "partial": true,
-    "note": "프롬프트 칸만(스텝·샘플링 등 비용 값은 A7). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기만 같은 기록으로(agentImageAttachApp)"
+    "note": "프롬프트 칸만(스텝·샘플링 등 비용 값은 A7). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기·종류·세기·켬끔 고치기를 같은 기록으로(agentImageAttachApp), preset_edit 의 character_order(기본 캐릭터 순서)도 이 기록(빈 곳 메우기 1차 2026-12-05)"
   },
   "undo:groupProjectFolderOps": {
     "by": "project_folder",
     "note": "프로젝트 폴더 작업 묶음 — project_folder 한 호출 = 묶음 하나(전역 되돌리기 1항목)"
   },
   "undo:movePieceInLibrary": {
-    "excluded": "not-yet",
-    "note": "그룹 안 조각 자리 옮기기 — 파트 5 범위에 순서가 없음(beginPieceDrag 와 같은 판단)"
+    "by": "piece_edit",
+    "note": "조각 순서 — piece_edit 의 order(그룹의 조각 이름 전부를 새 순서로, 빈 곳 메우기 1차 2026-12-05). 에이전트는 이 끌어 놓기 함수가 아니라 editPieceLibrary 로 같은 자료를 만듦"
   },
   "undo:prepareGlobalDelete": {
     "later": "A5",

@@ -1,6 +1,7 @@
 // AI 에이전트 — character_preset_write(프로젝트 캐릭터 프리셋 쓰기)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 기록 함수·앱 상태를 모른다).
 //
-// 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 applyCharacterPresetWrite·characterPresetBlockNow 둘뿐. 숨김 스위치가 없으면 접속점이 없어
+// 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 applyCharacterPresetWrite·characterPresetBlockNow·replaceAcross(모두 바꾸기의 캐릭터 프리셋
+// 글 칸 — replaceCharacterPresetTextsForAgent)뿐. 숨김 스위치가 없으면 접속점이 없어
 // 부르는 길이 없다.
 // · 기록: 닫혀 있는 기록 함수 editCharacterPresets(로컬 캐릭터 프리셋 + 공용 설정의 캐릭터 항목을 통째 보관·복원 — 표 C5 의 「삭제」 때문에
 //   에이전트 폴더에서는 금지 이름)를 **이 파일에서만** 부른다(2026-12-05 사용자 결정 4). 이 파일에는 삭제 함수를 두지 않고, 같은 기록 안에서
@@ -23,6 +24,7 @@ import type { Session } from './types';
 import type { UndoService } from './undoService';
 import type {
   AgentCharacterPresetBlock,
+  AgentCharacterPresetReplace,
   AgentCharacterPresetRunOutcome,
   AgentCharacterPresetStep,
   AgentCharacterPresetTextField,
@@ -115,6 +117,30 @@ const runStepNow: CharacterPresetStepRunner = (session, step) => {
 };
 
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : String(e));
+
+/**
+ * 모두 바꾸기(prompt_replace)의 캐릭터 프리셋 글 칸(빈 곳 메우기 1차) — 실행기 replaceAcross 의 바깥 묶음 안에서 부른다(editCharacterPresets
+ * 한 번 = 그 묶음의 하위 칸 → 호출 전체가 되돌리기 1항목). 화면의 「모두 변환」(findReplaceUndo.replaceAllRecorded 의 캐릭터 프리셋 —
+ * beginCharacterPresetRecord 안에서 살아 있는 프리셋 객체의 글 칸 대입)과 같은 자료: 글 칸만 대입하고, 적용된 사본(공용 설정)은 건드리지도
+ * 다시 적용하지도 않는다. 대상은 준비 단계가 같은 동기 흐름에서 확인한 이름이라 없을 수 없다 — 그래도 없으면 대입 전에 던진다.
+ */
+export function replaceCharacterPresetTextsForAgent(
+  session: Session,
+  items: readonly AgentCharacterPresetReplace[],
+  label: string,
+  opts: { service?: UndoService } = {},
+): void {
+  const targets = items.map((it) => ({ it, preset: presetOf(session, it.name) }));
+  editCharacterPresets(
+    session,
+    label,
+    () =>
+      runInAction(() => {
+        for (const { it, preset } of targets) preset[it.field] = it.text;
+      }),
+    opts.service ? { service: opts.service } : {},
+  );
+}
 
 /**
  * 캐릭터 프리셋 쓰기 — editCharacterPresets 한 번 = 되돌리기 1항목. 같은 기록 안에서 있던 프리셋 객체가 줄었거나 단계가 실패하면 통째로

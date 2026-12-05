@@ -13,14 +13,20 @@
 //     `[]` 를 프리셋 프롬프트를 담은 조각 하나로 채운다 → 같은 지문이 되게 정규화한다.
 //   · 사전 세팅의 samplingProfiles·samplingProfileFamily — 사전 세팅 편집기가 마운트 때 activatePresetSamplingFamily 로 채운다.
 //   · 이미지·마스크·참조 이미지의 내용 — 있음 여부·개수만(sanitizeForAgent 와 같은 칸 기준), 이진처럼 보이는 글은 길이만.
+//     다만 캐릭터 레퍼런스(characterReferences)는 개수 + 항목별 종류·세기·켬끔·fromPreset(2026-12-05 — image_attach 의
+//     edit_references 가 고치는 값이라 읽은 뒤 사람이 바꾸면 번호가 달라져야 함). 재료 글 = `["<references:N>",[항목...]]`,
+//     항목 = agentReadShared.referenceViewsOf 의 { index, referenceType, strength, enabled, fromPreset? }(읽기의 items 와 같은 값).
+//     경로·info·fidelity·같은 옷은 넣지 않는다. 바이브(vibes)는 종전대로 `"<references:N>"`.
 
 import {
+  CHARACTER_REFERENCE_LIST_KEY,
   IMAGE_VALUE_KEYS,
   REFERENCE_LIST_KEYS,
   isMapLike,
   isSetLike,
   looksLikeBinary,
   plainOfWorkflowObject,
+  referenceViewsOf,
 } from './agentReadShared';
 
 export const REVISION_PREFIX = 'r1';
@@ -55,7 +61,10 @@ export function canonicalString(value: unknown, key = '', depth = 0): string {
     const present = typeof value === 'string' ? value.length > 0 : value != null;
     return present ? '"<image>"' : '"<no-image>"';
   }
-  if (REFERENCE_LIST_KEYS.has(key) && Array.isArray(value)) return `"<references:${value.length}>"`;
+  if (REFERENCE_LIST_KEYS.has(key) && Array.isArray(value)) {
+    if (key !== CHARACTER_REFERENCE_LIST_KEY) return `"<references:${value.length}>"`;
+    return `["<references:${value.length}>",${canonicalString(referenceViewsOf(value), '', depth + 1)}]`;
+  }
   if (value === undefined || typeof value === 'function') return 'u';
   if (value === null) return 'null';
   if (typeof value === 'string') {
@@ -357,9 +366,11 @@ export interface RevisionCharacterPreset {
 /**
  * 캐릭터 프리셋 목록 번호 — 프리셋 전부(Map 순서 = 화면 순서: 이름·글 칸 다섯·바이브/레퍼런스 개수·대표 이미지 있음·글로벌 유래 여부)
  * + 지금 고른 작업 종류 + 적용 중인 이름 목록(그 작업 종류 공용 설정의 fromPreset 태그 — appliedCharacterPresetNamesOf). 읽기(preset_detail
- * 의 characterPresets)와 쓰기(character_preset_write·image_attach)가 같은 함수. 바이브의 내용·레퍼런스의 세기 등은 넣지 않는다.
+ * 의 characterPresets)와 쓰기(character_preset_write·image_attach)가 같은 함수. 바이브의 내용은 넣지 않는다.
  * image_attach(2026-12-05)부터 **대표 이미지 파일 이름과 레퍼런스 path 목록**도 재료에 넣는다 — 대표 이미지를 갈아 끼우거나 레퍼런스
  * 파일이 바뀌어도 번호가 바뀌게(읽기 결과에는 내보내지 않음 — 해시 재료로만).
+ * edit_references(2026-12-05 빈 곳 메우기 1차)부터 **레퍼런스 항목별 종류·세기·켬끔**(references = referenceViewsOf — 읽기의 references 와
+ * 같은 값)도 재료에 넣는다 — 읽은 뒤 사람이 세기를 바꾸면 번호가 달라져 낡은 편집이 거부되게.
  */
 export function characterPresetListRevision(
   project: RevisionProject,
@@ -383,6 +394,7 @@ export function characterPresetListRevision(
     referenceFiles: Array.isArray(p.characterReferences)
       ? p.characterReferences.map((r) => text((r as { path?: unknown } | null)?.path))
       : [],
+    references: Array.isArray(p.characterReferences) ? referenceViewsOf(p.characterReferences) : [],
   }));
   return makeRevision(project, { kind: 'characterPresets', rows, workflow, applied: Array.from(applied) });
 }

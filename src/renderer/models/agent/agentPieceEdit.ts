@@ -3,7 +3,10 @@
 //
 // · 범위 = **이 프로젝트의 조각만**(session.library). 전역 조각(모든 프로젝트 공용)을 가리키는 요청은 거부한다(사유 안내 — 전역 조각은
 //   SDStudio 화면에서). 조각 이름 바꾸기(씬에 적힌 <그룹.조각> 참조가 따라 바뀌지 않아 그 조각을 쓰던 씬이 조용히 깨짐)·조각/그룹 삭제
-//   (사람에게 확인 창이 뜸)·조각 순서는 넣지 않는다.
+//   (사람에게 확인 창이 뜸)은 넣지 않는다. 그룹끼리의 순서도 다루지 않는다(화면도 되돌리기 기록도 없음).
+// · 조각 순서(order — 빈 곳 메우기 1차): 그 그룹의 조각 이름 **전부**를 새 순서로(순열 — 빠짐·없음·겹침은 각각 사유). 같은 이름의 조각이
+//   여럿인 그룹은 이름으로 자리를 가릴 수 없어 거부한다. 지금 순서와 같으면 바뀐 것 없음. 실행은 화면의 조각 끌어 옮기기와 같은 자료(같은
+//   조각 객체를 새 순서로)가 되게 editPieceLibrary 안에서 배열을 한 번 새로 대입.
 // · ops 를 적힌 순서대로, 뒤 연산은 앞 연산이 끝난 뒤의 라이브러리를 본다. 준비 단계에서 일반 객체 사본에 돌려 보고 하나라도 안 되면
 //   아무것도 바꾸지 않는다(전부 아니면 전무 — 첫 실패 연산과 사유).
 // · 규칙은 화면과 같은 함수(규칙 한 벌 — models/pieceLibraryOps.ts):
@@ -49,31 +52,72 @@ import type { AgentPieceLabelOp, AgentPieceStep, Prepared, WriteProblem } from '
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 import type { AgentPieceLibraryView, AgentReadDeps, AgentSessionView } from './agentReadTools';
 
-export const PIECE_EDIT_OP_NAMES = ['add_group', 'add_piece', 'edit_piece'] as const;
+export const PIECE_EDIT_OP_NAMES = ['add_group', 'add_piece', 'edit_piece', 'order'] as const;
 export type PieceEditOpName = (typeof PIECE_EDIT_OP_NAMES)[number];
 
 export type PieceEditOp =
   | { op: 'add_group'; group: string }
   | { op: 'add_piece'; group: string; name: string; text?: string; multi?: boolean; revision?: string }
-  | { op: 'edit_piece'; group: string; name: string; text?: string; multi?: boolean; revision?: string };
+  | { op: 'edit_piece'; group: string; name: string; text?: string; multi?: boolean; revision?: string }
+  | { op: 'order'; group: string; names: string[]; revision?: string };
+
+/** order 의 names 개수 상한(그룹 하나의 조각 전부) */
+export const PIECE_ORDER_MAX = 1000;
 
 export interface PieceEditInput {
   libraryRevision: string | undefined;
   ops: PieceEditOp[];
 }
 
-type OpKey = 'name' | 'text' | 'multi' | 'revision';
-const OP_KEYS: readonly OpKey[] = ['name', 'text', 'multi', 'revision'];
+type OpKey = 'name' | 'names' | 'text' | 'multi' | 'revision';
+const OP_KEYS: readonly OpKey[] = ['name', 'names', 'text', 'multi', 'revision'];
 const OP_NEEDS: Readonly<Record<PieceEditOpName, readonly OpKey[]>> = {
   add_group: [],
   add_piece: ['name'],
   edit_piece: ['name'],
+  order: ['names'],
 };
 const OP_OPTIONAL: Readonly<Record<PieceEditOpName, readonly OpKey[]>> = {
   add_group: [],
   add_piece: ['text', 'multi', 'revision'],
   edit_piece: ['text', 'multi', 'revision'],
+  order: ['revision'],
 };
+
+const ORDER_SHOW = 10;
+const listedNames = (list: readonly string[]) => {
+  const shown = list.slice(0, ORDER_SHOW).map((n) => `「${n}」`).join(', ');
+  return list.length > ORDER_SHOW ? `${shown} 외 ${list.length - ORDER_SHOW}개` : shown;
+};
+
+/**
+ * names 가 current 전부의 순열인가 — 아니면 겹친(두 번 넣은)·없는·빠진 이름을 각각 적은 한 줄, 맞으면 null.
+ * piece_edit·preset_arrange·preset_edit(기본 캐릭터 순서)의 order 가 함께 쓴다(character_preset_write 의 순서 검사와 같은 말투).
+ */
+export function orderListProblem(names: readonly string[], current: readonly string[]): string | null {
+  const dup = Array.from(new Set(names.filter((n, i) => names.indexOf(n) !== i)));
+  const unknown = names.filter((n) => !current.includes(n));
+  const missing = current.filter((n) => !names.includes(n));
+  if (dup.length === 0 && unknown.length === 0 && missing.length === 0) return null;
+  return [
+    ...(dup.length > 0 ? [`두 번 넣은 것: ${listedNames(dup)}`] : []),
+    ...(unknown.length > 0 ? [`없는 것: ${listedNames(unknown)}`] : []),
+    ...(missing.length > 0 ? [`빠진 것: ${listedNames(missing)}`] : []),
+  ].join(' / ');
+}
+
+/** order 의 names 읽기(문자열 1~maxLength 자 배열, 1~max 개) */
+export function readOrderNames(o: Record<string, unknown>, where: string, maxLength: number, max: number): string[] {
+  const v = o.names;
+  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${where}: names 는 1개 이상의 이름 배열이어야 합니다.`);
+  if (v.length > max) throw new ActionInputError(`${where}: names 는 ${max}개까지입니다.`);
+  return v.map((n, i) => {
+    if (typeof n !== 'string' || n.length === 0 || n.length > maxLength) {
+      throw new ActionInputError(`${where}: names[${i}] 는 1~${maxLength}자의 이름이어야 합니다.`);
+    }
+    return n;
+  });
+}
 
 const projectOf = (session: AgentSessionView) => ({ id: session.id, name: session.name });
 const refOf = (group: string, name: string) => `<${group}.${name}>`;
@@ -110,6 +154,28 @@ export function parsePieceEdit(args: unknown): PieceEditInput {
       created = created.concat([group.trim()]);
       return { op: n, group };
     }
+    const revisionOf = (rev: string | undefined) => {
+      const fresh = created.includes(group);
+      if (fresh && rev !== undefined) {
+        throw new ActionInputError(`${w}: 「${group}」 은 이 호출의 앞 연산(add_group)에서 만드는 그룹이라 revision 을 쓰지 않습니다.`);
+      }
+      if (!fresh && rev === undefined) {
+        throw new ActionInputError(`${w}: op '${n}' 에는 그 그룹의 revision(piece_list 의 groups[].revision)이 필요합니다.`);
+      }
+      if (rev !== undefined) {
+        const seen = revisions.find(([g]) => g === group);
+        if (seen && seen[1] !== rev) {
+          throw new ActionInputError(`${w}: 같은 그룹 「${group}」 을 건드리는 연산은 같은 revision 을 씁니다(앞 연산과 다름).`);
+        }
+        if (!seen) revisions = revisions.concat([[group, rev]]);
+      }
+    };
+    if (n === 'order') {
+      const names = readOrderNames(o, w, PIECE_NAME_MAX_LENGTH, PIECE_ORDER_MAX);
+      const revision = itemString(o, 'revision', w, REVISION_MAX_LENGTH, { nonEmpty: true });
+      revisionOf(revision);
+      return { op: n, group, names, ...(revision !== undefined ? { revision } : {}) };
+    }
     const name = itemString(o, 'name', w, PIECE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const text = itemString(o, 'text', w, WRITE_TEXT_MAX_LENGTH);
     const multi = o.multi;
@@ -118,22 +184,9 @@ export function parsePieceEdit(args: unknown): PieceEditInput {
     if (n === 'edit_piece' && text === undefined && multi === undefined) {
       throw new ActionInputError(`${w}: op 'edit_piece' 에는 text 또는 multi 중 하나 이상이 필요합니다.`);
     }
-    const fresh = created.includes(group);
-    if (fresh && revision !== undefined) {
-      throw new ActionInputError(`${w}: 「${group}」 은 이 호출의 앞 연산(add_group)에서 만드는 그룹이라 revision 을 쓰지 않습니다.`);
-    }
-    if (!fresh && revision === undefined) {
-      throw new ActionInputError(`${w}: op '${n}' 에는 그 그룹의 revision(piece_list 의 groups[].revision)이 필요합니다.`);
-    }
-    if (revision !== undefined) {
-      const seen = revisions.find(([g]) => g === group);
-      if (seen && seen[1] !== revision) {
-        throw new ActionInputError(`${w}: 같은 그룹 「${group}」 을 건드리는 연산은 같은 revision 을 씁니다(앞 연산과 다름).`);
-      }
-      if (!seen) revisions = revisions.concat([[group, revision]]);
-    }
+    revisionOf(revision);
     return {
-      op: n,
+      op: n as 'add_piece' | 'edit_piece',
       group,
       name,
       ...(text !== undefined ? { text } : {}),
@@ -153,6 +206,8 @@ export interface PieceEditOpView {
   group: string;
   /** add_piece·edit_piece 의 조각 이름 */
   name?: string;
+  /** order: 고친 뒤 그 그룹의 조각 이름 순서 */
+  names?: string[];
   /** 프롬프트에 넣는 참조 <그룹.이름> */
   reference?: string;
   /** add_piece: 새 조각의 글 */
@@ -216,6 +271,12 @@ export const SHADOW_GLOBAL_NOTE = (refs: readonly string[]) =>
 
 export const ALSO_IN_GLOBAL_NOTE = (refs: readonly string[]) =>
   `${refs.join(', ')}: 같은 <그룹.이름> 이 전역에도 있지만 프롬프트에서는 이 프로젝트의 것이 먼저 쓰입니다(고친 글이 쓰임 — 전역 조각은 그대로).`;
+
+export const PIECE_ORDER_DUPLICATE_NAMES = (group: string, dup: readonly string[]) =>
+  `「${group}」 그룹에 같은 이름의 조각이 여럿 있어(${listedNames(dup)}) 이름으로 순서를 정할 수 없습니다. SDStudio 의 프롬프트조각 편집 창에서 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
+
+export const PIECE_ORDER_PROBLEM = (group: string, detail: string) =>
+  `order 의 names 는 「${group}」 그룹의 조각 이름 전부를 한 번씩 넣은 새 순서여야 합니다(그 연산 직전 기준) — ${detail}. piece_list 의 순서를 고쳐서 넣으세요.`;
 
 export const PIECE_TEXT_NOTE =
   '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로입니다 — 결과는 scene_list 의 preview 로 확인할 수 있음).';
@@ -297,6 +358,22 @@ export function preparePieceEdit(
     if (gi < 0) return fail(at, op, groupMissing(op.group));
     const cur = groups[gi];
     const reference = (name: string) => refOf(cur.name, name);
+    if (op.op === 'order') {
+      const now = cur.pieces.map((p) => p.name);
+      const dup = Array.from(new Set(now.filter((x, i) => now.indexOf(x) !== i)));
+      if (dup.length > 0) return fail(at, op, PIECE_ORDER_DUPLICATE_NAMES(cur.name, dup));
+      const bad = orderListProblem(op.names, now);
+      if (bad) return fail(at, op, PIECE_ORDER_PROBLEM(cur.name, bad));
+      const changed = op.names.some((x, i) => x !== now[i]);
+      if (changed) {
+        const next = { name: cur.name, pieces: op.names.map((x) => cur.pieces.find((p) => p.name === x) as PieceCopy) };
+        groups = groups.map((g, i) => (i === gi ? next : g));
+        steps = steps.concat([{ kind: 'order', group: cur.name, names: op.names.slice() }]);
+        touch(cur.name);
+      }
+      views = views.concat([{ at, op: 'order', group: cur.name, names: op.names.slice(), changed }]);
+      continue;
+    }
     if (op.op === 'add_piece') {
       const name = op.name.trim();
       const problem = validateName(name, pieceNameRules(cur.pieces)) ?? pieceReferenceNameProblem(name, 'piece');
@@ -413,6 +490,7 @@ function labelOpsOf(plan: PieceEditPlan): AgentPieceLabelOp[] {
     .map((v): AgentPieceLabelOp => {
       if (v.op === 'add_group') return { op: 'add_group', group: v.group };
       if (v.op === 'add_piece') return { op: 'add_piece', group: v.group, name: v.name ?? '' };
+      if (v.op === 'order') return { op: 'order', group: v.group };
       return { op: 'edit_piece', group: v.group, name: v.name ?? '', textChanged: v.before !== v.after };
     });
 }
@@ -505,7 +583,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
 // ── 4. 행동 정의 ──
 
 export const PIECE_EDIT_DESCRIPTION =
-  '이 프로젝트의 프롬프트 조각을 순서대로 고칩니다(이름 변경·삭제·전역 조각은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 중 하나 이상 — text 는 글 통째로). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다.';
+  '이 프로젝트의 프롬프트 조각을 순서대로 고칩니다(이름 변경·삭제·전역 조각은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 중 하나 이상 — text 는 글 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다.';
 
 export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'piece_edit',
@@ -540,6 +618,12 @@ export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentRea
               type: 'string',
               minLength: 1,
               maxLength: PIECE_NAME_MAX_LENGTH,
+            },
+            names: {
+              type: 'array',
+              minItems: 1,
+              maxItems: PIECE_ORDER_MAX,
+              items: { type: 'string', minLength: 1, maxLength: PIECE_NAME_MAX_LENGTH },
             },
             text: {
               type: 'string',

@@ -119,6 +119,33 @@ export function promptVarKind(
   return v.type === 'characterPrompts' ? 'characters' : 'text';
 }
 
+/** 기본 캐릭터 목록의 칸 이름(화면의 기본 캐릭터 = preset·shared 의 이 칸을 합친 것 — sceneCharacterPrompts.getOrderedBaseCharacterPrompts) */
+export const BASE_CHARACTER_FIELD = 'characterPrompts';
+
+/** 기본 캐릭터 하나의 자리(그 source 배열 안 번호) */
+export interface BaseCharacterSpot {
+  source: 'preset' | 'shared';
+  index: number;
+}
+
+/**
+ * 기본 캐릭터의 화면 순서(0부터) — sceneCharacterPrompts.getOrderedBaseCharacterPrompts 와 같은 규칙: preset·shared 의 characterPrompts 를
+ * preset 먼저 이어 붙인 뒤 order 오름차순(유한하지 않으면 뒤), 같으면 이어 붙인 차례. 그 작업 종류에서 캐릭터 목록 변수가 아닌 source 는 뺀다
+ * (preset_detail·preset_edit 가 보이는 칸과 같게). 그 모듈은 앱 형식을 불러와 이 폴더에서 쓰지 못해 같은 규칙을 여기 두고, 테스트가 둘을 견준다.
+ */
+export function baseCharacterOrderOf(def: AgentWorkflowDefView, preset: any, shared: any): BaseCharacterSpot[] {
+  const listOf = (source: 'preset' | 'shared', holder: any): { spot: BaseCharacterSpot; order: number }[] => {
+    if (!holder || promptVarKind(def, source, BASE_CHARACTER_FIELD) !== 'characters') return [];
+    const list: any[] = Array.isArray(holder[BASE_CHARACTER_FIELD]) ? holder[BASE_CHARACTER_FIELD] : [];
+    return list.map((c, index) => ({ spot: { source, index }, order: Number.isFinite(c?.order) ? (c.order as number) : Infinity }));
+  };
+  const all = listOf('preset', preset).concat(listOf('shared', shared));
+  return all
+    .map((x, at) => ({ ...x, at }))
+    .sort((a, b) => a.order - b.order || a.at - b.at)
+    .map((x) => x.spot);
+}
+
 /** preset_detail 의 prompts 목록(화면 순서) — preset_edit 가 고칠 수 있는 칸도 이것과 같다. */
 export function promptFieldsOf(
   def: AgentWorkflowDefView,
@@ -133,6 +160,10 @@ export function promptFieldsOf(
     field;
   const varsOf = (source: 'preset' | 'shared') => (source === 'preset' ? def.presetVars : def.sharedVars);
   const holderOf = (source: 'preset' | 'shared') => (source === 'preset' ? preset : shared);
+  // 기본 캐릭터의 화면 순서(두 source 를 합친 차례) — characterPrompts 칸의 캐릭터마다 order 로 싣는다(index 는 그 source 배열 안 번호 그대로)
+  const baseOrder = baseCharacterOrderOf(def, preset, shared);
+  const orderAt = (source: 'preset' | 'shared', index: number) =>
+    baseOrder.findIndex((x) => x.source === source && x.index === index);
 
   const entryOf = (field: string, source: 'preset' | 'shared', varKind: PromptVarKind) => {
     const holder = holderOf(source);
@@ -146,6 +177,7 @@ export function promptFieldsOf(
         kind: 'characters',
         characters: list.map((c, index) => ({
           index,
+          ...(field === BASE_CHARACTER_FIELD ? { order: orderAt(source, index) } : {}),
           prompt: typeof c?.prompt === 'string' ? c.prompt : '',
           uc: typeof c?.uc === 'string' ? c.uc : '',
           enabled: c?.enabled !== false,

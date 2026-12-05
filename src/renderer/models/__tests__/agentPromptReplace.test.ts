@@ -236,6 +236,7 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
       scenes: { places: 5, generation: 1, variant: 2 },
       presets: { places: 3, presets: 2 },
       pieces: { places: 1, pieces: 1 },
+      characterPresets: { places: 0, presets: 0 },
     });
     expect(d.samples[0]).toEqual({
       where: { kind: 'scene', type: 'scene', name: 'A', target: 'piece_prompt', column: 0, row: 0 },
@@ -592,7 +593,7 @@ describe('입력·설명·확인 창 글', () => {
   test('설명 — 범위·두 방식·두 단계·못 바꾸는 것(전부 아니면 전무·되돌리기·권한 모드는 서버 안내문)', () => {
     const d = PROMPT_REPLACE_DESCRIPTION;
     for (const phrase of [
-      '씬·프로젝트 사전 세팅·프로젝트 조각에서',
+      '씬·프로젝트 사전 세팅·조각·캐릭터 프리셋에서',
       '장식은 두고 이름만(replacement 는 태그 하나)',
       '지우기는 못 함',
       'dry_run: true',

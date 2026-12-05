@@ -35,7 +35,7 @@ jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {}
 import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import fs from 'fs';
 import path from 'path';
-import { spy } from 'mobx';
+import { runInAction, spy } from 'mobx';
 import { Piece, PieceLibrary, PromptPiece, Scene, Session } from '../types';
 import { PromptService } from '../PromptService';
 import { WorkFlowService, WorkFlowCategoryFlag as WFF } from '../workflows/WorkFlowService';
@@ -669,8 +669,134 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
-    for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);
-    expect(Object.keys(items)).toEqual(['op', 'group', 'name', 'text', 'multi', 'revision']);
+    for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean', 'array']).toContain(prop.type);
+    expect(Object.keys(items)).toEqual(['op', 'group', 'name', 'names', 'text', 'multi', 'revision']);
     expect(def.targetScenes!(def.parse({ ops: [{ op: 'edit_piece', group: 'g', name: 'n', text: 'x', revision: 'r1.a.b' }] }), {} as any)).toEqual([]);
   });
 });
+
+describe('piece_edit — order(그룹 안 조각 순서, 빈 곳 메우기 1차)', () => {
+  test('입력: names 는 1개 이상 이름 배열, 다른 그룹 revision 규칙 그대로(방금 만든 그룹은 revision 없이), name·text 는 안 씀', async () => {
+    makeSession();
+    const deps = depsWith(makeService());
+    const rev = await groupRev(deps, 'hair');
+    const empty = await call(deps, { ops: [{ op: 'order', group: 'hair', names: [], revision: rev }] });
+    expect(empty.isError).toBe(true);
+    expect(text(empty)).toContain('names 는 1개 이상의 이름 배열');
+    const noRev = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['short', 'long'] }] });
+    expect(text(noRev)).toContain('revision(piece_list 의 groups[].revision)이 필요');
+    const extra = await call(deps, { ops: [{ op: 'order', group: 'hair', name: 'long', names: ['short', 'long'], revision: rev }] });
+    expect(text(extra)).toContain("op 'order' 에는 name 를 쓰지 않습니다");
+    const badItem = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['short', 3], revision: rev }] });
+    expect(text(badItem)).toContain('names[1]');
+  });
+
+  test('바꾸기: 화면과 같은 조각 객체를 새 순서로, 한 호출 = 1항목, 되돌리기·다시 실행, 결과·이름표·기록', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const deps = depsWith(service, recs);
+    const longObj = s.library.get('hair')!.pieces[0];
+    const before = libJson(s.library);
+    const r = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['short', 'long'], revision: await groupRev(deps, 'hair') }] });
+    expect(r.isError).toBeFalsy();
+    expect(pieceNames(s, 'hair')).toEqual(['short', 'long']);
+    expect(s.library.get('hair')!.pieces[1]).toBe(longObj);
+    expect(s.library.get('hair')!.toJSON().pieces).toEqual([
+      { name: 'short', prompt: 'short hair', multi: undefined },
+      { name: 'long', prompt: 'long hair', multi: undefined },
+    ]);
+    const d = data(r);
+    expect(d.ops).toEqual([{ at: 0, op: 'order', group: 'hair', names: ['short', 'long'], changed: true }]);
+    expect(d.groups).toEqual([{ group: 'hair', revision: await groupRev(deps, 'hair') }]);
+    const label = UNDO_TEXT.agentPieceOrder('hair');
+    expect(label).toBe('에이전트: 조각 순서 바꾸기: hair');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
+    expect(recs).toHaveLength(1);
+    expect(recs[0]).toMatchObject({ tool: 'piece_edit', label, changedCount: 1 });
+    // 순서만 바꾸면 자동완성 사전(이름만 담음)은 다시 읽지 않아도 된다 — 다시 읽어도 해는 없음, 여기서는 값만 확인
+    const after = libJson(s.library);
+    await service.undo(s);
+    expect(libJson(s.library)).toBe(before);
+    await service.redo(s);
+    expect(libJson(s.library)).toBe(after);
+  });
+
+  test('거부: 빠진·없는·두 번 넣은 이름을 모두 적고 아무것도 바꾸지 않음, 그룹에 같은 이름 조각이 여럿이면 거부, 없는 그룹', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const rev = await groupRev(deps, 'hair');
+    const before = libJson(s.library);
+    const r = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['long', 'long', 'bob'], revision: rev }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain(ALL_OR_NOTHING_HEAD);
+    expect(text(r)).toContain('「hair」 그룹의 조각 이름 전부를 한 번씩');
+    expect(text(r)).toContain('두 번 넣은 것: 「long」');
+    expect(text(r)).toContain('없는 것: 「bob」');
+    expect(text(r)).toContain('빠진 것: 「short」');
+    expect(libJson(s.library)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+    // 같은 이름 조각이 여럿(옛 데이터)
+    runInActionPush(s, 'hair', 'long');
+    const dupRev = await groupRev(deps, 'hair');
+    const dup = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['short', 'long'], revision: dupRev }] });
+    expect(dup.isError).toBe(true);
+    expect(text(dup)).toContain('같은 이름의 조각이 여럿 있어(「long」)');
+    const missing = await call(deps, { ops: [{ op: 'order', group: 'nope', names: ['a'], revision: dupRev }] });
+    expect(missing.isError).toBe(true);
+  });
+
+  test('같은 순서 = 바뀐 것 없음(기록 없음), 방금 만든 그룹에 조각을 넣고 순서까지 한 호출, 계획 모드는 불변', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const same = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['long', 'short'], revision: await groupRev(deps, 'hair') }] });
+    expect(same.isError).toBeFalsy();
+    expect(data(same).changedCount).toBe(0);
+    expect(data(same).ops[0].changed).toBe(false);
+    expect(service.entries(s).past).toHaveLength(0);
+    const plan = await call(
+      deps,
+      { ops: [{ op: 'order', group: 'hair', names: ['short', 'long'], revision: await groupRev(deps, 'hair') }] },
+      { mode: 'plan' },
+    );
+    expect(data(plan).preview).toBe(true);
+    expect(data(plan).ops[0]).toMatchObject({ op: 'order', names: ['short', 'long'], changed: true });
+    expect(pieceNames(s, 'hair')).toEqual(['long', 'short']);
+    expect(service.entries(s).past).toHaveLength(0);
+    const r = await call(deps, {
+      library_revision: await libRev(deps),
+      ops: [
+        { op: 'add_group', group: 'pose' },
+        { op: 'add_piece', group: 'pose', name: 'a' },
+        { op: 'add_piece', group: 'pose', name: 'b' },
+        { op: 'order', group: 'pose', names: ['b', 'a'] },
+        { op: 'edit_piece', group: 'mood', name: 'happy', text: 'grin', revision: await groupRev(deps, 'mood') },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(pieceNames(s, 'pose')).toEqual(['b', 'a']);
+    expect(s.library.get('mood')!.pieces[0].prompt).toBe('grin');
+    expect(service.entries(s).past).toHaveLength(1);
+  });
+
+  test('확인 창 글·설명', () => {
+    const t = buildAgentConfirmText({
+      tool: 'piece_edit',
+      summary: '조각 편집 1개 연산',
+      preview: { ops: [{ at: 0, op: 'order', group: 'hair', names: ['short', 'long'], changed: true }] },
+      seconds: 45,
+    });
+    expect(t).toContain('· 「hair」 조각 순서 바꾸기');
+    expect(PIECE_EDIT_DESCRIPTION).toContain('order(group, names — 그 그룹 조각 이름 전부를 새 순서로)');
+  });
+});
+
+function runInActionPush(s: Session, group: string, name: string) {
+  const l = s.library.get(group)!;
+  runInAction(() => {
+    l.pieces = l.pieces.concat([Piece.fromJSON({ name, prompt: 'dup' } as any)]);
+  });
+}

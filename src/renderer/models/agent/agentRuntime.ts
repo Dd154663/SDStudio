@@ -36,6 +36,7 @@ import { requestAgentConfirm } from '../agentConfirmApp';
 import { projectOpenInOtherWindow, readAgentProjectList } from '../agentProjectListApp';
 import { openProjectForAgent } from '../agentProjectOpenApp';
 import { agentJobsPort } from '../agentJobsApp';
+import { sceneBookmarkForAgent, sceneSeedGroupsForAgent } from '../agentSceneMarkApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -66,6 +67,9 @@ export function agentRuntimeDeps(): AgentReadDeps {
     projectOpenElsewhere: projectOpenInOtherWindow,
     // 묶음 3 — 이 창의 프로젝트 바꾸기(project_open). 대입·잠금·「사람이 일하는 중」 판정은 이 폴더 밖(models/agentProjectOpenApp.ts)에만 있다.
     openProject: openProjectForAgent,
+    // 빈 곳 메우기 1차 — 시드 그룹(화면 메뉴와 같은 listSceneSeedGroups)·씬 북마크(전역 bookmarks.json) 읽기. 폴더 밖 models/agentSceneMarkApp.ts
+    sceneSeedGroups: (session, type) => sceneSeedGroupsForAgent(session as unknown as Session, type),
+    sceneBookmark: (session) => sceneBookmarkForAgent(session as unknown as Session),
     modelVersion: async () => {
       const config = await backend.getConfig();
       const v = (config as any)?.modelVersion;

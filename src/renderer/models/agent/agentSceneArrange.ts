@@ -38,10 +38,12 @@ import { revisionOfScene, sceneListRevisionOfSession } from './agentRevision';
 import { PROJECT_NAME_MAX_LENGTH, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   ALL_OR_NOTHING_HEAD,
+  executeAsyncWrite,
   executeWrite,
   itemArray,
   itemString,
   listRevisionProblem,
+  PARTIAL_CHANGE_NOTE,
   PREVIEW_NOTE,
   readItemArgs,
   refusal,
@@ -57,10 +59,20 @@ import {
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentArrangeLabelOp, AgentArrangeStep, AgentSceneTemplateScenes, Prepared } from './agentWriteShared';
-import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+import type { AgentReadDeps, AgentSceneBookmarkView, AgentSceneView, AgentSeedGroupView, AgentSessionView } from './agentReadTools';
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 
-export const SCENE_ARRANGE_OP_NAMES = ['add', 'duplicate', 'move', 'sort_by_name', 'add_from_template', 'order'] as const;
+export const SCENE_ARRANGE_OP_NAMES = [
+  'add',
+  'duplicate',
+  'move',
+  'sort_by_name',
+  'add_from_template',
+  'order',
+  'seed_group',
+  'seed_ungroup',
+  'bookmark',
+] as const;
 export type SceneArrangeOpName = (typeof SCENE_ARRANGE_OP_NAMES)[number];
 
 export type SceneArrangeOp =
@@ -69,7 +81,12 @@ export type SceneArrangeOp =
   | { op: 'move'; name: string; before?: string; to?: 'first' | 'last' }
   | { op: 'sort_by_name' }
   | { op: 'add_from_template'; template: string; onConflict: 'number' | 'skip' }
-  | { op: 'order'; names: string[] };
+  | { op: 'order'; names: string[] }
+  /** names 를 새 시드 그룹으로(name 없음 — 2개 이상) 또는 name 씬이 든 그룹에 넣음 */
+  | { op: 'seed_group'; names: string[]; name?: string }
+  | { op: 'seed_ungroup'; names: string[] }
+  /** 이 프로젝트의 씬 북마크를 name 씬으로(없음 = 풂) — 한 호출에 혼자만 */
+  | { op: 'bookmark'; name?: string };
 
 export interface SceneArrangeInput {
   type: 'scene' | 'inpaint';
@@ -86,13 +103,23 @@ const OP_NEEDS: Readonly<Record<SceneArrangeOpName, readonly OpKey[]>> = {
   sort_by_name: [],
   add_from_template: ['template'],
   order: ['names'],
+  seed_group: ['names'],
+  seed_ungroup: ['names'],
+  bookmark: [],
 };
 const OP_OPTIONAL: Readonly<Partial<Record<SceneArrangeOpName, readonly OpKey[]>>> = {
   add: ['columns'],
   duplicate: ['new_name'],
   move: ['before', 'to'],
   add_from_template: ['on_conflict'],
+  seed_group: ['name'],
+  bookmark: ['name'],
 };
+
+export const BOOKMARK_ALONE_REASON =
+  'bookmark 는 한 호출에 혼자만 씁니다 — 북마크는 저장이 끝난 뒤 기록돼 다른 연산과 한 되돌리기 항목으로 묶을 수 없습니다. 다른 연산은 따로 부르세요.';
+/** seed_group·seed_ungroup 의 names 상한 */
+export const SEED_NAMES_MAX = 200;
 
 export const FROM_TEMPLATE_INPAINT_REASON =
   "add_from_template 은 생성 씬(type 'scene')만 됩니다 — 씬 템플릿의 생성 씬을 생성 씬 목록에 넣습니다(변형 씬은 불러오지 않음).";
@@ -145,6 +172,21 @@ function parseOrderNames(raw: unknown, w: string): string[] {
     }
     return n;
   });
+}
+
+/** seed_group·seed_ungroup 의 names — 씬 이름 1~SEED_NAMES_MAX개, 겹침 없음. 있는지는 준비 단계가 그 연산 직전 목록과 대조한다. */
+function parseSeedNames(raw: unknown, w: string): string[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new ActionInputError(`${w}: names 는 씬 이름 1개 이상의 배열이어야 합니다.`);
+  if (raw.length > SEED_NAMES_MAX) throw new ActionInputError(`${w}: names 는 ${SEED_NAMES_MAX}개까지입니다.`);
+  const list = raw.map((n: unknown, i: number) => {
+    if (typeof n !== 'string' || n.length === 0 || n.length > SCENE_NAME_MAX_LENGTH) {
+      throw new ActionInputError(`${w}: names[${i}] 는 ${SCENE_NAME_MAX_LENGTH}자 이하의 비어 있지 않은 문자열이어야 합니다.`);
+    }
+    return n;
+  });
+  const dup = list.find((n, i) => list.indexOf(n) !== i);
+  if (dup !== undefined) throw new ActionInputError(`${w}: names 에 「${dup}」 가 두 번 있습니다.`);
+  return list;
 }
 
 export function parseSceneArrange(args: unknown): SceneArrangeInput {
@@ -205,10 +247,21 @@ export function parseSceneArrange(args: unknown): SceneArrangeInput {
       }
       case 'order':
         return { op: n, names: parseOrderNames(o.names, w) };
+      case 'seed_group': {
+        const anchor = str('name');
+        return { op: n, names: parseSeedNames(o.names, w), ...(anchor !== undefined ? { name: anchor } : {}) };
+      }
+      case 'seed_ungroup':
+        return { op: n, names: parseSeedNames(o.names, w) };
+      case 'bookmark': {
+        const name = str('name');
+        return { op: n, ...(name !== undefined ? { name } : {}) };
+      }
       default:
-        return { op: n };
+        return { op: 'sort_by_name' };
     }
   });
+  if (ops.length > 1 && ops.some((op) => op.op === 'bookmark')) throw new ActionInputError(BOOKMARK_ALONE_REASON);
   const newPieces = ops.reduce((n, op) => n + (op.op === 'add' && op.columns ? op.columns.reduce((m, col) => m + col.length, 0) : 0), 0);
   if (newPieces > ADD_PIECES_PER_CALL_MAX) {
     throw new ActionInputError(`한 호출에 처음 내용으로 만드는 조각은 ${ADD_PIECES_PER_CALL_MAX}개까지입니다(지금 ${newPieces}개). 나눠서 부르세요.`);
@@ -248,7 +301,18 @@ export interface SceneArrangeOpView {
   skipped?: string[];
   /** add_from_template: 템플릿 안에서 읽지 못해 뺀 씬 수(사람 경로도 건너뜀) — 0 이면 없음 */
   unreadable?: number;
+  /** seed_group·seed_ungroup: 그룹이 실제로 바뀌는 씬(준 순서 — 이미 그 그룹이거나 그룹에 없던 씬은 빠짐) */
+  names?: string[];
+  /** seed_group: 새 그룹인가(false = name 씬의 그룹에 넣음) */
+  newGroup?: boolean;
   changed: boolean;
+}
+
+/** 결과·미리보기의 시드 그룹 하나(label = 화면의 A·B… — 미리보기에서 새로 생길 그룹은 null) */
+export interface SeedGroupResultView {
+  label: string | null;
+  names: string[];
+  hasSeed: boolean;
 }
 
 /** 불러 둔 씬 템플릿(이름 → 앱 쪽 불러오기 결과 중 성공한 것) */
@@ -268,6 +332,41 @@ interface ArrangePlan {
   hasText: boolean;
   /** 실행 뒤 실행기가 돌려준 새 씬(결과의 revision) */
   created?: readonly AgentSceneView[];
+  /** seed_group·seed_ungroup 이 있으면 연산 뒤 그 종류의 시드 그룹(사본에서 따라간 것 — 미리보기) */
+  seedPreview?: SeedGroupResultView[];
+}
+
+export const SEED_GROUPS_UNREADABLE =
+  '이 SDStudio 에서는 시드 그룹을 읽을 수 없어 seed_group·seed_ungroup 을 실행하지 않았습니다.';
+
+/**
+ * 시드 그룹 사본(준비 단계가 ops 를 따라가며 바꿔 보는 것). groupOf[씬 이름] = 그룹 열쇠('' = 그룹 없음), groups[열쇠] = 지금 이름표·시드 있음.
+ * 있는 그룹의 열쇠 = 'g:'+id, 이번에 새로 만드는 그룹 = 'n:'+연산 번호. 배열·Map 변경 메서드를 쓰지 않는다(소스 검사).
+ */
+interface SeedSim {
+  groupOf: Record<string, string>;
+  groups: Record<string, { label: string | null; hasSeed: boolean }>;
+  /** 열쇠가 생긴 순서(있는 그룹 = 이름표 순서, 새 그룹 = 연산 순서) */
+  keys: string[];
+}
+
+function seedSimOf(groups: readonly AgentSeedGroupView[]): SeedSim {
+  const sim: SeedSim = { groupOf: Object.create(null), groups: Object.create(null), keys: [] };
+  for (const g of groups) {
+    const key = `g:${g.id}`;
+    sim.groups[key] = { label: g.label, hasSeed: g.hasSeed };
+    sim.keys = sim.keys.concat([key]);
+    for (const n of g.names) sim.groupOf[n] = key;
+  }
+  return sim;
+}
+
+/** 사본의 그룹 목록(빈 그룹은 뺌, 씬은 order 순서) */
+function seedSimView(sim: SeedSim, order: readonly string[]): SeedGroupResultView[] {
+  return sim.keys
+    .map((key) => ({ ...sim.groups[key], names: order.filter((n) => sim.groupOf[n] === key) }))
+    .filter((g) => g.names.length > 0)
+    .map((g) => ({ label: g.label, names: g.names, hasSeed: g.hasSeed }));
 }
 
 export const ADD_INPAINT_REASON =
@@ -314,10 +413,17 @@ export function sceneOrderProblem(names: readonly string[], current: readonly st
   return `names 는 ${kindWord} 씬 이름 전부(같은 호출에서 앞서 더한 씬 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. scene_list 의 순서를 고쳐서 넣으세요.`;
 }
 
+const isSeedOp = (op: SceneArrangeOp) => op.op === 'seed_group' || op.op === 'seed_ungroup';
+
+/**
+ * seedGroups = 지금 그 종류의 시드 그룹(deps.sceneSeedGroups — seed_group·seed_ungroup 이 있을 때만 쓴다). null = 읽을 수 없음
+ * (seed 연산이 있으면 거부). 복제는 원본의 그룹을 따라간다(toJSON 재역직렬화가 meta 를 옮김), 추가·불러오기는 그룹 없음으로 본다.
+ */
 export function prepareSceneArrange(
   session: AgentSessionView,
   input: SceneArrangeInput,
   templates: LoadedSceneTemplates = new Map(),
+  seedGroups: readonly AgentSeedGroupView[] | null = [],
 ): Prepared<ArrangePlan> {
   const type = input.type;
   const map = type === 'scene' ? session.scenes : session.inpaints;
@@ -326,6 +432,11 @@ export function prepareSceneArrange(
   if (bad) {
     return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: `${sceneKindWord(type)} 씬 목록`, reason: bad }]) };
   }
+  const hasSeed = input.ops.some(isSeedOp);
+  if (hasSeed && seedGroups === null) {
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: '시드 그룹', reason: SEED_GROUPS_UNREADABLE }]) };
+  }
+  const sim = seedSimOf(seedGroups ?? []);
   let order: string[] = Array.from(map.keys());
   let steps: AgentArrangeStep[] = [];
   let views: SceneArrangeOpView[] = [];
@@ -374,6 +485,8 @@ export function prepareSceneArrange(
       const problem = newSceneNameProblem(name, order);
       if (problem) return fail(at, op, op.newName !== undefined ? problem : `자동으로 정한 새 이름 「${name}」: ${problem} new_name 으로 이름을 정해 주세요.`);
       order = order.concat([name]);
+      // 복제본은 원본의 시드 그룹을 따라간다(화면 복제와 같은 toJSON 재역직렬화가 meta 를 옮김)
+      sim.groupOf[name] = sim.groupOf[op.name] ?? '';
       steps = steps.concat([{ kind: 'duplicate', from: op.name, name }]);
       createdNames = createdNames.concat([name]);
       views = views.concat([{ at, op: 'duplicate', name: op.name, new_name: name, index: order.length - 1, changed: true }]);
@@ -452,6 +565,43 @@ export function prepareSceneArrange(
       order = next;
       steps = steps.concat([{ kind: 'order', names: next }]);
       views = views.concat([{ at, op: 'order', moved, changed }]);
+    } else if (op.op === 'seed_group' || op.op === 'seed_ungroup') {
+      const missing = op.names.find((n) => !order.includes(n));
+      if (missing !== undefined) return fail(at, op, notFound(session, type, missing));
+      if (op.op === 'seed_ungroup') {
+        const leaving = op.names.filter((n) => (sim.groupOf[n] ?? '') !== '');
+        for (const n of leaving) sim.groupOf[n] = '';
+        if (leaving.length > 0) steps = steps.concat([{ kind: 'seed_leave', names: leaving }]);
+        views = views.concat([{ at, op: 'seed_ungroup', names: leaving, changed: leaving.length > 0 }]);
+      } else if (op.name === undefined) {
+        // 새 그룹 — 화면 메뉴 「새 그룹으로 묶기」와 같이 2개 이상(다른 그룹에 있던 씬은 그 그룹에서 빠져 새 그룹으로)
+        if (op.names.length < 2) {
+          return fail(at, op, '새 시드 그룹은 씬 2개 이상으로 만듭니다 — 있는 그룹에 넣으려면 name 에 그 그룹의 씬 하나를 주세요.');
+        }
+        const key = `n:${at}`;
+        sim.groups[key] = { label: null, hasSeed: false };
+        sim.keys = sim.keys.concat([key]);
+        for (const n of op.names) sim.groupOf[n] = key;
+        steps = steps.concat([{ kind: 'seed_new', names: op.names }]);
+        views = views.concat([{ at, op: 'seed_group', names: op.names, newGroup: true, changed: true }]);
+      } else {
+        if (!order.includes(op.name)) return fail(at, op, notFound(session, type, op.name));
+        const key = sim.groupOf[op.name] ?? '';
+        if (key === '') {
+          return fail(
+            at,
+            op,
+            `「${op.name}」 씬은 시드 그룹에 없습니다(그 연산 직전 기준) — name 에는 넣을 그룹에 이미 든 씬을 주세요. 새 그룹은 name 없이 names 2개 이상으로 만듭니다.`,
+          );
+        }
+        const joining = op.names.filter((n) => (sim.groupOf[n] ?? '') !== key);
+        for (const n of joining) sim.groupOf[n] = key;
+        if (joining.length > 0) steps = steps.concat([{ kind: 'seed_join', anchor: op.name, names: joining }]);
+        views = views.concat([{ at, op: 'seed_group', name: op.name, names: joining, newGroup: false, changed: joining.length > 0 }]);
+      }
+    } else if (op.op === 'bookmark') {
+      // parse 가 혼자만 오게 하고, 실행은 bookmarkSteps(기다림이 끼는 길)가 맡는다 — 여기로 오지 않는다
+      return fail(at, op, BOOKMARK_ALONE_REASON);
     } else {
       // 화면 대량 작업 「씬 이름순 정렬」을 그 종류 전체에 — 같은 이동 목록을 같은 뜻(movedOrder = Session.moveScene)으로
       let objs = order.map((name) => ({ name }));
@@ -467,10 +617,22 @@ export function prepareSceneArrange(
   const changed = views.some((v) => v.changed);
   return {
     ok: true,
-    plan: { session, type, listRevision: current, steps, views, createdNames, finalOrder: order, changed, hasText: edits.length > 0 },
+    plan: {
+      session,
+      type,
+      listRevision: current,
+      steps,
+      views,
+      createdNames,
+      finalOrder: order,
+      changed,
+      hasText: edits.length > 0,
+      ...(hasSeed ? { seedPreview: seedSimView(sim, order) } : {}),
+    },
     // 새 씬 이름은 프롬프트가 아니다 — 작성 방식 검사 대상은 add 의 처음 내용(columns)뿐
     edits,
-    fingerprint: JSON.stringify([current, steps, order]),
+    // 시드 그룹은 목록 번호 재료가 아니라(씬 meta) 지금 그룹을 지문에 함께 — 검사 도중 사람이 그룹을 바꾸면 고치지 않는다
+    fingerprint: JSON.stringify([current, steps, order, hasSeed ? seedGroups : null]),
   };
 }
 
@@ -496,6 +658,9 @@ function labelOpsOf(plan: ArrangePlan): AgentArrangeLabelOp[] {
           return { op: 'add_from_template', template: v.template ?? '', count: (v.added ?? []).length };
         case 'order':
           return { op: 'order' };
+        case 'seed_group':
+        case 'seed_ungroup':
+          return { op: v.op, count: (v.names ?? []).length };
         default:
           return { op: 'sort_by_name' };
       }
@@ -524,8 +689,19 @@ function previewSceneArrange(plan: ArrangePlan, style: PromptStyleCheckResult): 
     created: plan.createdNames,
     total: plan.finalOrder.length,
     listRevision: plan.listRevision,
+    ...(plan.seedPreview ? { seedGroups: plan.seedPreview } : {}),
     ...(plan.hasText ? { styleCheck: styleReport(style, 'preview') } : {}),
   });
+}
+
+/** 실행 뒤 그 종류의 시드 그룹(실제 값 — 이름표는 화면과 같음). 못 읽으면 null. */
+function seedGroupsNow(deps: AgentReadDeps, plan: ArrangePlan): SeedGroupResultView[] | null {
+  try {
+    const groups = deps.sceneSeedGroups?.(plan.session, plan.type);
+    return groups ? groups.map((g) => ({ label: g.label, names: Array.from(g.names), hasSeed: g.hasSeed })) : null;
+  } catch {
+    return null;
+  }
 }
 
 function reportSceneArrange(
@@ -548,6 +724,7 @@ function reportSceneArrange(
       plan.changed && deps.writer
         ? { label: labelOf(deps, plan), note: UNDO_HINT + ' 추가·복제한 씬은 되돌리면 휴지통으로 갑니다.' }
         : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
+    ...(plan.seedPreview ? { seedGroups: seedGroupsNow(deps, plan) } : {}),
     ...(plan.hasText ? { styleCheck: styleReport(style) } : {}),
     ...(extra.savedNow ? { savedNow: true } : {}),
   };
@@ -614,7 +791,136 @@ async function loadTemplates(ctx: ActionContext<AgentReadDeps>, input: SceneArra
   return { ok: true, templates: new Map(loaded) };
 }
 
+// ── 씬 북마크(bookmark — 기다림이 끼는 길, 한 호출에 혼자만) ──
+//
+// 프로젝트당 북마크 하나(전역 bookmarks.json). 목록 번호는 다른 연산과 같이 대조하고(북마크 자체는 번호 재료가 아님), 지금 북마크를
+// 지문에 넣어 검사 도중 사람이 바꾸면 고치지 않는다. 저장은 실행기 setSceneBookmark(앱 쪽 sceneStructureUndo.setSceneBookmarkRecorded —
+// 토글과 같은 service.run·이름표, 저장이 끝난 뒤 기록 = 되돌리기 1항목). 열린 편집 창의 씬을 바꾸지 않아 대상 씬은 없다.
+
+export const BOOKMARK_UNREADABLE = '이 SDStudio 에서는 씬 북마크를 읽거나 쓸 수 없어 bookmark 를 실행하지 않았습니다.';
+
+interface BookmarkPlan {
+  session: AgentSessionView;
+  type: 'scene' | 'inpaint';
+  listRevision: string;
+  before: AgentSceneBookmarkView | null;
+  after: AgentSceneBookmarkView | null;
+  changed: boolean;
+}
+
+const sameBookmark = (a: AgentSceneBookmarkView | null, b: AgentSceneBookmarkView | null) =>
+  a?.name === b?.name && a?.type === b?.type;
+
+export function prepareSceneBookmark(session: AgentSessionView, input: SceneArrangeInput, deps: AgentReadDeps): Prepared<BookmarkPlan> {
+  const type = input.type;
+  const op = input.ops[0] as Extract<SceneArrangeOp, { op: 'bookmark' }>;
+  const current = sceneListRevisionOfSession(session, type);
+  const bad = listRevisionProblem(input.listRevision, current);
+  if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: `${sceneKindWord(type)} 씬 목록`, reason: bad }]) };
+  const item = `ops[0](1번째 연산) bookmark`;
+  if (!deps.sceneBookmark || !deps.writer?.setSceneBookmark) {
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item, reason: BOOKMARK_UNREADABLE }]) };
+  }
+  let before: AgentSceneBookmarkView | null;
+  try {
+    const b = deps.sceneBookmark(session);
+    before = b ? { name: b.name, type: b.type } : null;
+  } catch {
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item, reason: BOOKMARK_UNREADABLE }]) };
+  }
+  if (op.name !== undefined && !(type === 'scene' ? session.scenes : session.inpaints).has(op.name)) {
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item, reason: notFound(session, type, op.name) }]) };
+  }
+  const after: AgentSceneBookmarkView | null = op.name !== undefined ? { name: op.name, type } : null;
+  return {
+    ok: true,
+    plan: { session, type, listRevision: current, before, after, changed: !sameBookmark(before, after) },
+    edits: [],
+    fingerprint: JSON.stringify([current, before, after]),
+  };
+}
+
+function bookmarkOpView(plan: BookmarkPlan) {
+  return { at: 0, op: 'bookmark' as const, ...(plan.after ? { name: plan.after.name } : {}), changed: plan.changed };
+}
+
+function bookmarkSteps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput) {
+  const session = requireWriteSession(ctx.deps);
+  const label = (plan: BookmarkPlan, done: string | null) =>
+    done ?? (plan.after ? `씬 북마크: ${plan.after.name}` : `씬 북마크 해제: ${plan.before?.name ?? ''}`);
+  return {
+    session,
+    prepare: () => prepareSceneBookmark(session, input, ctx.deps),
+    preview: (plan: BookmarkPlan) =>
+      sizedPreview({
+        ok: true,
+        preview: true,
+        note: PREVIEW_NOTE,
+        project: plan.session.name,
+        type: plan.type,
+        changedCount: plan.changed ? 1 : 0,
+        ops: [bookmarkOpView(plan)],
+        sceneBookmark: plan.after,
+        listRevision: plan.listRevision,
+      }),
+    hasChanges: (plan: BookmarkPlan) => plan.changed,
+    // 씬 객체·내용을 바꾸지 않는다(전역 파일의 프로젝트 칸 하나) — 대상 씬 없음
+    targets: () => ({ scenes: [] as AgentSceneRef[], workflow: false }),
+    // 첫 await 전에 실행기 호출이 시작된다(그 안의 service.run 이 저장을 바로 시작 — executeAsyncWrite 규칙 1)
+    applyAsync: (plan: BookmarkPlan) => {
+      const set = ctx.deps.writer?.setSceneBookmark;
+      if (!set) return Promise.reject(new Error(BOOKMARK_UNREADABLE));
+      return set(plan.session, plan.after ?? undefined);
+    },
+    report: (
+      plan: BookmarkPlan,
+      _style: PromptStyleCheckResult,
+      extra: { savedNow: boolean; outcome: { changed: boolean; label: string | null } | null },
+    ) => {
+      const changed = !!extra.outcome?.changed;
+      let now: AgentSceneBookmarkView | null = plan.before;
+      try {
+        const b = ctx.deps.sceneBookmark?.(plan.session);
+        now = b ? { name: b.name, type: b.type } : null;
+      } catch {
+        now = changed ? plan.after : plan.before;
+      }
+      return sizedResult(
+        {
+          ok: true,
+          project: plan.session.name,
+          type: plan.type,
+          changedCount: changed ? 1 : 0,
+          ops: [{ ...bookmarkOpView(plan), changed }],
+          sceneBookmark: now,
+          listRevision: sceneListRevisionOfSession(plan.session, plan.type),
+          undo: changed
+            ? { label: label(plan, extra.outcome?.label ?? null), note: UNDO_HINT }
+            : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
+          ...(extra.savedNow ? { savedNow: true } : {}),
+        },
+        () => ({ ok: true, project: plan.session.name, changedCount: changed ? 1 : 0, sceneBookmark: now }),
+      );
+    },
+    reportFailure: (plan: BookmarkPlan, error: unknown) =>
+      refusal(
+        `씬 북마크를 저장하지 못했습니다: ${error instanceof Error && error.message ? error.message : String(error)} ${PARTIAL_CHANGE_NOTE}`,
+        [],
+        { project: plan.session.name },
+      ),
+    // 북마크 값은 메모리에서 먼저 바뀐 뒤 저장된다 — 저장이 실패해도 메모리 값은 바뀌었을 수 있다
+    mayHaveChangedOnFailure: () => true,
+    activity: (plan: BookmarkPlan, outcome: { changed: boolean; label: string | null }) => ({
+      tool: 'scene_arrange' as const,
+      label: label(plan, outcome.label),
+      changedCount: 1,
+      targets: [plan.after?.name ?? plan.before?.name ?? ''].filter((n) => n !== ''),
+    }),
+  };
+}
+
 async function runSceneArrange(input: SceneArrangeInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean): Promise<AgentToolResult> {
+  if (input.ops[0]?.op === 'bookmark') return executeAsyncWrite(ctx, bookmarkSteps(ctx, input), previewOnly);
   const loaded = await loadTemplates(ctx, input);
   if (!loaded.ok) return loaded.result;
   return executeWrite(ctx, steps(ctx, input, loaded.templates), previewOnly);
@@ -622,9 +928,19 @@ async function runSceneArrange(input: SceneArrangeInput, ctx: ActionContext<Agen
 
 function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, templates: LoadedSceneTemplates) {
   const session = requireWriteSession(ctx.deps);
+  const seedGroups = (): readonly AgentSeedGroupView[] | null => {
+    if (!input.ops.some(isSeedOp)) return [];
+    const read = ctx.deps.sceneSeedGroups;
+    if (!read) return null;
+    try {
+      return read(session, input.type);
+    } catch {
+      return null;
+    }
+  };
   return {
     session,
-    prepare: () => prepareSceneArrange(session, input, templates),
+    prepare: () => prepareSceneArrange(session, input, templates, seedGroups()),
     preview: (plan: ArrangePlan, style: PromptStyleCheckResult) => previewSceneArrange(plan, style),
     apply: (plan: ArrangePlan) => applyArrangePlan(ctx.deps, plan),
     report: (plan: ArrangePlan, style: PromptStyleCheckResult, extra: { savedNow: boolean }) =>
@@ -636,7 +952,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, temp
       tool: 'scene_arrange' as const,
       label: labelOf(ctx.deps, plan),
       changedCount: changedCountOf(plan),
-      targets: plan.createdNames.length > 0 ? plan.createdNames : plan.views.filter((v) => v.changed && v.name).map((v) => v.name as string),
+      targets:
+        plan.createdNames.length > 0
+          ? plan.createdNames
+          : plan.views.filter((v) => v.changed).flatMap((v) => (v.names && v.names.length > 0 ? v.names : v.name ? [v.name] : [])),
     }),
   };
 }
@@ -646,7 +965,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, temp
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외).';
+  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외) / seed_group(names — 새 시드 그룹으로 묶음(2개 이상), name 을 주면 그 씬이 든 그룹에 넣음) / seed_ungroup(names) / bookmark(name? — 프로젝트의 북마크 하나를 그 씬으로, 생략 = 풂; 이 op 은 혼자만).';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_arrange',

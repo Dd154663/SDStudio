@@ -551,12 +551,16 @@ describe('preset_detail characterPresets: true', () => {
       filenamePrefix: 'a_',
       vibes: 1,
       characterReferences: 1,
+      // 항목별 종류·세기·켬끔(경로는 내보내지 않음 — edit_references 의 번호)
+      references: [{ index: 0, referenceType: 'character', strength: 0.6, enabled: true }],
       hasImage: true,
       fromGlobal: true,
       applied: false,
     });
     expect(r1.characterPresets.map((p: any) => p.name)).toEqual(['A', 'B', 'C']);
     expect(r1.characterPresets[1]).not.toHaveProperty('filenamePrefix');
+    // 레퍼런스가 없는 프리셋은 references 칸을 싣지 않는다
+    expect(r1.characterPresets[1]).not.toHaveProperty('references');
     appStateMock.applyCharacterPresetToSession(s, 'SDImageGen', a, 'character');
     const r2 = await read(deps);
     expect(r2.characterPresets[0].applied).toBe(true);
