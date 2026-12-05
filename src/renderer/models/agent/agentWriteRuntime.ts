@@ -61,6 +61,8 @@
 //     sceneCharacterPrompts.setSceneCharacterPromptMode(방식과 useSceneCharacterPrompts 를 함께 — 단일 출처). 새 기록 함수·저장 경로 없음.
 //   · 프로젝트 캐릭터 프리셋 쓰기(character_preset_write): 실제 호출(기록 함수·줄어듦 확인·통째 되돌림)은 models/agentCharacterPresetApp.ts.
 //     여기서는 넘기기만 한다(되돌리기 1항목을 잡는 marked 로 감쌈).
+//   · 이미지 붙이기(image_attach): 실제 호출(바깥 이미지 읽기·저장·기록 함수·줄어듦 확인)은 models/agentImageAttachApp.ts.
+//     여기서는 넘기기만 한다(대입만 marked 로 감쌈 — 읽기·저장은 프로젝트 상태를 바꾸지 않음).
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -114,6 +116,12 @@ import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../age
 import { inspectDeepCopyForAgent, startDeepDuplicateForAgent } from '../agentProjectDeepCopyApp';
 import { batchCreateProjectsForAgent, projectBatchAxesForAgent } from '../agentProjectBatchApp';
 import { applyCharacterPresetWriteForAgent, characterPresetBlockForAgent } from '../agentCharacterPresetApp';
+import {
+  assignAttachedImagesForAgent,
+  readImageFileForAgent,
+  referenceModelForAgent,
+  storeImageForAgent,
+} from '../agentImageAttachApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
@@ -552,6 +560,13 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       return marked(s, label, () => applyCharacterPresetWriteForAgent(s, steps, label, { service }));
     },
+    imageAttachModel: () => referenceModelForAgent(),
+    imageAttachRead: (path, maxBytes) => readImageFileForAgent(path, maxBytes),
+    imageAttachStore: (session, kind, base64) => storeImageForAgent(session as unknown as Session, kind, base64),
+    imageAttachAssign(session, assign, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => assignAttachedImagesForAgent(s, assign, label, { service }));
+    },
     sceneCharacterPromptModeOf: (scene) => getSceneCharacterPromptMode(scene as unknown as Scene),
     editComboSlots(session, scene, ops, rule, label) {
       const s = session as unknown as Session;
@@ -674,6 +689,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
       sceneWrite: (names) => UNDO_TEXT.agentSceneWrite(names),
       characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
+      imageAttach: (preset, count) =>
+        preset === null ? UNDO_TEXT.agentReferenceAdd(count) : UNDO_TEXT.agentImageAttachPreset(preset),
       // 실제로 바뀐 연산이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기 — 문구는 UNDO_TEXT 한 곳)
       sceneArrange: (kindWord, changed) => {
         const one = changed.length === 1 ? changed[0] : undefined;

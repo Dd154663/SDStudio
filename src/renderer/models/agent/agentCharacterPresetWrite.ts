@@ -154,6 +154,10 @@ export interface CharacterPresetSnapItem {
   characterReferences: number;
   hasImage: boolean;
   fromGlobal: boolean;
+  /** 대표 이미지 파일 이름(개정 번호 재료만 — 읽기 결과에는 내보내지 않음) */
+  imageFile?: string;
+  /** 레퍼런스 path 목록(개정 번호 재료만 — 읽기 결과에는 내보내지 않음) */
+  referenceFiles?: string[];
 }
 
 export interface CharacterPresetSnapshot {
@@ -180,6 +184,10 @@ export function characterPresetSnapshotOf(session: AgentSessionView): CharacterP
       characterReferences: Array.isArray(p?.characterReferences) ? p.characterReferences.length : 0,
       hasImage: textOf(p?.representativeImage).length > 0,
       fromGlobal: textOf(p?.fromGlobalId).length > 0,
+      imageFile: textOf(p?.representativeImage),
+      referenceFiles: Array.isArray(p?.characterReferences)
+        ? p.characterReferences.map((r) => textOf((r as { path?: unknown } | null)?.path))
+        : [],
     })),
     workflow: session.selectedWorkflow?.workflowType ?? null,
     applied: appliedCharacterPresetNamesOf(session),
@@ -201,8 +209,9 @@ export function characterPresetRevisionOfSnapshot(session: AgentSessionView, sna
             filenamePrefix: p.filenamePrefix,
             filenameSuffix: p.filenameSuffix,
             vibes: new Array(p.vibes).fill(0),
-            characterReferences: new Array(p.characterReferences).fill(0),
-            representativeImage: p.hasImage ? 'y' : '',
+            // 레퍼런스 path·대표 이미지 파일 이름은 번호 재료로만(image_attach 가 갈아 끼움을 잡게) — 없으면(옛 스냅숏 모양) 개수·있음만
+            characterReferences: p.referenceFiles ? p.referenceFiles.map((path) => ({ path })) : new Array(p.characterReferences).fill(0),
+            representativeImage: p.imageFile ?? (p.hasImage ? 'y' : ''),
             fromGlobalId: p.fromGlobal ? 'y' : '',
           },
         ] as const,
@@ -733,7 +742,7 @@ const NAMES_PROP = (max: number) => ({ type: 'array', minItems: 1, maxItems: max
 const TEXT_PROP = (max: number) => ({ type: 'string', maxLength: max });
 
 export const CHARACTER_PRESET_WRITE_DESCRIPTION =
-  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). presets: 있는 name = 적은 글 칸만 고침(new_name = 이름 변경, 자리는 그대로), 없는 name = 그 이름 그대로 새로 만듦(copy_from = 그 프리셋의 복제 — 바이브·레퍼런스·대표 이미지 포함). 목록에 없는 프리셋은 그대로 두며 삭제는 하지 않습니다. order = 프리셋 이름 전부를 새 순서로. apply·unapply = 지금 고른 작업 종류에 캐릭터 프롬프트로 적용·해제(적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영). 바이브·레퍼런스·대표 이미지는 바꾸지 못합니다.';
+  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). presets: 있는 name = 적은 글 칸만 고침(new_name = 이름 변경, 자리는 그대로), 없는 name = 그 이름 그대로 새로 만듦(copy_from = 그 프리셋의 복제 — 바이브·레퍼런스·대표 이미지 포함). 목록에 없는 프리셋은 그대로 두며 삭제는 하지 않습니다. order = 프리셋 이름 전부를 새 순서로. apply·unapply = 지금 고른 작업 종류에 캐릭터 프롬프트로 적용·해제(적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영). 바이브는 바꾸지 못하고 레퍼런스·대표 이미지는 image_attach 로 붙입니다.';
 
 export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'character_preset_write',

@@ -55,6 +55,57 @@ export function isImportImageMime(mime: string): boolean {
   return (IMPORT_IMAGE_MIMES as readonly string[]).includes(mime);
 }
 
+export type ImportImageMime = (typeof IMPORT_IMAGE_MIMES)[number];
+
+// 바깥 이미지 파일(PC 절대 경로 — 에이전트 image_attach, 2026-12-05)의 확장자 → MIME. 받는 형식은 IMPORT_IMAGE_MIMES 그대로
+// (main 의 read-external-image 가 확장자를, 렌더러가 바이트 시그니처를 이 표로 본다). 대소문자 무관.
+const IMPORT_IMAGE_EXT_MIMES: Readonly<Record<string, ImportImageMime>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+};
+export const IMPORT_IMAGE_EXTS: readonly string[] = Object.keys(IMPORT_IMAGE_EXT_MIMES);
+
+// 파일 이름의 확장자로 본 MIME(받는 형식이 아니면 undefined).
+export function importImageMimeOfFileName(filename: string): ImportImageMime | undefined {
+  const dot = filename.lastIndexOf('.');
+  if (dot < 0) return undefined;
+  const mime = IMPORT_IMAGE_EXT_MIMES[filename.slice(dot + 1).toLowerCase()];
+  return mime && isImportImageMime(mime) ? mime : undefined;
+}
+
+const BASE64_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+// raw base64 앞부분의 바이트(최대 n개, 모양이 깨지면 거기까지).
+function base64HeadBytes(base64: string, n: number): number[] {
+  const out: number[] = [];
+  let buf = 0;
+  let bits = 0;
+  for (let i = 0; i < base64.length && out.length < n; i++) {
+    const v = BASE64_DIGITS.indexOf(base64[i]);
+    if (v < 0) break;
+    buf = ((buf << 6) | v) & 0xffffff;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((buf >> bits) & 0xff);
+    }
+  }
+  return out;
+}
+
+// raw base64 의 바이트 시그니처로 본 MIME — 엄격(모르면 undefined, 추정하지 않음). imageExtFromBase64 와 달리
+// WebP 는 RIFF(0~3) + 'WEBP'(8~11)까지 본다(RIFF 만으로는 WAV 등도 걸림). 받는 형식은 IMPORT_IMAGE_MIMES.
+export function importImageMimeFromBase64(base64: string): ImportImageMime | undefined {
+  const b = base64HeadBytes(base64, 12);
+  const at = (i: number, bytes: readonly number[]) => bytes.every((x, k) => b[i + k] === x);
+  if (at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (at(0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp';
+  return undefined;
+}
+
 // PNG 경로/파일명 → WebP 경로/파일명 (WebP 변환의 목적지 이름 규칙 단일 출처).
 // 확장자만 교체하며 대소문자 무관(.PNG 도 매칭). PNG 가 아니면 그대로 반환.
 export function pngPathToWebp(path: string): string {

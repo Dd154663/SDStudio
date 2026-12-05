@@ -75,6 +75,7 @@ export type Channels =
   | 'select-file'
   | 'select-files'
   | 'read-binary-file'
+  | 'read-external-image'
   | 'get-remain-credits'
   | 'copy-image-to-clipboard'
   | 'start-image-drag-out'

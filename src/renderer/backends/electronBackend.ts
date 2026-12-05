@@ -13,7 +13,7 @@ import {
   ImageGenService,
   LoginValidity,
 } from './imageGen';
-import { Backend, FileEntry, ResizeImageInput, SelectFileOptions } from '../backend';
+import { Backend, ExternalImageReadResult, FileEntry, ResizeImageInput, SelectFileOptions } from '../backend';
 import { assertDeletableDirPath } from './dataPathGuard';
 import { GenerateImageOptions, resolveRequestToken } from './requestToken';
 import { NovelAiFetcher, NovelAiImageGenService } from './genVendors/nai';
@@ -658,6 +658,14 @@ export class ElectornBackend extends Backend {
 
   async readBinaryFile(filePath: string): Promise<string> {
     return await invoke('read-binary-file', filePath);
+  }
+
+  async readExternalImage(filePath: string, maxBytes: number): Promise<ExternalImageReadResult> {
+    try {
+      return await invoke('read-external-image', filePath, maxBytes);
+    } catch {
+      return { ok: false, reason: 'read-failed' };
+    }
   }
 
   async removeBackground(

@@ -85,6 +85,7 @@ import {
 } from '../shared/installDir';
 import { isSameOrInside, resolveInstallDir } from './installDirGuard';
 import { probeSaveLocation } from './saveLocationProbe';
+import { READ_EXTERNAL_IMAGE_CHANNEL, readExternalImageFile } from './externalImageRead';
 import type {
   CheckWritableOptions,
   CheckWritableResult,
@@ -1499,6 +1500,14 @@ ipcMain.handle('read-binary-file', async (event, filePath) => {
   const data = await fs.readFile(filePath);
   return data.toString('base64');
 });
+
+// 바깥 이미지 파일 읽기(에이전트 image_attach — 이미지 파일 한정, 복사만). 판정은 externalImageRead.ts(stat → 판정 → 읽기, 던지지 않음).
+ipcMain.handle(READ_EXTERNAL_IMAGE_CHANNEL, async (_event, filePath, maxBytes) =>
+  readExternalImageFile(filePath, maxBytes, {
+    stat: (p: string) => fs.stat(p),
+    readFile: (p: string) => fs.readFile(p),
+  }),
+);
 
 ipcMain.handle('copy-image-to-clipboard', async (event, imagePath) => {
   const image = nativeImage.createFromPath(APP_DIR + '/' + imagePath);

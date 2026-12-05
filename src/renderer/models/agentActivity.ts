@@ -42,7 +42,8 @@ export type AgentActivityTool =
   | 'project_folder'
   | 'project_batch_create'
   | 'scene_write'
-  | 'character_preset_write';
+  | 'character_preset_write'
+  | 'image_attach';
 
 export interface AgentActivityItem {
   readonly id: number;

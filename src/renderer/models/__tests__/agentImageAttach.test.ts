@@ -1,0 +1,598 @@
+// AI 에이전트 — image_attach(이미지 붙이기).
+//   · 입력 거부 · 준비 단계 거부 전부(개정 번호·없는 프리셋·관리 창·순차 생성·공용 설정 조건·모델)
+//   · 실제 Session·UndoService·실행기 배선(agentWriteRuntime → models/agentImageAttachApp): 대표 이미지 + 레퍼런스 2장 = 되돌리기 1항목,
+//     되돌리기 한 번에 처음과 같음 / 공용 설정 레퍼런스 더하기 / 읽기 실패·이미지 아님·너무 큼이면 아무것도 바뀌지 않음 /
+//     읽은 뒤·저장한 뒤 재확인 실패 / 계획 모드는 파일을 읽지 않음 / 개정 번호가 대표 이미지 갈아 끼움을 잡음
+//   · 앱 파일: 읽기 검사(시그니처·디코드·크기)·모델 판정·저장 함수
+// 읽기·저장·모델은 실행기의 imageAttachRead·imageAttachStore·imageAttachModel 을 갈아 끼워 넣는다(대입은 실제 앱 파일 그대로).
+
+jest.mock('..', () => ({
+  isMobile: false,
+  backend: {
+    lookupTag: async () => undefined,
+    getConfig: async () => ({}),
+    searchTags: async () => [],
+    queryProjectLock: jest.fn(async () => ({ locked: true, mine: true })),
+    readExternalImage: jest.fn(),
+  },
+  gameService: { getOutputs: () => [] },
+  imageService: { storeVibeImage: jest.fn(), storeReferenceImageWithSize: jest.fn() },
+  taskQueueService: {},
+  promptService: {},
+  globalPieceService: { library: new Map() },
+  workFlowService: {},
+  cyclingSessionService: { state: 'idle' },
+  sessionService: {
+    isMirror: jest.fn(() => false),
+    flushAllNow: jest.fn(async () => {}),
+    entries: new Map(),
+  },
+}));
+jest.mock('../AppService', () => ({ appState: { curSession: undefined, characterPresetsOpen: false } }));
+jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
+jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }), setAppState: () => {} }));
+
+import { CharacterPreset, ReferenceItem, Session } from '../types';
+import { PromptService } from '../PromptService';
+import { WorkFlowService, WorkFlowCategoryFlag as WFF } from '../workflows/WorkFlowService';
+import { SDI2IDef, SDImageGenDef, SDImageGenEasyDef, SDInpaintDef, SDMirrorDef } from '../workflows/SDWorkFlow';
+import { UndoService, UNDO_TEXT } from '../undoService';
+import { flushSceneFieldEdit } from '../sceneFieldUndo';
+import { resetEditingScenesForTest } from '../sceneEditingRegistry';
+import { appliedCharacterPresetNamesOf } from '../appliedCharacterPreset';
+import { assignAttachedImagesForAgent, readImageFileForAgent, referenceModelForAgent, storeImageForAgent } from '../agentImageAttachApp';
+import { agentRuntimeDeps } from '../agent/agentRuntime';
+import { agentWriteOps } from '../agent/agentWriteRuntime';
+import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
+import { callEndpointAction, endpointToolList } from '../agent/agentEndpoint';
+import { CHARACTER_PRESET_CYCLING, CHARACTER_PRESET_MANAGER_OPEN } from '../agent/agentCharacterPresetWrite';
+import {
+  IMAGE_ATTACH_ANLAS_NOTE,
+  IMAGE_ATTACH_APPLIED_NOTE,
+  IMAGE_ATTACH_CYCLING_SHARED,
+  IMAGE_ATTACH_DEF,
+  IMAGE_ATTACH_DESCRIPTION,
+  IMAGE_ATTACH_MAX_BYTES,
+  IMAGE_ATTACH_PREVIEW_NOTE,
+  READ_FAILED_HEAD,
+  RECHECK_AFTER_STORE_HEAD,
+  RECHECK_BEFORE_STORE_HEAD,
+  STORE_FAILED_HEAD,
+  parseImageAttach,
+} from '../agent/agentImageAttach';
+import { ALL_OR_NOTHING_HEAD, REVISION_LIST_CHANGED } from '../agent/agentWriteShared';
+import type { AgentImageReadOutcome, AgentReferenceModel, AgentWriteOps } from '../agent/agentWriteShared';
+import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
+import type { AgentPermissionMode } from '../agent/agentPermission';
+import type { AgentActivityRecord } from '../agentActivity';
+import { EXTERNAL_IMAGE_MAX_BYTES_CEILING } from '../../../main/externalImageRead';
+import { ModelVersion } from '../../backends/imageGen';
+
+const index = jest.requireMock('..');
+const appStateMock = jest.requireMock('../AppService').appState;
+
+const svc = new WorkFlowService();
+svc.addWorkFlow(WFF.General, SDImageGenEasyDef);
+svc.addWorkFlow(WFF.General, SDImageGenDef);
+svc.addWorkFlow(WFF.I2I, SDInpaintDef);
+svc.addWorkFlow(WFF.I2I, SDI2IDef);
+svc.addWorkFlow(WFF.I2I, SDMirrorDef);
+index.workFlowService = svc;
+index.promptService = new PromptService();
+
+const RealAppState = jest.requireActual('../AppService').AppState;
+for (const m of ['applyCharacterPresetToSession', 'removeAppliedCharacterPresetsQuiet', 'removeAppliedCharacterPresetCore']) {
+  appStateMock[m] = RealAppState.prototype[m];
+}
+Object.defineProperty(appStateMock, 'appliedCharacterPresetNames', {
+  get() {
+    return appliedCharacterPresetNamesOf(this.curSession);
+  },
+});
+
+const KINDS: ActionKind[] = ['read', 'edit'];
+const okWrite: AgentWriteReadiness = { projectOpen: true, readOnlyMirror: false, lockMine: true, resourceBusy: false, editingScenes: [] };
+const data = (r: any) => r.structuredContent as any;
+const text = (r: any) => r.content?.[0]?.text as string;
+
+const V45: AgentReferenceModel = { version: ModelVersion.V4_5, supported: true };
+const V5M: AgentReferenceModel = { version: ModelVersion.V5Medium, supported: false, blockReason: 'v5-medium' };
+const V4: AgentReferenceModel = { version: ModelVersion.V4, supported: false, blockReason: 'v4' };
+
+function makeService() {
+  return new UndoService({
+    curSession: () => appStateMock.curSession,
+    isMirror: () => false,
+    toast: jest.fn(),
+    now: () => 1000,
+    confirm: async () => true,
+  });
+}
+
+function preset(name: string, extra: Partial<Record<string, unknown>> = {}): CharacterPreset {
+  const p = new CharacterPreset();
+  p.name = name;
+  p.characterPrompt = `${name} girl`;
+  Object.assign(p, extra);
+  return p;
+}
+
+function makeSession() {
+  const s = new Session();
+  s.name = '프로젝트';
+  s.id = 'uuid-image-attach';
+  const base = svc.buildPreset('SDImageGen');
+  base.name = '기본';
+  s.presets = new Map<string, any[]>([['SDImageGen', [base]], ['SDI2I', []]]);
+  s.presetShareds = new Map<string, any>([['SDImageGen', svc.buildShared('SDImageGen')]]);
+  s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '기본' };
+  const ref = ReferenceItem.fromJSON({ path: 'ref_a.png', info: 1, strength: 0.6, fidelity: 1, referenceType: 'character' } as any);
+  const a = preset('A', { characterReferences: [ref], representativeImage: 'rep_a.png' });
+  const b = preset('B');
+  s.addCharacterPreset(a);
+  s.addCharacterPreset(b);
+  appStateMock.curSession = s;
+  appStateMock.characterPresetsOpen = false;
+  index.cyclingSessionService = { state: 'idle' };
+  return { s, a, b, base, ref };
+}
+
+interface Fakes {
+  model?: AgentReferenceModel;
+  read?: (path: string, maxBytes: number) => Promise<AgentImageReadOutcome>;
+  store?: (session: unknown, kind: 'representative' | 'reference', base64: string) => Promise<{ path: string; srcWidth: number; srcHeight: number }>;
+}
+
+const okRead = (path: string): AgentImageReadOutcome => ({ ok: true, base64: `B64:${path}`, bytes: 1234, width: 640, height: 480, format: 'png' });
+
+function depsWith(service: UndoService, fakes: Fakes = {}, recs?: AgentActivityRecord[]) {
+  const reads: string[] = [];
+  const stores: string[] = [];
+  let seq = 0;
+  const base = agentWriteOps({ service, ...(recs ? { activity: (r: AgentActivityRecord) => recs.push(r) } : {}) });
+  const writer: AgentWriteOps = {
+    ...base,
+    imageAttachModel: async () => fakes.model ?? V45,
+    imageAttachRead: async (path, maxBytes) => {
+      reads.push(path);
+      return fakes.read ? fakes.read(path, maxBytes) : okRead(path);
+    },
+    imageAttachStore: async (session, kind, b64) => {
+      stores.push(`${kind}:${b64}`);
+      if (fakes.store) return fakes.store(session, kind, b64);
+      seq += 1;
+      return kind === 'representative'
+        ? { path: `vibe_${seq}.png`, srcWidth: 0, srcHeight: 0 }
+        : { path: `refnew_${seq}.png`, srcWidth: 640, srcHeight: 480 };
+    },
+  };
+  const deps: AgentReadDeps = { ...agentRuntimeDeps(), writer };
+  return { deps, reads, stores };
+}
+
+function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'edit-auto') {
+  return callEndpointAction(AGENT_ACTIONS, 'image_attach', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
+}
+
+const listRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).revision as string;
+const presetRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', {}, deps)).revision as string;
+const json = (s: Session) =>
+  JSON.stringify({ p: Array.from(s.characterPresets.entries()).map(([k, v]) => [k, v.toJSON()]), sh: s.presetShareds.get('SDImageGen') });
+
+beforeEach(() => {
+  index.sessionService.entries = new Map();
+});
+afterEach(() => {
+  flushSceneFieldEdit();
+  resetEditingScenesForTest();
+});
+
+// ── 1. 입력 ──
+
+describe('image_attach — 입력 검증', () => {
+  test('거부: 둘 다 없음·대표 이미지만 공용·빈 배열·9장·긴 경로·같은 경로 두 번(대소문자·구분자 무시)·모르는 키', () => {
+    expect(() => parseImageAttach({ revision: 'r' })).toThrow('하나 이상');
+    expect(() => parseImageAttach({ revision: 'r', representative_image: 'C:\\a.png' })).toThrow('character_preset 과 함께');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [] })).toThrow('1개 이상');
+    expect(() => parseImageAttach({ revision: 'r', add_references: Array.from({ length: 9 }, (_, i) => `C:\\${i}.png`) })).toThrow('8개까지');
+    expect(() => parseImageAttach({ revision: 'r', add_references: ['C:\\' + 'a'.repeat(1000) + '.png'] })).toThrow('1~1000자');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [''] })).toThrow('1~1000자');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [3] })).toThrow('1~1000자');
+    expect(() =>
+      parseImageAttach({ revision: 'r', character_preset: 'A', representative_image: 'C:\\Pics\\a.png', add_references: ['c:/pics/A.PNG'] }),
+    ).toThrow('두 번');
+    expect(() => parseImageAttach({ revision: 'r', add_references: ['C:\\a.png'], vibes: ['x'] })).toThrow();
+    expect(() => parseImageAttach({ add_references: ['C:\\a.png'] })).toThrow('revision');
+  });
+
+  test('통과 모양', () => {
+    expect(parseImageAttach({ revision: 'r', character_preset: 'A', representative_image: 'C:\\a.png' })).toEqual({
+      revision: 'r',
+      characterPreset: 'A',
+      representativeImage: 'C:\\a.png',
+      addReferences: [],
+    });
+    expect(parseImageAttach({ revision: 'r', add_references: ['C:\\a.png', 'C:\\b.webp'] })).toEqual({
+      revision: 'r',
+      addReferences: ['C:\\a.png', 'C:\\b.webp'],
+    });
+  });
+
+  test('정의: 이름·종류·되돌리기·예외 없음·스키마·설명 길이·상한이 main 의 천장과 같음', () => {
+    expect(IMAGE_ATTACH_DEF).toMatchObject({ name: 'image_attach', title: '이미지 붙이기', kind: 'edit', humanConfirm: false, recovery: 'undo' });
+    expect((IMAGE_ATTACH_DEF as any).exception).toBeUndefined();
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-1)).toEqual(['image_attach']);
+    const schema = IMAGE_ATTACH_DEF.inputSchema as any;
+    expect(schema.additionalProperties).toBe(false);
+    expect(schema.required).toEqual(['revision']);
+    expect(Object.keys(schema.properties)).toEqual(['revision', 'character_preset', 'representative_image', 'add_references']);
+    expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
+    expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
+    for (const phrase of ['절대 경로', 'PNG·JPEG·WebP', '20MB', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더합니다', '바꾸고', '바이브는 붙이지 못합니다']) {
+      expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
+    }
+    expect(IMAGE_ATTACH_MAX_BYTES).toBe(EXTERNAL_IMAGE_MAX_BYTES_CEILING);
+    const listed = endpointToolList(AGENT_ACTIONS, 'desktop').tools.find((t: any) => t.name === 'image_attach') as any;
+    expect(listed.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+  });
+});
+
+// ── 2. 실제 객체·실행기 ──
+
+describe('image_attach — 캐릭터 프리셋', () => {
+  test('대표 이미지 + 레퍼런스 2장 = 되돌리기 1항목, 되돌리기 한 번에 처음과 같다, 있던 레퍼런스는 그대로 앞에', async () => {
+    const { s, a, b, ref } = makeSession();
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const { deps, reads, stores } = depsWith(service, {}, recs);
+    const before = json(s);
+    const r = await call(deps, {
+      revision: await listRev(deps),
+      character_preset: 'A',
+      representative_image: 'C:\\pics\\rep.png',
+      add_references: ['C:\\pics\\r1.png', 'C:\\pics\\r2.webp'],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(reads).toEqual(['C:\\pics\\rep.png', 'C:\\pics\\r1.png', 'C:\\pics\\r2.webp']);
+    expect(stores).toEqual(['representative:B64:C:\\pics\\rep.png', 'reference:B64:C:\\pics\\r1.png', 'reference:B64:C:\\pics\\r2.webp']);
+    expect(a.representativeImage).toBe('vibe_1.png');
+    expect(a.characterReferences[0]).toBe(ref);
+    expect(a.characterReferences.map((x) => x.path)).toEqual(['ref_a.png', 'refnew_2.png', 'refnew_3.png']);
+    expect(a.characterReferences[1].toJSON()).toMatchObject({ info: 1, srcWidth: 640, srcHeight: 480 });
+    expect(b.characterReferences).toEqual([]);
+    const label = UNDO_TEXT.agentImageAttachPreset('A');
+    expect(label).toBe('에이전트: 캐릭터 프리셋 이미지 붙이기: A');
+    expect(service.entries(s).past.map((x) => x.label)).toEqual([label]);
+    expect(data(r)).toMatchObject({
+      ok: true,
+      project: '프로젝트',
+      target: { kind: 'character_preset', name: 'A' },
+      representativeImage: { source: 'C:\\pics\\rep.png', width: 640, height: 480, bytes: 1234 },
+      addedReferences: [
+        { source: 'C:\\pics\\r1.png', width: 640, height: 480, bytes: 1234 },
+        { source: 'C:\\pics\\r2.webp' },
+      ],
+      referenceCount: 3,
+      revision: await listRev(deps),
+      undo: { label },
+      notes: [IMAGE_ATTACH_ANLAS_NOTE],
+    });
+    expect(typeof data(r).addedReferences[0].referenceType).toBe('string');
+    expect(typeof data(r).addedReferences[0].strength).toBe('number');
+    expect(recs).toHaveLength(1);
+    expect(recs[0]).toMatchObject({ tool: 'image_attach', label, changedCount: 3, targets: ['A'] });
+    const after = json(s);
+    await service.undo(s);
+    expect(json(s)).toBe(before);
+    expect(s.characterPresets.get('A')!.representativeImage).toBe('rep_a.png');
+    await service.redo(s);
+    expect(json(s)).toBe(after);
+  });
+
+  test('적용 중인 프리셋이면 notes 에 적용분 안내, 모델이 레퍼런스를 받지 않아도 프리셋 안 레퍼런스는 막지 않음', async () => {
+    const { s, a } = makeSession();
+    appStateMock.applyCharacterPresetToSession(s, 'SDImageGen', a, 'character');
+    const service = makeService();
+    const { deps } = depsWith(service, { model: V4 });
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', add_references: ['C:\\r.png'] });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).notes).toEqual([`「A」: ${IMAGE_ATTACH_APPLIED_NOTE}.`, IMAGE_ATTACH_ANLAS_NOTE]);
+    const r2 = await call(deps, { revision: await listRev(deps), character_preset: 'B', representative_image: 'C:\\b.png' });
+    expect(data(r2).notes).toBeUndefined();
+  });
+
+  test('준비 거부: 개정 번호·없는 프리셋·관리 창·순차 생성(일시정지 포함) — 파일을 읽지 않고 아무것도 바뀌지 않음', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps, reads } = depsWith(service);
+    const before = json(s);
+    const rev = await listRev(deps);
+    const stale = await call(deps, { revision: (await presetRev(deps)), character_preset: 'A', add_references: ['C:\\r.png'] });
+    expect(stale.isError).toBe(true);
+    const gone = await call(deps, { revision: rev, character_preset: '없음', add_references: ['C:\\r.png'] });
+    expect(text(gone)).toContain(ALL_OR_NOTHING_HEAD);
+    expect(text(gone)).toContain('「없음」');
+    appStateMock.characterPresetsOpen = true;
+    const open = await call(deps, { revision: rev, character_preset: 'A', add_references: ['C:\\r.png'] });
+    expect(text(open)).toContain(CHARACTER_PRESET_MANAGER_OPEN);
+    appStateMock.characterPresetsOpen = false;
+    for (const state of ['running', 'paused']) {
+      index.cyclingSessionService = { state };
+      const cyc = await call(deps, { revision: rev, character_preset: 'A', add_references: ['C:\\r.png'] });
+      expect(text(cyc)).toContain(CHARACTER_PRESET_CYCLING);
+    }
+    index.cyclingSessionService = { state: 'idle' };
+    expect(reads).toEqual([]);
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('개정 번호가 대표 이미지 갈아 끼움·레퍼런스 path 변경을 잡는다', async () => {
+    const { a } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const rev = await listRev(deps);
+    a.representativeImage = 'other.png';
+    expect(await listRev(deps)).not.toBe(rev);
+    const r = await call(deps, { revision: rev, character_preset: 'A', add_references: ['C:\\r.png'] });
+    expect(text(r)).toContain(REVISION_LIST_CHANGED);
+    const rev2 = await listRev(deps);
+    a.characterReferences[0].path = 'swapped.png';
+    expect(await listRev(deps)).not.toBe(rev2);
+    // 읽기 결과에는 파일 이름을 내보내지 않는다
+    const row = data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).characterPresets.find((p: any) => p.name === 'A');
+    expect(JSON.stringify(row)).not.toMatch(/other\.png|swapped\.png/);
+  });
+
+  test('읽기 실패·이미지 아님·너무 큼이 하나라도 있으면 저장도 대입도 없고 칸별 사유', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const outcomes: Record<string, AgentImageReadOutcome> = {
+      'C:\\rep.png': { ok: false, reason: 'missing' },
+      'C:\\r1.png': { ok: false, reason: 'not-image', bytes: 10 },
+      'C:\\r2.png': { ok: false, reason: 'too-large', bytes: 25 * 1024 * 1024 },
+      'C:\\r3.png': okRead('C:\\r3.png'),
+    };
+    const { deps, reads, stores } = depsWith(service, { read: async (p, max) => (expect(max).toBe(IMAGE_ATTACH_MAX_BYTES), outcomes[p]) });
+    const before = json(s);
+    const r = await call(deps, {
+      revision: await listRev(deps),
+      character_preset: 'A',
+      representative_image: 'C:\\rep.png',
+      add_references: ['C:\\r1.png', 'C:\\r2.png', 'C:\\r3.png'],
+    });
+    expect(r.isError).toBe(true);
+    expect(reads).toHaveLength(4);
+    expect(stores).toEqual([]);
+    const t = text(r);
+    expect(t).toContain(READ_FAILED_HEAD);
+    expect(t).toContain('representative_image 「C:\\rep.png」: 그 경로에 파일이 없습니다');
+    expect(t).toContain('add_references[0] 「C:\\r1.png」: 내용이 PNG·JPEG·WebP 이미지가 아닙니다');
+    expect(t).toContain('add_references[1] 「C:\\r2.png」: 파일이 25.0MB 상한(20.0MB)을 넘습니다');
+    expect(t).not.toContain('r3.png');
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('읽기 함수가 던져도 실패로 답하고 아무것도 바뀌지 않음', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service, { read: async () => { throw new Error('boom'); } });
+    const before = json(s);
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', add_references: ['C:\\r.png'] });
+    expect(text(r)).toContain('파일을 읽지 못했습니다');
+    expect(json(s)).toBe(before);
+  });
+
+  test('읽는 사이 사람이 고치면 저장하지 않음(재확인 1), 저장하는 사이 바뀌면 대입하지 않음(재확인 2 — 파일은 남음)', async () => {
+    const { s, b } = makeSession();
+    const service = makeService();
+    const one = depsWith(service, {
+      read: async (p) => {
+        b.characterPrompt = '사람이 고침';
+        return okRead(p);
+      },
+    });
+    const r1 = await call(one.deps, { revision: await listRev(one.deps), character_preset: 'A', add_references: ['C:\\r.png'] });
+    expect(text(r1)).toContain(RECHECK_BEFORE_STORE_HEAD);
+    expect(text(r1)).toContain(REVISION_LIST_CHANGED);
+    expect(one.stores).toEqual([]);
+    const before = json(s);
+    const two = depsWith(service, {
+      store: async (_s, kind) => {
+        appStateMock.characterPresetsOpen = true;
+        return { path: 'x.png', srcWidth: 1, srcHeight: 1, kind } as any;
+      },
+    });
+    const r2 = await call(two.deps, { revision: await listRev(two.deps), character_preset: 'A', add_references: ['C:\\r.png'] });
+    appStateMock.characterPresetsOpen = false;
+    expect(text(r2)).toContain(RECHECK_AFTER_STORE_HEAD);
+    expect(text(r2)).toContain(CHARACTER_PRESET_MANAGER_OPEN);
+    expect(data(r2).filesLeft).toBe(true);
+    expect(two.stores).toHaveLength(1);
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('저장 중 두 번째가 실패하면 대입 없음 + 이미 저장한 파일이 남는다고 답함', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    let n = 0;
+    const { deps } = depsWith(service, {
+      store: async () => {
+        n += 1;
+        if (n === 2) throw new Error('disk full');
+        return { path: `p${n}.png`, srcWidth: 1, srcHeight: 1 };
+      },
+    });
+    const before = json(s);
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', add_references: ['C:\\r1.png', 'C:\\r2.png'] });
+    expect(text(r)).toContain(STORE_FAILED_HEAD);
+    expect(text(r)).toContain('disk full');
+    expect(data(r).filesLeft).toBe(true);
+    expect(json(s)).toBe(before);
+  });
+
+  test('계획 모드는 파일을 읽지 않고 아무것도 바꾸지 않음', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps, reads, stores } = depsWith(service);
+    const before = json(s);
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', representative_image: 'C:\\rep.png' }, 'plan');
+    expect(r.isError).toBeFalsy();
+    expect(data(r)).toMatchObject({ preview: true, target: { kind: 'character_preset', name: 'A' }, representativeImage: 'C:\\rep.png' });
+    expect(data(r).notes[0]).toBe(IMAGE_ATTACH_PREVIEW_NOTE);
+    expect(reads).toEqual([]);
+    expect(stores).toEqual([]);
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+});
+
+describe('image_attach — 공용 설정 레퍼런스', () => {
+  test('더하기 = 되돌리기 1항목, 기본값은 화면과 같은 계열 기본값, 되돌리면 처음과 같음', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const shared = s.presetShareds.get('SDImageGen');
+    const old = ReferenceItem.fromJSON({ path: 'm.png', info: 1, strength: 1, fidelity: 1, referenceType: 'character' } as any);
+    shared.characterReferences = [old];
+    const before = json(s);
+    const r = await call(deps, { revision: await presetRev(deps), add_references: ['C:\\r1.png', 'C:\\r2.png'] });
+    expect(r.isError).toBeFalsy();
+    expect(shared.characterReferences[0]).toBe(old);
+    expect(shared.characterReferences.map((x: any) => x.path)).toEqual(['m.png', 'refnew_1.png', 'refnew_2.png']);
+    const label = UNDO_TEXT.agentReferenceAdd(2);
+    expect(label).toBe('에이전트: 레퍼런스 추가 2장');
+    expect(service.entries(s).past.map((x) => x.label)).toEqual([label]);
+    expect(data(r)).toMatchObject({ target: { kind: 'shared', workflow: 'SDImageGen' }, referenceCount: 3, revision: await presetRev(deps), notes: [IMAGE_ATTACH_ANLAS_NOTE] });
+    expect(data(r).addedReferences[0]).toMatchObject({ referenceType: 'character', strength: shared.characterReferences[1].strength });
+    await service.undo(s);
+    expect(json(s)).toBe(before);
+  });
+
+  test('모델이 레퍼런스를 받지 않으면 모델별 사유로 거부(V5 Medium·V4), 순차 생성 중 거부, 변형 작업 종류 거부', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const before = json(s);
+    for (const [model, phrase] of [
+      [V5M, 'V5 Full(High)·Curated 에서만'],
+      [V4, 'V4 계열'],
+    ] as const) {
+      const { deps, reads } = depsWith(service, { model });
+      const r = await call(deps, { revision: await presetRev(deps), add_references: ['C:\\r.png'] });
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain(phrase);
+      expect(text(r)).toContain('레퍼런스 버튼이 잠겨');
+      expect(reads).toEqual([]);
+    }
+    const { deps } = depsWith(service);
+    index.cyclingSessionService = { state: 'paused' };
+    const cyc = await call(deps, { revision: await presetRev(deps), add_references: ['C:\\r.png'] });
+    expect(text(cyc)).toContain(IMAGE_ATTACH_CYCLING_SHARED);
+    index.cyclingSessionService = { state: 'idle' };
+    const rev = await presetRev(deps);
+    s.selectedWorkflow = { workflowType: 'SDI2I' };
+    const i2i = await call(deps, { revision: rev, add_references: ['C:\\r.png'] });
+    expect(text(i2i)).toContain('레퍼런스 칸이 없습니다');
+    s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '기본' };
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('관리 창이 열려 있어도 공용 설정은 막지 않음', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const rev = await presetRev(deps);
+    appStateMock.characterPresetsOpen = true;
+    const ok = await call(deps, { revision: rev, add_references: ['C:\\r.png'] });
+    expect(ok.isError).toBeFalsy();
+    appStateMock.characterPresetsOpen = false;
+    expect(s.presetShareds.get('SDImageGen').characterReferences).toHaveLength(1);
+  });
+});
+
+describe('assignAttachedImagesForAgent — 대상이 없거나 지금 창이 아니면 바꾸지 않음', () => {
+  test('없는 프리셋 = gone, 공용 설정인데 지금 창이 아님 = not-current, 고른 작업 종류가 다름 = gone', () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const before = json(s);
+    const refs = [{ path: 'n.png', srcWidth: 1, srcHeight: 1 }];
+    expect(assignAttachedImagesForAgent(s, { target: { kind: 'preset', name: '없음' }, references: refs, modelVersion: ModelVersion.V4_5 }, 'L', { service })).toEqual({ ok: false, reason: 'gone' });
+    expect(
+      assignAttachedImagesForAgent(s, { target: { kind: 'shared', workflowType: 'SDImageGenEasy', field: 'characterReferences' }, references: refs, modelVersion: ModelVersion.V4_5 }, 'L', { service }),
+    ).toEqual({ ok: false, reason: 'gone' });
+    appStateMock.curSession = new Session();
+    expect(
+      assignAttachedImagesForAgent(s, { target: { kind: 'shared', workflowType: 'SDImageGen', field: 'characterReferences' }, references: refs, modelVersion: ModelVersion.V4_5 }, 'L', { service }),
+    ).toEqual({ ok: false, reason: 'not-current' });
+    appStateMock.curSession = s;
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+});
+
+// ── 3. 앱 파일 ──
+
+const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64');
+const JPG_B64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]).toString('base64');
+const WEBP_B64 = Buffer.from([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50]).toString('base64');
+const WAV_B64 = Buffer.from([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45]).toString('base64');
+
+describe('agentImageAttachApp', () => {
+  test('읽기: 시그니처 → 디코드(시그니처의 MIME) → 크기 1 이상', async () => {
+    const decode = jest.fn(async (uri: string) => ({ width: 3, height: 2, uri }));
+    const file = (base64: string) => async () => ({ ok: true as const, base64, bytes: 12 });
+    expect(await readImageFileForAgent('C:\\a.png', 10, { readFile: file(PNG_B64), decode })).toEqual({
+      ok: true,
+      base64: PNG_B64,
+      bytes: 12,
+      width: 3,
+      height: 2,
+      format: 'png',
+    });
+    expect(decode.mock.calls[0][0].startsWith('data:image/png;base64,')).toBe(true);
+    expect(await readImageFileForAgent('C:\\a.png', 10, { readFile: file(JPG_B64), decode })).toMatchObject({ ok: true, format: 'jpeg' });
+    expect(decode.mock.calls[1][0].startsWith('data:image/jpeg;base64,')).toBe(true);
+    expect(await readImageFileForAgent('C:\\a.webp', 10, { readFile: file(WEBP_B64), decode })).toMatchObject({ ok: true, format: 'webp' });
+    expect(await readImageFileForAgent('C:\\a.png', 10, { readFile: file(WAV_B64), decode })).toEqual({ ok: false, reason: 'not-image', bytes: 12 });
+    expect(
+      await readImageFileForAgent('C:\\a.png', 10, { readFile: file(PNG_B64), decode: async () => { throw new Error('x'); } }),
+    ).toEqual({ ok: false, reason: 'decode-failed', bytes: 12 });
+    expect(await readImageFileForAgent('C:\\a.png', 10, { readFile: file(PNG_B64), decode: async () => ({ width: 0, height: 5 }) })).toEqual({
+      ok: false,
+      reason: 'empty-size',
+      bytes: 12,
+    });
+    expect(await readImageFileForAgent('C:\\a.png', 10, { readFile: async () => ({ ok: false, reason: 'too-large', bytes: 99 }), decode })).toEqual({
+      ok: false,
+      reason: 'too-large',
+      bytes: 99,
+    });
+    expect(await readImageFileForAgent('C:\\a.png', 10, { readFile: async () => { throw new Error('ipc'); }, decode })).toEqual({ ok: false, reason: 'read-failed' });
+  });
+
+  test('읽기 기본값은 backend.readExternalImage', async () => {
+    index.backend.readExternalImage.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    expect(await readImageFileForAgent('\\\\srv\\a.png', 5)).toEqual({ ok: false, reason: 'network' });
+    expect(index.backend.readExternalImage).toHaveBeenCalledWith('\\\\srv\\a.png', 5);
+  });
+
+  test('모델: 설정 값 그대로, 못 읽으면 V4.5', async () => {
+    expect(await referenceModelForAgent(async () => ModelVersion.V5Medium)).toEqual(V5M);
+    expect(await referenceModelForAgent(async () => ModelVersion.V4)).toEqual(V4);
+    expect(await referenceModelForAgent(async () => ModelVersion.V5)).toEqual({ version: ModelVersion.V5, supported: true });
+    expect(await referenceModelForAgent(async () => { throw new Error('x'); })).toEqual(V45);
+  });
+
+  test('저장: 대표 이미지 = storeVibeImage(session, b, false, true), 레퍼런스 = storeReferenceImageWithSize', async () => {
+    const s = new Session();
+    index.imageService.storeVibeImage.mockResolvedValueOnce('v.png');
+    index.imageService.storeReferenceImageWithSize.mockResolvedValueOnce({ path: 'r.png', srcWidth: 4, srcHeight: 5 });
+    expect(await storeImageForAgent(s, 'representative', 'B')).toEqual({ path: 'v.png', srcWidth: 0, srcHeight: 0 });
+    expect(index.imageService.storeVibeImage).toHaveBeenCalledWith(s, 'B', false, true);
+    expect(await storeImageForAgent(s, 'reference', 'C')).toEqual({ path: 'r.png', srcWidth: 4, srcHeight: 5 });
+    expect(index.imageService.storeReferenceImageWithSize).toHaveBeenCalledWith(s, 'C');
+  });
+});

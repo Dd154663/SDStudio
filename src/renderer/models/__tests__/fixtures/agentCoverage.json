@@ -102,7 +102,7 @@
   "global:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브/레퍼런스/대표 이미지 편집은 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
   },
   "global:delete-session": {
     "later": "A5",
@@ -407,7 +407,7 @@
   "recorded:addCharacterPresetRecorded": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 추가·복제 — character_preset_write 의 새 이름·copy_from(이름은 준 그대로, 겹치면 거부). 새로 만들 때 바이브·레퍼런스·대표 이미지를 넣는 것은 하지 않음"
+    "note": "캐릭터 프리셋 추가·복제 — character_preset_write 의 새 이름·copy_from(이름은 준 그대로, 겹치면 거부). 새로 만들 때 바이브·레퍼런스·대표 이미지를 넣는 것은 하지 않음(만든 뒤 image_attach 로 레퍼런스·대표 이미지를 붙일 수 있음)"
   },
   "recorded:applyBatchInsertRecorded": {
     "by": "batch_insert"
@@ -842,7 +842,7 @@
   "toolbar:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브/레퍼런스/대표 이미지 편집은 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
   },
   "toolbar:delete-session": {
     "later": "A5",
@@ -980,7 +980,7 @@
   "undo:editCharacterPresets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). 삭제·이지 모드 적용은 하지 않음"
+    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). image_attach 의 캐릭터 프리셋 대표 이미지·레퍼런스 붙이기도 한 호출 = 이 기록 1항목(agentImageAttachApp). 삭제·이지 모드 적용은 하지 않음"
   },
   "undo:editPieceGroups": {
     "by": "piece_edit",
@@ -1024,7 +1024,7 @@
   "undo:editWorkflowFields": {
     "by": "preset_edit",
     "partial": true,
-    "note": "프롬프트 칸만(스텝·샘플링 등 비용 값은 A7)"
+    "note": "프롬프트 칸만(스텝·샘플링 등 비용 값은 A7). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기만 같은 기록으로(agentImageAttachApp)"
   },
   "undo:groupProjectFolderOps": {
     "by": "project_folder",

@@ -242,7 +242,7 @@ describe('project_folder — 정의', () => {
     expect((d.inputSchema as any).required).toEqual(['revision', 'ops']);
     expect(JSON.stringify(d.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     // 그 뒤에 묶음 3 파트 3-6 의 긴 작업 도구 둘
-    expect(AGENT_ACTIONS.defs.slice(-6).map((x) => x.name)).toEqual(['project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write']);
+    expect(AGENT_ACTIONS.defs.slice(-7).map((x) => x.name)).toEqual(['project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
   });
 
   test('입력 검사: 모르는 op·칸, 빈 ops, 상한 초과', () => {

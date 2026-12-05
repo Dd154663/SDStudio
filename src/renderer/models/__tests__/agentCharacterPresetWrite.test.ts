@@ -587,6 +587,6 @@ describe('정의', () => {
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.presets.items.additionalProperties).toBe(false);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|nullable/);
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-1)).toEqual(['character_preset_write']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-2)).toEqual(['character_preset_write', 'image_attach']);
   });
 });

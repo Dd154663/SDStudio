@@ -68,6 +68,26 @@ export interface FileStatEntry {
   mtime: number;
 }
 
+/**
+ * 바깥 이미지 파일 읽기(readExternalImage)의 거부 사유. not-absolute = 절대 경로 아님 / network = 네트워크 경로(`\\`·`//`) /
+ * extension = png·jpg·jpeg·webp 아님 / missing = 없음 / not-file = 보통 파일 아님(폴더 등) / too-large = 상한 초과 /
+ * read-failed = 읽기 실패 / unsupported = 이 플랫폼에서 지원하지 않음(Android).
+ */
+export type ExternalImageReadReason =
+  | 'not-absolute'
+  | 'network'
+  | 'extension'
+  | 'missing'
+  | 'not-file'
+  | 'too-large'
+  | 'read-failed'
+  | 'unsupported';
+
+/** 바깥 이미지 파일 읽기 결과(던지지 않음). base64 = 접두사 없는 원본 바이트, bytes = 파일 크기. */
+export type ExternalImageReadResult =
+  | { ok: true; base64: string; bytes: number }
+  | { ok: false; reason: ExternalImageReadReason; bytes?: number };
+
 export abstract class Backend {
   abstract getConfig(): Promise<Config>;
   abstract setConfig(newConfig: Config): Promise<void>;
@@ -245,6 +265,9 @@ export abstract class Backend {
   abstract selectFile(options?: SelectFileOptions): Promise<string | undefined>;
   abstract selectFiles(options?: { filters?: { name: string; extensions: string[] }[] }): Promise<string[]>;
   abstract readBinaryFile(filePath: string): Promise<string>;
+  // 바깥 이미지 파일 하나를 읽는다(에이전트 image_attach — PC 전용). 절대 경로·네트워크 경로 아님·png/jpg/jpeg/webp·보통 파일·
+  // maxBytes 이하(크기를 먼저 보고 읽음)만. 원본은 건드리지 않는다. 던지지 않고 결과로 답한다. Android = unsupported.
+  abstract readExternalImage(filePath: string, maxBytes: number): Promise<ExternalImageReadResult>;
   abstract close(): Promise<void>;
   // 앱 재시작 — 저장소 마이그레이션 재개 버튼용. 데스크톱=정상 종료 경로(close
   // 인터셉트의 종료 시 저장 보장) 후 자동 재실행, 모바일=WebView reload(부트스트랩 재실행).

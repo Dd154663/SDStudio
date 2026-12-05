@@ -364,6 +364,9 @@ export const UNDO_TEXT = {
       : names.length === 1
         ? `에이전트: 캐릭터 프리셋 쓰기: ${names[0]}`
         : `에이전트: 캐릭터 프리셋 쓰기 ${names.length}개`,
+  // image_attach — 바깥 이미지 파일 붙이기(한 호출 = 1항목). 캐릭터 프리셋의 대표 이미지·레퍼런스 / 공용 설정의 레퍼런스
+  agentImageAttachPreset: (name: string) => `에이전트: 캐릭터 프리셋 이미지 붙이기: ${name}`,
+  agentReferenceAdd: (count: number) => `에이전트: 레퍼런스 추가 ${count}장`,
   // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
   agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
   agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,

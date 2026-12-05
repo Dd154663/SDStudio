@@ -357,7 +357,9 @@ export interface RevisionCharacterPreset {
 /**
  * 캐릭터 프리셋 목록 번호 — 프리셋 전부(Map 순서 = 화면 순서: 이름·글 칸 다섯·바이브/레퍼런스 개수·대표 이미지 있음·글로벌 유래 여부)
  * + 지금 고른 작업 종류 + 적용 중인 이름 목록(그 작업 종류 공용 설정의 fromPreset 태그 — appliedCharacterPresetNamesOf). 읽기(preset_detail
- * 의 characterPresets)와 쓰기(character_preset_write)가 같은 함수. 바이브·레퍼런스의 내용(세기·파일)은 넣지 않는다(에이전트가 고치지 못함).
+ * 의 characterPresets)와 쓰기(character_preset_write·image_attach)가 같은 함수. 바이브의 내용·레퍼런스의 세기 등은 넣지 않는다.
+ * image_attach(2026-12-05)부터 **대표 이미지 파일 이름과 레퍼런스 path 목록**도 재료에 넣는다 — 대표 이미지를 갈아 끼우거나 레퍼런스
+ * 파일이 바뀌어도 번호가 바뀌게(읽기 결과에는 내보내지 않음 — 해시 재료로만).
  */
 export function characterPresetListRevision(
   project: RevisionProject,
@@ -377,6 +379,10 @@ export function characterPresetListRevision(
     referenceCount: Array.isArray(p.characterReferences) ? p.characterReferences.length : 0,
     hasImage: text(p.representativeImage).length > 0,
     fromGlobal: text(p.fromGlobalId).length > 0,
+    imageFile: text(p.representativeImage),
+    referenceFiles: Array.isArray(p.characterReferences)
+      ? p.characterReferences.map((r) => text((r as { path?: unknown } | null)?.path))
+      : [],
   }));
   return makeRevision(project, { kind: 'characterPresets', rows, workflow, applied: Array.from(applied) });
 }

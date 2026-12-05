@@ -200,6 +200,34 @@ export interface AgentWriteOps {
     steps: readonly AgentCharacterPresetStep[],
     label: string,
   ): AgentCharacterPresetRunOutcome;
+  // ── image_attach(바깥 이미지 파일 붙이기 — 2026-12-05 사용자 결정: 이미지 파일 한정·복사만). 실제 호출은 앱 쪽 models/agentImageAttachApp.ts ──
+  /**
+   * 레퍼런스 모델 사정 — 전역 생성 모델(config.modelVersion 을 화면의 편집기와 같이 정규화)과 그 모델이 캐릭터 레퍼런스를 받는가
+   * (referenceEditorSpec — 공용 설정의 레퍼런스 버튼을 잠그는 것과 같은 판정). 읽기만. 설정을 못 읽으면 화면과 같이 기본 모델.
+   */
+  imageAttachModel?(): Promise<AgentReferenceModel>;
+  /**
+   * 바깥 이미지 파일 하나 읽기·검사 — backend.readExternalImage(절대 경로·네트워크 경로 아님·확장자·보통 파일·크기를 먼저 봄) →
+   * 바이트 시그니처(PNG·JPEG·WebP) → <img> 디코드·가로세로 1 이상. 원본은 건드리지 않고 아무것도 쓰지 않는다. 던지지 않는다.
+   * **첫 await 전에 읽기를 시작한다.**
+   */
+  imageAttachRead?(path: string, maxBytes: number): Promise<AgentImageReadOutcome>;
+  /**
+   * 읽은 이미지를 프로젝트에 저장 — 사람 화면과 같은 함수: 대표 이미지 = storeVibeImage(session, base64, false, true)(vibes 폴더,
+   * 바이트 그대로), 레퍼런스 = storeReferenceImageWithSize(session, base64)(references 폴더, 원본 크기). 프로젝트 상태는 바꾸지 않는다
+   * (새 파일만). 실패는 던진다. 돌려줌 = 파일 이름과 원본 크기(레퍼런스가 크기를 못 재면 0).
+   */
+  imageAttachStore?(
+    session: AgentSessionView,
+    kind: 'representative' | 'reference',
+    base64: string,
+  ): Promise<{ path: string; srcWidth: number; srcHeight: number }>;
+  /**
+   * 저장한 파일을 대입 — 동기, 되돌리기 1항목. 캐릭터 프리셋 = editCharacterPresets 한 번(대표 이미지 대입·레퍼런스 뒤에 추가 — 있던
+   * 프리셋 객체·그 프리셋의 있던 레퍼런스 항목이 하나도 빠지지 않았는지 확인, 아니면 통째로 되돌리고 실패), 공용 설정 = 사람 화면과 같은
+   * editWorkflowFields(['shared', 칸]) 한 번(목록 뒤에 추가). 새 레퍼런스 항목의 값은 사람 화면과 같은 기본값. 던지지 않는다.
+   */
+  imageAttachAssign?(session: AgentSessionView, assign: AgentImageAttachAssign, label: string): AgentImageAttachRunOutcome;
   /**
    * 씬 하나의 이름 변경(A4 파트 3 scene_rename) — 생성 씬 renameScene, 변형 씬 renameInpaintScene(화면과 같은 서비스, 각자 다른 창 잠금·
    * withLock·폴더 이동). **첫 await 전에 서비스 호출을 시작한다.** 끝나면(기다림 뒤, 동기로) 화면과 같은 recordSceneRename 을 이름표
@@ -263,6 +291,8 @@ export interface AgentWriteOps {
     sceneWrite(names: readonly string[]): string;
     /** 캐릭터 프리셋 쓰기 — 「에이전트: 캐릭터 프리셋 쓰기: A」·「… 3개」, 순서만이면 「에이전트: 캐릭터 프리셋 순서 바꾸기」 */
     characterPresetWrite?(names: readonly string[]): string;
+    /** 이미지 붙이기 — 캐릭터 프리셋 = 「에이전트: 캐릭터 프리셋 이미지 붙이기: A」, 공용 설정(preset null) = 「에이전트: 레퍼런스 추가 N장」 */
+    imageAttach?(preset: string | null, referenceCount: number): string;
     /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
     sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
     sceneRename(from: string, to: string): string;
@@ -416,6 +446,67 @@ export type AgentCharacterPresetStep =
   /** 그 이름의 적용 항목만 제거(AppService.removeAppliedCharacterPresetsQuiet — 토스트 없는 해제 코어) */
   | { kind: 'unapply'; name: string };
 
+/** image_attach 의 레퍼런스 모델 사정(앱 쪽이 정규화한 전역 모델 — 문구는 agentImageAttach.ts 가 고른다) */
+export interface AgentReferenceModel {
+  /** 정규화한 모델 버전(ModelVersion 값) */
+  version: string;
+  /** 이 모델이 캐릭터 레퍼런스를 받는가(referenceEditorSpec.supported) */
+  supported: boolean;
+  /** 받지 않는 사유(referenceEditorSpec.blockReason) */
+  blockReason?: 'v4' | 'v5-medium';
+}
+
+/**
+ * image_attach 의 파일 하나 읽기 결과. ok false 의 reason = backend 의 거부 사유(not-absolute·network·extension·missing·not-file·too-large·
+ * read-failed·unsupported) 또는 렌더러 검사(not-image = 바이트 시그니처가 PNG·JPEG·WebP 가 아님 / decode-failed = 이미지로 열리지 않음 /
+ * empty-size = 가로나 세로가 0).
+ */
+export type AgentImageReadOutcome =
+  | { ok: true; base64: string; bytes: number; width: number; height: number; format: 'png' | 'jpeg' | 'webp' }
+  | {
+      ok: false;
+      reason:
+        | 'not-absolute'
+        | 'network'
+        | 'extension'
+        | 'missing'
+        | 'not-file'
+        | 'too-large'
+        | 'read-failed'
+        | 'unsupported'
+        | 'not-image'
+        | 'decode-failed'
+        | 'empty-size';
+      bytes?: number;
+    };
+
+/** image_attach 의 대입 요청(저장을 마친 파일 이름들 — 준비 단계가 정한 대상) */
+export interface AgentImageAttachAssign {
+  /** preset = 그 이름의 캐릭터 프리셋, shared = 지금 고른 작업 종류의 공용 설정(field = 레퍼런스 칸 이름) */
+  target: { kind: 'preset'; name: string } | { kind: 'shared'; workflowType: string; field: string };
+  /** 새 대표 이미지 파일 이름(vibes 폴더) — 프리셋 대상만 */
+  representativeImage?: string;
+  /** 뒤에 더할 레퍼런스(references 폴더 파일 이름·원본 크기 — 0 이면 적지 않음) */
+  references: readonly { path: string; srcWidth: number; srcHeight: number }[];
+  /** 새 레퍼런스 기본값을 고를 모델(imageAttachModel 의 version) */
+  modelVersion: string;
+}
+
+/**
+ * image_attach 대입 결과. ok false 면 아무것도 바뀌지 않았다(되돌림 포함).
+ *   gone = 대상(프리셋·공용 설정·레퍼런스 칸)이 없어짐 / not-current = 공용 설정 대상인데 지금 창의 프로젝트가 아님 /
+ *   shrank = 있던 프리셋·레퍼런스 항목이 빠져 통째로 되돌림 / failed = 대입 중 오류로 되돌림(detail = 오류 글)
+ */
+export type AgentImageAttachRunOutcome =
+  | {
+      ok: true;
+      /** 붙인 뒤 그 레퍼런스 목록의 총수 */
+      referenceCount: number;
+      /** 새로 더한 항목의 값(더한 순서) */
+      added: readonly { referenceType: string; strength: number }[];
+    }
+  | { ok: false; reason: 'gone' | 'not-current' | 'shrank' | 'failed'; detail?: string };
+
 /** 캐릭터 프리셋 쓰기의 사람 충돌 재료 */
 export interface AgentCharacterPresetBlock {
   /** 캐릭터 프리셋 관리 창이 열려 있음(편집 폼이 사본을 들고 있다가 저장 때 덮음) */
@@ -526,7 +617,8 @@ export interface AgentAppliedActivity {
     | 'project_folder'
     | 'project_batch_create'
     | 'scene_write'
-    | 'character_preset_write';
+    | 'character_preset_write'
+    | 'image_attach';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;

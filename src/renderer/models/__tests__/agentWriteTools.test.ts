@@ -594,6 +594,8 @@ describe('관문·접속점', () => {
       // 생성 씬 내용 통째로 쓰기(맨 뒤)
       'scene_write',
       'character_preset_write',
+      // 이미지 붙이기(맨 뒤)
+      'image_attach',
     ]);
     for (const t of tools.slice(5, 13)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[13].name).toBe('prompt_search');

@@ -16,6 +16,7 @@ import {
 } from './imageGen';
 import {
   Backend,
+  ExternalImageReadResult,
   FileEntry,
   ImageOptimizeMethod,
   ResizeImageInput,
@@ -1238,6 +1239,11 @@ export class AndroidBackend extends Backend {
     // encoding 미지정 → base64 문자열 반환 (electronBackend 와 동일 계약).
     const data = await Filesystem.readFile({ path: filePath });
     return data.data.toString();
+  }
+
+  // 바깥 이미지 파일 읽기는 에이전트 image_attach 전용이고 에이전트는 PC 전용 — 던지지 않고 「지원하지 않음」을 돌려주는 의도된 no-op.
+  async readExternalImage(_filePath: string, _maxBytes: number): Promise<ExternalImageReadResult> {
+    return { ok: false, reason: 'unsupported' };
   }
 
   // ─── AI 에이전트 A0 — MCP 길은 PC 전용. 던지지 않고 「없음」을 돌려주는 의도된 no-op ───

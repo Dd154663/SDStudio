@@ -226,6 +226,7 @@ const AGENT_FILES = [
   'agentBatchInsertTool.ts',
   'agentBridge.ts',
   'agentCharacterPresetWrite.ts', // 프로젝트 캐릭터 프리셋 읽기·쓰기 character_preset_write(순수 — 대입은 실행기 applyCharacterPresetWrite 로만)
+  'agentImageAttach.ts', // 이미지 붙이기 image_attach(순수 — 읽기·저장·대입은 실행기 imageAttachRead·imageAttachStore·imageAttachAssign 로만)
   'agentComboEdit.ts',
   'agentConfirm.ts',
   'agentEndpoint.ts',
@@ -678,7 +679,7 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
   test('도구 목록(tools/list — desktop)의 JSON 에 없다', () => {
     const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
     expect(removedNameHits(json)).toEqual([]);
-    expect(AGENT_ACTIONS.defs).toHaveLength(26);
+    expect(AGENT_ACTIONS.defs).toHaveLength(27);
   });
 
   test('서버 안내문에 없다', () => {
