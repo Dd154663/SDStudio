@@ -711,7 +711,7 @@ describe('설명', () => {
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_list, preset_detail, piece_list, tag_search, prompt_search');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('continue from nextOffset');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('asking for a smaller limit instead of truncating silently');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('returns an error asking for a smaller limit');
     // A4 파트 7 — 같은 말로 전부 바꾸는 길 안내
     expect(d).toContain('prompt_replace');
     expect(AGENT_ACTIONS.find('prompt_search')!.description).toBe(d);

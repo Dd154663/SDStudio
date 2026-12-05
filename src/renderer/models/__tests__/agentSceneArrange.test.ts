@@ -680,9 +680,9 @@ describe('확인 창 글·도구 정의', () => {
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('each op sees the result of the ops before it');
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
-    // 연산의 칸은 글자·정수·참거짓뿐 — add 의 처음 내용(columns: 열마다 조각 글 목록, 묶음 3 파트 3-9)만 배열
+    // 연산의 칸은 글자·정수·참거짓뿐 — add 의 처음 내용(columns: 열마다 조각 글 목록, 묶음 3 파트 3-9)과 order 의 names(이름 목록)만 배열
     for (const [key, prop] of Object.entries(items) as [string, any][]) {
-      if (key !== 'columns') expect(['string', 'integer', 'boolean']).toContain(prop.type);
+      if (key !== 'columns' && key !== 'names') expect(['string', 'integer', 'boolean']).toContain(prop.type);
     }
     expect(items.columns).toEqual({
       type: 'array',
@@ -721,5 +721,105 @@ describe('scene_arrange — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐
       expect(agentLabelBody(label)).toBe(label.slice('에이전트: '.length));
     }
     expect(UNDO_TEXT.agentSceneSort('변형')).toBe('에이전트: 씬 이름순 정렬(변형 씬)');
+  });
+});
+describe('scene_arrange — order(그 종류 씬 이름 전부를 새 순서로)', () => {
+  test('이름 전부를 새 순서로 → 그대로 그 순서, 1항목 「씬 순서 바꾸기」, 되돌리기 한 번에 처음 순서', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'order', names: ['b', 'C', 'A'] }] });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['b', 'C', 'A']);
+    expect(data(r).ops).toEqual([{ at: 0, op: 'order', moved: 3, changed: true }]);
+    const label = UNDO_TEXT.agentSceneOrder('생성');
+    expect(label).toBe('에이전트: 씬 순서 바꾸기(생성 씬)');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    await service.redo(s);
+    expect(names(s)).toEqual(['b', 'C', 'A']);
+  });
+
+  test('지금 순서와 같으면 바뀐 것 없음(기록 없음)', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'order', names: ['C', 'A', 'b'] }] });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).ops).toEqual([{ at: 0, op: 'order', moved: 0, changed: false }]);
+    expect(names(s)).toEqual(['C', 'A', 'b']);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('빠진 이름·없는 이름·두 번 넣은 이름은 호출 전부 거부, 사유에 각각 이름과 고치는 법', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const before = JSON.stringify(s.toJSON());
+    const rev = await listRev(deps);
+    const cases: [string[], RegExp][] = [
+      [['C', 'A'], /빠진 이름: 「b」/],
+      [['C', 'A', 'b', 'Z'], /없는 이름: 「Z」/],
+      [['C', 'A', 'b', 'A'], /두 번 넣은 이름: 「A」/],
+    ];
+    for (const [order, pattern] of cases) {
+      const r = await call(deps, { list_revision: rev, ops: [{ op: 'add', name: 'X' }, { op: 'order', names: [...order, 'X'] }] });
+      expect(r.isError).toBe(true);
+      const reason = data(r).problems[0].reason as string;
+      expect(reason).toMatch(pattern);
+      expect(reason).toMatch(/scene_list 의 순서를 고쳐서 넣으세요/);
+      expect(JSON.stringify(s.toJSON())).toBe(before);
+    }
+    // 셋이 한꺼번에 — 각각 실림, 10개 넘는 것은 「외 N개」
+    const many = Array.from({ length: 12 }, (_, i) => `없음${i}`);
+    const r = await call(deps, { list_revision: rev, ops: [{ op: 'order', names: ['A', 'A', ...many] }] });
+    const reason = data(r).problems[0].reason as string;
+    expect(reason).toMatch(/두 번 넣은 이름: 「A」 \/ 없는 이름: .* 외 2개 \/ 빠진 이름: 「C」, 「b」/);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('같은 호출에서 앞서 더한 씬까지 넣어야 한다 — 더한 뒤 순서 바꾸기 = 1항목, 되돌리기 한 번에 처음과 같음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops, trash } = fakeStructure();
+    const deps = depsWith(service, ops);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [{ op: 'add', name: 'N' }, { op: 'order', names: ['N', 'A', 'b', 'C'] }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['N', 'A', 'b', 'C']);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentSceneArrange('생성', 2)]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(Array.from(trash.keys())).toEqual(['N']);
+  });
+
+  test('변형 씬 목록도 같은 규칙(변형 씬 이름 전부)', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const r = await call(deps, { type: 'inpaint', list_revision: await listRev(deps, 'inpaint'), ops: [{ op: 'order', names: ['W', 'V'] }] });
+    expect(r.isError).toBeFalsy();
+    expect(names(s, 'inpaint')).toEqual(['W', 'V']);
+    expect(names(s)).toEqual(['C', 'A', 'b']);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentSceneOrder('변형')]);
+    // 생성 씬 이름은 변형 씬 목록에 없는 이름
+    const bad = await call(deps, { type: 'inpaint', list_revision: await listRev(deps, 'inpaint'), ops: [{ op: 'order', names: ['W', 'V', 'A'] }] });
+    expect(data(bad).problems[0].reason).toMatch(/변형 씬 이름 전부.*없는 이름: 「A」/);
+  });
+
+  test('입력 검증: 빈 배열·2000개 초과·이름 길이', async () => {
+    makeSession();
+    const deps = depsWith(makeService(), fakeStructure().ops);
+    const rev = await listRev(deps);
+    for (const nm of [[], Array.from({ length: 2001 }, (_, i) => `n${i}`), ['x'.repeat(1000)]]) {
+      const r = await call(deps, { list_revision: rev, ops: [{ op: 'order', names: nm }] });
+      expect(r.isError).toBe(true);
+    }
+    expect(SCENE_ARRANGE_DESCRIPTION).toContain('order(names');
   });
 });

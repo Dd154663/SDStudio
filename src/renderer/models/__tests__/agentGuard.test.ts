@@ -251,6 +251,7 @@ const AGENT_FILES = [
   'agentSceneDelete.ts', // 덩어리 1 파트 1-3 — 씬 휴지통 보내기(순수 — 실행기 openSceneBin 으로만)
   'agentSceneEdit.ts',
   'agentSceneRename.ts',
+  'agentSceneWrite.ts', // 생성 씬 내용 통째로 쓰기 scene_write(순수 — 계산은 models/sceneContentWrite, 대입은 실행기 applySceneContents 로만)
   'agentSceneTrash.ts', // 덩어리 1 파트 1-3 — 씬 휴지통 읽기·되살리기(순수 — 읽기는 deps.sceneBin, 되살리기는 실행기 bringBackScene 으로만)
   'agentToolDefs.ts',
   'agentWriteRuntime.ts',
@@ -310,6 +311,7 @@ const PURE_MODULES = [
   'renderer/models/promptFind.ts', // 찾기 일치(A4 파트 6 prompt_search 의 text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수, 불러오는 것 = promptTagMatch)
   'renderer/models/promptTagMatch.ts', // 태그 통째 일치·알맹이 치환·구획 단어(A4 파트 8 — 화면의 「정확 일치」와 prompt_search·prompt_replace 의 tag 방식이 함께 쓰는 단일 출처)
   'renderer/models/promptWeightSyntax.ts', // 가중치 문법(artistTags·promptAutocomplete 가 불러옴)
+  'renderer/models/sceneContentWrite.ts', // 생성 씬 내용 통째로 쓰기의 바뀌는가 판정·대입·작성 방식 검사 목록(scene_write 의 준비 단계와 실행기가 함께 쓰는 단일 출처, 불러오는 것 = comboSlotOps)
   'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
   'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange 가 불러옴 — 의존성 없는 리프)
 ];
@@ -674,7 +676,7 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
   test('도구 목록(tools/list — desktop)의 JSON 에 없다', () => {
     const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
     expect(removedNameHits(json)).toEqual([]);
-    expect(AGENT_ACTIONS.defs).toHaveLength(24);
+    expect(AGENT_ACTIONS.defs).toHaveLength(25);
   });
 
   test('서버 안내문에 없다', () => {

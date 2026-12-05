@@ -55,6 +55,10 @@
 //   · 씬 템플릿 만들기·불러오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_arrange 의 add_from_template): 실제 호출은
 //     models/agentSceneTemplateApp.ts. 불러온 씬을 넣는 일은 위 scene_arrange 와 같은 묶음 안의 import 단계(앱 쪽이 준 사본 만들기 make →
 //     Session.addScene 맨 끝 — 화면 「프로젝트로 복사」와 같은 사본, 이름은 준비 단계가 정함). 되돌림 = 휴지통행(recordScenesCreated 그대로).
+//   · 씬 순서 통째(scene_arrange 의 order): 같은 묶음의 recordSceneOrder 안에서 Session.reorderScenes 한 번(순서 변경의 단일 지점 — moveScene 도 이것을 부름).
+//   · 생성 씬 내용 통째로 쓰기(scene_write): editScenesFields(바뀌는 씬들, 바뀌는 칸의 합집합) 한 번 = 1항목. 그 안에서 준비 단계와 같은
+//     sceneContentWrite.applySceneContent — 새 조각은 PromptPiece.fromJSON + uuid, 새 씬 캐릭터 id 는 uuid, 캐릭터 방식은
+//     sceneCharacterPrompts.setSceneCharacterPromptMode(방식과 useSceneCharacterPrompts 를 함께 — 단일 출처). 새 기록 함수·저장 경로 없음.
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -83,6 +87,9 @@ import { recordSceneOrder } from '../sceneOrderUndo';
 import { recordSceneRename, recordScenesCreated } from '../sceneStructureUndo';
 import type { SceneStructureOps } from '../sceneStructureUndo';
 import { beginSceneDelete, restoreSceneFromTrashRecorded } from '../deleteUndo';
+import { applySceneContent } from '../sceneContentWrite';
+import type { SceneContentHolder } from '../sceneContentWrite';
+import { getSceneCharacterPromptMode, setSceneCharacterPromptMode } from '../sceneCharacterPrompts';
 import type { AgentWriteReadiness } from './agentActions';
 import type {
   AgentArrangeStep,
@@ -92,6 +99,7 @@ import type {
   AgentPresetStep,
   AgentReplaceParts,
   AgentSceneBinBatch,
+  AgentSceneContentWrite,
   AgentScenePromptEdit,
   AgentWriteOps,
 } from './agentWriteShared';
@@ -212,6 +220,34 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       { service },
     );
   };
+  /**
+   * 생성 씬 내용 통째로 쓰기(scene_write) — editScenesFields(바뀌는 씬들, keys) 한 번 = 1항목. 그 안에서 준비 단계와 같은
+   * sceneContentWrite.applySceneContent 를 씬마다(새 조각·새 캐릭터 id·캐릭터 방식 대입은 화면과 같은 함수를 넘김).
+   */
+  const applySceneContentsNow = (
+    s: Session,
+    items: readonly AgentSceneContentWrite[],
+    keys: readonly string[],
+    label: string,
+  ): void => {
+    const makePiece = (init: SlotPieceInit) => PromptPiece.fromJSON({ ...init, id: uuidv4() });
+    const makers = {
+      makePiece,
+      newId: () => uuidv4(),
+      setMode: (scene: SceneContentHolder, mode: 'base' | 'mix' | 'scene') => setSceneCharacterPromptMode(scene as unknown as Scene, mode),
+    };
+    editScenesFields(
+      s,
+      items.map((it) => it.scene as unknown as GenericScene),
+      keys as SceneFieldKey[],
+      label,
+      () =>
+        runInAction(() => {
+          for (const it of items) applySceneContent(it.scene as unknown as SceneContentHolder, it.spec, it.fields, makers);
+        }),
+      { service },
+    );
+  };
   /** 되돌리기 기록에 넘길 씬 구조 서비스(테스트가 줬을 때만 — 없으면 sceneStructureUndo 의 배선 그대로) */
   const structureOpt = options.structureOps ? { ops: options.structureOps } : {};
   /** 같은 것을 deleteUndo 의 이름(sceneOps)으로(테스트가 줬을 때만 — 없으면 models/index 의 configureDeleteUndo 배선) */
@@ -273,6 +309,9 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
                 created = created.concat([scene]);
               } else if (step.kind === 'move') {
                 s.moveScene(sceneOf(step.name), step.index);
+              } else if (step.kind === 'order') {
+                // 그 종류 씬 이름 전부의 순열(준비 단계가 거름) — 순서 변경의 단일 지점 한 번
+                s.reorderScenes(type, step.names.map(sceneOf));
               } else {
                 const list = s.getScenes(type);
                 for (const m of nameSortMoves(list, list)) s.moveScene(m.scene, m.index);
@@ -501,6 +540,11 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         ),
       );
     },
+    applySceneContents(session, items, keys, label) {
+      const s = session as unknown as Session;
+      marked(s, label, () => applySceneContentsNow(s, items, keys, label));
+    },
+    sceneCharacterPromptModeOf: (scene) => getSceneCharacterPromptMode(scene as unknown as Scene),
     editComboSlots(session, scene, ops, rule, label) {
       const s = session as unknown as Session;
       marked(s, label, () => editComboSlotsNow(s, scene as unknown as GenericScene, ops, rule, label));
@@ -620,6 +664,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       presetEdit: (owner) => UNDO_TEXT.agentPresetEdit(owner),
       batchInsert: (count) => UNDO_TEXT.agentBatchInsert(count),
       comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
+      sceneWrite: (names) => UNDO_TEXT.agentSceneWrite(names),
       // 실제로 바뀐 연산이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기 — 문구는 UNDO_TEXT 한 곳)
       sceneArrange: (kindWord, changed) => {
         const one = changed.length === 1 ? changed[0] : undefined;
@@ -627,6 +672,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         if (one.op === 'add') return UNDO_TEXT.agentSceneAdd(one.name);
         if (one.op === 'duplicate') return UNDO_TEXT.agentSceneDuplicate(one.name, one.newName);
         if (one.op === 'move') return UNDO_TEXT.agentSceneMove(one.name);
+        if (one.op === 'order') return UNDO_TEXT.agentSceneOrder(kindWord);
         if (one.op === 'add_from_template') return UNDO_TEXT.agentSceneTemplateImport(one.template, one.count);
         return UNDO_TEXT.agentSceneSort(kindWord);
       },

@@ -354,6 +354,9 @@ export const UNDO_TEXT = {
   agentPresetEdit: (owner: string) => `에이전트: 사전 세팅 프롬프트 편집: ${owner}`,
   agentBatchInsert: (count: number) => `에이전트: 일괄 삽입 ${count}개 씬`,
   agentComboEdit: (name: string) => `에이전트: 조합 편집: ${name}`,
+  // scene_write — 생성 씬 내용 통째로 쓰기(여러 씬 = 1항목)
+  agentSceneWrite: (names: readonly string[]) =>
+    names.length === 1 ? `에이전트: 씬 내용 쓰기: ${names[0]}` : `에이전트: 씬 내용 쓰기 ${names.length}개 씬`,
   // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
   agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
   agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,
@@ -366,6 +369,8 @@ export const UNDO_TEXT = {
   agentSceneDuplicate: (from: string, to: string) => `에이전트: 씬 복제: ${from} → ${to}`,
   agentSceneMove: (name: string) => `에이전트: 씬 이동: ${name}`,
   agentSceneSort: (kindWord: string) => `에이전트: 씬 이름순 정렬(${kindWord} 씬)`,
+  // scene_arrange 의 order(그 종류 씬 이름 전부를 새 순서로) 하나만 바뀐 호출
+  agentSceneOrder: (kindWord: string) => `에이전트: 씬 순서 바꾸기(${kindWord} 씬)`,
   // 묶음 3 파트 3-8 — scene_arrange 의 add_from_template 하나만 바뀐 호출(씬 템플릿의 생성 씬을 끝에)
   agentSceneTemplateImport: (template: string, count: number) => `에이전트: 씬 템플릿에서 씬 ${count}개 불러오기: ${template}`,
   agentPresetAdd: (name: string) => `에이전트: 프리셋 추가: ${name}`,

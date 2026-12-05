@@ -1001,7 +1001,7 @@
   "undo:editScenesFields": {
     "by": "scene_edit",
     "partial": true,
-    "note": "프롬프트 글자(scene_edit)·조합 구조(combo_edit — 실행기가 이 함수 한 번)"
+    "note": "프롬프트 글자(scene_edit)·조합 구조(combo_edit — 실행기가 이 함수 한 번)·생성 씬 내용 통째로 쓰기(scene_write — 조합·씬 네거티브·씬 캐릭터 프롬프트 칸의 추가·삭제·순서·켬끔·위치·방식, 여러 씬 = 이 함수 한 번)"
   },
   "undo:editSeedGroups": {
     "excluded": "not-yet",
@@ -1048,7 +1048,7 @@
   },
   "undo:recordSceneOrder": {
     "by": "scene_arrange",
-    "note": "씬 순서(move·sort_by_name — 실행기가 바깥 묶음 안에서 이 함수 한 번)"
+    "note": "씬 순서(move·sort_by_name·order — 실행기가 바깥 묶음 안에서 이 함수 한 번)"
   },
   "undo:recordSceneRename": {
     "by": "scene_rename",

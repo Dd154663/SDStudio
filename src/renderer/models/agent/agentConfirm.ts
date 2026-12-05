@@ -271,6 +271,8 @@ function arrangeOpLine(v: any): string {
       return `${sceneNameOf(v.name)}를 ${v?.to === 'first' ? '맨 앞으로' : '맨 뒤로'}`;
     case 'sort_by_name':
       return '이름순 정렬';
+    case 'order':
+      return typeof v?.moved === 'number' ? `순서 바꾸기(${v.moved}개 자리 바뀜)` : '순서 바꾸기';
     default:
       return String(v?.op ?? '');
   }

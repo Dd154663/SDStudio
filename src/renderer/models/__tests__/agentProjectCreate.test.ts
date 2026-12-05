@@ -449,8 +449,9 @@ describe('project_create — 정의', () => {
     }
     const tools = endpointToolList(AGENT_ACTIONS as any, 'desktop').tools.map((t: any) => t.name);
     // 그 뒤에 묶음 3 의 폴더 정리(복제는 source 인자 — 2026-12-04 통폐합 1군)
-    expect(tools.slice(-5)).toEqual(['project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
-    expect(AGENT_ACTIONS.defs).toHaveLength(24);
+    // 그 뒤에 생성 씬 내용 통째로 쓰기(맨 뒤)
+    expect(tools.slice(-6)).toEqual(['project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write']);
+    expect(AGENT_ACTIONS.defs).toHaveLength(25);
     // 만들기·복제 모두 받는 평평한 스키마 — name 은 만들기에서만 필수라 required 에 두지 않는다(parse 가 본다)
     expect(Object.keys((PROJECT_CREATE_DEF.inputSchema as any).properties)).toEqual(['name', 'folder', 'template', 'source', 'includeImages', 'sceneTemplate']);
     expect((PROJECT_CREATE_DEF.inputSchema as any).required).toBeUndefined();

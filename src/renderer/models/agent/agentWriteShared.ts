@@ -37,6 +37,7 @@ import type {
 } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 import type { ComboFirstPieceRule, ComboSlotOp } from '../comboSlotOps';
+import type { SceneCharacterModeName, SceneContentField, SceneContentSpec } from '../sceneContentWrite';
 import type {
   AgentProjectCreateRequest,
   AgentProjectDeepDuplicateRequest,
@@ -172,6 +173,19 @@ export interface AgentWriteOps {
     label: string,
   ): readonly AgentSceneView[];
   /**
+   * 생성 씬 내용 통째로 쓰기(scene_write) = editScenesFields(session, 바뀌는 씬들, keys, label, …) 한 번 = 1항목. 그 안에서 씬마다
+   * sceneContentWrite.applySceneContent(준비 단계와 같은 모듈)를 돌린다 — 새 조각 = PromptPiece.fromJSON + uuid, 새 씬 캐릭터 id = uuid,
+   * 캐릭터 방식 = sceneCharacterPrompts.setSceneCharacterPromptMode(방식과 useSceneCharacterPrompts 를 함께). keys = 바뀌는 칸의 합집합(SceneFieldKey).
+   */
+  applySceneContents(
+    session: AgentSessionView,
+    items: readonly AgentSceneContentWrite[],
+    keys: readonly string[],
+    label: string,
+  ): void;
+  /** 씬의 지금 유효한 캐릭터 방식(sceneCharacterPrompts.getSceneCharacterPromptMode — 방식이 없으면 useSceneCharacterPrompts 로 base/scene). 읽기만. */
+  sceneCharacterPromptModeOf(scene: AgentSceneView): SceneCharacterModeName;
+  /**
    * 씬 하나의 이름 변경(A4 파트 3 scene_rename) — 생성 씬 renameScene, 변형 씬 renameInpaintScene(화면과 같은 서비스, 각자 다른 창 잠금·
    * withLock·폴더 이동). **첫 await 전에 서비스 호출을 시작한다.** 끝나면(기다림 뒤, 동기로) 화면과 같은 recordSceneRename 을 이름표
    * 「에이전트: …」의 묶음 하나로 감싸 1항목. 이름이 실제로 바뀌었으면 true, 다른 창 잠금으로 조용히 돌아왔으면 false, 서비스 오류는 던진다.
@@ -230,6 +244,8 @@ export interface AgentWriteOps {
     presetEdit(owner: string): string;
     batchInsert(count: number): string;
     comboEdit(name: string): string;
+    /** 씬 내용 통째로 쓰기 — 「에이전트: 씬 내용 쓰기: A」·「에이전트: 씬 내용 쓰기 3개 씬」 */
+    sceneWrite(names: readonly string[]): string;
     /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
     sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
     sceneRename(from: string, to: string): string;
@@ -352,6 +368,13 @@ export interface AgentReplaceParts {
   pieces: readonly AgentPieceStep[];
 }
 
+/** scene_write 의 씬 하나(바뀌는 씬만 — fields = 그 씬에서 바뀌는 칸) */
+export interface AgentSceneContentWrite {
+  scene: AgentSceneView;
+  spec: SceneContentSpec;
+  fields: readonly SceneContentField[];
+}
+
 /** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
 export type AgentArrangeStep =
   /** columns(묶음 3 파트 3-9) = 처음 내용 — 열마다 조각 글 목록. 없으면 화면 「씬 추가」와 같은 빈 조각 하나. */
@@ -359,6 +382,8 @@ export type AgentArrangeStep =
   | { kind: 'duplicate'; from: string; name: string }
   | { kind: 'move'; name: string; index: number }
   | { kind: 'sort' }
+  /** 그 종류 씬 이름 전부를 새 순서로(준비 단계가 빠짐·모름·겹침을 거른 순열) — Session.reorderScenes 한 번 */
+  | { kind: 'order'; names: readonly string[] }
   /**
    * 씬 템플릿의 씬 하나를 맨 끝에(묶음 3 파트 3-8 add_from_template). from = 템플릿 안 이름, name = 넣을 이름(번호가 붙었으면 바뀐 이름).
    * make = 앱 쪽 불러오기(AgentSceneTemplateScenes)가 준 사본 만들기(부를 때마다 새 사본 — 이미지·월드컵 흔적을 뗀 것). 함수라 JSON 지문에 들지 않는다.
@@ -411,6 +436,7 @@ export type AgentArrangeLabelOp =
   | { op: 'duplicate'; name: string; newName: string }
   | { op: 'move'; name: string }
   | { op: 'sort_by_name' }
+  | { op: 'order' }
   | { op: 'add_from_template'; template: string; count: number };
 
 export type AgentPresetLabelOp =
@@ -440,7 +466,8 @@ export interface AgentAppliedActivity {
     | 'trash_restore'
     | 'project_create'
     | 'project_folder'
-    | 'project_batch_create';
+    | 'project_batch_create'
+    | 'scene_write';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;

@@ -40,7 +40,8 @@ export type AgentActivityTool =
   | 'trash_restore'
   | 'project_create'
   | 'project_folder'
-  | 'project_batch_create';
+  | 'project_batch_create'
+  | 'scene_write';
 
 export interface AgentActivityItem {
   readonly id: number;
