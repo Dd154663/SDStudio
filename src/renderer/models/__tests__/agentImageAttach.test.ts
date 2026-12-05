@@ -53,6 +53,7 @@ import {
   IMAGE_ATTACH_DEF,
   IMAGE_ATTACH_DESCRIPTION,
   IMAGE_ATTACH_MAX_BYTES,
+  IMAGE_ATTACH_OPTIONS_NO_MODEL,
   IMAGE_ATTACH_PREVIEW_NOTE,
   READ_FAILED_HEAD,
   RECHECK_AFTER_STORE_HEAD,
@@ -67,6 +68,7 @@ import type { AgentPermissionMode } from '../agent/agentPermission';
 import type { AgentActivityRecord } from '../agentActivity';
 import { EXTERNAL_IMAGE_MAX_BYTES_CEILING } from '../../../main/externalImageRead';
 import { ModelVersion } from '../../backends/imageGen';
+import { referenceEditorSpec } from '../referenceEditorSpec';
 
 const index = jest.requireMock('..');
 const appStateMock = jest.requireMock('../AppService').appState;
@@ -95,9 +97,15 @@ const okWrite: AgentWriteReadiness = { projectOpen: true, readOnlyMirror: false,
 const data = (r: any) => r.structuredContent as any;
 const text = (r: any) => r.content?.[0]?.text as string;
 
-const V45: AgentReferenceModel = { version: ModelVersion.V4_5, supported: true };
-const V5M: AgentReferenceModel = { version: ModelVersion.V5Medium, supported: false, blockReason: 'v5-medium' };
-const V4: AgentReferenceModel = { version: ModelVersion.V4, supported: false, blockReason: 'v4' };
+// 의상·세기 상한은 화면과 같은 판정(referenceEditorSpec)의 값 — V4.5 와 V5 는 수를 박아 고정한다
+const V45: AgentReferenceModel = { version: ModelVersion.V4_5, supported: true, outfit: false, strengthMax: 2 };
+const V5: AgentReferenceModel = { version: ModelVersion.V5, supported: true, outfit: true, strengthMax: 5 };
+const specPart = (version: string) => {
+  const spec = referenceEditorSpec(version);
+  return { outfit: spec.outfit, strengthMax: spec.strengthMax };
+};
+const V5M: AgentReferenceModel = { version: ModelVersion.V5Medium, supported: false, blockReason: 'v5-medium', ...specPart(ModelVersion.V5Medium) };
+const V4: AgentReferenceModel = { version: ModelVersion.V4, supported: false, blockReason: 'v4', ...specPart(ModelVersion.V4) };
 
 function makeService() {
   return new UndoService({
@@ -197,10 +205,26 @@ describe('image_attach — 입력 검증', () => {
     expect(() => parseImageAttach({ revision: 'r', add_references: Array.from({ length: 9 }, (_, i) => `C:\\${i}.png`) })).toThrow('8개까지');
     expect(() => parseImageAttach({ revision: 'r', add_references: ['C:\\' + 'a'.repeat(1000) + '.png'] })).toThrow('1~1000자');
     expect(() => parseImageAttach({ revision: 'r', add_references: [''] })).toThrow('1~1000자');
-    expect(() => parseImageAttach({ revision: 'r', add_references: [3] })).toThrow('1~1000자');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [3] })).toThrow('{ path, referenceType?, strength? }');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [{}] })).toThrow('add_references[0].path');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', type: 'style' }] })).toThrow('모르는 칸 「type」');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', referenceType: '의상' }] })).toThrow(
+      'character·style·character&style·costume',
+    );
+    for (const bad of [-0.1, Number.NaN, '0.5']) {
+      expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', strength: bad }] })).toThrow('0 이상의 수');
+    }
+    // 레퍼런스끼리: 같은 경로(대소문자·구분자 무시) + 같은 종류만 거부
+    expect(() => parseImageAttach({ revision: 'r', add_references: ['C:\\Pics\\a.png', 'c:/pics/A.PNG'] })).toThrow('같은 종류로 두 번');
     expect(() =>
-      parseImageAttach({ revision: 'r', character_preset: 'A', representative_image: 'C:\\Pics\\a.png', add_references: ['c:/pics/A.PNG'] }),
-    ).toThrow('두 번');
+      parseImageAttach({
+        revision: 'r',
+        add_references: [
+          { path: 'C:\\a.png', referenceType: 'style' },
+          { path: 'C:\\a.png', referenceType: 'style', strength: 1 },
+        ],
+      }),
+    ).toThrow('같은 종류로 두 번');
     expect(() => parseImageAttach({ revision: 'r', add_references: ['C:\\a.png'], vibes: ['x'] })).toThrow();
     expect(() => parseImageAttach({ add_references: ['C:\\a.png'] })).toThrow('revision');
   });
@@ -212,10 +236,24 @@ describe('image_attach — 입력 검증', () => {
       representativeImage: 'C:\\a.png',
       addReferences: [],
     });
-    expect(parseImageAttach({ revision: 'r', add_references: ['C:\\a.png', 'C:\\b.webp'] })).toEqual({
+    // 경로 문자열(처음 모양)도 받는다 — { path } 와 같다
+    expect(parseImageAttach({ revision: 'r', add_references: ['C:\\a.png', { path: 'C:\\b.webp' }] })).toEqual({
       revision: 'r',
-      addReferences: ['C:\\a.png', 'C:\\b.webp'],
+      addReferences: [{ path: 'C:\\a.png' }, { path: 'C:\\b.webp' }],
     });
+    // 종류·세기(세기는 소수 둘째 자리까지)
+    expect(
+      parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', referenceType: 'character&style', strength: 0.456 }] }).addReferences,
+    ).toEqual([{ path: 'C:\\a.png', referenceType: 'character&style', strength: 0.46 }]);
+    // 같은 그림을 대표 이미지와 레퍼런스 둘 다에, 레퍼런스끼리는 종류가 다르면
+    expect(
+      parseImageAttach({
+        revision: 'r',
+        character_preset: 'A',
+        representative_image: 'C:\\Pics\\a.png',
+        add_references: ['c:/pics/A.PNG', { path: 'C:\\Pics\\a.png', referenceType: 'costume' }],
+      }).addReferences,
+    ).toEqual([{ path: 'c:/pics/A.PNG' }, { path: 'C:\\Pics\\a.png', referenceType: 'costume' }]);
   });
 
   test('정의: 이름·종류·되돌리기·예외 없음·스키마·설명 길이·상한이 main 의 천장과 같음', () => {
@@ -228,7 +266,11 @@ describe('image_attach — 입력 검증', () => {
     expect(Object.keys(schema.properties)).toEqual(['revision', 'character_preset', 'representative_image', 'add_references']);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['절대 경로', 'PNG·JPEG·WebP', '20MB', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더합니다', '바꾸고', '바이브는 붙이지 못합니다']) {
+    const item = schema.properties.add_references.items;
+    expect(item).toMatchObject({ type: 'object', required: ['path'], additionalProperties: false });
+    expect(Object.keys(item.properties)).toEqual(['path', 'referenceType', 'strength']);
+    expect(item.properties.referenceType.enum).toEqual(['character', 'style', 'character&style', 'costume']);
+    for (const phrase of ['절대 경로', 'PNG·JPEG·WebP', '20MB', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더합니다', '바꾸고', '둘 다에 써도 됨', '고치거나 빼지 못하고', '바이브는 붙이지 못합니다']) {
       expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     }
     expect(IMAGE_ATTACH_MAX_BYTES).toBe(EXTERNAL_IMAGE_MAX_BYTES_CEILING);
@@ -500,6 +542,76 @@ describe('image_attach — 공용 설정 레퍼런스', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
+  test('종류·세기를 준 항목은 그 값, 안 준 항목은 기본값 — 캐릭터 프리셋과 공용 설정 모두', async () => {
+    const { s, a } = makeSession();
+    const service = makeService();
+    const { deps, reads } = depsWith(service, { model: V5 });
+    const shared = s.presetShareds.get('SDImageGen');
+    const r = await call(deps, {
+      revision: await presetRev(deps),
+      add_references: [{ path: 'C:\\r1.png', referenceType: 'costume', strength: 2.5 }, 'C:\\r2.png', { path: 'C:\\r1.png', referenceType: 'style' }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(reads).toEqual(['C:\\r1.png', 'C:\\r2.png', 'C:\\r1.png']);
+    const added = shared.characterReferences;
+    expect(added).toHaveLength(3);
+    expect(added[0]).toMatchObject({ referenceType: 'costume', strength: 2.5 });
+    expect(added[2].referenceType).toBe('style');
+    expect(added[2].strength).toBe(added[1].strength);
+    expect(data(r).addedReferences.map((x: any) => x.referenceType)).toEqual(['costume', added[1].referenceType, 'style']);
+    expect(data(r).addedReferences[0].strength).toBe(2.5);
+    await service.undo(s);
+    expect(shared.characterReferences).toHaveLength(0);
+    // 캐릭터 프리셋: 대표 이미지와 같은 파일을 레퍼런스로도
+    const p = await call(deps, {
+      revision: await listRev(deps),
+      character_preset: 'A',
+      representative_image: 'C:\\same.png',
+      add_references: [{ path: 'C:\\same.png', referenceType: 'character&style', strength: 0.3 }],
+    });
+    expect(p.isError).toBeFalsy();
+    expect(a.characterReferences).toHaveLength(2);
+    expect(a.characterReferences[1]).toMatchObject({ referenceType: 'character&style', strength: 0.3 });
+    expect(a.representativeImage).not.toBe('rep_a.png');
+  });
+
+  test('의상은 받는 모델에서만, 세기는 모델 상한까지 — 파일을 읽기 전에 거부(두 대상 모두)', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const before = json(s);
+    const { deps, reads } = depsWith(service); // V4.5: 의상 없음·상한 2
+    const costume = await call(deps, { revision: await presetRev(deps), add_references: [{ path: 'C:\\r.png', referenceType: 'costume' }] });
+    expect(costume.isError).toBe(true);
+    expect(text(costume)).toContain('add_references[0].referenceType');
+    expect(text(costume)).toContain('의상(costume) 레퍼런스를 받지 않습니다');
+    const strong = await call(deps, {
+      revision: await listRev(deps),
+      character_preset: 'A',
+      add_references: ['C:\\ok.png', { path: 'C:\\r.png', strength: 2.5 }],
+    });
+    expect(strong.isError).toBe(true);
+    expect(text(strong)).toContain('add_references[1].strength');
+    expect(text(strong)).toContain('세기 상한 2 를 넘습니다');
+    // 상한 그대로는 통과
+    const edge = await call(deps, { revision: await presetRev(deps), add_references: [{ path: 'C:\\r.png', strength: 2 }] }, 'plan');
+    expect(edge.isError).toBeFalsy();
+    expect(reads).toEqual([]);
+    expect(json(s)).toBe(before);
+    // 모델을 못 읽었는데 종류·세기를 줬으면 캐릭터 프리셋 대상도 거부(안 줬으면 종전대로 통과)
+    const noModel = depsWith(service);
+    (noModel.deps.writer as any).imageAttachModel = async () => {
+      throw new Error('x');
+    };
+    const refused = await call(noModel.deps, {
+      revision: await listRev(noModel.deps),
+      character_preset: 'A',
+      add_references: [{ path: 'C:\\r.png', referenceType: 'style' }],
+    });
+    expect(text(refused)).toContain(IMAGE_ATTACH_OPTIONS_NO_MODEL);
+    const plain = await call(noModel.deps, { revision: await listRev(noModel.deps), character_preset: 'A', add_references: ['C:\\r.png'] }, 'plan');
+    expect(plain.isError).toBeFalsy();
+  });
+
   test('관리 창이 열려 있어도 공용 설정은 막지 않음', async () => {
     const { s } = makeSession();
     const service = makeService();
@@ -582,7 +694,7 @@ describe('agentImageAttachApp', () => {
   test('모델: 설정 값 그대로, 못 읽으면 V4.5', async () => {
     expect(await referenceModelForAgent(async () => ModelVersion.V5Medium)).toEqual(V5M);
     expect(await referenceModelForAgent(async () => ModelVersion.V4)).toEqual(V4);
-    expect(await referenceModelForAgent(async () => ModelVersion.V5)).toEqual({ version: ModelVersion.V5, supported: true });
+    expect(await referenceModelForAgent(async () => ModelVersion.V5)).toEqual(V5);
     expect(await referenceModelForAgent(async () => { throw new Error('x'); })).toEqual(V45);
   });
 

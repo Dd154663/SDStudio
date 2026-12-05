@@ -14,6 +14,7 @@
 //       같은 기록 안에서 있던 프리셋 객체·그 프리셋의 있던 레퍼런스가 하나도 빠지지 않았는지 보고, 빠졌으면 통째로 되돌린다
 //       (snapCharacterState/restoreCharacterState — 되돌린 뒤라 기록 전후가 같아 항목이 생기지 않음).
 //       새 레퍼런스 기본값 = referenceDefaultsFor(전역 모델) — 캐릭터 프리셋 편집기(CharacterPresetInnerEditor)와 같은 값.
+//       요청이 항목마다 종류·세기를 주면 그 값을 쓴다(「같은 의상 선호」·Fidelity 는 받지 않음 — 종류의 기본·기본값).
 //     공용 설정 = editWorkflowFields(session, {shared}, [['shared', 칸]], label, 더하기) — 사람 화면(CharacterReferenceEditor.referenceChange)과
 //       같은 기록 함수·같은 기본값(readReferenceDefaults(referenceDefaultsFamily(모델))). 있던 항목이 빠졌으면 같은 기록 안에서 되돌린다.
 import { runInAction } from 'mobx';
@@ -48,7 +49,13 @@ export async function referenceModelForAgent(
     version = ModelVersion.V4_5;
   }
   const spec = referenceEditorSpec(version);
-  return { version, supported: spec.supported, ...(spec.blockReason ? { blockReason: spec.blockReason } : {}) };
+  return {
+    version,
+    supported: spec.supported,
+    ...(spec.blockReason ? { blockReason: spec.blockReason } : {}),
+    outfit: spec.outfit,
+    strengthMax: spec.strengthMax,
+  };
 }
 
 /** 읽기에 끼울 수 있는 것(테스트용 — 기본은 앱의 것) */
@@ -118,9 +125,10 @@ function newReferenceItems(
     ReferenceItem.fromJSON({
       path: r.path,
       info: 1.0,
-      strength: defaults.strength,
+      // 종류·세기는 요청이 주면 그 값, 없으면 새 레퍼런스 기본값(값의 범위·모델 판정은 준비 단계가 끝냄)
+      strength: r.strength ?? defaults.strength,
       fidelity: defaults.fidelity,
-      referenceType: defaults.referenceType,
+      referenceType: r.referenceType ?? defaults.referenceType,
       ...(r.srcWidth > 0 && r.srcHeight > 0 ? { srcWidth: r.srcWidth, srcHeight: r.srcHeight } : {}),
     } as any),
   );

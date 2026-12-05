@@ -454,7 +454,15 @@ export interface AgentReferenceModel {
   supported: boolean;
   /** 받지 않는 사유(referenceEditorSpec.blockReason) */
   blockReason?: 'v4' | 'v5-medium';
+  /** 「의상」 종류를 받는가(referenceEditorSpec.outfit — 화면이 종류 선택지에 「의상」을 보이는 조건) */
+  outfit: boolean;
+  /** 세기 상한(referenceEditorSpec.strengthMax — 화면 슬라이더의 상한) */
+  strengthMax: number;
 }
+
+/** 레퍼런스 종류(ReferenceItem.referenceType 과 같은 글자 — 결과에 나오는 값과 입력이 같다) */
+export const AGENT_REFERENCE_TYPES = ['character', 'style', 'character&style', 'costume'] as const;
+export type AgentReferenceType = (typeof AGENT_REFERENCE_TYPES)[number];
 
 /**
  * image_attach 의 파일 하나 읽기 결과. ok false 의 reason = backend 의 거부 사유(not-absolute·network·extension·missing·not-file·too-large·
@@ -486,8 +494,14 @@ export interface AgentImageAttachAssign {
   target: { kind: 'preset'; name: string } | { kind: 'shared'; workflowType: string; field: string };
   /** 새 대표 이미지 파일 이름(vibes 폴더) — 프리셋 대상만 */
   representativeImage?: string;
-  /** 뒤에 더할 레퍼런스(references 폴더 파일 이름·원본 크기 — 0 이면 적지 않음) */
-  references: readonly { path: string; srcWidth: number; srcHeight: number }[];
+  /** 뒤에 더할 레퍼런스(references 폴더 파일 이름·원본 크기 — 0 이면 적지 않음). referenceType·strength 가 없으면 새 레퍼런스 기본값 */
+  references: readonly {
+    path: string;
+    srcWidth: number;
+    srcHeight: number;
+    referenceType?: AgentReferenceType;
+    strength?: number;
+  }[];
   /** 새 레퍼런스 기본값을 고를 모델(imageAttachModel 의 version) */
   modelVersion: string;
 }

@@ -269,7 +269,15 @@ function lookupCandidates(name: string): string[] {
   ).filter(Boolean);
 }
 
+/**
+ * NovelAI 캐릭터 프롬프트의 머리말 — 태그 사전에는 없지만(`1girl`·`1boy` 만 있음) 캐릭터 프롬프트 맨 앞에 쓰는 정식 말이라 아는 말로 친다
+ * (2026-12-05 실기: `girl` 이 사전에 없는 태그로 걸림 — 엄격 방식이면 캐릭터 프롬프트 쓰기가 막힘). 검사 입력에 칸 종류가 없어 칸을
+ * 가리지 않는다(쓰기 도구마다 칸 종류를 넘기게 고치는 대신 — 일반 칸에 이 세 말이 그냥 지나가는 것은 받아들임).
+ */
+export const NAI_CHARACTER_HEAD_WORDS: readonly string[] = ['girl', 'boy', 'other'];
+
 async function judgeTerm(term: PromptCheckTerm, lookupTag: PromptStyleLookupTag): Promise<TermVerdict> {
+  if (!term.artist && NAI_CHARACTER_HEAD_WORDS.includes(term.name.trim().toLowerCase())) return { kind: 'known' };
   for (const c of lookupCandidates(term.name)) {
     let row: PromptStyleTagRow | undefined | null;
     try {

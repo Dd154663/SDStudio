@@ -774,11 +774,11 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
             backgroundPrompt: TEXT_PROP(WRITE_TEXT_MAX_LENGTH, '배경 프롬프트. 보관만 되고 apply 에는 실리지 않음.'),
             filenamePrefix: TEXT_PROP(
               CHARACTER_PRESET_AFFIX_MAX_LENGTH,
-              '내보내는 이미지 파일 이름 앞에 붙는 글(마지막으로 적용한 프리셋의 것이 쓰임).',
+              '내보내는 이미지 파일 이름 앞에 붙는 글. 구분자는 앱이 넣으니 끝에 _ 를 붙이지 않음(마지막으로 적용한 프리셋의 것이 쓰임).',
             ),
             filenameSuffix: TEXT_PROP(
               CHARACTER_PRESET_AFFIX_MAX_LENGTH,
-              '내보내는 이미지 파일 이름 뒤에 붙는 글(마지막으로 적용한 프리셋의 것이 쓰임).',
+              '내보내는 이미지 파일 이름 뒤에 붙는 글. 구분자는 앱이 넣으니 앞에 _ 를 붙이지 않음(마지막으로 적용한 프리셋의 것이 쓰임).',
             ),
           },
           required: ['name'],

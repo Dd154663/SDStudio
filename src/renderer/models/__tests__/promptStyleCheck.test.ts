@@ -86,6 +86,18 @@ describe('방식 셋', () => {
     expect(summarizePromptStyleCheck(r)).toContain('새로 쓴 구획 3개가 모두 사전에 있습니다');
   });
 
+  test('NovelAI 캐릭터 프롬프트의 머리말 girl·boy·other 는 사전에 없어도 아는 말(사전을 부르지 않음), artist: 를 붙인 것은 아님', async () => {
+    const { lookup, calls } = makeLookup();
+    const r = await checkPromptStyle(one('girl, {{Boy}}, other, long hair'), 'strict', lookup);
+    expect(r).toMatchObject({ ok: true, checked: 4, unknown: [], aliases: [] });
+    expect(calls).toEqual(['long hair']);
+    // 문장 안의 girl 은 그대로 모르는 말
+    const sentence = await checkPromptStyle(one('a girl standing in the rain'), 'strict', lookup);
+    expect(sentence.ok).toBe(false);
+    const artist = await checkPromptStyle(one('artist:girl'), 'strict', lookup);
+    expect(artist.ok).toBe(false);
+  });
+
   test('미리보기(계획 모드) 문구 — 「썼습니다」·「쓴」이 아니라 「쓸」, 생략하면 종전 문구', async () => {
     const { lookup } = makeLookup();
     const notes = await checkPromptStyle(one(after), 'guided', lookup);

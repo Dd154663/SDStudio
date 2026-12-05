@@ -30,6 +30,7 @@ import {
 import { presetRevisionOfTarget, resolvePresetTarget } from './agentPromptTools';
 import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import {
+  AGENT_REFERENCE_TYPES,
   ALL_OR_NOTHING_HEAD,
   executeAsyncWrite,
   humanConflictReason,
@@ -49,6 +50,7 @@ import type {
   AgentImageAttachRunOutcome,
   AgentImageReadOutcome,
   AgentReferenceModel,
+  AgentReferenceType,
   AgentWriteOps,
   AsyncWriteOutcome,
   Prepared,
@@ -128,13 +130,56 @@ export function imageAttachModelReason(model: AgentReferenceModel, label: string
   return `${why} — SDStudio 화면에서도 이 모델에서는 공용 설정의 레퍼런스 버튼이 잠겨 있어 붙이지 않았습니다. 캐릭터 프리셋에 붙이는 것(character_preset)은 모델과 무관합니다.`;
 }
 
+export const IMAGE_ATTACH_OPTIONS_NO_MODEL =
+  '생성 모델을 확인하지 못해 종류·세기를 정할 수 없습니다 — referenceType·strength 를 빼면 SDStudio 의 기본값으로 붙습니다.';
+
+/**
+ * 항목이 준 종류·세기가 지금 모델에서 되는가(화면과 같은 판정 — 「의상」은 의상 레퍼런스를 받는 모델의 선택지에만 있고, 세기 슬라이더의
+ * 상한은 모델마다 다르다). 주지 않은 항목은 보지 않는다(기본값은 그 계열의 값으로 이미 정리돼 있다).
+ */
+export function referenceOptionProblems(
+  refs: readonly ImageAttachReference[],
+  model: AgentReferenceModel | undefined,
+  label: string | undefined,
+): WriteProblem[] {
+  const given = refs.some((r) => r.referenceType !== undefined || r.strength !== undefined);
+  if (!given) return [];
+  if (!model) return [{ item: '모델', reason: IMAGE_ATTACH_OPTIONS_NO_MODEL }];
+  const name = label ?? model.version;
+  return refs.flatMap((r, i): WriteProblem[] => [
+    ...(r.referenceType === 'costume' && !model.outfit
+      ? [
+          {
+            item: `add_references[${i}].referenceType`,
+            reason: `지금 생성 모델(${name})은 의상(costume) 레퍼런스를 받지 않습니다 — SDStudio 화면에서도 이 모델에서는 종류에 「의상」이 없습니다. 다른 종류를 쓰세요.`,
+          },
+        ]
+      : []),
+    ...(r.strength !== undefined && r.strength > model.strengthMax
+      ? [
+          {
+            item: `add_references[${i}].strength`,
+            reason: `${r.strength} 는 지금 생성 모델(${name})의 세기 상한 ${model.strengthMax} 를 넘습니다.`,
+          },
+        ]
+      : []),
+  ]);
+}
+
 // ── 1. 입력 검증 ──
+
+/** 더할 레퍼런스 하나 — 종류·세기를 주지 않으면 SDStudio 의 새 레퍼런스 기본값 */
+export interface ImageAttachReference {
+  path: string;
+  referenceType?: AgentReferenceType;
+  strength?: number;
+}
 
 export interface ImageAttachInput {
   revision: string;
   characterPreset?: string;
   representativeImage?: string;
-  addReferences: string[];
+  addReferences: ImageAttachReference[];
 }
 
 /** 같은 경로 판정용 열쇠(Windows 는 대소문자·구분자를 가리지 않음) */
@@ -147,21 +192,56 @@ function pathOf(value: unknown, where: string): string {
   return value;
 }
 
+const REFERENCE_KEYS: readonly string[] = ['path', 'referenceType', 'strength'];
+const REFERENCE_TYPE_LIST = AGENT_REFERENCE_TYPES.join('·');
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * add_references 의 항목 하나. 스키마는 객체({ path, referenceType?, strength? })만 싣지만 경로 문자열도 받는다(처음 모양 — { path } 와 같음).
+ * 여기서는 모양·값의 꼴만 본다 — 「의상」을 받는 모델인가·세기 상한은 모델을 아는 준비 단계에서.
+ */
+function referenceOf(value: unknown, where: string): ImageAttachReference {
+  if (typeof value === 'string') return { path: pathOf(value, where) };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ActionInputError(`${where} 는 { path, referenceType?, strength? } 여야 합니다.`);
+  }
+  const o = value as Record<string, unknown>;
+  const extra = Object.keys(o).find((k) => !REFERENCE_KEYS.includes(k));
+  if (extra !== undefined) {
+    throw new ActionInputError(`${where} 에 모르는 칸 「${extra}」가 있습니다 — 쓸 수 있는 칸은 path·referenceType·strength.`);
+  }
+  const path = pathOf(o.path, `${where}.path`);
+  const rawType = o.referenceType;
+  if (rawType !== undefined && (typeof rawType !== 'string' || !(AGENT_REFERENCE_TYPES as readonly string[]).includes(rawType))) {
+    throw new ActionInputError(`${where}.referenceType 은 ${REFERENCE_TYPE_LIST} 중 하나여야 합니다.`);
+  }
+  const rawStrength = o.strength;
+  if (rawStrength !== undefined && (typeof rawStrength !== 'number' || !Number.isFinite(rawStrength) || rawStrength < 0)) {
+    throw new ActionInputError(`${where}.strength 는 0 이상의 수여야 합니다.`);
+  }
+  return {
+    path,
+    ...(rawType !== undefined ? { referenceType: rawType as AgentReferenceType } : {}),
+    // 화면 슬라이더와 같이 소수 둘째 자리까지
+    ...(rawStrength !== undefined ? { strength: round2(rawStrength as number) } : {}),
+  };
+}
+
 export function parseImageAttach(args: unknown): ImageAttachInput {
   const obj = readArgs(args, ['revision', 'character_preset', 'representative_image', 'add_references']);
   const revision = itemString(obj, 'revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
   const characterPreset = itemString(obj, 'character_preset', '입력', CHARACTER_PRESET_NAME_MAX_LENGTH, { nonEmpty: true });
   const representativeImage = obj.representative_image === undefined ? undefined : pathOf(obj.representative_image, 'representative_image');
-  let addReferences: string[] = [];
+  let addReferences: ImageAttachReference[] = [];
   if (obj.add_references !== undefined) {
     const list = obj.add_references;
     if (!Array.isArray(list) || list.length === 0) {
-      throw new ActionInputError('add_references 는 경로 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).');
+      throw new ActionInputError('add_references 는 항목 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).');
     }
     if (list.length > IMAGE_ATTACH_REFERENCES_MAX) {
       throw new ActionInputError(`add_references 는 한 번에 ${IMAGE_ATTACH_REFERENCES_MAX}개까지입니다. 나눠서 부르세요.`);
     }
-    addReferences = list.map((p: unknown, i: number) => pathOf(p, `add_references[${i}]`));
+    addReferences = list.map((p: unknown, i: number) => referenceOf(p, `add_references[${i}]`));
   }
   if (representativeImage === undefined && addReferences.length === 0) {
     throw new ActionInputError('representative_image·add_references 중 하나 이상을 넣으세요.');
@@ -169,9 +249,13 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
   if (representativeImage !== undefined && characterPreset === undefined) {
     throw new ActionInputError('representative_image 는 character_preset 과 함께만 씁니다(공용 설정에는 대표 이미지가 없습니다).');
   }
-  const all = (representativeImage !== undefined ? [representativeImage] : []).concat(addReferences);
-  const dup = all.find((p, i) => all.findIndex((q) => pathKey(q) === pathKey(p)) !== i);
-  if (dup !== undefined) throw new ActionInputError(`같은 경로를 한 호출에 두 번 넣었습니다: ${dup}`);
+  // 같은 그림을 대표 이미지와 레퍼런스 둘 다에 쓰는 것은 받는다(화면의 「바이브/레퍼런스에서 선택」과 같은 쓰임). 레퍼런스끼리도 종류가
+  // 다르면 받는다(같은 그림을 캐릭터와 의상으로) — 같은 경로를 같은 종류로 두 번 넣은 것만 실수로 보고 거부한다.
+  const refKey = (r: ImageAttachReference) => `${pathKey(r.path)}\n${r.referenceType ?? ''}`;
+  const dup = addReferences.find((r, i) => addReferences.findIndex((q) => refKey(q) === refKey(r)) !== i);
+  if (dup !== undefined) {
+    throw new ActionInputError(`add_references 에 같은 경로를 같은 종류로 두 번 넣었습니다: ${dup.path}`);
+  }
   return {
     revision,
     ...(characterPreset !== undefined ? { characterPreset } : {}),
@@ -231,6 +315,7 @@ export function checkImageAttachTarget(
         `이 프로젝트(${session.name})의 캐릭터 프리셋 목록에 없습니다. preset_detail(characterPresets: true)로 이름을 확인하세요.`,
       );
     }
+    problems = problems.concat(referenceOptionProblems(input.addReferences, model, model ? deps.modelLabel(model.version) : undefined));
     if (problems.length > 0) return { ok: false, problems };
     return { ok: true, check: { target: { kind: 'preset', name }, revision: current, applied: snap.applied.includes(name) } };
   }
@@ -266,6 +351,8 @@ export function checkImageAttachTarget(
   if (bad) add('사전 세팅', bad);
   if (!model) add('모델', '생성 모델을 확인하지 못해 붙이지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.');
   else if (!model.supported) add('모델', imageAttachModelReason(model, deps.modelLabel(model.version)));
+  // 모델을 못 읽었으면 위에서 이미 알렸다 — 종류·세기 판정은 모델이 있을 때만
+  else problems = problems.concat(referenceOptionProblems(input.addReferences, model, deps.modelLabel(model.version)));
   if (problems.length > 0) return { ok: false, problems };
   return {
     ok: true,
@@ -371,6 +458,8 @@ interface ReadSlot {
   where: string;
   path: string;
   kind: 'representative' | 'reference';
+  /** 레퍼런스 자리면 그 항목(종류·세기를 대입 요청에 싣는다) */
+  ref?: ImageAttachReference;
 }
 
 function slotsOf(input: ImageAttachInput): ReadSlot[] {
@@ -378,7 +467,9 @@ function slotsOf(input: ImageAttachInput): ReadSlot[] {
     input.representativeImage !== undefined
       ? [{ where: 'representative_image', path: input.representativeImage, kind: 'representative' }]
       : [];
-  return head.concat(input.addReferences.map((path, i) => ({ where: `add_references[${i}]`, path, kind: 'reference' as const })));
+  return head.concat(
+    input.addReferences.map((ref, i) => ({ where: `add_references[${i}]`, path: ref.path, kind: 'reference' as const, ref })),
+  );
 }
 
 async function readOne(w: AgentWriteOps, path: string): Promise<AgentImageReadOutcome> {
@@ -438,7 +529,13 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
         ? { kind: 'preset', name: plan.target.name }
         : { kind: 'shared', workflowType: plan.target.workflowType, field: plan.target.field },
     ...(rep ? { representativeImage: rep.path } : {}),
-    references: refs.map((s) => ({ path: s.path, srcWidth: s.srcWidth, srcHeight: s.srcHeight })),
+    references: refs.map((s) => ({
+      path: s.path,
+      srcWidth: s.srcWidth,
+      srcHeight: s.srcHeight,
+      ...(s.slot.ref?.referenceType !== undefined ? { referenceType: s.slot.ref.referenceType } : {}),
+      ...(s.slot.ref?.strength !== undefined ? { strength: s.slot.ref.strength } : {}),
+    })),
     modelVersion: plan.model?.version ?? '',
   };
   const out = (w.imageAttachAssign as NonNullable<AgentWriteOps['imageAttachAssign']>)(plan.session, assign, labelOf(deps, plan));
@@ -568,9 +665,24 @@ async function runOrPreview(input: ImageAttachInput, ctx: ActionContext<AgentRea
 // ── 5. 행동 정의 ──
 
 export const IMAGE_ATTACH_DESCRIPTION =
-  'PC 의 이미지 파일(절대 경로, PNG·JPEG·WebP, 20MB 이하)을 프로젝트로 복사해 붙입니다(원본은 그대로). character_preset = 이 프로젝트의 캐릭터 프리셋: representative_image 는 대표 이미지를 바꾸고, add_references 는 레퍼런스 목록 뒤에 더합니다. character_preset 을 생략하면 지금 고른 작업 종류의 공용 설정 레퍼런스 뒤에 더합니다. revision = character_preset 이 있으면 preset_detail(characterPresets: true)의 revision, 없으면 preset_detail 의 revision. 새 레퍼런스의 세기·종류는 SDStudio 의 기본값. 바이브는 붙이지 못합니다.';
+  'PC 의 이미지 파일(절대 경로, PNG·JPEG·WebP, 20MB 이하)을 프로젝트로 복사해 붙입니다(원본은 그대로). character_preset = 이 프로젝트의 캐릭터 프리셋: representative_image 는 대표 이미지를 바꾸고, add_references 는 레퍼런스 목록 뒤에 더합니다(같은 파일을 둘 다에 써도 됨). character_preset 을 생략하면 지금 고른 작업 종류의 공용 설정 레퍼런스 뒤에 더합니다. revision = character_preset 이 있으면 preset_detail(characterPresets: true)의 revision, 없으면 preset_detail 의 revision. 이미 붙은 레퍼런스는 고치거나 빼지 못하고, 바이브는 붙이지 못합니다.';
 
 const PATH_PROP = () => ({ type: 'string', minLength: 1, maxLength: IMAGE_ATTACH_PATH_MAX_LENGTH });
+// 스키마에는 객체 꼴만 싣는다(파싱은 경로 문자열도 받음 — referenceOf)
+const REFERENCE_PROP = () => ({
+  type: 'object',
+  properties: {
+    path: PATH_PROP(),
+    referenceType: {
+      type: 'string',
+      enum: AGENT_REFERENCE_TYPES.slice(),
+      description: '종류. 생략 = SDStudio 의 새 레퍼런스 기본값. costume(의상)은 받는 모델에서만.',
+    },
+    strength: { type: 'number', minimum: 0, description: '세기. 생략 = SDStudio 의 기본값. 상한은 모델마다 다름.' },
+  },
+  required: ['path'],
+  additionalProperties: false,
+});
 
 export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachInput, AgentToolResult, AgentReadDeps> = {
   name: 'image_attach',
@@ -583,7 +695,7 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachInput, AgentToolResult, Agen
       revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
       character_preset: { type: 'string', minLength: 1, maxLength: CHARACTER_PRESET_NAME_MAX_LENGTH },
       representative_image: PATH_PROP(),
-      add_references: { type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_REFERENCES_MAX, items: PATH_PROP() },
+      add_references: { type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_REFERENCES_MAX, items: REFERENCE_PROP() },
     },
     required: ['revision'],
     additionalProperties: false,
