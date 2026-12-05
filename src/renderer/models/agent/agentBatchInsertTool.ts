@@ -228,7 +228,7 @@ export const BATCH_INSERT_DEF: ActionDef<BatchInsertInput, AgentToolResult, Agen
   name: 'batch_insert',
   title: '일괄 삽입',
   description:
-    '여러 씬의 프롬프트에 같은 말을 넣습니다(「일괄 삽입」과 같은 규칙, 글자만 바뀜, 쉼표로 이음). 먼저 scene_list 로 읽어 씬마다 revision 을 받으세요. slot: all(기본) = 모든 조각, column = 그 열만, new-column = 새 열을 끝에. position 기본 append.',
+    '여러 씬의 프롬프트 앞(position: prepend)이나 뒤(append, 기본)에 같은 말을 쉼표로 이어 넣습니다(씬마다 scene_list 의 revision). slot: all(기본) = 모든 조각, column = 그 열만(column 에 번호), new-column = 새 열을 끝에. 조합을 쓰지 않는 변형 씬은 프롬프트에 바로.',
   kind: 'edit',
   inputSchema: {
     type: 'object',

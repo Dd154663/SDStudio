@@ -36,7 +36,7 @@ export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 
 /** scene_list 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군) */
 export const SCENE_LIST_DESCRIPTION =
-  `씬 요약 목록(이름·해상도·이미지 수·즐겨찾기 수, 씬별 revision, listRevision). query = 이름 부분 일치. names = 그 씬들의 상세(슬롯·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅 — 이미지는 개수만, notIncluded 는 다시). names 하나 + preview: true = 실제로 보낼 프롬프트(limit = 조합 수 최대 ${PROMPT_PREVIEW_MAX_LIMIT}, 생성 씬만). trash: true = 씬 휴지통 목록(type 생략 = 두 종류).`;
+  `씬을 읽습니다(네 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅. ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 씬 휴지통: trash: true(type 생략 = 두 종류).`;
 
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
@@ -52,7 +52,7 @@ export const TRASH_LIST_DEFAULT_LIMIT = 30;
 export const TRASH_LIST_MAX_LIMIT = 100;
 
 export const SCENE_DELETE_DESCRIPTION =
-  '씬을 이미지와 함께 씬 휴지통으로 보냅니다(한 종류, 하나씩 차례로 — 결과에 씬별 휴지통 안 이름·revision). trash_restore 나 SDStudio 되돌리기 한 번(이 호출 전부)으로 돌아옵니다. 권한 모드 「자동」에서만 실행.';
+  '씬을 이미지와 함께 씬 휴지통으로 보냅니다(한 종류, 하나씩 차례로; list_revision = scene_list 의 listRevision). 결과의 휴지통 안 이름·revision 으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
 
 export const TRASH_RESTORE_DESCRIPTION =
   '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 scene_list 의 trash: true 나 scene_delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요.';
@@ -65,7 +65,7 @@ export const PROJECT_LIST_MAX_LIMIT = 300;
 export const PROJECT_FOLDER_MAX_LENGTH = 1000;
 
 export const PROJECT_LIST_DESCRIPTION =
-  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision 을 읽습니다. projectTemplates·characterPresets 는 project_create·project_batch_create 입력용(characterPresetsLoaded 가 false 면 빌 수 있음).';
+  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision 을 읽습니다(folder 생략 = 전체, \'\' = 최상위만). projectTemplates·characterPresets 는 project_create·project_batch_create 입력용.';
 
 // ── 이 창의 프로젝트 바꾸기(묶음 3 — project_open). 정의는 agentProjectOpen.ts, 설명·상한만 여기에. ──
 
@@ -85,7 +85,7 @@ export const PROJECT_FOLDER_MOVE_MAX = 50;
 export const PROJECT_FOLDER_ORDER_MAX = 1000;
 
 export const PROJECT_FOLDER_DESCRIPTION =
-  "작업 공간의 폴더를 정리합니다. revision = project_list 의 listRevision. ops: create(path, 'a/b' 면 상위도) / move(projects, folder) / color(folder, '#rrggbb' 또는 null) / order(folders = 지금 폴더 전부를 원하는 순서로) / favorite(project, on). 실패하면 뒤 조작은 건너뜁니다. 폴더 이름 변경·이동·삭제는 못 합니다.";
+  "작업 공간의 폴더와 프로젝트 배치를 정리합니다(revision = project_list 의 listRevision; 폴더 이름 변경·이동·삭제는 못 함). ops: create(path — 'a/b' 면 상위도) / move(projects, folder — 최상위는 '') / color(folder, color = '#rrggbb' 또는 null) / order(folders — 앞의 create 분까지 폴더 전부를 원하는 순서로) / favorite(project, on).";
 
 // ── 여러 개 만들기(묶음 3 파트 3-7 — project_batch_create). 정의는 agentProjectBatch.ts, 설명·상한만 여기에. ──
 
@@ -97,7 +97,7 @@ export const PROJECT_BATCH_AXIS_MAX = 100;
 export const PROJECT_BATCH_ID_MAX_LENGTH = 200;
 
 export const PROJECT_BATCH_CREATE_DESCRIPTION =
-  `프로젝트 여러 개를 만듭니다(「일괄 생성」과 같음, 최대 ${PROJECT_BATCH_MAX}개, 열지 않음, 되돌리기 없음). 베이스 = 폴더 기본 템플릿, 축 = characterPresets(전역 캐릭터 프리셋 id) × sceneTemplates(sceneTemplate 프로젝트 이름)의 조합마다 하나 — 베이스의 캐릭터 프리셋·씬은 축으로 대신. 대상은 folder(자기 기본 템플릿이 있는 폴더) 또는 newFolder + template(새 폴더·전용 템플릿 사본을 만듦). stoppedForTime 이면 notStarted 로 다시.`;
+  `프로젝트를 한 번에 최대 ${PROJECT_BATCH_MAX}개 만듭니다(이 호출에서 끝남, 열지 않음, 되돌리기 없음). 대상은 folder(기본 템플릿이 있는 폴더, template 없이) 또는 newFolder + template(projectTemplates[].id — 새 폴더·전용 템플릿 사본을 만듦) 중 하나. characterPresets(id)·sceneTemplates(sceneTemplate 프로젝트 이름)는 하나 이상: 둘 다 주면 모든 짝마다(이름 「캐릭터_씬」), 하나만 주면 항목마다 하나. 템플릿에 든 캐릭터 프리셋·씬은 쓰지 않습니다.`;
 
 // ── 긴 작업(묶음 3 파트 3-6 — job_status·job_cancel). 정의는 agentJobs.ts, 설명·상한만 여기에. ──
 
@@ -107,7 +107,7 @@ export const JOB_ID_MAX_LENGTH = 100;
 export const JOB_WAIT_MAX_SECONDS = 30;
 
 export const JOB_STATUS_DESCRIPTION =
-  `긴 작업의 상태(running·done·failed·cancelled)·진행·결과·사유를 읽습니다. waitSeconds(최대 ${JOB_WAIT_MAX_SECONDS})를 주면 끝날 때까지 기다렸다가 답합니다. jobId 를 빼면 최근 작업 목록.`;
+  `긴 작업의 상태(running·done·failed·cancelled)·진행·결과·사유를 읽습니다(jobId = 긴 호출이 바로 돌려준 job.id — project_create 의 includeImages: true; 빼면 최근 작업 목록). waitSeconds(최대 ${JOB_WAIT_MAX_SECONDS})를 주면 끝날 때까지 기다렸다가 답하니, done·failed·cancelled 가 될 때까지 다시 부르세요. 작업이 도는 동안 SDStudio 에 진행 창이 떠 있어 project_open 은 거부됩니다. 작업 기록은 SDStudio 를 끄면 사라집니다.`;
 
 export const JOB_CANCEL_DESCRIPTION =
   '진행 중인 긴 작업에 중단을 요청합니다(이번에 만든 것은 되감음). 바로 멈추지 않으니 job_status 로 cancelled 가 됐는지 확인하세요.';
@@ -223,7 +223,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'preset_detail',
     '사전 세팅 상세',
-    '열린 프로젝트의 사전 세팅 하나(그림체 프리셋·공용 값·추가 프롬프트): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다.',
+    '열린 프로젝트의 사전 세팅 하나(workflow·name 생략 = 지금 고른 것, 목록도 줌): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다.',
     {
       workflow: {
         type: 'string',

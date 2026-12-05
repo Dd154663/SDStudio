@@ -450,11 +450,12 @@ describe('preset_arrange — 계획 모드·입력 중·확인 창 글', () => {
     const def = AGENT_ACTIONS.find('preset_arrange')!;
     expect(def.description).toBe(PRESET_ARRANGE_DESCRIPTION);
     expect(def.kind).toBe('edit');
-    expect(def.description).toContain('먼저 preset_detail 로 읽어 listRevision');
+    expect(def.description).toContain('list_revision = preset_detail 의 listRevision');
     expect(def.description).toContain('preset_edit');
-    expect(def.description).toContain('select 는 이후 생성의 그림체를 바꾸니 사용자가 바랄 때만');
-    expect(def.description).toContain('add·duplicate(끝에, 고른 것은 그대로)');
-    expect(def.description).toContain('지우기·순서는 못 합니다');
+    expect(def.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
+    expect(def.description).toContain('duplicate(name, new_name? — 끝에, 고른 것은 그대로)');
+    expect(def.description).toContain('rename(name, new_name)');
+    expect(def.description).toContain('지우기·순서는 못 함');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');

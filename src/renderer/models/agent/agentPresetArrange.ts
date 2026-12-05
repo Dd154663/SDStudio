@@ -410,7 +410,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput) {
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH });
 
 export const PRESET_ARRANGE_DESCRIPTION =
-  '사전 세팅(그림체 프리셋) 목록을 바꿉니다: add·duplicate(끝에, 고른 것은 그대로)·rename·select. select 는 이후 생성의 그림체를 바꾸니 사용자가 바랄 때만. 먼저 preset_detail 로 읽어 listRevision 을 받으세요. 프롬프트 글은 preset_edit, 지우기·순서는 못 합니다.';
+  '사전 세팅(그림체 프리셋) 목록을 순서대로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit, 지우기·순서는 못 함). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만).';
 
 export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'preset_arrange',

@@ -509,7 +509,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, temp
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  '씬 목록 하나의 구성을 바꿉니다: add = 빈 생성 씬을 끝에, duplicate = 복제(이미지 제외, 이름 기본 「이름 복사본」), move = before 씬 앞이나 to first·last, sort_by_name, add_from_template = 씬 템플릿의 생성 씬을 끝에(이미지 제외, 같은 이름은 on_conflict number = 「이름_1」, skip = 뺌). 먼저 scene_list 로 읽어 listRevision 을 받으세요. 삭제는 scene_delete, 이름 변경은 scene_rename.';
+  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name — 빈 생성 씬을 끝에) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외).';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_arrange',
@@ -544,7 +544,7 @@ export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, Ag
             before: NAME_PROP(),
             to: { type: 'string', enum: ['first', 'last'] },
             template: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
-            on_conflict: { type: 'string', enum: ['number', 'skip'] },
+            on_conflict: { type: 'string', enum: ['number', 'skip'], description: '같은 이름이 있을 때: number(기본) = 「이름_1」 로 넣음, skip = 넣지 않음.' },
           },
           required: ['op'],
           additionalProperties: false,

@@ -966,7 +966,7 @@ function deepDuplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDup
 // ── project_create 정의(만들기 + source 인자의 복제 — 2026-12-04 통폐합 1군) ──
 
 export const PROJECT_CREATE_DESCRIPTION =
-  '새 프로젝트를 만듭니다(열지 않음, 되돌리기 없음). folder = 있는 폴더, template = project_list 의 projectTemplates id(빼면 폴더 기본, 없으면 빈 기본값). source = 그 프로젝트를 같은 폴더에 복제(name 생략 = 「원본 이름 복사본」, includeImages: true 면 이미지까지 — 긴 작업, jobId → job_status). sceneTemplate: true = 숨김 씬 템플릿으로(source 있으면 이미지 없이 복사, 없으면 빈 것).';
+  '프로젝트 만들기·복제(열지 않음, 되돌리기 없음). ① 새로: name 필수, folder·template(projectTemplates[].id) 선택. ② 복제: source = 같은 폴더에 이미지 없이(name 기본 「원본 이름 복사본」), includeImages: true 면 이미지까지 — 긴 작업(결과 job.id 를 job_status 에). ③ 숨김 씬 템플릿: sceneTemplate: true + source(이미지·변형 씬 없이 복사) 또는 name(빈 것). ②·③ 은 folder·template 없이.';
 
 /** 실행·미리보기 — source 유무로 만들기·복제(이미지 미포함·포함)의 단계가 갈린다(단계 함수는 종전 그대로) */
 function runProjectCreate(input: ProjectCreateCallInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean) {

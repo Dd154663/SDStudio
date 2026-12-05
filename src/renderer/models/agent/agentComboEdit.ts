@@ -441,7 +441,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ComboEditInput) {
 const INDEX_PROP = () => ({ type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX });
 
 export const COMBO_EDIT_DESCRIPTION =
-  '씬 하나의 조합 구조(열·조각)를 고칩니다: 열·조각 추가, 조각 복제·이동·삭제·이름, 캐릭터 칸 추가·삭제. 먼저 scene_list 의 names 로 읽어 revision 을 받으세요. 자리(column·row)는 앞 연산이 끝난 뒤 기준, move_piece 의 to_column·to_row 는 지금 조각이 있는 자리. 조각의 글·켬끔은 scene_edit.';
+  '씬 하나의 조합 구조(열·조각)를 순서대로 고칩니다(revision = scene_list 의 names; 글·켬끔은 scene_edit). ops: create_first_piece / add_column(text?) / add_piece(column, text?) / 그 밖은 column·row + move_piece: to_column·to_row(조각이 있는 자리에 끼움), rename_piece: piece_name, remove_character_slot: index. 열의 마지막 조각을 지우면 열도 사라집니다.';
 
 export const COMBO_EDIT_DEF: ActionDef<ComboEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'combo_edit',

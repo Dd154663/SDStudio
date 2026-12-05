@@ -308,7 +308,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
   name: 'preset_edit',
   title: '사전 세팅 프롬프트 편집',
   description:
-    '열린 프로젝트의 사전 세팅 프롬프트 칸의 글자만 고칩니다. 먼저 preset_detail 로 읽어 revision 과 칸(prompts 의 source·field, 캐릭터 칸은 index·part)을 확인하세요. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로 고칩니다.',
+    '프로젝트 사전 세팅의 프롬프트 칸 글자만 고칩니다(revision 은 preset_detail, 칸의 source·field 는 그 prompts 에서). text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로.',
   kind: 'edit',
   inputSchema: {
     type: 'object',

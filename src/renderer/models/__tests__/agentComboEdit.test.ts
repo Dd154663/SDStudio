@@ -698,9 +698,11 @@ describe('확인 창 글·도구 정의', () => {
     const def = AGENT_ACTIONS.find('combo_edit')!;
     expect(def.kind).toBe('edit');
     expect(def.description).toBe(COMBO_EDIT_DESCRIPTION);
-    expect(def.description).toMatch(/먼저 scene_list 의 names 로 .*읽어/);
-    expect(def.description).toContain('자리(column·row)는 앞 연산이 끝난 뒤 기준');
-    expect(def.description).toContain('조각의 글·켬끔은 scene_edit');
+    // 2026-12-05 설명 다시 보기 — 개정 번호의 출처, 연산마다 쓰는 칸, 열이 사라지는 조건(앞 연산 뒤 기준은 서버 안내문의 공통 규칙)
+    expect(def.description).toContain('revision = scene_list 의 names');
+    expect(def.description).toContain('add_piece(column, text?)');
+    expect(def.description).toContain('열의 마지막 조각을 지우면 열도 사라집니다');
+    expect(def.description).toContain('글·켬끔은 scene_edit');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');

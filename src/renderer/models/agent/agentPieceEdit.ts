@@ -505,7 +505,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
 // ── 4. 행동 정의 ──
 
 export const PIECE_EDIT_DESCRIPTION =
-  '이 프로젝트의 프롬프트 조각을 고칩니다: add_group(library_revision 필요)·add_piece·edit_piece(글 통째로). 먼저 piece_list 로 읽어 그룹의 revision 을 받으세요. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. multi = 생성마다 줄 하나를 무작위로. 이름 변경·삭제·전역 조각은 못 합니다.';
+  '이 프로젝트의 프롬프트 조각을 순서대로 고칩니다(이름 변경·삭제·전역 조각은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 중 하나 이상 — text 는 글 통째로). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다.';
 
 export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'piece_edit',

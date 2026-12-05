@@ -592,12 +592,13 @@ describe('입력·설명·확인 창 글', () => {
   test('설명 — 범위·두 방식·두 단계·못 바꾸는 것(전부 아니면 전무·되돌리기·권한 모드는 서버 안내문)', () => {
     const d = PROMPT_REPLACE_DESCRIPTION;
     for (const phrase of [
-      'prompt_search 와 같음',
-      'tag 는 장식을 두고 이름만',
+      '씬·프로젝트 사전 세팅·프로젝트 조각에서',
+      '장식은 두고 이름만(replacement 는 태그 하나)',
+      '지우기는 못 함',
       'dry_run: true',
       'expected_matches',
       '전역 조각·글로벌 프리셋 제외',
-      'scenes = 이 씬만',
+      'scenes = 그 씬들만',
     ]) {
       expect(d).toContain(phrase);
     }

@@ -41,6 +41,7 @@ import {
   NOT_YET_PREVIEWABLE,
   callEndpointAction,
   endpointToolList,
+  slimInputSchema,
   findEndpointAction,
 } from '../agent/agentEndpoint';
 import {
@@ -619,7 +620,8 @@ describe('확인 모드(ask) — 미리보기 → 확인 → 허용이면 run(A3
 });
 
 describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 하나까지 같음 — 2026-12-04 통폐합 1군 뒤)', () => {
-  const before = () => ({ tools: AGENT_TOOL_DEFS.map((d) => ({ ...d })) });
+  // 실린 스키마는 길이·범위 값을 골라 뺀 것(slimInputSchema, 2026-12-05) — 그 밖의 값·키 순서는 표와 같다
+  const before = () => ({ tools: AGENT_TOOL_DEFS.map((d) => ({ ...d, inputSchema: slimInputSchema(d.inputSchema) })) });
 
   const readTools = () => ({ tools: listAgentTools().tools.slice(0, AGENT_TOOL_DEFS.length) });
 
@@ -696,32 +698,38 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         openWorldHint: false,
         title: t.title,
       });
-      // 모델이 읽는 설명: 먼저 읽기 → revision(또는 listRevision) → 그 도구가 하는 일. 형제 도구와의 차이만 적는다
-      expect(t.description).toMatch(/먼저 .*읽어/);
+      // 모델이 읽는 설명: 개정 번호를 어느 읽기 도구에서 받는가 + 그 도구가 하는 일. 형제 도구와의 차이만 적는다
+      // (2026-12-05 설명 다시 보기 — 「먼저 … 읽어」 문장 대신 「revision = 읽기 도구」 꼴, 연산마다 쓰는 칸을 ops: 뒤에 적는다)
       expect(t.description).toMatch(/revision/i);
+      expect(t.description).toMatch(/scene_list|preset_detail|piece_list/);
       if (t.name === 'combo_edit') {
         expect(t.description).toContain('조합 구조(열·조각)');
-        expect(t.description).toContain('조각의 글·켬끔은 scene_edit');
+        expect(t.description).toContain('글·켬끔은 scene_edit');
+        expect(t.description).toContain('ops: create_first_piece');
       } else if (t.name === 'scene_arrange') {
         // A4 파트 3 — 씬 목록 구성(추가·복제·순서), 지우기는 scene_delete
-        expect(t.description).toContain('add = 빈 생성 씬을 끝에');
-        expect(t.description).toContain('삭제는 scene_delete');
+        expect(t.description).toContain('add(name — 빈 생성 씬을 끝에)');
+        expect(t.description).toContain('삭제·이름 변경은 scene_delete·scene_rename');
       } else if (t.name === 'scene_rename') {
         // A4 파트 3 — 하나씩 차례로·폴더 이동
         expect(t.description).toContain('하나씩 차례로');
         expect(t.description).toContain('이미지 폴더도 새 이름으로 옮겨집니다');
       } else if (t.name === 'preset_arrange') {
         // A4 파트 4 — 사전 세팅 목록 구성(추가·복제·이름·고르기), 고르기는 생성에 쓰는 그림체를 바꿈, add·duplicate 는 선택 불변
-        expect(t.description).toContain('add·duplicate(끝에, 고른 것은 그대로)·rename·select');
-        expect(t.description).toContain('select 는 이후 생성의 그림체를 바꾸니');
-        expect(t.description).toContain('지우기·순서는 못 합니다');
+        expect(t.description).toContain('duplicate(name, new_name? — 끝에, 고른 것은 그대로)');
+        expect(t.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
+        expect(t.description).toContain('지우기·순서는 못 함');
       } else if (t.name === 'piece_edit') {
         // A4 파트 5 — 이 프로젝트의 조각만, 이름 바꾸기·지우기·전역은 못 함, 글을 고치면 쓰는 씬이 모두 바뀜
         expect(t.description).toContain('이 프로젝트의 프롬프트 조각');
-        expect(t.description).toContain('이름 변경·삭제·전역 조각은 못 합니다');
+        expect(t.description).toContain('이름 변경·삭제·전역 조각은 못 함');
         expect(t.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
-      } else {
+      } else if (t.name === 'scene_edit') {
+        expect(t.description).toContain('씬 프롬프트의 글(text)과 조각 켬끔');
+      } else if (t.name === 'preset_edit') {
         expect(t.description).toContain('글자만');
+      } else {
+        expect(t.description).toContain('같은 말을 쉼표로 이어 넣습니다');
       }
       expect(t.description).not.toMatch(/[$]ref|oneOf|anyOf|allOf|nullable/);
     }

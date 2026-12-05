@@ -700,7 +700,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PromptReplaceInput, pre
 // ── 6. 행동 정의 ──
 
 export const PROMPT_REPLACE_DESCRIPTION =
-  "어떤 말을 다른 말로 모두 바꿉니다(범위·match 는 prompt_search 와 같음, 전역 조각·글로벌 프리셋 제외, tag 는 장식을 두고 이름만). 먼저 dry_run: true 로 바꿀 곳의 수(matches)를 받고, 사용자 확인 뒤 expected_matches 에 그 수를 넣어 부르세요. scenes = 이 씬만.";
+  '어떤 말을 다른 말로 모두 바꿉니다(씬·프로젝트 사전 세팅·프로젝트 조각에서, 전역 조각·글로벌 프리셋 제외; 지우기는 못 함). match: text(기본) = 부분 일치, tag = 쉼표 구획이 통째로 같을 때 장식은 두고 이름만(replacement 는 태그 하나). 먼저 dry_run: true 로 matches 를 받아 expected_matches 에 넣어 부르세요. scenes = 그 씬들만.';
 
 export const PROMPT_REPLACE_DEF: ActionDef<PromptReplaceInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_replace',

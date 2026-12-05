@@ -1,29 +1,31 @@
-// 에이전트 도구 정의의 글자 예산(2026-12-04 사용자 지시 — 도구 설명 다이어트).
+// 에이전트 도구 정의의 글자 예산(2026-12-04 사용자 지시 — 도구 설명 다이어트, 2026-12-05 사용자 결정 — 상한 다시 보기).
 //
-// 까닭: MCP 호스트는 도구 정의(tools/list) 전체와 서버 안내문을 대화마다 모델에게 싣는다. 도구 설명이 도구당 수백~천여 자로
-//   불어나 tools/list 가 5만 자에 가까워졌다. 사용자 기준은 「도구 정의 전체가 10,000~15,000 안팎」이고, 이번 정리로
-//   설명은 도구당 한두 문장(형제 도구와의 차이·스키마로 못 적는 입력 형식·되돌릴 수 없는 결과만), 공통 규칙(revision·권한 모드·
-//   preview·되돌리기·쪽 나누기·사용자 데이터)은 서버 안내문에 한 번만 두었다. 입력 스키마의 뼈대(속성 이름·형·enum·상한)는
-//   그대로라 tools/list 상한은 그 뼈대 위의 실측값에 여유를 둔 수다.
-// 새 도구를 더할 때는 이 예산 안에서 쓴다 — 넘으면 기존 설명을 줄이거나 공통 규칙을 안내문으로 옮기고, 상한을 올리지 않는다.
+// 까닭: 도구 정의가 모델에게 실리는 때가 호스트마다 다르다. Claude Code 는 기본값에서 세션을 열 때 도구 이름과 서버 안내문만
+//   싣고, 설명·스키마는 그 도구를 찾을 때 싣는다(서버 안내문은 4,096자에서 뒤가 잘린다). 도구 정의 전체를 처음부터 싣는
+//   호스트도 있다. 그래서 상한을 둘로 나눈다.
+//   · 항상 실리는 것 = 서버 안내문: 4,000자(잘리는 자리 아래). 공통 규칙과 도구 이름 색인만 두고, 색인은 앞쪽에 둔다.
+//   · 찾을 때 실리는 것 = 도구 설명: 하나 600자. 600자는 갈래·연산이 많은 복합 도구를 위한 수이고, 단순한 도구는 100~200자 안팎.
+//   · 전부 싣는 호스트를 위한 안전판 = tools/list 전체 26,000자. 설명 합의 상한은 이것이 대신한다.
+//   입력 스키마는 실을 때 길이·범위 값을 골라 뺀다(agentEndpoint 의 slimInputSchema — 검사는 각 도구의 parse 가 한다).
+// 새 도구를 더할 때는 이 예산 안에서 쓴다 — 넘으면 기존 설명을 줄이고, 상한을 올리지 않는다.
 
 import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
-import { endpointToolList } from '../agent/agentEndpoint';
+import { endpointToolList, slimInputSchema } from '../agent/agentEndpoint';
 import { AGENT_ACTIONS } from '../agent/agentReadTools';
 
-/** 도구 설명 하나의 상한(글자) */
-const TOOL_DESCRIPTION_MAX = 300;
-/** 도구 설명 합의 상한(글자) */
-const TOOL_DESCRIPTION_SUM_MAX = 5_000;
+/** 도구 설명 하나의 상한(글자) — 갈래·연산이 많은 복합 도구용. 단순한 도구는 100~200자 안팎으로 쓴다. */
+const TOOL_DESCRIPTION_MAX = 600;
 /** 입력 스키마 속성 설명 하나의 상한(글자 — 중첩 속성·items 까지) */
 const PROPERTY_DESCRIPTION_MAX = 100;
 /**
- * tools/list 결과 전체(JSON.stringify 길이)의 상한 — 2026-12-04 다이어트 뒤 실측 약 21,650(상한 22,000), 같은 날 통폐합 1군
- * (28 → 24개) 뒤 실측 19,972 × 1.05 를 500 단위로 올린 수로 내렸다(올리지 않는다).
+ * tools/list 결과 전체(JSON.stringify 길이)의 상한 — 도구 정의를 처음부터 다 싣는 호스트를 위한 안전판.
+ * 2026-12-05 에 21,000 에서 26,000 으로(설명 하나 600자 + 스키마 값 골라 빼기와 한 묶음으로 정함).
  */
-const TOOLS_LIST_MAX = 21_000;
-/** 서버 안내문(이어 붙인 길이)의 상한 */
-const INSTRUCTIONS_MAX = 5_000;
+const TOOLS_LIST_MAX = 26_000;
+/** 서버 안내문(이어 붙인 길이)의 상한 — Claude Code 가 4,096자에서 자르므로 그 아래. */
+const INSTRUCTIONS_MAX = 4_000;
+/** 도구 이름 색인이 다 들어가야 하는 앞부분의 길이 — 옛 판 Claude Code 는 2,048자에서 잘랐다. */
+const INSTRUCTIONS_INDEX_WITHIN = 2_048;
 
 type Tool = { name: string; description: string; inputSchema: Record<string, unknown> };
 
@@ -58,12 +60,6 @@ describe('에이전트 도구 정의의 글자 예산', () => {
     expect(over).toEqual([]);
   });
 
-  test(`도구 설명 합 ≤ ${TOOL_DESCRIPTION_SUM_MAX}자`, () => {
-    const sum = tools.reduce((n, t) => n + t.description.length, 0);
-    const detail = tools.map((t) => `${t.name}: ${t.description.length}자`).join(', ');
-    expect({ sum, ok: sum <= TOOL_DESCRIPTION_SUM_MAX, detail }).toEqual({ sum, ok: true, detail });
-  });
-
   test(`스키마 속성 설명 하나 ≤ ${PROPERTY_DESCRIPTION_MAX}자(중첩 속성·items 포함)`, () => {
     const over = tools.flatMap((t) =>
       propertyDescriptions(t.inputSchema, t.name)
@@ -86,5 +82,84 @@ describe('에이전트 도구 정의의 글자 예산', () => {
       length: AGENT_SERVER_INSTRUCTIONS.length,
       ok: true,
     });
+  });
+
+  test(`서버 안내문 앞 ${INSTRUCTIONS_INDEX_WITHIN}자 안에 모든 도구 이름이 있다(설명을 나중에 싣는 호스트가 이름으로 찾는다)`, () => {
+    const front = AGENT_SERVER_INSTRUCTIONS.slice(0, INSTRUCTIONS_INDEX_WITHIN);
+    const missing = tools.map((t) => t.name).filter((name) => !new RegExp(`\\b${name}\\b`).test(front));
+    expect(missing).toEqual([]);
+  });
+});
+
+describe('tools/list 에 싣는 입력 스키마(길이·범위 값을 골라 뺌)', () => {
+  const schema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['names'],
+    properties: {
+      names: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 200 } },
+      limit: { type: 'integer', minimum: 1, maximum: 100, description: '쪽 크기' },
+      column: { type: 'integer', minimum: 0, maximum: 999 },
+      waitSeconds: { type: 'integer', minimum: 0, maximum: 30 },
+      // 속성 이름이 키워드와 같아도 속성으로 본다
+      maximum: { type: 'string', enum: ['a', 'b'], maxLength: 5 },
+      ops: {
+        type: 'array',
+        maxItems: 50,
+        items: {
+          type: 'object',
+          properties: { index: { type: 'integer', minimum: 0, maximum: 19 }, row: { type: 'integer', minimum: 0, maximum: 999 } },
+        },
+      },
+    },
+  };
+
+  test('minLength·maxLength·minimum·minItems 는 빼고, maximum 은 limit·waitSeconds·index 에만 남기고, maxItems 는 남긴다', () => {
+    expect(slimInputSchema(schema)).toEqual({
+      type: 'object',
+      additionalProperties: false,
+      required: ['names'],
+      properties: {
+        names: { type: 'array', maxItems: 20, items: { type: 'string' } },
+        limit: { type: 'integer', maximum: 100, description: '쪽 크기' },
+        column: { type: 'integer' },
+        waitSeconds: { type: 'integer', maximum: 30 },
+        maximum: { type: 'string', enum: ['a', 'b'] },
+        ops: {
+          type: 'array',
+          maxItems: 50,
+          items: { type: 'object', properties: { index: { type: 'integer', maximum: 19 }, row: { type: 'integer' } } },
+        },
+      },
+    });
+  });
+
+  test('정의의 스키마는 바꾸지 않는다(실을 때만 뺀다)', () => {
+    const before = JSON.stringify(schema);
+    slimInputSchema(schema);
+    expect(JSON.stringify(schema)).toBe(before);
+    const def = AGENT_ACTIONS.defs.find((d) => d.name === 'scene_list')!;
+    expect((def.inputSchema as any).properties.limit.minimum).toBeDefined();
+  });
+
+  test('실린 스키마에 뺀 키워드가 남지 않고, 속성 이름·required·설명은 정의와 같다', () => {
+    const strip = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(strip);
+      if (!node || typeof node !== 'object') return node;
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        if (k === 'properties') {
+          out[k] = Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([n, c]) => [n, strip(c)]));
+        } else if (!['minLength', 'maxLength', 'minimum', 'maximum', 'minItems'].includes(k)) {
+          out[k] = strip(v);
+        }
+      }
+      return out;
+    };
+    for (const t of tools) {
+      const def = AGENT_ACTIONS.defs.find((d) => d.name === t.name)!;
+      expect(JSON.stringify(t.inputSchema)).not.toMatch(/"(minLength|maxLength|minimum|minItems)":/);
+      expect(strip(t.inputSchema)).toEqual(strip(def.inputSchema));
+    }
   });
 });

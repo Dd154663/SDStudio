@@ -510,8 +510,9 @@ describe('확인 창 글·도구 정의', () => {
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.description).toBe(SCENE_ARRANGE_DESCRIPTION);
-    expect(def.description).toMatch(/먼저 scene_list 로 .*읽어 listRevision/);
-    expect(def.description).toContain('삭제는 scene_delete, 이름 변경은 scene_rename');
+    expect(def.description).toContain('list_revision = scene_list 의 listRevision');
+    expect(def.description).toContain('삭제·이름 변경은 scene_delete·scene_rename');
+    expect(def.description).toContain('move(name, before = 그 씬 앞 또는 to 중 하나)');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');

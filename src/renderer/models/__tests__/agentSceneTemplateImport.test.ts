@@ -165,7 +165,9 @@ describe('scene_arrange 의 add_from_template', () => {
     const def = AGENT_ACTIONS.find('scene_arrange')!;
     const item = (def.inputSchema as any).properties.ops.items.properties;
     expect(item.op.enum).toContain('add_from_template');
-    expect(item.on_conflict).toEqual({ type: 'string', enum: ['number', 'skip'] });
+    // 2026-12-05 설명 다시 보기 — 겹칠 때의 두 값 풀이는 도구 설명에서 속성 설명으로 옮김
+    expect({ type: item.on_conflict.type, enum: item.on_conflict.enum }).toEqual({ type: 'string', enum: ['number', 'skip'] });
+    expect(item.on_conflict.description).toContain('number(기본)');
     expect(item.template.type).toBe('string');
   });
 

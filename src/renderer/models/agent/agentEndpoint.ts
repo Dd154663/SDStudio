@@ -91,7 +91,41 @@ function exposed<D>(
   return kinds.includes(def.kind) && isActionOpen(def, platform);
 }
 
-/** tools/list 의 결과. 항목 모양·순서 = name·title·description·inputSchema·annotations(A0 와 같음). */
+/** tools/list 에 실을 때 어디서나 빼는 길이·범위 키워드(검사는 각 도구의 parse 가 하고, 어기면 사유를 답한다). */
+const SLIM_DROPPED_KEYWORDS: readonly string[] = ['minLength', 'maxLength', 'minimum', 'minItems'];
+/** maximum 을 남기는 속성 이름 — 모델이 호출을 나누거나 값을 고를 때 읽는 한계(쪽 크기·기다리는 초·자리 번호). */
+const SLIM_KEEPS_MAXIMUM: readonly string[] = ['limit', 'waitSeconds', 'index'];
+
+/**
+ * tools/list 에 싣는 입력 스키마(2026-12-05 사용자 결정 — 상한 다시 보기).
+ * 정의의 inputSchema 는 그대로 두고, 실을 때만 길이·범위 값을 골라 뺀다: minLength·maxLength·minimum·minItems 는 어디서나,
+ * maximum 은 limit·waitSeconds·index 가 아닌 속성에서. maxItems(한 호출에 넣을 수 있는 개수 — 모델이 호출을 나누는 기준)와
+ * 이름·형·enum·required·설명은 그대로다. properties 의 키는 속성 이름이라 키워드로 보지 않는다.
+ * 뺀 값의 검사는 각 도구의 parse 에 그대로 있다(스키마는 실행 때 검사에 쓰이지 않는다).
+ */
+export function slimInputSchema(schema: unknown, propertyName?: string): unknown {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return schema;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
+    if (SLIM_DROPPED_KEYWORDS.includes(key)) continue;
+    if (key === 'maximum' && !(propertyName !== undefined && SLIM_KEEPS_MAXIMUM.includes(propertyName))) continue;
+    if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
+      const props: Record<string, unknown> = {};
+      for (const [name, child] of Object.entries(value as Record<string, unknown>)) props[name] = slimInputSchema(child, name);
+      out[key] = props;
+    } else if (key === 'items') {
+      out[key] = slimInputSchema(value);
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/**
+ * tools/list 의 결과. 항목 모양·순서 = name·title·description·inputSchema·annotations(A0 와 같음).
+ * inputSchema 는 slimInputSchema 를 거친 것(길이·범위 값을 골라 뺌)이다.
+ */
 export function endpointToolList<D>(
   registry: ActionRegistry<D>,
   platform: AgentPlatform,
@@ -104,7 +138,7 @@ export function endpointToolList<D>(
         name: d.name,
         title: d.title,
         description: d.description,
-        inputSchema: d.inputSchema,
+        inputSchema: slimInputSchema(d.inputSchema) as Record<string, unknown>,
         annotations: { ...annotationsForDef(d), title: d.title },
       })),
   };

@@ -657,7 +657,7 @@ function reportBatch(plan: BatchPlan, outcome: AgentBatchCreateOutcome | null, d
           : []),
         ...(outcome.stoppedForTime
           ? [
-              `시간 여유(약 ${Math.round(PROJECT_BATCH_TIME_BUDGET_MS / 1000)}초)를 넘겨 남은 ${outcome.notStarted.length}개는 시작하지 않았습니다 — notStarted 의 characterPreset(id)·sceneTemplate 으로 다시 부르세요` +
+              `시간 여유(약 ${Math.round(PROJECT_BATCH_TIME_BUDGET_MS / 1000)}초)를 넘겨 남은 ${outcome.notStarted.length}개는 시작하지 않았습니다 — notStarted 의 characterPreset(id)·sceneTemplate 으로 다시 부르세요(남은 것이 모든 짝이 아니면 characterPreset 하나씩 나눠서)` +
                 (plan.target.kind === 'new' ? `(새 폴더는 이미 만들어졌으니 다음에는 folder: 「${plan.target.folder}」 로).` : '.'),
             ]
           : []),

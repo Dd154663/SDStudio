@@ -654,11 +654,14 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
     expect(def.recovery).toBe('undo');
     expect(def.humanConfirm).toBe(false);
     expect(def.description).toBe(PIECE_EDIT_DESCRIPTION);
-    expect(def.description).toMatch(/먼저 piece_list.*읽어/);
+    // 2026-12-05 설명 다시 보기 — 개정 번호 두 가지의 출처와 생략 조건, 연산마다 쓰는 칸
+    expect(def.description).toContain('piece_list 의 groups[].revision');
+    expect(def.description).toContain('add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요)');
+    expect(def.description).toContain('방금 만든 그룹은 생략');
     // <그룹.이름> 의 뜻은 형제 도구 piece_list 의 설명에 한 번만(2026-12-04)
     expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('<그룹.이름>');
-    expect(def.description).toContain('multi = 생성마다 줄 하나를 무작위로');
-    expect(def.description).toContain('이름 변경·삭제·전역 조각은 못 합니다');
+    expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('multi 조각은 줄 하나를 무작위로');
+    expect(def.description).toContain('이름 변경·삭제·전역 조각은 못 함');
     expect(def.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
