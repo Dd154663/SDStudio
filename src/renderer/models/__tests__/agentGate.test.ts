@@ -708,7 +708,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         expect(t.description).toContain('ops: create_first_piece');
       } else if (t.name === 'scene_arrange') {
         // A4 파트 3 — 씬 목록 구성(추가·복제·순서), 지우기는 scene_delete
-        expect(t.description).toContain('add(name — 빈 생성 씬을 끝에)');
+        expect(t.description).toContain('add(name, columns? — 생성 씬을 끝에;');
         expect(t.description).toContain('삭제·이름 변경은 scene_delete·scene_rename');
       } else if (t.name === 'scene_rename') {
         // A4 파트 3 — 하나씩 차례로·폴더 이동

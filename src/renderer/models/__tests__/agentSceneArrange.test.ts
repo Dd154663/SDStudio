@@ -43,18 +43,25 @@ import { registerEditingScene, resetEditingScenesForTest } from '../sceneEditing
 import { recordSceneOrder } from '../sceneOrderUndo';
 import { recordScenesCreated } from '../sceneStructureUndo';
 import type { SceneStructureOps } from '../sceneStructureUndo';
-import { nameSortMoves, newGenerationSceneJSON, newSceneResolutionFields } from '../sceneArrange';
+import { nameSortMoves, newGenerationSceneJSON, newGenerationSceneJSONWithColumns, newSceneResolutionFields } from '../sceneArrange';
 import { suggestFolderCopyName } from '../copyName';
 import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
 import { buildAgentConfirmText } from '../agent/agentConfirm';
-import { ADD_INPAINT_REASON, SCENE_ARRANGE_DESCRIPTION } from '../agent/agentSceneArrange';
+import {
+  ADD_COLUMN_PIECES_MAX,
+  ADD_COLUMNS_MAX,
+  ADD_INPAINT_REASON,
+  ADD_PIECES_PER_CALL_MAX,
+  SCENE_ARRANGE_DESCRIPTION,
+} from '../agent/agentSceneArrange';
 import {
   ALL_OR_NOTHING_HEAD,
   REVISION_LIST_CHANGED,
   REVISION_OTHER_PROJECT,
+  STYLE_REFUSED_HEAD,
 } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
@@ -260,6 +267,159 @@ describe('scene_arrange — 연산 각각', () => {
     expect(r.isError).toBeFalsy();
     expect(names(s)).toEqual(['N', 'C', 'N 복사본', 'A', 'b']);
     expect(data(r).created.map((c: any) => c.name)).toEqual(['N', 'N 복사본']);
+  });
+});
+
+describe('scene_arrange — add 의 처음 내용(columns, 묶음 3 파트 3-9)', () => {
+  test('순수 계산: 씬의 나머지 값은 「씬 추가」와 같고 slots 만 열마다 조각 글로(켬·캐릭터 덧붙임 없음·조각마다 새 id)', () => {
+    const res = newSceneResolutionFields({ resolution: 'custom', width: 640, height: 960 });
+    let n = 0;
+    const json = newGenerationSceneJSONWithColumns('새 씬', res, [['a'], ['b', '']], () => `id-${n++}`);
+    const { slots, ...rest } = json;
+    const { slots: _plain, ...plainRest } = newGenerationSceneJSON('새 씬', res, 'x');
+    expect(rest).toEqual(plainRest);
+    expect(slots).toEqual([
+      [{ id: 'id-0', prompt: 'a', characterPrompts: [], enabled: true }],
+      [
+        { id: 'id-1', prompt: 'b', characterPrompts: [], enabled: true },
+        { id: 'id-2', prompt: '', characterPrompts: [], enabled: true },
+      ],
+    ]);
+  });
+
+  test('columns 를 주면 그 열·조각으로 시작한다(해상도 등은 빈 씬 추가와 같음), 한 호출에 빈 씬과 섞어도 된다', async () => {
+    const s = makeSession();
+    const deps = depsWith(makeService(), fakeStructure().ops);
+    const r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [
+        { op: 'add', name: '조합 씬', columns: [['1girl, standing'], ['smile', 'angry', '']] },
+        { op: 'add', name: '빈 씬' },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['C', 'A', 'b', '조합 씬', '빈 씬']);
+    const added = s.scenes.get('조합 씬')!;
+    expect(added).toBeInstanceOf(Scene);
+    expect(added.resolution).toBe('custom');
+    expect([added.resolutionWidth, added.resolutionHeight]).toEqual([640, 960]);
+    expect(added.slots.map((col) => col.map((p) => p.prompt))).toEqual([['1girl, standing'], ['smile', 'angry', '']]);
+    const pieces = added.slots.flat();
+    for (const p of pieces) {
+      expect(p).toBeInstanceOf(PromptPiece);
+      expect(p.toJSON()).toEqual({ prompt: p.prompt, characterPrompts: [], enabled: true, id: p.id });
+      expect(p.id).toMatch(/^[0-9a-f-]{36}$/);
+    }
+    expect(new Set(pieces.map((p) => p.id)).size).toBe(4);
+    expect([added.imageMap, added.mains]).toEqual([[], []]);
+    // 빈 씬은 종전 그대로(빈 조각 하나)
+    expect(s.scenes.get('빈 씬')!.slots.map((col) => col.map((p) => p.prompt))).toEqual([['']]);
+    const d = data(r);
+    expect(d.ops).toEqual([
+      { at: 0, op: 'add', name: '조합 씬', columns: 2, pieces: 4, index: 3, changed: true },
+      { at: 1, op: 'add', name: '빈 씬', index: 4, changed: true },
+    ]);
+    // 결과의 revision 으로 다시 읽지 않고 이어 고칠 수 있다
+    const detail = data(await runAgentTool('scene_list', { names: ['조합 씬'] }, deps)).items[0];
+    expect(d.created[0]).toEqual({ name: '조합 씬', revision: detail.revision });
+    // 글이 있는 조각 셋이 작성 방식 검사를 받았다 — checked 는 태그 수(1girl·standing·smile·angry), 빈 글 조각은 대상이 아님
+    expect(d.styleCheck.checked).toBe(4);
+  });
+
+  test('되돌리기 한 번에 씬과 처음 내용이 함께 사라지고(휴지통행), 다시 실행하면 내용째 돌아온다 — 1항목', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const { ops, trash } = fakeStructure();
+    const deps = depsWith(service, ops);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add', name: 'N', columns: [['a', 'b'], ['c']] }] });
+    expect(r.isError).toBeFalsy();
+    expect(service.entries(s).past).toHaveLength(1);
+    const made = sceneJson(s.scenes.get('N')!);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(Array.from(trash.keys())).toEqual(['N']);
+    expect(sceneJson(trash.get('N')!)).toBe(made);
+    await service.redo(s);
+    expect(sceneJson(s.scenes.get('N')!)).toBe(made);
+    expect(service.entries(s).past).toHaveLength(1);
+  });
+
+  test('글이 없는 처음 내용(빈 글 조각만)은 작성 방식 검사 보고를 싣지 않는다, columns 없는 호출의 결과 모양은 종전 그대로', async () => {
+    makeSession();
+    const deps = depsWith(makeService(), fakeStructure().ops);
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add', name: 'N', columns: [[''], ['', '']] }] });
+    expect(r.isError).toBeFalsy();
+    expect('styleCheck' in data(r)).toBe(false);
+    const plain = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add', name: 'M' }] });
+    expect('styleCheck' in data(plain)).toBe(false);
+  });
+
+  test('엄격한 작성 방식이면 사전에 없는 태그가 든 처음 내용은 거부(아무것도 만들지 않음), 계획 모드는 미리보기만', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const before = JSON.stringify(s.toJSON());
+    const args = { list_revision: await listRev(deps), ops: [{ op: 'add', name: 'N', columns: [['made up tag']] }] };
+    const strict = await callEndpointAction(
+      AGENT_ACTIONS,
+      'scene_arrange',
+      args,
+      { platform: 'desktop', deps, write: okWrite, promptStyle: 'strict' },
+      'edit-auto',
+      KINDS,
+    );
+    expect(strict.isError).toBe(true);
+    expect(text(strict).startsWith(STYLE_REFUSED_HEAD)).toBe(true);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+
+    const plan = await call(deps, args, { mode: 'plan' });
+    expect(plan.isError).toBeFalsy();
+    const d = data(plan);
+    expect(d.preview).toBe(true);
+    expect(d.ops).toEqual([{ at: 0, op: 'add', name: 'N', columns: 1, pieces: 1, index: 3, changed: true }]);
+    expect(d.created).toEqual(['N']);
+    expect(d.styleCheck.checked).toBe(1);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+  });
+
+  test('거부: 모양이 틀림·빈 열·글자 아님·상한·다른 연산에 columns·변형 씬 — 모두 아무것도 바꾸지 않는다', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const before = JSON.stringify(s.toJSON());
+    const rev = await listRev(deps);
+    const refused = async (ops: unknown[], pattern: RegExp | string, type?: 'inpaint') => {
+      const r = await call(deps, { ...(type ? { type } : {}), list_revision: type ? await listRev(deps, type) : rev, ops });
+      expect(r.isError).toBe(true);
+      if (typeof pattern === 'string') expect(text(r)).toContain(pattern);
+      else expect(text(r)).toMatch(pattern);
+      expect(JSON.stringify(s.toJSON())).toBe(before);
+    };
+    await refused([{ op: 'add', name: 'N', columns: [] }], /columns 는 열마다 조각 글 목록이어야 합니다.*빈 씬을 만들려면 columns 를 빼세요/);
+    await refused([{ op: 'add', name: 'N', columns: 'a, b' }], /columns 는 열마다 조각 글 목록이어야 합니다/);
+    await refused([{ op: 'add', name: 'N', columns: [['a'], []] }], /columns\[1\] 는 조각 글이 하나 이상 든 배열이어야 합니다\(빈 열은 만들지 않습니다\)/);
+    await refused([{ op: 'add', name: 'N', columns: ['a', 'b'] }], /columns\[0\] 는 조각 글이 하나 이상 든 배열이어야 합니다/);
+    await refused([{ op: 'add', name: 'N', columns: [['a', 1]] }], /columns\[0\]\[1\] 는 8000자 이하의 문자열이어야 합니다/);
+    await refused([{ op: 'add', name: 'N', columns: [['x'.repeat(8001)]] }], /columns\[0\]\[0\] 는 8000자 이하의 문자열이어야 합니다/);
+    await refused(
+      [{ op: 'add', name: 'N', columns: Array.from({ length: ADD_COLUMNS_MAX + 1 }, () => ['a']) }],
+      `columns 는 열 ${ADD_COLUMNS_MAX}개까지입니다`,
+    );
+    await refused(
+      [{ op: 'add', name: 'N', columns: [Array.from({ length: ADD_COLUMN_PIECES_MAX + 1 }, () => 'a')] }],
+      `columns[0] 는 조각 ${ADD_COLUMN_PIECES_MAX}개까지입니다`,
+    );
+    const full = () => [Array.from({ length: ADD_COLUMN_PIECES_MAX }, () => '')];
+    const adds = Math.floor(ADD_PIECES_PER_CALL_MAX / ADD_COLUMN_PIECES_MAX) + 1;
+    await refused(
+      Array.from({ length: adds }, (_, i) => ({ op: 'add', name: `N${i}`, columns: full() })),
+      `한 호출에 처음 내용으로 만드는 조각은 ${ADD_PIECES_PER_CALL_MAX}개까지입니다(지금 ${adds * ADD_COLUMN_PIECES_MAX}개)`,
+    );
+    await refused([{ op: 'duplicate', name: 'A', columns: [['a']] }], "op 'duplicate' 에는 columns 를 쓰지 않습니다");
+    await refused([{ op: 'add', name: 'N', columns: [['a']] }], ADD_INPAINT_REASON, 'inpaint');
+    expect(service.entries(s).past).toHaveLength(0);
   });
 });
 
@@ -520,7 +680,17 @@ describe('확인 창 글·도구 정의', () => {
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('each op sees the result of the ops before it');
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
-    for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);
+    // 연산의 칸은 글자·정수·참거짓뿐 — add 의 처음 내용(columns: 열마다 조각 글 목록, 묶음 3 파트 3-9)만 배열
+    for (const [key, prop] of Object.entries(items) as [string, any][]) {
+      if (key !== 'columns') expect(['string', 'integer', 'boolean']).toContain(prop.type);
+    }
+    expect(items.columns).toEqual({
+      type: 'array',
+      minItems: 1,
+      maxItems: ADD_COLUMNS_MAX,
+      items: { type: 'array', minItems: 1, maxItems: ADD_COLUMN_PIECES_MAX, items: { type: 'string', maxLength: 8000 } },
+    });
+    expect(def.description).toContain('add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나)');
     expect(def.targetScenes!(def.parse({ list_revision: 'r1.a.b', ops: [{ op: 'move', name: 'A', to: 'first' }] }), {} as any)).toEqual([]);
   });
 });

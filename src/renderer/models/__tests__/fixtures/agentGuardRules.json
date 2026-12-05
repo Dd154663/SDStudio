@@ -149,7 +149,7 @@
       { "spec": "../pieceUndo", "names": ["editPieceGroups", "editPieceLibrary"], "why": "프로젝트 조각 기록(A4 파트 5) — 화면과 같은 editPieceGroups·editPieceLibrary" },
       { "spec": "../presetArrange", "names": ["duplicatePresetOf", "newPresetNamed"], "why": "사전 세팅 구성 편집(A4 파트 4)의 새 프리셋·복제본 — 화면(PreSetEdtior)과 같은 함수" },
       { "spec": "../presetUndo", "names": ["editPresetList", "editWorkflowFields", "renamePresetRecorded", "selectWorkflowRecorded"], "types": ["WorkflowFieldType"] },
-      { "spec": "../sceneArrange", "names": ["nameSortMoves", "newGenerationSceneJSON", "newSceneResolutionFields"], "why": "씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수" },
+      { "spec": "../sceneArrange", "names": ["nameSortMoves", "newGenerationSceneJSON", "newGenerationSceneJSONWithColumns", "newSceneResolutionFields"], "why": "씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수" },
       { "spec": "../sceneEditingRegistry", "names": ["editingScenesNow"] },
       { "spec": "../sceneFieldUndo", "names": ["editScenesFields", "flushSceneFieldEdit", "openSceneFieldEditOwner"], "types": ["SceneFieldKey"] },
       { "spec": "../sceneOrderUndo", "names": ["recordSceneOrder"], "why": "씬 순서 기록(A4 파트 3) — 화면 4경로와 같은 recordSceneOrder" },

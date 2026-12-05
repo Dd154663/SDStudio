@@ -78,7 +78,7 @@ import { addPieceGroupTo, appendPieceTo, newPieceGroupJSON, newPieceJSON } from 
 import type { GenericScene, InpaintScene, Session } from '../types';
 import { applyComboSlotOps } from '../comboSlotOps';
 import type { ComboFirstPieceRule, ComboSlotOp, SlotPieceInit } from '../comboSlotOps';
-import { nameSortMoves, newGenerationSceneJSON, newSceneResolutionFields } from '../sceneArrange';
+import { nameSortMoves, newGenerationSceneJSON, newGenerationSceneJSONWithColumns, newSceneResolutionFields } from '../sceneArrange';
 import { recordSceneOrder } from '../sceneOrderUndo';
 import { recordSceneRename, recordScenesCreated } from '../sceneStructureUndo';
 import type { SceneStructureOps } from '../sceneStructureUndo';
@@ -249,7 +249,12 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
               if (step.kind === 'add') {
                 if (type !== 'scene') throw new Error('씬 구성 편집: 빈 씬 추가는 생성 씬만 됩니다.');
                 const res = newSceneResolutionFields(s.newSceneResolution);
-                const scene = Scene.fromJSON(newGenerationSceneJSON(step.name, res, uuidv4()));
+                // 처음 내용(columns — 묶음 3 파트 3-9)이 있으면 그 조각들로, 없으면 화면 「씬 추가」와 같은 빈 조각 하나
+                const scene = Scene.fromJSON(
+                  step.columns
+                    ? newGenerationSceneJSONWithColumns(step.name, res, step.columns, uuidv4)
+                    : newGenerationSceneJSON(step.name, res, uuidv4()),
+                );
                 s.addScene(scene);
                 created = created.concat([scene]);
               } else if (step.kind === 'duplicate') {

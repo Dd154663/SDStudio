@@ -12,7 +12,11 @@
 // · 개정 번호: 목록 번호(scene_list 의 listRevision)만 대조한다. 복제할 씬의 항목 번호는 요구하지 않는다(읽기만 하므로).
 // · 충돌 대상(targets)은 비어 있다 — 추가·복제·순서는 열린 편집 창의 씬 객체·내용을 바꾸지 않는다(복제 원본은 읽기만,
 //   Session.reorderScenes 는 Map 순서만 다시 세우고 씬 객체는 그대로). 사람이 입력 중인 곳을 가릴 수 없으면(unknown)은 그대로 거부된다.
-// · 새 씬 이름은 프롬프트가 아니라 작성 방식 검사 대상이 아니다(edits 빈 목록).
+// · 새 씬 이름은 프롬프트가 아니라 작성 방식 검사 대상이 아니다. 검사 대상은 add 의 처음 내용(columns)뿐이다(아래).
+// · add 의 처음 내용(묶음 3 파트 3-9): columns = 열마다 조각 글 목록. 주면 그 열·조각으로 시작하고(조각의 처음 값은 조합 에디터의
+//   열 추가·조각 추가와 같다 — sceneArrange.newGenerationSceneJSONWithColumns), 없으면 화면 「씬 추가」와 같은 빈 조각 하나.
+//   빈 글이 아닌 조각 글은 다른 쓰기 도구와 같은 작성 방식 검사를 거친다(edits). 씬 네거티브·캐릭터 프롬프트·조각 이름·켬끔은
+//   받지 않는다 — 결과의 created[].revision 으로 scene_edit·combo_edit 를 이어 부른다. 해상도는 이 도구가 정하지 않는다.
 // · 되돌리기: 실행기 arrangeScenes 한 번 = 바깥 묶음 하나(recordSceneOrder + recordScenesCreated) = 1항목. 추가·복제한 씬의 되돌림 = 휴지통행.
 // · 배열 변경 메서드를 쓰지 않는다(소스 검사) — 사본은 concat·filter·slice 로만.
 // · add_from_template(묶음 3 파트 3-8) = 사람의 씬 템플릿 「프로젝트로 복사」(TemplateService.importSceneTemplate)와 같은 씬 복사·같은 번호 규칙
@@ -44,17 +48,20 @@ import {
   sizedPreview,
   sizedResult,
   UNDO_HINT,
+  styleReport,
   WRITE_EDITS_MAX,
+  WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentArrangeLabelOp, AgentArrangeStep, AgentSceneTemplateScenes, Prepared } from './agentWriteShared';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 
 export const SCENE_ARRANGE_OP_NAMES = ['add', 'duplicate', 'move', 'sort_by_name', 'add_from_template'] as const;
 export type SceneArrangeOpName = (typeof SCENE_ARRANGE_OP_NAMES)[number];
 
 export type SceneArrangeOp =
-  | { op: 'add'; name: string }
+  | { op: 'add'; name: string; columns?: string[][] }
   | { op: 'duplicate'; name: string; newName?: string }
   | { op: 'move'; name: string; before?: string; to?: 'first' | 'last' }
   | { op: 'sort_by_name' }
@@ -66,8 +73,8 @@ export interface SceneArrangeInput {
   ops: SceneArrangeOp[];
 }
 
-type OpKey = 'name' | 'new_name' | 'before' | 'to' | 'template' | 'on_conflict';
-const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'before', 'to', 'template', 'on_conflict'];
+type OpKey = 'name' | 'new_name' | 'before' | 'to' | 'template' | 'on_conflict' | 'columns';
+const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'before', 'to', 'template', 'on_conflict', 'columns'];
 const OP_NEEDS: Readonly<Record<SceneArrangeOpName, readonly OpKey[]>> = {
   add: ['name'],
   duplicate: ['name'],
@@ -76,6 +83,7 @@ const OP_NEEDS: Readonly<Record<SceneArrangeOpName, readonly OpKey[]>> = {
   add_from_template: ['template'],
 };
 const OP_OPTIONAL: Readonly<Partial<Record<SceneArrangeOpName, readonly OpKey[]>>> = {
+  add: ['columns'],
   duplicate: ['new_name'],
   move: ['before', 'to'],
   add_from_template: ['on_conflict'],
@@ -84,7 +92,37 @@ const OP_OPTIONAL: Readonly<Partial<Record<SceneArrangeOpName, readonly OpKey[]>
 export const FROM_TEMPLATE_INPAINT_REASON =
   "add_from_template 은 생성 씬(type 'scene')만 됩니다 — 씬 템플릿의 생성 씬을 생성 씬 목록에 넣습니다(변형 씬은 불러오지 않음).";
 
+/** add 의 columns: 한 씬의 열 수 상한 */
+export const ADD_COLUMNS_MAX = 20;
+/** add 의 columns: 한 열의 조각 수 상한 */
+export const ADD_COLUMN_PIECES_MAX = 50;
+/** 한 호출의 add 들이 새로 만드는 조각 수의 상한(처음 내용의 합) */
+export const ADD_PIECES_PER_CALL_MAX = 500;
+
 // ── 1. 입력 검증 ──
+
+/** add 의 columns — 열마다 조각 글 목록(빈 열·빈 목록은 받지 않는다. 빈 글 조각은 받는다 — 화면의 조각 추가와 같은 처음 값) */
+function parseAddColumns(raw: unknown, w: string): string[][] {
+  const shape = '열마다 조각 글 목록이어야 합니다 — 예: [["첫 열의 글"], ["둘째 열 조각 1", "둘째 열 조각 2"]]';
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new ActionInputError(`${w}: columns 는 ${shape}. 빈 씬을 만들려면 columns 를 빼세요.`);
+  }
+  if (raw.length > ADD_COLUMNS_MAX) throw new ActionInputError(`${w}: columns 는 열 ${ADD_COLUMNS_MAX}개까지입니다.`);
+  return raw.map((column: unknown, c: number) => {
+    if (!Array.isArray(column) || column.length === 0) {
+      throw new ActionInputError(`${w}: columns[${c}] 는 조각 글이 하나 이상 든 배열이어야 합니다(빈 열은 만들지 않습니다) — columns 는 ${shape}.`);
+    }
+    if (column.length > ADD_COLUMN_PIECES_MAX) {
+      throw new ActionInputError(`${w}: columns[${c}] 는 조각 ${ADD_COLUMN_PIECES_MAX}개까지입니다.`);
+    }
+    return column.map((text: unknown, r: number) => {
+      if (typeof text !== 'string' || text.length > WRITE_TEXT_MAX_LENGTH) {
+        throw new ActionInputError(`${w}: columns[${c}][${r}] 는 ${WRITE_TEXT_MAX_LENGTH}자 이하의 문자열이어야 합니다.`);
+      }
+      return text;
+    });
+  });
+}
 
 export function parseSceneArrange(args: unknown): SceneArrangeInput {
   const obj = readArgs(args, ['type', 'list_revision', 'ops']);
@@ -114,8 +152,10 @@ export function parseSceneArrange(args: unknown): SceneArrangeInput {
     }
     const str = (k: OpKey) => itemString(o, k, w, SCENE_NAME_MAX_LENGTH, { nonEmpty: true });
     switch (n) {
-      case 'add':
-        return { op: n, name: str('name') as string };
+      case 'add': {
+        const columns = o.columns !== undefined ? parseAddColumns(o.columns, w) : undefined;
+        return { op: n, name: str('name') as string, ...(columns !== undefined ? { columns } : {}) };
+      }
       case 'duplicate': {
         const newName = str('new_name');
         return { op: n, name: str('name') as string, ...(newName !== undefined ? { newName } : {}) };
@@ -144,6 +184,10 @@ export function parseSceneArrange(args: unknown): SceneArrangeInput {
         return { op: n };
     }
   });
+  const newPieces = ops.reduce((n, op) => n + (op.op === 'add' && op.columns ? op.columns.reduce((m, col) => m + col.length, 0) : 0), 0);
+  if (newPieces > ADD_PIECES_PER_CALL_MAX) {
+    throw new ActionInputError(`한 호출에 처음 내용으로 만드는 조각은 ${ADD_PIECES_PER_CALL_MAX}개까지입니다(지금 ${newPieces}개). 나눠서 부르세요.`);
+  }
   return { type, listRevision, ops };
 }
 
@@ -159,6 +203,10 @@ export interface SceneArrangeOpView {
   new_name?: string;
   before?: string;
   to?: 'first' | 'last';
+  /** add 에 처음 내용(columns)을 줬을 때: 열 수 */
+  columns?: number;
+  /** add 에 처음 내용(columns)을 줬을 때: 조각 수(모든 열의 합) */
+  pieces?: number;
   /** move: 옮기기 전 자리(0부터) */
   from_index?: number;
   /** 연산 뒤 그 씬의 자리(0부터 — add·duplicate·move) */
@@ -191,6 +239,8 @@ interface ArrangePlan {
   createdNames: string[];
   finalOrder: string[];
   changed: boolean;
+  /** add 의 처음 내용에 글이 있어 작성 방식 검사를 받았는가(결과에 styleCheck 를 싣는 조건) */
+  hasText: boolean;
   /** 실행 뒤 실행기가 돌려준 새 씬(결과의 revision) */
   created?: readonly AgentSceneView[];
 }
@@ -233,6 +283,7 @@ export function prepareSceneArrange(
   let steps: AgentArrangeStep[] = [];
   let views: SceneArrangeOpView[] = [];
   let createdNames: string[] = [];
+  let edits: PromptFieldEdit[] = [];
   const fail = (at: number, op: SceneArrangeOp, reason: string): Prepared<ArrangePlan> => ({
     ok: false,
     result: refusal(ALL_OR_NOTHING_HEAD, [{ item: `ops[${at}](${at + 1}번째 연산) ${op.op}`, reason }]),
@@ -246,9 +297,29 @@ export function prepareSceneArrange(
       const problem = newSceneNameProblem(name, order);
       if (problem) return fail(at, op, problem);
       order = order.concat([name]);
-      steps = steps.concat([{ kind: 'add', name }]);
+      const columns = op.columns;
+      steps = steps.concat([{ kind: 'add', name, ...(columns ? { columns } : {}) }]);
       createdNames = createdNames.concat([name]);
-      views = views.concat([{ at, op: 'add', name, index: order.length - 1, changed: true }]);
+      if (columns) {
+        // 처음 내용의 글(빈 글 제외)은 작성 방식 검사 대상 — 다른 쓰기 도구의 새 조각과 같은 꼴
+        edits = edits.concat(
+          columns.flatMap((column, c) =>
+            column
+              .map((text, r) => ({ field: `${name}:새 조각(ops[${at}] 열 ${c}·조각 ${r})`, before: '', after: text }))
+              .filter((e) => e.after !== ''),
+          ),
+        );
+      }
+      views = views.concat([
+        {
+          at,
+          op: 'add',
+          name,
+          ...(columns ? { columns: columns.length, pieces: columns.reduce((n, column) => n + column.length, 0) } : {}),
+          index: order.length - 1,
+          changed: true,
+        },
+      ]);
     } else if (op.op === 'duplicate') {
       if (!order.includes(op.name)) return fail(at, op, notFound(session, type, op.name));
       // 새 이름: 주면 그 이름(앞뒤 공백 제거), 없으면 화면 「복제」와 같은 규칙(같은 종류 안 겹침)
@@ -340,9 +411,9 @@ export function prepareSceneArrange(
   const changed = views.some((v) => v.changed);
   return {
     ok: true,
-    plan: { session, type, listRevision: current, steps, views, createdNames, finalOrder: order, changed },
-    // 새 씬 이름은 프롬프트가 아니다 — 작성 방식 검사 대상 없음
-    edits: [],
+    plan: { session, type, listRevision: current, steps, views, createdNames, finalOrder: order, changed, hasText: edits.length > 0 },
+    // 새 씬 이름은 프롬프트가 아니다 — 작성 방식 검사 대상은 add 의 처음 내용(columns)뿐
+    edits,
     fingerprint: JSON.stringify([current, steps, order]),
   };
 }
@@ -383,7 +454,7 @@ function applyArrangePlan(deps: AgentReadDeps, plan: ArrangePlan): void {
   plan.created = writer.arrangeScenes(plan.session, plan.type, plan.steps, labelOf(deps, plan));
 }
 
-function previewSceneArrange(plan: ArrangePlan): AgentToolResult {
+function previewSceneArrange(plan: ArrangePlan, style: PromptStyleCheckResult): AgentToolResult {
   return sizedPreview({
     ok: true,
     preview: true,
@@ -395,10 +466,16 @@ function previewSceneArrange(plan: ArrangePlan): AgentToolResult {
     created: plan.createdNames,
     total: plan.finalOrder.length,
     listRevision: plan.listRevision,
+    ...(plan.hasText ? { styleCheck: styleReport(style, 'preview') } : {}),
   });
 }
 
-function reportSceneArrange(deps: AgentReadDeps, plan: ArrangePlan, extra: { savedNow: boolean }): AgentToolResult {
+function reportSceneArrange(
+  deps: AgentReadDeps,
+  plan: ArrangePlan,
+  style: PromptStyleCheckResult,
+  extra: { savedNow: boolean },
+): AgentToolResult {
   const count = plan.changed ? changedCountOf(plan) : 0;
   const created = (plan.created ?? []).map((sc) => ({ name: sc.name, revision: revisionOfScene(plan.session, sc) }));
   const base = {
@@ -413,6 +490,7 @@ function reportSceneArrange(deps: AgentReadDeps, plan: ArrangePlan, extra: { sav
       plan.changed && deps.writer
         ? { label: labelOf(deps, plan), note: UNDO_HINT + ' 추가·복제한 씬은 되돌리면 휴지통으로 갑니다.' }
         : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
+    ...(plan.hasText ? { styleCheck: styleReport(style) } : {}),
     ...(extra.savedNow ? { savedNow: true } : {}),
   };
   return sizedResult({ ...base, ops: plan.views }, () => ({
@@ -489,9 +567,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, temp
   return {
     session,
     prepare: () => prepareSceneArrange(session, input, templates),
-    preview: (plan: ArrangePlan) => previewSceneArrange(plan),
+    preview: (plan: ArrangePlan, style: PromptStyleCheckResult) => previewSceneArrange(plan, style),
     apply: (plan: ArrangePlan) => applyArrangePlan(ctx.deps, plan),
-    report: (plan: ArrangePlan, _style: unknown, extra: { savedNow: boolean }) => reportSceneArrange(ctx.deps, plan, extra),
+    report: (plan: ArrangePlan, style: PromptStyleCheckResult, extra: { savedNow: boolean }) =>
+      reportSceneArrange(ctx.deps, plan, style, extra),
     hasChanges: (plan: ArrangePlan) => plan.changed,
     // 추가·복제·순서는 열린 편집 창의 씬을 바꾸지 않는다(머리 주석) — 대상 씬 없음
     targets: () => ({ scenes: [] as AgentSceneRef[], workflow: false }),
@@ -509,7 +588,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, temp
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name — 빈 생성 씬을 끝에) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외).';
+  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외).';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_arrange',
@@ -545,6 +624,17 @@ export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, Ag
             to: { type: 'string', enum: ['first', 'last'] },
             template: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
             on_conflict: { type: 'string', enum: ['number', 'skip'], description: '같은 이름이 있을 때: number(기본) = 「이름_1」 로 넣음, skip = 넣지 않음.' },
+            columns: {
+              type: 'array',
+              minItems: 1,
+              maxItems: ADD_COLUMNS_MAX,
+              items: {
+                type: 'array',
+                minItems: 1,
+                maxItems: ADD_COLUMN_PIECES_MAX,
+                items: { type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH },
+              },
+            },
           },
           required: ['op'],
           additionalProperties: false,

@@ -354,7 +354,8 @@ export interface AgentReplaceParts {
 
 /** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
 export type AgentArrangeStep =
-  | { kind: 'add'; name: string }
+  /** columns(묶음 3 파트 3-9) = 처음 내용 — 열마다 조각 글 목록. 없으면 화면 「씬 추가」와 같은 빈 조각 하나. */
+  | { kind: 'add'; name: string; columns?: readonly (readonly string[])[] }
   | { kind: 'duplicate'; from: string; name: string }
   | { kind: 'move'; name: string; index: number }
   | { kind: 'sort' }

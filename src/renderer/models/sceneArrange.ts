@@ -1,4 +1,4 @@
-// 씬 목록 구조(추가·순서·이름)의 계산 — 순수 모듈(형식 전용 import 와 순수 모듈 trashList 만 불러온다).
+// 씬 목록 구조(추가·순서·이름)의 계산 — 순수 모듈(형식 전용 import 와 순수 모듈 trashList·comboSlotOps 만 불러온다).
 // 2026-11-30 AI 에이전트 A4 파트 3: 화면 안에 있던 계산을 글자 그대로 옮겼다. 화면과 에이전트(scene_arrange·scene_rename)가
 // 같은 함수를 부른다 — 규칙을 두 벌로 만들지 않는다(조합 구조의 comboSlotOps.ts 와 같은 방식).
 //   · 새 생성 씬의 처음 값(SceneQueueControl.addScene) — 기본 해상도 = 세션의 newSceneResolution(없으면 portrait), 빈 조각 하나
@@ -7,6 +7,7 @@
 //   · 한 목록 안의 「씬 하나를 index 자리로」(Session.moveScene 과 같은 뜻 — 빼고 그 자리에 끼움, 범위 밖이면 끝)
 //   · 폴더 이름 충돌 비교(trashList.trashSlotCompareKey — Windows·안드로이드 공용 저장소는 대소문자·끝 점/공백을 가리지 않는다)
 import type { IScene } from './types';
+import { newSlotPieceInit } from './comboSlotOps';
 import { trashSlotCompareKey } from './trashList';
 
 // ── 새 생성 씬(SceneQueueControl.addScene 에서 옮김) ──
@@ -54,6 +55,23 @@ export function newGenerationSceneJSON(name: string, res: NewSceneResolutionFiel
     meta: {},
     round: undefined,
     game: undefined,
+  };
+}
+
+/**
+ * 처음 내용이 있는 새 생성 씬의 JSON(에이전트 scene_arrange 의 add — columns). columns = 열마다 조각 글 목록.
+ * 씬의 나머지 값은 「씬 추가」(newGenerationSceneJSON)와 같고, 조각의 처음 값은 조합 에디터의 열 추가·조각 추가와 같다
+ * (comboSlotOps.newSlotPieceInit — 켬, 캐릭터 덧붙임 없음). 조각 id 는 newPieceId 가 조각마다 준다.
+ */
+export function newGenerationSceneJSONWithColumns(
+  name: string,
+  res: NewSceneResolutionFields,
+  columns: readonly (readonly string[])[],
+  newPieceId: () => string,
+): IScene {
+  return {
+    ...newGenerationSceneJSON(name, res, ''),
+    slots: columns.map((column) => column.map((prompt) => ({ id: newPieceId(), ...newSlotPieceInit(prompt) }))),
   };
 }
 

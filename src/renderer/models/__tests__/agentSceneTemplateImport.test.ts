@@ -160,8 +160,8 @@ beforeEach(() => {
 afterEach(() => flushSceneFieldEdit());
 
 describe('scene_arrange 의 add_from_template', () => {
-  test('설명 ≤ 300자, 스키마에 template·on_conflict', () => {
-    expect(SCENE_ARRANGE_DESCRIPTION.length).toBeLessThanOrEqual(300);
+  test('설명 ≤ 600자(예산 테스트와 같은 상한), 스키마에 template·on_conflict', () => {
+    expect(SCENE_ARRANGE_DESCRIPTION.length).toBeLessThanOrEqual(600);
     const def = AGENT_ACTIONS.find('scene_arrange')!;
     const item = (def.inputSchema as any).properties.ops.items.properties;
     expect(item.op.enum).toContain('add_from_template');
