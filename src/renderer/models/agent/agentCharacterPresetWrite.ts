@@ -737,12 +737,18 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: CharacterPresetWriteInp
 
 // ── 5. 행동 정의 ──
 
-const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: CHARACTER_PRESET_NAME_MAX_LENGTH });
-const NAMES_PROP = (max: number) => ({ type: 'array', minItems: 1, maxItems: max, items: NAME_PROP() });
-const TEXT_PROP = (max: number) => ({ type: 'string', maxLength: max });
+// 속성 설명 = 그 칸 하나에만 해당하는 내용(상한 100자), 본문 = 칸을 가로지르는 규칙(처리 순서·이름 기준).
+// 레거시 화면(이지 모드)의 이름은 설명에 꺼내지 않는다 — 에이전트가 알아야 할 것은 「이 칸은 apply 에 실리지 않는다」는 결과뿐.
+const withDescription = <T extends object>(prop: T, description?: string) =>
+  description !== undefined ? { ...prop, description } : prop;
+const NAME_PROP = (description?: string) =>
+  withDescription({ type: 'string', minLength: 1, maxLength: CHARACTER_PRESET_NAME_MAX_LENGTH }, description);
+const NAMES_PROP = (max: number, description?: string) =>
+  withDescription({ type: 'array', minItems: 1, maxItems: max, items: NAME_PROP() }, description);
+const TEXT_PROP = (max: number, description?: string) => withDescription({ type: 'string', maxLength: max }, description);
 
 export const CHARACTER_PRESET_WRITE_DESCRIPTION =
-  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). presets: 있는 name = 적은 글 칸만 고침(new_name = 이름 변경, 자리는 그대로), 없는 name = 그 이름 그대로 새로 만듦(copy_from = 그 프리셋의 복제 — 바이브·레퍼런스·대표 이미지 포함). 목록에 없는 프리셋은 그대로 두며 삭제는 하지 않습니다. order = 프리셋 이름 전부를 새 순서로. apply·unapply = 지금 고른 작업 종류에 캐릭터 프롬프트로 적용·해제(적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영). 바이브는 바꾸지 못하고 레퍼런스·대표 이미지는 image_attach 로 붙입니다.';
+  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). 삭제는 하지 않고, presets 에 적지 않은 프리셋은 그대로 둡니다. 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 바이브는 바꾸지 못하고 레퍼런스·대표 이미지는 image_attach 로 붙입니다.';
 
 export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'character_preset_write',
@@ -760,22 +766,31 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
         items: {
           type: 'object',
           properties: {
-            name: NAME_PROP(),
-            new_name: NAME_PROP(),
-            copy_from: NAME_PROP(),
+            name: NAME_PROP('있는 이름 = 적은 칸만 고침, 없는 이름 = 그 이름으로 새로 만듦.'),
+            new_name: NAME_PROP('있는 프리셋의 이름 변경(목록의 자리는 그대로).'),
+            copy_from: NAME_PROP('새로 만들 때만. 그 프리셋을 복제(바이브·레퍼런스·대표 이미지 포함)한 뒤 적은 칸으로 덮음.'),
             characterPrompt: TEXT_PROP(WRITE_TEXT_MAX_LENGTH),
             characterUC: TEXT_PROP(WRITE_TEXT_MAX_LENGTH),
-            backgroundPrompt: TEXT_PROP(WRITE_TEXT_MAX_LENGTH),
-            filenamePrefix: TEXT_PROP(CHARACTER_PRESET_AFFIX_MAX_LENGTH),
-            filenameSuffix: TEXT_PROP(CHARACTER_PRESET_AFFIX_MAX_LENGTH),
+            backgroundPrompt: TEXT_PROP(WRITE_TEXT_MAX_LENGTH, '배경 프롬프트. 보관만 되고 apply 에는 실리지 않음.'),
+            filenamePrefix: TEXT_PROP(
+              CHARACTER_PRESET_AFFIX_MAX_LENGTH,
+              '내보내는 이미지 파일 이름 앞에 붙는 글(마지막으로 적용한 프리셋의 것이 쓰임).',
+            ),
+            filenameSuffix: TEXT_PROP(
+              CHARACTER_PRESET_AFFIX_MAX_LENGTH,
+              '내보내는 이미지 파일 이름 뒤에 붙는 글(마지막으로 적용한 프리셋의 것이 쓰임).',
+            ),
           },
           required: ['name'],
           additionalProperties: false,
         },
       },
-      order: NAMES_PROP(CHARACTER_PRESET_ORDER_MAX),
-      apply: NAMES_PROP(CHARACTER_PRESET_APPLY_MAX),
-      unapply: NAMES_PROP(CHARACTER_PRESET_APPLY_MAX),
+      order: NAMES_PROP(CHARACTER_PRESET_ORDER_MAX, '프리셋 이름 전부를 새 순서로.'),
+      apply: NAMES_PROP(
+        CHARACTER_PRESET_APPLY_MAX,
+        '지금 고른 작업 종류에 적용(캐릭터 프롬프트·UC 와 그 프리셋의 바이브·레퍼런스가 실림).',
+      ),
+      unapply: NAMES_PROP(CHARACTER_PRESET_APPLY_MAX, '그 프리셋으로 적용된 항목만 뺌.'),
     },
     required: ['revision'],
     additionalProperties: false,
