@@ -336,6 +336,21 @@ describe('⑩-1 씬 템플릿에서 씬 불러오기', () => {
     expect(recordSceneTemplateImport(session, r, { service, ops: sceneOps })).toBe(false);
   });
 
+  test('공용 도우미로 옮긴 뒤에도 같음 — 번호는 빈 번호(A·A_1 이 있으면 A_2), 사본은 이미지·월드컵 흔적 없음, 템플릿 씬은 그대로', async () => {
+    const tplA = scene('A', [], { resolution: 'landscape', imageMap: ['t.png'], mains: ['t.png'] });
+    mockRefs.tpl = makeSession('T', tplA, scene('B'));
+    const session = makeSession('P', scene('A'), scene('A_1'), scene('B'));
+    mockRefs.dialogs = ['T', 'number'];
+    const result = await templateService().importSceneTemplate(session);
+    expect(result!.names).toEqual(['A_2', 'B_1']);
+    expect(order(session)).toEqual(['A', 'A_1', 'B', 'A_2', 'B_1']);
+    const copy = session.getScene('scene', 'A_2')!;
+    expect(copy).not.toBe(tplA);
+    expect([copy.imageMap, copy.mains, copy.game, copy.round]).toEqual([[], [], undefined, undefined]);
+    expect(copy.resolution).toBe('landscape');
+    expect([tplA.name, tplA.imageMap, tplA.mains]).toEqual(['A', ['t.png'], ['t.png']]);
+  });
+
   test('호출부 2곳이 결과로 기록하고, 서비스는 기록 헬퍼를 부르지 않는다(소스 검사)', () => {
     const root = path.join(__dirname, '..', '..');
     const tpl = fs.readFileSync(path.join(root, 'models/TemplateService.ts'), 'utf-8');

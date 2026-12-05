@@ -92,6 +92,17 @@ export function sameSceneFolderName(a: string, b: string): boolean {
   return trashSlotCompareKey(a) === trashSlotCompareKey(b);
 }
 
+/**
+ * 씬 템플릿에서 씬 불러오기의 「번호 붙이기」 새 이름 — `${base}_1`, 겹치면 `_2`·`_3`… 중 빈 첫 이름(TemplateService.importSceneTemplate 에서
+ * 글자 그대로 옮김, 2026-12-05 AI 에이전트 묶음 3 파트 3-8 — 사람 경로와 scene_arrange 의 add_from_template 가 함께 쓴다).
+ * taken = 그 이름이 이미 있는가(사람 경로는 같은 종류의 씬 이름 그대로 비교).
+ */
+export function numberedSceneName(base: string, taken: (name: string) => boolean): string {
+  let cnt = 1;
+  while (taken(`${base}_${cnt}`)) cnt++;
+  return `${base}_${cnt}`;
+}
+
 export type SceneRenameCheck =
   | { kind: 'unchanged' }
   | { kind: 'invalid'; message: string }

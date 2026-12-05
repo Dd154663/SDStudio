@@ -8,8 +8,10 @@ import {
 } from '.';
 import { getAppState } from './appStateRef';
 import { nameErrorMessage, projectNameRules, promptName } from './nameInput';
-import { Session, genericSceneFromJSON } from './types';
+import { Session } from './types';
 import type { GenericScene } from './types';
+import { sceneCopyForTemplateImport } from './sceneTemplateCopy';
+import { numberedSceneName } from './sceneArrange';
 import { stringifyExportJson } from './jsonExport';
 import type { ProjectTemplateEntrySnapshot } from './ProjectTemplateService';
 import { askImportPolicy, notifyImportDone } from './importFlow';
@@ -1255,6 +1257,15 @@ export class TemplateService {
     return !this.store.loadFailed;
   }
 
+  // AI 에이전트 묶음 3 파트 3-8(2026-12-05) — 화면 없는 지정(에이전트의 씬 템플릿 만들기 전용, models/agentSceneTemplateApp.ts).
+  // 지정 목록이 읽히지 않았거나 막혔으면 안내 없이 false(designateHiddenTemplate 의 ready 는 막혔을 때 안내 토스트를 띄운다).
+  // 그 밖에는 designateHiddenTemplate 그대로 — 반환 뜻·쓰기 오류는 던짐도 같다. 사람 쪽 함수들은 이 메서드를 부르지 않는다.
+  async designateSceneTemplate(name: string): Promise<boolean> {
+    await this.ensureLoaded();
+    if (!this.loaded || this.store.loadFailed) return false;
+    return this.designateHiddenTemplate(name);
+  }
+
   // 만들기 직전 확인을 통과했는데도 지정 저장이 막힌 드문 경우(그 사이 쓰기 충돌) — 「만들어졌습니다」 대신 사실대로 알린다
   private notDesignatedText(name: string): string {
     return `"${name}" 프로젝트는 만들었지만 템플릿 지정 목록을 저장하지 못해 일반 프로젝트로 보입니다.`;
@@ -1479,13 +1490,9 @@ export class TemplateService {
     const moveFailed: string[] = [];
     for (const src of scenes) {
       // 크로스 프로젝트 씬 복사 선례(AppContextMenu '설정만 복사') 재사용 —
-      // 템플릿 프로젝트에서 생성된 이미지/토너먼트 흔적은 가져오지 않는다.
-      const scene = genericSceneFromJSON(src.toJSON());
+      // 템플릿 프로젝트에서 생성된 이미지/토너먼트 흔적은 가져오지 않는다(sceneTemplateCopy — 에이전트와 공용).
+      const scene = sceneCopyForTemplateImport(src);
       if (!scene) continue;
-      scene.imageMap = [];
-      scene.mains = [];
-      (scene as any).game = undefined;
-      (scene as any).round = undefined;
       if (session.hasScene(scene.type, scene.name)) {
         if (policy === 'skip') {
           skipped++;
@@ -1516,11 +1523,8 @@ export class TemplateService {
           addedScenes.push(scene);
           continue;
         }
-        // number: 기존 크로스 복사와 동일한 '_n' 접미 관례
-        let cnt = 1;
-        const base = scene.name;
-        while (session.hasScene(scene.type, `${base}_${cnt}`)) cnt++;
-        scene.name = `${base}_${cnt}`;
+        // number: 기존 크로스 복사와 동일한 '_n' 접미 관례(sceneArrange.numberedSceneName — 에이전트와 공용)
+        scene.name = numberedSceneName(scene.name, (n) => session.hasScene(scene.type, n));
       }
       session.addScene(scene);
       added++;

@@ -303,6 +303,25 @@ export interface AgentWriteOps {
    * 만들기·복제와 같은 진행 중 표시를 쥔다(두 번째 = in-progress).
    */
   batchCreateProjects?(req: AgentBatchCreateRequest, signal?: AbortSignal): Promise<AgentBatchCreateOutcome>;
+  // ── 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate)·불러오기(scene_arrange 의 add_from_template). 실제 호출은 앱 쪽
+  //    models/agentSceneTemplateApp.ts ──
+  /**
+   * 씬 템플릿 만들기 — 조용한 쓰기 가능 판정 → 사람과 같은 쓰기 가능 확인(마지막 방어선) → (원본이면 원본 확인·잠금·Session 확보·얕은 내보내기)
+   * → 목록 재스캔 → **같은 동기 구간에서** 이름 확인 → 서비스의 만들기 시작 → 숨김 씬 템플릿 지정. 열지 않는다. 던지지 않고 결과로 답한다.
+   * 만들기·복제와 같은 진행 중 표시를 쥔다(두 번째 = in-progress).
+   */
+  makeSceneTemplate?(req: AgentSceneTemplateMakeRequest, signal?: AbortSignal): Promise<AgentProjectMakeOutcome>;
+  /**
+   * 씬 템플릿의 생성 씬(템플릿 순서)과 사본 만들기 — 사람의 「프로젝트로 복사」와 같은 확인(지정된 씬 템플릿 · 열린 프로젝트 자신 아님)과
+   * 같은 불러오기(sessionService.get). 아무것도 쓰지 않는다(불러오기의 부수 효과는 사람 경로와 같음). 던지지 않는다.
+   */
+  sceneTemplateScenes?(template: string, current: AgentSessionView): Promise<AgentSceneTemplateScenes>;
+}
+
+/** 씬 템플릿 만들기 요청 — source 없음 = 빈 씬 템플릿(name 필수), 있음 = 그 프로젝트의 이미지 없는 사본(name 없으면 「원본 이름 복사본」) */
+export interface AgentSceneTemplateMakeRequest {
+  source?: string;
+  name?: string;
 }
 
 /** scene_delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
@@ -338,7 +357,39 @@ export type AgentArrangeStep =
   | { kind: 'add'; name: string }
   | { kind: 'duplicate'; from: string; name: string }
   | { kind: 'move'; name: string; index: number }
-  | { kind: 'sort' };
+  | { kind: 'sort' }
+  /**
+   * 씬 템플릿의 씬 하나를 맨 끝에(묶음 3 파트 3-8 add_from_template). from = 템플릿 안 이름, name = 넣을 이름(번호가 붙었으면 바뀐 이름).
+   * make = 앱 쪽 불러오기(AgentSceneTemplateScenes)가 준 사본 만들기(부를 때마다 새 사본 — 이미지·월드컵 흔적을 뗀 것). 함수라 JSON 지문에 들지 않는다.
+   */
+  | { kind: 'import'; template: string; from: string; name: string; make: () => AgentSceneView | undefined };
+
+/** 씬 템플릿의 생성 씬 하나(앱 쪽 불러오기가 준 것 — 템플릿 순서) */
+export interface AgentSceneTemplateScene {
+  name: string;
+  /** 사본 만들기(부를 때마다 새 사본). 불러올 때 한 번 시험해 만들어지는 씬만 싣는다. */
+  make: () => AgentSceneView | undefined;
+}
+
+/** 씬 템플릿 불러오기의 거부 사유(앱 쪽이 돌려주고 문구는 agentSceneArrange.ts 가 고른다) */
+export type AgentSceneTemplateLoadRefusal =
+  /** 씬 템플릿으로 지정된 이름이 아님(목록에 없거나 지정이 없음) */
+  | 'not-template'
+  /** 지금 열린 프로젝트 자신 */
+  | 'self'
+  /** 씬 템플릿 지정 목록을 읽지 못한 상태 */
+  | 'unavailable'
+  /** 템플릿이 다른 SDStudio 창에 열려 있음(불러오지 않음 — 만들기의 원본과 같은 기준) */
+  | 'other-window'
+  /** 템플릿 프로젝트를 불러오지 못함 */
+  | 'load-failed'
+  /** 템플릿에 (읽을 수 있는) 생성 씬이 없음 */
+  | 'empty';
+
+/** 씬 템플릿 불러오기 결과(앱 쪽 — 던지지 않는다). unreadable = 역직렬화가 안 돼 뺀 씬 수(사람 경로도 건너뜀). */
+export type AgentSceneTemplateScenes =
+  | { ok: true; template: string; scenes: readonly AgentSceneTemplateScene[]; unreadable: number }
+  | { ok: false; refusal: AgentSceneTemplateLoadRefusal; detail?: string };
 
 /** preset_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 작업 종류 목록의 이름) */
 export type AgentPresetStep =
@@ -358,7 +409,8 @@ export type AgentArrangeLabelOp =
   | { op: 'add'; name: string }
   | { op: 'duplicate'; name: string; newName: string }
   | { op: 'move'; name: string }
-  | { op: 'sort_by_name' };
+  | { op: 'sort_by_name' }
+  | { op: 'add_from_template'; template: string; count: number };
 
 export type AgentPresetLabelOp =
   | { op: 'add'; name: string }

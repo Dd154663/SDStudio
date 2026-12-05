@@ -52,6 +52,9 @@
 //     끝맺음은 models/agentProjectDeepCopyApp.ts. 여기서는 넘기기만 한다.
 //   · 프로젝트 폴더 정리(묶음 3 project_folder): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
 //     여기서는 넘기기만 한다.
+//   · 씬 템플릿 만들기·불러오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_arrange 의 add_from_template): 실제 호출은
+//     models/agentSceneTemplateApp.ts. 불러온 씬을 넣는 일은 위 scene_arrange 와 같은 묶음 안의 import 단계(앱 쪽이 준 사본 만들기 make →
+//     Session.addScene 맨 끝 — 화면 「프로젝트로 복사」와 같은 사본, 이름은 준비 단계가 정함). 되돌림 = 휴지통행(recordScenesCreated 그대로).
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -96,6 +99,7 @@ import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
 import type { AgentActivityRecord, AgentWorkspaceActivityRecord } from '../agentActivity';
 import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActivityApp';
 import { agentProjectTemplatesFor, createProjectForAgent, duplicateProjectForAgent } from '../agentProjectCreateApp';
+import { loadSceneTemplateForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
 import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
 import { inspectDeepCopyForAgent, startDeepDuplicateForAgent } from '../agentProjectDeepCopyApp';
 import { batchCreateProjectsForAgent, projectBatchAxesForAgent } from '../agentProjectBatchApp';
@@ -251,6 +255,14 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
               } else if (step.kind === 'duplicate') {
                 // 살아있는 씬의 toJSON() 재역직렬화라 null(프리셋 역직렬화 실패)이 나올 수 없다(화면 duplicateScene 과 같은 식)
                 const scene = genericSceneFromJSON(sceneOf(step.from).toJSON())!;
+                scene.name = step.name;
+                s.addScene(scene);
+                created = created.concat([scene]);
+              } else if (step.kind === 'import') {
+                if (type !== 'scene') throw new Error('씬 구성 편집: 씬 템플릿 불러오기는 생성 씬만 됩니다.');
+                const scene = step.make() as unknown as GenericScene | undefined;
+                // 불러올 때 한 번 시험해 만들어진 씬만 실려 오므로 없을 수 없다 — 그래도 없으면 조용히 넘기지 않는다
+                if (!scene) throw new Error(`씬 구성 편집: 씬 템플릿 「${step.template}」의 씬 「${step.from}」을(를) 복사하지 못했습니다.`);
                 scene.name = step.name;
                 s.addScene(scene);
                 created = created.concat([scene]);
@@ -610,6 +622,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         if (one.op === 'add') return UNDO_TEXT.agentSceneAdd(one.name);
         if (one.op === 'duplicate') return UNDO_TEXT.agentSceneDuplicate(one.name, one.newName);
         if (one.op === 'move') return UNDO_TEXT.agentSceneMove(one.name);
+        if (one.op === 'add_from_template') return UNDO_TEXT.agentSceneTemplateImport(one.template, one.count);
         return UNDO_TEXT.agentSceneSort(kindWord);
       },
       sceneRename: (from, to) => UNDO_TEXT.agentSceneRename(from, to),
@@ -682,5 +695,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     applyProjectFolder: (req, signal) => applyProjectFolderForAgent(req, signal),
     projectBatchAxes: (folder) => projectBatchAxesForAgent(folder),
     batchCreateProjects: (req, signal) => batchCreateProjectsForAgent(req, signal),
+    makeSceneTemplate: (req, signal) => makeSceneTemplateForAgent(req, signal),
+    sceneTemplateScenes: (template, current) => loadSceneTemplateForAgent(template, current),
   };
 }

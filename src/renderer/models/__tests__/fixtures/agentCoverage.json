@@ -61,8 +61,8 @@
     "note": "프로젝트 불러오기(바깥 불러오기)"
   },
   "drawer:project:make-scene-template": {
-    "excluded": "other-scope",
-    "note": "씬 템플릿 만들기 — 템플릿 라이브러리"
+    "by": "project_create",
+    "note": "씬 템플릿으로 만들기(묶음 3 파트 3-8 — sceneTemplate: true + source. 이미지·변형 씬 없는 사본을 숨김 씬 템플릿으로 지정)"
   },
   "drawer:project:new-window": {
     "excluded": "screen-only",
@@ -150,8 +150,9 @@
     "note": "되돌리기·다시 실행은 도구로 주지 않는다(사람이 하는 일 — 알림의 「되돌리기」 단추 포함)"
   },
   "global:scene-template": {
-    "excluded": "other-scope",
-    "note": "씬 템플릿 관리 — 다른 프로젝트·불러오기(나중)"
+    "by": "project_create",
+    "partial": true,
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 이름 변경·삭제·지정 해제는 나중"
   },
   "global:scene-trash": {
     "excluded": "screen-only",
@@ -908,8 +909,9 @@
     "note": "이름 검색 = scene_list 의 query"
   },
   "toolbar:scene-template": {
-    "excluded": "other-scope",
-    "note": "씬 템플릿 관리 — 다른 프로젝트·불러오기(나중)"
+    "by": "project_create",
+    "partial": true,
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 이름 변경·삭제·지정 해제는 나중"
   },
   "toolbar:scene-trash": {
     "excluded": "screen-only",
@@ -1053,8 +1055,9 @@
     "note": "씬 이름 변경(같은 이름·예약 걸린 씬 거부 — 결정 2, 이름 변경마다 이 함수 한 번)"
   },
   "undo:recordSceneTemplateImport": {
-    "excluded": "other-scope",
-    "note": "씬 템플릿에서 불러오기(나중)"
+    "by": "scene_arrange",
+    "partial": true,
+    "note": "씬 템플릿에서 불러오기(묶음 3 파트 3-8 add_from_template — 번호 붙이기·건너뛰기만, 「기존 씬 덮어쓰기」(표 A6)는 없음. 기록은 scene_arrange 의 recordScenesCreated 묶음)"
   },
   "undo:recordScenesCreated": {
     "by": "scene_arrange",

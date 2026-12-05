@@ -366,6 +366,8 @@ export const UNDO_TEXT = {
   agentSceneDuplicate: (from: string, to: string) => `에이전트: 씬 복제: ${from} → ${to}`,
   agentSceneMove: (name: string) => `에이전트: 씬 이동: ${name}`,
   agentSceneSort: (kindWord: string) => `에이전트: 씬 이름순 정렬(${kindWord} 씬)`,
+  // 묶음 3 파트 3-8 — scene_arrange 의 add_from_template 하나만 바뀐 호출(씬 템플릿의 생성 씬을 끝에)
+  agentSceneTemplateImport: (template: string, count: number) => `에이전트: 씬 템플릿에서 씬 ${count}개 불러오기: ${template}`,
   agentPresetAdd: (name: string) => `에이전트: 프리셋 추가: ${name}`,
   agentPresetDuplicate: (from: string, to: string) => `에이전트: 프리셋 복제: ${from} → ${to}`,
   agentPresetRename: (from: string, to: string) => `에이전트: 프리셋 이름 변경: ${from} → ${to}`,

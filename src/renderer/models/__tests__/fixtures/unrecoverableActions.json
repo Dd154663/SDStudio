@@ -211,6 +211,23 @@
       "added": "B3-7"
     },
     {
+      "id": "A12",
+      "grade": "A",
+      "title": "에이전트 씬 템플릿 만들기(project_create 의 sceneTemplate — 빈 것·프로젝트의 이미지 없는 사본)",
+      "entry": [
+        "renderer/models/agentSceneTemplateApp.ts#makeSceneTemplateForAgent",
+        "renderer/models/TemplateService.ts#designateSceneTemplate",
+        "renderer/models/SessionService.ts#importSessionShallow"
+      ],
+      "kind": "create",
+      "humanConfirm": false,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "project_create",
+      "note": "사람의 씬 템플릿 관리 창 「현재 씬 전체로 만들기」·「복제」·「빈 씬 템플릿」, 서랍 「씬 템플릿으로 만들기」와 같은 서비스 함수(exportSessionShallow → importSessionShallow, 또는 add) + 같은 숨김 지정. 되돌리기 기록 없음 — 사람이 씬 템플릿 관리 창에서 삭제(표 A4, 휴지통 30일). 지정 저장에 실패하면 만든 프로젝트는 보통 프로젝트로 남고 결과에 그 사실을 적음(지우지 않음)",
+      "added": "B3-8"
+    },
+    {
       "id": "B1",
       "grade": "B",
       "title": "일괄 WebP 변환(원본 PNG)",

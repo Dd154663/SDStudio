@@ -75,8 +75,8 @@ async function exclusive(run: () => Promise<AgentProjectMakeOutcome>): Promise<A
   }
 }
 
-/** 리소스 상태가 ready 가 아닌가 — 실행기의 resourceBusyOf 와 같은 조회(엔트리가 없으면 바쁘지 않음) */
-const resourceBusy = (name: string): boolean => {
+/** 리소스 상태가 ready 가 아닌가 — 실행기의 resourceBusyOf 와 같은 조회(엔트리가 없으면 바쁘지 않음). 씬 템플릿 만들기(agentSceneTemplateApp)도 쓴다. */
+export const resourceBusy = (name: string): boolean => {
   const entries = (sessionService as unknown as { entries?: { get(n: string): { state?: string } | undefined } }).entries;
   const state = entries?.get(name)?.state;
   return state !== undefined && state !== 'ready';

@@ -452,7 +452,7 @@ describe('project_create — 정의', () => {
     expect(tools.slice(-5)).toEqual(['project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
     expect(AGENT_ACTIONS.defs).toHaveLength(24);
     // 만들기·복제 모두 받는 평평한 스키마 — name 은 만들기에서만 필수라 required 에 두지 않는다(parse 가 본다)
-    expect(Object.keys((PROJECT_CREATE_DEF.inputSchema as any).properties)).toEqual(['name', 'folder', 'template', 'source', 'includeImages']);
+    expect(Object.keys((PROJECT_CREATE_DEF.inputSchema as any).properties)).toEqual(['name', 'folder', 'template', 'source', 'includeImages', 'sceneTemplate']);
     expect((PROJECT_CREATE_DEF.inputSchema as any).required).toBeUndefined();
   });
 

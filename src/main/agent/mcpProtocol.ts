@@ -218,6 +218,7 @@ export function transportErrorBody(message: string) {
  * 2026-12-04 통폐합 1군 — scene_detail·prompt_preview·trash_list 를 scene_list 의 인자로, project_duplicate 를 project_create 의 인자로(도구 목록·묶음 줄을 그에 맞춤).
  * 2026-12-05 — NovelAI 의 생성 API 설명 변경에 맞춰 「Image generation」 단락을 더했다(생성은 사용자가 시작, 다른 길로 대신 생성하지 않음,
  * NovelAI 지원에 문의하지 않음). 생성을 시작하는 도구를 더하면 이 단락을 함께 고친다.
+ * 묶음 3 파트 3-8(2026-12-05) — 묶음 줄 둘에 씬 템플릿 갈래를 더했다(scene_arrange 의 add_from_template, project_create 의 sceneTemplate).
  * 확장·다른 도구용 중계기는 만들 때 이 값의 사본을 config.json 에 넣고, initialize 때 접속점에 닿으면 접속점의 지침을 쓴다.
  */
 export const AGENT_SERVER_INSTRUCTIONS = [
@@ -233,8 +234,8 @@ export const AGENT_SERVER_INSTRUCTIONS = [
   'Tool groups:',
   '- Read: project_overview, scene_list, preset_detail, piece_list, tag_search, prompt_search, project_list. They change nothing. scene_list lists scenes; with names it reads those scenes in detail, with one name and preview: true it shows the prompts that would be sent, and with trash: true it lists the scene trash.',
   '- Prompt text: scene_edit, preset_edit and batch_insert change prompt text; prompt_replace replaces a word or tag everywhere at once (call it with dry_run first, then with expected_matches). No edit tool changes images, resolution, seeds or sampling settings.',
-  '- Structure: combo_edit (columns and pieces of one scene\'s prompt combination), scene_arrange (add, duplicate, reorder scenes), scene_rename, preset_arrange (style presets), piece_edit (this project\'s prompt pieces, never global pieces).',
+  '- Structure: combo_edit (columns and pieces of one scene\'s prompt combination), scene_arrange (add, duplicate, reorder scenes, copy in scene template scenes), scene_rename, preset_arrange (style presets), piece_edit (this project\'s prompt pieces, never global pieces).',
   '- Delete and trash: scene_delete moves scenes and their images to the scene trash; trash_restore brings them back. No tool deletes presets, pieces or images, empties a trash or deletes anything permanently.',
-  '- Projects: project_open switches the project of this window (refused while the user is busy in SDStudio) - read again before editing. project_create (with source it duplicates that project) and project_batch_create never open what they make. project_folder creates folders, moves projects, sets folder colors, order and favorites; it never renames, moves or deletes folders.',
+  '- Projects: project_open switches the project of this window (refused while the user is busy in SDStudio) - read again before editing. project_create (with source it duplicates that project; sceneTemplate: true makes a hidden scene template) and project_batch_create never open what they make. project_folder creates folders, moves projects, sets folder colors, order and favorites; it never renames, moves or deletes folders.',
   '- Long jobs: a long call (project_create with source and includeImages: true) returns a jobId at once. Call job_status with that jobId (waitSeconds waits) until the status is done, failed or cancelled; job_cancel asks it to stop. While it runs, SDStudio shows a progress window and project_open and calls that need the user to confirm are refused. Job records last only while SDStudio runs.',
 ].join('\n\n');

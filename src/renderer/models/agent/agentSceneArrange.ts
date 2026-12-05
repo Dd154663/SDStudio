@@ -15,15 +15,20 @@
 // · 새 씬 이름은 프롬프트가 아니라 작성 방식 검사 대상이 아니다(edits 빈 목록).
 // · 되돌리기: 실행기 arrangeScenes 한 번 = 바깥 묶음 하나(recordSceneOrder + recordScenesCreated) = 1항목. 추가·복제한 씬의 되돌림 = 휴지통행.
 // · 배열 변경 메서드를 쓰지 않는다(소스 검사) — 사본은 concat·filter·slice 로만.
+// · add_from_template(묶음 3 파트 3-8) = 사람의 씬 템플릿 「프로젝트로 복사」(TemplateService.importSceneTemplate)와 같은 씬 복사·같은 번호 규칙
+//   (sceneArrange.numberedSceneName — 「이름_1」부터). 생성 씬만, 템플릿 순서로 맨 끝에, 덮어쓰기 없음(on_conflict = number | skip).
+//   템플릿 불러오기(비동기, 앱 쪽 실행기 sceneTemplateScenes)는 executeWrite **앞에서** 끝내고, 넣기는 같은 호출의 다른 연산과 함께
+//   동기 구간에서(되돌리기 1항목 — 넣은 씬의 되돌림 = 휴지통행). 같은 이름 판정은 화면(정확히 같은 이름)보다 엄격하게 대소문자·끝의 점/공백만
+//   다른 이름도 겹침으로 본다(sameSceneFolderName). 템플릿 하나의 씬 수에는 따로 상한이 없다 — 결과는 공용 크기 상한(sizedResult·sizedPreview)을 따른다.
 
 import { suggestFolderCopyName } from '../copyName';
 import { validateName } from '../nameRules';
-import { movedOrder, nameSortMoves, sameSceneFolderName } from '../sceneArrange';
+import { movedOrder, nameSortMoves, numberedSceneName, sameSceneFolderName } from '../sceneArrange';
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { revisionOfScene, sceneListRevisionOfSession } from './agentRevision';
-import { SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
+import { PROJECT_NAME_MAX_LENGTH, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   ALL_OR_NOTHING_HEAD,
   executeWrite,
@@ -42,17 +47,18 @@ import {
   WRITE_EDITS_MAX,
   writerAvailable,
 } from './agentWriteShared';
-import type { AgentArrangeLabelOp, AgentArrangeStep, Prepared } from './agentWriteShared';
+import type { AgentArrangeLabelOp, AgentArrangeStep, AgentSceneTemplateScenes, Prepared } from './agentWriteShared';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 
-export const SCENE_ARRANGE_OP_NAMES = ['add', 'duplicate', 'move', 'sort_by_name'] as const;
+export const SCENE_ARRANGE_OP_NAMES = ['add', 'duplicate', 'move', 'sort_by_name', 'add_from_template'] as const;
 export type SceneArrangeOpName = (typeof SCENE_ARRANGE_OP_NAMES)[number];
 
 export type SceneArrangeOp =
   | { op: 'add'; name: string }
   | { op: 'duplicate'; name: string; newName?: string }
   | { op: 'move'; name: string; before?: string; to?: 'first' | 'last' }
-  | { op: 'sort_by_name' };
+  | { op: 'sort_by_name' }
+  | { op: 'add_from_template'; template: string; onConflict: 'number' | 'skip' };
 
 export interface SceneArrangeInput {
   type: 'scene' | 'inpaint';
@@ -60,18 +66,23 @@ export interface SceneArrangeInput {
   ops: SceneArrangeOp[];
 }
 
-type OpKey = 'name' | 'new_name' | 'before' | 'to';
-const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'before', 'to'];
+type OpKey = 'name' | 'new_name' | 'before' | 'to' | 'template' | 'on_conflict';
+const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'before', 'to', 'template', 'on_conflict'];
 const OP_NEEDS: Readonly<Record<SceneArrangeOpName, readonly OpKey[]>> = {
   add: ['name'],
   duplicate: ['name'],
   move: ['name'],
   sort_by_name: [],
+  add_from_template: ['template'],
 };
 const OP_OPTIONAL: Readonly<Partial<Record<SceneArrangeOpName, readonly OpKey[]>>> = {
   duplicate: ['new_name'],
   move: ['before', 'to'],
+  add_from_template: ['on_conflict'],
 };
+
+export const FROM_TEMPLATE_INPAINT_REASON =
+  "add_from_template 은 생성 씬(type 'scene')만 됩니다 — 씬 템플릿의 생성 씬을 생성 씬 목록에 넣습니다(변형 씬은 불러오지 않음).";
 
 // ── 1. 입력 검증 ──
 
@@ -120,6 +131,15 @@ export function parseSceneArrange(args: unknown): SceneArrangeInput {
         }
         return { op: n, name: str('name') as string, ...(before !== undefined ? { before } : { to: to as 'first' | 'last' }) };
       }
+      case 'add_from_template': {
+        if (type !== 'scene') throw new ActionInputError(`${w}: ${FROM_TEMPLATE_INPAINT_REASON}`);
+        const template = itemString(o, 'template', w, PROJECT_NAME_MAX_LENGTH, { nonEmpty: true }) as string;
+        const onConflict = o.on_conflict;
+        if (onConflict !== undefined && onConflict !== 'number' && onConflict !== 'skip') {
+          throw new ActionInputError(`${w}: on_conflict 는 'number'(기본 — 「이름_1」처럼 번호를 붙임) 또는 'skip'(같은 이름은 넣지 않음)이어야 합니다.`);
+        }
+        return { op: n, template, onConflict: (onConflict ?? 'number') as 'number' | 'skip' };
+      }
       default:
         return { op: n };
     }
@@ -145,8 +165,21 @@ export interface SceneArrangeOpView {
   index?: number;
   /** sort_by_name: 자리가 바뀐 씬 수 */
   moved?: number;
+  /** add_from_template: 씬 템플릿 이름 */
+  template?: string;
+  /** add_from_template: 넣은 씬(넣은 이름, 템플릿 순서) */
+  added?: string[];
+  /** add_from_template: 번호가 붙어 이름이 바뀐 씬(from = 템플릿 안 이름, to = 넣은 이름) */
+  renamed?: { from: string; to: string }[];
+  /** add_from_template: 같은 이름이 있어 넣지 않은 씬(on_conflict skip) */
+  skipped?: string[];
+  /** add_from_template: 템플릿 안에서 읽지 못해 뺀 씬 수(사람 경로도 건너뜀) — 0 이면 없음 */
+  unreadable?: number;
   changed: boolean;
 }
+
+/** 불러 둔 씬 템플릿(이름 → 앱 쪽 불러오기 결과 중 성공한 것) */
+export type LoadedSceneTemplates = ReadonlyMap<string, Extract<AgentSceneTemplateScenes, { ok: true }>>;
 
 interface ArrangePlan {
   session: AgentSessionView;
@@ -184,7 +217,11 @@ function notFound(session: AgentSessionView, type: 'scene' | 'inpaint', name: st
 
 const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-export function prepareSceneArrange(session: AgentSessionView, input: SceneArrangeInput): Prepared<ArrangePlan> {
+export function prepareSceneArrange(
+  session: AgentSessionView,
+  input: SceneArrangeInput,
+  templates: LoadedSceneTemplates = new Map(),
+): Prepared<ArrangePlan> {
   const type = input.type;
   const map = type === 'scene' ? session.scenes : session.inpaints;
   const current = sceneListRevisionOfSession(session, type);
@@ -250,6 +287,44 @@ export function prepareSceneArrange(session: AgentSessionView, input: SceneArran
           changed,
         },
       ]);
+    } else if (op.op === 'add_from_template') {
+      if (type !== 'scene') return fail(at, op, FROM_TEMPLATE_INPAINT_REASON);
+      if (op.template === session.name) return fail(at, op, templateRefusalText({ ok: false, refusal: 'self' }));
+      const tpl = templates.get(op.template);
+      if (!tpl) return fail(at, op, templateRefusalText({ ok: false, refusal: 'load-failed' }));
+      // 같은 이름 = 정확히 같거나 대소문자·끝의 점/공백만 다름(화면보다 엄격 — 같은 이미지 폴더가 되므로)
+      const taken = (n: string) => order.includes(n) || order.some((o) => sameSceneFolderName(o, n));
+      let added: string[] = [];
+      let renamed: { from: string; to: string }[] = [];
+      let skipped: string[] = [];
+      for (const sc of tpl.scenes) {
+        const clash = taken(sc.name);
+        if (clash && op.onConflict === 'skip') {
+          skipped = skipped.concat([sc.name]);
+          continue;
+        }
+        // 화면 「프로젝트로 복사」와 같은 번호 규칙(「이름_1」부터 빈 번호)
+        const name = clash ? numberedSceneName(sc.name, taken) : sc.name;
+        const problem = newSceneNameProblem(name, order);
+        if (problem) return fail(at, op, `씬 템플릿 「${op.template}」의 씬 「${sc.name}」${name !== sc.name ? `(새 이름 「${name}」)` : ''}: ${problem}`);
+        order = order.concat([name]);
+        steps = steps.concat([{ kind: 'import', template: op.template, from: sc.name, name, make: sc.make }]);
+        createdNames = createdNames.concat([name]);
+        added = added.concat([name]);
+        if (name !== sc.name) renamed = renamed.concat([{ from: sc.name, to: name }]);
+      }
+      views = views.concat([
+        {
+          at,
+          op: 'add_from_template',
+          template: op.template,
+          added,
+          renamed,
+          skipped,
+          ...(tpl.unreadable > 0 ? { unreadable: tpl.unreadable } : {}),
+          changed: added.length > 0,
+        },
+      ]);
     } else {
       // 화면 대량 작업 「씬 이름순 정렬」을 그 종류 전체에 — 같은 이동 목록을 같은 뜻(movedOrder = Session.moveScene)으로
       let objs = order.map((name) => ({ name }));
@@ -290,6 +365,8 @@ function labelOpsOf(plan: ArrangePlan): AgentArrangeLabelOp[] {
           return { op: 'duplicate', name: v.name ?? '', newName: v.new_name ?? '' };
         case 'move':
           return { op: 'move', name: v.name ?? '' };
+        case 'add_from_template':
+          return { op: 'add_from_template', template: v.template ?? '', count: (v.added ?? []).length };
         default:
           return { op: 'sort_by_name' };
       }
@@ -338,14 +415,80 @@ function reportSceneArrange(deps: AgentReadDeps, plan: ArrangePlan, extra: { sav
         : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
     ...(extra.savedNow ? { savedNow: true } : {}),
   };
-  return sizedResult({ ...base, ops: plan.views }, () => ({ ...base, ops: plan.views.map(({ at, op, changed }) => ({ at, op, changed })) }));
+  return sizedResult({ ...base, ops: plan.views }, () => ({
+    ...base,
+    ops: plan.views.map(({ at, op, changed, template, added, renamed, skipped }) => ({
+      at,
+      op,
+      changed,
+      ...(template !== undefined
+        ? { template, addedCount: (added ?? []).length, renamedCount: (renamed ?? []).length, skippedCount: (skipped ?? []).length }
+        : {}),
+    })),
+  }));
 }
 
-function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput) {
+/** 씬 템플릿을 불러오지 못한 사유(아무것도 바꾸지 않음) */
+export function templateRefusalText(r: Extract<AgentSceneTemplateScenes, { ok: false }>): string {
+  const d = r.detail ? `(${r.detail})` : '';
+  switch (r.refusal) {
+    case 'not-template':
+      return '씬 템플릿으로 지정된 프로젝트가 아닙니다 — project_list 의 씬 템플릿 표시를 확인하세요.';
+    case 'self':
+      return '지금 열린 프로젝트 자신은 불러올 수 없습니다.';
+    case 'other-window':
+      return '그 씬 템플릿이 다른 SDStudio 창에 열려 있어 불러오지 않았습니다 — 그 창에서 닫은 뒤 다시 부르세요.';
+    case 'unavailable':
+      return `씬 템플릿 지정 목록을 읽지 못했습니다${d}.`;
+    case 'empty':
+      return `불러올 생성 씬이 없습니다${d}(변형 씬은 불러오지 않습니다).`;
+    default:
+      return `씬 템플릿을 불러오지 못했습니다${d}.`;
+  }
+}
+
+type TemplateLoad = { ok: true; templates: LoadedSceneTemplates } | { ok: false; result: AgentToolResult };
+
+/**
+ * add_from_template 의 씬 템플릿을 executeWrite 앞에서 불러 둔다(비동기 — 넣기는 동기 구간에서). 아무것도 쓰지 않는다.
+ * 하나라도 못 불러오면 전부 거부(사유를 템플릿마다).
+ */
+async function loadTemplates(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput): Promise<TemplateLoad> {
+  let names: string[] = [];
+  for (const op of input.ops) if (op.op === 'add_from_template' && !names.includes(op.template)) names = names.concat([op.template]);
+  if (names.length === 0) return { ok: true, templates: new Map() };
+  const session = requireWriteSession(ctx.deps);
+  const writer = ctx.deps.writer;
+  if (!writer?.sceneTemplateScenes) {
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: 'add_from_template', reason: '이 SDStudio 에서는 씬 템플릿 불러오기를 쓸 수 없습니다.' }]) };
+  }
+  let problems: { item: string; reason: string }[] = [];
+  let loaded: [string, Extract<AgentSceneTemplateScenes, { ok: true }>][] = [];
+  for (const name of names) {
+    let r: AgentSceneTemplateScenes;
+    try {
+      r = await writer.sceneTemplateScenes(name, session);
+    } catch (e) {
+      r = { ok: false, refusal: 'load-failed', detail: e instanceof Error && e.message ? e.message : String(e) };
+    }
+    if (r.ok) loaded = loaded.concat([[name, r]]);
+    else problems = problems.concat([{ item: `씬 템플릿 「${name}」`, reason: templateRefusalText(r) }]);
+  }
+  if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
+  return { ok: true, templates: new Map(loaded) };
+}
+
+async function runSceneArrange(input: SceneArrangeInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean): Promise<AgentToolResult> {
+  const loaded = await loadTemplates(ctx, input);
+  if (!loaded.ok) return loaded.result;
+  return executeWrite(ctx, steps(ctx, input, loaded.templates), previewOnly);
+}
+
+function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, templates: LoadedSceneTemplates) {
   const session = requireWriteSession(ctx.deps);
   return {
     session,
-    prepare: () => prepareSceneArrange(session, input),
+    prepare: () => prepareSceneArrange(session, input, templates),
     preview: (plan: ArrangePlan) => previewSceneArrange(plan),
     apply: (plan: ArrangePlan) => applyArrangePlan(ctx.deps, plan),
     report: (plan: ArrangePlan, _style: unknown, extra: { savedNow: boolean }) => reportSceneArrange(ctx.deps, plan, extra),
@@ -366,7 +509,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput) {
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  '씬 목록 하나의 구성을 바꿉니다: add = 빈 생성 씬을 끝에, duplicate = 복제(이미지 제외, 이름 기본 「이름 복사본」), move = before 씬 앞이나 to first·last, sort_by_name. 먼저 scene_list 로 읽어 listRevision 을 받으세요. 삭제는 scene_delete, 이름 변경은 scene_rename.';
+  '씬 목록 하나의 구성을 바꿉니다: add = 빈 생성 씬을 끝에, duplicate = 복제(이미지 제외, 이름 기본 「이름 복사본」), move = before 씬 앞이나 to first·last, sort_by_name, add_from_template = 씬 템플릿의 생성 씬을 끝에(이미지 제외, 같은 이름은 on_conflict number = 「이름_1」, skip = 뺌). 먼저 scene_list 로 읽어 listRevision 을 받으세요. 삭제는 scene_delete, 이름 변경은 scene_rename.';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_arrange',
@@ -400,6 +543,8 @@ export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, Ag
             new_name: NAME_PROP(),
             before: NAME_PROP(),
             to: { type: 'string', enum: ['first', 'last'] },
+            template: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
+            on_conflict: { type: 'string', enum: ['number', 'skip'] },
           },
           required: ['op'],
           additionalProperties: false,
@@ -416,6 +561,6 @@ export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, Ag
   targetScenes: (): readonly AgentSceneRef[] => [],
   available: writerAvailable,
   describe: (input) => `${sceneKindWord(input.type)} 씬 목록 구성 편집 ${input.ops.length}개 연산`,
-  run: (input, ctx) => executeWrite(ctx, steps(ctx, input), false),
-  preview: (input, ctx) => executeWrite(ctx, steps(ctx, input), true),
+  run: (input, ctx) => runSceneArrange(input, ctx, false),
+  preview: (input, ctx) => runSceneArrange(input, ctx, true),
 };

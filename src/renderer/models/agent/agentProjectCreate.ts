@@ -134,7 +134,9 @@ export type AgentProjectMakeRefusal =
   /** (이미지 포함 복제) 사람이 SDStudio 에서 일하는 중 — detail = projectOpenBlocker 의 사유 */
   | 'human-busy'
   /** (이미지 포함 복제) 원본에 대기 중·진행 중인 예약 생성이 있음 */
-  | 'queue-pending';
+  | 'queue-pending'
+  /** (씬 템플릿 만들기 — 파트 3-8) 씬 템플릿 지정 목록을 저장할 수 없는 상태(읽기 실패·쓰기 충돌) */
+  | 'not-writable';
 
 /** 앱 쪽 결과(던지지 않는다) */
 export type AgentProjectMakeOutcome =
@@ -147,6 +149,10 @@ export type AgentProjectMakeOutcome =
       folder: string;
       /** 폴더로 옮기지 못한 사유(옮길 폴더가 있었는데 못 옮겼을 때만 — 그때 프로젝트는 최상위) */
       moveError?: string;
+      /** (씬 템플릿 만들기 — 파트 3-8) 숨김 씬 템플릿 지정을 저장했는가(false = 만들었지만 일반 프로젝트로 보임). 다른 갈래는 없음. */
+      designated?: boolean;
+      /** (씬 템플릿 만들기) 지정 저장이 던진 오류 */
+      designateError?: string;
     }
   | { ok: false; changed: false; refusal: AgentProjectMakeRefusal; detail?: string };
 
@@ -227,6 +233,8 @@ function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefine
       return `사용자가 SDStudio 에서 작업 중이라(${humanBusyText(detail)}) 시작하지 않았습니다 — 이미지 포함 복제는 복사하는 동안 화면을 진행 창으로 막으므로, 사용자가 하던 일을 마친 뒤 다시 시도하세요.`;
     case 'queue-pending':
       return `원본 프로젝트에 대기 중이거나 진행 중인 예약 생성이 있어 복제하지 않았습니다${d} — 생성이 끝난 뒤 다시 부르세요(복사 도중 생긴 이미지는 사본에서 빠지므로).`;
+    case 'not-writable':
+      return `씬 템플릿 지정 목록을 저장할 수 없는 상태라(읽기 실패 또는 다른 창과의 쓰기 충돌) 만들지 않았습니다${d} — 사용자에게 알려 주세요(SDStudio 의 씬 템플릿 관리 창을 열어 「다시 읽기」로 풀릴 수 있습니다).`;
     default:
       return `프로젝트 ${what}를 하지 않았습니다.`;
   }
@@ -311,13 +319,30 @@ export interface ProjectCreateInput {
   template: string | undefined;
 }
 
-/** project_create 의 입력 — source 가 있으면 복제 갈래(ProjectDuplicateInput — 2026-12-04 통폐합 1군 전의 project_duplicate) */
-export type ProjectCreateCallInput = ProjectCreateInput | ProjectDuplicateInput;
+/**
+ * project_create 의 입력 — source 가 있으면 복제 갈래(ProjectDuplicateInput — 2026-12-04 통폐합 1군 전의 project_duplicate),
+ * sceneTemplate: true 면 씬 템플릿 갈래(ProjectSceneTemplateInput — 묶음 3 파트 3-8, source 유무와 함께)
+ */
+export type ProjectCreateCallInput = ProjectCreateInput | ProjectDuplicateInput | ProjectSceneTemplateInput;
 
-const isDuplicateInput = (input: ProjectCreateCallInput): input is ProjectDuplicateInput => 'source' in input;
+/** 씬 템플릿 갈래의 입력(파트 3-8) — source 없음 = 빈 씬 템플릿(name 필수), 있음 = 그 프로젝트를 이미지 없이 복사(name 선택) */
+export interface ProjectSceneTemplateInput {
+  sceneTemplate: true;
+  source?: string;
+  name?: string;
+}
+
+const isSceneTemplateInput = (input: ProjectCreateCallInput): input is ProjectSceneTemplateInput => 'sceneTemplate' in input;
+const isDuplicateInput = (input: ProjectCreateCallInput): input is ProjectDuplicateInput =>
+  'source' in input && !isSceneTemplateInput(input);
 
 export function parseProjectCreate(args: unknown): ProjectCreateCallInput {
-  const obj = readArgs(args, ['name', 'folder', 'template', 'source', 'includeImages']);
+  const obj = readArgs(args, ['name', 'folder', 'template', 'source', 'includeImages', 'sceneTemplate']);
+  const sceneTemplate = obj.sceneTemplate;
+  if (sceneTemplate !== undefined && typeof sceneTemplate !== 'boolean') {
+    throw new ActionInputError('sceneTemplate 은 true 또는 false 여야 합니다(빼면 false — 보통 프로젝트).');
+  }
+  if (sceneTemplate === true) return parseSceneTemplate(obj);
   if (obj.source !== undefined) {
     if (obj.folder !== undefined) throw new ActionInputError('source(복제)와 folder 는 함께 쓸 수 없습니다(사본은 원본과 같은 폴더에 들어갑니다).');
     if (obj.template !== undefined) throw new ActionInputError('source(복제)와 template 은 함께 쓸 수 없습니다(사본은 원본의 내용을 그대로 씁니다).');
@@ -496,6 +521,34 @@ function parseProjectDuplicate(obj: Record<string, unknown>): ProjectDuplicateIn
   return { source, name: name as string | undefined, ...(includeImages === true ? { includeImages: true as const } : {}) };
 }
 
+/** 씬 템플릿 갈래의 칸(sceneTemplate: true — source·name). folder·template·includeImages: true 는 입력 오류. */
+function parseSceneTemplate(obj: Record<string, unknown>): ProjectSceneTemplateInput {
+  if (obj.folder !== undefined) throw new ActionInputError('sceneTemplate 과 folder 는 함께 쓸 수 없습니다(씬 템플릿은 숨김 프로젝트라 폴더에 넣지 않습니다).');
+  if (obj.template !== undefined) throw new ActionInputError('sceneTemplate 과 template 은 함께 쓸 수 없습니다(빈 씬 템플릿 또는 source 의 사본만 만듭니다).');
+  if (obj.includeImages === true) throw new ActionInputError('sceneTemplate 과 includeImages: true 는 함께 쓸 수 없습니다(씬 템플릿은 이미지 없이 만듭니다).');
+  if (obj.includeImages !== undefined && obj.includeImages !== false) {
+    throw new ActionInputError('includeImages 는 true 또는 false 여야 합니다(빼면 false — 이미지 미포함).');
+  }
+  if (obj.includeImages === false && obj.source === undefined) {
+    throw new ActionInputError('includeImages 는 source(복제할 프로젝트)와 함께만 쓸 수 있습니다.');
+  }
+  const source = obj.source;
+  if (source !== undefined && (typeof source !== 'string' || source.length === 0 || source.length > PROJECT_NAME_MAX_LENGTH)) {
+    throw new ActionInputError(`source 는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list 의 name 그대로).`);
+  }
+  const name = obj.name;
+  if (source === undefined) {
+    if (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH) {
+      throw new ActionInputError(`빈 씬 템플릿은 name 이 필요합니다(1~${PROJECT_NAME_MAX_LENGTH}자 — 프로젝트를 복사해 만들려면 source 를 넣으세요).`);
+    }
+    return { sceneTemplate: true, name };
+  }
+  if (name !== undefined && (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH)) {
+    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(빼면 「원본 이름 복사본」).`);
+  }
+  return { sceneTemplate: true, source: source as string, ...(name !== undefined ? { name: name as string } : {}) };
+}
+
 interface DuplicatePlan {
   source: string;
   /** 사본 이름(지정 또는 지금 목록 기준의 제안) */
@@ -601,6 +654,160 @@ function duplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplica
       return {
         tool: 'project_create' as const,
         label: projectDuplicateLabel(plan.source, name),
+        changedCount: 1,
+        targets: [name],
+        project: name,
+        createdProject: name,
+      };
+    },
+  };
+}
+
+// ── 씬 템플릿 만들기(묶음 3 파트 3-8 — project_create 의 sceneTemplate: true) ──
+//
+// 사람의 씬 템플릿 만들기와 같은 범위: source 없음 = 빈 씬 템플릿(사람의 「빈 씬 템플릿」 — 사람은 만든 뒤 열지만 에이전트는 열지 않는다),
+// source 있음 = 그 프로젝트의 얕은 사본(생성 씬·사전 세팅·조각 — 이미지·변형 씬 없음)을 숨김 씬 템플릿으로(관리 창 「현재 씬 전체로 만들기」·
+// 「복제」, 서랍 「씬 템플릿으로 만들기」). 원본이 씬 템플릿이어도 된다(관리 창 「복제」). 폴더에 넣지 않는다(사람도 넣지 않음 — 최상위).
+// 실제 만들기·지정은 실행기 makeSceneTemplate 한 번(앱 쪽 models/agentSceneTemplateApp.ts — 쓰기 가능 확인 → 재스캔 → 같은 동기 구간의 이름
+// 확인 → 서비스 시작 → 지정). 되돌리기 기록 없음·recovery trash(사람은 씬 템플릿 관리 창에서 삭제 → 프로젝트 휴지통 30일).
+
+export const SCENE_TEMPLATE_SCOPE_NOTE =
+  '씬 템플릿은 이미지 없는 숨김 프로젝트입니다 — 생성 씬·사전 세팅·조각 같은 설정만 옮기고 변형 씬·생성 이미지·바이브 같은 첨부 파일은 옮기지 않습니다(사람의 「씬 템플릿으로 만들기」와 같은 범위). 사람의 프로젝트 목록에는 보이지 않고 씬 템플릿 관리 창에 나옵니다.';
+export const SCENE_TEMPLATE_EMPTY_NOTE =
+  '빈 씬 템플릿입니다(씬 없음) — 씬을 채우려면 project_open 으로 연 뒤 scene_arrange 등으로 고치세요.';
+export const SCENE_TEMPLATE_NOT_DESIGNATED_NOTE =
+  '프로젝트는 만들었지만 씬 템플릿 지정 목록을 저장하지 못해 일반 프로젝트로 보입니다(사람이 만들 때와 같은 드문 경우 — 다른 창과의 쓰기 충돌 등). 사용자에게 알려 주세요.';
+
+export function sceneTemplateCreateLabel(name: string, source?: string): string {
+  return source === undefined ? `에이전트: 빈 씬 템플릿 만들기 「${name}」` : `에이전트: 씬 템플릿 만들기 「${source}」 → 「${name}」`;
+}
+
+interface SceneTemplatePlan {
+  source?: string;
+  name: string;
+  nameGiven: boolean;
+}
+
+const TEMPLATES_UNAVAILABLE_TEXT = `씬 템플릿 지정 목록을 읽지 못한 상태라 만들지 않았습니다 — 사용자에게 알려 주세요(SDStudio 의 씬 템플릿 관리 창을 열어 「다시 읽기」로 풀릴 수 있습니다). ${PROJECT_MAKE_NOTHING}`;
+
+/** 씬 템플릿의 원본 확인(메모리 스냅숏 + 바쁨) — 씬 템플릿 원본은 허용, 숨김인데 씬 템플릿이 아니면 내부 프로젝트로 거부 */
+function templateSourceProblem(source: string, snap: AgentProjectListSnapshot, writer: AgentWriteOps): AgentToolResult | null {
+  if (!snap.names.includes(source)) return toolError(projectMakeRefusalText('not-found', source, '만들기'));
+  if (snap.hidden.includes(source) && !snap.sceneTemplates.includes(source)) {
+    return toolError(projectMakeRefusalText('internal', undefined, '만들기'));
+  }
+  if (writer.projectBusyByName?.(source)) return toolError(projectMakeRefusalText('busy', source, '만들기'));
+  return null;
+}
+
+async function prepareSceneTemplate(input: ProjectSceneTemplateInput, deps: AgentReadDeps): Promise<WorkspacePrepared<SceneTemplatePlan>> {
+  const writer = writerWith(deps, 'makeSceneTemplate');
+  if (!writer) return no(PROJECT_MAKE_UNAVAILABLE);
+  const read = readSnapshot(deps);
+  if (!read.ok) return read;
+  const snap = read.snap;
+  if (snap.templatesUnavailable) return no(TEMPLATES_UNAVAILABLE_TEXT);
+  if (input.source !== undefined) {
+    const bad = templateSourceProblem(input.source, snap, writer);
+    if (bad) return { ok: false, result: bad };
+    // 다른 창에 열림(읽기만 — 앱 쪽이 시작 전에 다시 본다). 모르면 앱 쪽에 맡긴다.
+    if (deps.projectOpenElsewhere) {
+      let elsewhere: boolean | undefined;
+      try {
+        elsewhere = await deps.projectOpenElsewhere(input.source);
+      } catch {
+        elsewhere = undefined;
+      }
+      if (elsewhere === true) return no(projectMakeRefusalText('other-window', input.source, '만들기'));
+    }
+  }
+  const nameGiven = input.name !== undefined;
+  const name = input.name ?? suggestDuplicateName(input.source as string, snap.names);
+  const problem = agentProjectNameProblem(name, snap.names);
+  if (problem) return no(`${nameGiven ? '' : `제안한 이름 「${name}」 이 맞지 않습니다 — name 을 직접 넣으세요. `}${problem} ${PROJECT_MAKE_NOTHING}`);
+  return { ok: true, plan: { ...(input.source !== undefined ? { source: input.source } : {}), name, nameGiven } };
+}
+
+function recheckSceneTemplate(plan: SceneTemplatePlan, deps: AgentReadDeps): AgentToolResult | null {
+  const writer = deps.writer;
+  if (!writer) return toolError(PROJECT_MAKE_UNAVAILABLE);
+  const read = readSnapshot(deps);
+  if (!read.ok) return read.result;
+  if (read.snap.templatesUnavailable) return toolError(TEMPLATES_UNAVAILABLE_TEXT);
+  if (plan.source !== undefined) {
+    const bad = templateSourceProblem(plan.source, read.snap, writer);
+    if (bad) return bad;
+  }
+  // 제안 이름은 앱 쪽이 재스캔 뒤 다시 정한다 — 지정 이름만 여기서 다시 본다
+  if (plan.nameGiven) {
+    const problem = agentProjectNameProblem(plan.name, read.snap.names);
+    if (problem) return toolError(`${problem} ${PROJECT_MAKE_NOTHING}`);
+    if (writer.projectBusyByName?.(plan.name)) return toolError(projectMakeRefusalText('busy', plan.name, '만들기'));
+  }
+  return null;
+}
+
+function previewSceneTemplate(plan: SceneTemplatePlan): AgentToolResult {
+  return okResult({
+    preview: true,
+    wouldCreate: { name: plan.name, folder: '' },
+    sceneTemplate: true,
+    ...(plan.source !== undefined ? { source: plan.source } : {}),
+    nameSuggested: !plan.nameGiven,
+    note: [
+      `${PREVIEW_NOTE} ${PROJECT_MAKE_NOTHING}`,
+      plan.source === undefined ? SCENE_TEMPLATE_EMPTY_NOTE : SCENE_TEMPLATE_SCOPE_NOTE,
+      ...(plan.nameGiven ? [] : ['이름은 실행 때의 목록으로 다시 정하므로 달라질 수 있습니다.']),
+      PROJECT_MAKE_RESCAN_NOTE,
+      '실행해도 만든 씬 템플릿을 자동으로 열지 않습니다.',
+    ].join(' '),
+  }).result;
+}
+
+function reportSceneTemplate(deps: AgentReadDeps, plan: SceneTemplatePlan, outcome: AgentProjectMakeOutcome | null): AgentToolResult {
+  if (outcome && outcome.ok) {
+    const designated = outcome.designated === true;
+    return reportMade(
+      deps,
+      outcome,
+      '만들기',
+      {
+        sceneTemplate: designated,
+        ...(plan.source !== undefined ? { source: plan.source } : {}),
+        ...(designated ? {} : { sceneTemplateDesignated: false, ...(outcome.designateError ? { designateError: outcome.designateError } : {}) }),
+      },
+      [
+        ...(designated ? [] : [SCENE_TEMPLATE_NOT_DESIGNATED_NOTE]),
+        plan.source === undefined ? SCENE_TEMPLATE_EMPTY_NOTE : SCENE_TEMPLATE_SCOPE_NOTE,
+      ],
+    );
+  }
+  return reportMade(deps, outcome, '만들기', {}, []);
+}
+
+function sceneTemplateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectSceneTemplateInput) {
+  const deps = ctx.deps;
+  return {
+    prepare: () => prepareSceneTemplate(input, deps),
+    recheck: (plan: SceneTemplatePlan) => recheckSceneTemplate(plan, deps),
+    preview: (plan: SceneTemplatePlan) => previewSceneTemplate(plan),
+    // 첫 await 전에 앱 쪽 함수가 시작된다(그 안의 쓰기 가능 확인 → 재스캔 → 같은 동기 구간의 이름 확인 → 서비스 시작이 최종 방어선)
+    apply: (plan: SceneTemplatePlan) =>
+      deps.writer!.makeSceneTemplate!(
+        {
+          ...(plan.source !== undefined ? { source: plan.source } : {}),
+          ...(plan.nameGiven || plan.source === undefined ? { name: plan.name } : {}),
+        },
+        ctx.signal,
+      ),
+    report: (plan: SceneTemplatePlan, extra: { outcome: AgentProjectMakeOutcome | null }) => reportSceneTemplate(deps, plan, extra.outcome),
+    reportFailure: (_plan: SceneTemplatePlan, error: unknown) =>
+      toolError(`씬 템플릿 만들기에 실패했습니다(${errText(error)}). ${PROJECT_MAKE_PARTIAL_NOTE}`),
+    activity: (plan: SceneTemplatePlan, outcome: AgentProjectMakeOutcome) => {
+      const name = outcome.ok ? outcome.name : plan.name;
+      return {
+        tool: 'project_create' as const,
+        label: sceneTemplateCreateLabel(name, plan.source),
         changedCount: 1,
         targets: [name],
         project: name,
@@ -759,10 +966,11 @@ function deepDuplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDup
 // ── project_create 정의(만들기 + source 인자의 복제 — 2026-12-04 통폐합 1군) ──
 
 export const PROJECT_CREATE_DESCRIPTION =
-  '새 프로젝트를 만듭니다(열지 않음, 되돌리기 없음). folder = 이미 있는 폴더, template = project_list 의 projectTemplates id(빼면 폴더 기본 템플릿, 없으면 빈 기본값). source = 그 프로젝트를 같은 폴더에 복제(name 생략 = 「원본 이름 복사본」, 기본은 이미지 미포함, includeImages: true 면 이미지까지 복사하는 긴 작업 — jobId → job_status).';
+  '새 프로젝트를 만듭니다(열지 않음, 되돌리기 없음). folder = 있는 폴더, template = project_list 의 projectTemplates id(빼면 폴더 기본, 없으면 빈 기본값). source = 그 프로젝트를 같은 폴더에 복제(name 생략 = 「원본 이름 복사본」, includeImages: true 면 이미지까지 — 긴 작업, jobId → job_status). sceneTemplate: true = 숨김 씬 템플릿으로(source 있으면 이미지 없이 복사, 없으면 빈 것).';
 
 /** 실행·미리보기 — source 유무로 만들기·복제(이미지 미포함·포함)의 단계가 갈린다(단계 함수는 종전 그대로) */
 function runProjectCreate(input: ProjectCreateCallInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean) {
+  if (isSceneTemplateInput(input)) return executeWorkspaceWrite(ctx, sceneTemplateSteps(ctx, input), previewOnly);
   if (!isDuplicateInput(input)) return executeWorkspaceWrite(ctx, createSteps(ctx, input), previewOnly);
   return input.includeImages
     ? executeWorkspaceWrite(ctx, deepDuplicateSteps(ctx, input), previewOnly)
@@ -796,18 +1004,25 @@ export const PROJECT_CREATE_DEF: ActionDef<ProjectCreateCallInput, AgentToolResu
       includeImages: {
         type: 'boolean',
       },
+      sceneTemplate: {
+        type: 'boolean',
+      },
     },
     // name 은 만들기(source 없음)에서만 필수 — 평평한 스키마로는 적을 수 없어 parse 가 본다
     additionalProperties: false,
   },
   parse: parseProjectCreate,
   // 사람이 만들거나 복제할 때 확인 창이 없다(이름 입력·템플릿 고르기, 이미지 포함/미포함 고르기만).
-  // 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A8·A9·A10)
+  // 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A8·A9·A10·A12)
   humanConfirm: false,
   recovery: 'trash',
   available: writerAvailable,
   describe: (input) =>
-    isDuplicateInput(input)
+    isSceneTemplateInput(input)
+      ? input.source !== undefined
+        ? `씬 템플릿 만들기(「${input.source}」 복사)`
+        : `빈 씬 템플릿 「${input.name ?? ''}」 만들기`
+      : isDuplicateInput(input)
       ? `프로젝트 「${input.source}」 복제(${input.includeImages ? '이미지 포함' : '이미지 미포함'})`
       : `프로젝트 「${input.name}」 만들기`,
   run: (input, ctx) => runProjectCreate(input, ctx, false),
