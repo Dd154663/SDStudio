@@ -225,6 +225,7 @@ const AGENT_FILES = [
   'agentActions.ts',
   'agentBatchInsertTool.ts',
   'agentBridge.ts',
+  'agentCharacterPresetWrite.ts', // 프로젝트 캐릭터 프리셋 읽기·쓰기 character_preset_write(순수 — 대입은 실행기 applyCharacterPresetWrite 로만)
   'agentComboEdit.ts',
   'agentConfirm.ts',
   'agentEndpoint.ts',
@@ -295,6 +296,7 @@ const RUNTIME_IMPORTS: Record<string, readonly RuleImport[]> = RULES.runtimeImpo
  */
 const PURE_MODULES = [
   'renderer/backends/imageGen.ts', // 열거형·해상도 표·인터페이스(값 import 는 아래 TYPE_ONLY_BY_USAGE 하나)
+  'renderer/models/appliedCharacterPreset.ts', // 적용 중인 캐릭터 프리셋 이름 appliedCharacterPresetNamesOf(화면의 appliedCharacterPresetNames 와 같은 함수 — 형식 import 뿐)
   'renderer/models/agentTrashMark.ts', // 휴지통 에이전트 표시의 형식·상수(덩어리 1 파트 1-2 — 불러오는 것 없음). 도구 문구의 보관 일수 AGENT_TRASH_RETENTION_DAYS
   'renderer/models/Tags.ts', // 형식만
   'renderer/models/artistTags.ts', // 작가 태그 글자 규칙
@@ -676,7 +678,7 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
   test('도구 목록(tools/list — desktop)의 JSON 에 없다', () => {
     const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
     expect(removedNameHits(json)).toEqual([]);
-    expect(AGENT_ACTIONS.defs).toHaveLength(25);
+    expect(AGENT_ACTIONS.defs).toHaveLength(26);
   });
 
   test('서버 안내문에 없다', () => {

@@ -10,6 +10,7 @@ import { ActionInputError, optInt, optString, readArgs } from './agentActions';
 import { AgentToolResult, toolError } from './agentEndpoint';
 import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject, sanitizeForAgent } from './agentReadShared';
 import { pieceGroupRevision, pieceLibraryRevision, presetListRevision, presetRevision } from './agentRevision';
+import { characterPresetsDetail } from './agentCharacterPresetWrite';
 import {
   AGENT_RESULT_MAX_BYTES,
   PIECE_GROUP_MAX_LENGTH,
@@ -49,14 +50,20 @@ function mapEntries<V>(map: ReadonlyMap<string, V> | undefined): [string, V][] {
 interface PresetDetailInput {
   workflow: string | undefined;
   name: string | undefined;
+  /** true = 사전 세팅 대신 이 프로젝트의 캐릭터 프리셋 목록(agentCharacterPresetWrite.characterPresetsDetail) */
+  characterPresets?: boolean;
 }
 
 export function parsePresetDetail(args: unknown): PresetDetailInput {
-  const obj = readArgs(args, ['workflow', 'name']);
-  return {
-    workflow: nonEmptyString(obj, 'workflow', WORKFLOW_TYPE_MAX_LENGTH),
-    name: nonEmptyString(obj, 'name', PRESET_NAME_MAX_LENGTH),
-  };
+  const obj = readArgs(args, ['workflow', 'name', 'characterPresets']);
+  const cp = obj.characterPresets;
+  if (cp !== undefined && typeof cp !== 'boolean') throw new ActionInputError('characterPresets 는 true 또는 false 여야 합니다.');
+  const workflow = nonEmptyString(obj, 'workflow', WORKFLOW_TYPE_MAX_LENGTH);
+  const name = nonEmptyString(obj, 'name', PRESET_NAME_MAX_LENGTH);
+  if (cp === true && (workflow !== undefined || name !== undefined)) {
+    throw new ActionInputError('characterPresets: true 는 workflow·name 과 함께 쓰지 않습니다(캐릭터 프리셋 목록만 읽음).');
+  }
+  return { workflow, name, ...(cp === true ? { characterPresets: true } : {}) };
 }
 
 type FieldSource = 'preset' | 'shared' | 'session';
@@ -306,6 +313,7 @@ export function presetListRevisionOf(session: AgentSessionView): string {
 
 export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = requireSession(deps);
+  if (input.characterPresets) return characterPresetsDetail(session);
   const sel = session.selectedWorkflow;
   const resolved = resolvePresetTarget(session, deps, input);
   if (!resolved.ok) return resolved.error;

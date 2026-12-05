@@ -59,6 +59,8 @@
 //   · 생성 씬 내용 통째로 쓰기(scene_write): editScenesFields(바뀌는 씬들, 바뀌는 칸의 합집합) 한 번 = 1항목. 그 안에서 준비 단계와 같은
 //     sceneContentWrite.applySceneContent — 새 조각은 PromptPiece.fromJSON + uuid, 새 씬 캐릭터 id 는 uuid, 캐릭터 방식은
 //     sceneCharacterPrompts.setSceneCharacterPromptMode(방식과 useSceneCharacterPrompts 를 함께 — 단일 출처). 새 기록 함수·저장 경로 없음.
+//   · 프로젝트 캐릭터 프리셋 쓰기(character_preset_write): 실제 호출(기록 함수·줄어듦 확인·통째 되돌림)은 models/agentCharacterPresetApp.ts.
+//     여기서는 넘기기만 한다(되돌리기 1항목을 잡는 marked 로 감쌈).
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -111,6 +113,7 @@ import { loadSceneTemplateForAgent, makeSceneTemplateForAgent } from '../agentSc
 import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
 import { inspectDeepCopyForAgent, startDeepDuplicateForAgent } from '../agentProjectDeepCopyApp';
 import { batchCreateProjectsForAgent, projectBatchAxesForAgent } from '../agentProjectBatchApp';
+import { applyCharacterPresetWriteForAgent, characterPresetBlockForAgent } from '../agentCharacterPresetApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
@@ -544,6 +547,11 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       marked(s, label, () => applySceneContentsNow(s, items, keys, label));
     },
+    characterPresetBlockNow: () => characterPresetBlockForAgent(),
+    applyCharacterPresetWrite(session, steps, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => applyCharacterPresetWriteForAgent(s, steps, label, { service }));
+    },
     sceneCharacterPromptModeOf: (scene) => getSceneCharacterPromptMode(scene as unknown as Scene),
     editComboSlots(session, scene, ops, rule, label) {
       const s = session as unknown as Session;
@@ -665,6 +673,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       batchInsert: (count) => UNDO_TEXT.agentBatchInsert(count),
       comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
       sceneWrite: (names) => UNDO_TEXT.agentSceneWrite(names),
+      characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
       // 실제로 바뀐 연산이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기 — 문구는 UNDO_TEXT 한 곳)
       sceneArrange: (kindWord, changed) => {
         const one = changed.length === 1 ? changed[0] : undefined;

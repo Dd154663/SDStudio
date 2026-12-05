@@ -197,6 +197,7 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'project_batch_create',
     // 생성 씬 내용 통째로 쓰기(맨 뒤)
     'scene_write',
+    'character_preset_write',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);

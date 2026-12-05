@@ -100,8 +100,9 @@
     "by": "batch_insert"
   },
   "global:character-presets": {
-    "later": "A7",
-    "note": "캐릭터 프리셋 관리·적용 — 결정 5"
+    "by": "character_preset_write",
+    "partial": true,
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브/레퍼런스/대표 이미지 편집은 하지 않음(2026-12-05 사용자 결정)"
   },
   "global:delete-session": {
     "later": "A5",
@@ -404,8 +405,9 @@
     "note": "작가 라이브러리(전역 스택)"
   },
   "recorded:addCharacterPresetRecorded": {
-    "later": "A7",
-    "note": "캐릭터 프리셋 추가·복제 — 결정 5(캐릭터 프리셋은 A7)"
+    "by": "character_preset_write",
+    "partial": true,
+    "note": "캐릭터 프리셋 추가·복제 — character_preset_write 의 새 이름·copy_from(이름은 준 그대로, 겹치면 거부). 새로 만들 때 바이브·레퍼런스·대표 이미지를 넣는 것은 하지 않음"
   },
   "recorded:applyBatchInsertRecorded": {
     "by": "batch_insert"
@@ -838,8 +840,9 @@
     "note": "해상도 — 결정 5(비용 값)"
   },
   "toolbar:character-presets": {
-    "later": "A7",
-    "note": "캐릭터 프리셋 관리·적용 — 결정 5"
+    "by": "character_preset_write",
+    "partial": true,
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브/레퍼런스/대표 이미지 편집은 하지 않음(2026-12-05 사용자 결정)"
   },
   "toolbar:delete-session": {
     "later": "A5",
@@ -975,8 +978,9 @@
     "note": "씬 편집 창 「기본 캐릭터 프롬프트」 순서 — 조사 표에 없음"
   },
   "undo:editCharacterPresets": {
-    "later": "A7",
-    "note": "캐릭터 프리셋 적용·해제 — 결정 5"
+    "by": "character_preset_write",
+    "partial": true,
+    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). 삭제·이지 모드 적용은 하지 않음"
   },
   "undo:editPieceGroups": {
     "by": "piece_edit",

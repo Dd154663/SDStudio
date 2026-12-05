@@ -100,7 +100,7 @@ import { v4 } from 'uuid';
 import { Resolution, resolutionMap } from '../backends/imageGen';
 import { ProgressDialog } from '../componenets/ProgressWindow';
 import { migratePieceLibrary } from './legacy';
-import { appliedCharacterPresetNameOf, appliedCharacterPresetOf } from './appliedCharacterPreset';
+import { appliedCharacterPresetNameOf, appliedCharacterPresetNamesOf, appliedCharacterPresetOf } from './appliedCharacterPreset';
 import {
   EMPTY_SCENE_SELECTION,
   SceneKind,
@@ -203,24 +203,8 @@ export class AppState {
    *  별도 필드 없이 shared 항목들의 fromPreset 태그에서 유도(첫 등장 순서 유지) —
    *  스키마 추가가 없어 구버전과 그대로 호환된다. */
   get appliedCharacterPresetNames(): string[] {
-    const session = this.curSession;
-    if (!session) return [];
-    const workflowType = session.selectedWorkflow?.workflowType;
-    if (!workflowType) return [];
-    const shared = session.presetShareds.get(workflowType);
-    if (!shared) return [];
-    const names: string[] = [];
-    const collect = (items: any[] | undefined) => {
-      for (const item of items || []) {
-        if (item?.fromPreset && !names.includes(item.fromPreset)) {
-          names.push(item.fromPreset);
-        }
-      }
-    };
-    collect(shared.characterPrompts);
-    collect(shared.vibes);
-    collect(shared.characterReferences);
-    return names;
+    // 규칙의 단일 출처(appliedCharacterPreset.ts — 에이전트의 캐릭터 프리셋 읽기·쓰기도 같은 함수)
+    return appliedCharacterPresetNamesOf(this.curSession);
   }
 
   // 이미지 클립보드
@@ -801,6 +785,14 @@ export class AppState {
         ? `"${removed[0]}" 프리셋이 해제되었습니다 (연결 항목 함께 제거)`
         : `프리셋 ${removed.length}개가 해제되었습니다 (연결 항목 함께 제거)`,
     );
+  }
+
+  // 일괄 해제 코어(토스트·되돌리기 기록 없음) — 부르는 쪽이 기록(editCharacterPresets)을 연다. 에이전트의 캐릭터 프리셋 쓰기
+  // (models/agentCharacterPresetApp.ts)가 쓴다. 코어가 처리한 이름을 돌려준다(removeAppliedCharacterPresets 와 같은 판정 — 공용 설정이
+  // 있으면 적용 여부와 무관하게 포함). 대상 = 지금 열린 프로젝트(curSession). 기존 해제 함수·호출부는 그대로.
+  @action
+  removeAppliedCharacterPresetsQuiet(names: string[]): string[] {
+    return names.filter((n) => this.removeAppliedCharacterPresetCore(n));
   }
 
   // 해제 코어 (토스트 없음) — 개별/일괄 해제가 공유

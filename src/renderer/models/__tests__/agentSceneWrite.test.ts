@@ -435,6 +435,6 @@ describe('scene_write — 계획 모드·작성 방식 검사·정의', () => {
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.scenes.items.additionalProperties).toBeUndefined();
     expect(schema.properties.scenes.items.required).toEqual(['name', 'revision']);
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-1)).toEqual(['scene_write']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-2)).toEqual(['scene_write', 'character_preset_write']);
   });
 });

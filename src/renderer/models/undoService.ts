@@ -357,6 +357,13 @@ export const UNDO_TEXT = {
   // scene_write — 생성 씬 내용 통째로 쓰기(여러 씬 = 1항목)
   agentSceneWrite: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 씬 내용 쓰기: ${names[0]}` : `에이전트: 씬 내용 쓰기 ${names.length}개 씬`,
+  // character_preset_write — 프로젝트 캐릭터 프리셋 만들기·복제·고침·이름·순서·적용·해제(한 호출 = 1항목). names = 다룬 프리셋(순서만이면 빈 목록)
+  agentCharacterPresetWrite: (names: readonly string[]) =>
+    names.length === 0
+      ? '에이전트: 캐릭터 프리셋 순서 바꾸기'
+      : names.length === 1
+        ? `에이전트: 캐릭터 프리셋 쓰기: ${names[0]}`
+        : `에이전트: 캐릭터 프리셋 쓰기 ${names.length}개`,
   // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
   agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
   agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,

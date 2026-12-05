@@ -223,7 +223,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'preset_detail',
     '사전 세팅 상세',
-    '열린 프로젝트의 사전 세팅 하나(workflow·name 생략 = 지금 고른 것, 목록도 줌): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다.',
+    '열린 프로젝트의 사전 세팅 하나(workflow·name 생략 = 지금 고른 것, 목록도 줌): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다. characterPresets: true(다른 입력 없이) = 캐릭터 프리셋 목록(character_preset_write 의 revision).',
     {
       workflow: {
         type: 'string',
@@ -235,6 +235,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
         minLength: 1,
         maxLength: PRESET_NAME_MAX_LENGTH,
       },
+      characterPresets: { type: 'boolean' },
     },
   ),
   def(

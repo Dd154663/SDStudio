@@ -603,7 +603,7 @@ describe('입력·설명·확인 창 글', () => {
       expect(d).toContain(phrase);
     }
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('prompt_replace replaces a word or tag everywhere at once (call it with dry_run first, then with expected_matches)');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('prompt_replace replaces a word or tag everywhere at once.');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('no tool can change it');

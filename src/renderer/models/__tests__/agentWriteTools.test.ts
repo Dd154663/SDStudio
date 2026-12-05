@@ -593,6 +593,7 @@ describe('관문·접속점', () => {
       'project_batch_create',
       // 생성 씬 내용 통째로 쓰기(맨 뒤)
       'scene_write',
+      'character_preset_write',
     ]);
     for (const t of tools.slice(5, 13)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[13].name).toBe('prompt_search');

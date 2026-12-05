@@ -186,6 +186,21 @@ export interface AgentWriteOps {
   /** 씬의 지금 유효한 캐릭터 방식(sceneCharacterPrompts.getSceneCharacterPromptMode — 방식이 없으면 useSceneCharacterPrompts 로 base/scene). 읽기만. */
   sceneCharacterPromptModeOf(scene: AgentSceneView): SceneCharacterModeName;
   /**
+   * 캐릭터 프리셋 쓰기(character_preset_write)의 사람 충돌 재료 — 캐릭터 프리셋 관리 창이 열려 있음·순차 생성이 도는 중(일시정지 포함).
+   * 동기, 읽기만(앱 쪽 models/agentCharacterPresetApp.ts). 준비 단계가 두 번(관문 뒤 첫 준비·대입 직전) 본다.
+   */
+  characterPresetBlockNow?(): AgentCharacterPresetBlock;
+  /**
+   * 캐릭터 프리셋 쓰기(character_preset_write) = editCharacterPresets(session, label, …) 한 번 = 되돌리기 1항목(앱 쪽
+   * models/agentCharacterPresetApp.ts — 삭제 함수를 두지 않는다). steps 를 적힌 순서대로 실행하고, 같은 기록 안에서 **있던 프리셋 객체가
+   * 하나도 줄지 않았는지** 확인해 줄었으면 통째로 되돌리고(snapCharacterState/restoreCharacterState) 실패로 답한다. 실패면 아무것도 바뀌지 않는다.
+   */
+  applyCharacterPresetWrite?(
+    session: AgentSessionView,
+    steps: readonly AgentCharacterPresetStep[],
+    label: string,
+  ): AgentCharacterPresetRunOutcome;
+  /**
    * 씬 하나의 이름 변경(A4 파트 3 scene_rename) — 생성 씬 renameScene, 변형 씬 renameInpaintScene(화면과 같은 서비스, 각자 다른 창 잠금·
    * withLock·폴더 이동). **첫 await 전에 서비스 호출을 시작한다.** 끝나면(기다림 뒤, 동기로) 화면과 같은 recordSceneRename 을 이름표
    * 「에이전트: …」의 묶음 하나로 감싸 1항목. 이름이 실제로 바뀌었으면 true, 다른 창 잠금으로 조용히 돌아왔으면 false, 서비스 오류는 던진다.
@@ -246,6 +261,8 @@ export interface AgentWriteOps {
     comboEdit(name: string): string;
     /** 씬 내용 통째로 쓰기 — 「에이전트: 씬 내용 쓰기: A」·「에이전트: 씬 내용 쓰기 3개 씬」 */
     sceneWrite(names: readonly string[]): string;
+    /** 캐릭터 프리셋 쓰기 — 「에이전트: 캐릭터 프리셋 쓰기: A」·「… 3개」, 순서만이면 「에이전트: 캐릭터 프리셋 순서 바꾸기」 */
+    characterPresetWrite?(names: readonly string[]): string;
     /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
     sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
     sceneRename(from: string, to: string): string;
@@ -375,6 +392,47 @@ export interface AgentSceneContentWrite {
   fields: readonly SceneContentField[];
 }
 
+/** character_preset_write 가 받는 글 칸(바이브·레퍼런스·대표 이미지·글로벌 링크는 받지 않음) */
+export type AgentCharacterPresetTextField =
+  | 'characterPrompt'
+  | 'characterUC'
+  | 'backgroundPrompt'
+  | 'filenamePrefix'
+  | 'filenameSuffix';
+
+/**
+ * character_preset_write 의 실행 단계(준비 단계가 사본 위에서 끝까지 돌려 보고 정한 그대로 — 실행기·앱 쪽은 판단하지 않고 실행만).
+ * 이름은 그 단계 직전의 목록 이름.
+ */
+export type AgentCharacterPresetStep =
+  /** 있는 프리셋의 글 칸 고침(적은 칸만) + newName 이면 이름 변경(Session.updateCharacterPreset — 적용 태그도 따라감) */
+  | { kind: 'edit'; name: string; newName?: string; fields: Readonly<Partial<Record<AgentCharacterPresetTextField, string>>> }
+  /** 새로 만들기(맨 끝) — copyFrom 이면 화면 복제와 같은 사본(toJSON 재역직렬화·글로벌 링크 끊음) 뒤 적은 칸을 덮음. 이름은 준 그대로. */
+  | { kind: 'create'; name: string; copyFrom?: string; fields: Readonly<Partial<Record<AgentCharacterPresetTextField, string>>> }
+  /** 프리셋 이름 전부의 새 순서(Map 을 그 순서로 다시 세움) */
+  | { kind: 'order'; names: readonly string[] }
+  /** 지금 고른 작업 종류에 「캐릭터 프롬프트로 적용」(AppService.applyCharacterPresetToSession 코어 — 토스트·창 닫기 없음) */
+  | { kind: 'apply'; name: string }
+  /** 그 이름의 적용 항목만 제거(AppService.removeAppliedCharacterPresetsQuiet — 토스트 없는 해제 코어) */
+  | { kind: 'unapply'; name: string };
+
+/** 캐릭터 프리셋 쓰기의 사람 충돌 재료 */
+export interface AgentCharacterPresetBlock {
+  /** 캐릭터 프리셋 관리 창이 열려 있음(편집 폼이 사본을 들고 있다가 저장 때 덮음) */
+  managerOpen: boolean;
+  /** 순차 생성이 도는 중(running·paused) */
+  cycling: boolean;
+}
+
+/**
+ * 캐릭터 프리셋 쓰기 실행 결과. ok false 면 아무것도 바뀌지 않았다(되돌림 포함). changed = 기록 전후의 캐릭터 상태가 실제로 다름.
+ *   not-current = 대상 프로젝트가 지금 창의 프로젝트가 아님 / no-workflow = 적용·해제인데 고른 작업 종류가 없음 /
+ *   shrank = 있던 프리셋 객체가 줄어 통째로 되돌림 / failed = 단계 실행 중 오류로 통째로 되돌림(detail = 오류 글)
+ */
+export type AgentCharacterPresetRunOutcome =
+  | { ok: true; changed: boolean }
+  | { ok: false; reason: 'not-current' | 'no-workflow' | 'shrank' | 'failed'; detail?: string };
+
 /** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
 export type AgentArrangeStep =
   /** columns(묶음 3 파트 3-9) = 처음 내용 — 열마다 조각 글 목록. 없으면 화면 「씬 추가」와 같은 빈 조각 하나. */
@@ -467,7 +525,8 @@ export interface AgentAppliedActivity {
     | 'project_create'
     | 'project_folder'
     | 'project_batch_create'
-    | 'scene_write';
+    | 'scene_write'
+    | 'character_preset_write';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;

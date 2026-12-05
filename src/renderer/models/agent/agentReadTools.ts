@@ -76,6 +76,7 @@ import { PROJECT_FOLDER_DEF } from './agentProjectFolder';
 import { JOB_CANCEL_DEF, JOB_STATUS_DEF } from './agentJobs';
 import { PROJECT_BATCH_CREATE_DEF } from './agentProjectBatch';
 import { SCENE_WRITE_DEF } from './agentSceneWrite';
+import { CHARACTER_PRESET_WRITE_DEF } from './agentCharacterPresetWrite';
 import type { AgentJobsPort } from './agentJobs';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
@@ -138,6 +139,22 @@ export interface AgentSessionView {
   extraPrompt?: string;
   /** 프로젝트 조각: 그룹 이름 → 그룹 */
   library?: ReadonlyMap<string, AgentPieceLibraryView>;
+  /** 이 프로젝트의 캐릭터 프리셋: 이름 → 프리셋(Map 순서 = 화면 순서). 읽기만 — 쓰기는 실행기 applyCharacterPresetWrite 로만. */
+  characterPresets?: ReadonlyMap<string, AgentCharacterPresetView>;
+}
+
+/** 프로젝트 캐릭터 프리셋(CharacterPreset)에서 읽는 칸. 바이브·레퍼런스·대표 이미지는 개수·있음만 쓴다. */
+export interface AgentCharacterPresetView {
+  name: string;
+  characterPrompt: string;
+  characterUC: string;
+  backgroundPrompt: string;
+  filenamePrefix?: string;
+  filenameSuffix?: string;
+  vibes?: readonly unknown[];
+  characterReferences?: readonly unknown[];
+  representativeImage?: string;
+  fromGlobalId?: string;
 }
 
 /** 워크플로 정의(WorkFlowDef)에서 읽는 칸만. 변수 종류 'prompt' = addPromptVar 로 만든 프롬프트 칸. */
@@ -862,6 +879,8 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   PROJECT_BATCH_CREATE_DEF,
   // 생성 씬 내용 통째로 쓰기(종류 edit), 맨 뒤에(같은 이유)
   SCENE_WRITE_DEF,
+  // 프로젝트 캐릭터 프리셋 쓰기(종류 edit), 맨 뒤에(같은 이유)
+  CHARACTER_PRESET_WRITE_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

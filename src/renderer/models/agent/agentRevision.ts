@@ -339,6 +339,48 @@ export function pieceLibraryRevision(project: RevisionProject, groups: readonly 
   return makeRevision(project, { kind: 'pieceLibrary', scope: 'project', groups: Array.from(groups) });
 }
 
+// ── 프로젝트 캐릭터 프리셋(통째로 쓰기 묶음 — preset_detail 의 characterPresets·character_preset_write) ──
+
+/** 캐릭터 프리셋 하나에서 번호 재료로 쓰는 칸(CharacterPreset 의 모양 — 이미지 칸은 개수·있음만) */
+export interface RevisionCharacterPreset {
+  characterPrompt?: string;
+  characterUC?: string;
+  backgroundPrompt?: string;
+  filenamePrefix?: string;
+  filenameSuffix?: string;
+  vibes?: readonly unknown[];
+  characterReferences?: readonly unknown[];
+  representativeImage?: string;
+  fromGlobalId?: string;
+}
+
+/**
+ * 캐릭터 프리셋 목록 번호 — 프리셋 전부(Map 순서 = 화면 순서: 이름·글 칸 다섯·바이브/레퍼런스 개수·대표 이미지 있음·글로벌 유래 여부)
+ * + 지금 고른 작업 종류 + 적용 중인 이름 목록(그 작업 종류 공용 설정의 fromPreset 태그 — appliedCharacterPresetNamesOf). 읽기(preset_detail
+ * 의 characterPresets)와 쓰기(character_preset_write)가 같은 함수. 바이브·레퍼런스의 내용(세기·파일)은 넣지 않는다(에이전트가 고치지 못함).
+ */
+export function characterPresetListRevision(
+  project: RevisionProject,
+  presets: readonly (readonly [string, RevisionCharacterPreset])[],
+  workflow: string | null,
+  applied: readonly string[],
+): string {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  const rows = presets.map(([name, p]) => ({
+    name,
+    characterPrompt: text(p.characterPrompt),
+    characterUC: text(p.characterUC),
+    backgroundPrompt: text(p.backgroundPrompt),
+    filenamePrefix: text(p.filenamePrefix),
+    filenameSuffix: text(p.filenameSuffix),
+    vibeCount: Array.isArray(p.vibes) ? p.vibes.length : 0,
+    referenceCount: Array.isArray(p.characterReferences) ? p.characterReferences.length : 0,
+    hasImage: text(p.representativeImage).length > 0,
+    fromGlobal: text(p.fromGlobalId).length > 0,
+  }));
+  return makeRevision(project, { kind: 'characterPresets', rows, workflow, applied: Array.from(applied) });
+}
+
 // ── 씬 휴지통(덩어리 1 파트 1-3 — scene_list 의 trash·trash_restore) ──
 
 /** 씬 휴지통 기록 하나에서 번호 재료로 쓰는 칸(trashService.getDeletedScenes 의 항목 — 시각은 실제 넣은 시각) */
