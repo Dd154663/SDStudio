@@ -700,3 +700,18 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
     expect(removedNameHits('sceneDetailMany(SCENE_DETAIL_NAMES_MAX, PROMPT_PREVIEW_MAX_LIMIT, TRASH_LIST_MAX_LIMIT)')).toEqual([]);
   });
 });
+
+// 2026-12-05 — NovelAI 가 생성 API 설명에 「개별 생성은 사람의 행동으로」 권고와 서드파티 미지원을 적었다. 그에 맞춘 안내 한 단락:
+// 생성을 시작하는 도구가 없다는 것, 다른 길로 대신 생성하지 말 것, NovelAI 지원에 문의하지 말 것. 생성을 시작하는 도구를 더하게 되면
+// 이 단락과 첫 확인을 함께 고친다(그냥 지우지 않는다).
+describe('서버 안내문의 생성·문의 안내', () => {
+  test('생성은 사용자가 시작하고, NovelAI 지원에 문의하지 않는다는 단락이 있다', () => {
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('no tool starts generation; the user starts it in SDStudio');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('never contact NovelAI support');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('unofficial tool that NovelAI does not support');
+  });
+
+  test('대조: 지금 생성 종류(generate)의 도구는 없다', () => {
+    expect(AGENT_ACTIONS.defs.filter((d) => d.kind === 'generate').map((d) => d.name)).toEqual([]);
+  });
+});
