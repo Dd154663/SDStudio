@@ -46,9 +46,9 @@
 //     (알림의 「되돌리기」 단추가 「맨 위가 그 항목인가」를 볼 때 쓴다). 잡아 둔 값은 이 실행기 객체(호출 하나) 안에만 있다.
 //   · 작업 공간 범위의 기록(묶음 3 파트 3-2 — 세션 없음): recordWorkspaceApplied 가 넘겨받은 것(전역 되돌리기 항목 id 포함)을 그대로
 //     models/agentActivityApp 의 recordAgentWorkspaceActivity 에 넘긴다. 이 실행기가 잡아 둔 프로젝트 스택 항목(lastEntry)은 쓰지 않는다.
-//   · 프로젝트 만들기·이미지 미포함 복제(묶음 3 파트 3-5a project_create·project_duplicate): 실제 호출은 models/agentProjectCreateApp.ts
+//   · 프로젝트 만들기·이미지 미포함 복제(묶음 3 파트 3-5a project_create — 복제는 source 인자): 실제 호출은 models/agentProjectCreateApp.ts
 //     (재스캔 → 같은 동기 구간의 이름·물리 폴더 확인 → 서비스 시작). 여기서는 넘기기만 한다. 바쁨 조회는 위 resourceBusyOf 그대로.
-//   · 이미지 포함 복제(묶음 3 파트 3-6 project_duplicate includeImages): 세기(읽기만)·시작(검사 → 진행 창 → 서비스의 복사 시작, 기다리지 않음)·
+//   · 이미지 포함 복제(묶음 3 파트 3-6 project_create 의 source + includeImages): 세기(읽기만)·시작(검사 → 진행 창 → 서비스의 복사 시작, 기다리지 않음)·
 //     끝맺음은 models/agentProjectDeepCopyApp.ts. 여기서는 넘기기만 한다.
 //   · 프로젝트 폴더 정리(묶음 3 project_folder): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
 //     여기서는 넘기기만 한다.

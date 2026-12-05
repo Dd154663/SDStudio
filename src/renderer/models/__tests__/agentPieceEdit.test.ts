@@ -4,7 +4,7 @@
 //   · 연산 각각·순서의 뜻(방금 만든 그룹에 조각)·한 호출 = 되돌리기 1항목·되돌리기 한 번에 라이브러리가 처음과 같음·기록은 프로젝트 스택에만
 //   · 전부 아니면 전무·번호 대조(그 그룹을 사람이 고치면 거부, 다른 그룹은 통과)·이름 규칙(화면 + 참조 문법)·같은 이름·전역 거부·가려짐 알림
 //   · multi·계획 모드 불변·조각 입력 중이면 piece_edit 만 거부·작성 방식(엄격)·뒤처리(자동완성 사전 갱신)·범위 밖 불변
-//   · 글을 고친 뒤 prompt_preview 가 새 글·화면 경로와 같은 그룹/조각·확인 창 글·설명·이름표
+//   · 글을 고친 뒤 프롬프트 미리보기(scene_list 의 preview)가 새 글·화면 경로와 같은 그룹/조각·확인 창 글·설명·이름표
 
 const mockDict: Record<string, any> = {};
 jest.mock('..', () => ({
@@ -263,14 +263,14 @@ describe('piece_edit — 연산 각각', () => {
     expect(text(mixed)).toContain('같은 revision');
   });
 
-  test('글을 고친 뒤 그 조각을 쓰는 씬의 prompt_preview 가 새 글로 나온다', async () => {
+  test('글을 고친 뒤 그 조각을 쓰는 씬의 프롬프트 미리보기(scene_list 의 preview)가 새 글로 나온다', async () => {
     makeSession();
     const deps = depsWith(makeService());
-    const before = data(await runAgentTool('prompt_preview', { name: 'S' }, deps));
+    const before = data(await runAgentTool('scene_list', { names: ['S'], preview: true }, deps));
     expect(before.combinations[0].prompt).toContain('long hair');
     const r = await call(deps, { ops: [{ op: 'edit_piece', group: 'hair', name: 'long', text: 'silver hair', revision: await groupRev(deps, 'hair') }] });
     expect(r.isError).toBeFalsy();
-    const after = data(await runAgentTool('prompt_preview', { name: 'S' }, deps));
+    const after = data(await runAgentTool('scene_list', { names: ['S'], preview: true }, deps));
     expect(after.combinations[0].prompt).toContain('silver hair');
     expect(after.combinations[0].prompt).not.toContain('long hair');
     // 프로젝트 것이 먼저 쓰인다(전역 hair.long 의 글은 안 나옴)
@@ -477,7 +477,7 @@ describe('piece_edit — 계획 모드·입력 중·작성 방식·범위 밖', 
     expect(HUMAN_TYPING_PIECE).toContain('입력 칸 밖을 한 번 누른 뒤');
     expect(s.library.get('mood')!.pieces[0].prompt).toBe('smile\nlaugh');
     // 씬 도구·사전 세팅 도구는 조각 라이브러리를 고치지 않아 통과
-    const sr = data(await runAgentTool('scene_detail', { name: 'S' }, deps)).revision;
+    const sr = data(await runAgentTool('scene_list', { names: ['S'] }, deps)).items[0].revision;
     const se = await call(deps, { edits: [{ name: 'S', revision: sr, target: 'scene_negative', text: 'blurry' }] }, { name: 'scene_edit' });
     expect(se.isError).toBeFalsy();
     const pr = data(await runAgentTool('preset_detail', {}, deps)).revision;

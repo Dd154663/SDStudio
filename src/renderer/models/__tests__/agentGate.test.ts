@@ -314,10 +314,10 @@ describe('등록 검사', () => {
     ).toThrow(ActionRegistryError);
   });
 
-  test('실제 등록부 = 읽기 일곱(read·확인 없음·none-needed) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 그 뒤에 씬 삭제·휴지통 읽기·되살리기(덩어리 1 파트 1-3), 그 뒤에 작업 공간 읽기 project_list·이 창의 프로젝트 바꾸기 project_open(묶음 3), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_list', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_duplicate', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
+  test('실제 등록부 = 읽기 다섯(read·확인 없음·none-needed — 2026-12-04 통폐합 1군) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 그 뒤에 씬 삭제·되살리기(덩어리 1 파트 1-3 — 휴지통 읽기는 scene_list 의 trash), 그 뒤에 작업 공간 읽기 project_list·이 창의 프로젝트 바꾸기 project_open(묶음 3), 이름 순서 고정', () => {
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
     const byName = (n: string) => AGENT_ACTIONS.find(n)!;
-    const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat([byName('prompt_search'), byName('trash_list'), byName('project_list'), byName('project_open'), byName('job_status'), byName('job_cancel')]);
+    const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat([byName('prompt_search'), byName('project_list'), byName('project_open'), byName('job_status'), byName('job_cancel')]);
     const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, AGENT_TOOL_NAMES.length + 8).concat([byName('prompt_replace'), byName('trash_restore')]);
     expect(writes).toHaveLength(10);
     // 씬 삭제 — 종류 delete·사람 확인 있음(조건부 — 뜨는 쪽)·휴지통, 미리보기 있음, 관문 계산상 열림
@@ -394,10 +394,11 @@ describe('접속점 노출 규칙', () => {
     }
   });
 
-  test('실제 등록부: 읽기 일곱 + 쓰기 셋을 이름으로 부를 수 있음', () => {
+  test('실제 등록부: 읽기 다섯 + 쓰기·작업 공간 도구를 이름으로 부를 수 있음, 통폐합 1군에서 없앤 이름은 모르는 이름(별칭 없음)', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
-    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_list', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_duplicate', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
+    for (const n of ['scene_detail', 'prompt_preview', 'trash_list', 'project_duplicate']) expect(isAgentToolName(n)).toBe(false);
   });
 
   test('확인 모드(ask)의 답 문구(A3 파트 5): 거부·시간 초과·다른 창·취소·실행기 없음 — 모두 「바뀌지 않음」', () => {
@@ -617,52 +618,53 @@ describe('확인 모드(ask) — 미리보기 → 확인 → 허용이면 run(A3
   });
 });
 
-describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파트 2 의 셋은 그 뒤)', () => {
+describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 하나까지 같음 — 2026-12-04 통폐합 1군 뒤)', () => {
   const before = () => ({ tools: AGENT_TOOL_DEFS.map((d) => ({ ...d })) });
 
   const readTools = () => ({ tools: listAgentTools().tools.slice(0, AGENT_TOOL_DEFS.length) });
 
-  test('listAgentTools 의 앞 일곱 = A0·A2 파트 2 의 결과(값·키 순서), 뒤에 쓰기 셋(A3 파트 3)', () => {
+  test('listAgentTools 의 앞 다섯 = agentToolDefs 의 결과(값·키 순서), 뒤에 쓰기 도구(A3 파트 3)', () => {
     expect(readTools()).toEqual(before());
     expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
     const all = listAgentTools().tools;
-    expect(all).toHaveLength(28);
-    // 덩어리 1 파트 1-3 — 씬 삭제(파괴적)·휴지통 읽기(읽기 전용)·되살리기(편집) 가 맨 뒤에 이 순서로(묶음 3 파트 3-5a 의 만들기 둘이 그 뒤)
-    expect(all.slice(17).map((t) => t.name)).toEqual(['scene_delete', 'trash_list', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_duplicate', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
+    expect(all).toHaveLength(24);
+    // 덩어리 1 파트 1-3 — 씬 삭제(파괴적)·되살리기(편집) 가 이 순서로(휴지통 읽기는 scene_list 의 trash — 통폐합 1군), 묶음 3 의 도구가 그 뒤
+    expect(all.slice(15).map((t) => t.name)).toEqual(['scene_delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
     // 묶음 3 — 폴더 정리는 종류 edit 의 값 그대로(되살리기와 같은 표시)
-    expect(all[24].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 폴더 정리' });
-    // 묶음 3 파트 3-5a — 만들기 둘은 종류 create 의 값 그대로(읽기 전용 아님·파괴적 아님·멱등 아님)
-    expect(all[22].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: '프로젝트 만들기' });
-    expect(all[23].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: '프로젝트 복제' });
+    expect(all[20].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 폴더 정리' });
+    // 묶음 3 파트 3-5a — 만들기(복제는 source 인자 — 통폐합 1군)는 종류 create 의 값 그대로(읽기 전용 아님·파괴적 아님·멱등 아님)
+    expect(all[19].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: '프로젝트 만들기' });
+    expect(all[19].description).toContain('source');
     // 묶음 3 파트 3-6 — 긴 작업 상태는 read 의 값 그대로, 중단은 read 의 값에 읽기 전용 표시만 끔(project_open 과 같은 방식)
-    expect(all[25].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '긴 작업 상태' });
-    expect(all[26].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '긴 작업 중단' });
+    expect(all[21].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '긴 작업 상태' });
+    expect(all[22].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '긴 작업 중단' });
     // 묶음 3 — 작업 공간 읽기는 읽기 전용 표시(종류 read 의 값 그대로)
-    expect(all[20].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 목록' });
+    expect(all[17].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 목록' });
     // 묶음 3 — 이 창의 프로젝트 바꾸기는 종류 read 지만 화면을 바꾸므로 읽기 전용 표시만 끈다(나머지는 read 의 값, 칸 순서 그대로)
-    expect(all[21].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 열기' });
-    expect(Object.keys(all[21].annotations)).toEqual(['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint', 'title']);
-    expect(all[17].annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false, title: '씬 삭제(휴지통으로)' });
-    expect(all[18].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '씬 휴지통 목록' });
-    expect(all[19].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '씬 휴지통에서 되살리기' });
+    expect(all[18].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 열기' });
+    expect(Object.keys(all[18].annotations)).toEqual(['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint', 'title']);
+    expect(all[15].annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false, title: '씬 삭제(휴지통으로)' });
+    expect(all[16].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '씬 휴지통에서 되살리기' });
     for (const phrase of ['씬 휴지통', 'trash_restore', '되돌리기 한 번', '「자동」에서만', '하나씩 차례로']) {
-      expect(all[17].description).toContain(phrase);
+      expect(all[15].description).toContain(phrase);
     }
-    expect(all[19].description).toContain('trash_list');
-    expect(all[19].description).toContain('목록 맨 끝');
+    expect(all[16].description).toContain('scene_list 의 trash: true');
+    expect(all[16].description).toContain('목록 맨 끝');
+    // 휴지통 목록은 scene_list(읽기 전용 표시)의 trash 인자
+    expect(all[1].description).toContain('trash: true');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     // (거부 사유 — 대기 중인 예약 등 — 는 도구가 거부할 때 답하므로 설명에 나열하지 않는다)
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('Plan = edits, creations and deletions are only previewed');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('Auto = deletion to the trash runs too');
     expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/item by item \([^)]*scene_delete[^)]*\) are not all or nothing/);
     // 설명은 다른 도구와 같이 한국어
-    for (const t of all.slice(17)) expect(t.description).toMatch(/[가-힣]/);
-    for (const t of all.slice(17)) expect(t.description).not.toMatch(/[$]ref|oneOf|anyOf|allOf|nullable/);
-    // A4 파트 7 — 쓰기 도구 prompt_replace 는 prompt_search 뒤, 맨 끝
-    expect(all[16].name).toBe('prompt_replace');
-    expect(Object.keys(all[16])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
-    expect(all[16].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프롬프트 모두 바꾸기' });
-    expect(Object.keys((all[16].inputSchema as any).properties)).toEqual([
+    for (const t of all.slice(15)) expect(t.description).toMatch(/[가-힣]/);
+    for (const t of all.slice(15)) expect(t.description).not.toMatch(/[$]ref|oneOf|anyOf|allOf|nullable/);
+    // A4 파트 7 — 쓰기 도구 prompt_replace 는 prompt_search 뒤(2026-12-04 통폐합 1군 뒤 순번)
+    expect(all[14].name).toBe('prompt_replace');
+    expect(Object.keys(all[14])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
+    expect(all[14].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프롬프트 모두 바꾸기' });
+    expect(Object.keys((all[14].inputSchema as any).properties)).toEqual([
       'query',
       'replacement',
       'match',
@@ -673,19 +675,19 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
       'expected_matches',
       'comments', // A4 파트 8 — 선택 입력(생략 = 종전 그대로), 맨 뒤에 더함
     ]);
-    expect((all[16].inputSchema as any).required).toEqual(['query', 'replacement']);
+    expect((all[14].inputSchema as any).required).toEqual(['query', 'replacement']);
     for (const phrase of ['dry_run', 'expected_matches', '전역 조각·글로벌 프리셋']) {
-      expect(all[16].description).toContain(phrase);
+      expect(all[14].description).toContain(phrase);
     }
-    expect(all.slice(7, 15).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit']);
+    expect(all.slice(5, 13).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit']);
     // A4 파트 6 — 읽기 도구 prompt_search 는 쓰기 도구들 뒤, 맨 끝(이미 나간 순서를 바꾸지 않음)
-    expect(all[15].name).toBe('prompt_search');
-    expect(Object.keys(all[15])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
-    expect(all[15].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프롬프트 찾기' });
+    expect(all[13].name).toBe('prompt_search');
+    expect(Object.keys(all[13])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
+    expect(all[13].annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프롬프트 찾기' });
     // A4 파트 8 — 선택 입력 comments 를 맨 뒤에 더함(생략 = 종전 그대로)
-    expect(Object.keys((all[15].inputSchema as any).properties)).toEqual(['query', 'match', 'scope', 'type', 'offset', 'limit', 'comments']);
-    expect((all[15].inputSchema as any).required).toEqual(['query']);
-    for (const t of all.slice(7, 15)) {
+    expect(Object.keys((all[13].inputSchema as any).properties)).toEqual(['query', 'match', 'scope', 'type', 'offset', 'limit', 'comments']);
+    expect((all[13].inputSchema as any).required).toEqual(['query']);
+    for (const t of all.slice(5, 13)) {
       expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
       expect(t.annotations).toEqual({
         readOnlyHint: false,
@@ -735,11 +737,9 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
     expect(tools.map((t) => t.name)).toEqual([
       'project_overview',
       'scene_list',
-      'scene_detail',
       'tag_search',
       'preset_detail',
       'piece_list',
-      'prompt_preview',
     ]);
     for (const t of tools) {
       expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
@@ -754,30 +754,24 @@ describe('도구 목록 불변(A0 의 넷은 글자 하나까지 같음, A2 파�
     expect(tools.map((t) => t.title)).toEqual([
       '프로젝트 개요',
       '씬 목록',
-      '씬 상세',
       '태그 찾기',
       '사전 세팅 상세',
       '프롬프트 조각 목록',
-      '프롬프트 미리보기',
     ]);
-    // A4 파트 7(사용자 요청) — scene_detail 에 선택 칸 names 하나를 더함(기존 칸·순서는 그대로, name·names 둘 중 하나라 required 없음)
+    // 2026-12-04 통폐합 1군 — scene_list 에 옛 scene_detail(names)·prompt_preview(preview)·trash_list(trash)를 인자로 합침(required 없음)
     expect(tools.map((t) => Object.keys((t.inputSchema as any).properties))).toEqual([
       [],
-      ['type', 'offset', 'limit', 'query'],
-      ['type', 'name', 'names'],
+      ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash'],
       ['query', 'category', 'limit'],
       ['workflow', 'name'],
       ['scope', 'group', 'query', 'offset', 'limit'],
-      ['type', 'name', 'limit'],
     ]);
     expect(tools.map((t) => (t.inputSchema as any).required ?? null)).toEqual([
-      null,
       null,
       null,
       ['query'],
       null,
       null,
-      ['name'],
     ]);
   });
 });

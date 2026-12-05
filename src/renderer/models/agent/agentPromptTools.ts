@@ -1,13 +1,14 @@
-// AI 에이전트 A2 파트 2 — 새 읽기 도구 셋(preset_detail·piece_list·prompt_preview)의 처리기. 앱 상태는 deps 로만 받는다.
+// AI 에이전트 A2 파트 2 — 새 읽기 도구 셋(preset_detail·piece_list·옛 prompt_preview)의 처리기. 앱 상태는 deps 로만 받는다.
+// 2026-12-04 통폐합 1군 — 프롬프트 미리보기는 scene_list 의 names 하나 + preview: true 로 부른다(처리기 promptPreview 는 그대로).
 //
 // 읽기 전용 보장(agentReadTools.ts 와 같은 규칙): deps 의 조회 함수만 부르고, 세션·씬·프리셋·조각 객체에서는 읽기만 한다.
-// prompt_preview 는 씬 편집 창 미리보기(SceneEditor runPreview)와 같은 함수(createPrompts·createCharacterPrompts)를 쓰되,
+// 프롬프트 미리보기는 씬 편집 창 미리보기(SceneEditor runPreview)와 같은 함수(createPrompts·createCharacterPrompts)를 쓰되,
 // 조합을 전부 만들지 않도록 「한 조합만 든 씬 보기」(singleCombinationScene — 쓰기를 막은 Proxy)를 조합마다 넘긴다.
 // 테스트: agentPromptTools.test.ts, 소스 검사는 agentGuard.test.ts.
 
 import { ActionInputError, optInt, optString, readArgs } from './agentActions';
 import { AgentToolResult, toolError } from './agentEndpoint';
-import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject, sanitizeForAgent, sceneTypeOf } from './agentReadShared';
+import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject, sanitizeForAgent } from './agentReadShared';
 import { pieceGroupRevision, pieceLibraryRevision, presetListRevision, presetRevision } from './agentRevision';
 import {
   AGENT_RESULT_MAX_BYTES,
@@ -16,9 +17,6 @@ import {
   PIECE_LIST_MAX_LIMIT,
   PIECE_QUERY_MAX_LENGTH,
   PRESET_NAME_MAX_LENGTH,
-  PROMPT_PREVIEW_DEFAULT_LIMIT,
-  PROMPT_PREVIEW_MAX_LIMIT,
-  SCENE_NAME_MAX_LENGTH,
   WORKFLOW_TYPE_MAX_LENGTH,
 } from './agentToolDefs';
 import type {
@@ -250,7 +248,7 @@ export function resolvePresetTarget(
   if (!def) return fail(`「${type}」 은 알 수 없는 작업 종류입니다(있는 것: ${typeList}).`);
   if (def.i2i) {
     return fail(
-      `「${def.title}」 은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_detail(type 'inpaint')로 그 씬의 preset 을 읽으세요.`,
+      `「${def.title}」 은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_list(type 'inpaint', names)로 그 씬의 preset 을 읽으세요.`,
     );
   }
   const names = presetNamesOf(session, type);
@@ -484,23 +482,15 @@ export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Pro
 
 // ── 3. 프롬프트 미리보기 ──
 
-interface PromptPreviewInput {
+/** 입력 검증은 scene_list 의 parse(agentReadTools.ts — names 하나 + preview: true, limit 기본·상한은 PROMPT_PREVIEW_*)가 한다. */
+export interface PromptPreviewInput {
   type: 'scene' | 'inpaint';
   name: string;
   limit: number;
 }
 
-export function parsePromptPreview(args: unknown): PromptPreviewInput {
-  const obj = readArgs(args, ['type', 'name', 'limit']);
-  const type = sceneTypeOf(obj);
-  const name = optString(obj, 'name', SCENE_NAME_MAX_LENGTH);
-  if (!name) throw new ActionInputError('name(씬 이름)이 필요합니다.');
-  const limit = optInt(obj, 'limit', PROMPT_PREVIEW_DEFAULT_LIMIT, 1, PROMPT_PREVIEW_MAX_LIMIT);
-  return { type, name, limit };
-}
-
 export const PROMPT_PREVIEW_VARIANT_UNSUPPORTED =
-  '변형 씬(I2I·인페인트·미러)의 프롬프트 미리보기는 아직 지원하지 않습니다 — 변형 씬은 전송 때 다른 길(조합 전개·단일 프롬프트)로 프롬프트를 만듭니다. scene_detail 의 preset 과 slots 를 읽으세요. (Not supported for variant scenes yet.)';
+  '변형 씬(I2I·인페인트·미러)의 프롬프트 미리보기는 아직 지원하지 않습니다 — 변형 씬은 전송 때 다른 길(조합 전개·단일 프롬프트)로 프롬프트를 만듭니다. scene_list 의 names 로 읽은 preset 과 slots 를 보세요. (Not supported for variant scenes yet.)';
 
 export const PROMPT_PREVIEW_NOTE =
   '품질 태그는 전송 직전에 설정(품질 태그·모델)에 따라 프롬프트 끝에, 네거티브 프리셋(UC 프리셋)은 네거티브 앞에 더 붙으며 여기에는 들어 있지 않습니다(V5 Medium 은 네거티브가 고정 프리셋 문구로 바뀝니다). 퍼리 모드면 프롬프트 앞에 fur dataset 이 붙고, 프롬프트가 비면 1girl 로 보냅니다. {a|b} 나 multi 조각 같은 무작위 요소는 부를 때마다 다시 고르는 표본입니다.';

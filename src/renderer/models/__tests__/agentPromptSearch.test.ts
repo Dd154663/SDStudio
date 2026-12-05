@@ -276,9 +276,9 @@ describe('prompt_search — 범위와 결과', () => {
     const items = await allItems({ query: 'smile' }, deps);
     const sceneA = items.filter((it) => it.where.kind === 'scene' && it.where.name === 'A');
     expect(new Set(sceneA.map((it) => it.revision)).size).toBe(1);
-    expect(sceneA[0].revision).toBe(data(await runAgentTool('scene_detail', { name: 'A' }, deps)).revision);
+    expect(sceneA[0].revision).toBe(data(await runAgentTool('scene_list', { names: ['A'] }, deps)).items[0].revision);
     const m = items.find((it) => it.where.name === 'M');
-    expect(m.revision).toBe(data(await runAgentTool('scene_detail', { type: 'inpaint', name: 'M' }, deps)).revision);
+    expect(m.revision).toBe(data(await runAgentTool('scene_list', { type: 'inpaint', names: ['M'] }, deps)).items[0].revision);
     const second = items.find((it) => it.where.presetName === '두번째');
     expect(second.revision).toBe(data(await runAgentTool('preset_detail', { workflow: 'SDImageGen', name: '두번째' }, deps)).revision);
     const extra = items.find((it) => it.where.source === 'session');
@@ -709,7 +709,7 @@ describe('설명', () => {
     expect(d).toContain('tag_search');
     expect(d).toContain('where·revision 은 쓰기 도구 입력 그대로');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_list, scene_detail, preset_detail, piece_list, prompt_preview, tag_search, prompt_search');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_list, preset_detail, piece_list, tag_search, prompt_search');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('continue from nextOffset');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('asking for a smaller limit instead of truncating silently');
     // A4 파트 7 — 같은 말로 전부 바꾸는 길 안내

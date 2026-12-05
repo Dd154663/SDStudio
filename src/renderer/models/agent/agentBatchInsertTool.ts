@@ -139,7 +139,7 @@ export function prepareBatchInsert(
           item: '대상',
           reason:
             input.slot === 'column'
-              ? `열 ${input.column} 이 있는 씬이 없습니다(scene_detail 의 slots 로 열 수를 확인하세요).`
+              ? `열 ${input.column} 이 있는 씬이 없습니다(scene_list 의 names 로 읽은 slots 로 열 수를 확인하세요).`
               : '고른 씬에 조각이 없습니다 — slot \'new-column\' 으로 새 열을 만들 수 있습니다.',
         },
       ]),

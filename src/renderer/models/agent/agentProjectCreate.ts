@@ -1,4 +1,5 @@
-// AI 에이전트 덩어리 1 묶음 3 파트 3-5a — 프로젝트 만들기(project_create)·이미지 미포함 복제(project_duplicate). 순수 TypeScript.
+// AI 에이전트 덩어리 1 묶음 3 파트 3-5a — 프로젝트 만들기(project_create)·이미지 미포함 복제(옛 project_duplicate). 순수 TypeScript.
+// 2026-12-04 통폐합 1군 — 복제는 project_create 의 source 인자로 부른다(정의 하나, 속의 준비·다시 확인·보고 함수는 그대로).
 //
 // · 실제 만들기 = 실행기(AgentWriteOps)의 createProject·duplicateProjectShallow 한 번 — 그 함수가 앱 쪽 models/agentProjectCreateApp.ts 에서
 //   「목록 재스캔 → (같은 동기 구간에서) 같은 이름·대소문자만 다른 이름·등록된 물리 폴더 확인 → 서비스의 만들기 시작」을 한다.
@@ -189,7 +190,7 @@ function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefine
   const d = detail ? `(${detail})` : '';
   switch (refusal) {
     case 'in-progress':
-      return '다른 project_create·project_duplicate 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요.';
+      return '다른 project_create(만들기·복제) 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요.';
     case 'exists':
       return `같은 이름(대소문자만 다른 이름 포함)의 프로젝트가 이미 있어 만들지 않았습니다${d} — project_list 로 다시 읽고 다른 이름을 고르세요.`;
     case 'registered':
@@ -303,17 +304,29 @@ const TEMPLATE_SOURCE_TEXT = {
 
 // ── project_create ──
 
+/** 만들기 갈래(source 없음)의 입력 */
 export interface ProjectCreateInput {
   name: string;
   folder: string;
   template: string | undefined;
 }
 
-export function parseProjectCreate(args: unknown): ProjectCreateInput {
-  const obj = readArgs(args, ['name', 'folder', 'template']);
+/** project_create 의 입력 — source 가 있으면 복제 갈래(ProjectDuplicateInput — 2026-12-04 통폐합 1군 전의 project_duplicate) */
+export type ProjectCreateCallInput = ProjectCreateInput | ProjectDuplicateInput;
+
+const isDuplicateInput = (input: ProjectCreateCallInput): input is ProjectDuplicateInput => 'source' in input;
+
+export function parseProjectCreate(args: unknown): ProjectCreateCallInput {
+  const obj = readArgs(args, ['name', 'folder', 'template', 'source', 'includeImages']);
+  if (obj.source !== undefined) {
+    if (obj.folder !== undefined) throw new ActionInputError('source(복제)와 folder 는 함께 쓸 수 없습니다(사본은 원본과 같은 폴더에 들어갑니다).');
+    if (obj.template !== undefined) throw new ActionInputError('source(복제)와 template 은 함께 쓸 수 없습니다(사본은 원본의 내용을 그대로 씁니다).');
+    return parseProjectDuplicate(obj);
+  }
+  if (obj.includeImages !== undefined) throw new ActionInputError('includeImages 는 source(복제할 프로젝트)와 함께만 쓸 수 있습니다.');
   const name = obj.name;
   if (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH) {
-    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다.`);
+    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(복제면 source 를 넣으세요).`);
   }
   const folder = optString(obj, 'folder', PROJECT_FOLDER_MAX_LENGTH) ?? '';
   const template = obj.template;
@@ -457,43 +470,7 @@ function createSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectCreateInpu
   };
 }
 
-export const PROJECT_CREATE_DESCRIPTION =
-  '새 프로젝트를 만듭니다(열지 않음, 되돌리기 없음). folder = 이미 있는 폴더, template = project_list 의 projectTemplates id(빼면 폴더 기본 템플릿, 없으면 빈 기본값).';
-
-export const PROJECT_CREATE_DEF: ActionDef<ProjectCreateInput, AgentToolResult, AgentReadDeps> = {
-  name: 'project_create',
-  title: '프로젝트 만들기',
-  description: PROJECT_CREATE_DESCRIPTION,
-  kind: 'create',
-  scope: 'workspace',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      name: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
-      folder: {
-        type: 'string',
-        maxLength: PROJECT_FOLDER_MAX_LENGTH,
-      },
-      template: {
-        type: 'string',
-        minLength: 1,
-        maxLength: 200,
-      },
-    },
-    required: ['name'],
-    additionalProperties: false,
-  },
-  parse: parseProjectCreate,
-  // 사람이 만들 때 확인 창이 없다(이름 입력·템플릿 고르기만). 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A8)
-  humanConfirm: false,
-  recovery: 'trash',
-  available: writerAvailable,
-  describe: (input) => `프로젝트 「${input.name}」 만들기`,
-  run: (input, ctx) => executeWorkspaceWrite(ctx, createSteps(ctx, input), false),
-  preview: (input, ctx) => executeWorkspaceWrite(ctx, createSteps(ctx, input), true),
-};
-
-// ── project_duplicate(이미지 미포함 — 이미지 포함은 아래 「이미지 포함 복제」 절) ──
+// ── 복제(project_create 의 source 인자 — 2026-12-04 통폐합 1군 전의 project_duplicate. 이미지 미포함, 이미지 포함은 아래 「이미지 포함 복제」 절) ──
 
 export interface ProjectDuplicateInput {
   source: string;
@@ -502,8 +479,8 @@ export interface ProjectDuplicateInput {
   includeImages?: true;
 }
 
-export function parseProjectDuplicate(args: unknown): ProjectDuplicateInput {
-  const obj = readArgs(args, ['source', 'name', 'includeImages']);
+/** 복제 갈래의 칸(source·name·includeImages) — obj 는 parseProjectCreate 가 이미 읽고 folder·template 이 없음을 확인한 입력 */
+function parseProjectDuplicate(obj: Record<string, unknown>): ProjectDuplicateInput {
   const source = obj.source;
   if (typeof source !== 'string' || source.length === 0 || source.length > PROJECT_NAME_MAX_LENGTH) {
     throw new ActionInputError(`source 는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list 의 name 그대로).`);
@@ -622,7 +599,7 @@ function duplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplica
     activity: (plan: DuplicatePlan, outcome: AgentProjectMakeOutcome) => {
       const name = outcome.ok ? outcome.name : plan.name;
       return {
-        tool: 'project_duplicate' as const,
+        tool: 'project_create' as const,
         label: projectDuplicateLabel(plan.source, name),
         changedCount: 1,
         targets: [name],
@@ -633,7 +610,7 @@ function duplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplica
   };
 }
 
-// ── 이미지 포함 복제(묶음 3 파트 3-6 — project_duplicate 의 includeImages: true, 긴 작업) ──
+// ── 이미지 포함 복제(묶음 3 파트 3-6 — project_create 의 source + includeImages: true, 옛 project_duplicate 의 그것. 긴 작업) ──
 //
 // 준비(prepare): 미포함 복제와 같은 검사 + 원본의 예약 생성·진행 중인 복제 작업 확인 + 이미지 수·용량 세기(실행기 inspectDeepCopy — 읽기만)
 // + 여유 공간 확인. 시작(apply): 실행기 duplicateProjectDeep 한 번 — 앱 쪽이 「사람이 일하는 중」·원본·예약을 다시 보고, 같은 동기 구간에서
@@ -769,7 +746,7 @@ function deepDuplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDup
       toolError(`프로젝트 복제를 시작하지 못했습니다(${errText(error)}). ${PROJECT_MAKE_NOTHING}`),
     // 시작 답은 changed false 라 불리지 않는다(만든 뒤의 기록은 앱 쪽이 복사가 끝난 뒤 남김) — 모양만 맞춘다
     activity: (plan: DeepDuplicatePlan) => ({
-      tool: 'project_duplicate' as const,
+      tool: 'project_create' as const,
       label: projectDeepDuplicateLabel(plan.source, plan.name),
       changedCount: 1,
       targets: [plan.name],
@@ -779,24 +756,39 @@ function deepDuplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDup
   };
 }
 
-export const PROJECT_DUPLICATE_DESCRIPTION =
-  '프로젝트를 같은 폴더에 복제합니다(열지 않음, 되돌리기 없음). 기본은 이미지 미포함(씬·사전 세팅·조각·첨부 파일만), includeImages: true 면 이미지까지 복사하는 긴 작업(jobId → job_status). name 을 빼면 「원본 이름 복사본」.';
+// ── project_create 정의(만들기 + source 인자의 복제 — 2026-12-04 통폐합 1군) ──
 
-export const PROJECT_DUPLICATE_DEF: ActionDef<ProjectDuplicateInput, AgentToolResult, AgentReadDeps> = {
-  name: 'project_duplicate',
-  title: '프로젝트 복제',
-  description: PROJECT_DUPLICATE_DESCRIPTION,
+export const PROJECT_CREATE_DESCRIPTION =
+  '새 프로젝트를 만듭니다(열지 않음, 되돌리기 없음). folder = 이미 있는 폴더, template = project_list 의 projectTemplates id(빼면 폴더 기본 템플릿, 없으면 빈 기본값). source = 그 프로젝트를 같은 폴더에 복제(name 생략 = 「원본 이름 복사본」, 기본은 이미지 미포함, includeImages: true 면 이미지까지 복사하는 긴 작업 — jobId → job_status).';
+
+/** 실행·미리보기 — source 유무로 만들기·복제(이미지 미포함·포함)의 단계가 갈린다(단계 함수는 종전 그대로) */
+function runProjectCreate(input: ProjectCreateCallInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean) {
+  if (!isDuplicateInput(input)) return executeWorkspaceWrite(ctx, createSteps(ctx, input), previewOnly);
+  return input.includeImages
+    ? executeWorkspaceWrite(ctx, deepDuplicateSteps(ctx, input), previewOnly)
+    : executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), previewOnly);
+}
+
+export const PROJECT_CREATE_DEF: ActionDef<ProjectCreateCallInput, AgentToolResult, AgentReadDeps> = {
+  name: 'project_create',
+  title: '프로젝트 만들기',
+  description: PROJECT_CREATE_DESCRIPTION,
   kind: 'create',
   scope: 'workspace',
   inputSchema: {
     type: 'object',
     properties: {
-      source: {
+      name: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
+      folder: {
+        type: 'string',
+        maxLength: PROJECT_FOLDER_MAX_LENGTH,
+      },
+      template: {
         type: 'string',
         minLength: 1,
-        maxLength: PROJECT_NAME_MAX_LENGTH,
+        maxLength: 200,
       },
-      name: {
+      source: {
         type: 'string',
         minLength: 1,
         maxLength: PROJECT_NAME_MAX_LENGTH,
@@ -805,21 +797,19 @@ export const PROJECT_DUPLICATE_DEF: ActionDef<ProjectDuplicateInput, AgentToolRe
         type: 'boolean',
       },
     },
-    required: ['source'],
+    // name 은 만들기(source 없음)에서만 필수 — 평평한 스키마로는 적을 수 없어 parse 가 본다
     additionalProperties: false,
   },
-  parse: parseProjectDuplicate,
-  // 사람이 복제할 때 확인 창이 없다(이미지 포함/미포함 고르기만). 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A9·A10)
+  parse: parseProjectCreate,
+  // 사람이 만들거나 복제할 때 확인 창이 없다(이름 입력·템플릿 고르기, 이미지 포함/미포함 고르기만).
+  // 되살릴 길 = 사람이 프로젝트 삭제 → 30일 휴지통(표 A8·A9·A10)
   humanConfirm: false,
   recovery: 'trash',
   available: writerAvailable,
-  describe: (input) => `프로젝트 「${input.source}」 복제(${input.includeImages ? '이미지 포함' : '이미지 미포함'})`,
-  run: (input, ctx) =>
-    input.includeImages
-      ? executeWorkspaceWrite(ctx, deepDuplicateSteps(ctx, input), false)
-      : executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), false),
-  preview: (input, ctx) =>
-    input.includeImages
-      ? executeWorkspaceWrite(ctx, deepDuplicateSteps(ctx, input), true)
-      : executeWorkspaceWrite(ctx, duplicateSteps(ctx, input), true),
+  describe: (input) =>
+    isDuplicateInput(input)
+      ? `프로젝트 「${input.source}」 복제(${input.includeImages ? '이미지 포함' : '이미지 미포함'})`
+      : `프로젝트 「${input.name}」 만들기`,
+  run: (input, ctx) => runProjectCreate(input, ctx, false),
+  preview: (input, ctx) => runProjectCreate(input, ctx, true),
 };

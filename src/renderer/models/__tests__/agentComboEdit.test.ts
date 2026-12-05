@@ -207,7 +207,7 @@ function call(
 }
 
 async function revOf(deps: AgentReadDeps, type: 'scene' | 'inpaint', name: string): Promise<string> {
-  return data(await runAgentTool('scene_detail', { type, name }, deps)).revision;
+  return data(await runAgentTool('scene_list', { type, names: [name] }, deps)).items[0].revision;
 }
 
 const prompts = (sc: { slots: PromptPiece[][] }) => sc.slots.map((c) => c.map((p) => p.prompt));
@@ -698,7 +698,7 @@ describe('확인 창 글·도구 정의', () => {
     const def = AGENT_ACTIONS.find('combo_edit')!;
     expect(def.kind).toBe('edit');
     expect(def.description).toBe(COMBO_EDIT_DESCRIPTION);
-    expect(def.description).toMatch(/먼저 scene_detail 로 .*읽어/);
+    expect(def.description).toMatch(/먼저 scene_list 의 names 로 .*읽어/);
     expect(def.description).toContain('자리(column·row)는 앞 연산이 끝난 뒤 기준');
     expect(def.description).toContain('조각의 글·켬끔은 scene_edit');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다

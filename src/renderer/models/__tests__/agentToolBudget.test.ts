@@ -17,8 +17,11 @@ const TOOL_DESCRIPTION_MAX = 300;
 const TOOL_DESCRIPTION_SUM_MAX = 5_000;
 /** 입력 스키마 속성 설명 하나의 상한(글자 — 중첩 속성·items 까지) */
 const PROPERTY_DESCRIPTION_MAX = 100;
-/** tools/list 결과 전체(JSON.stringify 길이)의 상한 — 2026-12-04 실측 약 21,650 에 여유를 둔 수(22,000 을 넘기지 않는다) */
-const TOOLS_LIST_MAX = 22_000;
+/**
+ * tools/list 결과 전체(JSON.stringify 길이)의 상한 — 2026-12-04 다이어트 뒤 실측 약 21,650(상한 22,000), 같은 날 통폐합 1군
+ * (28 → 24개) 뒤 실측 19,972 × 1.05 를 500 단위로 올린 수로 내렸다(올리지 않는다).
+ */
+const TOOLS_LIST_MAX = 21_000;
 /** 서버 안내문(이어 붙인 길이)의 상한 */
 const INSTRUCTIONS_MAX = 5_000;
 

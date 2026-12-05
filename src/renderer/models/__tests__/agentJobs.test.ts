@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 afterAll(() => resetAgentJobsForTest());
 
-const startOk = (kind = 'project_duplicate', exclusive?: boolean): AgentJobHandle => {
+const startOk = (kind = 'project_create', exclusive?: boolean): AgentJobHandle => {
   const s = startAgentJob(kind, exclusive === undefined ? {} : { exclusive });
   if (!s.ok) throw new Error('시작 실패');
   return s.job;
@@ -47,7 +47,7 @@ const startOk = (kind = 'project_duplicate', exclusive?: boolean): AgentJobHandl
 describe('등록부 — 수명', () => {
   test('시작 → 진행 → 끝맺음(처음 한 번만), 돌려주는 기록은 사본', () => {
     const job = startOk();
-    expect(getAgentJob(job.jobId)).toMatchObject({ kind: 'project_duplicate', status: 'running', startedAt: clock, cancelRequested: false });
+    expect(getAgentJob(job.jobId)).toMatchObject({ kind: 'project_create', status: 'running', startedAt: clock, cancelRequested: false });
     job.progress(3, 10, 'files');
     const view = getAgentJob(job.jobId)!;
     expect(view.progress).toEqual({ done: 3, total: 10, unit: 'files' });
@@ -66,13 +66,13 @@ describe('등록부 — 수명', () => {
 
   test('같은 종류는 동시에 하나(진행 중 번호를 돌려줌), 다른 종류·exclusive false 는 시작된다, 끝나면 다시 시작 가능', () => {
     const a = startOk();
-    expect(startAgentJob('project_duplicate')).toEqual({ ok: false, runningJobId: a.jobId });
-    expect(runningAgentJob('project_duplicate')?.jobId).toBe(a.jobId);
+    expect(startAgentJob('project_create')).toEqual({ ok: false, runningJobId: a.jobId });
+    expect(runningAgentJob('project_create')?.jobId).toBe(a.jobId);
     expect(startAgentJob('other').ok).toBe(true);
-    expect(startAgentJob('project_duplicate', { exclusive: false }).ok).toBe(true);
+    expect(startAgentJob('project_create', { exclusive: false }).ok).toBe(true);
     a.finish('cancelled');
     // exclusive false 로 시작한 것이 아직 진행 중이라 여전히 거절
-    expect(startAgentJob('project_duplicate').ok).toBe(false);
+    expect(startAgentJob('project_create').ok).toBe(false);
   });
 
   test('번호는 겹치지 않는다(시각을 섞음)', () => {
@@ -231,7 +231,7 @@ describe('job_status·job_cancel — 정의', () => {
     job.progress(2, 5, 'files');
     const list = data(await call('job_status', {}));
     expect(list.jobs).toHaveLength(1);
-    expect(list.jobs[0]).toMatchObject({ id: job.jobId, kind: 'project_duplicate', status: 'running', progress: { done: 2, total: 5, unit: 'files' }, cancelRequested: false });
+    expect(list.jobs[0]).toMatchObject({ id: job.jobId, kind: 'project_create', status: 'running', progress: { done: 2, total: 5, unit: 'files' }, cancelRequested: false });
     const one = data(await call('job_status', { jobId: job.jobId }));
     expect(one).toMatchObject({ waited: 0, timedOut: false });
     expect(one.note).toContain('아직 복사 중');

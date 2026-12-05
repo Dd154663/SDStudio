@@ -9,6 +9,9 @@
 import fs from 'fs';
 import path from 'path';
 import guardRules from './fixtures/agentGuardRules.json';
+import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
+import { endpointToolList } from '../agent/agentEndpoint';
+import { AGENT_ACTIONS } from '../agent/agentReadTools';
 
 const AGENT_DIR = path.join(__dirname, '..', 'agent');
 const MODELS_DIR = path.join(__dirname, '..');
@@ -644,5 +647,56 @@ describe('검사 장치 자체(대조)', () => {
     const old = line.replace(/(^|[^:])\/\/[^\n]*/g, '$1');
     expect(old).not.toContain('convertToWebp'); // 종전 방식은 금지 이름을 가린다
     expect(stripComments(line)).toContain('convertToWebp');
+  });
+});
+
+// ── 통폐합으로 없앤 도구 이름(2026-12-04 통폐합 1군) ──
+// scene_detail·prompt_preview·trash_list 는 scene_list 의 인자로, project_duplicate 는 project_create 의 인자로 합쳤다(별칭 없음).
+// 옛 이름이 도구 목록·서버 안내문·에이전트 코드의 글자(문구·결과·기록 값)에 남으면 호스트 모델이 없는 도구를 부르게 된다.
+// 주석에는 이력으로 남아도 된다(stripComments 로 뺀 뒤 본다). 식별자(sceneDetailMany·SCENE_DETAIL_NAMES_MAX 등)는 걸리지 않게 밑줄 이름 그대로만 잡는다.
+
+const REMOVED_TOOL_NAMES = ['scene_detail', 'prompt_preview', 'trash_list', 'project_duplicate'] as const;
+const REMOVED_TOOL_PATTERN = new RegExp(`\\b(${REMOVED_TOOL_NAMES.join('|')})\\b`, 'g');
+const removedNameHits = (code: string) => Array.from(new Set(Array.from(code.matchAll(REMOVED_TOOL_PATTERN)).map((m) => m[1])));
+
+/** 검사 대상: models/agent/*.ts, models/agent*App.ts, models/agentActivity.ts, main/agent/*.ts */
+function removedNameScanFiles(): string[] {
+  const inDir = (dir: string, keep: (f: string) => boolean) =>
+    fs.readdirSync(dir).filter((f) => keep(f)).map((f) => path.join(dir, f));
+  return [
+    ...inDir(AGENT_DIR, (f) => /\.ts$/.test(f)),
+    ...inDir(MODELS_DIR, (f) => /^agent.*App\.ts$/.test(f) || f === 'agentActivity.ts'),
+    ...inDir(path.join(SRC_DIR, 'main', 'agent'), (f) => /\.ts$/.test(f)),
+  ];
+}
+
+describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => {
+  test('도구 목록(tools/list — desktop)의 JSON 에 없다', () => {
+    const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
+    expect(removedNameHits(json)).toEqual([]);
+    expect(AGENT_ACTIONS.defs).toHaveLength(24);
+  });
+
+  test('서버 안내문에 없다', () => {
+    expect(removedNameHits(AGENT_SERVER_INSTRUCTIONS)).toEqual([]);
+  });
+
+  test('에이전트 코드(주석을 뺀 글자)에 없다 — models/agent·models/agent*App·agentActivity·main/agent', () => {
+    const files = removedNameScanFiles();
+    // 검사 대상이 실제로 잡힌다(빈 목록으로 통과하지 않게)
+    expect(files.some((f) => f.endsWith(`${path.sep}agentReadTools.ts`))).toBe(true);
+    expect(files.some((f) => f.endsWith(`${path.sep}agentProjectDeepCopyApp.ts`))).toBe(true);
+    expect(files.some((f) => f.endsWith(`${path.sep}agentActivity.ts`))).toBe(true);
+    expect(files.some((f) => f.endsWith(`${path.sep}mcpProtocol.ts`))).toBe(true);
+    for (const f of files) {
+      expect({ file: path.relative(SRC_DIR, f), hits: removedNameHits(stripComments(read(f))) }).toEqual({ file: path.relative(SRC_DIR, f), hits: [] });
+    }
+  });
+
+  test('대조: 글자열 안의 옛 이름은 잡고, 주석 안·식별자는 잡지 않는다', () => {
+    expect(removedNameHits(stripComments("const t = '그 이름들로 scene_detail 을 다시 부르세요';"))).toEqual(['scene_detail']);
+    expect(removedNameHits(stripComments("const k = `${'x'}project_duplicate`;"))).toEqual(['project_duplicate']);
+    expect(removedNameHits(stripComments('// 옛 trash_list\nconst a = 1; /* 옛 prompt_preview */'))).toEqual([]);
+    expect(removedNameHits('sceneDetailMany(SCENE_DETAIL_NAMES_MAX, PROMPT_PREVIEW_MAX_LIMIT, TRASH_LIST_MAX_LIMIT)')).toEqual([]);
   });
 });

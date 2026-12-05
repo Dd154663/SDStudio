@@ -236,7 +236,7 @@ function call(
 }
 
 async function revOf(deps: AgentReadDeps, type: 'scene' | 'inpaint', name: string): Promise<string> {
-  return data(await runAgentTool('scene_detail', { type, name }, deps)).revision;
+  return data(await runAgentTool('scene_list', { type, names: [name] }, deps)).items[0].revision;
 }
 
 async function presetRev(deps: AgentReadDeps, args: Record<string, unknown> = {}): Promise<string> {
@@ -557,16 +557,14 @@ describe('관문·접속점', () => {
     expect(a.sceneUC).toBe('blurry');
   });
 
-  test('접속점 목록 = 읽기 일곱 → 쓰기 셋(A3 파트 3), 쓰기 표시는 읽기 전용 아님', () => {
+  test('접속점 목록 = 읽기 다섯 → 쓰기 도구(A3 파트 3 — 2026-12-04 통폐합 1군 뒤 순번), 쓰기 표시는 읽기 전용 아님', () => {
     const tools = listAgentTools().tools;
     expect(tools.map((t) => t.name)).toEqual([
       'project_overview',
       'scene_list',
-      'scene_detail',
       'tag_search',
       'preset_detail',
       'piece_list',
-      'prompt_preview',
       'scene_edit',
       'preset_edit',
       'batch_insert',
@@ -580,14 +578,12 @@ describe('관문·접속점', () => {
       // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
       'prompt_replace',
       'scene_delete',
-      'trash_list',
       'trash_restore',
       // 묶음 3 — 작업 공간 읽기(맨 뒤)
       'project_list',
       // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
       'project_open',
       'project_create',
-      'project_duplicate',
       // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
       'project_folder',
       // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
@@ -596,9 +592,11 @@ describe('관문·접속점', () => {
       // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
       'project_batch_create',
     ]);
-    for (const t of tools.slice(7, 15)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
-    expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
-    expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    for (const t of tools.slice(5, 13)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(tools[13].name).toBe('prompt_search');
+    expect(tools[13].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(tools[14].name).toBe('prompt_replace');
+    expect(tools[14].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
   });
 
   test('도구 정의: 평평한 스키마·targetScenes·접속점에 열면 edit 표시', () => {
@@ -724,7 +722,7 @@ describe('다리 — 요청의 context(권한 모드·작성 방식, A3 파트 3
     const deps = depsWith(service);
     const readiness = jest.spyOn(deps.writer!, 'readiness');
     await viaBridge(deps, 'scene_list', {});
-    await viaBridge(deps, 'scene_detail', { name: 'A' });
+    await viaBridge(deps, 'scene_list', { names: ['A'] });
     expect(readiness).not.toHaveBeenCalled();
     await viaBridge(deps, 'scene_edit', negEdit(await revOf(deps, 'scene', 'A')), { permissionMode: 'plan', promptStyle: 'guided' });
     expect(readiness).toHaveBeenCalledTimes(1);

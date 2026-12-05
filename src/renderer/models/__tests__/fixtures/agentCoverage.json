@@ -45,8 +45,8 @@
     "note": "폴더 템플릿 상속 끊기 — 폴더·템플릿 영역"
   },
   "drawer:project:clone": {
-    "by": "project_duplicate",
-    "note": "프로젝트 복제 — 이미지 미포함(묶음 3 파트 3-5a)과 이미지 포함(includeImages: true — 파트 3-6, 긴 작업: job_status·job_cancel) 둘 다"
+    "by": "project_create",
+    "note": "프로젝트 복제(source 인자 — 2026-12-04 통폐합 1군 전의 project_duplicate) — 이미지 미포함(묶음 3 파트 3-5a)과 이미지 포함(includeImages: true — 파트 3-6, 긴 작업: job_status·job_cancel) 둘 다"
   },
   "drawer:project:delete": {
     "later": "A5",

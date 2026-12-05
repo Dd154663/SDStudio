@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 파트 3-6 — 이미지 포함 복제(project_duplicate 의 includeImages: true, 긴 작업).
+// AI 에이전트 묶음 3 파트 3-6 — 이미지 포함 복제(project_create 의 source + includeImages: true — 옛 project_duplicate 의 includeImages, 긴 작업).
 //   · 앱 쪽(models/agentProjectDeepCopyApp.ts): 세기(읽기만 — 서비스 복사와 같은 범위), 시작 전 거절(진행 중 작업·진행 중 표시·
 //     사람이 일하는 중·원본·다른 창·예약·재스캔 뒤 같은 이름), 「재스캔 → 같은 동기 구간 → 서비스 호출」 사이에 await 없음(소스 검사 +
 //     순서), 기다리지 않고 답함, 진행 창(우리 것일 때만 고치고 닫음·중단 단추 → 중단 표시), 끝맺음 세 갈래(성공·중단·실패)에서
@@ -144,7 +144,7 @@ import { agentProjectMakingNow, resetAgentProjectCreateForTest } from '../agentP
 import { getAgentJob, requestAgentJobCancel, resetAgentJobsForTest, startAgentJob } from '../agentJobsApp';
 import { DeepCopyCancelledError } from '../deepCopyHooks';
 import { AGENT_ACTIVITY_TEXT, createAgentActivityNotifier } from '../agentActivity';
-import { PROJECT_DUPLICATE_DEF } from '../agent/agentProjectCreate';
+import { PROJECT_CREATE_DEF } from '../agent/agentProjectCreate';
 import type { AgentProjectDeepStartOutcome, AgentProjectMakeOutcome } from '../agent/agentProjectCreate';
 import {
   DEEP_COPY_SPACE_MARGIN_BYTES,
@@ -342,7 +342,7 @@ describe('앱 쪽 — 시작(startDeepDuplicateForAgent)', () => {
     });
     expect(typeof rec.result!.listRevision).toBe('string');
     expect(recordAgentWorkspaceActivity).toHaveBeenCalledWith({
-      tool: 'project_duplicate',
+      tool: 'project_create',
       label: projectDeepDuplicateLabel('A', 'A 복사본'),
       changedCount: 1,
       targets: ['A 복사본'],
@@ -495,15 +495,15 @@ function pureHarness(opts: {
     writer,
   } as unknown as AgentReadDeps;
   const ctx: ActionContext<AgentReadDeps> = { platform: 'desktop', deps, write: okWrite, connection: 'mcp' };
-  const reg = createActionRegistry<AgentReadDeps>([PROJECT_DUPLICATE_DEF as any]);
-  const call = (args: unknown, mode: 'plan' | 'edit-auto' | 'auto') => callEndpointAction(reg, 'project_duplicate', args, ctx, mode);
+  const reg = createActionRegistry<AgentReadDeps>([PROJECT_CREATE_DEF as any]);
+  const call = (args: unknown, mode: 'plan' | 'edit-auto' | 'auto') => callEndpointAction(reg, 'project_create', args, ctx, mode);
   return { calls, recorded, call };
 }
 
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 const textOf = (r: any) => r.content[0].text as string;
 
-describe('project_duplicate includeImages — 정의', () => {
+describe('project_create 의 source + includeImages — 정의', () => {
   beforeEach(() => resetAgentJobsForTest());
 
   test('입력: includeImages 는 불리언만, false·빼면 종전 그대로(이미지 미포함 실행기)', async () => {
@@ -512,8 +512,12 @@ describe('project_duplicate includeImages — 정의', () => {
     const d = data(await h.call({ source: 'A', includeImages: false }, 'auto'));
     expect(d).toMatchObject({ images: false, created: { name: 'A 복사본' } });
     expect(h.calls).toEqual([['shallow', { source: 'A' }]]);
-    expect((PROJECT_DUPLICATE_DEF.inputSchema as any).properties.includeImages).toMatchObject({ type: 'boolean' });
-    expect(PROJECT_DUPLICATE_DEF.title).toBe('프로젝트 복제');
+    expect((PROJECT_CREATE_DEF.inputSchema as any).properties.includeImages).toMatchObject({ type: 'boolean' });
+    // 정의는 하나(제목 = 프로젝트 만들기), 복제는 source 로 갈린다 — 설명 문구는 종전 복제 문구 그대로
+    expect(PROJECT_CREATE_DEF.title).toBe('프로젝트 만들기');
+    expect(PROJECT_CREATE_DEF.describe({ source: 'A', name: undefined, includeImages: true } as any, {} as any)).toBe('프로젝트 「A」 복제(이미지 포함)');
+    expect(PROJECT_CREATE_DEF.describe({ source: 'A', name: undefined } as any, {} as any)).toBe('프로젝트 「A」 복제(이미지 미포함)');
+    expect(PROJECT_CREATE_DEF.describe({ name: 'C', folder: '', template: undefined } as any, {} as any)).toBe('프로젝트 「C」 만들기');
   });
 
   test('계획 모드 = 미리보기(이름·폴더·이미지 수·용량·화면이 막힌다는 안내), 시작하지 않음', async () => {

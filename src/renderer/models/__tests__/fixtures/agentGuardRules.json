@@ -172,7 +172,7 @@
         "expr": "import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';",
         "why": "A5-1 에서 서비스 이름 구멍(game·globalpiece)을 막으면서 — 읽기 배선이 쓰는 그대로(덩어리 1 파트 1-3 에서 trashService 를 더함)"
       },
-      { "expr": "trashService.getDeletedScenes(", "why": "덩어리 1 파트 1-3 씬 휴지통 목록(trash_list·trash_restore 의 대조) — 화면 씬 휴지통과 같은 조회, 메모리의 trash.json 기록을 읽기만(폴더를 훑거나 파일을 쓰지 않음)" },
+      { "expr": "trashService.getDeletedScenes(", "why": "덩어리 1 파트 1-3 씬 휴지통 목록(scene_list 의 trash·trash_restore 의 대조 — 옛 trash_list) — 화면 씬 휴지통과 같은 조회, 메모리의 trash.json 기록을 읽기만(폴더를 훑거나 파일을 쓰지 않음)" },
       { "expr": "gameService.getOutputs(", "why": "씬 카드 숫자와 같은 출처(이미 만든 목록 읽기 — refreshList 는 금지 그대로)" },
       { "expr": "globalPieceService.library", "why": "이미 메모리에 있는 전역 조각(로드·저장 안 함)" }
     ],

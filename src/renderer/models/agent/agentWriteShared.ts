@@ -386,7 +386,6 @@ export interface AgentAppliedActivity {
     | 'scene_delete'
     | 'trash_restore'
     | 'project_create'
-    | 'project_duplicate'
     | 'project_folder'
     | 'project_batch_create';
   /** 되돌리기 이름표 그대로 */
@@ -600,7 +599,7 @@ export function findScene(
 // ── 개정 번호 대조 ──
 
 export const REVISION_OTHER_PROJECT =
-  '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_list·scene_detail·preset_detail) 고칠 내용을 정하세요.';
+  '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_list·preset_detail) 고칠 내용을 정하세요.';
 export const REVISION_CHANGED =
   '읽은 뒤 바뀌었습니다(사용자가 고쳤거나 다른 편집이 있었음) — 다시 읽고 새 revision 으로 고칠 내용을 다시 정하세요.';
 export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — 읽기 도구가 준 revision 을 그대로 넣으세요.';
@@ -939,7 +938,7 @@ export interface AsyncWriteSteps<P, R extends AsyncWriteOutcome> {
 
 /** 서비스가 실패했는데 일부가 바뀌었을 수 있을 때 답에 붙이는 문장 */
 export const PARTIAL_CHANGE_NOTE =
-  '처리 도중 실패해 일부만 바뀌었을 수 있습니다 — 다시 읽어(scene_list·scene_detail 등) 지금 상태를 확인한 뒤 이어서 정하세요.';
+  '처리 도중 실패해 일부만 바뀌었을 수 있습니다 — 다시 읽어(scene_list 등) 지금 상태를 확인한 뒤 이어서 정하세요.';
 
 /** 여러 대상을 차례로 처리하는 도구의 설명에 붙이는 문장(전부 아니면 전무가 아님) */
 export const WRITE_EACH_TARGET_NOTE =

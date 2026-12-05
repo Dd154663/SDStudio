@@ -87,7 +87,7 @@ function inFolder(folder: string, target: string, includeSubfolders: boolean): b
   return folder.startsWith(target + '/');
 }
 
-/** 스냅숏 전체의 listRevision(쪽·folder 와 무관 — project_create·project_duplicate 가 만든 뒤 다시 계산할 때도 같은 함수) */
+/** 스냅숏 전체의 listRevision(쪽·folder 와 무관 — project_create(만들기·복제)가 만든 뒤 다시 계산할 때도 같은 함수) */
 export function snapshotListRevision(snap: AgentProjectListSnapshot): string {
   const favorites = new Set(snap.favorites);
   const placed = Array.from(new Set(snap.names)).map((name) => ({

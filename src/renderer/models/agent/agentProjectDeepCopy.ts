@@ -1,13 +1,15 @@
-// AI 에이전트 덩어리 1 묶음 3 파트 3-6 — 이미지 포함 프로젝트 복제(project_duplicate 의 includeImages: true)의 모양·문구. 순수 TypeScript.
+// AI 에이전트 덩어리 1 묶음 3 파트 3-6 — 이미지 포함 프로젝트 복제(project_create 의 source + includeImages: true — 옛 project_duplicate 의
+// includeImages)의 모양·문구. 순수 TypeScript.
 //
-// · 단계(준비·다시 확인·미리보기·시작·결과)는 agentProjectCreate.ts 의 project_duplicate 정의 안에 있다(미포함 복제와 같은 정의 —
+// · 단계(준비·다시 확인·미리보기·시작·결과)는 agentProjectCreate.ts 의 project_create 정의 안에 있다(만들기·미포함 복제와 같은 정의 —
 //   이 파일은 그 정의가 쓰는 모양·여유 공간 판정·문구만 맡는다. agentProjectCreate.ts 를 불러오지 않는다 — 순환을 만들지 않게).
 // · 실제 복사 = 실행기(AgentWriteOps)의 duplicateProjectDeep 한 번 — 앱 쪽 models/agentProjectDeepCopyApp.ts 가 「검사 → 진행 창 →
 //   서비스의 이미지 포함 복제 시작」을 같은 동기 구간에서 하고, 기다리지 않고 작업 번호를 돌려준다(복사는 뒤에서 이어진다 — 긴 작업).
-// · 끝났는지·결과는 job_status(agentJobs.ts)로 읽는다. 작업 기록의 종류(kind) = 'project_duplicate'.
+// · 끝났는지·결과는 job_status(agentJobs.ts)로 읽는다. 작업 기록의 종류(kind) = 시작한 도구 이름 'project_create'
+//   (2026-12-04 통폐합 1군 전에는 옛 도구 이름이었다 — 작업 기록은 앱을 켜 둔 동안만 남아 옛 값이 남지 않는다).
 
 /** 긴 작업 등록부의 종류 이름(job_status 의 job.kind) */
-export const DEEP_DUPLICATE_JOB_KIND = 'project_duplicate';
+export const DEEP_DUPLICATE_JOB_KIND = 'project_create';
 
 /** 시작 전에 센 원본의 이미지(서비스가 복사할 범위와 같은 범위 — 점으로 시작하는 항목 포함) */
 export interface AgentDeepCopyInspection {

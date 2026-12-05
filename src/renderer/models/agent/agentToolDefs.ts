@@ -1,5 +1,6 @@
 // AI 에이전트 A0 — 읽기 도구의 정의(MCP tools/list 에 그대로 실린다). 순수 데이터.
 // A0 의 넷(이름·제목·설명·스키마·순서 불변) 뒤에 A2 파트 2 의 셋(사전 세팅·조각·프롬프트 미리보기)을 이 순서로 더했다.
+// 2026-12-04 통폐합 1군 — 옛 scene_detail·prompt_preview(와 trash_list)는 scene_list 의 인자(names·preview·trash)로 합쳤다.
 //
 // 호환(까다로운 호스트 대비): 입력 스키마는 평평하게 — $ref·oneOf·nullable 조합 없음, additionalProperties: false.
 // 이름은 영문(MCP 권장 문자 집합), title·description 은 한국어. 모두 읽기 전용 표시(readOnlyHint — 호스트가 승인을 줄일 수 있게).
@@ -7,11 +8,9 @@
 export const AGENT_TOOL_NAMES = [
   'project_overview',
   'scene_list',
-  'scene_detail',
   'tag_search',
   'preset_detail',
   'piece_list',
-  'prompt_preview',
 ] as const;
 export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number];
 
@@ -29,15 +28,21 @@ export const PIECE_QUERY_MAX_LENGTH = 100;
 export const PIECE_GROUP_MAX_LENGTH = 300;
 /** 조각 이름 글자 수 상한(A4 파트 5 piece_edit — 그룹 이름과 같은 값) */
 export const PIECE_NAME_MAX_LENGTH = 300;
-/** scene_detail 의 names(여러 씬 한 번에 — A4 파트 7) 개수 상한 */
+/** scene_list 의 names(씬 상세 — 옛 scene_detail 의 names, A4 파트 7) 개수 상한 */
 export const SCENE_DETAIL_NAMES_MAX = 40;
+/** scene_list 의 preview(names 하나 + preview: true — 옛 prompt_preview)에서 limit = 만들 조합 수 */
 export const PROMPT_PREVIEW_DEFAULT_LIMIT = 3;
 export const PROMPT_PREVIEW_MAX_LIMIT = 10;
+
+/** scene_list 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군) */
+export const SCENE_LIST_DESCRIPTION =
+  `씬 요약 목록(이름·해상도·이미지 수·즐겨찾기 수, 씬별 revision, listRevision). query = 이름 부분 일치. names = 그 씬들의 상세(슬롯·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅 — 이미지는 개수만, notIncluded 는 다시). names 하나 + preview: true = 실제로 보낼 프롬프트(limit = 조합 수 최대 ${PROMPT_PREVIEW_MAX_LIMIT}, 생성 씬만). trash: true = 씬 휴지통 목록(type 생략 = 두 종류).`;
+
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
 
-// ── 씬 휴지통 도구 셋(덩어리 1 파트 1-3 — scene_delete·trash_list·trash_restore). 정의는 agentSceneDelete.ts·agentSceneTrash.ts,
-// 호스트 모델이 읽는 설명만 여기에 모은다(다른 도구와 같이 한국어). 상한도 여기에.
+// ── 씬 휴지통 도구(덩어리 1 파트 1-3 — scene_delete·trash_restore, 휴지통 목록은 scene_list 의 trash: true — 옛 trash_list).
+// 정의는 agentSceneDelete.ts·agentSceneTrash.ts, 호스트 모델이 읽는 설명만 여기에 모은다(다른 도구와 같이 한국어). 상한도 여기에.
 
 /** scene_delete 한 호출의 씬 수 상한(scene_rename 과 같은 수준) */
 export const SCENE_DELETE_MAX = 20;
@@ -49,11 +54,8 @@ export const TRASH_LIST_MAX_LIMIT = 100;
 export const SCENE_DELETE_DESCRIPTION =
   '씬을 이미지와 함께 씬 휴지통으로 보냅니다(한 종류, 하나씩 차례로 — 결과에 씬별 휴지통 안 이름·revision). trash_restore 나 SDStudio 되돌리기 한 번(이 호출 전부)으로 돌아옵니다. 권한 모드 「자동」에서만 실행.';
 
-export const TRASH_LIST_DESCRIPTION =
-  '씬 휴지통 목록을 최근 것부터 읽습니다: 휴지통 안 이름(되살리면 이 이름)·원래 이름·종류·넣은 시각·trash_restore 에 넣을 revision. 이미지 휴지통은 나오지 않습니다.';
-
 export const TRASH_RESTORE_DESCRIPTION =
-  '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 trash_list 나 scene_delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요.';
+  '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 scene_list 의 trash: true 나 scene_delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요.';
 
 // ── 작업 공간 읽기(묶음 3 — project_list). 정의는 agentProjectList.ts, 설명·상한만 여기에. ──
 
@@ -171,39 +173,29 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'scene_list',
     '씬 목록',
-    '열린 프로젝트의 씬 요약 목록(이름·해상도·이미지 수·즐겨찾기 수, 씬별 revision, 목록의 listRevision). query = 이름 부분 일치.',
+    SCENE_LIST_DESCRIPTION,
     {
       type: SCENE_TYPE_PROP,
+      query: {
+        type: 'string',
+        maxLength: SCENE_NAME_MAX_LENGTH,
+      },
       offset: { type: 'integer', minimum: 0 },
+      // 목록·휴지통의 상한(100). preview 의 상한(PROMPT_PREVIEW_MAX_LIMIT)은 parse 가 본다(스키마는 평평하게 하나만)
       limit: {
         type: 'integer',
         minimum: 1,
         maximum: SCENE_LIST_MAX_LIMIT,
       },
-      query: {
-        type: 'string',
-        maxLength: SCENE_NAME_MAX_LENGTH,
-      },
-    },
-  ),
-  def(
-    'scene_detail',
-    '씬 상세',
-    '씬 하나의 편집 가능한 값(프롬프트 슬롯·네거티브·캐릭터 프롬프트·해상도, 변형 씬은 사전 세팅)과 revision. 이미지는 개수만. 여러 씬은 name 대신 names 로 읽고, notIncluded 의 이름은 다시 부르세요.',
-    {
-      type: SCENE_TYPE_PROP,
-      name: {
-        type: 'string',
-        minLength: 1,
-        maxLength: SCENE_NAME_MAX_LENGTH,
-      },
-      // A4 파트 7(2026-11-30 사용자 요청) — 선택 칸 하나를 더함(기존 칸·이름·순서는 그대로). name 과 둘 중 하나라 required 는 두지 않는다.
+      // 2026-12-04 통폐합 1군 — 옛 scene_detail(names)·prompt_preview(preview)·trash_list(trash)를 이 도구의 인자로
       names: {
         type: 'array',
         minItems: 1,
         maxItems: SCENE_DETAIL_NAMES_MAX,
         items: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
       },
+      preview: { type: 'boolean' },
+      trash: { type: 'boolean' },
     },
   ),
   def(
@@ -231,7 +223,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'preset_detail',
     '사전 세팅 상세',
-    '열린 프로젝트의 사전 세팅 하나(그림체 프리셋·공용 값·추가 프롬프트): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision. 변형 씬의 사전 세팅은 scene_detail 로 읽습니다.',
+    '열린 프로젝트의 사전 세팅 하나(그림체 프리셋·공용 값·추가 프롬프트): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다.',
     {
       workflow: {
         type: 'string',
@@ -270,24 +262,5 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
         maximum: PIECE_LIST_MAX_LIMIT,
       },
     },
-  ),
-  def(
-    'prompt_preview',
-    '프롬프트 미리보기',
-    '생성 씬이 실제로 보낼 프롬프트(조각을 펼친 글·캐릭터·네거티브)를 조합 앞에서 limit 개 만듭니다. 품질 태그·네거티브 프리셋은 빠져 있고 무작위 요소는 표본입니다. 변형 씬은 지원하지 않습니다.',
-    {
-      type: SCENE_TYPE_PROP,
-      name: {
-        type: 'string',
-        minLength: 1,
-        maxLength: SCENE_NAME_MAX_LENGTH,
-      },
-      limit: {
-        type: 'integer',
-        minimum: 1,
-        maximum: PROMPT_PREVIEW_MAX_LIMIT,
-      },
-    },
-    ['name'],
   ),
 ];

@@ -39,7 +39,6 @@ export type AgentActivityTool =
   | 'scene_delete'
   | 'trash_restore'
   | 'project_create'
-  | 'project_duplicate'
   | 'project_folder'
   | 'project_batch_create';
 
@@ -121,7 +120,7 @@ export const AGENT_ACTIVITY_TEXT = {
   recentGroup: '최근 한 일',
   recentNote: '이 목록은 앱을 켜 둔 동안만 남습니다. 되돌리기는 아래 되돌리기 단추(Ctrl+Z)로 합니다.',
   changed: (count: number) => `${count}곳`,
-  /** 만들기 종류(project_create·project_duplicate)의 한 건짜리 알림 — 되돌리기가 없으므로 단추·안내 없음 */
+  /** 만들기 종류(project_create — 만들기·복제)의 한 건짜리 알림 — 되돌리기가 없으므로 단추·안내 없음 */
   created: (name: string) => `에이전트가 만들었습니다: 프로젝트 「${name}」`,
   /** 여러 개 만들기(묶음 3 파트 3-7)의 알림 한 건 — 프로젝트마다 띄우지 않는다. 새 폴더를 만들었으면 뒤에 그 폴더 */
   createdMany: (count: number, newFolder?: string) =>

@@ -184,7 +184,7 @@ export function sceneRevision(project: RevisionProject, scene: RevisionScene, pr
 }
 
 /**
- * 읽기 도구(scene_list·scene_detail)와 쓰기 도구가 함께 쓰는 씬 개정 번호 — 변형 씬은 사전 세팅을 읽을 모양으로 바꿔 넣는다.
+ * 읽기 도구(scene_list — 목록·names 의 상세)와 쓰기 도구가 함께 쓰는 씬 개정 번호 — 변형 씬은 사전 세팅을 읽을 모양으로 바꿔 넣는다.
  * (A2 파트 4 에서 agentReadTools.ts 에서 옮김 — 읽기·쓰기가 같은 함수로 계산하도록. 계산은 그대로.)
  */
 export function revisionOfScene(project: RevisionProject, scene: RevisionScene): string {
@@ -339,7 +339,7 @@ export function pieceLibraryRevision(project: RevisionProject, groups: readonly 
   return makeRevision(project, { kind: 'pieceLibrary', scope: 'project', groups: Array.from(groups) });
 }
 
-// ── 씬 휴지통(덩어리 1 파트 1-3 — trash_list·trash_restore) ──
+// ── 씬 휴지통(덩어리 1 파트 1-3 — scene_list 의 trash·trash_restore) ──
 
 /** 씬 휴지통 기록 하나에서 번호 재료로 쓰는 칸(trashService.getDeletedScenes 의 항목 — 시각은 실제 넣은 시각) */
 export interface RevisionBinnedScene {

@@ -459,7 +459,7 @@ function itemOf(h: Hit) {
 const distinct = (list: readonly string[]) => list.filter((x, i) => list.indexOf(x) === i).length;
 
 export const PROMPT_SEARCH_NOTE =
-  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_detail·preset_detail·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
+  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_list(names)·preset_detail·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
 
 /** 찾는 범위(prompt_search 의 scope·type + prompt_replace 의 씬 이름 좁히기) */
 export interface PromptHitRange {

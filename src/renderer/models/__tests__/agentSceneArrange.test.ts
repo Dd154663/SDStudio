@@ -203,7 +203,7 @@ describe('scene_arrange — 연산 각각', () => {
     expect(added.slots[0][0].id).toMatch(/^[0-9a-f-]{36}$/);
     expect([added.imageMap, added.mains]).toEqual([[], []]);
     const d = data(r);
-    expect(d.created).toEqual([{ name: '새 씬', revision: data(await runAgentTool('scene_detail', { name: '새 씬' }, deps)).revision }]);
+    expect(d.created).toEqual([{ name: '새 씬', revision: data(await runAgentTool('scene_list', { names: ['새 씬'] }, deps)).items[0].revision }]);
     expect(d.listRevision).toBe(await listRev(deps));
     expect(d.ops).toEqual([{ at: 0, op: 'add', name: '새 씬', index: 3, changed: true }]);
   });

@@ -347,7 +347,7 @@ function changedCountOf(plan: ComboPlan): number {
   return n + (plan.firstPieceCreated && !createCounted ? 1 : 0);
 }
 
-/** 조합 요약 — 열마다 조각 수·켜진 수, 전체 조합 수(scene_detail 의 combination 과 같은 판정) */
+/** 조합 요약 — 열마다 조각 수·켜진 수, 전체 조합 수(scene_list 의 names 로 읽는 씬 상세 combination 과 같은 판정) */
 function combinationSummary(deps: AgentReadDeps, scene: AgentSceneView, slots: readonly (readonly AgentPieceView[])[]) {
   const view = { type: scene.type, name: scene.name, slots } as unknown as AgentSceneView;
   return {
@@ -441,7 +441,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ComboEditInput) {
 const INDEX_PROP = () => ({ type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX });
 
 export const COMBO_EDIT_DESCRIPTION =
-  '씬 하나의 조합 구조(열·조각)를 고칩니다: 열·조각 추가, 조각 복제·이동·삭제·이름, 캐릭터 칸 추가·삭제. 먼저 scene_detail 로 읽어 revision 을 받으세요. 자리(column·row)는 앞 연산이 끝난 뒤 기준, move_piece 의 to_column·to_row 는 지금 조각이 있는 자리. 조각의 글·켬끔은 scene_edit.';
+  '씬 하나의 조합 구조(열·조각)를 고칩니다: 열·조각 추가, 조각 복제·이동·삭제·이름, 캐릭터 칸 추가·삭제. 먼저 scene_list 의 names 로 읽어 revision 을 받으세요. 자리(column·row)는 앞 연산이 끝난 뒤 기준, move_piece 의 to_column·to_row 는 지금 조각이 있는 자리. 조각의 글·켬끔은 scene_edit.';
 
 export const COMBO_EDIT_DEF: ActionDef<ComboEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'combo_edit',

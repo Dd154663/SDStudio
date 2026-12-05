@@ -168,11 +168,9 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
   const names = [
     'project_overview',
     'scene_list',
-    'scene_detail',
     'tag_search',
     'preset_detail',
     'piece_list',
-    'prompt_preview',
     'scene_edit',
     'preset_edit',
     'batch_insert',
@@ -184,14 +182,12 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'prompt_search',
     'prompt_replace',
     'scene_delete',
-    'trash_list',
     'trash_restore',
     // 묶음 3 — 작업 공간 읽기(맨 뒤)
     'project_list',
     // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
     'project_open',
     'project_create',
-    'project_duplicate',
     // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
     'project_folder',
     // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
@@ -203,13 +199,17 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);
   expect(config.tools.map((t: any) => t.name)).toEqual(names);
-  expect(config.tools.slice(7, 15).every((t: any) => t.annotations.readOnlyHint === false)).toBe(true);
-  // A4 파트 6 — 맨 뒤의 prompt_search 는 읽기 도구
-  expect(config.tools[15].annotations.readOnlyHint).toBe(true);
-  // A4 파트 7 — 맨 뒤의 prompt_replace 는 쓰기 도구
-  expect(config.tools[16].annotations.readOnlyHint).toBe(false);
+  // 2026-12-04 통폐합 1군 — 읽기 다섯 뒤의 쓰기 여덟(순번을 그에 맞춤)
+  expect(config.tools.slice(5, 13).every((t: any) => t.annotations.readOnlyHint === false)).toBe(true);
+  // A4 파트 6 — 쓰기 도구들 뒤의 prompt_search 는 읽기 도구
+  expect(config.tools[13].name).toBe('prompt_search');
+  expect(config.tools[13].annotations.readOnlyHint).toBe(true);
+  // A4 파트 7 — 그 뒤의 prompt_replace 는 쓰기 도구
+  expect(config.tools[14].name).toBe('prompt_replace');
+  expect(config.tools[14].annotations.readOnlyHint).toBe(false);
   expect(manifest.tools.map((t: any) => t.name)).toEqual(names);
-  expect(manifest.tools[7].description).toContain('revision');
+  expect(manifest.tools[5].name).toBe('scene_edit');
+  expect(manifest.tools[5].description).toContain('revision');
   expect(manifest.description).toBe(DESKTOP_EXTENSION_DESCRIPTION);
 });
 

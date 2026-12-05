@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 파트 3-5a — project_create(프로젝트 만들기)·project_duplicate(이미지 미포함 복제)를 실제 앱에 잇는 곳
+// AI 에이전트 묶음 3 파트 3-5a — project_create(프로젝트 만들기와 source 인자의 이미지 미포함 복제 — 옛 project_duplicate)를 실제 앱에 잇는 곳
 // (models/agent 의 순수 파일은 서비스 이름을 모른다). 부르는 쪽은 agentWriteRuntime.ts 의 실행기 하나.
 //
 // 사람 흐름과 같은 서비스 함수만 쓴다:

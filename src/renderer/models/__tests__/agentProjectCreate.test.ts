@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 파트 3-5a — project_create(프로젝트 만들기)·project_duplicate(이미지 미포함 복제).
+// AI 에이전트 묶음 3 파트 3-5a — project_create(프로젝트 만들기)·이미지 미포함 복제(project_create 의 source 인자 — 2026-12-04 통폐합 1군 전의 project_duplicate).
 //   · 앱 쪽(models/agentProjectCreateApp.ts): 서비스 모킹으로 재스캔 → 동기 검사 → 서비스 시작 순서, 같은 이름·대소문자만 다른 이름·
 //     등록된 물리 폴더면 서비스를 부르지 않음, 폴더 이동 실패를 결과에, 자동으로 열지 않음, evict 없음, 동시 두 번, 서비스가 던지면 실패 결과
 //     (따로 정리하지 않음), 복제의 다른 창·바쁨·내부·숨김 씬 템플릿 거부, 열린 프로젝트는 그 객체 그대로
@@ -112,11 +112,11 @@ import {
 import {
   agentProjectNameProblem,
   PROJECT_CREATE_DEF,
-  PROJECT_DUPLICATE_DEF,
   PROJECT_MAKE_NOT_OPENED_NOTE,
   PROJECT_MAKE_PARTIAL_NOTE,
   PROJECT_DUPLICATE_PARTIAL_NOTE,
   projectCreateLabel,
+  projectDuplicateLabel,
   sameProjectName,
   suggestDuplicateName,
 } from '../agent/agentProjectCreate';
@@ -428,7 +428,7 @@ function pureHarness(opts: { info?: AgentProjectTemplateInfo; outcome?: AgentPro
     writer,
   } as unknown as AgentReadDeps;
   const ctx: ActionContext<AgentReadDeps> = { platform: 'desktop', deps, write: okWrite, connection: 'mcp' };
-  const reg = createActionRegistry<AgentReadDeps>([PROJECT_CREATE_DEF as any, PROJECT_DUPLICATE_DEF as any]);
+  const reg = createActionRegistry<AgentReadDeps>([PROJECT_CREATE_DEF as any]);
   const call = (name: string, args: unknown, mode: 'plan' | 'edit-auto' | 'auto') => callEndpointAction(reg, name, args, ctx, mode);
   return { calls, recorded, state, writer, call };
 }
@@ -438,8 +438,7 @@ const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 describe('project_create — 정의', () => {
   test('등록 검사·종류·범위·annotations(create 의 값)', () => {
     expect(() => validateActionDef(PROJECT_CREATE_DEF as any)).not.toThrow();
-    expect(() => validateActionDef(PROJECT_DUPLICATE_DEF as any)).not.toThrow();
-    for (const d of [PROJECT_CREATE_DEF, PROJECT_DUPLICATE_DEF]) {
+    for (const d of [PROJECT_CREATE_DEF]) {
       expect({ kind: d.kind, scope: d.scope, humanConfirm: d.humanConfirm, recovery: d.recovery }).toEqual({
         kind: 'create',
         scope: 'workspace',
@@ -449,9 +448,12 @@ describe('project_create — 정의', () => {
       expect(annotationsForDef(d as any)).toEqual(annotationsForKind('create'));
     }
     const tools = endpointToolList(AGENT_ACTIONS as any, 'desktop').tools.map((t: any) => t.name);
-    // 그 뒤에 묶음 3 의 폴더 정리
-    expect(tools.slice(-6)).toEqual(['project_create', 'project_duplicate', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
-    expect(AGENT_ACTIONS.defs).toHaveLength(28);
+    // 그 뒤에 묶음 3 의 폴더 정리(복제는 source 인자 — 2026-12-04 통폐합 1군)
+    expect(tools.slice(-5)).toEqual(['project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']);
+    expect(AGENT_ACTIONS.defs).toHaveLength(24);
+    // 만들기·복제 모두 받는 평평한 스키마 — name 은 만들기에서만 필수라 required 에 두지 않는다(parse 가 본다)
+    expect(Object.keys((PROJECT_CREATE_DEF.inputSchema as any).properties)).toEqual(['name', 'folder', 'template', 'source', 'includeImages']);
+    expect((PROJECT_CREATE_DEF.inputSchema as any).required).toBeUndefined();
   });
 
   test('계획 모드 = 미리보기(실행기의 만들기를 부르지 않음, 이름·폴더·템플릿 출처·아무것도 만들지 않음)', async () => {
@@ -528,10 +530,48 @@ describe('project_create — 정의', () => {
   });
 });
 
-describe('project_duplicate — 정의', () => {
+describe('project_create 의 인자 조합(2026-12-04 통폐합 1군)', () => {
+  test('source 없이 name 없음·source 와 folder/template 동시·source 없이 includeImages 는 입력 오류(실행기 부르지 않음)', async () => {
+    const h = pureHarness();
+    const cases: [unknown, RegExp][] = [
+      [{}, /name 은 1~300자/],
+      [{ folder: '폴더' }, /name 은 1~300자/],
+      [{ source: 'A', folder: '폴더' }, /source\(복제\)와 folder 는 함께 쓸 수 없습니다/],
+      [{ source: 'A', folder: '' }, /source\(복제\)와 folder 는 함께 쓸 수 없습니다/],
+      [{ source: 'A', template: 't1' }, /source\(복제\)와 template 은 함께 쓸 수 없습니다/],
+      [{ name: 'C', includeImages: true }, /includeImages 는 source\(복제할 프로젝트\)와 함께만/],
+      [{ name: 'C', includeImages: false }, /includeImages 는 source\(복제할 프로젝트\)와 함께만/],
+      [{ source: 'A', includeImages: 'yes' }, /includeImages 는 true 또는 false/],
+      [{ source: '' }, /source 는 1~300자/],
+    ];
+    for (const mode of ['plan', 'auto'] as const) {
+      for (const [args, re] of cases) {
+        const r = await h.call('project_create', args, mode);
+        expect({ args, mode, error: r.isError ? r.content[0].text : '' }).toEqual({ args, mode, error: expect.stringMatching(re) });
+      }
+    }
+    expect(h.calls).toEqual([]);
+    expect(h.recorded).toEqual([]);
+  });
+
+  test('source 가 있으면 name 은 선택(빼면 「원본 이름 복사본」), 주면 그 이름으로', async () => {
+    const h = pureHarness();
+    expect(data(await h.call('project_create', { source: 'A' }, 'plan'))).toMatchObject({ wouldCreate: { name: 'A 복사본' }, nameSuggested: true });
+    expect(data(await h.call('project_create', { source: 'A', name: '새 이름' }, 'plan'))).toMatchObject({ wouldCreate: { name: '새 이름' }, nameSuggested: false });
+    expect(data(await h.call('project_create', { source: 'A', includeImages: false }, 'plan'))).toMatchObject({ images: false });
+  });
+
+  test('옛 이름 project_duplicate 는 모르는 도구(별칭 없음)', async () => {
+    const h = pureHarness();
+    expect(await h.call('project_duplicate', { source: 'A' }, 'auto')).toEqual({ content: [{ type: 'text', text: 'Unknown tool: project_duplicate' }], isError: true });
+    expect(AGENT_ACTIONS.find('project_duplicate')).toBeUndefined();
+  });
+});
+
+describe('project_create 의 source(복제 — 옛 project_duplicate) — 정의', () => {
   test('계획 모드 = 미리보기(이미지 미포함·제안 이름), 실행기 부르지 않음', async () => {
     const h = pureHarness();
-    const d = data(await h.call('project_duplicate', { source: 'A' }, 'plan'));
+    const d = data(await h.call('project_create', { source: 'A' }, 'plan'));
     expect(d).toMatchObject({ preview: true, wouldCreate: { name: 'A 복사본', folder: '폴더' }, source: 'A', nameSuggested: true, images: false });
     expect(d.note).toContain('이미지 미포함');
     expect(h.calls).toEqual([]);
@@ -539,27 +579,28 @@ describe('project_duplicate — 정의', () => {
 
   test('실행 — 제안 이름은 앱 쪽에 맡긴다(이름을 넘기지 않음), 기록은 만든 이름', async () => {
     const h = pureHarness();
-    const d = data(await h.call('project_duplicate', { source: 'A' }, 'edit-auto'));
+    const d = data(await h.call('project_create', { source: 'A' }, 'edit-auto'));
     expect(h.calls).toEqual([['duplicate', { source: 'A' }]]);
     expect(d).toMatchObject({ created: { name: 'A 복사본', folder: '폴더' }, source: 'A', images: false });
-    expect(h.recorded[0]).toMatchObject({ tool: 'project_duplicate', createdProject: 'A 복사본', project: 'A 복사본' });
+    // 기록의 tool 은 project_create 하나, 이름표는 종전 복제 이름표 그대로
+    expect(h.recorded[0]).toMatchObject({ tool: 'project_create', label: projectDuplicateLabel('A', 'A 복사본'), createdProject: 'A 복사본', project: 'A 복사본' });
   });
 
   test('다른 창에 열림·숨김 씬 템플릿·내부·목록에 없음은 거부(실행기 부르지 않음)', async () => {
     const h = pureHarness({ elsewhere: true });
-    expect((await h.call('project_duplicate', { source: 'A' }, 'auto')).content[0].text).toContain('다른 SDStudio 창');
+    expect((await h.call('project_create', { source: 'A' }, 'auto')).content[0].text).toContain('다른 SDStudio 창');
     const h2 = pureHarness();
     h2.state.snap = snapOf({ names: ['A', 'tpl', 'quick'], hidden: ['tpl', 'quick'], sceneTemplates: ['tpl'] });
-    expect((await h2.call('project_duplicate', { source: 'tpl' }, 'auto')).content[0].text).toContain('숨김 씬 템플릿');
-    expect((await h2.call('project_duplicate', { source: 'quick' }, 'auto')).content[0].text).toContain('내부');
-    expect((await h2.call('project_duplicate', { source: 'none' }, 'auto')).content[0].text).toContain('목록에 없어');
+    expect((await h2.call('project_create', { source: 'tpl' }, 'auto')).content[0].text).toContain('숨김 씬 템플릿');
+    expect((await h2.call('project_create', { source: 'quick' }, 'auto')).content[0].text).toContain('내부');
+    expect((await h2.call('project_create', { source: 'none' }, 'auto')).content[0].text).toContain('목록에 없어');
     expect(h.calls).toEqual([]);
     expect(h2.calls).toEqual([]);
   });
 
   test('복제 실패 안내', async () => {
     const h = pureHarness({ outcome: { ok: false, changed: false, refusal: 'create-failed', detail: 'copy fail' } });
-    const r = await h.call('project_duplicate', { source: 'A' }, 'auto');
+    const r = await h.call('project_create', { source: 'A' }, 'auto');
     expect(r.content[0].text).toContain(PROJECT_DUPLICATE_PARTIAL_NOTE);
   });
 });
@@ -603,7 +644,7 @@ describe('알림 — 만들기 기록은 새 문구, 되돌리기 단추 없음(
     });
     n.reportWorkspace({ tool: 'project_create', label: projectCreateLabel('가'), createdProject: '가' });
     n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 1개' });
-    n.reportWorkspace({ tool: 'project_duplicate', label: projectCreateLabel('나'), createdProject: '나' });
+    n.reportWorkspace({ tool: 'project_create', label: projectDuplicateLabel('A', '나'), createdProject: '나' });
     n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 2개' });
     expect(notes).toEqual([]);
     here = true;

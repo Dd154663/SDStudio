@@ -218,7 +218,7 @@ export const ALSO_IN_GLOBAL_NOTE = (refs: readonly string[]) =>
   `${refs.join(', ')}: 같은 <그룹.이름> 이 전역에도 있지만 프롬프트에서는 이 프로젝트의 것이 먼저 쓰입니다(고친 글이 쓰임 — 전역 조각은 그대로).`;
 
 export const PIECE_TEXT_NOTE =
-  '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로입니다 — 결과는 prompt_preview 로 확인할 수 있음).';
+  '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로입니다 — 결과는 scene_list 의 preview 로 확인할 수 있음).';
 
 /** 전역 조각 Map 에 그 그룹·조각이 있는가(piece_list 의 alsoInGlobal 과 같은 판정) */
 function globalHas(global: ReadonlyMap<string, AgentPieceLibraryView>, group: string, name?: string): boolean {

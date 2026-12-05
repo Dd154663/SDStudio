@@ -1,6 +1,6 @@
 // AI 에이전트 덩어리 1 묶음 3 파트 3-6 — 긴 작업(한 번의 도구 호출 시간을 넘는 일) 읽기·중단 도구 둘: job_status·job_cancel. 순수 TypeScript.
 //
-// · 긴 작업의 흐름: 시작하는 도구(지금은 project_duplicate 의 includeImages: true)가 바로 작업 번호를 답한다 → 호스트 모델이 job_status 를
+// · 긴 작업의 흐름: 시작하는 도구(지금은 project_create 의 source + includeImages: true)가 바로 작업 번호를 답한다 → 호스트 모델이 job_status 를
 //   끝날 때까지 되풀이해 부른다(waitSeconds 로 한 번에 최대 30초 기다림) → 필요하면 job_cancel.
 // · 등록부(작업 기록·중단 표시·기다리기)는 상태를 가지므로 이 폴더 밖 models/agentJobsApp.ts 에 있다. 이 파일은 deps.jobs(AgentJobsPort)로만
 //   읽고, 입력 검증·결과 모양·문구만 맡는다. 앱을 끄면 기록이 사라진다(파일에 쓰지 않음).
@@ -37,7 +37,7 @@ export interface AgentJobProgress {
 /** 작업 기록 하나(등록부가 돌려주는 사본 — 고쳐도 등록부에 번지지 않는다) */
 export interface AgentJobRecord {
   jobId: string;
-  /** 작업 종류(시작한 도구 이름 — 예: project_duplicate) */
+  /** 작업 종류(시작한 도구 이름 — 예: project_create) */
   kind: string;
   status: AgentJobStatus;
   /** 시작 시각(ms) */

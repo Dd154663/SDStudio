@@ -100,11 +100,9 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(tools.map((t) => t.name)).toEqual([
     'project_overview',
     'scene_list',
-    'scene_detail',
     'tag_search',
     'preset_detail',
     'piece_list',
-    'prompt_preview',
     'scene_edit',
     'preset_edit',
     'batch_insert',
@@ -118,14 +116,12 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
     'prompt_replace',
     'scene_delete',
-    'trash_list',
     'trash_restore',
     // 묶음 3 — 작업 공간 읽기(맨 뒤)
     'project_list',
     // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
     'project_open',
     'project_create',
-    'project_duplicate',
     // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
     'project_folder',
     // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
@@ -134,18 +130,22 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
     'project_batch_create',
   ]);
-  expect(tools.slice(0, 7).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
-  expect(tools[15].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
-  expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
-  // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 휴지통 읽기는 읽기 전용, 되살리기는 편집 표시
-  expect(tools[17].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-  expect(tools[18].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
-  expect(tools[19].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+  // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_list 의 인자), 순번을 그에 맞춤
+  expect(tools.slice(0, 5).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+  expect(tools[13].name).toBe('prompt_search');
+  expect(tools[13].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  expect(tools[14].name).toBe('prompt_replace');
+  expect(tools[14].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 되살리기는 편집 표시(휴지통 읽기는 읽기 전용 scene_list 의 trash)
+  expect(tools[15].name).toBe('scene_delete');
+  expect(tools[15].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+  expect(tools[16].name).toBe('trash_restore');
+  expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
   // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
   expect(client.getInstructions()).toMatch(/scene_delete moves scenes and their images to the scene trash/);
   expect(client.getInstructions()).toMatch(/Auto = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
-  for (const t of tools.slice(7, 15)) {
+  for (const t of tools.slice(5, 13)) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   }
 
@@ -162,8 +162,12 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   const overview: any = await client.callTool({ name: 'project_overview', arguments: {} });
   expect(overview.structuredContent.scenes).toEqual({ count: 3, images: 2, favorites: 1 });
 
-  const missing: any = await client.callTool({ name: 'scene_detail', arguments: { name: '없음' } });
-  expect(missing.isError).toBe(true);
+  // 씬 상세(scene_list 의 names — 옛 scene_detail): 없는 이름은 notFound, 미리보기(preview)는 없는 씬이면 오류 결과
+  const missing: any = await client.callTool({ name: 'scene_list', arguments: { names: ['없음'] } });
+  expect(missing.isError).toBeFalsy();
+  expect(missing.structuredContent.notFound).toEqual(['없음']);
+  const missingPreview: any = await client.callTool({ name: 'scene_list', arguments: { names: ['없음'], preview: true } });
+  expect(missingPreview.isError).toBe(true);
 
   await expect(client.ping()).resolves.toBeDefined();
   await client.close();

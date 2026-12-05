@@ -580,7 +580,7 @@ export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentRea
   name: 'scene_edit',
   title: '씬 프롬프트 편집',
   description:
-    '열린 프로젝트의 씬 프롬프트 글자만 고칩니다(여러 씬·여러 칸 한 번에, 조각 켬끔 포함). 먼저 scene_detail 로 읽어 revision 과 자리(slots 의 column·row, 캐릭터 index)를 확인하세요. 조합의 열·조각 구조는 combo_edit, 여러 씬에 같은 말 넣기는 batch_insert.',
+    '열린 프로젝트의 씬 프롬프트 글자만 고칩니다(여러 씬·여러 칸 한 번에, 조각 켬끔 포함). 먼저 scene_list 의 names 로 읽어 revision 과 자리(slots 의 column·row, 캐릭터 index)를 확인하세요. 조합의 열·조각 구조는 combo_edit, 여러 씬에 같은 말 넣기는 batch_insert.',
   kind: 'edit',
   inputSchema: {
     type: 'object',

@@ -228,7 +228,7 @@ function applySceneBin(ctx: ActionContext<AgentReadDeps>, plan: BinPlan): Promis
 const errorText = (e: unknown): string =>
   e instanceof Error ? e.message || '휴지통으로 보내지 못했습니다.' : typeof e === 'string' && e ? e : '휴지통으로 보내지 못했습니다.';
 
-/** 지운 씬의 휴지통 기록(이름·번호) — 읽지 못하면 이름만(trash_list 로 다시 읽으면 됨) */
+/** 지운 씬의 휴지통 기록(이름·번호) — 읽지 못하면 이름만(scene_list 의 trash 로 다시 읽으면 됨) */
 function binEntryOf(deps: AgentReadDeps, session: AgentSessionView, slot: string): { name: string; revision?: string } {
   try {
     const item = deps.sceneBin?.(session).find((x) => x.name === slot);

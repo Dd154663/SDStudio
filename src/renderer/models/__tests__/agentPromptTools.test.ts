@@ -1,8 +1,9 @@
-// AI 에이전트 A2 파트 2 — 새 읽기 셋(preset_detail·piece_list·prompt_preview)과 scene_detail 의 보강 칸을
+// AI 에이전트 A2 파트 2 — 새 읽기 셋(preset_detail·piece_list·옛 prompt_preview)과 옛 scene_detail 의 보강 칸을
+// (2026-12-04 통폐합 1군 — 둘 다 지금은 scene_list 의 names·preview 인자로 부른다)
 // 실제 배선(agentRuntimeDeps)·실제 클래스(Session·Scene·PieceLibrary)·실제 워크플로 정의·실제 프롬프트 함수로 확인한다.
 // 무거운 index.ts(전 서비스 배선)는 mock 으로 우회하고, 쓰는 서비스만 실제 것을 넣는다.
 //   · MobX spy 로 도구 호출 중 상태 변경(update·add·delete·splice)이 하나도 없는지
-//   · prompt_preview 가 조합을 전부 만들지 않고(한 조합만 든 씬 보기) 생성 경로와 같은 글을 내는지
+//   · 프롬프트 미리보기가 조합을 전부 만들지 않고(한 조합만 든 씬 보기) 생성 경로와 같은 글을 내는지
 
 jest.mock('..', () => ({
   isMobile: false,
@@ -201,7 +202,7 @@ describe('preset_detail', () => {
   test('없는 작업 종류·변형 작업 종류·없는 프리셋·빈 입력·열린 프로젝트 없음', async () => {
     makeSession();
     expect((await run('preset_detail', { workflow: 'Nope' })).content[0].text).toMatch(/알 수 없는 작업 종류/);
-    expect((await run('preset_detail', { workflow: 'SDInpaint' })).content[0].text).toMatch(/scene_detail/);
+    expect((await run('preset_detail', { workflow: 'SDInpaint' })).content[0].text).toMatch(/scene_list\(type 'inpaint', names\)/);
     expect((await run('preset_detail', { name: '없음' })).content[0].text).toMatch(/기본, 두번째/);
     expect((await run('preset_detail', { name: '' })).isError).toBe(true);
     expect((await run('preset_detail', { workflow: 3 })).isError).toBe(true);
@@ -284,11 +285,11 @@ describe('piece_list', () => {
   });
 });
 
-describe('scene_detail 보강 칸·scene_list 개정 번호', () => {
+describe('씬 상세(scene_list 의 names — 옛 scene_detail) 보강 칸·scene_list 개정 번호', () => {
   test('조합 정보·없는 조각·개정 번호(scene_list 와 같은 값)', async () => {
     const { sc } = makeSession();
     sc.slots[0][1].prompt = 'cry, <nope.x>';
-    const d = data(await run('scene_detail', { name: 'S' }));
+    const d = data(await run('scene_list', { names: ['S'] })).items[0];
     expect(d.combination).toMatchObject({
       columns: [
         { index: 0, pieces: 2, enabled: 2 },
@@ -301,27 +302,27 @@ describe('scene_detail 보강 칸·scene_list 개정 번호', () => {
     const list = data(await run('scene_list', {}));
     expect(list.items[0].revision).toBe(d.revision);
     // 조합을 쓰지 않는 변형 씬은 combination 이 null
-    const v = data(await run('scene_detail', { type: 'inpaint', name: 'V' }));
+    const v = data(await run('scene_list', { type: 'inpaint', names: ['V'] })).items[0];
     expect(v.combination).toBeNull();
     expect(v.revision).toMatch(/^r1\./);
   });
 
   test('씬 편집 창의 자동 보정(meta 채우기·조각 id 채우기)으로 개정 번호가 바뀌지 않고, 값을 고치면 바뀐다', async () => {
     const { sc } = makeSession();
-    const before = data(await run('scene_detail', { name: 'S' })).revision;
+    const before = data(await run('scene_list', { names: ['S'] })).items[0].revision;
     sc.meta.set('SDImageGen', svc.buildMeta('SDImageGen'));
     sc.slots[0][0].id = '';
     sc.slots[1][0].id = 'new-id';
-    expect(data(await run('scene_detail', { name: 'S' })).revision).toBe(before);
+    expect(data(await run('scene_list', { names: ['S'] })).items[0].revision).toBe(before);
     sc.slots[1][0].enabled = false;
-    expect(data(await run('scene_detail', { name: 'S' })).revision).not.toBe(before);
+    expect(data(await run('scene_list', { names: ['S'] })).items[0].revision).not.toBe(before);
   });
 });
 
-describe('prompt_preview', () => {
+describe('프롬프트 미리보기(scene_list 의 names 하나 + preview — 옛 prompt_preview)', () => {
   test('생성 경로와 같은 글(상위 → 추가 → 중간 → 하위, 조각 펼침, 캐릭터, 네거티브)', async () => {
     const { s, sc, preset } = makeSession();
-    const r = await run('prompt_preview', { name: 'S' });
+    const r = await run('scene_list', { names: ['S'], preview: true });
     expect(r.isError).toBeFalsy();
     const d = data(r);
     expect(d.total).toBe(4);
@@ -351,7 +352,7 @@ describe('prompt_preview', () => {
       seen.push((scene as any).slots.map((slot: any[]) => slot.length));
       return orig(t, ses, scene, p, sh);
     });
-    const d = data(await run('prompt_preview', { name: 'S', limit: 10 }));
+    const d = data(await run('scene_list', { names: ['S'], preview: true, limit: 10 }));
     spyCreate.mockRestore();
     expect(d.total).toBe(8000);
     expect(d.shown).toBe(10);
@@ -363,13 +364,13 @@ describe('prompt_preview', () => {
   test('무작위 요소 표시(multi 조각·{a|b})·없는 조각은 조합별 오류와 missingPieces', async () => {
     const { sc } = makeSession();
     sc.slots[0][0].prompt = 'smile, <style.rand>';
-    expect(data(await run('prompt_preview', { name: 'S', limit: 1 })).hasRandom).toBe(true);
+    expect(data(await run('scene_list', { names: ['S'], preview: true, limit: 1 })).hasRandom).toBe(true);
     sc.slots[0][0].prompt = 'smile';
     sc.sceneUC = '{blurry|noisy}';
-    expect(data(await run('prompt_preview', { name: 'S', limit: 1 })).hasRandom).toBe(true);
+    expect(data(await run('scene_list', { names: ['S'], preview: true, limit: 1 })).hasRandom).toBe(true);
     sc.sceneUC = '';
     sc.slots[0][0].prompt = '<nope.x>';
-    const d = data(await run('prompt_preview', { name: 'S', limit: 4 }));
+    const d = data(await run('scene_list', { names: ['S'], preview: true, limit: 4 }));
     expect(d.combinations[0].error).toMatch(/nope/);
     expect(d.combinations[2].prompt).toContain('cry');
     expect(d.missingPieces).toEqual([{ library: 'nope', piece: 'x', reference: '<nope.x>' }]);
@@ -378,22 +379,22 @@ describe('prompt_preview', () => {
   test('켜진 조각이 없는 열이면 조합 0, 변형 씬은 아직 지원하지 않음, 입력 오류', async () => {
     const { sc } = makeSession();
     sc.slots[1].forEach((p) => (p.enabled = false));
-    const zero = data(await run('prompt_preview', { name: 'S' }));
+    const zero = data(await run('scene_list', { names: ['S'], preview: true }));
     expect(zero.total).toBe(0);
     expect(zero.combinations).toEqual([]);
-    expect((await run('prompt_preview', { type: 'inpaint', name: 'V' })).content[0].text).toMatch(/아직 지원하지 않습니다/);
-    expect((await run('prompt_preview', { name: '없음' })).content[0].text).toMatch(/없습니다/);
-    for (const bad of [{}, { name: 'S', limit: 0 }, { name: 'S', limit: 11 }, { name: 'S', type: 'x' }, { name: 'S', x: 1 }]) {
-      expect((await run('prompt_preview', bad)).isError).toBe(true);
+    expect((await run('scene_list', { type: 'inpaint', names: ['V'], preview: true })).content[0].text).toMatch(/아직 지원하지 않습니다/);
+    expect((await run('scene_list', { names: ['없음'], preview: true })).content[0].text).toMatch(/없습니다/);
+    for (const bad of [{ preview: true }, { names: ['S'], preview: true, limit: 0 }, { names: ['S'], preview: true, limit: 11 }, { names: ['S'], preview: true, type: 'x' }, { names: ['S'], preview: true, x: 1 }]) {
+      expect((await run('scene_list', bad)).isError).toBe(true);
     }
   });
 
   test('미리보기를 지원하지 않는 작업 종류·고른 프리셋 없음', async () => {
     const { s } = makeSession();
     s.selectedWorkflow = { workflowType: 'SDImageGen', presetName: '없는 이름' };
-    expect((await run('prompt_preview', { name: 'S' })).content[0].text).toMatch(/프리셋을 찾지 못해/);
+    expect((await run('scene_list', { names: ['S'], preview: true })).content[0].text).toMatch(/프리셋을 찾지 못해/);
     s.selectedWorkflow = { workflowType: 'SDInpaint', presetName: undefined };
-    expect((await run('prompt_preview', { name: 'S' })).content[0].text).toMatch(/지원하지 않습니다/);
+    expect((await run('scene_list', { names: ['S'], preview: true })).content[0].text).toMatch(/지원하지 않습니다/);
   });
 });
 
@@ -532,13 +533,13 @@ describe('읽기 전용(실제 MobX 객체)', () => {
     });
     try {
       await run('scene_list', {});
-      await run('scene_detail', { name: 'S' });
-      await run('scene_detail', { type: 'inpaint', name: 'V' });
+      await run('scene_list', { names: ['S'] });
+      await run('scene_list', { type: 'inpaint', names: ['V'] });
       await run('preset_detail', {});
       await run('preset_detail', { workflow: 'SDImageGenEasy' });
       await run('piece_list', {});
-      await run('prompt_preview', { name: 'S', limit: 10 });
-      await run('prompt_preview', { type: 'inpaint', name: 'V' });
+      await run('scene_list', { names: ['S'], preview: true, limit: 10 });
+      await run('scene_list', { type: 'inpaint', names: ['V'], preview: true });
       // A4 파트 6 — prompt_search(씬·변형 씬 사전 세팅·프로젝트 사전 세팅·조각 전부를 훑는 두 방식)
       await run('prompt_search', { query: 'a' });
       await run('prompt_search', { query: 'smile', match: 'tag' });

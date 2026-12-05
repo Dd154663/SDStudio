@@ -1,4 +1,4 @@
-// AI 에이전트 덩어리 1 묶음 3 파트 3-6 — 이미지 포함 프로젝트 복제(project_duplicate 의 includeImages: true)를 실제 앱에 잇는 곳.
+// AI 에이전트 덩어리 1 묶음 3 파트 3-6 — 이미지 포함 프로젝트 복제(project_create 의 source + includeImages: true — 옛 project_duplicate)를 실제 앱에 잇는 곳.
 // 부르는 쪽은 agentWriteRuntime.ts 의 실행기 하나(넘기기만). 순수 정의는 models/agent/agentProjectCreate.ts(단계)·agentProjectDeepCopy.ts(문구).
 //
 // 사람 흐름과 같은 서비스 함수(BackupService 「복제 → 이미지 포함」의 sessionService.duplicateSessionDeep)를 쓰되 다른 점:
@@ -365,7 +365,7 @@ export async function settleDeepCopy(copying: Promise<void>, c: SettleContext): 
   }
   if (status === 'done') {
     recordAgentWorkspaceActivity({
-      tool: 'project_duplicate',
+      tool: 'project_create',
       label: projectDeepDuplicateLabel(c.source, c.name),
       changedCount: 1,
       targets: [c.name],

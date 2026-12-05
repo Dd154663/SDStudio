@@ -8,8 +8,9 @@
 // A2 파트 1: 도구마다 parse(입력 검증)와 run(결과 만들기)으로 나눠 행동 정의(agentActions.ts)로 등록하고,
 // 접속점 규칙·실행 순서(agentEndpoint.ts)와 관문(agentGate.ts)을 거친다. 바깥 동작(목록·결과·오류 문구)은 A0 와 같다.
 //
-// A2 파트 2: scene_list·scene_detail 에 개정 번호(revision — agentRevision.ts)를, scene_detail 에 조합 정보·없는 조각을 더했고
-// (기존 칸의 이름·뜻은 그대로), 새 읽기 셋(preset_detail·piece_list·prompt_preview)은 agentPromptTools.ts 에 있다.
+// A2 파트 2: scene_list·옛 scene_detail 에 개정 번호(revision — agentRevision.ts)를, 씬 상세에 조합 정보·없는 조각을 더했고
+// (기존 칸의 이름·뜻은 그대로), 새 읽기 셋(preset_detail·piece_list·옛 prompt_preview)은 agentPromptTools.ts 에 있다.
+// 2026-12-04 통폐합 1군: 씬 상세(names)·프롬프트 미리보기(names 하나 + preview)·씬 휴지통 목록(trash)은 scene_list 의 인자다.
 
 import type { WordTag } from '../Tags';
 import { isComboVariant } from '../comboMode';
@@ -37,6 +38,8 @@ import {
   AGENT_RESULT_MAX_BYTES,
   AGENT_TOOL_DEFS,
   AgentToolName,
+  PROMPT_PREVIEW_DEFAULT_LIMIT,
+  PROMPT_PREVIEW_MAX_LIMIT,
   SCENE_LIST_DEFAULT_LIMIT,
   SCENE_DETAIL_NAMES_MAX,
   SCENE_LIST_MAX_LIMIT,
@@ -56,24 +59,19 @@ import {
   utf8ByteLength,
 } from './agentReadShared';
 import { revisionOfScene as sharedRevisionOfScene, sceneListRevisionOfSession } from './agentRevision';
-import {
-  parsePieceList,
-  parsePresetDetail,
-  parsePromptPreview,
-  pieceList,
-  presetDetail,
-  promptPreview,
-} from './agentPromptTools';
+import { parsePieceList, parsePresetDetail, pieceList, presetDetail, promptPreview } from './agentPromptTools';
+import type { PromptPreviewInput } from './agentPromptTools';
 import type { AgentWriteOps } from './agentWriteShared';
 import type { AgentConfirmRunner } from './agentActions';
 import { AGENT_WRITE_ACTIONS } from './agentWriteTools';
 import { PROMPT_SEARCH_DEF } from './agentPromptSearch';
 import { PROMPT_REPLACE_DEF } from './agentPromptReplace';
 import { SCENE_DELETE_DEF } from './agentSceneDelete';
-import { TRASH_LIST_DEF, TRASH_RESTORE_DEF } from './agentSceneTrash';
+import { binListRead, parseBinListFields, TRASH_RESTORE_DEF } from './agentSceneTrash';
+import type { BinListInput } from './agentSceneTrash';
 import { PROJECT_LIST_DEF } from './agentProjectList';
 import { PROJECT_OPEN_DEF } from './agentProjectOpen';
-import { PROJECT_CREATE_DEF, PROJECT_DUPLICATE_DEF } from './agentProjectCreate';
+import { PROJECT_CREATE_DEF } from './agentProjectCreate';
 import { PROJECT_FOLDER_DEF } from './agentProjectFolder';
 import { JOB_CANCEL_DEF, JOB_STATUS_DEF } from './agentJobs';
 import { PROJECT_BATCH_CREATE_DEF } from './agentProjectBatch';
@@ -300,7 +298,7 @@ export interface AgentReadDeps {
   sceneQueueRemain?(session: AgentSessionView, scene: AgentSceneView): number;
   /**
    * 덩어리 1 파트 1-3 — 이 프로젝트의 씬 휴지통 기록(trashService.getDeletedScenes(프로젝트 이름) 그대로 — 메모리에 읽어 둔 trash.json 기록을
-   * 읽기만, 폴더를 훑거나 파일을 쓰지 않는다. 시각은 실제 넣은 시각). 휴지통을 읽지 못했으면 던진다. 없으면 trash_list·trash_restore 는
+   * 읽기만, 폴더를 훑거나 파일을 쓰지 않는다. 시각은 실제 넣은 시각). 휴지통을 읽지 못했으면 던진다. 없으면 scene_list 의 trash·trash_restore 는
    * 실행하지 않는다.
    */
   sceneBin?(session: AgentSessionView): readonly AgentBinnedSceneView[];
@@ -510,23 +508,92 @@ function combinationOf(deps: AgentReadDeps, scene: AgentSceneView) {
   };
 }
 
-interface SceneListInput {
+interface SceneSummaryListInput {
   type: 'scene' | 'inpaint';
   offset: number;
   limit: number;
   query: string | undefined;
 }
 
+/**
+ * scene_list 의 네 가지 부르는 법(2026-12-04 통폐합 1군) — 요약 목록 / names = 상세(옛 scene_detail) / names 하나 + preview = 프롬프트
+ * 미리보기(옛 prompt_preview) / trash = 씬 휴지통 목록(옛 trash_list). 갈래마다 속 처리기는 종전 그대로다.
+ */
+type SceneListInput =
+  | ({ mode: 'list' } & SceneSummaryListInput)
+  | { mode: 'detail'; type: 'scene' | 'inpaint'; names: string[] }
+  | ({ mode: 'preview' } & PromptPreviewInput)
+  | ({ mode: 'trash' } & BinListInput);
+
+const notTogether = (a: string, b: string) => new InputError(`${a} 와 ${b} 는 함께 쓸 수 없습니다.`);
+
+function optFlag(obj: Record<string, unknown>, key: string): boolean {
+  const v = obj[key];
+  if (v === undefined) return false;
+  if (typeof v !== 'boolean') throw new InputError(`${key} 는 true 또는 false 여야 합니다.`);
+  return v;
+}
+
+/** names(1~SCENE_DETAIL_NAMES_MAX 개의 씬 이름) — 같은 이름을 두 번 주면 한 번만(준 순서 그대로) */
+function sceneNamesOf(list: unknown): string[] {
+  if (!Array.isArray(list) || list.length === 0) throw new InputError('names 는 1개 이상의 씬 이름 배열이어야 합니다.');
+  if (list.length > SCENE_DETAIL_NAMES_MAX) {
+    throw new InputError(`names 는 한 번에 ${SCENE_DETAIL_NAMES_MAX}개까지입니다. 나눠서 부르세요.`);
+  }
+  for (const n of list) {
+    if (typeof n !== 'string' || n.length === 0 || n.length > SCENE_NAME_MAX_LENGTH) {
+      throw new InputError(`names 의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+    }
+  }
+  return (list as string[]).filter((n, i, all) => all.indexOf(n) === i);
+}
+
 function parseSceneList(args: unknown): SceneListInput {
-  const obj = readArgs(args, ['type', 'offset', 'limit', 'query']);
+  const obj = readArgs(args, ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash']);
+  const preview = optFlag(obj, 'preview');
+  const trash = optFlag(obj, 'trash');
+  const hasNames = obj.names !== undefined;
+  if (trash) {
+    if (hasNames) throw notTogether('trash', 'names');
+    if (obj.query !== undefined) throw notTogether('trash', 'query');
+    if (preview) throw notTogether('trash', 'preview');
+    return { mode: 'trash', ...parseBinListFields(obj) };
+  }
+  if (hasNames) {
+    if (obj.query !== undefined) throw notTogether('names', 'query');
+    if (obj.offset !== undefined) throw notTogether('names', 'offset');
+    const type = sceneTypeOf(obj);
+    const names = sceneNamesOf(obj.names);
+    if (preview) {
+      if (names.length > 1) throw new InputError('preview 는 names 에 씬 하나만 넣어 부르세요(씬 둘 이상은 함께 쓸 수 없습니다).');
+      const limit = optInt(obj, 'limit', PROMPT_PREVIEW_DEFAULT_LIMIT, 1, PROMPT_PREVIEW_MAX_LIMIT);
+      return { mode: 'preview', type, name: names[0], limit };
+    }
+    if (obj.limit !== undefined) throw new InputError('names 와 limit 은 함께 쓸 수 없습니다(limit 은 목록·휴지통·preview 에서만 씁니다).');
+    return { mode: 'detail', type, names };
+  }
+  if (preview) throw new InputError('preview 는 names(씬 하나)와 함께 써야 합니다.');
   const type = sceneTypeOf(obj);
   const offset = optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
   const limit = optInt(obj, 'limit', SCENE_LIST_DEFAULT_LIMIT, 1, SCENE_LIST_MAX_LIMIT);
   const query = optString(obj, 'query', SCENE_NAME_MAX_LENGTH)?.trim().toLowerCase();
-  return { type, offset, limit, query };
+  return { mode: 'list', type, offset, limit, query };
 }
 
-async function sceneList(input: SceneListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+async function sceneListRun(input: SceneListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  switch (input.mode) {
+    case 'detail':
+      return sceneDetailMany({ type: input.type, names: input.names }, deps, requireSession(deps));
+    case 'preview':
+      return promptPreview({ type: input.type, name: input.name, limit: input.limit }, deps);
+    case 'trash':
+      return binListRead({ type: input.type, offset: input.offset, limit: input.limit }, deps);
+    default:
+      return sceneList(input, deps);
+  }
+}
+
+async function sceneList(input: SceneSummaryListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const { type, offset, limit, query } = input;
   const session = requireSession(deps);
   let list = scenesOf(session, type);
@@ -610,37 +677,13 @@ function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: 
   };
 }
 
-type SceneDetailInput =
-  | { type: 'scene' | 'inpaint'; name: string; names?: undefined }
-  | { type: 'scene' | 'inpaint'; name?: undefined; names: string[] };
-
-function parseSceneDetail(args: unknown): SceneDetailInput {
-  const obj = readArgs(args, ['type', 'name', 'names']);
-  const type = sceneTypeOf(obj);
-  if (obj.names !== undefined) {
-    if (obj.name !== undefined) throw new InputError('name(씬 하나)과 names(여러 씬) 중 하나만 쓰세요.');
-    const list = obj.names;
-    if (!Array.isArray(list) || list.length === 0) throw new InputError('names 는 1개 이상의 씬 이름 배열이어야 합니다.');
-    if (list.length > SCENE_DETAIL_NAMES_MAX) {
-      throw new InputError(`names 는 한 번에 ${SCENE_DETAIL_NAMES_MAX}개까지입니다. 나눠서 부르세요.`);
-    }
-    for (const n of list) {
-      if (typeof n !== 'string' || n.length === 0 || n.length > SCENE_NAME_MAX_LENGTH) {
-        throw new InputError(`names 의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
-      }
-    }
-    // 같은 이름을 두 번 주면 한 번만(준 순서 그대로)
-    return { type, names: (list as string[]).filter((n, i, all) => all.indexOf(n) === i) };
-  }
-  const name = optString(obj, 'name', SCENE_NAME_MAX_LENGTH);
-  if (!name) throw new InputError('name(씬 이름)이 필요합니다.');
-  return { type, name };
-}
-
 export const SCENE_DETAIL_NOT_INCLUDED_NOTE =
-  '결과 크기 상한 때문에 notIncluded 의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_detail 을 다시 부르세요.';
+  '결과 크기 상한 때문에 notIncluded 의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_list(names)를 다시 부르세요.';
 
-/** 여러 씬(names) — 준 순서대로 싣다가 크기 상한을 넘게 되면 멈추고 나머지 이름을 notIncluded 로(조용히 자르지 않음). */
+/**
+ * 씬 상세(scene_list 의 names — 씬 하나여도 이 모양) — 준 순서대로 싣다가 크기 상한을 넘게 되면 멈추고 나머지 이름을 notIncluded 로
+ * (조용히 자르지 않음).
+ */
 function sceneDetailMany(
   input: { type: 'scene' | 'inpaint'; names: string[] },
   deps: AgentReadDeps,
@@ -666,7 +709,7 @@ function sceneDetailMany(
     const scene = map.get(found[i]) as AgentSceneView;
     const item = sceneDetailData(deps, session, scene);
     const next = items.concat([item]);
-    // 첫 씬이 혼자 상한을 넘으면 단일 씬(name)과 같은 오류
+    // 첫 씬이 혼자 상한을 넘으면 오류(옛 단일 씬 상세와 같은 문구)
     if (items.length === 0) {
       const { bytes } = okResult(item);
       if (bytes > limit) {
@@ -680,25 +723,6 @@ function sceneDetailMany(
     items = next;
   }
   return build(items, notIncluded).result;
-}
-
-async function sceneDetail(input: SceneDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
-  const session = requireSession(deps);
-  if (input.names !== undefined) return sceneDetailMany({ type: input.type, names: input.names }, deps, session);
-  const { type, name } = input;
-  const scene = (type === 'scene' ? session.scenes : session.inpaints).get(name);
-  if (!scene) {
-    return toolError(
-      `「${name}」 ${type === 'scene' ? '생성' : '변형'} 씬이 이 프로젝트(${session.name})에 없습니다. scene_list 로 이름을 확인하세요. (Scene not found.)`,
-    );
-  }
-  const { result, bytes } = okResult(sceneDetailData(deps, session, scene));
-  if (bytes > AGENT_RESULT_MAX_BYTES * 4) {
-    return toolError(
-      `이 씬의 값이 약 ${Math.ceil(bytes / 1000)}KB 로 너무 커서 보내지 않았습니다. (Scene detail too large.)`,
-    );
-  }
-  return result;
 }
 
 // ── 4. 태그 찾기 ──
@@ -803,34 +827,31 @@ function readAction<I>(
 }
 
 /**
- * 실제 등록부: 읽기 일곱(AGENT_TOOL_NAMES 순서) 뒤에 쓰기 셋(A2 파트 4 — agentWriteTools.ts, 종류 edit).
- * 쓰기 셋은 AGENT_ENDPOINT_KINDS 에 edit 가 없어 접속점 목록에 나오지 않고 부르면 모르는 도구와 같은 답이다(A3 에서 연다).
- * A4 파트 6 의 읽기 도구 prompt_search(agentPromptSearch.ts)는 쓰기 도구들 뒤, 맨 끝에 둔다.
+ * 실제 등록부: 읽기(AGENT_TOOL_NAMES 순서) 뒤에 쓰기 도구들(agentWriteTools.ts), 그 뒤에 나중에 더한 도구를 더한 순서대로.
+ * A4 파트 6 의 읽기 도구 prompt_search(agentPromptSearch.ts)는 쓰기 도구들 뒤에 둔다.
+ * 2026-12-04 통폐합 1군 — 옛 scene_detail·prompt_preview·trash_list 는 scene_list 의 인자로, 옛 project_duplicate 는 project_create 의
+ * 인자로 합쳐 등록부에서 뺐다(남은 도구의 상대 순서는 그대로, 옛 이름을 받는 별칭은 없다).
  */
 export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   readAction('project_overview', parseProjectOverview, projectOverview),
-  readAction('scene_list', parseSceneList, sceneList),
-  readAction('scene_detail', parseSceneDetail, sceneDetail),
+  readAction('scene_list', parseSceneList, sceneListRun),
   readAction('tag_search', parseTagSearch, tagSearch),
   readAction('preset_detail', parsePresetDetail, presetDetail),
   readAction('piece_list', parsePieceList, pieceList),
-  readAction('prompt_preview', parsePromptPreview, promptPreview),
   ...AGENT_WRITE_ACTIONS,
   // A4 파트 6 — 읽기 도구지만 맨 뒤(이미 나간 목록의 순서를 바꾸지 않는다 — 설치된 확장의 사본·고정 테스트)
   PROMPT_SEARCH_DEF,
   // A4 파트 7 — 모두 바꾸기(쓰기 도구, 종류 edit)도 맨 뒤에 붙인다(같은 이유)
   PROMPT_REPLACE_DEF,
-  // 덩어리 1 파트 1-3 — 씬 삭제(종류 delete·휴지통행)·씬 휴지통 읽기(read)·되살리기(edit), 맨 뒤에 이 순서로(같은 이유)
+  // 덩어리 1 파트 1-3 — 씬 삭제(종류 delete·휴지통행)·되살리기(edit), 맨 뒤에 이 순서로(같은 이유 — 휴지통 목록은 scene_list 의 trash)
   SCENE_DELETE_DEF,
-  TRASH_LIST_DEF,
   TRASH_RESTORE_DEF,
   // 묶음 3 — 작업 공간 읽기(프로젝트·폴더 목록), 맨 뒤(같은 이유)
   PROJECT_LIST_DEF,
   // 묶음 3 — 이 창의 프로젝트 바꾸기(종류 read·읽기 전용 표시만 끔), 맨 뒤(같은 이유)
   PROJECT_OPEN_DEF,
-  // 묶음 3 파트 3-5a — 프로젝트 만들기·이미지 미포함 복제(종류 create·범위 workspace), 맨 뒤에 이 순서로(같은 이유)
+  // 묶음 3 파트 3-5a — 프로젝트 만들기·복제(source 인자 — 종류 create·범위 workspace), 맨 뒤에(같은 이유)
   PROJECT_CREATE_DEF,
-  PROJECT_DUPLICATE_DEF,
   // 묶음 3 — 프로젝트 폴더 정리(종류 edit·범위 workspace), 맨 뒤에(같은 이유)
   PROJECT_FOLDER_DEF,
   // 묶음 3 파트 3-6 — 긴 작업 상태 읽기·중단 요청(종류 read·범위 workspace — 모든 권한 모드), 맨 뒤에 이 순서로(같은 이유)

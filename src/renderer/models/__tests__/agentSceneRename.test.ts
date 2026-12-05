@@ -225,7 +225,7 @@ describe('scene_rename — 바꾸기·되돌리기·기록', () => {
     expect(JSON.stringify({ ...(a.toJSON() as any), name: undefined })).toBe(contentBefore);
     const d = data(r);
     expect(d.results).toEqual([
-      { name: 'A', new_name: '첫 씬', status: 'renamed', revision: data(await runAgentTool('scene_detail', { name: '첫 씬' }, deps)).revision },
+      { name: 'A', new_name: '첫 씬', status: 'renamed', revision: data(await runAgentTool('scene_list', { names: ['첫 씬'] }, deps)).items[0].revision },
     ]);
     expect(d.listRevision).toBe((await read(deps)).list);
     expect(d.listRevision).not.toBe(list);

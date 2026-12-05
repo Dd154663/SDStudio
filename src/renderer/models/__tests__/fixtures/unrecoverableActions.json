@@ -169,27 +169,27 @@
     {
       "id": "A9",
       "grade": "A",
-      "title": "에이전트 프로젝트 복제 — 이미지 미포함(project_duplicate)",
+      "title": "에이전트 프로젝트 복제 — 이미지 미포함(project_create 의 source — 옛 project_duplicate)",
       "entry": ["renderer/models/agentProjectCreateApp.ts#duplicateProjectForAgent", "renderer/models/SessionService.ts#cloneSessionShallow"],
       "kind": "create",
       "humanConfirm": false,
       "recovery": { "desktop": "trash", "android": "trash" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "project_duplicate",
-      "note": "사람의 「복제 → 이미지 미포함」과 같은 함수. 되돌리기 기록 없음 — 사람이 프로젝트 삭제 → 휴지통 30일. 복제 실패 때 서비스가 되감지 않아 반쯤 남을 수 있음(결과에 안내)",
+      "tool": "project_create",
+      "note": "project_create 의 source 인자(2026-12-04 통폐합 1군 — 만들기와 같은 정의). 사람의 「복제 → 이미지 미포함」과 같은 함수. 되돌리기 기록 없음 — 사람이 프로젝트 삭제 → 휴지통 30일. 복제 실패 때 서비스가 되감지 않아 반쯤 남을 수 있음(결과에 안내)",
       "added": "B3-5a"
     },
     {
       "id": "A10",
       "grade": "A",
-      "title": "에이전트 프로젝트 복제 — 이미지 포함(project_duplicate includeImages, 긴 작업)",
+      "title": "에이전트 프로젝트 복제 — 이미지 포함(project_create 의 source + includeImages — 옛 project_duplicate, 긴 작업)",
       "entry": ["renderer/models/agentProjectDeepCopyApp.ts#startDeepDuplicateForAgent", "renderer/models/SessionService.ts#duplicateSessionDeep"],
       "kind": "create",
       "humanConfirm": false,
       "recovery": { "desktop": "trash", "android": "trash" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "project_duplicate",
-      "note": "사람의 「복제 → 이미지 포함」과 같은 함수(진행·중단 선택 인자만 더함). 되돌리기 기록 없음 — 사람이 프로젝트 삭제 → 휴지통 30일. 실패·중단 때 방금 만든 사본을 서비스 되감기가 영구 삭제(휴지통 아님 — 원본은 그대로), 복사 도중 앱을 닫으면 목록에 안 보이는 반쯤 복사된 폴더가 남음(저장소 진단 탭 「미인식」). 둘 다 사람 쪽 복제와 같음",
+      "tool": "project_create",
+      "note": "project_create 의 source + includeImages: true(2026-12-04 통폐합 1군 — 만들기와 같은 정의). 사람의 「복제 → 이미지 포함」과 같은 함수(진행·중단 선택 인자만 더함). 되돌리기 기록 없음 — 사람이 프로젝트 삭제 → 휴지통 30일. 실패·중단 때 방금 만든 사본을 서비스 되감기가 영구 삭제(휴지통 아님 — 원본은 그대로), 복사 도중 앱을 닫으면 목록에 안 보이는 반쯤 복사된 폴더가 남음(저장소 진단 탭 「미인식」). 둘 다 사람 쪽 복제와 같음",
       "added": "B3-6"
     },
     {

@@ -285,9 +285,9 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
     expect(recs[0].undoEntryId).toBe(service.entries(s).past[0].id);
     // 새 개정 번호 = 읽기 도구의 번호
     const rev = d.revisions;
-    expect(rev.scenes.find((x: any) => x.name === 'A').revision).toBe(data(await runAgentTool('scene_detail', { name: 'A' }, deps)).revision);
+    expect(rev.scenes.find((x: any) => x.name === 'A').revision).toBe(data(await runAgentTool('scene_list', { names: ['A'] }, deps)).items[0].revision);
     expect(rev.scenes.find((x: any) => x.name === 'M').revision).toBe(
-      data(await runAgentTool('scene_detail', { type: 'inpaint', name: 'M' }, deps)).revision,
+      data(await runAgentTool('scene_list', { type: 'inpaint', names: ['M'] }, deps)).items[0].revision,
     );
     expect(rev.presets.find((x: any) => x.presetName === '기본').revision).toBe(data(await runAgentTool('preset_detail', {}, deps)).revision);
     const groups = data(await runAgentTool('piece_list', { scope: 'project', group: 'style' }, deps)).groups;
