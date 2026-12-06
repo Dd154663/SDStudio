@@ -115,7 +115,7 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'prompt_search',
     // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
     'prompt_replace',
-    'scene_delete',
+    'delete',
     'trash_restore',
     // 묶음 3 — 작업 공간 읽기(맨 뒤)
     'project_list',
@@ -142,12 +142,12 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(tools[14].name).toBe('prompt_replace');
   expect(tools[14].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 되살리기는 편집 표시(휴지통 읽기는 읽기 전용 scene_list 의 trash)
-  expect(tools[15].name).toBe('scene_delete');
+  expect(tools[15].name).toBe('delete');
   expect(tools[15].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
   expect(tools[16].name).toBe('trash_restore');
   expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
   // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
-  expect(client.getInstructions()).toMatch(/scene_delete moves scenes and their images to the scene trash/);
+  expect(client.getInstructions()).toMatch(/delete moves scenes and their images to the scene trash/);
   expect(client.getInstructions()).toMatch(/Auto = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of tools.slice(5, 13)) {

@@ -36,7 +36,7 @@
 //     프로젝트 스택에만 기록된다(전역 조각은 건드리지 않음). 더한 것이 있으면 화면과 같은 자동완성 사전 갱신(reloadPieceLibraryDB).
 //   · 모두 바꾸기(A4 파트 7 prompt_replace): 바깥 묶음 하나 안에 위의 길을 그대로 — 씬 = editScenePromptsNow, 사전 세팅 = 대상마다
 //     editWorkflowFields, 조각 = piece_edit 와 같은 단계 처리(applyPieceSteps — edit_piece 만). 한 호출 = 1항목, 프로젝트 스택.
-//   · 씬 휴지통 보내기(덩어리 1 파트 1-3 scene_delete): 화면의 씬 삭제와 같은 기록기 deleteUndo.beginSceneDelete 를 에이전트 출처
+//   · 씬 휴지통 보내기(덩어리 1 파트 1-3 delete): 화면의 씬 삭제와 같은 기록기 deleteUndo.beginSceneDelete 를 에이전트 출처
 //     (origin — 휴지통 표시가 실려 14일 무확인 자동 정리에서 빠진다)로 하나 열고, 대상마다 그 기록기의 휴지통 이동(TrashService.moveSceneToTrash
 //     — 이동이 확인된 뒤에만 씬을 목록에서 뺀다)을 차례로. 다 끝나면(기다림 뒤 동기로) 열린 편집 세션 확정 → 바깥 묶음(「에이전트: 씬 삭제 …」)
 //     → 기록기 commit — 지운 씬 전부가 되돌리기 1항목. 씬 목록·휴지통 서비스를 직접 건드리지 않는다.
@@ -51,7 +51,7 @@
 //   · 이미지 포함 복제(묶음 3 파트 3-6 project_create 의 source + includeImages): 세기(읽기만)·시작(검사 → 진행 창 → 서비스의 복사 시작, 기다리지 않음)·
 //     끝맺음은 models/agentProjectDeepCopyApp.ts. 여기서는 넘기기만 한다.
 //   · 프로젝트 폴더 정리(묶음 3 project_folder): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
-//   · 프로젝트 휴지통 보내기·되살리기(휴지통이 있는 삭제 1단계 — scene_delete·trash_restore 의 target: project): 실제 호출은
+//   · 프로젝트 휴지통 보내기·되살리기(휴지통이 있는 삭제 1단계 — delete·trash_restore 의 target: project): 실제 호출은
 //     models/agentProjectTrashApp.ts(사람 화면과 같은 deleteProjectRecorded·restoreProjectRecorded 를 전역 되돌리기 묶음 하나로).
 //     여기서는 넘기기만 한다.
 //   · 씬 템플릿 만들기·불러오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_arrange 의 add_from_template): 실제 호출은
@@ -137,6 +137,7 @@ import {
   instantiateGlobalCharacterPresetsForAgent,
   replaceCharacterPresetTextsForAgent,
 } from '../agentCharacterPresetApp';
+import { instantiateGlobalStylePresetsForAgent, stylePresetGlobalsForAgent, stylePresetGlobalsNowForAgent } from '../agentPresetImportApp';
 import { applySeedGroupStepForAgent, recordSeedGroupsForAgent, setSceneBookmarkForAgent } from '../agentSceneMarkApp';
 import {
   assignAttachedImagesForAgent,
@@ -168,7 +169,8 @@ const NOT_OPEN: AgentWriteReadiness = {
 };
 
 /** 에이전트가 씬을 휴지통에 넣을 때의 출처(휴지통 표시 — models/agentTrashMark.ts) */
-const AGENT_SCENE_BIN_ORIGIN = { by: 'agent', tool: 'scene_delete' } as const;
+// 휴지통 표식에 적히는 값(읽을 때 견주는 곳은 없다 — 2026-12-06 전에 적힌 표식은 옛 이름 'scene_delete' 그대로 남는다)
+const AGENT_SCENE_BIN_ORIGIN = { by: 'agent', tool: 'delete' } as const;
 
 /** 리소스 상태 — 'ready' 가 아니면(이름 변경·이동·삭제 중의 busy, 로드 중) 바쁨. 엔트리가 없으면 모름 → 바쁘지 않음. */
 function resourceBusyOf(name: string): boolean {
@@ -696,6 +698,32 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return out;
     },
+    // preset_arrange 의 import_global — 폴더 밖 앱 파일(화면의 여러 개 「프로젝트로 복사」와 같은 기록 함수·서비스)
+    stylePresetGlobals: () => stylePresetGlobalsForAgent(),
+    stylePresetGlobalsNow: () => stylePresetGlobalsNowForAgent(),
+    async instantiateGlobalStylePresets(session, ids, workflowType, recheck) {
+      const s = session as unknown as Session;
+      lastEntry = undefined;
+      let before: number | undefined;
+      let known = true;
+      try {
+        before = topUndoEntryId(service, s);
+      } catch {
+        known = false;
+      }
+      // 첫 await 전에 첫 복사가 시작된다(executeAsyncWrite 규칙 1). 기록은 그 함수가 끝에 한 번 한다
+      const out = await instantiateGlobalStylePresetsForAgent(s, ids, workflowType, recheck, { service });
+      if (out.changed) {
+        const names = out.items.flatMap((it) => (it.ok ? [it.name] : []));
+        try {
+          const id = known ? newTopUndoEntryId(service, s, before, UNDO_TEXT.agentStylePresetFromGlobal(names)) : undefined;
+          if (id !== undefined) lastEntry = { session: s, id };
+        } catch {
+          lastEntry = undefined;
+        }
+      }
+      return out;
+    },
     imageAttachModel: () => referenceModelForAgent(),
     imageAttachRead: (path, maxBytes) => readImageFileForAgent(path, maxBytes),
     imageAttachStore: (session, kind, base64) => storeImageForAgent(session as unknown as Session, kind, base64),
@@ -847,6 +875,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       sceneWrite: (names) => UNDO_TEXT.agentSceneWrite(names),
       characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
       characterPresetFromGlobal: (names) => UNDO_TEXT.agentCharacterPresetFromGlobal(names),
+      stylePresetFromGlobal: (names) => UNDO_TEXT.agentStylePresetFromGlobal(names),
       imageAttach: (preset, count, editCount = 0) =>
         editCount > 0
           ? preset === null

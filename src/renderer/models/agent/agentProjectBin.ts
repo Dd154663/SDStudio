@@ -1,6 +1,6 @@
 // 휴지통이 있는 삭제 1단계 — 프로젝트(숨김 씬 템플릿 포함)를 프로젝트 휴지통으로 보내기·되살리기. 순수 TypeScript — 앱은 deps(실행기)로만.
 //
-// · 새 도구가 아니다: scene_delete 의 target: 'project' 와 trash_restore 의 target: 'project' 갈래(정의·이름·등록 순서는 그 두 파일 그대로).
+// · 새 도구가 아니다: delete 의 target: 'project' 와 trash_restore 의 target: 'project' 갈래(정의·이름·등록 순서는 그 두 파일 그대로).
 //   범위는 입력으로 정한다(정의의 scope 함수 — 씬은 project, 프로젝트는 workspace). 이 파일은 프로젝트 갈래의 입력 검증·준비·문구·결과 모양만 맡는다.
 // · 실제 조작 = 실행기의 binProjects·bringBackProjects 한 번 — 앱 쪽 models/agentProjectTrashApp.ts 가 사람 화면과 같은 기록 함수
 //   (projectDeleteUndo 의 deleteProjectRecorded·restoreProjectRecorded — 프로젝트 삭제 공용 흐름 projectDeleteFlow 경유)를 전역 되돌리기 묶음
@@ -123,7 +123,7 @@ export interface ProjectBringBackInput {
 
 export const PROJECT_BIN_TYPE_SCENE_ONLY = "type 은 씬을 지울 때만 씁니다 — target: 'project' 에는 넣지 마세요.";
 
-/** scene_delete 의 target: 'project' 갈래 — obj 는 scene_delete 의 parse 가 readArgs 로 이미 읽은 입력 */
+/** delete 의 target: 'project' 갈래 — obj 는 delete 의 parse 가 readArgs 로 이미 읽은 입력 */
 export function parseProjectBinFields(obj: Record<string, unknown>, max: number): ProjectBinInput {
   if (obj.type !== undefined) throw new ActionInputError(PROJECT_BIN_TYPE_SCENE_ONLY);
   const listRevision = itemString(obj, 'list_revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
@@ -203,7 +203,7 @@ export const PROJECT_BRING_BACK_GONE_REASON =
 export const PROJECT_BRING_BACK_CHANGED_REASON =
   "프로젝트 휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름을 다시 지웠을 수 있음) — project_list 의 trash: true 로 다시 읽고 새 revision 으로 정하세요.";
 export const PROJECT_BRING_BACK_MALFORMED =
-  "revision 이 프로젝트 휴지통 기록의 번호가 아닙니다 — project_list 의 trash: true 나 scene_delete 의 target: 'project' 결과의 revision 을 그대로 넣으세요.";
+  "revision 이 프로젝트 휴지통 기록의 번호가 아닙니다 — project_list 의 trash: true 나 delete 의 target: 'project' 결과의 revision 을 그대로 넣으세요.";
 export const PROJECT_BRING_BACK_LEGACY_NEW_NAME =
   '이 저장소 배치에서는 새 이름으로 되살릴 수 없습니다 — newName 을 빼세요(같은 이름의 프로젝트가 있으면 사람이 화면에서 정리해야 합니다).';
 export const PROJECT_BRING_BACK_LEGACY_TAKEN =
@@ -308,7 +308,7 @@ function bringBackLabel(writer: AgentWriteOps, names: readonly string[]): string
   return names.length === 1 ? `에이전트: 휴지통에서 프로젝트 되살리기: ${names[0]}` : `에이전트: 휴지통에서 프로젝트 ${names.length}개 되살리기`;
 }
 
-// ── 삭제(scene_delete 의 target: 'project') ──
+// ── 삭제(delete 의 target: 'project') ──
 
 interface ProjectBinPlan {
   targets: AgentProjectBinTarget[];
@@ -507,7 +507,7 @@ function binSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectBinInput, pre
     activity: (plan: ProjectBinPlan, outcome: AgentProjectBinOutcome) => {
       const done = outcome.results.filter((r) => r.status === 'done').map((r) => r.name);
       return {
-        tool: 'scene_delete' as const,
+        tool: 'delete' as const,
         label: plan.label,
         changedCount: done.length,
         targets: done,

@@ -247,6 +247,24 @@ export interface AgentWriteOps {
     ids: readonly string[],
     recheck: () => string | null,
   ): Promise<AgentGlobalImportOutcome>;
+  /**
+   * 글로벌 사전 세팅(그림체 프리셋) 목록(preset_arrange 의 import_global — 앱 쪽 models/agentPresetImportApp.ts). 아직 안 읽혔으면 읽는다.
+   * 아무것도 쓰지 않는다. loaded false = 읽기 실패. targetTypes = 서비스가 받는 작업 종류, frozenTypes = 새 기능을 넣지 않는 작업 종류.
+   */
+  stylePresetGlobals?(): Promise<AgentGlobalStylePresetList>;
+  /** 이미 메모리에 읽혀 있는 글로벌 사전 세팅(id·이름) — 읽지 않았거나 읽기 실패면 undefined(읽기를 부르지 않음, 동기). 실패 사유 안내용. */
+  stylePresetGlobalsNow?(): readonly { id: string; name: string }[] | undefined;
+  /**
+   * 글로벌 사전 세팅을 프로젝트로 복사 — 화면의 여러 개 「프로젝트로 복사」와 같은 beginPresetListRecord → id 마다
+   * instantiateIntoSession(session, id, workflowType) → commit(되돌리기 1항목, 대표 이미지 복사). 고른 사전 세팅은 바꾸지 않는다.
+   * 첫 복사는 이 호출의 동기 흐름에서 시작된다. 둘째부터는 시작 전에 recheck(동기)를 보고, 문제가 있으면 그 항목은 실패로 담는다. 던지지 않는다.
+   */
+  instantiateGlobalStylePresets?(
+    session: AgentSessionView,
+    ids: readonly string[],
+    workflowType: string,
+    recheck: () => string | null,
+  ): Promise<AgentStylePresetImportOutcome>;
   // ── image_attach(바깥 이미지 파일 붙이기 — 2026-12-05 사용자 결정: 이미지 파일 한정·복사만). 실제 호출은 앱 쪽 models/agentImageAttachApp.ts ──
   /**
    * 레퍼런스 모델 사정 — 전역 생성 모델(config.modelVersion 을 화면의 편집기와 같이 정규화)과 그 모델이 캐릭터 레퍼런스를 받는가
@@ -309,7 +327,7 @@ export interface AgentWriteOps {
    */
   replaceAcross(session: AgentSessionView, parts: AgentReplaceParts, label: string): void;
   /**
-   * 씬 휴지통 보내기 묶음(덩어리 1 파트 1-3 scene_delete) — 화면의 씬 삭제와 같은 기록기(deleteUndo.beginSceneDelete)를 에이전트 출처
+   * 씬 휴지통 보내기 묶음(덩어리 1 파트 1-3 delete) — 화면의 씬 삭제와 같은 기록기(deleteUndo.beginSceneDelete)를 에이전트 출처
    * (휴지통 표시 — 자동 정리 제외)로 하나 연다. put 을 대상마다 차례로 부르고, 끝나면 commit 한 번(지운 씬 전부 = 되돌리기 1항목).
    */
   openSceneBin(session: AgentSessionView): AgentSceneBinBatch;
@@ -340,6 +358,8 @@ export interface AgentWriteOps {
     characterPresetWrite?(names: readonly string[]): string;
     /** 글로벌 캐릭터 프리셋 불러오기 — 「에이전트: 글로벌 캐릭터 프리셋을 프로젝트로 복사: A」·「… N개를 프로젝트로 복사」 */
     characterPresetFromGlobal?(names: readonly string[]): string;
+    /** 글로벌 사전 세팅 불러오기 — 「에이전트: 글로벌 사전 세팅을 프로젝트로 복사: A」·「… N개를 프로젝트로 복사」 */
+    stylePresetFromGlobal?(names: readonly string[]): string;
     /**
      * 이미지 붙이기 — 캐릭터 프리셋 = 「에이전트: 캐릭터 프리셋 이미지 붙이기: A」, 공용 설정(preset null) = 「에이전트: 레퍼런스 추가 N장」,
      * 붙이는 것 없이 고치기만(editCount > 0 — 붙이는 것이 있으면 부르는 쪽이 0 을 줌) = 「에이전트: 캐릭터 프리셋 레퍼런스 고치기: A」·
@@ -465,7 +485,7 @@ export interface AgentSceneTemplateMakeRequest {
   name?: string;
 }
 
-/** scene_delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
+/** delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
 export interface AgentSceneBinBatch {
   /**
    * 씬 하나를 씬 휴지통으로(화면 삭제와 같은 기록기 — 휴지통 이동이 확인된 뒤에만 씬이 목록에서 빠진다). **첫 await 전에 서비스 호출을
@@ -668,6 +688,21 @@ export interface AgentGlobalImportOutcome {
   changed: boolean;
 }
 
+/** 글로벌 사전 세팅 목록(id·이름 — 내용은 싣지 않음)과 불러올 수 있는 작업 종류 */
+export interface AgentGlobalStylePresetList {
+  loaded: boolean;
+  list: readonly { id: string; name: string }[];
+  targetTypes: readonly string[];
+  frozenTypes: readonly string[];
+}
+
+/** 글로벌 사전 세팅 불러오기 결과 — 항목별(준 순서). name = 프로젝트 안 이름(겹치면 뒤에 숫자가 붙은 이름) */
+export interface AgentStylePresetImportOutcome {
+  items: readonly ({ id: string; ok: true; name: string } | { id: string; ok: false; reason: string })[];
+  /** 하나라도 들어갔음 */
+  changed: boolean;
+}
+
 /** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
 export type AgentArrangeStep =
   /** columns(묶음 3 파트 3-9) = 처음 내용 — 열마다 조각 글 목록. 없으면 화면 「씬 추가」와 같은 빈 조각 하나. */
@@ -774,7 +809,7 @@ export interface AgentAppliedActivity {
     | 'preset_arrange'
     | 'piece_edit'
     | 'prompt_replace'
-    | 'scene_delete'
+    | 'delete'
     | 'trash_restore'
     | 'project_create'
     | 'project_folder'

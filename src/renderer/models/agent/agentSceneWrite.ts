@@ -3,8 +3,9 @@
 // · 원칙(사용자 결정): 준 칸만 바꾼다 / 읽는 모양 = 쓰는 모양(scene_list 의 names 가 준 items[] 를 고쳐 그대로 넣음) /
 //   에이전트가 정할 수 없는 칸은 받지 않는다. 읽기가 내는 읽기 전용 칸(READ_ONLY_KEYS)은 와도 무시하고, 그 밖의 모르는 칸은 거부한다
 //   (오타 방지 — 사유에 받는 칸 목록). 그래서 입력 스키마의 scenes 항목에는 additionalProperties false 를 두지 않는다.
-// · 받는 칸: slots(열마다 조각 객체) · sceneUC · sceneCharacterUC · sceneCharacterPrompts · sceneCharacterPromptMode. 해상도·시드·meta·
-//   이미지는 받지 않는다. 변형 씬은 아래(최상위 type 'inpaint').
+// · 받는 칸: slots(열마다 조각 객체) · sceneUC · sceneCharacterUC · sceneCharacterPrompts · sceneCharacterPromptMode · sceneSeed(씬 전용 시드 —
+//   정수 0~2^32−1 = 정하기, null = 비우기, 화면 SceneSeedInput 과 같은 판정·저장 모양, 2026-12-06). 해상도·meta·이미지는 받지 않는다.
+//   변형 씬은 아래(최상위 type 'inpaint').
 // · 계산은 models/sceneContentWrite.ts 한 곳 — 이 파일은 그 함수로 「바뀌는가」와 작성 방식 검사 목록을 만들고, 실행기(applySceneContents)가
 //   같은 모듈의 applySceneContent 로 진짜 씬에 대입한다. 지금 유효한 캐릭터 방식은 실행기의 sceneCharacterPromptModeOf(단일 출처
 //   models/sceneCharacterPrompts 의 getSceneCharacterPromptMode)로 본다.
@@ -13,7 +14,9 @@
 // · 배열 변경 메서드를 쓰지 않는다(소스 검사).
 // · 변형 씬(빈 곳 메우기 1차 — 최상위 type 'inpaint', 한 호출 = 한 type): 받는 칸 name·revision·slots(조합을 쓰는 씬만 — comboMode.isComboVariant)·
 //   preset(사전 세팅 — 그 작업 종류의 프롬프트 칸 글(promptVarKind 'text'), characterPrompts(생성 씬 sceneCharacterPrompts 와 같은 모양·짝짓기),
-//   strength(강도가 있는 작업 종류 — 화면 일괄 강도와 같은 판정)·noise(I2I 만) 0~1·0.01 반올림). preset 의 그 밖의 칸은 읽기 모양에 있으면 무시,
+//   strength(강도가 있는 작업 종류 — 화면 일괄 강도와 같은 판정)·noise(I2I 만) 0~1·0.01 반올림, seed(시드 입력 줄이 있는 작업 종류 —
+//   agentPromptTools.hasSeedField, 정수 1~2^32−1 또는 null = 비움, 2026-12-06)). 변형 씬 항목의 sceneSeed 는 preset.seed 를 가리키며 거부.
+//   preset 의 그 밖의 칸은 읽기 모양에 있으면 무시,
 //   없으면 거부. 조합 씬의 preset.prompt 는 첫 조각과 이중 보관이라 무시하고(slots 로), 첫 조각과의 동기는 scene_edit 와 같은 규칙
 //   (sceneContentWrite.applyVariantContent). 기록 = 실행기 applyVariantContents 한 번 = editVariantScenesFields 1항목.
 
@@ -22,7 +25,7 @@ import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { PIECE_NAME_MAX_LENGTH } from './agentComboEdit';
 import { revisionOfScene } from './agentRevision';
-import { ADD_COLUMN_PIECES_MAX, ADD_COLUMNS_MAX } from './agentSceneArrange';
+import { ADD_COLUMN_PIECES_MAX, ADD_COLUMNS_MAX, GROUP_SEED_MAX } from './agentSceneArrange';
 import { SCENE_DETAIL_NAMES_MAX, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   ALL_OR_NOTHING_HEAD,
@@ -43,7 +46,7 @@ import {
 import type { AgentSceneContentWrite, AgentVariantContentWrite, Prepared, WriteProblem } from './agentWriteShared';
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
-import { promptVarKind } from './agentPromptTools';
+import { hasSeedField, promptVarKind, SEED_FIELD } from './agentPromptTools';
 import { isComboVariant } from '../comboMode';
 import { normalizeSlotPieceName } from '../comboSlotOps';
 import {
@@ -85,6 +88,7 @@ export const SCENE_WRITE_KEYS = [
   'sceneCharacterUC',
   'sceneCharacterPrompts',
   'sceneCharacterPromptMode',
+  'sceneSeed',
 ] as const;
 /** 상세 읽기가 내는 읽기 전용 칸 — 와도 무시(읽은 것을 그대로 돌려줄 수 있게). type 은 따로 본다('inpaint' 면 거부). */
 export const SCENE_WRITE_READ_ONLY_KEYS = [
@@ -96,8 +100,19 @@ export const SCENE_WRITE_READ_ONLY_KEYS = [
   'combination',
   'missingPieces',
   'useSceneCharacterPrompts',
-  'sceneSeed',
 ] as const;
+/** 씬 전용 시드의 범위 — 화면 SceneSeedInput 의 isValidNaiSeed(0~MAX_NAI_SEED 정수)와 같다 */
+export const SCENE_SEED_MIN = 0;
+/** 변형 씬 사전 세팅 시드의 범위 — 화면 NullIntInput 은 0 이하를 빈 값으로 돌리고, 생성은 MAX_NAI_SEED 를 넘는 값을 쓰지 않는다 */
+export const PRESET_SEED_MIN = 1;
+export const SCENE_WRITE_SEED_IN_VARIANT_REASON = '변형 씬에는 「sceneSeed」 칸이 없습니다 — 변형 씬의 시드는 preset.seed 로 쓰세요.';
+
+/** 시드 값 — 정수 min~GROUP_SEED_MAX 또는 null(비움). 아니면 사유 글 */
+export function seedInputProblem(v: unknown, min: number, label: string): string | undefined {
+  if (v === null) return undefined;
+  if (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= GROUP_SEED_MAX) return undefined;
+  return `${label} 는 ${min}~${GROUP_SEED_MAX} 사이의 정수여야 합니다(비우려면 null).`;
+}
 const PIECE_KEYS = ['id', 'name', 'prompt', 'characterPrompts', 'enabled'] as const;
 const CHARACTER_KEYS = ['id', 'prompt', 'uc', 'enabled', 'position'] as const;
 /** 씬 캐릭터 항목에서 읽기만 나오는 칸 — 와도 무시 */
@@ -286,6 +301,11 @@ function parseItem(raw: unknown, at: number): SceneWriteItem {
     }
     spec = { ...spec, sceneCharacterPromptMode: mode as SceneCharacterModeName };
   }
+  if (o.sceneSeed !== undefined) {
+    const bad = seedInputProblem(o.sceneSeed, SCENE_SEED_MIN, 'sceneSeed');
+    if (bad) throw new ActionInputError(`${where}: ${bad}`);
+    spec = { ...spec, sceneSeed: o.sceneSeed as number | null };
+  }
   return { at, name, revision, spec };
 }
 
@@ -294,6 +314,7 @@ function parseVariantItem(raw: unknown, at: number): VariantWriteItem {
   const o = asObject(raw, where);
   if (o.type === 'scene') throw new ActionInputError(`${where}: ${SCENE_WRITE_SCENE_IN_VARIANT_REASON}`);
   if (o.type !== undefined && o.type !== 'inpaint') throw new ActionInputError(`${where}: type 은 'inpaint' 여야 합니다(이 호출은 변형 씬 — 생략 가능).`);
+  if (o.sceneSeed !== undefined) throw new ActionInputError(`${where}: ${SCENE_WRITE_SEED_IN_VARIANT_REASON}`);
   const genKey = GENERATION_ONLY_KEYS.find((k) => o[k] !== undefined);
   if (genKey) {
     throw new ActionInputError(
@@ -456,7 +477,8 @@ function variantPresetSpec(
     .filter((k) => !(combo && k === 'prompt'))
     .concat(hasCharacters ? ['characterPrompts'] : [])
     .concat(kinds.strength ? ['strength'] : [])
-    .concat(kinds.noise ? ['noise'] : []);
+    .concat(kinds.noise ? ['noise'] : [])
+    .concat(hasSeedField(def, 'preset') ? [SEED_FIELD] : []);
   const ignored = presetReadKeys(scene);
   let texts: Record<string, string> = {};
   let out: Omit<VariantContentSpec, 'slots'> = {};
@@ -480,6 +502,10 @@ function variantPresetSpec(
       const n = typeof v === 'number' && writer?.unitValue ? writer.unitValue(v) : undefined;
       if (n === undefined) return `${where}.preset: ${key} 는 0~1 사이의 수여야 합니다(0.01 단위로 반올림).`;
       out = key === 'strength' ? { ...out, strength: n } : { ...out, noise: n };
+    } else if (key === SEED_FIELD) {
+      const bad = seedInputProblem(v, PRESET_SEED_MIN, 'seed');
+      if (bad) return `${where}.preset: ${bad}`;
+      out = { ...out, seed: v as number | null };
     } else {
       if (typeof v !== 'string' || v.length > WRITE_TEXT_MAX_LENGTH) return `${where}.preset: ${key} 는 ${WRITE_TEXT_MAX_LENGTH}자 이하의 문자열이어야 합니다.`;
       texts = { ...texts, [key]: v };
@@ -674,7 +700,7 @@ const TEXT_PROP = () => ({ type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH });
 const ID_PROP = () => ({ type: 'string', maxLength: ID_MAX_LENGTH });
 
 export const SCENE_WRITE_DESCRIPTION =
-  '씬 여러 개의 내용을 통째로 씁니다 — scene_list(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. 해상도·시드·meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_edit.';
+  '씬 여러 개의 내용을 통째로 씁니다 — scene_list(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null=비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. 해상도·meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_edit.';
 
 export const SCENE_WRITE_DEF: ActionDef<SceneWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_write',
@@ -737,10 +763,12 @@ export const SCENE_WRITE_DEF: ActionDef<SceneWriteInput, AgentToolResult, AgentR
             },
             // 읽기는 방식이 정해지지 않은 씬에 null 을 낸다 — 그대로 돌려줄 수 있게 null(= 그대로)도 받는다
             sceneCharacterPromptMode: { type: ['string', 'null'], enum: [...SCENE_CHARACTER_MODE_NAMES, null] },
+            // 씬 전용 시드 — null = 비움(같은 선례: 타입 배열에 null). 범위는 parse 가 사유와 함께 답한다
+            sceneSeed: { type: ['integer', 'null'] },
             // 변형 씬의 사전 세팅 — 받는 칸은 씬의 작업 종류에 따라 준비 단계가 거른다(읽기는 사전 세팅 없는 씬에 null)
             preset: {
               type: ['object', 'null'],
-              description: '변형 씬만. 프롬프트 칸·characterPrompts·strength·noise(0~1)만 쓰고 다른 칸은 와도 무시.',
+              description: '변형 씬만. 프롬프트 칸·characterPrompts·strength·noise(0~1)·seed만 쓰고 다른 칸은 와도 무시.',
             },
           },
           required: ['name', 'revision'],

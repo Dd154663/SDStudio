@@ -1024,7 +1024,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, temp
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외) / seed_group(names — 새 시드 그룹으로 묶음(2개 이상), name 을 주면 그 씬이 든 그룹에 넣음) / seed_ungroup(names) / seed_set(name, seed)·seed_clear(name) — 그 씬 그룹의 시드 / bookmark(name? — 프로젝트의 북마크 하나를 그 씬으로, 생략 = 풂; 이 op 은 혼자만).';
+  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외) / seed_group(names — 새 시드 그룹으로 묶음(2개 이상), name 을 주면 그 씬이 든 그룹에 넣음) / seed_ungroup(names) / seed_set(name, seed)·seed_clear(name) — 그 씬 그룹의 시드 / bookmark(name? — 프로젝트의 북마크 하나를 그 씬으로, 생략 = 풂; 이 op 은 혼자만).';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_arrange',

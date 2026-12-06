@@ -1,4 +1,4 @@
-// 휴지통이 있는 삭제 1단계 — scene_delete·trash_restore 의 target: 'project' 갈래와 project_list 의 trash: true.
+// 휴지통이 있는 삭제 1단계 — delete·trash_restore 의 target: 'project' 갈래와 project_list 의 trash: true.
 //   · 정의(순수 agent/agentProjectBin.ts·agentSceneDelete.ts·agentSceneTrash.ts·agentProjectList.ts) + 앱 쪽(models/agentProjectTrashApp.ts)을
 //     메모리 가짜 저장소(ProjectDeleteUndoOps)·실제 deleteProjectRecorded·restoreProjectRecorded·실제 UndoService 로 잇는다.
 //   · 입력 검증(사유 글), 범위가 입력에 따름(관문 — 열린 프로젝트 없이 프로젝트는 통과·씬은 막힘, 편집 자동에서 삭제 거부·복원 실행),
@@ -338,7 +338,7 @@ describe('관문 — 열린 프로젝트 없이, 권한 모드', () => {
 
   test('편집 자동(MCP): 프로젝트 삭제는 거부(실행기 안 부름), 프로젝트 복원은 실행', async () => {
     const h = harness();
-    const r = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A'] }, 'edit-auto');
+    const r = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A'] }, 'edit-auto');
     expect(r.isError).toBe(true);
     expect(text(r)).toBe(agentModeDenyReason('edit-auto', 'delete', 'mcp'));
     expect(h.binRuns).toHaveLength(0);
@@ -355,13 +355,13 @@ describe('관문 — 열린 프로젝트 없이, 권한 모드', () => {
 
 // ── 삭제 ──
 
-describe('scene_delete target: project — 준비(전부 검사)', () => {
+describe('delete target: project — 준비(전부 검사)', () => {
   test('거부 사유 하나하나 — 하나라도 걸리면 아무것도 지우지 않음(실행기 안 부름)', async () => {
     const h = harness();
     h.store.projects = h.store.projects.concat(['Elsewhere', 'LockUnknown']);
     h.state.elsewhere.add('Elsewhere');
     h.state.elsewhereThrows.add('LockUnknown');
-    const r = await h.call('scene_delete', {
+    const r = await h.call('delete', {
       target: 'project',
       list_revision: h.rev(),
       names: ['A', 'A', 'Nope', 'Quick', 'Open', 'Busy', 'Queued', 'Elsewhere', 'LockUnknown'],
@@ -385,14 +385,14 @@ describe('scene_delete target: project — 준비(전부 검사)', () => {
   test('숨김 씬 템플릿은 지울 수 있고, 숨김 지정을 못 읽으면 거부, 예약을 못 읽으면 거부', async () => {
     const h = harness();
     h.state.templatesUnavailable = true;
-    const r1 = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
+    const r1 = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
     expect(text(r1)).toContain(PROJECT_BIN_TEMPLATES_UNKNOWN);
     h.state.templatesUnavailable = false;
     h.state.queueFails = true;
-    const r2 = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
+    const r2 = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
     expect(text(r2)).toContain(PROJECT_BIN_QUEUE_UNKNOWN);
     h.state.queueFails = false;
-    const r3 = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['Tpl'] });
+    const r3 = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['Tpl'] });
     expect(r3.isError).toBeFalsy();
     expect(h.store.projects).not.toContain('Tpl');
     expect(h.past()[h.past().length - 1].label).toBe('에이전트: 씬 템플릿 삭제: Tpl');
@@ -402,10 +402,10 @@ describe('scene_delete target: project — 준비(전부 검사)', () => {
     const h = harness();
     const old = h.rev();
     h.store.projects = h.store.projects.concat(['New']);
-    const r = await h.call('scene_delete', { target: 'project', list_revision: old, names: ['A'] });
+    const r = await h.call('delete', { target: 'project', list_revision: old, names: ['A'] });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain(PROJECT_BIN_REVISION_CHANGED);
-    const r2 = await h.call('scene_delete', { target: 'project', list_revision: 'abc', names: ['A'] });
+    const r2 = await h.call('delete', { target: 'project', list_revision: 'abc', names: ['A'] });
     expect(r2.isError).toBe(true);
     expect(text(r2)).toMatch(/project_list/);
     expect(h.binRuns).toHaveLength(0);
@@ -414,16 +414,16 @@ describe('scene_delete target: project — 준비(전부 검사)', () => {
   test('구 배치: 같은 이름 휴지통 파일이 있으면 거부(삭제 흐름을 부르지 않음), 확인 못 하면 거부, 신 배치는 묻지 않음', async () => {
     const h = harness({ workspace: false });
     h.state.legacyBinned.add('A');
-    const r = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
+    const r = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
     expect(text(r)).toContain(`names[0] 「A」: ${PROJECT_BIN_LEGACY_SAME_NAME}`);
     expect(h.store.calls).toEqual([]);
     h.state.legacyThrows = true;
-    const r2 = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['B'] });
+    const r2 = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['B'] });
     expect(text(r2)).toContain(PROJECT_BIN_LEGACY_UNKNOWN);
     expect(h.store.calls).toEqual([]);
     const w = harness();
     w.state.legacyBinned.add('A');
-    const r3 = await w.call('scene_delete', { target: 'project', list_revision: w.rev(), names: ['A'] });
+    const r3 = await w.call('delete', { target: 'project', list_revision: w.rev(), names: ['A'] });
     expect(r3.isError).toBeFalsy();
     expect(w.store.calls.some((c) => c.startsWith('legacy:'))).toBe(false);
   });
@@ -443,7 +443,7 @@ describe('scene_delete target: project — 준비(전부 검사)', () => {
 
   test('계획 모드 미리보기 — 지워질 것과 거부 항목을 함께, 아무것도 바꾸지 않음', async () => {
     const h = harness();
-    const r = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A', 'Tpl', 'Open'] }, 'plan');
+    const r = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A', 'Tpl', 'Open'] }, 'plan');
     expect(r.isError).toBeFalsy();
     const d = data(r);
     expect(d.preview).toBe(true);
@@ -456,10 +456,10 @@ describe('scene_delete target: project — 준비(전부 검사)', () => {
   });
 });
 
-describe('scene_delete target: project — 실행', () => {
+describe('delete target: project — 실행', () => {
   test('차례로 휴지통으로, 결과의 trash.revision 으로 바로 되살릴 수 있고, 되돌리기 한 번에 전부 돌아옴, 알림의 되돌리기 단추', async () => {
     const h = harness();
-    const r = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A', 'B'] });
+    const r = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A', 'B'] });
     expect(r.isError).toBeFalsy();
     const d = data(r);
     expect(d.ok).toBe(true);
@@ -477,7 +477,7 @@ describe('scene_delete target: project — 실행', () => {
     expect(h.past()).toHaveLength(1);
     expect(h.past()[0].label).toBe('에이전트: 프로젝트 2개 삭제');
     expect(h.recorded).toHaveLength(1);
-    expect(h.recorded[0]).toMatchObject({ tool: 'scene_delete', label: '에이전트: 프로젝트 2개 삭제', changedCount: 2, targets: ['A', 'B'] });
+    expect(h.recorded[0]).toMatchObject({ tool: 'delete', label: '에이전트: 프로젝트 2개 삭제', changedCount: 2, targets: ['A', 'B'] });
     expect(h.recorded[0].undoEntryId).toBe(h.past()[0].id);
     // 되돌리기 한 번에 둘 다 돌아온다
     await h.service.undo(undefined);
@@ -487,7 +487,7 @@ describe('scene_delete target: project — 실행', () => {
 
   test('결과의 revision 을 trash_restore 에 그대로 넣으면 되살아난다', async () => {
     const h = harness();
-    const d = data(await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A'] }));
+    const d = data(await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A'] }));
     const rr = await h.call('trash_restore', { target: 'project', items: [{ name: d.results[0].trash.name, revision: d.results[0].trash.revision }] });
     expect(rr.isError).toBeFalsy();
     expect(data(rr).results[0]).toMatchObject({ name: 'A', status: 'restored', restoredAs: 'A' });
@@ -496,7 +496,7 @@ describe('scene_delete target: project — 실행', () => {
   test('실패 뒤는 skipped — 앞의 것은 휴지통에 그대로, 실행 중 다른 창 잠금이면 삭제 흐름을 부르지 않음', async () => {
     const h = harness();
     h.state.lockedAtRun.add('B');
-    const r = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A', 'B', 'C'] });
+    const r = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A', 'B', 'C'] });
     expect(r.isError).toBeFalsy(); // 하나는 옮겨짐
     const d = data(r);
     expect(d.results.map((x: any) => [x.name, x.status])).toEqual([['A', 'trashed'], ['B', 'failed'], ['C', 'skipped']]);
@@ -513,7 +513,7 @@ describe('scene_delete target: project — 실행', () => {
   test('서비스가 조용히 돌아오면(목록에 남음) 실패로 보고, 하나도 못 지우면 isError', async () => {
     const h = harness();
     h.store.silent.add('A');
-    const r = await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
+    const r = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A'] });
     expect(r.isError).toBe(true);
     expect(data(r).results[0].status).toBe('failed');
     expect(h.past()).toHaveLength(0);
@@ -708,15 +708,15 @@ describe('project_list trash: true', () => {
 describe('확인 창 글·요약', () => {
   test('프로젝트 갈래의 줄과 요약', async () => {
     const h = harness();
-    const prev = data(await h.call('scene_delete', { target: 'project', list_revision: h.rev(), names: ['A', 'Tpl', 'Open'] }, 'plan'));
-    const t = buildAgentConfirmText({ tool: 'scene_delete', summary: '프로젝트 3개를 휴지통으로', preview: prev });
+    const prev = data(await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A', 'Tpl', 'Open'] }, 'plan'));
+    const t = buildAgentConfirmText({ tool: 'delete', summary: '프로젝트 3개를 휴지통으로', preview: prev });
     expect(t).toContain('· 프로젝트 「A」 → 프로젝트 휴지통');
     expect(t).toContain('· 씬 템플릿 「Tpl」 → 프로젝트 휴지통');
     expect(t).toContain('거부될 항목 1개');
     const t2 = buildAgentConfirmText({ tool: 'trash_restore', summary: 's', preview: { target: 'project', toRestore: [{ name: 'A', restoreAs: 'A2' }] } });
     expect(t2).toContain('· 휴지통의 「A」 → 프로젝트 「A2」로 되살리기(열지 않음)');
     // 씬 갈래는 종전대로 줄 없음
-    expect(buildAgentConfirmText({ tool: 'scene_delete', summary: 's', preview: { type: 'scene', toTrash: [{ name: 'A' }] } }).split('\n\n')).toHaveLength(3);
+    expect(buildAgentConfirmText({ tool: 'delete', summary: 's', preview: { type: 'scene', toTrash: [{ name: 'A' }] } }).split('\n\n')).toHaveLength(3);
     expect(SCENE_DELETE_DEF.describe(SCENE_DELETE_DEF.parse({ target: 'project', list_revision: 'r', names: ['A'] }), {} as any)).toBe('「A」 프로젝트를 휴지통으로');
     expect(TRASH_RESTORE_DEF.describe(TRASH_RESTORE_DEF.parse({ target: 'project', items: [{ name: 'A', revision: 'r' }, { name: 'B', revision: 'r' }] }), {} as any)).toBe(
       '휴지통에서 프로젝트 2개 되살리기',

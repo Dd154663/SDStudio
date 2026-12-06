@@ -119,6 +119,21 @@ export function promptVarKind(
   return v.type === 'characterPrompts' ? 'characters' : 'text';
 }
 
+/** 시드 칸 이름(작업 종류 정의의 nullInt 변수 — 화면 PreSetEdtior 의 NullIntInput 「시드」 줄) */
+export const SEED_FIELD = 'seed';
+
+/**
+ * 그 작업 종류에 source 쪽 시드 칸이 있는가 — 정의에 nullInt 변수 seed 가 있고, 편집 칸 트리에 그 source 의 시드 입력 줄이 있을 때
+ * (화면이 시드 입력을 보여 주는 종류와 같은 판정). scene_write 의 변형 씬 preset.seed('preset')·preset_edit 의 seed('shared')가 함께 쓴다.
+ */
+export function hasSeedField(def: AgentWorkflowDefView, source: 'preset' | 'shared'): boolean {
+  const v = (source === 'preset' ? def.presetVars : def.sharedVars).find((x) => x.name === SEED_FIELD);
+  if (!v || v.type !== 'nullInt') return false;
+  return editorFields(def.editor)
+    .concat(editorFields(def.innerEditor))
+    .some((f) => f.kind === 'inline' && f.field === SEED_FIELD && f.fieldType === source);
+}
+
 /** 기본 캐릭터 목록의 칸 이름(화면의 기본 캐릭터 = preset·shared 의 이 칸을 합친 것 — sceneCharacterPrompts.getOrderedBaseCharacterPrompts) */
 export const BASE_CHARACTER_FIELD = 'characterPrompts';
 

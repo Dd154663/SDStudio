@@ -14,9 +14,9 @@
       "humanConfirm": true,
       "recovery": { "desktop": "trash", "android": "trash" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "scene_delete",
+      "tool": "delete",
       "coverage": ["drawer:project:delete", "global:delete-session", "toolbar:delete-session", "recorded:deleteProjectRecorded"],
-      "note": "프로젝트 휴지통 30일(만료는 자동 삭제가 아니라 확인 창). scene_delete 의 target: project(휴지통이 있는 삭제 1단계 2026-12-06)가 같은 기록 함수를 부른다 — 이 창에 열린 프로젝트·다른 창에 열린 프로젝트·예약이 남은 프로젝트·내부 숨김 프로젝트는 준비 단계에서 거절. 구 배치는 삭제 전에 같은 이름 옛 휴지통 항목을 영구 삭제하므로(AUTO4) 에이전트는 같은 이름 휴지통 파일이 있으면 거절"
+      "note": "프로젝트 휴지통 30일(만료는 자동 삭제가 아니라 확인 창). delete 의 target: project(휴지통이 있는 삭제 1단계 2026-12-06)가 같은 기록 함수를 부른다 — 이 창에 열린 프로젝트·다른 창에 열린 프로젝트·예약이 남은 프로젝트·내부 숨김 프로젝트는 준비 단계에서 거절. 구 배치는 삭제 전에 같은 이름 옛 휴지통 항목을 영구 삭제하므로(AUTO4) 에이전트는 같은 이름 휴지통 파일이 있으면 거절"
     },
     {
       "id": "A2",
@@ -51,9 +51,9 @@
       "humanConfirm": true,
       "recovery": { "desktop": "trash", "android": "trash" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "scene_delete",
+      "tool": "delete",
       "coverage": ["recorded:deleteProjectRecorded"],
-      "note": "숨김 프로젝트를 프로젝트 휴지통으로(30일). scene_delete 의 target: project 가 씬 템플릿이면 같은 길(sceneTemplate: true)로 — 템플릿 지정은 휴지통 기록에 실렸다가 복원 때 돌아온다(2026-12-06)"
+      "note": "숨김 프로젝트를 프로젝트 휴지통으로(30일). delete 의 target: project 가 씬 템플릿이면 같은 길(sceneTemplate: true)로 — 템플릿 지정은 휴지통 기록에 실렸다가 복원 때 돌아온다(2026-12-06)"
     },
     {
       "id": "A5",
@@ -64,9 +64,9 @@
       "humanConfirm": true,
       "recovery": { "desktop": "trash", "android": "trash" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "scene_delete",
+      "tool": "delete",
       "coverage": ["menu:Scene:delete", "undo:beginSceneDelete"],
-      "note": "씬 휴지통 14일(부팅 10초 뒤 무확인 정리 = AUTO2). scene_delete(덩어리 1 파트 1-3)가 같은 기록기를 에이전트 출처로 불러 휴지통 표시가 실린다(자동 정리 제외, 30일 뒤 확인)"
+      "note": "씬 휴지통 14일(부팅 10초 뒤 무확인 정리 = AUTO2). delete(덩어리 1 파트 1-3)가 같은 기록기를 에이전트 출처로 불러 휴지통 표시가 실린다(자동 정리 제외, 30일 뒤 확인)"
     },
     {
       "id": "A6",
@@ -1060,7 +1060,7 @@
       "entry": ["renderer/models/SessionService.ts#delete", "renderer/models/trash/TrashProjects.ts#purgeDeletedProject"],
       "auto": true,
       "recovery": { "desktop": "none", "android": "none" },
-      "note": "삭제 확인 문구에 언급 없음. 신 배치는 no-op. 에이전트(scene_delete target: project)는 구 배치에서 같은 이름 휴지통 파일이 있으면 거절해 이 갈래를 타지 않는다(2026-12-06)"
+      "note": "삭제 확인 문구에 언급 없음. 신 배치는 no-op. 에이전트(delete target: project)는 구 배치에서 같은 이름 휴지통 파일이 있으면 거절해 이 갈래를 타지 않는다(2026-12-06)"
     },
     {
       "id": "AUTO5",

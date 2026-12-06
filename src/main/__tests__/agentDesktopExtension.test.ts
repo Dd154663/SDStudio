@@ -181,7 +181,7 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'piece_edit',
     'prompt_search',
     'prompt_replace',
-    'scene_delete',
+    'delete',
     'trash_restore',
     // 묶음 3 — 작업 공간 읽기(맨 뒤)
     'project_list',

@@ -9,8 +9,12 @@ import {
   sceneContentTextEdits,
   sceneContentUndoKeys,
   slotsWouldChange,
+  applyVariantContent,
+  seedValueOf,
+  variantContentChanges,
+  variantContentUndoKeys,
 } from '../sceneContentWrite';
-import type { SceneCharacterModeName, SceneCharacterSpec, SceneContentHolder, ScenePieceSpec } from '../sceneContentWrite';
+import type { SceneCharacterModeName, SceneCharacterSpec, SceneContentHolder, ScenePieceSpec, VariantContentHolder } from '../sceneContentWrite';
 import type { SlotPieceInit, SlotPieceLike } from '../comboSlotOps';
 
 type P = SlotPieceLike & { made?: boolean };
@@ -160,5 +164,34 @@ describe('작성 방식 검사 목록', () => {
       { field: 'S:캐릭터 1 네거티브', before: '', after: 'g-uc2' },
       { field: 'S:캐릭터 2', before: '', after: 'cat' },
     ]);
+  });
+});
+
+describe('시드(2026-12-06) — 씬 전용 sceneSeed·변형 씬 preset.seed', () => {
+  test('씬 전용 시드: 숫자가 아니면 빈 값(null)으로 보고 비교, null = undefined 대입, 되돌리기 칸은 sceneSeed', () => {
+    const scene: SceneContentHolder = { slots: [] };
+    expect(sceneContentChanges(scene, { sceneSeed: null }, modeOf)).toEqual([]);
+    expect(sceneContentChanges(scene, { sceneSeed: 0 }, modeOf)).toEqual(['sceneSeed']);
+    expect(sceneContentChanges({ ...scene, sceneSeed: 0 }, { sceneSeed: 0 }, modeOf)).toEqual([]);
+    expect(sceneContentUndoKeys(['sceneSeed'])).toEqual(['sceneSeed']);
+    applySceneContent(scene, { sceneSeed: 9 }, ['sceneSeed'], { makePiece, newId, setMode });
+    expect(scene.sceneSeed).toBe(9);
+    applySceneContent(scene, { sceneSeed: null }, ['sceneSeed'], { makePiece, newId, setMode });
+    expect(scene.sceneSeed).toBeUndefined();
+    expect(seedValueOf(undefined)).toBeNull();
+    expect(seedValueOf(null)).toBeNull();
+    expect(seedValueOf(3)).toBe(3);
+  });
+
+  test('변형 씬 preset.seed: 바뀌는가·대입(null = undefined)·되돌리기 칸 seed', () => {
+    const holder: VariantContentHolder = { slots: [], preset: { prompt: 'p', seed: null } };
+    expect(variantContentChanges(holder, { seed: null })).toEqual([]);
+    expect(variantContentChanges(holder, { seed: 5 })).toEqual(['preset.seed']);
+    expect(variantContentUndoKeys(['preset.seed'])).toEqual({ scene: [], preset: ['seed'] });
+    const makers = { makePiece, newId, setStrengthNoise: () => undefined };
+    applyVariantContent(holder, { seed: 5 }, ['preset.seed'], makers);
+    expect(holder.preset!.seed).toBe(5);
+    applyVariantContent(holder, { seed: null }, ['preset.seed'], makers);
+    expect(holder.preset!.seed).toBeUndefined();
   });
 });

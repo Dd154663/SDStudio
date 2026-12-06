@@ -1,4 +1,4 @@
-// AI 에이전트 덩어리 1 파트 1-3 — scene_delete(씬 휴지통으로)·씬 휴지통 읽기(scene_list 의 trash: true — 옛 trash_list)·trash_restore(되살리기).
+// AI 에이전트 덩어리 1 파트 1-3 — delete(씬 휴지통으로)·씬 휴지통 읽기(scene_list 의 trash: true — 옛 trash_list)·trash_restore(되살리기).
 // 실제 Session·Scene·UndoService·실행기 배선·deleteUndo 기록기, 씬 구조 서비스(휴지통 이동·복원)만 메모리 가짜.
 //   · 성공: 에이전트 출처로 기록기를 부름, 지운 씬 전부 = 되돌리기 1항목(되돌리면 모두 돌아옴), 대상별 결과·휴지통 이름·기록 번호·새 목록 번호
 //   · 준비 단계의 거부(예약·없는 씬·두 번·편집 창·목록 번호) — 서비스 호출 0 / 일부 실패(앞의 것은 휴지통에 그대로, 뒤는 건너뜀)
@@ -194,7 +194,7 @@ afterEach(() => {
   resetEditingScenesForTest();
 });
 
-describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () => {
+describe('delete — 휴지통으로·되돌리기 한 번·기록', () => {
   test('여럿: 에이전트 출처로 기록기를 부름, 대상별 결과(휴지통 이름·번호)·새 목록 번호, 되돌리기 1항목, 되돌리면 모두 제자리', async () => {
     const s = makeSession();
     const service = makeService();
@@ -202,11 +202,11 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     const recs: AgentActivityRecord[] = [];
     const deps = depsWith(service, ops, recs);
     const list = await listRev(deps);
-    const r = await call(deps, 'scene_delete', { list_revision: list, names: ['A', 'C'] });
+    const r = await call(deps, 'delete', { list_revision: list, names: ['A', 'C'] });
     expect(r.isError).toBeFalsy();
     expect(names(s)).toEqual(['B', 'D']);
     expect(ops.moveSceneToTrash).toHaveBeenCalledTimes(2);
-    for (const c of (ops.moveSceneToTrash as jest.Mock).mock.calls) expect(c[2]).toEqual({ by: 'agent', tool: 'scene_delete' });
+    for (const c of (ops.moveSceneToTrash as jest.Mock).mock.calls) expect(c[2]).toEqual({ by: 'agent', tool: 'delete' });
     const d = data(r);
     const trashList = data(await runAgentTool('scene_list', { trash: true }, deps));
     const revOf = (n: string) => trashList.items.find((x: any) => x.name === n).revision;
@@ -228,7 +228,7 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     expect({ ...recs[0], session: undefined }).toEqual({
       session: undefined,
       project: '프로젝트',
-      tool: 'scene_delete',
+      tool: 'delete',
       label,
       changedCount: 2,
       targets: ['A', 'C'],
@@ -244,7 +244,7 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     const service = makeService();
     const { ops } = fakeStructure();
     const deps = depsWith(service, ops);
-    const r = await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['A'] });
+    const r = await call(deps, 'delete', { list_revision: await listRev(deps), names: ['A'] });
     expect(r.isError).toBeFalsy();
     expect(service.entries(s).past.map((e) => e.label)).toEqual(['에이전트: 씬 삭제: A']);
   });
@@ -254,7 +254,7 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     const { ops } = fakeStructure();
     const deps = depsWith(makeService(), ops);
     mockQueue['scene/C'] = 4;
-    const r = await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['A', 'Z', 'A', 'C'] });
+    const r = await call(deps, 'delete', { list_revision: await listRev(deps), names: ['A', 'Z', 'A', 'C'] });
     expect(r.isError).toBe(true);
     expect(text(r).startsWith(SCENE_BIN_PREPARE_HEAD)).toBe(true);
     expect(data(r).problems).toEqual([
@@ -272,13 +272,13 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     const deps = depsWith(makeService(), ops);
     const list = await listRev(deps);
     registerEditingScene(s.scenes.get('B')!);
-    const r = await call(deps, 'scene_delete', { list_revision: list, names: ['A', 'B'] });
+    const r = await call(deps, 'delete', { list_revision: list, names: ['A', 'B'] });
     expect(r.isError).toBe(true);
     expect(text(r)).toBe(editingSceneReason('B'));
     expect(ops.moveSceneToTrash).not.toHaveBeenCalled();
     resetEditingScenesForTest();
     s.addScene(genScene('E', 0));
-    const stale = await call(deps, 'scene_delete', { list_revision: list, names: ['A'] });
+    const stale = await call(deps, 'delete', { list_revision: list, names: ['A'] });
     expect(stale.isError).toBe(true);
     expect(data(stale).problems[0].reason).toBe(REVISION_LIST_CHANGED);
     expect(ops.moveSceneToTrash).not.toHaveBeenCalled();
@@ -296,7 +296,7 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
       }),
     };
     const deps = depsWith(service, ops);
-    const r = await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['A', 'B', 'C'] });
+    const r = await call(deps, 'delete', { list_revision: await listRev(deps), names: ['A', 'B', 'C'] });
     expect(r.isError).toBeFalsy();
     expect(names(s)).toEqual(['B', 'C', 'D']);
     expect(data(r).results).toEqual([
@@ -308,7 +308,7 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     expect(text(r)).toContain('그대로 휴지통에 있습니다');
     expect(service.entries(s).past.map((e) => e.label)).toEqual(['에이전트: 씬 삭제: A']);
     // 하나도 못 지웠으면 오류 결과
-    const none = await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['B'] });
+    const none = await call(deps, 'delete', { list_revision: await listRev(deps), names: ['B'] });
     expect(none.isError).toBe(true);
     expect(service.entries(s).past).toHaveLength(1);
   });
@@ -319,7 +319,7 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     const { ops } = fakeStructure();
     const deps = depsWith(service, ops);
     mockQueue['scene/D'] = 1;
-    const r = await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['A', 'C', 'D'] }, 'plan');
+    const r = await call(deps, 'delete', { list_revision: await listRev(deps), names: ['A', 'C', 'D'] }, 'plan');
     expect(r.isError).toBeFalsy();
     const d = data(r);
     expect(d.preview).toBe(true);
@@ -338,14 +338,14 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
     const { ops } = fakeStructure();
     const deps = depsWith(makeService(), ops);
     const args = { list_revision: await listRev(deps), names: ['A'] };
-    const mcp = await call(deps, 'scene_delete', args, 'edit-auto');
+    const mcp = await call(deps, 'delete', args, 'edit-auto');
     expect(mcp).toEqual({ content: [{ type: 'text', text: agentModeDenyReason('edit-auto', 'delete', 'mcp') }], isError: true });
     expect(text(mcp)).toContain('「자동」(으)로 바꾸면 됩니다');
-    const inApp = await call(deps, 'scene_delete', args, 'edit-auto', {});
+    const inApp = await call(deps, 'delete', args, 'edit-auto', {});
     expect(text(inApp)).toBe(CONFIRM_UNAVAILABLE);
     const aborted = new AbortController();
     aborted.abort();
-    const cancelled = await call(deps, 'scene_delete', args, 'auto', { connection: 'mcp', signal: aborted.signal });
+    const cancelled = await call(deps, 'delete', args, 'auto', { connection: 'mcp', signal: aborted.signal });
     expect(text(cancelled)).toBe(CONFIRM_CANCELLED);
     expect(ops.moveSceneToTrash).not.toHaveBeenCalled();
     expect(names(s)).toEqual(['A', 'B', 'C', 'D']);
@@ -363,7 +363,7 @@ describe('scene_delete — 휴지통으로·되돌리기 한 번·기록', () =>
       }),
     };
     const deps = depsWith(service, ops);
-    const r = await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['A', 'C'] });
+    const r = await call(deps, 'delete', { list_revision: await listRev(deps), names: ['A', 'C'] });
     expect(data(r).results[1]).toEqual({ name: 'C', status: 'failed', reason: sceneBinQueueReason(2) });
     expect(names(s)).toEqual(['B', 'C', 'D']);
   });
@@ -396,13 +396,13 @@ describe('씬 휴지통 목록(scene_list 의 trash: true — 옛 trash_list)', 
 });
 
 describe('trash_restore', () => {
-  test('scene_delete 결과의 번호로 바로 되살림 — 휴지통 안 이름·맨 끝·새 번호, 되돌리기 1항목(화면과 같은 이름표)', async () => {
+  test('delete 결과의 번호로 바로 되살림 — 휴지통 안 이름·맨 끝·새 번호, 되돌리기 1항목(화면과 같은 이름표)', async () => {
     const s = makeSession();
     const service = makeService();
     const { ops } = fakeStructure();
     const recs: AgentActivityRecord[] = [];
     const deps = depsWith(service, ops, recs);
-    const del = data(await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['A'] }));
+    const del = data(await call(deps, 'delete', { list_revision: await listRev(deps), names: ['A'] }));
     const r = await call(deps, 'trash_restore', { items: [del.results[0].trash] }, 'edit-auto');
     expect(r.isError).toBeFalsy();
     expect(names(s)).toEqual(['B', 'C', 'D', 'A']);
@@ -421,7 +421,7 @@ describe('trash_restore', () => {
     const s = makeSession();
     const { ops } = fakeStructure();
     const deps = depsWith(makeService(), ops);
-    const del = data(await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['A', 'B'] }));
+    const del = data(await call(deps, 'delete', { list_revision: await listRev(deps), names: ['A', 'B'] }));
     const [a, b] = del.results.map((x: any) => x.trash);
     s.addScene(genScene('A', 0)); // 사람이 같은 이름 씬을 새로 만듦
     const r = await call(deps, 'trash_restore', { items: [a, { name: 'none', revision: a.revision }, b, b] }, 'auto');
@@ -434,7 +434,7 @@ describe('trash_restore', () => {
     ]);
     // B 를 되살린 뒤 같은 이름의 다른 씬 B 를 다시 지우면 옛 번호로는 되살리지 않는다
     expect((await call(deps, 'trash_restore', { items: [b] }, 'auto')).isError).toBeFalsy();
-    await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['B'] });
+    await call(deps, 'delete', { list_revision: await listRev(deps), names: ['B'] });
     const stale = await call(deps, 'trash_restore', { items: [b] }, 'auto');
     expect(data(stale).problems).toEqual([{ item: 'items[0] 「B」', reason: BRING_BACK_CHANGED_REASON }]);
     expect(ops.restoreScene).toHaveBeenCalledTimes(1);
@@ -444,7 +444,7 @@ describe('trash_restore', () => {
     const s = makeSession();
     const { ops } = fakeStructure();
     const deps = depsWith(makeService(), ops);
-    const del = data(await call(deps, 'scene_delete', { list_revision: await listRev(deps), names: ['C'] }));
+    const del = data(await call(deps, 'delete', { list_revision: await listRev(deps), names: ['C'] }));
     const r = await call(deps, 'trash_restore', { items: [del.results[0].trash] }, 'plan');
     expect(data(r)).toMatchObject({ preview: true, toRestore: [{ name: 'C', type: 'scene', originalName: 'C' }] });
     expect(ops.restoreScene).not.toHaveBeenCalled();

@@ -51,6 +51,9 @@ export const PROJECT_LIST_PROJECT_TEMPLATES_NOTE =
 export const PROJECT_LIST_CHARACTER_PRESETS_NOTE =
   'SDStudio 가 전역 캐릭터 프리셋 목록을 아직 읽지 않아(또는 읽기 실패) characterPresets 가 비어 있을 수 있습니다 — project_batch_create 의 characterPresets 나 character_preset_write 의 import_global 에 id 를 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
 
+export const PROJECT_LIST_STYLE_PRESETS_NOTE =
+  'SDStudio 가 글로벌 사전 세팅 목록을 아직 읽지 않아(또는 읽기 실패) stylePresets 가 비어 있을 수 있습니다 — preset_arrange 의 import_global 에 id 를 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
+
 export interface ProjectListInput {
   /** 이 폴더만(빈 글자 = 최상위). 없으면 전체. */
   folder: string | undefined;
@@ -141,7 +144,7 @@ async function openElsewhereOf(deps: AgentReadDeps, names: readonly string[]): P
   );
 }
 
-// ── 프로젝트 휴지통(휴지통이 있는 삭제 1단계 — project_list 의 trash: true, scene_delete·trash_restore 의 target: project 가 함께 쓴다) ──
+// ── 프로젝트 휴지통(휴지통이 있는 삭제 1단계 — project_list 의 trash: true, delete·trash_restore 의 target: project 가 함께 쓴다) ──
 
 /** 프로젝트 휴지통의 보존 일수(models/trash/trashTypes.PROJECT_RETENTION_DAYS 와 같은 값 — 테스트가 대조) */
 export const PROJECT_BIN_RETENTION_DAYS = 30;
@@ -253,6 +256,7 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
     ...(snap.templatesUnavailable ? [PROJECT_LIST_TEMPLATES_NOTE] : []),
     ...(snap.projectTemplatesLoaded === false ? [PROJECT_LIST_PROJECT_TEMPLATES_NOTE] : []),
     ...(snap.characterPresetsLoaded === false ? [PROJECT_LIST_CHARACTER_PRESETS_NOTE] : []),
+    ...(snap.stylePresetsLoaded === false ? [PROJECT_LIST_STYLE_PRESETS_NOTE] : []),
   ];
   const { result, bytes } = okResult({
     current,
@@ -272,6 +276,9 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
       ...(typeof p.folder === 'string' && p.folder ? { folder: p.folder } : {}),
     })),
     characterPresetsLoaded: snap.characterPresetsLoaded === true,
+    // preset_arrange 의 import_global 에 넣을 글로벌 사전 세팅 id(읽혀 있을 때만, listRevision 재료 아님, 내용·원본 작업 종류는 싣지 않음)
+    stylePresets: (snap.stylePresets ?? []).map((p) => ({ id: p.id, name: p.name })),
+    stylePresetsLoaded: snap.stylePresetsLoaded === true,
     note: notes.join(' '),
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);

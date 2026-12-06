@@ -46,6 +46,8 @@ export interface SceneContentSpec {
   sceneCharacterUC?: string;
   sceneCharacterPrompts?: SceneCharacterSpec[];
   sceneCharacterPromptMode?: SceneCharacterModeName;
+  /** 씬 전용 시드 — 정수 = 정하기, null = 비우기(화면과 같이 키 생략 = undefined 로 저장). 범위 검사는 부르는 쪽 */
+  sceneSeed?: number | null;
 }
 
 export const SCENE_CONTENT_FIELDS = [
@@ -54,6 +56,7 @@ export const SCENE_CONTENT_FIELDS = [
   'sceneCharacterUC',
   'sceneCharacterPrompts',
   'sceneCharacterPromptMode',
+  'sceneSeed',
 ] as const;
 export type SceneContentField = (typeof SCENE_CONTENT_FIELDS)[number];
 
@@ -65,7 +68,11 @@ export interface SceneContentHolder {
   sceneCharacterPrompts?: any[];
   sceneCharacterPromptMode?: string;
   useSceneCharacterPrompts?: boolean;
+  sceneSeed?: number;
 }
+
+/** 시드 칸의 지금 값(숫자가 아니면 빈 값 null) — 시드 세 곳(씬 전용·변형 씬 사전 세팅·공용 설정)의 「바뀌는가」 비교 */
+export const seedValueOf = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
 /** 대입에 부르는 쪽이 넘기는 함수들 */
 export interface SceneContentMakers<P extends SlotPieceLike> {
@@ -147,6 +154,8 @@ export function sceneContentChanges(
         return spec.sceneCharacterUC !== undefined && textOf(scene.sceneCharacterUC) !== spec.sceneCharacterUC;
       case 'sceneCharacterPrompts':
         return spec.sceneCharacterPrompts !== undefined && charactersWouldChange(scene.sceneCharacterPrompts, spec.sceneCharacterPrompts);
+      case 'sceneSeed':
+        return spec.sceneSeed !== undefined && seedValueOf(scene.sceneSeed) !== spec.sceneSeed;
       default:
         return spec.sceneCharacterPromptMode !== undefined && effectiveMode(scene) !== spec.sceneCharacterPromptMode;
     }
@@ -246,6 +255,9 @@ export function applySceneContent<P extends SlotPieceLike>(
       scene.sceneCharacterPrompts = nextSceneCharacters(scene.sceneCharacterPrompts, spec.sceneCharacterPrompts, makers.newId);
     } else if (field === 'sceneCharacterPromptMode' && spec.sceneCharacterPromptMode !== undefined) {
       makers.setMode(scene, spec.sceneCharacterPromptMode);
+    } else if (field === 'sceneSeed' && spec.sceneSeed !== undefined) {
+      // 화면 SceneSeedInput 과 같은 저장 모양 — 비움 = undefined(직렬화에서 키 생략)
+      scene.sceneSeed = spec.sceneSeed === null ? undefined : spec.sceneSeed;
     }
   }
 }
@@ -315,7 +327,8 @@ export function sceneContentTextEdits(
 //     글자까지 같을 때만 새 첫 조각 글로 함께 바꾼다. 빈 조합이면 첫 조각이 preset.prompt 에서 만들어지므로 언제나 함께 바뀐다
 //     (scene_edit 가 빈 조합의 첫 조각 글을 preset.prompt 에 쓰는 것과 같은 결과).
 //   · 프롬프트 칸 글·캐릭터 항목·강도·노이즈는 준 것만, 준 값 전체로. 캐릭터 항목은 생성 씬 sceneCharacterPrompts 와 같은 짝짓기.
-//   · 바뀐 칸 이름: 'slots' · 'preset.<칸>'(preset.prompt·preset.characterPrompts·preset.strength·preset.noise 등).
+//   · 바뀐 칸 이름: 'slots' · 'preset.<칸>'(preset.prompt·preset.characterPrompts·preset.strength·preset.noise·preset.seed 등).
+//   · 시드(preset.seed, 2026-12-06): null = 비움 → undefined 로 대입(화면 시드 입력과 같음). 지금 값이 숫자가 아니면(null·undefined) 빈 값으로 본다.
 
 /** 변형 씬 하나에 쓸 칸(없는 칸은 그대로). texts = 사전 세팅의 프롬프트 칸(부르는 쪽이 작업 종류 정의로 거른 것) */
 export interface VariantContentSpec {
@@ -324,6 +337,8 @@ export interface VariantContentSpec {
   characterPrompts?: SceneCharacterSpec[];
   strength?: number;
   noise?: number;
+  /** 사전 세팅 시드 — 정수 = 정하기, null = 비우기(화면 시드 입력과 같이 undefined 로 저장). 시드 칸 유무·범위는 부르는 쪽 */
+  seed?: number | null;
 }
 
 /** 변형 씬 쪽 모양(InpaintScene 과 일반 객체 공용) */
@@ -378,6 +393,7 @@ export function variantContentChanges(holder: VariantContentHolder, spec: Varian
   }
   if (spec.strength !== undefined && preset.strength !== spec.strength) out = out.concat(['preset.strength']);
   if (spec.noise !== undefined && preset.noise !== spec.noise) out = out.concat(['preset.noise']);
+  if (spec.seed !== undefined && seedValueOf(preset.seed) !== spec.seed) out = out.concat(['preset.seed']);
   return out;
 }
 
@@ -413,6 +429,7 @@ export function applyVariantContent<P extends SlotPieceLike>(
   const strength = fields.includes('preset.strength') ? spec.strength : undefined;
   const noise = fields.includes('preset.noise') ? spec.noise : undefined;
   if (strength !== undefined || noise !== undefined) makers.setStrengthNoise(holder, strength, noise);
+  if (fields.includes('preset.seed') && spec.seed !== undefined) preset.seed = spec.seed === null ? undefined : spec.seed;
 }
 
 /** 바뀌는 칸의 글 변경(작성 방식 검사 대상) — 조각은 생성 씬과 같은 규칙(빈 조합의 옛 첫 조각 = preset.prompt), 프롬프트 칸은 「씬:칸」 */

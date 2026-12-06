@@ -8,9 +8,9 @@
 // 프로젝트 템플릿(project_create 의 template 고르기)은 사람의 고르기 창과 같은 listGlobal(폴더 전용 사본 제외)을, 이미 읽혀 있을 때만
 // 싣는다(loaded 가 아니면 빈 목록 + projectTemplatesLoaded false — 여기서 ensureLoaded 를 부르지 않는다).
 // 전역 캐릭터 프리셋(project_batch_create 의 캐릭터 축 — 묶음 3 파트 3-7)도 같은 방식: 사람의 일괄 생성 탭과 같은 list() 를 이미 읽혀 있을 때만
-// id·이름·프리셋 폴더로 싣는다(load 를 부르지 않음 — 내용·이미지는 싣지 않음).
+// id·이름·프리셋 폴더로 싣는다(load 를 부르지 않음 — 내용·이미지는 싣지 않음). 글로벌 사전 세팅(preset_arrange 의 import_global)도 같은 방식(id·이름).
 // 다른 창 잠금 조회는 main 의 project-lock-query(잠금 표를 읽기만 — 소유 창이 사라진 줄을 메모리에서 걷어 내는 것 말고는 바꾸지 않음).
-import { backend, globalCharacterPresetService, projectTemplateService, sessionService, templateService } from '.';
+import { backend, globalCharacterPresetService, globalPresetService, projectTemplateService, sessionService, templateService } from '.';
 import { appState } from './AppService';
 import { getRecentProjects } from './recentProjects';
 import type { AgentProjectListSnapshot, AgentWorkspaceFolderView } from './agent/agentReadTools';
@@ -51,7 +51,26 @@ export function readAgentProjectList(): AgentProjectListSnapshot {
     current: typeof current === 'string' && current ? current : null,
     ...projectTemplatesView(),
     ...characterPresetsView(),
+    ...stylePresetsView(),
   };
+}
+
+/** 메모리에 읽혀 있는 글로벌 사전 세팅(id·이름 — 사람의 글로벌 사전 세팅 탭과 같은 list() 순서). 읽기 전·읽기 실패·읽다 던지면 빈 목록 + 미로드 표시. */
+function stylePresetsView(): Pick<AgentProjectListSnapshot, 'stylePresets' | 'stylePresetsLoaded'> {
+  try {
+    if (globalPresetService.loaded !== true || globalPresetService.loadFailed === true) {
+      return { stylePresets: [], stylePresetsLoaded: false };
+    }
+    const list = globalPresetService.list();
+    return {
+      stylePresets: (Array.isArray(list) ? list : [])
+        .filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string')
+        .map((p) => ({ id: p.id, name: p.name })),
+      stylePresetsLoaded: true,
+    };
+  } catch {
+    return { stylePresets: [], stylePresetsLoaded: false };
+  }
 }
 
 /** 메모리에 읽혀 있는 전역 캐릭터 프리셋(사람의 일괄 생성 탭과 같은 목록·순서). 읽기 전·읽기 실패·읽다 던지면 빈 목록 + 미로드 표시. */

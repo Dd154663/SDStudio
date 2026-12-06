@@ -1,4 +1,4 @@
-// AI 에이전트 덩어리 1 파트 1-3 — scene_delete(씬을 씬 휴지통으로). 종류 delete·사람 확인 있음·되살릴 길 trash. 순수 TypeScript — 앱은 deps(실행기)로만.
+// AI 에이전트 덩어리 1 파트 1-3 — delete(씬을 씬 휴지통으로 — 2026-12-06 까지의 이름은 scene_delete, 프로젝트 대상이 붙으며 바꿈. 옛 이름 별칭 없음). 종류 delete·사람 확인 있음·되살릴 길 trash. 순수 TypeScript — 앱은 deps(실행기)로만.
 //
 // · 한 호출 = 한 종류(생성 씬 또는 변형 씬)의 씬 여러 개(이름). 씬 목록 번호(scene_list 의 listRevision)를 대조한다.
 // · 준비 단계(동기)에서 **전부** 검사하고 하나라도 걸리면 아무것도 시작하지 않고 사유를 모두 답한다(scene_rename 과 같은 모양):
@@ -56,14 +56,14 @@ export interface SceneBinInput {
   names: string[];
 }
 
-/** scene_delete 의 입력 — 씬 갈래(target 생략·'scene') 또는 프로젝트 갈래(target: 'project') */
+/** delete 의 입력 — 씬 갈래(target 생략·'scene') 또는 프로젝트 갈래(target: 'project') */
 export type SceneDeleteInput = SceneBinInput | ProjectBinInput;
 
 // ── 1. 입력 검증 ──
 
 export const SCENE_DELETE_TARGETS = ['scene', 'project'] as const;
 
-/** scene_delete 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
+/** delete 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
 export function parseBinRequest(args: unknown): SceneDeleteInput {
   const obj = readArgs(args, ['target', 'type', 'list_revision', 'names']);
   const target = obj.target;
@@ -358,7 +358,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneBinInput, previewO
     activity: (_plan: BinPlan, outcome: BinOutcome) => {
       const done = binnedOf(outcome).map((t) => t.name);
       return {
-        tool: 'scene_delete' as const,
+        tool: 'delete' as const,
         label: ctx.deps.writer ? ctx.deps.writer.undoLabels.sceneBin(done) : '',
         changedCount: done.length,
         targets: done,
@@ -372,7 +372,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneBinInput, previewO
 // ── 5. 행동 정의 ──
 
 export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, AgentReadDeps> = {
-  name: 'scene_delete',
+  name: 'delete',
   title: '씬 삭제(휴지통으로)',
   description: SCENE_DELETE_DESCRIPTION,
   kind: 'delete',

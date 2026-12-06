@@ -194,7 +194,9 @@ function changeLines(changes: unknown, targetOf: (c: any) => string): string[] {
 
 /** preset_edit — 글 칸 줄 + 기본 캐릭터 순서를 바꾸면 한 줄(빈 곳 메우기 1차 character_order) */
 function presetEditLines(p: any): string[] {
-  const order = p?.characterOrder?.changed === true ? ['· 기본 캐릭터 순서 바꾸기'] : [];
+  // 공용 설정의 시드(seed — 2026-12-06)를 바꾸면 한 줄(순서 줄과 같이 덧붙임)
+  const seed = p?.seed?.changed === true ? [`· 공용 설정 시드 — ${p.seed.after === null ? '비움' : String(p.seed.after)}`] : [];
+  const order = (p?.characterOrder?.changed === true ? ['· 기본 캐릭터 순서 바꾸기'] : []).concat(seed);
   const texts = Array.isArray(p?.changes) ? p.changes.filter((c: any) => c && c.changed !== false) : [];
   if (texts.length === 0 && order.length > 0) return order;
   return changeLines(p?.changes, presetTargetOf).concat(texts.length > 0 ? order : []);
@@ -268,12 +270,12 @@ function capLines(lines: readonly string[]): string[] {
 }
 
 /**
- * scene_delete·trash_restore 의 target: 'project' 미리보기 → 「· 프로젝트 「a」 → 프로젝트 휴지통」·「· 휴지통의 「a」 → 프로젝트 「b」로 되살리기」
+ * delete·trash_restore 의 target: 'project' 미리보기 → 「· 프로젝트 「a」 → 프로젝트 휴지통」·「· 휴지통의 「a」 → 프로젝트 「b」로 되살리기」
  * (휴지통이 있는 삭제 1단계). 씬 갈래는 줄 없이 요약만(종전 그대로).
  */
 function projectBinLines(tool: string, p: any): string[] {
   if (p?.target !== 'project') return [];
-  if (tool === 'scene_delete') {
+  if (tool === 'delete') {
     const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
     const lines = capLines(list.map((v: any) => `· ${v?.sceneTemplate ? '씬 템플릿' : '프로젝트'} ${sceneNameOf(v?.name)} → 프로젝트 휴지통`));
     const refused = Array.isArray(p?.refused) ? p.refused.length : 0;
@@ -341,6 +343,10 @@ function presetArrangeOpLine(v: any): string {
 }
 
 function presetArrangeLines(p: any): string[] {
+  // import_global 미리보기(imported[] — 글로벌 이름과 붙을 이름)
+  if (Array.isArray(p?.imported)) {
+    return capLines(p.imported.map((v: any) => `· 글로벌 사전 세팅 ${sceneNameOf(v?.globalName)} 불러오기 → ${sceneNameOf(v?.name)}`));
+  }
   const list = Array.isArray(p?.ops) ? p.ops.filter((v: any) => v && v.changed !== false) : [];
   return capLines(list.map((v: any) => `· ${presetArrangeOpLine(v)}`));
 }
@@ -433,7 +439,7 @@ export function buildAgentConfirmText(input: {
   else if (input.tool === 'preset_arrange') lines = presetArrangeLines(p);
   else if (input.tool === 'piece_edit') lines = pieceEditLines(p);
   else if (input.tool === 'prompt_replace') lines = replaceLines(p);
-  else if (input.tool === 'scene_delete' || input.tool === 'trash_restore') lines = projectBinLines(input.tool, p);
+  else if (input.tool === 'delete' || input.tool === 'trash_restore') lines = projectBinLines(input.tool, p);
   return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
     .concat(lines.length > 0 ? [lines.join('\n')] : [])
     .concat([CONFIRM_TEXT.foot(seconds)])

@@ -396,7 +396,7 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     const creates = ['project_create', 'project_batch_create'];
     const readOnlyOff = ['project_open', 'job_cancel'];
     // 범위를 입력으로 정하는 정의(휴지통이 있는 삭제 묶음 2026-12-06) — 삭제·되살리기 둘뿐. target: project 만 workspace, 그 밖은 project.
-    const byInput = ['scene_delete', 'trash_restore'];
+    const byInput = ['delete', 'trash_restore'];
     for (const d of AGENT_ACTIONS.defs) {
       const annotations = readOnlyOff.includes(d.name) ? { readOnlyHint: false } : undefined;
       if (byInput.includes(d.name)) {

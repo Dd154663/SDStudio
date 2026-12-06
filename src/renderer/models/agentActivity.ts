@@ -36,7 +36,7 @@ export type AgentActivityTool =
   | 'preset_arrange'
   | 'piece_edit'
   | 'prompt_replace'
-  | 'scene_delete'
+  | 'delete'
   | 'trash_restore'
   | 'project_create'
   | 'project_folder'

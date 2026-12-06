@@ -9,6 +9,9 @@
 //   ({source, index} 순열 — 빠짐·겹침·없는 번호는 각각 사유). 화면 순서 규칙 = agentPromptTools.baseCharacterOrderOf(읽기의 order 와 같은 함수).
 //   대입은 화면의 reorderBaseCharacterPrompts 와 같은 자료(항목마다 {...item, order: 자리} 인 새 객체, 새 배열 대입). 새 기록 함수를 쓰지 않고
 //   글 고침과 같은 editWorkflowFields(preset·shared 의 characterPrompts 칸 통째 보관)에 칸을 더해 같은 1항목. edits 와 함께 와도 1항목.
+// · 시드(seed — 2026-12-06): 화면 「시드」 줄과 같은 칸 = 그 작업 종류의 공용 설정 shared.seed(사전 세팅 하나가 아니라 그 작업 종류 공용).
+//   판정 = 화면 NullIntInput(양의 정수만 — 0 이하는 빈 값으로 돌림), 위는 생성이 쓰는 MAX_NAI_SEED 까지. null = 비움(undefined 대입, 화면과 같음).
+//   시드 칸이 없는 작업 종류·그림체 카드 화면(동결 등급) 작업 종류는 사유로 거부. 기록은 같은 editWorkflowFields 에 ['shared','seed'] 를 더해 1항목.
 
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef } from './agentActions';
@@ -17,13 +20,18 @@ import { orderListProblem } from './agentPieceEdit';
 import {
   BASE_CHARACTER_FIELD,
   baseCharacterOrderOf,
+  hasSeedField,
   promptFieldsOf,
+  SEED_FIELD,
   promptVarKind,
   presetRevisionOfTarget,
   resolvePresetTarget,
 } from './agentPromptTools';
 import type { BaseCharacterSpot, PresetTarget } from './agentPromptTools';
+import { PRESET_SEED_MIN, seedInputProblem } from './agentSceneWrite';
 import { PRESET_NAME_MAX_LENGTH, WORKFLOW_TYPE_MAX_LENGTH } from './agentToolDefs';
+import { presetPanelOf } from '../presetArrange';
+import { seedValueOf } from '../sceneContentWrite';
 import {
   ALL_OR_NOTHING_HEAD,
   CHARACTER_INDEX_MAX,
@@ -71,22 +79,27 @@ export interface PresetEditInput {
   edits: PresetEditItem[];
   /** 기본 캐릭터 전부의 새 화면 순서(없으면 순서는 그대로) */
   characterOrder?: BaseCharacterSpot[];
+  /** 공용 설정의 시드 — 정수 = 정하기, null = 비우기, 없으면 그대로 */
+  seed?: number | null;
 }
 
 /** character_order 항목 수 상한(preset·shared 의 캐릭터 전부) */
 export const CHARACTER_ORDER_MAX = (CHARACTER_INDEX_MAX + 1) * 2;
 
-export const NEED_EDITS_OR_ORDER = 'edits 와 character_order 중 하나 이상이 필요합니다.';
+export const NEED_EDITS_OR_ORDER = 'edits·character_order·seed 중 하나 이상이 필요합니다.';
 
 // ── 1. 입력 검증 ──
 
 export function parsePresetEdit(args: unknown): PresetEditInput {
-  const obj = readArgs(args, ['workflow', 'name', 'revision', 'edits', 'character_order']);
+  const obj = readArgs(args, ['workflow', 'name', 'revision', 'edits', 'character_order', 'seed']);
   const top = '입력';
   const workflow = itemString(obj, 'workflow', top, WORKFLOW_TYPE_MAX_LENGTH, { nonEmpty: true });
   const name = itemString(obj, 'name', top, PRESET_NAME_MAX_LENGTH, { nonEmpty: true });
   const revision = itemString(obj, 'revision', top, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
-  if (obj.edits === undefined && obj.character_order === undefined) throw new ActionInputError(NEED_EDITS_OR_ORDER);
+  if (obj.edits === undefined && obj.character_order === undefined && obj.seed === undefined) throw new ActionInputError(NEED_EDITS_OR_ORDER);
+  // 시드 — 화면 NullIntInput 과 같은 판정(0 이하는 받지 않음), 위는 생성이 쓰는 MAX_NAI_SEED 까지
+  const seedBad = obj.seed === undefined ? undefined : seedInputProblem(obj.seed, PRESET_SEED_MIN, 'seed');
+  if (seedBad) throw new ActionInputError(seedBad);
   const list = obj.edits === undefined ? [] : itemArray(obj, 'edits', WRITE_EDITS_MAX);
   const spots: Record<string, number> = Object.create(null);
   const edits = list.map((raw, at): PresetEditItem => {
@@ -122,7 +135,14 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
           }
           return { source: o.source, index: itemInt(o, 'index', where, CHARACTER_INDEX_MAX, true) as number };
         });
-  return { workflow, name, revision, edits, ...(characterOrder ? { characterOrder } : {}) };
+  return {
+    workflow,
+    name,
+    revision,
+    edits,
+    ...(characterOrder ? { characterOrder } : {}),
+    ...(obj.seed !== undefined ? { seed: obj.seed as number | null } : {}),
+  };
 }
 
 // ── 2. 대상 찾기·바뀔 내용 계산 ──
@@ -144,11 +164,32 @@ interface CharacterOrderChange {
   changed: boolean;
 }
 
+/** 공용 설정의 시드 바꾸기(seed 를 줬을 때) — before = 지금 값(숫자가 아니면 null) */
+interface SeedChange {
+  before: number | null;
+  after: number | null;
+  changed: boolean;
+}
+
 interface PresetPlan {
   session: AgentSessionView;
   target: PresetTarget;
   changes: PresetChange[];
   order?: CharacterOrderChange;
+  seed?: SeedChange;
+}
+
+export const NO_SEED_FIELD = (title: string) => `「${title}」 에는 시드 칸이 없어 seed 를 쓸 수 없습니다.`;
+/** 그림체 카드 화면(동결 등급)의 작업 종류 — 새 칸을 열지 않는다(사유 글에서만 화면 이름을 꺼낸다) */
+export const SEED_FROZEN_KIND = (title: string) =>
+  `「${title}」(이지 모드 화면)의 시드는 이 도구로 바꾸지 않습니다 — 사용자가 SDStudio 화면에서 바꿉니다.`;
+
+/** seed → 시드 바꾸기 계획 또는 사유 글. 대상 = 그 작업 종류의 공용 설정(shared.seed — 화면 「시드」 줄과 같은 칸) */
+function seedChangeOf(t: PresetTarget, wanted: number | null): SeedChange | string {
+  if (presetPanelOf(t.def.editor) === 'cards') return SEED_FROZEN_KIND(t.def.title);
+  if (!t.shared || !hasSeedField(t.def, 'shared')) return NO_SEED_FIELD(t.def.title);
+  const before = seedValueOf(t.shared[SEED_FIELD]);
+  return { before, after: wanted, changed: before !== wanted };
 }
 
 const spotKey = (x: BaseCharacterSpot) => `${x.source}:${x.index}`;
@@ -265,13 +306,24 @@ export function preparePresetEdit(
     if (typeof o === 'string') problems = problems.concat([{ item: 'character_order', reason: o }]);
     else order = o;
   }
+  let seed: SeedChange | undefined;
+  if (input.seed !== undefined) {
+    const sc = seedChangeOf(t, input.seed);
+    if (typeof sc === 'string') problems = problems.concat([{ item: 'seed', reason: sc }]);
+    else seed = sc;
+  }
   if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
   const edits: PromptFieldEdit[] = changes.map((c) => ({ field: fieldNameOf(c.item, c.label), before: c.before, after: c.after }));
   return {
     ok: true,
-    plan: { session, target: t, changes, ...(order ? { order } : {}) },
+    plan: { session, target: t, changes, ...(order ? { order } : {}), ...(seed ? { seed } : {}) },
     edits,
-    fingerprint: JSON.stringify([current, changes.map((c) => [c.item.at, c.before, c.after]), order ? order.after.map(spotKey) : null]),
+    fingerprint: JSON.stringify([
+      current,
+      changes.map((c) => [c.item.at, c.before, c.after]),
+      order ? order.after.map(spotKey) : null,
+      ...(seed ? [[seed.before, seed.after]] : []),
+    ]),
   };
 }
 
@@ -279,14 +331,16 @@ export function preparePresetEdit(
 
 const changed = (c: PresetChange) => c.before !== c.after;
 const orderChanged = (plan: PresetPlan) => !!plan.order?.changed;
-/** 바뀐 항목 수(글 칸 + 순서 바꾸기 1) */
-const changedCount = (plan: PresetPlan) => plan.changes.filter(changed).length + (orderChanged(plan) ? 1 : 0);
+const seedChanged = (plan: PresetPlan) => !!plan.seed?.changed;
+/** 바뀐 항목 수(글 칸 + 순서 바꾸기 1 + 시드 1) */
+const changedCount = (plan: PresetPlan) =>
+  plan.changes.filter(changed).length + (orderChanged(plan) ? 1 : 0) + (seedChanged(plan) ? 1 : 0);
 
 function ownerOf(plan: PresetPlan): string {
   const live = plan.changes.filter(changed);
   const order = orderChanged(plan) ? plan.order!.sources : [];
   if (live.some((c) => c.item.source === 'preset') || order.includes('preset')) return plan.target.presetName ?? plan.target.def.title;
-  if (live.some((c) => c.item.source === 'shared') || order.includes('shared')) return '공용 설정';
+  if (live.some((c) => c.item.source === 'shared') || order.includes('shared') || seedChanged(plan)) return '공용 설정';
   return '추가 프롬프트';
 }
 
@@ -295,9 +349,11 @@ function applyPresetPlan(deps: AgentReadDeps, plan: PresetPlan): void {
   if (!writer) return;
   const live = plan.changes.filter(changed);
   const order = orderChanged(plan) ? plan.order : undefined;
+  const seed = seedChanged(plan) ? plan.seed : undefined;
   const targets = live
     .map((c): AgentWorkflowTarget => [c.item.source, c.item.field])
     .concat(order ? order.sources.map((src): AgentWorkflowTarget => [src, BASE_CHARACTER_FIELD]) : [])
+    .concat(seed ? [['shared', SEED_FIELD] as AgentWorkflowTarget] : [])
     .filter((x, i, all) => all.findIndex((y) => y[0] === x[0] && y[1] === x[1]) === i);
   writer.editWorkflow(
     plan.session,
@@ -307,6 +363,8 @@ function applyPresetPlan(deps: AgentReadDeps, plan: PresetPlan): void {
     () => {
       live.forEach((c) => c.apply());
       if (order) applyCharacterOrder(plan.target, order);
+      // 화면 시드 입력(NullIntInput → setWorkflowField)과 같은 저장 모양 — 비움 = undefined
+      if (seed) plan.target.shared[SEED_FIELD] = seed.after === null ? undefined : seed.after;
     },
   );
 }
@@ -334,7 +392,11 @@ function targetView(plan: PresetPlan, revision: string) {
 
 function orderView(plan: PresetPlan) {
   const o = plan.order;
-  return o ? { characterOrder: { before: o.before, after: o.after, changed: o.changed } } : {};
+  const s = plan.seed;
+  return {
+    ...(o ? { characterOrder: { before: o.before, after: o.after, changed: o.changed } } : {}),
+    ...(s ? { seed: { before: s.before, after: s.after, changed: s.changed } } : {}),
+  };
 }
 
 function previewPresetEdit(plan: PresetPlan, style: PromptStyleCheckResult): AgentToolResult {
@@ -366,7 +428,8 @@ function reportPresetEdit(
     project: plan.session.name,
     preset: targetView(plan, revision),
     changedCount: changedCount(plan),
-    unchangedCount: plan.changes.length - live.length + (plan.order && !plan.order.changed ? 1 : 0),
+    unchangedCount:
+      plan.changes.length - live.length + (plan.order && !plan.order.changed ? 1 : 0) + (plan.seed && !plan.seed.changed ? 1 : 0),
     ...orderView(plan),
     undo:
       changedCount(plan) > 0 && deps.writer
@@ -408,7 +471,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
   name: 'preset_edit',
   title: '사전 세팅 프롬프트 편집',
   description:
-    '프로젝트 사전 세팅의 프롬프트 칸 글자만 고칩니다(revision 은 preset_detail, 칸의 source·field 는 그 prompts 에서). text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로.',
+    '프로젝트 사전 세팅의 프롬프트 칸 글자만 고칩니다(revision 은 preset_detail, 칸의 source·field 는 그 prompts 에서). text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). seed: 공용 시드(null=비움). 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -460,6 +523,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
           additionalProperties: false,
         },
       },
+      seed: { type: ['integer', 'null'] },
     },
     required: ['revision'],
     additionalProperties: false,
@@ -472,6 +536,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
     [
       ...(input.edits.length > 0 ? [`사전 세팅 프롬프트 ${input.edits.length}칸 편집`] : []),
       ...(input.characterOrder ? ['기본 캐릭터 순서 바꾸기'] : []),
+      ...(input.seed !== undefined ? [input.seed === null ? '시드 비우기' : `시드 ${input.seed} 로`] : []),
     ].join(' + '),
   run: (input, ctx) => executeWrite(ctx, steps(ctx, input), false),
   preview: (input, ctx) => executeWrite(ctx, steps(ctx, input), true),

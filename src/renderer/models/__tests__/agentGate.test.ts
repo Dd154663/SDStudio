@@ -316,13 +316,13 @@ describe('등록 검사', () => {
   });
 
   test('실제 등록부 = 읽기 다섯(read·확인 없음·none-needed — 2026-12-04 통폐합 1군) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 그 뒤에 씬 삭제·되살리기(덩어리 1 파트 1-3 — 휴지통 읽기는 scene_list 의 trash), 그 뒤에 작업 공간 읽기 project_list·이 창의 프로젝트 바꾸기 project_open(묶음 3), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
     const byName = (n: string) => AGENT_ACTIONS.find(n)!;
     const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat([byName('prompt_search'), byName('project_list'), byName('project_open'), byName('job_status'), byName('job_cancel')]);
     const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, AGENT_TOOL_NAMES.length + 8).concat([byName('prompt_replace'), byName('trash_restore')]);
     expect(writes).toHaveLength(10);
     // 씬 삭제 — 종류 delete·사람 확인 있음(조건부 — 뜨는 쪽)·휴지통, 미리보기 있음, 관문 계산상 열림
-    const del = byName('scene_delete');
+    const del = byName('delete');
     expect({ kind: del.kind, humanConfirm: del.humanConfirm, recovery: del.recovery, exception: del.exception }).toEqual({
       kind: 'delete',
       humanConfirm: true,
@@ -397,7 +397,7 @@ describe('접속점 노출 규칙', () => {
 
   test('실제 등록부: 읽기 다섯 + 쓰기·작업 공간 도구를 이름으로 부를 수 있음, 통폐합 1군에서 없앤 이름은 모르는 이름(별칭 없음)', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
-    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'scene_delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
     for (const n of ['scene_detail', 'prompt_preview', 'trash_list', 'project_duplicate']) expect(isAgentToolName(n)).toBe(false);
   });
@@ -631,7 +631,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     const all = listAgentTools().tools;
     expect(all).toHaveLength(27);
     // 덩어리 1 파트 1-3 — 씬 삭제(파괴적)·되살리기(편집) 가 이 순서로(휴지통 읽기는 scene_list 의 trash — 통폐합 1군), 묶음 3 의 도구가 그 뒤
-    expect(all.slice(15).map((t) => t.name)).toEqual(['scene_delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
+    expect(all.slice(15).map((t) => t.name)).toEqual(['delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
     // 묶음 3 — 폴더 정리는 종류 edit 의 값 그대로(되살리기와 같은 표시)
     expect(all[20].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 폴더 정리' });
     // 묶음 3 파트 3-5a — 만들기(복제는 source 인자 — 통폐합 1군)는 종류 create 의 값 그대로(읽기 전용 아님·파괴적 아님·멱등 아님)
@@ -658,7 +658,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     // (거부 사유 — 대기 중인 예약 등 — 는 도구가 거부할 때 답하므로 설명에 나열하지 않는다)
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('Plan = edits, creations and deletions are only previewed');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('Auto = deletion to the trash runs too');
-    expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/Item-by-item tools \([^)]*scene_delete[^)]*\) are not all or nothing/);
+    expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/Item-by-item tools \([^)]*delete[^)]*\) are not all or nothing/);
     // 설명은 다른 도구와 같이 한국어
     for (const t of all.slice(15)) expect(t.description).toMatch(/[가-힣]/);
     for (const t of all.slice(15)) expect(t.description).not.toMatch(/[$]ref|oneOf|anyOf|allOf|nullable/);
@@ -707,9 +707,9 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         expect(t.description).toContain('글·켬끔은 scene_edit');
         expect(t.description).toContain('ops: create_first_piece');
       } else if (t.name === 'scene_arrange') {
-        // A4 파트 3 — 씬 목록 구성(추가·복제·순서), 지우기는 scene_delete
+        // A4 파트 3 — 씬 목록 구성(추가·복제·순서), 지우기는 delete
         expect(t.description).toContain('add(name, columns? — 생성 씬을 끝에;');
-        expect(t.description).toContain('삭제·이름 변경은 scene_delete·scene_rename');
+        expect(t.description).toContain('삭제·이름 변경은 delete·scene_rename');
       } else if (t.name === 'scene_rename') {
         // A4 파트 3 — 하나씩 차례로·폴더 이동
         expect(t.description).toContain('하나씩 차례로');

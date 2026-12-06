@@ -51,6 +51,7 @@ import {
   SCENE_WRITE_NOT_COMBO_REASON,
   SCENE_WRITE_PIECES_MAX,
   SCENE_WRITE_SCENE_IN_VARIANT_REASON,
+  SCENE_WRITE_SEED_IN_VARIANT_REASON,
 } from '../agent/agentSceneWrite';
 import { ALL_OR_NOTHING_HEAD, REVISION_CHANGED, STYLE_REFUSED_HEAD } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -204,7 +205,7 @@ describe('scene_write — 입력 검증', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('읽기 전용 칸(project·type scene·resolution·counts·meta·combination·missingPieces·useSceneCharacterPrompts·sceneSeed)과 캐릭터의 fromPreset·order 는 와도 무시', async () => {
+  test('읽기 전용 칸(project·type scene·resolution·counts·meta·combination·missingPieces·useSceneCharacterPrompts)과 캐릭터의 fromPreset·order 는 와도 무시(같은 sceneSeed 는 바뀐 것 없음)', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -221,7 +222,7 @@ describe('scene_write — 입력 검증', () => {
           combination: { total: 1 },
           missingPieces: [],
           useSceneCharacterPrompts: true,
-          sceneSeed: 1,
+          sceneSeed: 42,
           sceneUC: 'lowres',
           sceneCharacterPrompts: [{ id: 'c1', prompt: 'girl', uc: 'bad hands', position: { x: 0.2, y: 0.3 }, fromPreset: 'zz', order: 9 }],
         },
@@ -608,5 +609,204 @@ describe('scene_write — 변형 씬(type: inpaint)', () => {
       { type: 'inpaint', name: 'V' },
     ]);
     expect(SCENE_WRITE_DESCRIPTION.length).toBeLessThanOrEqual(600);
+  });
+});
+
+// ── 시드 두 곳(2026-12-06) — 생성 씬 sceneSeed·변형 씬 preset.seed ──
+
+describe('scene_write — 씬 전용 시드 sceneSeed', () => {
+  test('정하기·비우기(null)·생략(그대로)·같은 값(바뀐 것 없음) — 화면과 같은 저장 모양(비움 = 키 생략), 한 호출 = 1항목', async () => {
+    const { s, a, b } = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    // 정하기(여러 씬 + 다른 칸과 함께 = 1항목)
+    let r = await call(deps, {
+      scenes: [
+        { name: 'A', revision: await revOf(deps, 'A'), sceneSeed: 0, sceneUC: 'lowres' },
+        { name: 'B', revision: await revOf(deps, 'B'), sceneSeed: 4294967295 },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).scenes.map((x: any) => x.changed)).toEqual([['sceneUC', 'sceneSeed'], ['sceneSeed']]);
+    expect([a.sceneSeed, b.sceneSeed]).toEqual([0, 4294967295]);
+    expect(service.entries(s).past).toHaveLength(1);
+    // 읽기에 보이고, 개정 번호가 바뀌었다
+    const items = await readItems(deps, ['A', 'B']);
+    expect(items.map((x) => x.sceneSeed)).toEqual([0, 4294967295]);
+    // 같은 값 = 바뀐 것 없음(기록 없음), 생략 = 그대로
+    r = await call(deps, { scenes: [{ name: 'A', revision: items[0].revision, sceneSeed: 0 }, { name: 'B', revision: items[1].revision, sceneUC: '' }] });
+    expect(data(r).changedCount).toBe(0);
+    expect(b.sceneSeed).toBe(4294967295);
+    expect(service.entries(s).past).toHaveLength(1);
+    // 비우기 — 화면 setSceneField(…, undefined)와 같이 키 생략
+    r = await call(deps, { scenes: [{ name: 'B', revision: await revOf(deps, 'B'), sceneSeed: null }] });
+    expect(data(r).scenes[0].changed).toEqual(['sceneSeed']);
+    expect(b.sceneSeed).toBeUndefined();
+    expect('sceneSeed' in b.toJSON()).toBe(false);
+    expect((await readItems(deps, ['B']))[0]).not.toHaveProperty('sceneSeed');
+    // 이미 빈 씬을 비우기 = 바뀐 것 없음
+    r = await call(deps, { scenes: [{ name: 'B', revision: await revOf(deps, 'B'), sceneSeed: null }] });
+    expect(data(r).changedCount).toBe(0);
+    expect(service.entries(s).past).toHaveLength(2);
+    await service.undo(s);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+  });
+
+  test('같은 값을 옛 개정 번호로 두 번 = 두 번째는 거부(시드는 개정 번호의 재료)', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const ra = await revOf(deps, 'A');
+    expect((await call(deps, { scenes: [{ name: 'A', revision: ra, sceneSeed: 7 }] })).isError).toBeFalsy();
+    const again = await call(deps, { scenes: [{ name: 'A', revision: ra, sceneSeed: 8 }] });
+    expect(again.isError).toBe(true);
+    expect(data(again).problems[0].reason).toBe(REVISION_CHANGED);
+    expect(service.entries(s).past).toHaveLength(1);
+  });
+
+  test('범위 밖·정수 아님 거부(받는 범위와 비우려면 null), 미리보기는 바꾸지 않음, 읽은 모양 그대로 = 바뀐 것 없음', async () => {
+    const { s, a } = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    const ra = await revOf(deps, 'A');
+    for (const bad of [-1, 4294967296, 1.5, '12', true]) {
+      const r = await call(deps, { scenes: [{ name: 'A', revision: ra, sceneSeed: bad }] });
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain('scenes[0]: sceneSeed 는 0~4294967295 사이의 정수여야 합니다(비우려면 null).');
+    }
+    const plan = await call(deps, { scenes: [{ name: 'A', revision: ra, sceneSeed: 5 }] }, { mode: 'plan' });
+    expect(data(plan).preview).toBe(true);
+    expect(data(plan).scenes[0].changed).toEqual(['sceneSeed']);
+    expect(a.sceneSeed).toBe(42);
+    const items = await readItems(deps, ['A', 'B', 'E']);
+    expect(items[0].sceneSeed).toBe(42);
+    const same = await call(deps, { scenes: items });
+    expect(data(same).changedCount).toBe(0);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+});
+
+describe('scene_write — 변형 씬 preset.seed', () => {
+  function makeVariant(workflowType = 'SDI2I', preset: Record<string, unknown> = {}) {
+    const base = makeSession();
+    const w = InpaintScene.fromJSON({
+      type: 'inpaint',
+      name: 'W',
+      workflowType,
+      resolution: 'portrait',
+      slots: [],
+      meta: {},
+      imageMap: [],
+      mains: [],
+      preset: { ...svc.buildPreset(workflowType).toJSON(), prompt: 'p', image: 'w.png', ...preset },
+    } as any)!;
+    base.s.inpaints = new Map([['W', w]]);
+    return { ...base, w };
+  }
+  const vread = async (deps: AgentReadDeps) => data(await runAgentTool('scene_list', { type: 'inpaint', names: ['W'] }, deps)).items[0];
+
+  test('정하기·비우기(null → undefined, 화면과 같음)·같은 값·생략, 다른 칸과 함께 1항목, 되돌리기 한 번에 처음과 같음', async () => {
+    const { s, w } = makeVariant();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    // 새 사전 세팅의 시드는 null(정의의 처음 값) — 읽기에 그대로 나오고, 돌려주면 바뀐 것 없음
+    const it = await vread(deps);
+    expect(it.preset.seed).toBeNull();
+    let r = await call(deps, { type: 'inpaint', scenes: [it] });
+    expect(data(r).changedCount).toBe(0);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it.revision, preset: { seed: 123, uc: 'bad' } }] });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).scenes[0].changed).toEqual(['preset.uc', 'preset.seed']);
+    expect(w.preset.seed).toBe(123);
+    expect(service.entries(s).past).toHaveLength(1);
+    const it2 = await vread(deps);
+    expect(it2.preset.seed).toBe(123);
+    expect(it2.revision).not.toBe(it.revision);
+    // 같은 값·생략 = 바뀐 것 없음
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it2.revision, preset: { seed: 123 } }] });
+    expect(data(r).changedCount).toBe(0);
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it2.revision, preset: { uc: 'bad' } }] });
+    expect(data(r).changedCount).toBe(0);
+    // 비우기
+    r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it2.revision, preset: { seed: null } }] });
+    expect(data(r).scenes[0].changed).toEqual(['preset.seed']);
+    expect(w.preset.seed).toBeUndefined();
+    expect(service.entries(s).past).toHaveLength(2);
+    // 미리보기는 바꾸지 않음
+    const it3 = await vread(deps);
+    const plan = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it3.revision, preset: { seed: 9 } }] }, { mode: 'plan' });
+    expect(data(plan).scenes[0].changed).toEqual(['preset.seed']);
+    expect(w.preset.seed).toBeUndefined();
+    await service.undo(s);
+    expect(w.preset.seed).toBe(123);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+  });
+
+  test('인페인트·미러에도 시드 칸이 있다(화면 「시드」 줄), 범위 밖·0·정수 아님 거부, 변형 씬 항목의 sceneSeed 는 preset.seed 를 가리킴', async () => {
+    for (const wf of ['SDInpaint', 'SDMirror']) {
+      const { w } = makeVariant(wf);
+      const deps = depsWith(makeService());
+      const it = await vread(deps);
+      const r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it.revision, preset: { seed: 5 } }] });
+      expect(r.isError).toBeFalsy();
+      expect(w.preset.seed).toBe(5);
+    }
+    const { s } = makeVariant();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    const it = await vread(deps);
+    for (const bad of [0, -3, 4294967296, 2.5, '7']) {
+      const r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it.revision, preset: { seed: bad } }] });
+      expect(r.isError).toBe(true);
+      expect(data(r).problems[0].reason).toBe('scenes[0].preset: seed 는 1~4294967295 사이의 정수여야 합니다(비우려면 null).');
+    }
+    const r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it.revision, sceneSeed: 5 }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain(`scenes[0]: ${SCENE_WRITE_SEED_IN_VARIANT_REASON}`);
+    expect(SCENE_WRITE_SEED_IN_VARIANT_REASON).toContain('preset.seed');
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('시드 칸이 없는 작업 종류: 읽기 모양에 있으면 무시, 없으면 거부(preset 의 다른 칸과 같은 규칙)', async () => {
+    const { s, w } = makeVariant();
+    const service = makeService();
+    const deps = depsWith(service);
+    const it = await vread(deps);
+    // 실행기에 시드 칸이 없는 작업 종류로 보이게(정의에서 seed 를 뺀 보기)
+    const noSeed: AgentReadDeps = {
+      ...deps,
+      workflowDef: (t: string) => {
+        const d = deps.workflowDef(t);
+        return d ? { ...d, presetVars: d.presetVars.filter((v) => v.name !== 'seed') } : d;
+      },
+    };
+    let r = await call(noSeed, { type: 'inpaint', scenes: [{ name: 'W', revision: it.revision, preset: { seed: 5 } }] });
+    // 읽기 모양에 seed 가 있으니 무시
+    expect(r.isError).toBeFalsy();
+    expect(data(r).changedCount).toBe(0);
+    expect(w.preset.seed).toBeNull();
+    // 정의에 시드가 없는 종류의 읽기 모양에는 seed 가 없다 — toJSON 에서 빼 둔 보기로
+    const orig = w.preset.toJSON.bind(w.preset);
+    Object.defineProperty(w.preset, 'toJSON', {
+      configurable: true,
+      value: () => {
+        const { seed: _drop, ...rest } = orig();
+        return rest;
+      },
+    });
+    const it2 = await vread(deps);
+    expect(it2.preset).not.toHaveProperty('seed');
+    r = await call(noSeed, { type: 'inpaint', scenes: [{ name: 'W', revision: it2.revision, preset: { seed: 5 } }] });
+    expect(r.isError).toBe(true);
+    expect(data(r).problems[0].reason).toMatch(/알 수 없는 칸 「seed」/);
+    expect(service.entries(s).past).toHaveLength(0);
   });
 });

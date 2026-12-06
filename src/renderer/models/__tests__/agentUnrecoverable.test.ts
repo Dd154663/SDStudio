@@ -286,9 +286,9 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
     expect(needRow.filter((d) => !referenced.has(d.name)).map((d) => `${d.name} 를 가리키는 행을 unrecoverableActions.json 에 넣으세요`)).toEqual([]);
   });
 
-  test('대조: 가짜 삭제 도구가 등록되면 행이 없다고 걸린다(행이 없는 다음 삭제 도구의 모양 — scene_delete 는 A5 행이 가리킴)', () => {
+  test('대조: 가짜 삭제 도구가 등록되면 행이 없다고 걸린다(행이 없는 다음 삭제 도구의 모양 — delete 는 A5 행이 가리킴)', () => {
     const referenced = new Set(ROWS.map((r) => r.tool).filter(Boolean));
-    expect(referenced.has('scene_delete')).toBe(true);
+    expect(referenced.has('delete')).toBe(true);
     const fake = { name: 'image_delete', kind: 'delete' as const, recovery: 'trash' as const, exception: undefined };
     const needs = fake.kind === 'delete' || !['undo', 'none-needed'].includes(fake.recovery);
     expect(needs && !referenced.has(fake.name)).toBe(true);
@@ -359,7 +359,7 @@ describe('④ 분류표 연결 — later A5·A6 줄은 표의 행을 가리키�
   const fromRows = new Set(ROWS.flatMap((r) => r.coverage ?? []));
 
   test('A5·A6 줄마다 행 또는 사유', () => {
-    // 2026-12-06 휴지통이 있는 삭제 1단계 — 프로젝트 삭제·복원 다섯 줄이 later A5 에서 by(scene_delete·trash_restore)로 옮겨 가 48 → 43
+    // 2026-12-06 휴지통이 있는 삭제 1단계 — 프로젝트 삭제·복원 다섯 줄이 later A5 에서 by(delete·trash_restore)로 옮겨 가 48 → 43
     expect(later.length).toBeGreaterThanOrEqual(43);
     expect(later.filter((k) => !fromRows.has(k) && !(k in OUTSIDE)).map((k) => `${k}: 표의 행 coverage 에 넣거나 coverageOutside 에 61건 밖 사유를 적으세요`)).toEqual([]);
   });

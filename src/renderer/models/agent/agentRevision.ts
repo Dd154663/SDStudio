@@ -437,7 +437,7 @@ export interface RevisionBinnedProject {
 
 /**
  * 프로젝트 휴지통 기록 하나의 번호 — 이름·물리 폴더·넣은 시각. 작업 공간은 프로젝트에 속하지 않아 프로젝트 부분은 작업 공간 고정 키.
- * 삭제 결과(scene_delete 의 target: project)·읽기(project_list 의 trash: true)·되살리기 대조(trash_restore 의 target: project)가 모두 이 함수
+ * 삭제 결과(delete 의 target: project)·읽기(project_list 의 trash: true)·되살리기 대조(trash_restore 의 target: project)가 모두 이 함수
  * 하나를 쓴다. 되살린 뒤 같은 이름을 다시 지우면 시각·폴더가 달라 번호가 바뀐다(읽은 그 기록만 되살리게).
  */
 export function binnedProjectRevision(item: RevisionBinnedProject): string {

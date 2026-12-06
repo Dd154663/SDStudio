@@ -13,7 +13,7 @@
 export type AgentPermissionMode = 'plan' | 'confirm' | 'edit-auto' | 'auto';
 export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'confirm', 'edit-auto', 'auto'];
 /**
- * 지금 고를 수 있는 모드 — auto 는 삭제 도구(scene_delete — 덩어리 1 파트 1-3, 2026-12-02)와 함께 열었다(생성은 뒤 묶음).
+ * 지금 고를 수 있는 모드 — auto 는 삭제 도구(delete — 덩어리 1 파트 1-3, 2026-12-02)와 함께 열었다(생성은 뒤 묶음).
  * confirm(편집마다 SDStudio 창에서 묻기)은 **지금은** 고를 수 없다(2026-11-30 사용자 결정 — 지운 것이 아니라 꺼 둔 것):
  *   · MCP 로 연결한 도구(Claude 등)는 자기 권한 설정으로 건별 허용·거부를 한다 — 양쪽에서 같은 승인을 두 번 받게 하지 않는다.
  *   · 나중에 SDStudio 안에서 API 를 물려 에이전트를 직접 돌리게 되면(앱 안 대화) 건별 승인을 앱이 맡아야 하므로,

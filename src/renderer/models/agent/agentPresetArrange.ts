@@ -24,6 +24,9 @@
 //   배열 순서는 드롭다운에도 그대로 보인다.
 // · 되돌리기: 실행기 arrangePresets 한 번 = 바깥 묶음 하나 = 1항목.
 // · 배열 변경 메서드를 쓰지 않는다(소스 검사) — 사본은 concat·filter·map 으로만.
+// · 글로벌 불러오기(import_global — 2026-12-06, character_preset_write 의 import_global 의 짝): 아래 3b. 혼자만 쓰는 칸(ops 와 함께면 거부).
+//   화면의 여러 개 「프로젝트로 복사」와 같은 길(실행기 instantiateGlobalStylePresets — 앱 쪽 beginPresetListRecord + instantiateIntoSession +
+//   commit, 되돌리기 1항목). 불러온 것은 고르지 않는다. 들어갈 작업 종류 = 이 호출의 작업 종류(resolvePresetTarget).
 
 import { validateName } from '../nameRules';
 import { PRESET_PANEL_NAME_KIND, presetCopyName, presetNameRules, presetPanelOf } from '../presetArrange';
@@ -35,24 +38,38 @@ import type { AgentToolResult } from './agentEndpoint';
 import { presetListRevisionOf, presetRevisionOfTarget, resolvePresetTarget } from './agentPromptTools';
 import { effectivePresetSelection } from './agentRevision';
 import { PRESET_NAME_MAX_LENGTH, WORKFLOW_TYPE_MAX_LENGTH } from './agentToolDefs';
+import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import {
   ALL_OR_NOTHING_HEAD,
+  executeAsyncWrite,
   executeWrite,
+  humanConflictReason,
   itemArray,
   itemString,
   listRevisionProblem,
+  NO_WRITER,
+  PARTIAL_CHANGE_NOTE,
   PREVIEW_NOTE,
   readItemArgs,
   refusal,
   requireWriteSession,
   REVISION_MAX_LENGTH,
+  REVISION_OTHER_PROJECT,
   sizedPreview,
   sizedResult,
   UNDO_HINT,
   WRITE_EDITS_MAX,
   writerAvailable,
 } from './agentWriteShared';
-import type { AgentPresetLabelOp, AgentPresetStep, Prepared } from './agentWriteShared';
+import type {
+  AgentGlobalStylePresetList,
+  AgentPresetLabelOp,
+  AgentPresetStep,
+  AgentStylePresetImportOutcome,
+  Prepared,
+  WriteProblem,
+} from './agentWriteShared';
+import type { PromptStyleCheckResult } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSessionView } from './agentReadTools';
 
 export const PRESET_ARRANGE_OP_NAMES = ['add', 'duplicate', 'rename', 'select', 'order'] as const;
@@ -72,7 +89,16 @@ export interface PresetArrangeInput {
   workflow: string | undefined;
   listRevision: string;
   ops: PresetArrangeOp[];
+  /** import_global — 프로젝트로 불러올 글로벌 사전 세팅 id(project_list 의 stylePresets). 이 칸은 혼자 쓴다(ops 는 빈 목록) */
+  globalIds?: string[];
 }
+
+/** import_global 의 id 수 상한 */
+export const PRESET_IMPORT_MAX = 20;
+/** import_global 의 id 글자 수 상한 */
+export const PRESET_GLOBAL_ID_MAX_LENGTH = 200;
+export const PRESET_IMPORT_ALONE =
+  'import_global 은 혼자 씁니다 — ops 는 빼고, 불러온 뒤 결과의 imported[].name(프로젝트 안 이름)으로 다시 부르세요.';
 
 type OpKey = 'name' | 'new_name' | 'names';
 const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'names'];
@@ -90,10 +116,28 @@ const OP_OPTIONAL: Readonly<Partial<Record<PresetArrangeOpName, readonly OpKey[]
 // ── 1. 입력 검증 ──
 
 export function parsePresetArrange(args: unknown): PresetArrangeInput {
-  const obj = readArgs(args, ['workflow', 'list_revision', 'ops']);
+  const obj = readArgs(args, ['workflow', 'list_revision', 'ops', 'import_global']);
   const where = '입력';
   const workflow = itemString(obj, 'workflow', where, WORKFLOW_TYPE_MAX_LENGTH, { nonEmpty: true });
   const listRevision = itemString(obj, 'list_revision', where, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
+  if (obj.import_global !== undefined) {
+    const raw = obj.import_global;
+    if (!Array.isArray(raw) || raw.length === 0) {
+      throw new ActionInputError('import_global 은 글로벌 사전 세팅 id 1개 이상의 배열이어야 합니다(project_list 의 stylePresets 의 id).');
+    }
+    if (raw.length > PRESET_IMPORT_MAX) throw new ActionInputError(`import_global 은 한 번에 ${PRESET_IMPORT_MAX}개까지입니다. 나눠서 부르세요.`);
+    const globalIds = raw.map((v: unknown, i: number) => {
+      if (typeof v !== 'string' || v.length === 0 || v.length > PRESET_GLOBAL_ID_MAX_LENGTH) {
+        throw new ActionInputError(`import_global[${i}] 는 project_list 의 stylePresets 에 있는 id(1~${PRESET_GLOBAL_ID_MAX_LENGTH}자)여야 합니다.`);
+      }
+      return v;
+    });
+    const dup = globalIds.find((v, i) => globalIds.indexOf(v) !== i);
+    if (dup !== undefined) throw new ActionInputError(`import_global 에 「${dup}」 를 두 번 넣었습니다.`);
+    if (obj.ops !== undefined) throw new ActionInputError(PRESET_IMPORT_ALONE);
+    return { workflow, listRevision, ops: [], globalIds };
+  }
+  if (obj.ops === undefined) throw new ActionInputError('ops 를 넣으세요(글로벌 사전 세팅 불러오기는 import_global 하나만).');
   const list = itemArray(obj, 'ops', WRITE_EDITS_MAX);
   const ops = list.map((raw, at): PresetArrangeOp => {
     const w = `ops[${at}]`;
@@ -185,8 +229,15 @@ export function noPanelReason(title: string): string {
 export const PRESET_ORDER_PROBLEM = (title: string, detail: string) =>
   `order 의 names 는 「${title}」 의 프리셋 이름 전부(앞 연산이 만들거나 바꾼 이름은 그 뒤 이름)를 한 번씩 넣은 새 순서여야 합니다 — ${detail}. preset_detail 의 presetNames 를 고쳐서 넣으세요.`;
 
-function notFound(session: AgentSessionView, title: string, name: string): string {
-  return `「${title}」 에 「${name}」 프리셋이 (그 연산 직전의) 목록에 없습니다(프로젝트 ${session.name}). preset_detail 의 presetNames 로 이름을 확인하세요.`;
+type GlobalRef = { id: string; name: string };
+
+function notFound(session: AgentSessionView, title: string, name: string, globals?: readonly GlobalRef[]): string {
+  const base = `「${title}」 에 「${name}」 프리셋이 (그 연산 직전의) 목록에 없습니다(프로젝트 ${session.name}).`;
+  // 이미 읽혀 있는 글로벌 사전 세팅의 이름·id 와 맞으면 import_global 을 알린다(읽기를 부르지 않음)
+  const g = globals?.find((x) => x.name === name || x.id === name);
+  return g
+    ? `${base} 글로벌 사전 세팅 「${g.name}」(id ${g.id})과 맞습니다 — 글로벌 사전 세팅은 import_global 에 id 를 넣어 먼저 프로젝트로 불러오세요.`
+    : `${base} preset_detail 의 presetNames 로 이름을 확인하세요.`;
 }
 
 /** 새 이름 검사 — 화면과 같은 validateName(presetNameRules). 통과면 null. */
@@ -210,6 +261,7 @@ export function preparePresetArrange(
   session: AgentSessionView,
   deps: AgentReadDeps,
   input: PresetArrangeInput,
+  globals?: readonly GlobalRef[],
 ): Prepared<PresetArrangePlan> {
   // 작업 종류 고르기 = preset_detail 과 같은 함수(생략 = 지금 고른 것, 모르는 종류·변형 종류 거부 문구도 같음)
   const resolved = resolvePresetTarget(session, deps, { workflow: input.workflow, name: undefined });
@@ -252,7 +304,7 @@ export function preparePresetArrange(
       views = views.concat([{ at, op: 'add', name, index: list.length - 1, changed: true }]);
     } else if (op.op === 'duplicate') {
       if (panel === 'cards') return fail(at, op, DUPLICATE_CARDS_REASON);
-      if (!names().includes(op.name)) return fail(at, op, notFound(session, title, op.name));
+      if (!names().includes(op.name)) return fail(at, op, notFound(session, title, op.name, globals));
       const name = op.newName !== undefined ? op.newName.trim() : presetCopyName(op.name, list);
       const problem = presetNameProblem(name, kind, list);
       if (problem) {
@@ -264,7 +316,7 @@ export function preparePresetArrange(
       views = views.concat([{ at, op: 'duplicate', name: op.name, new_name: name, index: list.length - 1, changed: true }]);
     } else if (op.op === 'rename') {
       const self = list.find((x) => x.name === op.name);
-      if (!self) return fail(at, op, notFound(session, title, op.name));
+      if (!self) return fail(at, op, notFound(session, title, op.name, globals));
       const name = op.newName.trim();
       // 화면과 같이 지금 이름과 같으면 아무것도 하지 않는다(validateName 의 current 와 같은 뜻)
       if (name === op.name) {
@@ -290,7 +342,7 @@ export function preparePresetArrange(
       views = views.concat([{ at, op: 'order', names: op.names.slice(), changed }]);
     } else {
       if (!selIsType) return fail(at, op, selectOtherWorkflowReason(sel?.workflowType, type));
-      if (!names().includes(op.name)) return fail(at, op, notFound(session, title, op.name));
+      if (!names().includes(op.name)) return fail(at, op, notFound(session, title, op.name, globals));
       const before = effectiveSelected(type, names(), selName);
       // 편집기가 보여 주는 고른 것과 같으면 바뀌는 것이 없다(되돌리기 항목도 만들지 않음)
       const changed = before !== op.name;
@@ -419,7 +471,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput) {
   const session = requireWriteSession(ctx.deps);
   return {
     session,
-    prepare: () => preparePresetArrange(session, ctx.deps, input),
+    prepare: () => preparePresetArrange(session, ctx.deps, input, ctx.deps.writer?.stylePresetGlobalsNow?.()),
     preview: (plan: PresetArrangePlan) => previewPresetArrange(plan),
     apply: (plan: PresetArrangePlan) => applyPresetArrangePlan(ctx.deps, plan),
     report: (plan: PresetArrangePlan, _style: unknown, extra: { savedNow: boolean }) => reportPresetArrange(ctx.deps, plan, extra),
@@ -435,12 +487,218 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput) {
   };
 }
 
+// ── 3b. 글로벌 불러오기(import_global — 기다림이 끼는 길, 혼자만) ──
+//
+// 화면의 여러 개 「프로젝트로 복사」(GlobalPresetTab.handleBulkImportToSession)와 같은 길: 실행기 instantiateGlobalStylePresets(앱 쪽
+// beginPresetListRecord + instantiateIntoSession + commit — 되돌리기 1항목). 뜻은 서비스 그대로(늘 새 사본 — 두 번 부르면 둘, 이름이 겹치면 뒤에
+// 숫자, 지금 고른 사전 세팅의 캐릭터 프롬프트를 이어받음, 대표 이미지 복사 — 되돌려도 복사한 파일은 남음). 고른 사전 세팅은 바꾸지 않는다.
+// 글로벌 목록은 executeAsyncWrite 앞에서 읽어 둔다(안 읽혔으면 load). 준비 단계는 ops 길과 같은 머리(작업 종류·목록 번호·빈 목록·칸 모양)와
+// 받는 작업 종류·모르는 id 를 본다. 첫 복사는 확인이 끝난 동기 흐름에서 시작되고, 둘째부터는 시작 전에 같은 판정(지금 창의 프로젝트·미러·
+// 바쁨·사전 세팅 칸 입력 중)을 다시 본다 — 문제면 그 항목부터 실패로 답한다(앞 항목은 이미 들어감 — 결과에 항목별로).
+
+interface PresetImportItemPlan {
+  id: string;
+  globalName: string;
+  /** 지금 목록에 넣으면 붙을 이름(Session.addPreset 과 같은 규칙 — 앞 항목을 넣은 뒤 기준). 미리보기용 */
+  name: string;
+}
+
+interface PresetImportPlan {
+  session: AgentSessionView;
+  workflow: string;
+  workflowTitle: string;
+  listRevision: string;
+  items: PresetImportItemPlan[];
+}
+
+type StyleGlobalsLoad = { ok: true; globals: AgentGlobalStylePresetList } | { ok: false; result: AgentToolResult };
+
+export const PRESET_GLOBALS_UNREADABLE = '글로벌 사전 세팅 목록을 읽지 못해 불러오지 않았습니다(읽기 실패 — 사용자에게 알려 주세요).';
+
+export function presetImportFrozenReason(title: string): string {
+  return `「${title}」 작업 종류로는 글로벌 사전 세팅을 불러오지 않습니다 — workflow 를 다른 작업 종류로 주세요.`;
+}
+
+export function presetImportUnsupportedReason(title: string): string {
+  return `「${title}」 은 글로벌 사전 세팅을 받지 않는 작업 종류라 불러오지 않습니다.`;
+}
+
+async function loadStyleGlobals(deps: AgentReadDeps): Promise<StyleGlobalsLoad> {
+  const read = deps.writer?.stylePresetGlobals;
+  if (!read || !deps.writer?.instantiateGlobalStylePresets) return { ok: false, result: refusal(NO_WRITER, []) };
+  try {
+    const r = await read();
+    if (!r.loaded) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: 'import_global', reason: PRESET_GLOBALS_UNREADABLE }]) };
+    return { ok: true, globals: r };
+  } catch (e) {
+    const d = e instanceof Error && e.message ? `(${e.message})` : '';
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: 'import_global', reason: `${PRESET_GLOBALS_UNREADABLE}${d}` }]) };
+  }
+}
+
+/** Session.addPreset 의 이름 규칙(겹치면 이름 뒤에 1·2… — 빈칸 없이)을 이름 목록 사본에 */
+function addPresetNameOf(name: string, taken: readonly string[]): string {
+  if (!taken.includes(name)) return name;
+  let i = 1;
+  while (taken.includes(name + i.toString())) i++;
+  return name + i.toString();
+}
+
+export function preparePresetImport(
+  session: AgentSessionView,
+  deps: AgentReadDeps,
+  input: PresetArrangeInput,
+  globals: AgentGlobalStylePresetList,
+): Prepared<PresetImportPlan> {
+  if (!deps.writer?.instantiateGlobalStylePresets) return { ok: false, result: refusal(NO_WRITER, []) };
+  const resolved = resolvePresetTarget(session, deps, { workflow: input.workflow, name: undefined });
+  if (!resolved.ok) return { ok: false, result: resolved.error };
+  const type = resolved.target.type;
+  const title = resolved.target.def.title;
+  const listItem = `「${title}」 사전 세팅 목록`;
+  const current = presetListRevisionOf(session);
+  const bad = listRevisionProblem(input.listRevision, current);
+  if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: listItem, reason: bad }]) };
+  const live = session.presets?.get(type) ?? [];
+  if (live.length === 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: listItem, reason: noPresetListReason(title) }]) };
+  if (!presetPanelOf(resolved.target.def.editor)) {
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: listItem, reason: noPanelReason(title) }]) };
+  }
+  let problems: WriteProblem[] = [];
+  if (globals.frozenTypes.includes(type)) problems = problems.concat([{ item: 'workflow', reason: presetImportFrozenReason(title) }]);
+  else if (!globals.targetTypes.includes(type)) problems = problems.concat([{ item: 'workflow', reason: presetImportUnsupportedReason(title) }]);
+  const ids = input.globalIds ?? [];
+  const unknown = ids.filter((id) => !globals.list.some((g) => g.id === id));
+  if (unknown.length > 0) {
+    problems = problems.concat([
+      {
+        item: 'import_global',
+        reason: `모르는 글로벌 사전 세팅 id ${unknown.map((x) => `「${x}」`).join(', ')} — 아래 globalStylePresets 의 id 를 그대로 넣으세요`,
+      },
+    ]);
+  }
+  if (problems.length > 0) {
+    return {
+      ok: false,
+      result: refusal(
+        ALL_OR_NOTHING_HEAD,
+        problems,
+        unknown.length > 0 ? { unknownGlobalIds: unknown, globalStylePresets: globals.list.map((g) => ({ id: g.id, name: g.name })) } : {},
+      ),
+    };
+  }
+  let taken: string[] = live.map((p) => String(p?.name ?? ''));
+  let items: PresetImportItemPlan[] = [];
+  for (const id of ids) {
+    const g = globals.list.find((x) => x.id === id)!;
+    const name = addPresetNameOf(g.name, taken);
+    taken = taken.concat([name]);
+    items = items.concat([{ id, globalName: g.name, name }]);
+  }
+  return {
+    ok: true,
+    plan: { session, workflow: type, workflowTitle: title, listRevision: current, items },
+    // 프리셋 이름·글로벌 내용은 이 도구가 쓰는 글이 아니다 — 작성 방식 검사 대상 없음
+    edits: [],
+    fingerprint: JSON.stringify([current, type, items]),
+  };
+}
+
+function globalCopySteps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput, globals: AgentGlobalStylePresetList) {
+  const session = requireWriteSession(ctx.deps);
+  const deps = ctx.deps;
+  const fromGlobalLabel = (names: readonly string[]) => deps.writer?.undoLabels.stylePresetFromGlobal?.(names) ?? '';
+  const okNames = (o: AgentStylePresetImportOutcome) => o.items.flatMap((it) => (it.ok ? [it.name] : []));
+  /** 둘째 복사부터 시작 전에 보는 같은 판정(동기) — 문제면 사유 */
+  const recheck = (plan: PresetImportPlan) => (): string | null => {
+    const w = deps.writer;
+    if (!w) return NO_WRITER;
+    if (deps.getSession() !== plan.session) return REVISION_OTHER_PROJECT;
+    if (w.mirrorNow(plan.session)) return WRITE_REASON_MIRROR;
+    if (w.resourceBusyNow(plan.session)) return WRITE_REASON_BUSY;
+    return humanConflictReason(w.humanEditOwner(), [], { scenes: [], workflow: true });
+  };
+  const presetNamesNow = (plan: PresetImportPlan) => (plan.session.presets?.get(plan.workflow) ?? []).map((p) => String(p?.name ?? ''));
+  const report = (plan: PresetImportPlan, outcome: AgentStylePresetImportOutcome | null, savedNow: boolean): AgentToolResult => {
+    const imported = outcome ? outcome.items.flatMap((it) => (it.ok ? [{ id: it.id, name: it.name }] : [])) : [];
+    const failed = outcome ? outcome.items.flatMap((it) => (it.ok ? [] : [{ id: it.id, reason: it.reason }])) : [];
+    if (imported.length === 0) {
+      return refusal(
+        '글로벌 사전 세팅을 하나도 불러오지 못했습니다(사전 세팅 목록은 그대로입니다).',
+        failed.map((f) => ({ item: `import_global 「${f.id}」`, reason: f.reason })),
+        { project: plan.session.name, listRevision: presetListRevisionOf(plan.session) },
+      );
+    }
+    const base = {
+      ok: true,
+      project: plan.session.name,
+      workflow: plan.workflow,
+      workflowTitle: plan.workflowTitle,
+      imported,
+      ...(failed.length > 0 ? { failed, note: '일부를 불러오지 못했습니다 — 앞의 항목은 이미 들어갔습니다(failed 의 사유를 보고 다시 부르세요).' } : {}),
+      selected: selectedView(plan.session),
+      listRevision: presetListRevisionOf(plan.session),
+      undo: { label: fromGlobalLabel(imported.map((x) => x.name)), note: `${UNDO_HINT} 복사한 대표 이미지 파일은 되돌려도 남습니다.` },
+      ...(savedNow ? { savedNow: true } : {}),
+    };
+    return sizedResult({ ...base, presetNames: presetNamesNow(plan) }, () => ({ ...base, failed: undefined, failedCount: failed.length }));
+  };
+  return {
+    session,
+    prepare: () => preparePresetImport(session, deps, input, globals),
+    preview: (plan: PresetImportPlan) =>
+      sizedPreview({
+        ok: true,
+        preview: true,
+        note: `${PREVIEW_NOTE} name 은 지금 목록 기준으로 붙을 이름입니다(겹치면 뒤에 숫자). 불러온 것은 고르지 않습니다.`,
+        project: plan.session.name,
+        workflow: plan.workflow,
+        workflowTitle: plan.workflowTitle,
+        imported: plan.items.map((it) => ({ id: it.id, globalName: it.globalName, name: it.name })),
+        selected: selectedView(plan.session),
+        listRevision: plan.listRevision,
+      }),
+    // 늘 새 사본을 더한다 — 넣을 것이 있으면 바뀜
+    hasChanges: (plan: PresetImportPlan) => plan.items.length > 0,
+    // 사람이 사전 세팅 칸에서 입력 중이면 거부(ops 길과 같은 대상). 씬은 건드리지 않는다
+    targets: () => ({ scenes: [] as AgentSceneRef[], workflow: true }),
+    // 첫 await 전에 실행기 호출(그 안의 첫 복사)이 시작된다(executeAsyncWrite 규칙 1)
+    applyAsync: (plan: PresetImportPlan) => {
+      const run = deps.writer?.instantiateGlobalStylePresets;
+      if (!run) return Promise.reject(new Error(NO_WRITER));
+      return run(plan.session, plan.items.map((it) => it.id), plan.workflow, recheck(plan));
+    },
+    report: (plan: PresetImportPlan, _style: PromptStyleCheckResult, extra: { savedNow: boolean; outcome: AgentStylePresetImportOutcome | null }) =>
+      report(plan, extra.outcome, extra.savedNow),
+    reportFailure: (plan: PresetImportPlan, error: unknown) =>
+      refusal(
+        `글로벌 사전 세팅을 불러오지 못했습니다: ${error instanceof Error && error.message ? error.message : String(error)} ${PARTIAL_CHANGE_NOTE}`,
+        [],
+        { project: plan.session.name },
+      ),
+    mayHaveChangedOnFailure: () => true,
+    activity: (_plan: PresetImportPlan, outcome: AgentStylePresetImportOutcome) => {
+      const names = okNames(outcome);
+      return { tool: 'preset_arrange' as const, label: fromGlobalLabel(names), changedCount: names.length, targets: names };
+    },
+  };
+}
+
+async function runPresetArrange(input: PresetArrangeInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean): Promise<AgentToolResult> {
+  if (input.globalIds !== undefined) {
+    const loaded = await loadStyleGlobals(ctx.deps);
+    if (!loaded.ok) return loaded.result;
+    return executeAsyncWrite(ctx, globalCopySteps(ctx, input, loaded.globals), previewOnly);
+  }
+  return executeWrite(ctx, steps(ctx, input), previewOnly);
+}
+
 // ── 4. 행동 정의 ──
 
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH });
 
 export const PRESET_ARRANGE_DESCRIPTION =
-  '사전 세팅(그림체 프리셋) 목록을 순서대로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit, 지우기는 못 함). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
+  '사전 세팅(그림체 프리셋) 목록을 순서대로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit, 지우기는 못 함). 글로벌 사전 세팅 복사 = import_global(project_list 의 stylePresets id, ops 없이). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
 
 export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'preset_arrange',
@@ -479,8 +737,14 @@ export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, 
           additionalProperties: false,
         },
       },
+      import_global: {
+        type: 'array',
+        minItems: 1,
+        maxItems: PRESET_IMPORT_MAX,
+        items: { type: 'string', minLength: 1, maxLength: PRESET_GLOBAL_ID_MAX_LENGTH },
+      },
     },
-    required: ['list_revision', 'ops'],
+    required: ['list_revision'],
     additionalProperties: false,
   },
   parse: parsePresetArrange,
@@ -489,7 +753,8 @@ export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, 
   // 씬을 건드리지 않는다(머리 주석) — 대상 씬 없음
   targetScenes: (): readonly AgentSceneRef[] => [],
   available: writerAvailable,
-  describe: (input) => `사전 세팅 목록 구성 편집 ${input.ops.length}개 연산`,
-  run: (input, ctx) => executeWrite(ctx, steps(ctx, input), false),
-  preview: (input, ctx) => executeWrite(ctx, steps(ctx, input), true),
+  describe: (input) =>
+    input.globalIds ? `글로벌 사전 세팅 불러오기 ${input.globalIds.length}개` : `사전 세팅 목록 구성 편집 ${input.ops.length}개 연산`,
+  run: (input, ctx) => runPresetArrange(input, ctx, false),
+  preview: (input, ctx) => runPresetArrange(input, ctx, true),
 };

@@ -369,6 +369,11 @@ export const UNDO_TEXT = {
     names.length === 1
       ? `에이전트: 글로벌 캐릭터 프리셋을 프로젝트로 복사: ${names[0]}`
       : `에이전트: 글로벌 캐릭터 프리셋 ${names.length}개를 프로젝트로 복사`,
+  // preset_arrange 의 import_global — 글로벌 사전 세팅을 프로젝트로 복사(한 호출 = 1항목, 화면 presetFromGlobal 과 같은 뜻). names = 프로젝트 안 이름
+  agentStylePresetFromGlobal: (names: readonly string[]) =>
+    names.length === 1
+      ? `에이전트: 글로벌 사전 세팅을 프로젝트로 복사: ${names[0]}`
+      : `에이전트: 글로벌 사전 세팅 ${names.length}개를 프로젝트로 복사`,
   // image_attach — 바깥 이미지 파일 붙이기(한 호출 = 1항목). 캐릭터 프리셋의 대표 이미지·레퍼런스 / 공용 설정의 레퍼런스
   agentImageAttachPreset: (name: string) => `에이전트: 캐릭터 프리셋 이미지 붙이기: ${name}`,
   agentReferenceAdd: (count: number) => `에이전트: 레퍼런스 추가 ${count}장`,
@@ -414,13 +419,13 @@ export const UNDO_TEXT = {
   // A4 파트 7 — 모두 바꾸기(prompt_replace — 씬·프로젝트 사전 세팅·프로젝트 조각에 걸쳐도 한 호출 = 1항목)
   agentPromptReplace: (search: string, replace: string, count: number) =>
     `에이전트: 모두 바꾸기: ${clipUndoText(search)} → ${clipUndoText(replace)} (${count}곳)`,
-  // 덩어리 1 파트 1-3 — 씬 휴지통 보내기(scene_delete — 지운 씬 전부 = 1항목, 바깥 묶음의 이름표)
+  // 덩어리 1 파트 1-3 — 씬 휴지통 보내기(delete — 지운 씬 전부 = 1항목, 바깥 묶음의 이름표)
   agentSceneBinned: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 씬 삭제: ${names[0]}` : `에이전트: 씬 ${names.length}개 삭제`,
   // 씬 되살리기(trash_restore)의 「에이전트가 한 일」 이름표 — 되돌리기 항목은 화면 「복원」과 같은 sceneTrashRestore 그대로
   agentSceneBroughtBack: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 휴지통에서 씬 되살리기: ${names[0]}` : `에이전트: 휴지통에서 씬 ${names.length}개 되살리기`,
-  // 휴지통이 있는 삭제 1단계 — 프로젝트를 프로젝트 휴지통으로(scene_delete 의 target: project — 지운 프로젝트 전부 = 전역 스택 1항목, 바깥 묶음의 이름표).
+  // 휴지통이 있는 삭제 1단계 — 프로젝트를 프로젝트 휴지통으로(delete 의 target: project — 지운 프로젝트 전부 = 전역 스택 1항목, 바깥 묶음의 이름표).
   // allSceneTemplates = 지운 것이 모두 씬 템플릿
   agentProjectBinned: (names: readonly string[], allSceneTemplates: boolean) => {
     const what = allSceneTemplates ? '씬 템플릿' : '프로젝트';

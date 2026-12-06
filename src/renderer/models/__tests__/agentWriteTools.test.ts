@@ -577,7 +577,7 @@ describe('관문·접속점', () => {
       'prompt_search',
       // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
       'prompt_replace',
-      'scene_delete',
+      'delete',
       'trash_restore',
       // 묶음 3 — 작업 공간 읽기(맨 뒤)
       'project_list',

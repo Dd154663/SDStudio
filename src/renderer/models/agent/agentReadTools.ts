@@ -257,6 +257,10 @@ export interface AgentProjectListSnapshot {
   characterPresets?: readonly { id: string; name: string; folder?: string }[];
   /** 전역 캐릭터 프리셋 목록이 메모리에 있는가(false = 아직 읽지 않았거나 읽기 실패 — characterPresets 가 비어 있을 수 있음) */
   characterPresetsLoaded?: boolean;
+  /** 글로벌 사전 세팅(preset_arrange 의 import_global 입력) — id·이름만. 메모리에 읽어 둔 것만(읽기를 부르지 않음). listRevision 재료 아님 */
+  stylePresets?: readonly { id: string; name: string }[];
+  /** 글로벌 사전 세팅 목록이 메모리에 있는가(false = 아직 읽지 않았거나 읽기 실패 — stylePresets 가 비어 있을 수 있음) */
+  stylePresetsLoaded?: boolean;
 }
 
 /**
@@ -364,7 +368,7 @@ export interface AgentReadDeps {
   projectOpenElsewhere?(name: string): Promise<boolean>;
   /**
    * 휴지통이 있는 삭제 1단계 — 프로젝트 휴지통 기록(앱 쪽 models/agentProjectTrashApp.ts — 사람의 프로젝트 휴지통 화면과 같은 조회, 읽기만).
-   * 읽지 못했으면 던진다. 없으면 project_list 의 trash·scene_delete/trash_restore 의 target: project 는 실행하지 않는다.
+   * 읽지 못했으면 던진다. 없으면 project_list 의 trash·delete/trash_restore 의 target: project 는 실행하지 않는다.
    */
   projectBin?(): Promise<readonly AgentBinnedProjectView[]>;
   /**

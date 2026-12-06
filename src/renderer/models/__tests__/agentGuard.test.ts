@@ -241,7 +241,7 @@ const AGENT_FILES = [
   'agentProjectDeepCopy.ts', // 묶음 3 파트 3-6 — 이미지 포함 복제의 모양·여유 공간 판정·문구(순수 — 복사는 실행기의 duplicateProjectDeep 로만)
   'agentJobs.ts', // 묶음 3 파트 3-6 — 긴 작업 읽기·중단 도구 job_status·job_cancel(순수 — 등록부는 deps.jobs, 상태는 폴더 밖 agentJobsApp.ts)
   'agentProjectFolder.ts', // 묶음 3 — 프로젝트 폴더 정리(순수 — 실제 조작은 실행기의 applyProjectFolder 로만)
-  'agentProjectBin.ts', // 휴지통이 있는 삭제 1단계 — scene_delete·trash_restore 의 target: project 갈래(순수 — 보내기·되살리기는 실행기 binProjects·bringBackProjects 로만)
+  'agentProjectBin.ts', // 휴지통이 있는 삭제 1단계 — delete·trash_restore 의 target: project 갈래(순수 — 보내기·되살리기는 실행기 binProjects·bringBackProjects 로만)
   'agentProjectBatch.ts', // 묶음 3 파트 3-7 — 여러 개 만들기(순수 — 축 읽기는 실행기의 projectBatchAxes, 만들기는 batchCreateProjects 로만)
   'agentPromptReplace.ts', // A4 파트 7 — 모두 바꾸기(순수 — 실행기 replaceAcross 로만 고침)
   'agentPromptSearch.ts',

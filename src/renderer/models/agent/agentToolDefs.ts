@@ -41,10 +41,10 @@ export const SCENE_LIST_DESCRIPTION =
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
 
-// ── 씬 휴지통 도구(덩어리 1 파트 1-3 — scene_delete·trash_restore, 휴지통 목록은 scene_list 의 trash: true — 옛 trash_list).
+// ── 씬 휴지통 도구(덩어리 1 파트 1-3 — delete·trash_restore, 휴지통 목록은 scene_list 의 trash: true — 옛 trash_list).
 // 정의는 agentSceneDelete.ts·agentSceneTrash.ts, 호스트 모델이 읽는 설명만 여기에 모은다(다른 도구와 같이 한국어). 상한도 여기에.
 
-/** scene_delete 한 호출의 씬 수 상한(scene_rename 과 같은 수준) */
+/** delete 한 호출의 씬 수 상한(scene_rename 과 같은 수준) */
 export const SCENE_DELETE_MAX = 20;
 /** trash_restore 한 호출의 씬 수 상한 */
 export const TRASH_RESTORE_MAX = 20;
@@ -57,7 +57,7 @@ export const SCENE_DELETE_DESCRIPTION =
   '씬이나 프로젝트를 휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로, list_revision = scene_list 의 listRevision). target: project = 프로젝트·씬 템플릿(프로젝트 휴지통으로, list_revision = project_list 의 listRevision). 결과의 이름·revision 으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
 
 export const TRASH_RESTORE_DESCRIPTION =
-  '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 scene_list 의 trash: true 나 scene_delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요. target: project = 프로젝트 휴지통의 프로젝트(열지 않음). 이름과 revision 은 project_list 의 trash: true 나 삭제 결과에서, 같은 이름의 프로젝트가 있으면 newName.';
+  '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 scene_list 의 trash: true 나 delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요. target: project = 프로젝트 휴지통의 프로젝트(열지 않음). 이름과 revision 은 project_list 의 trash: true 나 삭제 결과에서, 같은 이름의 프로젝트가 있으면 newName.';
 
 // ── 작업 공간 읽기(묶음 3 — project_list). 정의는 agentProjectList.ts, 설명·상한만 여기에. ──
 
@@ -67,7 +67,7 @@ export const PROJECT_LIST_MAX_LIMIT = 300;
 export const PROJECT_FOLDER_MAX_LENGTH = 1000;
 
 export const PROJECT_LIST_DESCRIPTION =
-  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision 을 읽습니다(folder 생략 = 전체, \'\' = 최상위만). projectTemplates·characterPresets 는 project_create·project_batch_create 입력용. trash: true = 프로젝트 휴지통 목록.';
+  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision 을 읽습니다(folder 생략 = 전체, \'\' = 최상위만). projectTemplates·characterPresets·stylePresets = 다른 도구에 넣는 id. trash: true = 프로젝트 휴지통 목록.';
 
 // ── 이 창의 프로젝트 바꾸기(묶음 3 — project_open). 정의는 agentProjectOpen.ts, 설명·상한만 여기에. ──
 

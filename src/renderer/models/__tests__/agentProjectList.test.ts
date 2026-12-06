@@ -58,6 +58,17 @@ const mockCharPresets: any = {
   list: jest.fn(() => mockState.charList),
   load: jest.fn(async () => {}),
 };
+// 글로벌 사전 세팅(preset_arrange 의 import_global — 읽혀 있을 때만 싣는다, load 를 부르면 안 된다)
+const mockStylePresets: any = {
+  get loaded() {
+    return mockState.styleLoaded;
+  },
+  get loadFailed() {
+    return mockState.styleFailed;
+  },
+  list: jest.fn(() => mockState.styleList),
+  load: jest.fn(async () => {}),
+};
 const mockLock = jest.fn(async (_name: string) => ({ locked: false, mine: false }));
 const mockState: any = {};
 
@@ -88,6 +99,9 @@ jest.mock('..', () => ({
   },
   get globalCharacterPresetService() {
     return mockCharPresets;
+  },
+  get globalPresetService() {
+    return mockStylePresets;
   },
 }));
 jest.mock('../AppService', () => ({ appState: { curSession: undefined, pushMessage: jest.fn() } }));
@@ -347,6 +361,26 @@ describe('project_list — 도구', () => {
     expect(notLoaded.listRevision).toBe(without.listRevision);
   });
 
+  test('stylePresets — 스냅숏 그대로(id·이름만) 싣고 listRevision 재료가 아니며, 미로드일 때만 안내. 휴지통 갈래에는 없다', async () => {
+    const without = data(await runAgentTool('project_list' as any, {}, depsOf(snapshot())));
+    expect(without.stylePresets).toEqual([]);
+    expect(without.stylePresetsLoaded).toBe(false);
+    const loaded = data(
+      await runAgentTool('project_list' as any, {}, depsOf(snapshot({ stylePresets: [{ id: 's1', name: '수채화' }], stylePresetsLoaded: true }))),
+    );
+    expect(loaded.stylePresets).toEqual([{ id: 's1', name: '수채화' }]);
+    expect(loaded.stylePresetsLoaded).toBe(true);
+    expect(loaded.listRevision).toBe(without.listRevision);
+    expect(String(loaded.note ?? '')).not.toContain('글로벌 사전 세팅');
+    const notLoaded = data(await runAgentTool('project_list' as any, {}, depsOf(snapshot({ stylePresets: [], stylePresetsLoaded: false }))));
+    expect(notLoaded.note).toContain('글로벌 사전 세팅');
+    expect(notLoaded.note).toContain('import_global');
+    const bin = data(
+      await runAgentTool('project_list' as any, { trash: true }, { ...depsOf(snapshot({ stylePresetsLoaded: true })), projectBin: async () => [] } as any),
+    );
+    expect(bin.stylePresets).toBeUndefined();
+  });
+
   test('계획 모드에서도 그대로 읽는다(읽기는 권한 모드와 무관)', async () => {
     const reg = createActionRegistry([PROJECT_LIST_DEF as any]);
     const r = await callEndpointAction(reg, 'project_list', {}, { platform: 'desktop', deps: depsOf(snapshot()) }, 'plan');
@@ -370,6 +404,9 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
       charLoaded: false,
       charFailed: false,
       charList: [],
+      styleLoaded: false,
+      styleFailed: false,
+      styleList: [],
     });
     (appState as any).curSession = { name: 'p1' };
     localStorage.setItem(RECENT_KEY, JSON.stringify(['p2', 'p1']));
@@ -398,6 +435,9 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
       // 전역 캐릭터 프리셋도 이미 읽혀 있을 때만(load 를 부르지 않는다)
       characterPresets: [],
       characterPresetsLoaded: false,
+      // 글로벌 사전 세팅도 이미 읽혀 있을 때만(load 를 부르지 않는다)
+      stylePresets: [],
+      stylePresetsLoaded: false,
     });
     // 서비스의 배열을 그대로 넘기지 않는다
     expect(snap.names).not.toBe(mockState.names);
@@ -415,6 +455,7 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
       mockTemplates.save,
       mockProjectTemplates.ensureLoaded,
       mockCharPresets.load,
+      mockStylePresets.load,
       mockLock,
     ]) {
       expect(fn).not.toHaveBeenCalled();
@@ -440,6 +481,24 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
     });
     expect(readAgentProjectList()).toMatchObject({ characterPresets: [], characterPresetsLoaded: false });
     expect(mockCharPresets.load).not.toHaveBeenCalled();
+  });
+
+  test('글로벌 사전 세팅 — 읽혀 있을 때만 id·이름을 싣고(내용·원본 작업 종류는 싣지 않음), 읽기 실패·읽다 던짐은 빈 목록 + 미로드(load 는 부르지 않음)', () => {
+    mockState.styleLoaded = true;
+    mockState.styleList = [
+      { id: 's1', name: '수채화', workflowType: 'SDImageGen', preset: { frontPrompt: '비밀 내용' } },
+      { id: 2, name: '깨짐' },
+    ];
+    expect(readAgentProjectList()).toMatchObject({ stylePresets: [{ id: 's1', name: '수채화' }], stylePresetsLoaded: true });
+    expect(JSON.stringify(readAgentProjectList().stylePresets)).not.toMatch(/비밀|SDImageGen/);
+    mockState.styleFailed = true;
+    expect(readAgentProjectList()).toMatchObject({ stylePresets: [], stylePresetsLoaded: false });
+    mockState.styleFailed = false;
+    mockStylePresets.list.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    expect(readAgentProjectList()).toMatchObject({ stylePresets: [], stylePresetsLoaded: false });
+    expect(mockStylePresets.load).not.toHaveBeenCalled();
   });
 
   test('목록 상태·템플릿 못 읽음·열린 프로젝트 없음', () => {
