@@ -634,7 +634,7 @@ describe('확인 창 글·도구 정의', () => {
     expect(def.description).toContain('하나씩 차례로');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/Item-by-item tools \(scene_rename[^)]*\) are not all or nothing/);
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('scene_rename and trash_restore: one undo per item');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('scene_rename and restoring scenes: one undo per item');
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(
       def.targetScenes!(def.parse({ type: 'inpaint', list_revision: 'r1.a.b', items: [{ name: 'V', new_name: 'X', revision: 'r1.a.c' }] }), {} as any),

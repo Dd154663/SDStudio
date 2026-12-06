@@ -51,6 +51,8 @@
 //   · 이미지 포함 복제(묶음 3 파트 3-6 project_create 의 source + includeImages): 세기(읽기만)·시작(검사 → 진행 창 → 서비스의 복사 시작, 기다리지 않음)·
 //     끝맺음은 models/agentProjectDeepCopyApp.ts. 여기서는 넘기기만 한다.
 //   · 프로젝트 폴더 정리(묶음 3 project_folder): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
+//   · 프로젝트 휴지통 보내기·되살리기(휴지통이 있는 삭제 1단계 — scene_delete·trash_restore 의 target: project): 실제 호출은
+//     models/agentProjectTrashApp.ts(사람 화면과 같은 deleteProjectRecorded·restoreProjectRecorded 를 전역 되돌리기 묶음 하나로).
 //     여기서는 넘기기만 한다.
 //   · 씬 템플릿 만들기·불러오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_arrange 의 add_from_template): 실제 호출은
 //     models/agentSceneTemplateApp.ts. 불러온 씬을 넣는 일은 위 scene_arrange 와 같은 묶음 안의 import 단계(앱 쪽이 준 사본 만들기 make →
@@ -119,11 +121,20 @@ import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActiv
 import { agentProjectTemplatesFor, createProjectForAgent, duplicateProjectForAgent } from '../agentProjectCreateApp';
 import { loadSceneTemplateForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
 import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
+import {
+  binProjectsForAgent,
+  bringBackProjectsForAgent,
+  legacyProjectBinnedForAgent,
+  projectNameInvalidForAgent,
+  projectStorageLayoutForAgent,
+} from '../agentProjectTrashApp';
 import { inspectDeepCopyForAgent, startDeepDuplicateForAgent } from '../agentProjectDeepCopyApp';
 import { batchCreateProjectsForAgent, projectBatchAxesForAgent } from '../agentProjectBatchApp';
 import {
   applyCharacterPresetWriteForAgent,
   characterPresetBlockForAgent,
+  characterPresetGlobalsForAgent,
+  instantiateGlobalCharacterPresetsForAgent,
   replaceCharacterPresetTextsForAgent,
 } from '../agentCharacterPresetApp';
 import { applySeedGroupStepForAgent, recordSeedGroupsForAgent, setSceneBookmarkForAgent } from '../agentSceneMarkApp';
@@ -330,7 +341,9 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     };
     flushSceneFieldEdit();
     // 시드 그룹 단계(빈 곳 메우기 1차)가 있으면 단계 전체를 화면과 같은 editSeedGroups 기록으로 한 번 더 감싼다(같은 바깥 묶음 = 1항목)
-    const hasSeedStep = steps.some((st) => st.kind === 'seed_new' || st.kind === 'seed_join' || st.kind === 'seed_leave');
+    const hasSeedStep = steps.some(
+      (st) => st.kind === 'seed_new' || st.kind === 'seed_join' || st.kind === 'seed_leave' || st.kind === 'seed_value',
+    );
     const withSeedRecord = (run: () => void) =>
       hasSeedStep ? recordSeedGroupsForAgent(s, type, label, run, { service }) : run();
     const group = service.beginGroup(s, label);
@@ -373,7 +386,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
               } else if (step.kind === 'order') {
                 // 그 종류 씬 이름 전부의 순열(준비 단계가 거름) — 순서 변경의 단일 지점 한 번
                 s.reorderScenes(type, step.names.map(sceneOf));
-              } else if (step.kind === 'seed_new' || step.kind === 'seed_join' || step.kind === 'seed_leave') {
+              } else if (step.kind === 'seed_new' || step.kind === 'seed_join' || step.kind === 'seed_leave' || step.kind === 'seed_value') {
                 // 화면 우클릭 메뉴와 같은 시드 그룹 함수(폴더 밖 agentSceneMarkApp). 준비 단계가 사본에서 된다고 본 단계 — 안 되면 던진다
                 applySeedGroupStepForAgent(s, type, step);
               } else {
@@ -658,6 +671,31 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       return marked(s, label, () => applyCharacterPresetWriteForAgent(s, steps, label, { service }));
     },
+    // character_preset_write 의 import_global — 폴더 밖 앱 파일(화면 「프로젝트로 복사」와 같은 기록 함수·서비스)
+    characterPresetGlobals: () => characterPresetGlobalsForAgent(),
+    async instantiateGlobalCharacterPresets(session, ids, recheck) {
+      const s = session as unknown as Session;
+      lastEntry = undefined;
+      let before: number | undefined;
+      let known = true;
+      try {
+        before = topUndoEntryId(service, s);
+      } catch {
+        known = false;
+      }
+      // 첫 await 전에 첫 복사가 시작된다(executeAsyncWrite 규칙 1). 기록은 그 함수가 끝에 한 번 한다
+      const out = await instantiateGlobalCharacterPresetsForAgent(s, ids, recheck, { service });
+      if (out.changed) {
+        const names = out.items.flatMap((it) => (it.ok ? [it.name] : []));
+        try {
+          const id = known ? newTopUndoEntryId(service, s, before, UNDO_TEXT.agentCharacterPresetFromGlobal(names)) : undefined;
+          if (id !== undefined) lastEntry = { session: s, id };
+        } catch {
+          lastEntry = undefined;
+        }
+      }
+      return out;
+    },
     imageAttachModel: () => referenceModelForAgent(),
     imageAttachRead: (path, maxBytes) => readImageFileForAgent(path, maxBytes),
     imageAttachStore: (session, kind, base64) => storeImageForAgent(session as unknown as Session, kind, base64),
@@ -808,6 +846,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       comboEdit: (name) => UNDO_TEXT.agentComboEdit(name),
       sceneWrite: (names) => UNDO_TEXT.agentSceneWrite(names),
       characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
+      characterPresetFromGlobal: (names) => UNDO_TEXT.agentCharacterPresetFromGlobal(names),
       imageAttach: (preset, count, editCount = 0) =>
         editCount > 0
           ? preset === null
@@ -827,6 +866,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         if (one.op === 'add_from_template') return UNDO_TEXT.agentSceneTemplateImport(one.template, one.count);
         if (one.op === 'seed_group') return UNDO_TEXT.agentSeedGroupSet(one.count);
         if (one.op === 'seed_ungroup') return UNDO_TEXT.agentSeedGroupRemove(one.count);
+        if (one.op === 'seed_set' || one.op === 'seed_clear') return UNDO_TEXT.agentSeedGroupSeed(one.label);
         return UNDO_TEXT.agentSceneSort(kindWord);
       },
       sceneRename: (from, to) => UNDO_TEXT.agentSceneRename(from, to),
@@ -852,6 +892,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       promptReplace: (query, replacement, count) => UNDO_TEXT.agentPromptReplace(query, replacement, count),
       sceneBin: (names) => UNDO_TEXT.agentSceneBinned(names),
       sceneBringBack: (names) => UNDO_TEXT.agentSceneBroughtBack(names),
+      projectBin: (names, allSceneTemplates) => UNDO_TEXT.agentProjectBinned(names, allSceneTemplates),
+      projectBringBack: (names) => UNDO_TEXT.agentProjectBroughtBack(names),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),
@@ -903,5 +945,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     batchCreateProjects: (req, signal) => batchCreateProjectsForAgent(req, signal),
     makeSceneTemplate: (req, signal) => makeSceneTemplateForAgent(req, signal),
     sceneTemplateScenes: (template, current) => loadSceneTemplateForAgent(template, current),
+    projectStorageLayout: () => projectStorageLayoutForAgent(),
+    legacyProjectBinned: (name) => legacyProjectBinnedForAgent(name),
+    projectNameInvalid: (name) => projectNameInvalidForAgent(name),
+    binProjects: (req, signal) => binProjectsForAgent(req, signal),
+    bringBackProjects: (req, signal) => bringBackProjectsForAgent(req, signal),
   };
 }

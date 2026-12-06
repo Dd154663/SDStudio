@@ -364,6 +364,11 @@ export const UNDO_TEXT = {
       : names.length === 1
         ? `에이전트: 캐릭터 프리셋 쓰기: ${names[0]}`
         : `에이전트: 캐릭터 프리셋 쓰기 ${names.length}개`,
+  // character_preset_write 의 import_global — 글로벌 캐릭터 프리셋을 프로젝트로 복사(한 호출 = 1항목, 화면 characterPresetFromGlobal 과 같은 뜻). names = 프로젝트 안 이름
+  agentCharacterPresetFromGlobal: (names: readonly string[]) =>
+    names.length === 1
+      ? `에이전트: 글로벌 캐릭터 프리셋을 프로젝트로 복사: ${names[0]}`
+      : `에이전트: 글로벌 캐릭터 프리셋 ${names.length}개를 프로젝트로 복사`,
   // image_attach — 바깥 이미지 파일 붙이기(한 호출 = 1항목). 캐릭터 프리셋의 대표 이미지·레퍼런스 / 공용 설정의 레퍼런스
   agentImageAttachPreset: (name: string) => `에이전트: 캐릭터 프리셋 이미지 붙이기: ${name}`,
   agentReferenceAdd: (count: number) => `에이전트: 레퍼런스 추가 ${count}장`,
@@ -389,6 +394,8 @@ export const UNDO_TEXT = {
   // 빈 곳 메우기 1차 — scene_arrange 의 seed_group·seed_ungroup 하나만 바뀐 호출(count = 그룹이 바뀐 씬 수)
   agentSeedGroupSet: (count: number) => `에이전트: 시드 그룹 설정 ${count}개 씬`,
   agentSeedGroupRemove: (count: number) => `에이전트: 시드 그룹 해제 ${count}개 씬`,
+  // scene_arrange 의 seed_set·seed_clear 하나만 바뀐 호출(화면 seedGroupSeed 와 같은 뜻 — 비우기도 「시드 변경」). label null = 같은 호출에서 새로 묶은 그룹
+  agentSeedGroupSeed: (label: string | null) => (label ? `에이전트: 그룹 ${label} 시드 변경` : '에이전트: 그룹 시드 변경'),
   agentPresetAdd: (name: string) => `에이전트: 프리셋 추가: ${name}`,
   agentPresetDuplicate: (from: string, to: string) => `에이전트: 프리셋 복제: ${from} → ${to}`,
   agentPresetRename: (from: string, to: string) => `에이전트: 프리셋 이름 변경: ${from} → ${to}`,
@@ -413,6 +420,15 @@ export const UNDO_TEXT = {
   // 씬 되살리기(trash_restore)의 「에이전트가 한 일」 이름표 — 되돌리기 항목은 화면 「복원」과 같은 sceneTrashRestore 그대로
   agentSceneBroughtBack: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 휴지통에서 씬 되살리기: ${names[0]}` : `에이전트: 휴지통에서 씬 ${names.length}개 되살리기`,
+  // 휴지통이 있는 삭제 1단계 — 프로젝트를 프로젝트 휴지통으로(scene_delete 의 target: project — 지운 프로젝트 전부 = 전역 스택 1항목, 바깥 묶음의 이름표).
+  // allSceneTemplates = 지운 것이 모두 씬 템플릿
+  agentProjectBinned: (names: readonly string[], allSceneTemplates: boolean) => {
+    const what = allSceneTemplates ? '씬 템플릿' : '프로젝트';
+    return names.length === 1 ? `에이전트: ${what} 삭제: ${names[0]}` : `에이전트: ${what} ${names.length}개 삭제`;
+  },
+  // 프로젝트 휴지통에서 되살리기(trash_restore 의 target: project — 되살린 프로젝트 전부 = 전역 스택 1항목). names = 최종 이름
+  agentProjectBroughtBack: (names: readonly string[]) =>
+    names.length === 1 ? `에이전트: 휴지통에서 프로젝트 되살리기: ${names[0]}` : `에이전트: 휴지통에서 프로젝트 ${names.length}개 되살리기`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

@@ -863,7 +863,7 @@ describe('scene_arrange — seed_group·seed_ungroup', () => {
     expect(readSceneSeedGroup(s.scenes.get('C') as any)?.seed).toBe(1234);
     // b 는 이미 그 그룹 — 바뀐 씬에서 빠짐
     expect(data(r).ops).toEqual([{ at: 0, op: 'seed_group', name: 'A', names: ['C'], newGroup: false, changed: true }]);
-    expect(data(r).seedGroups).toEqual([{ label: 'A', names: ['C', 'A', 'b'], hasSeed: true }]);
+    expect(data(r).seedGroups).toEqual([{ label: 'A', names: ['C', 'A', 'b'], hasSeed: true, seed: 1234 }]);
     r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_ungroup', names: ['C', 'A'] }] });
     expect(r.isError).toBeFalsy();
     expect([groupOf(s, 'C'), groupOf(s, 'A')]).toEqual([undefined, undefined]);
@@ -940,6 +940,130 @@ describe('scene_arrange — seed_group·seed_ungroup', () => {
     // 요약에 이름표
     const items = data(await runAgentTool('scene_list', { type: 'inpaint' }, deps)).items;
     expect(items.map((i: any) => i.seedGroup)).toEqual(['A', 'A']);
+  });
+});
+
+// ── 실기 빈 곳(2026-12-06) — 그룹 시드 값 seed_set·seed_clear ──
+
+const groupSeedOf = (s: Session, name: string, type: 'scene' | 'inpaint' = 'scene') =>
+  readSceneSeedGroup(s.getScene(type, name) as any)?.seed;
+
+describe('scene_arrange — seed_set·seed_clear', () => {
+  test('seed_set: 그룹의 모든 씬에 같은 시드(화면 그룹 시드 입력과 같은 함수), 1항목, 결과·scene_list 에 seed, 되돌리기 한 번에 처음과 같음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const deps = depsWith(service, fakeStructure().ops, recs);
+    createSceneSeedGroup(s, [s.scenes.get('A')!, s.scenes.get('b')!] as any);
+    const before = JSON.stringify(s.toJSON());
+    const listBefore = await listRev(deps);
+    const r = await call(deps, { list_revision: listBefore, ops: [{ op: 'seed_set', name: 'A', seed: 4294967295 }] });
+    expect(r.isError).toBeFalsy();
+    expect([groupSeedOf(s, 'A'), groupSeedOf(s, 'b'), groupSeedOf(s, 'C')]).toEqual([4294967295, 4294967295, undefined]);
+    expect(data(r).ops).toEqual([{ at: 0, op: 'seed_set', name: 'A', seed: 4294967295, group: 'A', changed: true }]);
+    expect(data(r).seedGroups).toEqual([{ label: 'A', names: ['A', 'b'], hasSeed: true, seed: 4294967295 }]);
+    // 그룹 시드는 씬 meta — 목록 번호의 재료가 아니다
+    expect(data(r).listRevision).toBe(listBefore);
+    const label = UNDO_TEXT.agentSeedGroupSeed('A');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    expect(recs.map((x) => x.label)).toEqual([label]);
+    const items = data(await runAgentTool('scene_list', { type: 'scene' }, deps)).items;
+    expect(items.map((i: any) => [i.name, i.seedGroup, i.groupSeed])).toEqual([
+      ['C', undefined, undefined],
+      ['A', 'A', 4294967295],
+      ['b', 'A', 4294967295],
+    ]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+  });
+
+  test('같은 값이면 바뀐 것 없음(기록 없음), seed_clear 는 비움, 비어 있는 그룹 seed_clear 는 바뀐 것 없음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    createSceneSeedGroup(s, [s.scenes.get('A')!, s.scenes.get('b')!] as any);
+    setSceneSeedGroupSeed(s, groupOf(s, 'A')!, 42);
+    let r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_set', name: 'b', seed: 42 }] });
+    expect(data(r).changedCount).toBe(0);
+    expect(data(r).undo.label).toBeNull();
+    expect(service.entries(s).past).toHaveLength(0);
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_clear', name: 'b' }] });
+    expect(r.isError).toBeFalsy();
+    expect([groupSeedOf(s, 'A'), groupSeedOf(s, 'b')]).toEqual([undefined, undefined]);
+    expect(groupOf(s, 'A')).toBe(groupOf(s, 'b'));
+    expect(data(r).seedGroups).toEqual([{ label: 'A', names: ['A', 'b'], hasSeed: false }]);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentSeedGroupSeed('A')]);
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'seed_clear', name: 'A' }] });
+    expect(data(r).ops[0].changed).toBe(false);
+    expect(service.entries(s).past).toHaveLength(1);
+  });
+
+  test('seed_group 뒤 seed_set 한 호출 — 새 그룹에 시드, 1항목, 되돌리기 한 번에 처음과 같음(변형 씬 목록도)', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    const before = JSON.stringify(s.toJSON());
+    let r = await call(deps, {
+      list_revision: await listRev(deps),
+      ops: [
+        { op: 'seed_group', names: ['A', 'b'] },
+        { op: 'seed_set', name: 'A', seed: 123 },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect([groupSeedOf(s, 'A'), groupSeedOf(s, 'b')]).toEqual([123, 123]);
+    expect(data(r).ops[1]).toEqual({ at: 1, op: 'seed_set', name: 'A', seed: 123, changed: true });
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentSceneArrange('생성', 2)]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    // 미리보기: 새 그룹(label null)에 seed 가 실린다, 아무것도 바꾸지 않음
+    r = await call(
+      deps,
+      { list_revision: await listRev(deps), ops: [{ op: 'seed_group', names: ['A', 'b'] }, { op: 'seed_set', name: 'b', seed: 5 }] },
+      { mode: 'plan' },
+    );
+    expect(data(r).preview).toBe(true);
+    expect(data(r).seedGroups).toEqual([{ label: null, names: ['A', 'b'], hasSeed: true, seed: 5 }]);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    // 변형 씬
+    r = await call(deps, {
+      type: 'inpaint',
+      list_revision: await listRev(deps, 'inpaint'),
+      ops: [{ op: 'seed_group', names: ['V', 'W'] }, { op: 'seed_set', name: 'W', seed: 9 }],
+    });
+    expect(r.isError).toBeFalsy();
+    expect([groupSeedOf(s, 'V', 'inpaint'), groupSeedOf(s, 'W', 'inpaint')]).toEqual([9, 9]);
+  });
+
+  test('거부: 그룹에 없는 씬(먼저 seed_group)·없는 씬·seed 없음(seed_clear 안내)·범위 밖·정수 아님·seed_clear 에 seed — 아무것도 바꾸지 않음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service, fakeStructure().ops);
+    createSceneSeedGroup(s, [s.scenes.get('A')!, s.scenes.get('b')!] as any);
+    const before = JSON.stringify(s.toJSON());
+    const rev = await listRev(deps);
+    let r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_set', name: 'C', seed: 1 }] });
+    expect(data(r).problems[0].reason).toMatch(/먼저 seed_group 으로 묶으세요/);
+    // 앞 op 가 그룹에서 뺀 뒤의 목록을 본다
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_ungroup', names: ['A'] }, { op: 'seed_set', name: 'A', seed: 1 }] });
+    expect(data(r).problems[0].item).toMatch(/ops\[1\]/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_clear', name: 'Z' }] });
+    expect(text(r)).toMatch(/Z/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_set', name: 'A' }] });
+    expect(text(r)).toMatch(/seed_clear/);
+    for (const bad of [-1, 4294967296, 1.5, '7']) {
+      r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_set', name: 'A', seed: bad }] });
+      expect(r.isError).toBe(true);
+    }
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_set', name: 'A', seed: 1.5 }] });
+    expect(text(r)).toMatch(/0~4294967295/);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_clear', name: 'A', seed: 1 }] });
+    expect(r.isError).toBe(true);
+    r = await call(deps, { list_revision: rev, ops: [{ op: 'move', name: 'A', to: 'first', seed: 1 }] });
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+    expect(SCENE_ARRANGE_DESCRIPTION).toContain('seed_set(name, seed)');
   });
 });
 

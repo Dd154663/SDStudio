@@ -49,8 +49,8 @@
     "note": "프로젝트 복제(source 인자 — 2026-12-04 통폐합 1군 전의 project_duplicate) — 이미지 미포함(묶음 3 파트 3-5a)과 이미지 포함(includeImages: true — 파트 3-6, 긴 작업: job_status·job_cancel) 둘 다"
   },
   "drawer:project:delete": {
-    "later": "A5",
-    "note": "프로젝트 삭제"
+    "by": "scene_delete",
+    "note": "프로젝트 삭제 — scene_delete 의 target: project(휴지통이 있는 삭제 1단계 2026-12-06, 화면과 같은 deleteProjectRecorded — 앱 쪽 agentProjectTrashApp, 한 호출 = 전역 되돌리기 1항목). 다른 창에 열린 프로젝트·예약이 남은 프로젝트·내부 숨김 프로젝트는 거절"
   },
   "drawer:project:export": {
     "excluded": "export",
@@ -102,11 +102,12 @@
   "global:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 글로벌 프리셋 가져오기는 import_global(2026-12-06 실기 추가). 삭제·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
   },
   "global:delete-session": {
-    "later": "A5",
-    "note": "프로젝트 삭제"
+    "by": "scene_delete",
+    "partial": true,
+    "note": "지금 열린 프로젝트 삭제 — 에이전트는 이 창에 열린 프로젝트를 거절한다(지우면 창의 프로젝트가 닫힘). 다른 프로젝트를 연 뒤 scene_delete 의 target: project 로(2026-12-06)"
   },
   "global:empty-image-trash": {
     "excluded": "exception",
@@ -153,7 +154,7 @@
   "global:scene-template": {
     "by": "project_create",
     "partial": true,
-    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 이름 변경·삭제·지정 해제는 나중"
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 삭제 = scene_delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경·지정 해제는 나중"
   },
   "global:scene-trash": {
     "excluded": "screen-only",
@@ -366,8 +367,7 @@
   },
   "menu:Scene:seed-group-set": {
     "by": "scene_arrange",
-    "partial": true,
-    "note": "시드 그룹에 넣기 — scene_arrange 의 seed_group(새 그룹·있는 그룹에 넣기, 화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05). 그룹 시드 값 정하기는 하지 않음"
+    "note": "시드 그룹에 넣기 — scene_arrange 의 seed_group(새 그룹·있는 그룹에 넣기, 화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05). 그룹 시드 값은 seed_set·seed_clear(2026-12-06)"
   },
   "menu:Scene:variant-apply-mask": {
     "later": "A6",
@@ -446,16 +446,17 @@
     "note": "이미지 삭제"
   },
   "recorded:deleteProjectRecorded": {
-    "later": "A5",
-    "note": "프로젝트 삭제"
+    "by": "scene_delete",
+    "note": "프로젝트 삭제 — scene_delete 의 target: project(휴지통이 있는 삭제 1단계 2026-12-06, 화면과 같은 deleteProjectRecorded — 앱 쪽 agentProjectTrashApp, 한 호출 = 전역 되돌리기 1항목). 다른 창에 열린 프로젝트·예약이 남은 프로젝트·내부 숨김 프로젝트는 거절. 씬 템플릿이면 sceneTemplate: true 로"
   },
   "recorded:importProjectScenesRecorded": {
     "excluded": "other-scope",
     "note": "다른 프로젝트·파일에서 씬 불러오기(덮어쓰기 포함 — 나중)"
   },
   "recorded:instantiateGlobalCharacterPresetsRecorded": {
-    "excluded": "other-scope",
-    "note": "글로벌 캐릭터 프리셋 → 프로젝트(나중 — 범위안 「넣지 않는 것」)"
+    "by": "character_preset_write",
+    "partial": true,
+    "note": "글로벌 캐릭터 프리셋 → 프로젝트 — character_preset_write 의 import_global(2026-12-06 실기 추가, 화면 「프로젝트로 복사」와 같은 이 기록 함수·한 호출 = 1항목). 화면의 「복사 + 적용」 한 항목은 아님(적용은 결과의 이름으로 다음 호출)"
   },
   "recorded:moveProjectsToFolderRecorded": {
     "by": "project_folder",
@@ -515,8 +516,8 @@
     "note": "화면의 「모두 변환」은 닫힘(위험 확인 창 + 되돌리기 일부 — 글로벌 프리셋·씬 이름·프로젝트 이름까지) — 에이전트는 좁은 범위의 prompt_replace(씬·프로젝트 사전 세팅·프로젝트 조각, 되돌리기 1항목)"
   },
   "recorded:restoreProjectRecorded": {
-    "later": "A5",
-    "note": "프로젝트 휴지통 복원"
+    "by": "trash_restore",
+    "note": "프로젝트 휴지통 복원 — trash_restore 의 target: project(2026-12-06, 화면과 같은 restoreProjectRecorded, 열지 않음, 같은 이름이 있으면 newName). 목록 = project_list 의 trash: true"
   },
   "recorded:restoreSceneFromTrashRecorded": {
     "by": "trash_restore",
@@ -847,11 +848,12 @@
   "toolbar:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 삭제·글로벌 프리셋 가져오기·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 글로벌 프리셋 가져오기는 import_global(2026-12-06 실기 추가). 삭제·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
   },
   "toolbar:delete-session": {
-    "later": "A5",
-    "note": "프로젝트 삭제"
+    "by": "scene_delete",
+    "partial": true,
+    "note": "지금 열린 프로젝트 삭제 — 에이전트는 이 창에 열린 프로젝트를 거절한다(지우면 창의 프로젝트가 닫힘). 다른 프로젝트를 연 뒤 scene_delete 의 target: project 로(2026-12-06)"
   },
   "toolbar:empty-image-trash": {
     "excluded": "exception",
@@ -919,7 +921,7 @@
   "toolbar:scene-template": {
     "by": "project_create",
     "partial": true,
-    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 이름 변경·삭제·지정 해제는 나중"
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 삭제 = scene_delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경·지정 해제는 나중"
   },
   "toolbar:scene-trash": {
     "excluded": "screen-only",
@@ -1014,8 +1016,7 @@
   },
   "undo:editSeedGroups": {
     "by": "scene_arrange",
-    "partial": true,
-    "note": "시드 그룹 넣기·빼기 — scene_arrange 의 seed_group·seed_ungroup 이 씬 구성 편집 묶음 안에서 이 기록으로(앱 쪽 agentSceneMarkApp, 한 호출 = 1항목, 빈 곳 메우기 1차 2026-12-05). 그룹 시드 값은 하지 않음"
+    "note": "시드 그룹 넣기·빼기·그룹 시드 값 — scene_arrange 의 seed_group·seed_ungroup(빈 곳 메우기 1차 2026-12-05)과 seed_set·seed_clear(2026-12-06 실기 추가 — 화면과 같은 setSceneSeedGroupSeed)가 씬 구성 편집 묶음 안에서 이 기록으로(앱 쪽 agentSceneMarkApp, 한 호출 = 1항목)"
   },
   "undo:editVariantFields": {
     "by": "scene_edit",

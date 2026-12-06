@@ -15,14 +15,20 @@
 //       「캐릭터 프롬프트로 적용」만) / 해제 = AppService.removeAppliedCharacterPresetsQuiet(토스트 없는 해제 코어 — 대상 = curSession)
 // · 사람 충돌 재료(characterPresetBlockForAgent): 캐릭터 프리셋 관리 창(appState.characterPresetsOpen)·순차 생성(cyclingSessionService.state —
 //   running·paused, agentProjectOpenApp 과 같은 조회). 읽기만.
+// · 글로벌 불러오기(import_global): 목록 읽기(characterPresetGlobalsForAgent — 안 읽혔으면 load, agentProjectBatchApp 과 같은 방식)와
+//   복사(instantiateGlobalCharacterPresetsForAgent — 화면 CharacterPresetEditor.handleLoadGlobal 과 같은 instantiateGlobalCharacterPresetsRecorded +
+//   GlobalCharacterPresetService.instantiateIntoSession, 되돌리기 1항목). 뜻(「X (글로벌)」 접미·같은 글로벌 사본 재사용·갱신·이미지 복사)은 서비스 그대로.
 import { runInAction } from 'mobx';
-import { cyclingSessionService } from '.';
+import { cyclingSessionService, globalCharacterPresetService } from '.';
 import { appState } from './AppService';
-import { editCharacterPresets, restoreCharacterState, snapCharacterState } from './presetUndo';
+import { editCharacterPresets, instantiateGlobalCharacterPresetsRecorded, restoreCharacterState, snapCharacterState } from './presetUndo';
 import { CharacterPreset } from './types';
 import type { Session } from './types';
+import { UNDO_TEXT } from './undoService';
 import type { UndoService } from './undoService';
 import type {
+  AgentGlobalCharacterPresetList,
+  AgentGlobalImportOutcome,
   AgentCharacterPresetBlock,
   AgentCharacterPresetReplace,
   AgentCharacterPresetRunOutcome,
@@ -185,4 +191,81 @@ export function applyCharacterPresetWriteForAgent(
     opts.service ? { service: opts.service } : {},
   );
   return outcome;
+}
+
+/** 글로벌 캐릭터 프리셋 목록 — 안 읽혔으면 읽는다(사람의 일괄 생성 탭·agentProjectBatchApp 과 같은 방식). 아무것도 쓰지 않는다. */
+export async function characterPresetGlobalsForAgent(): Promise<AgentGlobalCharacterPresetList> {
+  try {
+    if (!globalCharacterPresetService.loaded) await globalCharacterPresetService.load();
+  } catch {
+    /* 아래 loaded 로 판단 */
+  }
+  const ok = globalCharacterPresetService.loaded === true && globalCharacterPresetService.loadFailed !== true;
+  if (!ok) return { loaded: false, list: [] };
+  return {
+    loaded: true,
+    list: globalCharacterPresetService
+      .list()
+      .filter((e) => e && typeof e.id === 'string' && typeof e.name === 'string')
+      .map((e) => ({ id: e.id, name: e.name, updatedAt: typeof e.updatedAt === 'number' ? e.updatedAt : 0 })),
+  };
+}
+
+type GlobalImportStatus = 'added' | 'updated' | 'unchanged';
+
+/** 서비스 instantiateIntoSession 이 고를 길을 미리 읽는다(같은 판정 — fromGlobalId 링크 사본, 글로벌의 updatedAt 과 fromGlobalRev). 읽기만. */
+function globalImportStatusNow(session: Session, id: string): GlobalImportStatus {
+  const existing = session.getCharacterPresets().find((p) => p.fromGlobalId === id);
+  if (!existing) return 'added';
+  return existing.fromGlobalRev === globalCharacterPresetService.get(id)?.updatedAt ? 'unchanged' : 'updated';
+}
+
+/**
+ * 글로벌 캐릭터 프리셋을 프로젝트로 복사 — 화면 「프로젝트로 복사」(handleLoadGlobal)와 같은 instantiateGlobalCharacterPresetsRecorded(되돌리기 1항목,
+ * 복사한 이미지 파일은 되돌려도 남음 — 화면과 같음). 첫 복사는 부른 동기 흐름에서 시작되고, 둘째부터는 시작 전에 recheck 를 본다(문제면 그 항목 실패).
+ * 던지지 않는다.
+ */
+export async function instantiateGlobalCharacterPresetsForAgent(
+  session: Session,
+  ids: readonly string[],
+  recheck: () => string | null,
+  opts: { service?: UndoService } = {},
+): Promise<AgentGlobalImportOutcome> {
+  const entries = ids.map((id) => ({ id, name: globalCharacterPresetService.get(id)?.name ?? id }));
+  const statusOf: Record<string, GlobalImportStatus> = Object.create(null);
+  let started = false;
+  const instantiate = (id: string): Promise<CharacterPreset> => {
+    if (started) {
+      const why = recheck();
+      if (why) return Promise.reject(new Error(why));
+    }
+    started = true;
+    statusOf[id] = globalImportStatusNow(session, id);
+    return globalCharacterPresetService.instantiateIntoSession(session, id);
+  };
+  let presets: CharacterPreset[] = [];
+  let failures: { entry: { id: string; name: string }; error: any }[] = [];
+  try {
+    const r = await instantiateGlobalCharacterPresetsRecorded(
+      session,
+      entries,
+      instantiate,
+      (names) => UNDO_TEXT.agentCharacterPresetFromGlobal(names),
+      undefined,
+      opts.service ? { service: opts.service } : {},
+    );
+    presets = r.presets;
+    failures = r.failures;
+  } catch (e) {
+    return { items: ids.map((id) => ({ id, ok: false as const, reason: errText(e) })), changed: false };
+  }
+  const items = ids.map((id) => {
+    const failed = failures.find((f) => f.entry.id === id);
+    const preset = presets.find((p) => p.fromGlobalId === id);
+    if (failed || !preset) {
+      return { id, ok: false as const, reason: failed ? errText(failed.error) : '복사한 프리셋을 찾지 못했습니다.' };
+    }
+    return { id, ok: true as const, name: preset.name, status: statusOf[id] ?? 'added' };
+  });
+  return { items, changed: items.some((it) => it.ok && it.status !== 'unchanged') };
 }

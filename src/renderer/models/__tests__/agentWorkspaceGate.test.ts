@@ -234,6 +234,52 @@ describe('작업 공간 범위가 여전히 막는 것 / 막지 않는 것', () 
     });
   }
 
+  // 범위를 입력으로 정하는 정의(휴지통으로 보내기·되살리기 — 씬은 project, 프로젝트는 workspace): 같은 정의가 입력에 따라
+  // 위 두 열과 똑같이 판정된다. targetScenes 는 범위가 project 로 정해진 호출에서만 본다.
+  for (const kind of ['edit', 'delete'] as const) {
+    test.each(rows)(`${kind} · 범위가 입력에 따름: %s`, (_n, write, projectReason, workspaceReason) => {
+      const seen: FakeInput[] = [];
+      const def = fakeDef({
+        kind,
+        recovery: RECOVERY_OF[kind],
+        scope: (i) => (i.scenes.length === 0 ? 'workspace' : 'project'),
+        targetScenes: (i) => {
+          seen.push(i);
+          return targetScenes(i);
+        },
+      });
+      const verdictOf = (reason: string | null) => (reason === null ? { verdict: 'allow' } : { verdict: 'forbidden', reason });
+      const workspaceInput: FakeInput = { scenes: [] };
+      expect(judge(def, input, ctxOf(write), 'auto')).toEqual(verdictOf(projectReason));
+      expect(judge(def, workspaceInput, ctxOf(write), 'auto')).toEqual(verdictOf(workspaceReason));
+      // 작업 공간으로 정해진 호출은 targetScenes 를 부르지 않는다
+      expect(seen.includes(workspaceInput)).toBe(false);
+    });
+  }
+
+  test('범위 함수: 입력으로 정해지고, 모르는 값을 내면 조심스러운 쪽(project)', () => {
+    const byInput = fakeDef({ scope: (i) => (i.scenes.length === 0 ? 'workspace' : 'project') });
+    expect(actionScopeOf(byInput, { scenes: [] })).toBe('workspace');
+    expect(actionScopeOf(byInput, { scenes: ['a'] })).toBe('project');
+    const odd = fakeDef({ scope: (() => 'global') as any });
+    expect(actionScopeOf(odd, input)).toBe('project');
+    // 모르는 값을 낸 정의는 열린 프로젝트가 없으면 막힌다(작업 공간 범위로 새지 않음)
+    expect(judge(odd, input, ctxOf({ ...okWrite, projectOpen: false, lockMine: false }), 'auto')).toEqual({
+      verdict: 'forbidden',
+      reason: WRITE_REASON_NO_PROJECT,
+    });
+  });
+
+  test('등록 검사: scope 함수는 통과하고 targetScenes 와 함께 둘 수 있다(고정값 workspace 와는 여전히 함께 못 둠)', () => {
+    expect(() =>
+      validateActionDef(fakeDef({ scope: () => 'workspace', targetScenes: (i) => targetScenes(i) }) as any),
+    ).not.toThrow();
+    expect(() =>
+      validateActionDef(fakeDef({ scope: 'workspace', targetScenes: (i) => targetScenes(i) }) as any),
+    ).toThrow(/targetScenes/);
+    expect(() => validateActionDef(fakeDef({ scope: 42 as any }) as any)).toThrow(/scope/);
+  });
+
   test('read 는 범위와 무관하게 쓰기 재료를 보지 않는다(project_open 자리 — 방법 A)', () => {
     for (const [, write] of rows) {
       expect(judge(fakeDef({ kind: 'read', recovery: 'none-needed', scope: 'workspace' }), input, ctxOf(write), 'plan')).toEqual({
@@ -349,10 +395,19 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     const workspace = ['project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create'];
     const creates = ['project_create', 'project_batch_create'];
     const readOnlyOff = ['project_open', 'job_cancel'];
+    // 범위를 입력으로 정하는 정의(휴지통이 있는 삭제 묶음 2026-12-06) — 삭제·되살리기 둘뿐. target: project 만 workspace, 그 밖은 project.
+    const byInput = ['scene_delete', 'trash_restore'];
     for (const d of AGENT_ACTIONS.defs) {
-      const scope = workspace.includes(d.name) ? 'workspace' : undefined;
       const annotations = readOnlyOff.includes(d.name) ? { readOnlyHint: false } : undefined;
-      expect({ name: d.name, scope: d.scope, annotations: d.annotations }).toEqual({ name: d.name, scope, annotations });
+      if (byInput.includes(d.name)) {
+        expect({ name: d.name, scope: typeof d.scope, annotations: d.annotations }).toEqual({ name: d.name, scope: 'function', annotations });
+        expect(actionScopeOf(d, { target: 'project' })).toBe('workspace');
+        expect(actionScopeOf(d, { target: 'scene' })).toBe('project');
+        expect(actionScopeOf(d, {})).toBe('project');
+      } else {
+        const scope = workspace.includes(d.name) ? 'workspace' : undefined;
+        expect({ name: d.name, scope: d.scope, annotations: d.annotations }).toEqual({ name: d.name, scope, annotations });
+      }
       expect({ name: d.name, create: d.kind === 'create' }).toEqual({ name: d.name, create: creates.includes(d.name) });
       if (d.name === 'project_folder') expect(d.kind).toBe('edit');
       if (readOnlyOff.includes(d.name)) {

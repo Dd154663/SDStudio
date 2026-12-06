@@ -156,6 +156,8 @@ export interface AgentCharacterPresetView {
   characterReferences?: readonly unknown[];
   representativeImage?: string;
   fromGlobalId?: string;
+  /** 불러온 글로벌의 바뀐 시각(같은 글로벌 사본이 그대로인지 — character_preset_write 의 import_global 미리보기만) */
+  fromGlobalRev?: number;
 }
 
 /** 워크플로 정의(WorkFlowDef)에서 읽는 칸만. 변수 종류 'prompt' = addPromptVar 로 만든 프롬프트 칸. */
@@ -193,6 +195,19 @@ export interface AgentBinnedSceneView {
   originalName?: string;
   /** 에이전트가 넣었음(휴지통 표시) */
   byAgent?: true;
+}
+
+/**
+ * 프로젝트 휴지통 기록 하나(앱 쪽 models/agentProjectTrashApp.ts 가 trashService.getDeletedProjects 로 읽어 준다 — 휴지통이 있는 삭제 1단계).
+ * dir 은 신 배치 물리 폴더(같은 이름 공존을 가르는 내부 값 — 결과에 내지 않고 기록 번호의 재료로만), 구 배치는 없음.
+ */
+export interface AgentBinnedProjectView {
+  name: string;
+  /** 넣은 시각(ms — 기록이 없으면 0) */
+  deletedAt: number;
+  dir?: string;
+  /** 씬 템플릿이었음(휴지통 기록의 템플릿 몫에서 값싸게 알 수 있을 때만) */
+  sceneTemplate?: true;
 }
 
 /** 작업 공간의 폴더 하나(project_list — 사람 화면과 같은 순서로 온다) */
@@ -302,6 +317,8 @@ export interface AgentSeedGroupView {
   label: string;
   names: readonly string[];
   hasSeed: boolean;
+  /** 그룹 시드 값(있을 때만 — 화면 그룹 시드 입력의 값) */
+  seed?: number;
 }
 
 /** 이 프로젝트의 씬 북마크(프로젝트당 하나) */
@@ -345,6 +362,11 @@ export interface AgentReadDeps {
    * 이름에만 부른다. 던지면 그 항목은 「모름」(null). 없으면 모두 null.
    */
   projectOpenElsewhere?(name: string): Promise<boolean>;
+  /**
+   * 휴지통이 있는 삭제 1단계 — 프로젝트 휴지통 기록(앱 쪽 models/agentProjectTrashApp.ts — 사람의 프로젝트 휴지통 화면과 같은 조회, 읽기만).
+   * 읽지 못했으면 던진다. 없으면 project_list 의 trash·scene_delete/trash_restore 의 target: project 는 실행하지 않는다.
+   */
+  projectBin?(): Promise<readonly AgentBinnedProjectView[]>;
   /**
    * 묶음 3 — 이 창에 열린 프로젝트를 그 이름의 프로젝트로 바꾼다(앱 쪽 models/agentProjectOpenApp.ts — 사람이 일하는 중·다른 창 잠금이면
    * 거부하고 화면을 그대로 둔다). 던지지 않고 결과로 답한다. 없으면 project_open 은 실행하지 않는다.
@@ -511,17 +533,19 @@ async function projectOverview(_input: Record<string, never>, deps: AgentReadDep
 
 // ── 2. 씬 목록 ──
 
-/** 목록 한 번의 씬 이름 → 시드 그룹 이름표(그룹에 든 씬만 — 목록마다 한 번 계산). 못 읽으면 빈 표. */
-function seedGroupLabelsOf(deps: AgentReadDeps, session: AgentSessionView, type: 'scene' | 'inpaint'): ReadonlyMap<string, string> {
+type SeedLabel = { label: string; seed?: number };
+
+/** 목록 한 번의 씬 이름 → 시드 그룹 이름표·그룹 시드(그룹에 든 씬만 — 목록마다 한 번 계산). 못 읽으면 빈 표. */
+function seedGroupLabelsOf(deps: AgentReadDeps, session: AgentSessionView, type: 'scene' | 'inpaint'): ReadonlyMap<string, SeedLabel> {
   try {
     const groups = deps.sceneSeedGroups?.(session, type) ?? [];
-    return new Map(groups.flatMap((g) => g.names.map((n): [string, string] => [n, g.label])));
+    return new Map(groups.flatMap((g) => g.names.map((n): [string, SeedLabel] => [n, { label: g.label, seed: g.seed }])));
   } catch {
     return new Map();
   }
 }
 
-function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView, seedLabels?: ReadonlyMap<string, string>) {
+function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView, seedLabels?: ReadonlyMap<string, SeedLabel>) {
   const base: Record<string, unknown> = {
     name: scene.name,
     type: scene.type,
@@ -536,7 +560,11 @@ function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: Age
     base.slotCount = scene.slots?.length ?? 0;
   }
   const seedGroup = seedLabels?.get(scene.name);
-  if (seedGroup !== undefined) base.seedGroup = seedGroup;
+  if (seedGroup !== undefined) {
+    base.seedGroup = seedGroup.label;
+    // 그룹 시드 값(있을 때만 — scene_arrange 의 seed_set·seed_clear 로 바꾼다)
+    if (seedGroup.seed !== undefined) base.groupSeed = seedGroup.seed;
+  }
   base.revision = revisionOfScene(session, scene);
   return base;
 }

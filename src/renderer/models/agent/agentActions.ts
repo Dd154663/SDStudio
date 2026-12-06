@@ -23,9 +23,24 @@ export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'g
 export type ActionScope = 'project' | 'workspace';
 export const ACTION_SCOPES: readonly ActionScope[] = ['project', 'workspace'];
 
-/** 정의의 대상 범위(칸이 없으면 project). */
-export function actionScopeOf(def: { scope?: ActionScope }): ActionScope {
-  return def.scope ?? 'project';
+/**
+ * 정의의 scope 칸 — 값, 또는 입력에 따라 정하는 함수(recovery 와 같은 꼴). 함수는 한 도구가 「열린 프로젝트 안의 대상」과
+ * 「작업 공간의 대상」을 인자로 갈라 받을 때만 쓴다(휴지통으로 보내기·되살리기 — 씬은 project, 프로젝트는 workspace).
+ * 함수는 parse 를 통과한 입력만 보고 정한다(환경을 보지 않음 — 같은 입력이면 늘 같은 범위).
+ */
+export type ActionScopeOf<I> = ActionScope | ((input: I) => ActionScope);
+
+/**
+ * 정의의 대상 범위(칸이 없으면 project). 칸이 함수면 그 입력으로 정한다 — 함수가 모르는 값을 내면 조심스러운 쪽(project:
+ * 열림·미러·잠금·편집 중인 씬까지 본다)으로 본다.
+ */
+export function actionScopeOf<I>(def: { scope?: ActionScopeOf<I> }, input?: I): ActionScope {
+  const scope = def.scope;
+  if (typeof scope === 'function') {
+    const resolved = scope(input as I);
+    return resolved === 'workspace' ? 'workspace' : 'project';
+  }
+  return scope ?? 'project';
 }
 
 /** MCP annotations 의 칸(접속점이 종류에서 계산한 값 — agentEndpoint.annotationsForKind) */
@@ -149,8 +164,8 @@ export interface ActionDef<I = unknown, O = unknown, D = unknown> {
   /** 모델에게 주는 설명 */
   description: string;
   kind: ActionKind;
-  /** 대상 범위(선택 — 없으면 project, 열린 프로젝트). 위 ActionScope 참고. */
-  scope?: ActionScope;
+  /** 대상 범위(선택 — 없으면 project, 열린 프로젝트). 값 또는 입력에 따른 함수. 위 ActionScope·ActionScopeOf 참고. */
+  scope?: ActionScopeOf<I>;
   /**
    * MCP annotations 를 정의 단위로 덮어쓰는 칸(선택). 접속점은 종류의 값에 이 칸을 덮는다. 값은 ACTION_ANNOTATION_CAUTIOUS 의
    * 조심스러운 쪽만 허용된다(등록 검사).
@@ -253,11 +268,12 @@ export function validateActionDef(def: AnyActionDef<unknown>): void {
   } else if (typeof def.recovery !== 'function') {
     throw new ActionRegistryError(`${where}: recovery 가 없습니다.`);
   }
-  if (def.scope !== undefined && !ACTION_SCOPES.includes(def.scope)) {
-    throw new ActionRegistryError(`${where}: scope 는 'project' 또는 'workspace' 여야 합니다.`);
+  if (def.scope !== undefined && typeof def.scope !== 'function' && !ACTION_SCOPES.includes(def.scope)) {
+    throw new ActionRegistryError(`${where}: scope 는 'project' 또는 'workspace', 또는 입력에 따라 그 둘 중 하나를 내는 함수여야 합니다.`);
   }
   if (def.scope === 'workspace' && def.targetScenes !== undefined) {
     // 작업 공간 범위는 「편집 중인 씬」 판정을 하지 않는다 — 씬을 건드리는 정의는 열린 프로젝트 범위여야 한다.
+    // (scope 가 함수인 정의는 targetScenes 를 둘 수 있다 — 관문은 그 입력의 범위가 project 일 때만 targetScenes 를 본다.)
     throw new ActionRegistryError(`${where}: 작업 공간(workspace) 범위에는 targetScenes 를 둘 수 없습니다.`);
   }
   if (def.annotations !== undefined) {

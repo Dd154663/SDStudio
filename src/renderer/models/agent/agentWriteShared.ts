@@ -49,6 +49,12 @@ import type {
 import type { AgentDeepCopyInspection } from './agentProjectDeepCopy';
 import type { AgentFolderRunOutcome, AgentFolderRunRequest, AgentFolderSidecarState } from './agentProjectFolder';
 import type { AgentBatchAxisInfo, AgentBatchCreateOutcome, AgentBatchCreateRequest } from './agentProjectBatch';
+import type {
+  AgentProjectBinOutcome,
+  AgentProjectBinRequest,
+  AgentProjectBringBackOutcome,
+  AgentProjectBringBackRequest,
+} from './agentProjectBin';
 
 // ── 입력 상한 ──
 
@@ -227,6 +233,20 @@ export interface AgentWriteOps {
     steps: readonly AgentCharacterPresetStep[],
     label: string,
   ): AgentCharacterPresetRunOutcome;
+  /**
+   * 글로벌 캐릭터 프리셋 목록(character_preset_write 의 import_global — 앱 쪽 models/agentCharacterPresetApp.ts). 아직 안 읽혔으면 읽는다
+   * (project_batch_create 의 축 읽기와 같은 방식). 아무것도 쓰지 않는다. loaded false = 읽기 실패.
+   */
+  characterPresetGlobals?(): Promise<AgentGlobalCharacterPresetList>;
+  /**
+   * 글로벌 캐릭터 프리셋을 프로젝트로 복사 — 화면 「프로젝트로 복사」와 같은 instantiateGlobalCharacterPresetsRecorded(되돌리기 1항목, 이미지 복사).
+   * 첫 복사는 이 호출의 동기 흐름에서 시작된다. 둘째부터는 시작 전에 recheck(동기)를 보고, 문제가 있으면 그 항목은 실패로 담는다. 던지지 않는다.
+   */
+  instantiateGlobalCharacterPresets?(
+    session: AgentSessionView,
+    ids: readonly string[],
+    recheck: () => string | null,
+  ): Promise<AgentGlobalImportOutcome>;
   // ── image_attach(바깥 이미지 파일 붙이기 — 2026-12-05 사용자 결정: 이미지 파일 한정·복사만). 실제 호출은 앱 쪽 models/agentImageAttachApp.ts ──
   /**
    * 레퍼런스 모델 사정 — 전역 생성 모델(config.modelVersion 을 화면의 편집기와 같이 정규화)과 그 모델이 캐릭터 레퍼런스를 받는가
@@ -318,6 +338,8 @@ export interface AgentWriteOps {
     sceneWrite(names: readonly string[]): string;
     /** 캐릭터 프리셋 쓰기 — 「에이전트: 캐릭터 프리셋 쓰기: A」·「… 3개」, 순서만이면 「에이전트: 캐릭터 프리셋 순서 바꾸기」 */
     characterPresetWrite?(names: readonly string[]): string;
+    /** 글로벌 캐릭터 프리셋 불러오기 — 「에이전트: 글로벌 캐릭터 프리셋을 프로젝트로 복사: A」·「… N개를 프로젝트로 복사」 */
+    characterPresetFromGlobal?(names: readonly string[]): string;
     /**
      * 이미지 붙이기 — 캐릭터 프리셋 = 「에이전트: 캐릭터 프리셋 이미지 붙이기: A」, 공용 설정(preset null) = 「에이전트: 레퍼런스 추가 N장」,
      * 붙이는 것 없이 고치기만(editCount > 0 — 붙이는 것이 있으면 부르는 쪽이 0 을 줌) = 「에이전트: 캐릭터 프리셋 레퍼런스 고치기: A」·
@@ -336,6 +358,10 @@ export interface AgentWriteOps {
     sceneBin(names: readonly string[]): string;
     /** 씬 되살리기의 「에이전트가 한 일」 이름표 — 되돌리기 항목은 화면과 같은 이름표(「휴지통 복원: 씬 …」) */
     sceneBringBack(names: readonly string[]): string;
+    /** 프로젝트를 프로젝트 휴지통으로(휴지통이 있는 삭제 1단계 — 한 호출 = 전역 되돌리기 1항목의 이름표). 모두 씬 템플릿이면 「씬 템플릿」 */
+    projectBin?(names: readonly string[], allSceneTemplates: boolean): string;
+    /** 프로젝트 휴지통에서 되살리기(한 호출 = 전역 되돌리기 1항목의 이름표) */
+    projectBringBack?(names: readonly string[]): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -410,6 +436,27 @@ export interface AgentWriteOps {
    * 같은 불러오기(sessionService.get). 아무것도 쓰지 않는다(불러오기의 부수 효과는 사람 경로와 같음). 던지지 않는다.
    */
   sceneTemplateScenes?(template: string, current: AgentSessionView): Promise<AgentSceneTemplateScenes>;
+  // ── 휴지통이 있는 삭제 1단계 — 프로젝트(숨김 씬 템플릿 포함)를 프로젝트 휴지통으로·되살리기. 실제 호출은 앱 쪽 models/agentProjectTrashApp.ts ──
+  /** 저장소 배치 — workspace = 저장소 v2(물리 폴더별 휴지통), legacy = 구 배치(이름 하나에 휴지통 하나). 동기, 읽기만. */
+  projectStorageLayout?(): 'workspace' | 'legacy';
+  /**
+   * 구 배치에서 그 이름의 프로젝트 휴지통 파일(사람의 휴지통 화면에 보이지 않는 옛 파일 포함)이 있는가 — 구 배치의 삭제는 그 파일을 확인 없이
+   * 영구 삭제하므로 있으면 거부한다. 읽기만, 확인하지 못하면 던진다. 신 배치는 false.
+   */
+  legacyProjectBinned?(name: string): Promise<boolean>;
+  /** 프로젝트 이름으로 쓸 수 없는 사유(projectPaths.invalidProjectName 과 같은 판정). 쓸 수 있으면 null. 동기. */
+  projectNameInvalid?(name: string): string | null;
+  /**
+   * 프로젝트를 프로젝트 휴지통으로 — 대상마다 차례로: 직전 동기 재확인(req.recheck) → 다른 창 잠금 조회 → (구 배치면 같은 이름 휴지통 파일 조회)
+   * → 다시 동기 재확인 → 사람 화면과 같은 기록 함수(deleteProjectRecorded). 호출 전체가 전역 되돌리기 1항목. 실패한 대상 뒤는 skipped.
+   * 열지 않는다. 던지지 않고 결과로 답한다. 동시에 둘은 하지 않는다(두 번째 = in-progress).
+   */
+  binProjects?(req: AgentProjectBinRequest, signal?: AbortSignal): Promise<AgentProjectBinOutcome>;
+  /**
+   * 프로젝트 휴지통에서 되살리기 — 대상마다 차례로: 휴지통 다시 읽기 → 동기 재확인(req.recheck) → 사람 화면과 같은 기록 함수
+   * (restoreProjectRecorded). 되살린 프로젝트는 열지 않는다. 호출 전체가 전역 되돌리기 1항목. 던지지 않고 결과로 답한다.
+   */
+  bringBackProjects?(req: AgentProjectBringBackRequest, signal?: AbortSignal): Promise<AgentProjectBringBackOutcome>;
 }
 
 /** 씬 템플릿 만들기 요청 — source 없음 = 빈 씬 템플릿(name 필수), 있음 = 그 프로젝트의 이미지 없는 사본(name 없으면 「원본 이름 복사본」) */
@@ -605,6 +652,22 @@ export type AgentCharacterPresetRunOutcome =
   | { ok: true; changed: boolean }
   | { ok: false; reason: 'not-current' | 'no-workflow' | 'shrank' | 'failed'; detail?: string };
 
+/** 글로벌 캐릭터 프리셋 목록(id·이름·글로벌의 바뀐 시각 — 프로젝트 사본의 fromGlobalRev 와 비교) */
+export interface AgentGlobalCharacterPresetList {
+  loaded: boolean;
+  list: readonly { id: string; name: string; updatedAt: number }[];
+}
+
+/** 글로벌 불러오기 결과 — 항목별(준 순서). status = 실행 직전 판정(added 추가·updated 사본 갱신·unchanged 그대로). name = 프로젝트 안 이름 */
+export interface AgentGlobalImportOutcome {
+  items: readonly (
+    | { id: string; ok: true; name: string; status: 'added' | 'updated' | 'unchanged' }
+    | { id: string; ok: false; reason: string }
+  )[];
+  /** 기록 전후의 캐릭터 상태가 실제로 다름 */
+  changed: boolean;
+}
+
 /** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
 export type AgentArrangeStep =
   /** columns(묶음 3 파트 3-9) = 처음 내용 — 열마다 조각 글 목록. 없으면 화면 「씬 추가」와 같은 빈 조각 하나. */
@@ -624,7 +687,9 @@ export type AgentArrangeStep =
   /** names 를 anchor 씬이 든 그룹에(그룹은 실행 시점에 anchor 의 그룹으로 찾는다 — 앞 단계가 만든 그룹도) — assignScenesToSeedGroup */
   | { kind: 'seed_join'; anchor: string; names: readonly string[] }
   /** names 를 그룹에서 뺌(removeScenesFromSeedGroups) */
-  | { kind: 'seed_leave'; names: readonly string[] };
+  | { kind: 'seed_leave'; names: readonly string[] }
+  /** anchor 씬이 든 그룹의 그룹 시드(없음 = 비움) — 화면 그룹 시드 입력과 같은 setSceneSeedGroupSeed(그룹은 실행 시점에 anchor 로 찾는다) */
+  | { kind: 'seed_value'; anchor: string; seed?: number };
 
 /** 씬 템플릿의 생성 씬 하나(앱 쪽 불러오기가 준 것 — 템플릿 순서) */
 export interface AgentSceneTemplateScene {
@@ -680,7 +745,9 @@ export type AgentArrangeLabelOp =
   | { op: 'add_from_template'; template: string; count: number }
   /** 시드 그룹에 넣음(새 그룹·있는 그룹) — count = 그룹이 바뀐 씬 수 */
   | { op: 'seed_group'; count: number }
-  | { op: 'seed_ungroup'; count: number };
+  | { op: 'seed_ungroup'; count: number }
+  /** 그룹 시드 정하기(seed 있음)·비우기 — label = 그 그룹의 이름표(새 그룹이면 null) */
+  | { op: 'seed_set' | 'seed_clear'; label: string | null };
 
 export type AgentPresetLabelOp =
   | { op: 'add'; name: string }

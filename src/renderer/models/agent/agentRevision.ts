@@ -427,6 +427,28 @@ export function binnedSceneRevision(project: RevisionProject, item: RevisionBinn
   });
 }
 
+/** 프로젝트 휴지통 기록 하나의 재료(이름·신 배치 물리 폴더·넣은 시각 — 휴지통이 있는 삭제 1단계) */
+export interface RevisionBinnedProject {
+  name: string;
+  /** 신 배치 물리 폴더(같은 이름 공존을 가른다 — 결과에 내지 않고 번호의 재료로만). 구 배치는 없음 */
+  dir?: string;
+  deletedAt: number;
+}
+
+/**
+ * 프로젝트 휴지통 기록 하나의 번호 — 이름·물리 폴더·넣은 시각. 작업 공간은 프로젝트에 속하지 않아 프로젝트 부분은 작업 공간 고정 키.
+ * 삭제 결과(scene_delete 의 target: project)·읽기(project_list 의 trash: true)·되살리기 대조(trash_restore 의 target: project)가 모두 이 함수
+ * 하나를 쓴다. 되살린 뒤 같은 이름을 다시 지우면 시각·폴더가 달라 번호가 바뀐다(읽은 그 기록만 되살리게).
+ */
+export function binnedProjectRevision(item: RevisionBinnedProject): string {
+  return makeRevision(WORKSPACE_REVISION_PROJECT, {
+    kind: 'projectTrashItem',
+    name: item.name,
+    dir: item.dir ?? '',
+    deletedAt: item.deletedAt,
+  });
+}
+
 /** 씬 휴지통 목록 번호 — 기록들(슬롯 이름 순으로 정렬한 슬롯·종류·시각). 쪽을 나눠 읽는 동안 목록이 바뀌었는지 보는 값. */
 export function binnedSceneListRevision(project: RevisionProject, items: readonly RevisionBinnedScene[]): string {
   const rows = items

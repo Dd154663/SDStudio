@@ -532,6 +532,28 @@ export class TrashProjects extends TrashScenes {
     return result;
   }
 
+  // 읽기 전용 조회(2026-12-06 에이전트 휴지통이 있는 삭제) — 구 배치에서 그 이름의 .deleted 파일이 루트·폴더 어디든 있는가.
+  // 활성 동명 옆의 고아도 센다(getDeletedProjects 는 고아를 숨긴다). 구 배치 삭제(SessionService.delete → purgeDeletedProject)는 이것을
+  // 확인 없이 영구 삭제하므로 에이전트는 있으면 거부한다. 스캔 실오류는 throw(모르면 거부). 신 배치는 해당 없음(false).
+  async hasLegacyDeletedProjectFile(name: string): Promise<boolean> {
+    this.ensureLoaded();
+    if (isWorkspaceLayout()) return false;
+    return (await this.scanProjectFiles('.deleted')).has(name);
+  }
+
+  // 읽기 전용 조회(2026-12-06) — 휴지통 프로젝트 1개의 사이드카 스냅숏을 꺼내지 않고 본다(takeProjectSidecar 와 같은 고르기 규칙).
+  peekProjectSidecar(name: string, dir?: string): ProjectSidecarSnapshot | undefined {
+    this.ensureLoaded();
+    const rec = this.data.projects[name];
+    if (!rec) return undefined;
+    if (isWorkspaceLayout() && dir) {
+      if (rec.sidecars && dir in rec.sidecars) return normalizeProjectSidecar(rec.sidecars[dir]);
+      if (rec.sidecar !== undefined && !(rec.dirs && dir in rec.dirs)) return normalizeProjectSidecar(rec.sidecar);
+      return undefined;
+    }
+    return normalizeProjectSidecar(rec.sidecar);
+  }
+
   // 신 배치에서 .deleted 를 지운 폴더에 남는 project.json.bak(쓰기 회전 잔해)도
   // 함께 지운다 — 남겨두면 "본문·삭제본 없음+.bak 있음" 상태가 되어 스캔의
   // .bak 자가치유가 삭제된 프로젝트를 부활시킨다.

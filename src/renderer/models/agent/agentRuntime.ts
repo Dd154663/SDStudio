@@ -35,6 +35,7 @@ import { agentWriteOps } from './agentWriteRuntime';
 import { requestAgentConfirm } from '../agentConfirmApp';
 import { projectOpenInOtherWindow, readAgentProjectList } from '../agentProjectListApp';
 import { openProjectForAgent } from '../agentProjectOpenApp';
+import { readProjectBinForAgent } from '../agentProjectTrashApp';
 import { agentJobsPort } from '../agentJobsApp';
 import { sceneBookmarkForAgent, sceneSeedGroupsForAgent } from '../agentSceneMarkApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
@@ -65,6 +66,8 @@ export function agentRuntimeDeps(): AgentReadDeps {
     // 묶음 3 — 작업 공간 스냅숏(메모리 값만 — 목록 재스캔·프로젝트 로드·저장 없음)과 다른 창 잠금 조회(읽기만)
     projectList: readAgentProjectList,
     projectOpenElsewhere: projectOpenInOtherWindow,
+    // 휴지통이 있는 삭제 1단계 — 프로젝트 휴지통 기록(사람의 프로젝트 휴지통 화면과 같은 조회, 읽기만). 폴더 밖 models/agentProjectTrashApp.ts
+    projectBin: readProjectBinForAgent,
     // 묶음 3 — 이 창의 프로젝트 바꾸기(project_open). 대입·잠금·「사람이 일하는 중」 판정은 이 폴더 밖(models/agentProjectOpenApp.ts)에만 있다.
     openProject: openProjectForAgent,
     // 빈 곳 메우기 1차 — 시드 그룹(화면 메뉴와 같은 listSceneSeedGroups)·씬 북마크(전역 bookmarks.json) 읽기. 폴더 밖 models/agentSceneMarkApp.ts

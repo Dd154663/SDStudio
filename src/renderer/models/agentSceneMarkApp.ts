@@ -6,7 +6,8 @@
 // · 시드 그룹 쓰기: 화면 우클릭 메뉴(AppContextMenu.configureSceneSeedGroup·removeSceneSeedGroup)와 같은 함수 —
 //   새 그룹 = createSceneSeedGroup, 있는 그룹에 넣기 = assignScenesToSeedGroup(그 그룹에 시드가 있으면 넣은 씬도 그 시드를 따름 — 그룹의 뜻),
 //   빼기 = removeScenesFromSeedGroups. 기록은 화면과 같은 editSeedGroups(그 종류 씬 전부의 그룹 키) — 실행기가 씬 구성 편집의 묶음 안에서
-//   단계 전체를 감싸 부른다(한 호출 = 되돌리기 1항목). 그룹 시드 값(setSceneSeedGroupSeed)은 두지 않는다.
+//   단계 전체를 감싸 부른다(한 호출 = 되돌리기 1항목). 그룹 시드 값 = 화면 그룹 시드 입력(SceneQueueControl)과 같은
+//   setSceneSeedGroupSeed(정하기·비우기 — 그룹의 모든 씬), 같은 editSeedGroups 기록 안에서.
 // · 북마크 읽기(sceneBookmarkForAgent): SessionService.getSceneBookmark(전역 bookmarks.json, 프로젝트당 1개) — 읽기만.
 // · 북마크 쓰기(setSceneBookmarkForAgent): sceneStructureUndo.setSceneBookmarkRecorded(절대값 — 토글과 같은 service.run·이름표).
 //   첫 await 전에 저장이 시작된다(service.run 이 apply 를 바로 부름). 저장이 끝난 뒤 기록된다.
@@ -18,6 +19,7 @@ import {
   listSceneSeedGroups,
   readSceneSeedGroup,
   removeScenesFromSeedGroups,
+  setSceneSeedGroupSeed,
 } from './sceneSeedGroups';
 import type { SeedGroupScene } from './sceneSeedGroups';
 import { setSceneBookmarkRecorded } from './sceneStructureUndo';
@@ -34,6 +36,7 @@ export function sceneSeedGroupsForAgent(session: Session, type: 'scene' | 'inpai
     label: g.label,
     names: g.scenes.map((sc) => sc.name),
     hasSeed: g.seed !== undefined,
+    ...(g.seed !== undefined ? { seed: g.seed } : {}),
   }));
 }
 
@@ -55,7 +58,7 @@ export function recordSeedGroupsForAgent<R>(
   return editSeedGroups(session, label, mutate, { type, ...(opts.service ? { service: opts.service } : {}) });
 }
 
-type SeedStep = Extract<AgentArrangeStep, { kind: 'seed_new' | 'seed_join' | 'seed_leave' }>;
+type SeedStep = Extract<AgentArrangeStep, { kind: 'seed_new' | 'seed_join' | 'seed_leave' | 'seed_value' }>;
 
 /**
  * 시드 그룹 단계 하나(준비 단계가 사본에서 된다고 확인한 것) — 화면 메뉴와 같은 함수. 기록은 부르는 쪽(recordSeedGroupsForAgent).
@@ -67,6 +70,13 @@ export function applySeedGroupStepForAgent(session: Session, type: 'scene' | 'in
     if (!sc) throw new Error(`시드 그룹: 씬 「${name}」을(를) 찾지 못했습니다.`);
     return sc;
   };
+  if (step.kind === 'seed_value') {
+    const id = readSceneSeedGroup(sceneOf(step.anchor))?.id;
+    if (!id || !setSceneSeedGroupSeed(session, id, step.seed, type)) {
+      throw new Error(`시드 그룹: 「${step.anchor}」 씬의 그룹 시드를 바꾸지 못했습니다.`);
+    }
+    return;
+  }
   const scenes = step.names.map(sceneOf);
   if (step.kind === 'seed_new') {
     if (!createSceneSeedGroup(session, scenes)) throw new Error('시드 그룹: 새 그룹을 만들지 못했습니다.');

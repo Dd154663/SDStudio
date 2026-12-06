@@ -359,7 +359,8 @@ describe('④ 분류표 연결 — later A5·A6 줄은 표의 행을 가리키�
   const fromRows = new Set(ROWS.flatMap((r) => r.coverage ?? []));
 
   test('A5·A6 줄마다 행 또는 사유', () => {
-    expect(later.length).toBeGreaterThanOrEqual(45);
+    // 2026-12-06 휴지통이 있는 삭제 1단계 — 프로젝트 삭제·복원 다섯 줄이 later A5 에서 by(scene_delete·trash_restore)로 옮겨 가 48 → 43
+    expect(later.length).toBeGreaterThanOrEqual(43);
     expect(later.filter((k) => !fromRows.has(k) && !(k in OUTSIDE)).map((k) => `${k}: 표의 행 coverage 에 넣거나 coverageOutside 에 61건 밖 사유를 적으세요`)).toEqual([]);
   });
 

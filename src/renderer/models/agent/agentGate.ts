@@ -129,12 +129,15 @@ export function blockedForWorkspaceWrite(w: AgentWriteReadiness): string | null 
   return null;
 }
 
-/** 쓰기 가능 판정(③). 통과면 null. 대상 범위가 workspace 면 blockedForWorkspaceWrite. */
+/**
+ * 쓰기 가능 판정(③). 통과면 null. 대상 범위가 workspace 면 blockedForWorkspaceWrite.
+ * 범위는 이 입력으로 정한다(정의의 scope 가 함수일 수 있음 — actionScopeOf). 범위가 workspace 로 정해진 호출은 targetScenes 를 보지 않는다.
+ */
 export function blockedForWrite<I, D>(def: ActionDef<I, unknown, D>, input: I, ctx: ActionContext<D>): string | null {
   const w = ctx.write;
   // 상태 모름(재료를 모으지 못함)은 두 범위 모두 막는다
   if (!w) return WRITE_REASON_UNKNOWN;
-  if (actionScopeOf(def) === 'workspace') return blockedForWorkspaceWrite(w);
+  if (actionScopeOf(def, input) === 'workspace') return blockedForWorkspaceWrite(w);
   if (!w.projectOpen) return WRITE_REASON_NO_PROJECT;
   if (w.readOnlyMirror) return WRITE_REASON_MIRROR;
   if (!w.lockMine) return w.lockFree === true ? WRITE_REASON_LOCK_PENDING : WRITE_REASON_LOCK;

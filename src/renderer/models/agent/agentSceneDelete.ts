@@ -12,6 +12,8 @@
 //   중간에 실패하면 뒤 대상은 건너뛴다. 끝나면(기다림 뒤 동기로) 묶음을 commit — 지운 씬 전부가 되돌리기 1항목.
 // · 전부 아니면 전무가 아니다 — 대상별 「휴지통으로 감 / 실패(사유) / 건너뜀」, 지운 씬마다 휴지통 안 이름과 그 기록의 번호(trash_restore 입력).
 // · 씬 목록을 직접 건드리거나 휴지통 서비스를 부르지 않는다 — 휴지통 이동이 확인된 뒤에만 씬을 목록에서 빼는 일은 기록기 안의 서비스가 한다.
+// · 휴지통이 있는 삭제 1단계(2026-12-06): target: 'project' 갈래 — 프로젝트(숨김 씬 템플릿 포함)를 프로젝트 휴지통으로(agentProjectBin.ts).
+//   target 생략 = 'scene' = 위의 씬 동작 그대로(옛 모양의 호출이 그대로 통한다). 범위는 입력으로 정한다(scope 함수 — 씬 project, 프로젝트 workspace).
 
 import { AGENT_TRASH_RETENTION_DAYS } from '../agentTrashMark';
 import { ActionInputError, readArgs } from './agentActions';
@@ -43,17 +45,41 @@ import {
 import type { AsyncWriteOutcome, EachTargetResult, Prepared, WriteProblem } from './agentWriteShared';
 import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+import { parseProjectBinFields, runProjectBin } from './agentProjectBin';
+import type { ProjectBinInput } from './agentProjectBin';
 
 export interface SceneBinInput {
+  /** 씬 갈래에는 칸이 없다(target 생략·'scene') — 프로젝트 갈래와 가르는 표시 */
+  target?: undefined;
   type: 'scene' | 'inpaint';
   listRevision: string;
   names: string[];
 }
 
+/** scene_delete 의 입력 — 씬 갈래(target 생략·'scene') 또는 프로젝트 갈래(target: 'project') */
+export type SceneDeleteInput = SceneBinInput | ProjectBinInput;
+
 // ── 1. 입력 검증 ──
 
+export const SCENE_DELETE_TARGETS = ['scene', 'project'] as const;
+
+/** scene_delete 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
+export function parseBinRequest(args: unknown): SceneDeleteInput {
+  const obj = readArgs(args, ['target', 'type', 'list_revision', 'names']);
+  const target = obj.target;
+  if (target !== undefined && target !== 'scene' && target !== 'project') {
+    throw new ActionInputError("target 은 'scene' 또는 'project' 여야 합니다(생략 = 'scene').");
+  }
+  if (target === 'project') return parseProjectBinFields(obj, SCENE_DELETE_MAX);
+  return sceneBinFields(obj);
+}
+
+/** 씬 갈래만(옛 모양) — target 칸을 받지 않는다 */
 export function parseSceneBin(args: unknown): SceneBinInput {
-  const obj = readArgs(args, ['type', 'list_revision', 'names']);
+  return sceneBinFields(readArgs(args, ['type', 'list_revision', 'names']));
+}
+
+function sceneBinFields(obj: Record<string, unknown>): SceneBinInput {
   const typeRaw = obj.type;
   if (typeRaw !== undefined && typeRaw !== 'scene' && typeRaw !== 'inpaint') {
     throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
@@ -345,14 +371,17 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneBinInput, previewO
 
 // ── 5. 행동 정의 ──
 
-export const SCENE_DELETE_DEF: ActionDef<SceneBinInput, AgentToolResult, AgentReadDeps> = {
+export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_delete',
   title: '씬 삭제(휴지통으로)',
   description: SCENE_DELETE_DESCRIPTION,
   kind: 'delete',
+  // 씬 = 열린 프로젝트 안(열림·미러·잠금·편집 중인 씬까지 관문이 봄), 프로젝트 = 작업 공간(열린 프로젝트가 없어도 됨)
+  scope: (input) => (input.target === 'project' ? 'workspace' : 'project'),
   inputSchema: {
     type: 'object',
     properties: {
+      target: { type: 'string', enum: [...SCENE_DELETE_TARGETS] },
       type: {
         type: 'string',
         enum: ['scene', 'inpaint'],
@@ -372,16 +401,23 @@ export const SCENE_DELETE_DEF: ActionDef<SceneBinInput, AgentToolResult, AgentRe
     required: ['list_revision', 'names'],
     additionalProperties: false,
   },
-  parse: parseSceneBin,
-  // 사람이 지울 때는 확인 창이 뜬다(조건부 — 뜨는 쪽). 되살릴 길 = 씬 휴지통(관문 계산상 열림 — 표 A5)
+  parse: parseBinRequest,
+  // 사람이 지울 때는 확인 창이 뜬다(씬은 조건부 — 뜨는 쪽, 프로젝트·씬 템플릿은 늘). 되살릴 길 = 씬 휴지통·프로젝트 휴지통(표 A5·A1·A4)
   humanConfirm: true,
   recovery: 'trash',
-  targetScenes: (input): readonly AgentSceneRef[] => input.names.map((name) => ({ type: input.type, name })),
+  targetScenes: (input): readonly AgentSceneRef[] =>
+    input.target === 'project' ? [] : input.names.map((name) => ({ type: input.type, name })),
   available: writerAvailable,
-  describe: (input) =>
-    input.names.length === 1
+  describe: (input) => {
+    if (input.target === 'project') {
+      return input.names.length === 1 ? `「${input.names[0]}」 프로젝트를 휴지통으로` : `프로젝트 ${input.names.length}개를 휴지통으로`;
+    }
+    return input.names.length === 1
       ? `「${input.names[0]}」 씬을 휴지통으로`
-      : `${sceneKindWord(input.type)} 씬 ${input.names.length}개를 휴지통으로`,
-  run: (input, ctx) => executeAsyncWrite(ctx, steps(ctx, input, false), false),
-  preview: (input, ctx) => executeAsyncWrite(ctx, steps(ctx, input, true), true),
+      : `${sceneKindWord(input.type)} 씬 ${input.names.length}개를 휴지통으로`;
+  },
+  run: (input, ctx) =>
+    input.target === 'project' ? runProjectBin(input, ctx, false) : executeAsyncWrite(ctx, steps(ctx, input, false), false),
+  preview: (input, ctx) =>
+    input.target === 'project' ? runProjectBin(input, ctx, true) : executeAsyncWrite(ctx, steps(ctx, input, true), true),
 };

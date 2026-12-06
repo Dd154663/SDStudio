@@ -10,6 +10,8 @@
 //   준비 단계에서 전부 검사하고(없음·번호 다름·같은 이름 씬 있음·두 번) 하나라도 걸리면 아무것도 시작하지 않는다. 통과하면 차례로(applyEachInOrder),
 //   **대상마다 서비스 호출 직전(동기)에 같은 기록이 아직 휴지통에 있는지·이름이 비었는지 다시 확인**한다. 전부 아니면 전무가 아니다.
 //   되살린 씬의 이름 = 휴지통 안 이름, 자리 = 그 종류 목록 맨 끝(서비스 동작 그대로 — 원래 이름·자리로 되돌리지 않음).
+// · 휴지통이 있는 삭제 1단계(2026-12-06): trash_restore 의 target: 'project' 갈래 — 프로젝트 휴지통에서 되살리기(agentProjectBin.ts, 열지 않음).
+//   target 생략 = 'scene' = 위의 씬 동작 그대로. 범위는 입력으로 정한다(scope 함수 — 씬 project, 프로젝트 workspace).
 
 import { ActionInputError, optInt, readArgs } from './agentActions';
 import type { ActionContext, ActionDef } from './agentActions';
@@ -19,6 +21,7 @@ import { okResult, pageTooLarge } from './agentReadShared';
 import { binnedSceneListRevision, binnedSceneRevision, revisionOfScene, sceneListRevisionOfSession } from './agentRevision';
 import {
   AGENT_RESULT_MAX_BYTES,
+  PROJECT_NAME_MAX_LENGTH,
   SCENE_NAME_MAX_LENGTH,
   TRASH_LIST_DEFAULT_LIMIT,
   TRASH_LIST_MAX_LIMIT,
@@ -49,7 +52,9 @@ import {
 import type { AsyncWriteOutcome, EachTargetResult, Prepared, WriteProblem } from './agentWriteShared';
 import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import type { AgentBinnedSceneView, AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
-import { SCENE_BIN_RETENTION_NOTE } from './agentSceneDelete';
+import { SCENE_BIN_RETENTION_NOTE, SCENE_DELETE_TARGETS } from './agentSceneDelete';
+import { parseProjectBringBackItem, runProjectBringBack } from './agentProjectBin';
+import type { ProjectBringBackInput } from './agentProjectBin';
 
 // ── 공용: 휴지통 읽기 ──
 
@@ -141,20 +146,45 @@ export interface BringBackItem {
 }
 
 export interface BringBackInput {
+  /** 씬 갈래에는 칸이 없다(target 생략·'scene') — 프로젝트 갈래와 가르는 표시 */
+  target?: undefined;
   items: BringBackItem[];
 }
 
+/** trash_restore 의 입력 — 씬 갈래(target 생략·'scene') 또는 프로젝트 갈래(target: 'project') */
+export type TrashRestoreInput = BringBackInput | ProjectBringBackInput;
+
+export const BRING_BACK_NEW_NAME_PROJECT_ONLY = "newName 은 프로젝트를 되살릴 때만 씁니다(target: 'project').";
+
+/** trash_restore 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
+export function parseBringBackRequest(args: unknown): TrashRestoreInput {
+  const obj = readArgs(args, ['target', 'items']);
+  const target = obj.target;
+  if (target !== undefined && target !== 'scene' && target !== 'project') {
+    throw new ActionInputError("target 은 'scene' 또는 'project' 여야 합니다(생략 = 'scene').");
+  }
+  const raws = itemArray(obj, 'items', TRASH_RESTORE_MAX);
+  if (target === 'project') {
+    const items = raws.map((raw, at) => parseProjectBringBackItem(readItemArgs(raw, `items[${at}]`, ['name', 'revision', 'newName']), `items[${at}]`));
+    return { target: 'project', items };
+  }
+  return { items: raws.map((raw, at) => sceneBringBackItem(raw, at, true)) };
+}
+
+/** 씬 갈래만(옛 모양) — target·newName 칸을 받지 않는다 */
 export function parseBringBack(args: unknown): BringBackInput {
   const obj = readArgs(args, ['items']);
-  const items = itemArray(obj, 'items', TRASH_RESTORE_MAX).map((raw, at): BringBackItem => {
-    const w = `items[${at}]`;
-    const o = readItemArgs(raw, w, ['name', 'revision']);
-    return {
-      name: itemString(o, 'name', w, SCENE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string,
-      revision: itemString(o, 'revision', w, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string,
-    };
-  });
-  return { items };
+  return { items: itemArray(obj, 'items', TRASH_RESTORE_MAX).map((raw, at) => sceneBringBackItem(raw, at, false)) };
+}
+
+function sceneBringBackItem(raw: unknown, at: number, knowsNewName: boolean): BringBackItem {
+  const w = `items[${at}]`;
+  const o = readItemArgs(raw, w, knowsNewName ? ['name', 'revision', 'newName'] : ['name', 'revision']);
+  if (o.newName !== undefined) throw new ActionInputError(`${w}: ${BRING_BACK_NEW_NAME_PROJECT_ONLY}`);
+  return {
+    name: itemString(o, 'name', w, SCENE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string,
+    revision: itemString(o, 'revision', w, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string,
+  };
 }
 
 export const BRING_BACK_PREPARE_HEAD =
@@ -364,14 +394,17 @@ function bringBackSteps(ctx: ActionContext<AgentReadDeps>, input: BringBackInput
   };
 }
 
-export const TRASH_RESTORE_DEF: ActionDef<BringBackInput, AgentToolResult, AgentReadDeps> = {
+export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, AgentReadDeps> = {
   name: 'trash_restore',
   title: '씬 휴지통에서 되살리기',
   description: TRASH_RESTORE_DESCRIPTION,
   kind: 'edit',
+  // 씬 = 열린 프로젝트 안, 프로젝트 = 작업 공간(열린 프로젝트가 없어도 됨)
+  scope: (input) => (input.target === 'project' ? 'workspace' : 'project'),
   inputSchema: {
     type: 'object',
     properties: {
+      target: { type: 'string', enum: [...SCENE_DELETE_TARGETS] },
       items: {
         type: 'array',
         minItems: 1,
@@ -385,6 +418,7 @@ export const TRASH_RESTORE_DEF: ActionDef<BringBackInput, AgentToolResult, Agent
               minLength: 1,
               maxLength: REVISION_MAX_LENGTH,
             },
+            newName: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
           },
           required: ['name', 'revision'],
           additionalProperties: false,
@@ -394,13 +428,19 @@ export const TRASH_RESTORE_DEF: ActionDef<BringBackInput, AgentToolResult, Agent
     required: ['items'],
     additionalProperties: false,
   },
-  parse: parseBringBack,
-  // 사람의 복원에는 확인 창이 없고 되돌리기 기록이 있다(되살리기는 안전한 쪽) — 편집으로 본다
+  parse: parseBringBackRequest,
+  // 사람의 복원에는 확인 창이 없고 되돌리기 기록이 있다(되살리기는 안전한 쪽 — 씬·프로젝트 모두) — 편집으로 본다
   humanConfirm: false,
   recovery: 'undo',
   available: writerAvailable,
-  describe: (input) =>
-    input.items.length === 1 ? `휴지통에서 「${input.items[0].name}」 씬 되살리기` : `휴지통에서 씬 ${input.items.length}개 되살리기`,
-  run: (input, ctx) => executeAsyncWrite(ctx, bringBackSteps(ctx, input), false),
-  preview: (input, ctx) => executeAsyncWrite(ctx, bringBackSteps(ctx, input), true),
+  describe: (input) => {
+    const what = input.target === 'project' ? '프로젝트' : '씬';
+    return input.items.length === 1
+      ? `휴지통에서 「${input.items[0].name}」 ${what} 되살리기`
+      : `휴지통에서 ${what} ${input.items.length}개 되살리기`;
+  },
+  run: (input, ctx) =>
+    input.target === 'project' ? runProjectBringBack(input, ctx, false) : executeAsyncWrite(ctx, bringBackSteps(ctx, input), false),
+  preview: (input, ctx) =>
+    input.target === 'project' ? runProjectBringBack(input, ctx, true) : executeAsyncWrite(ctx, bringBackSteps(ctx, input), true),
 };

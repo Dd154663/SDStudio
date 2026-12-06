@@ -51,11 +51,13 @@ export const TRASH_RESTORE_MAX = 20;
 export const TRASH_LIST_DEFAULT_LIMIT = 30;
 export const TRASH_LIST_MAX_LIMIT = 100;
 
+// 휴지통이 있는 삭제 1단계(2026-12-06): 두 도구에 target(생략 = 씬, project = 프로젝트·씬 템플릿 — 프로젝트 휴지통)을 더했다.
+// 거부 조건(열린 프로젝트·예약·다른 창·저장소 배치)은 설명에 넣지 않고 실패 사유에서 알린다.
 export const SCENE_DELETE_DESCRIPTION =
-  '씬을 이미지와 함께 씬 휴지통으로 보냅니다(한 종류, 하나씩 차례로; list_revision = scene_list 의 listRevision). 결과의 휴지통 안 이름·revision 으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
+  '씬이나 프로젝트를 휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로, list_revision = scene_list 의 listRevision). target: project = 프로젝트·씬 템플릿(프로젝트 휴지통으로, list_revision = project_list 의 listRevision). 결과의 이름·revision 으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
 
 export const TRASH_RESTORE_DESCRIPTION =
-  '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 scene_list 의 trash: true 나 scene_delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요.';
+  '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 scene_list 의 trash: true 나 scene_delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요. target: project = 프로젝트 휴지통의 프로젝트(열지 않음). 이름과 revision 은 project_list 의 trash: true 나 삭제 결과에서, 같은 이름의 프로젝트가 있으면 newName.';
 
 // ── 작업 공간 읽기(묶음 3 — project_list). 정의는 agentProjectList.ts, 설명·상한만 여기에. ──
 
@@ -65,7 +67,7 @@ export const PROJECT_LIST_MAX_LIMIT = 300;
 export const PROJECT_FOLDER_MAX_LENGTH = 1000;
 
 export const PROJECT_LIST_DESCRIPTION =
-  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision 을 읽습니다(folder 생략 = 전체, \'\' = 최상위만). projectTemplates·characterPresets 는 project_create·project_batch_create 입력용.';
+  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision 을 읽습니다(folder 생략 = 전체, \'\' = 최상위만). projectTemplates·characterPresets 는 project_create·project_batch_create 입력용. trash: true = 프로젝트 휴지통 목록.';
 
 // ── 이 창의 프로젝트 바꾸기(묶음 3 — project_open). 정의는 agentProjectOpen.ts, 설명·상한만 여기에. ──
 

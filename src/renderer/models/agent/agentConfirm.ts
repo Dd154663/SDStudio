@@ -267,6 +267,28 @@ function capLines(lines: readonly string[]): string[] {
   return lines.length > CONFIRM_LINES_MAX ? shown.concat([`· 외 ${lines.length - CONFIRM_LINES_MAX}건`]) : shown;
 }
 
+/**
+ * scene_delete·trash_restore 의 target: 'project' 미리보기 → 「· 프로젝트 「a」 → 프로젝트 휴지통」·「· 휴지통의 「a」 → 프로젝트 「b」로 되살리기」
+ * (휴지통이 있는 삭제 1단계). 씬 갈래는 줄 없이 요약만(종전 그대로).
+ */
+function projectBinLines(tool: string, p: any): string[] {
+  if (p?.target !== 'project') return [];
+  if (tool === 'scene_delete') {
+    const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
+    const lines = capLines(list.map((v: any) => `· ${v?.sceneTemplate ? '씬 템플릿' : '프로젝트'} ${sceneNameOf(v?.name)} → 프로젝트 휴지통`));
+    const refused = Array.isArray(p?.refused) ? p.refused.length : 0;
+    return refused > 0 ? lines.concat([`· 거부될 항목 ${refused}개가 있어 실제로는 아무것도 지우지 않습니다.`]) : lines;
+  }
+  const list = Array.isArray(p?.toRestore) ? p.toRestore : [];
+  return capLines(
+    list.map((v: any) =>
+      v?.restoreAs && v.restoreAs !== v.name
+        ? `· 휴지통의 ${sceneNameOf(v?.name)} → 프로젝트 ${sceneNameOf(v.restoreAs)}로 되살리기(열지 않음)`
+        : `· 휴지통의 프로젝트 ${sceneNameOf(v?.name)} 되살리기(열지 않음)`,
+    ),
+  );
+}
+
 /** scene_arrange 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 3) */
 function arrangeOpLine(v: any): string {
   switch (v?.op) {
@@ -411,6 +433,7 @@ export function buildAgentConfirmText(input: {
   else if (input.tool === 'preset_arrange') lines = presetArrangeLines(p);
   else if (input.tool === 'piece_edit') lines = pieceEditLines(p);
   else if (input.tool === 'prompt_replace') lines = replaceLines(p);
+  else if (input.tool === 'scene_delete' || input.tool === 'trash_restore') lines = projectBinLines(input.tool, p);
   return [CONFIRM_TEXT.head, clipText(input.summary, 120)]
     .concat(lines.length > 0 ? [lines.join('\n')] : [])
     .concat([CONFIRM_TEXT.foot(seconds)])

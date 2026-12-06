@@ -3,7 +3,8 @@
 //
 // · 사용자 결정(2026-12-05): 적용·해제를 함께 넣는다 / 이지 모드 적용은 넣지 않는다(「캐릭터 프롬프트로 적용」만) / 적용 중인 프리셋의 글을 고쳐도
 //   화면처럼 적용분은 그대로 두고 결과의 notes 로 알린다(같은 호출의 apply 에 그 이름이 있으면 다시 적용됨) / 삭제는 없다(목록에 없는 프리셋은
-//   그대로) / 받지 않는 칸: vibes·characterReferences·representativeImage·fromGlobalId·fromGlobalRev. 글로벌 캐릭터 프리셋은 다루지 않는다.
+//   그대로) / 받지 않는 칸: vibes·characterReferences·representativeImage·fromGlobalId·fromGlobalRev. 글로벌 캐릭터 프리셋 자체는 고치지 않고,
+//   import_global(2026-12-06 실기 빈 곳)로 화면 「프로젝트로 복사」와 같이 이 프로젝트에 불러오기만 한다(아래 4b — 혼자만 쓰는 칸).
 // · 이름은 **준 그대로만** 만든다(화면의 복제·추가는 겹치면 숫자를 붙이지만 에이전트 쪽은 말없이 이름이 바뀌지 않게 거부). 이름 검사 = 화면의
 //   이름 입력 창과 같은 nameRules.validateName(kind 'characterPreset', 대소문자만 다른 이름도 겹침으로) + 앞뒤 공백 거부 + **정수 꼴 이름 거부**
 //   (저장할 때 Object.fromEntries 로 객체 키가 되는데, 정수 꼴 키는 JS 규칙상 늘 앞으로 몰려 다시 열면 순서가 바뀐다).
@@ -34,14 +35,17 @@ import { characterPresetListRevision } from './agentRevision';
 import { AGENT_RESULT_MAX_BYTES, PRESET_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   ALL_OR_NOTHING_HEAD,
+  executeAsyncWrite,
   executeWrite,
   itemString,
   NO_WRITER,
+  PARTIAL_CHANGE_NOTE,
   PREVIEW_NOTE,
   readItemArgs,
   refusal,
   requireWriteSession,
   REVISION_MAX_LENGTH,
+  REVISION_OTHER_PROJECT,
   revisionProblem,
   sizedPreview,
   sizedResult,
@@ -50,6 +54,7 @@ import {
   WRITE_TEXT_MAX_LENGTH,
 } from './agentWriteShared';
 import type {
+  AgentGlobalImportOutcome,
   AgentCharacterPresetBlock,
   AgentCharacterPresetStep,
   AgentCharacterPresetTextField,
@@ -308,7 +313,16 @@ export interface CharacterPresetWriteInput {
   order?: string[];
   apply: string[];
   unapply: string[];
+  /** import_global — 프로젝트로 불러올 글로벌 캐릭터 프리셋 id(project_list 의 characterPresets). 이 칸은 혼자 쓴다 */
+  globalIds?: string[];
 }
+
+/** import_global 의 id 수 상한 */
+export const CHARACTER_PRESET_IMPORT_MAX = 20;
+/** import_global 의 id 글자 수 상한 */
+export const CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH = 200;
+export const CHARACTER_PRESET_IMPORT_ALONE =
+  'import_global 은 혼자 씁니다 — presets·order·apply·unapply 는 빼고, 불러온 뒤 결과의 imported[].name(프로젝트 안 이름)으로 다시 부르세요.';
 
 const ITEM_KEYS = ['name', 'new_name', 'copy_from', ...CHARACTER_PRESET_TEXT_FIELDS];
 
@@ -326,8 +340,27 @@ function nameList(obj: Record<string, unknown>, key: string, max: number): strin
 }
 
 export function parseCharacterPresetWrite(args: unknown): CharacterPresetWriteInput {
-  const obj = readArgs(args, ['revision', 'presets', 'order', 'apply', 'unapply']);
+  const obj = readArgs(args, ['revision', 'presets', 'order', 'apply', 'unapply', 'import_global']);
   const revision = itemString(obj, 'revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
+  if (obj.import_global !== undefined) {
+    const raw = obj.import_global;
+    if (!Array.isArray(raw) || raw.length === 0) {
+      throw new ActionInputError('import_global 은 글로벌 캐릭터 프리셋 id 1개 이상의 배열이어야 합니다(project_list 의 characterPresets 의 id).');
+    }
+    if (raw.length > CHARACTER_PRESET_IMPORT_MAX) throw new ActionInputError(`import_global 은 한 번에 ${CHARACTER_PRESET_IMPORT_MAX}개까지입니다. 나눠서 부르세요.`);
+    const globalIds = raw.map((v: unknown, i: number) => {
+      if (typeof v !== 'string' || v.length === 0 || v.length > CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH) {
+        throw new ActionInputError(`import_global[${i}] 는 project_list 의 characterPresets 에 있는 id(1~${CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH}자)여야 합니다.`);
+      }
+      return v;
+    });
+    const dup = globalIds.find((v, i) => globalIds.indexOf(v) !== i);
+    if (dup !== undefined) throw new ActionInputError(`import_global 에 「${dup}」 를 두 번 넣었습니다.`);
+    if (obj.presets !== undefined || obj.order !== undefined || obj.apply !== undefined || obj.unapply !== undefined) {
+      throw new ActionInputError(CHARACTER_PRESET_IMPORT_ALONE);
+    }
+    return { revision, presets: [], apply: [], unapply: [], globalIds };
+  }
   let presets: CharacterPresetItemInput[] = [];
   if (obj.presets !== undefined) {
     const list = obj.presets;
@@ -363,7 +396,7 @@ export function parseCharacterPresetWrite(args: unknown): CharacterPresetWriteIn
     if (dup !== undefined) throw new ActionInputError(`${key} 에 「${dup}」 를 두 번 넣었습니다.`);
   }
   if (presets.length === 0 && order === undefined && apply.length === 0 && unapply.length === 0) {
-    throw new ActionInputError('presets·order·apply·unapply 중 하나 이상을 넣으세요.');
+    throw new ActionInputError('presets·order·apply·unapply 중 하나 이상을 넣으세요(글로벌 불러오기는 import_global 하나만).');
   }
   return { revision, presets, ...(order !== undefined ? { order } : {}), apply, unapply };
 }
@@ -431,6 +464,8 @@ export function planCharacterPresetWrite(
   snap: CharacterPresetSnapshot,
   input: CharacterPresetWriteInput,
   block: AgentCharacterPresetBlock,
+  /** 글로벌 캐릭터 프리셋(읽을 수 있었을 때만) — copy_from 이 글로벌 이름·id 와 맞으면 사유에 import_global 을 알린다 */
+  globals?: readonly { id: string; name: string }[],
 ): CharacterPresetPlanResult {
   let problems: WriteProblem[] = [];
   const problem = (item: string, reason: string) => {
@@ -533,7 +568,14 @@ export function planCharacterPresetWrite(
     if (it.copyFrom !== undefined) {
       const src = list.find((x) => x.name === it.copyFrom);
       if (!src) {
-        problem(where, `copy_from 「${it.copyFrom}」 프리셋이 (그 항목 직전의) 목록에 없습니다. preset_detail(characterPresets: true)로 이름을 확인하세요.`);
+        const global = globals?.find((g) => g.id === it.copyFrom || g.name === it.copyFrom);
+        problem(
+          where,
+          `copy_from 「${it.copyFrom}」 프리셋이 (그 항목 직전의) 목록에 없습니다. ` +
+            (global
+              ? `글로벌 캐릭터 프리셋 「${global.name}」(id ${global.id})과 맞습니다 — 글로벌 프리셋은 import_global 에 id 를 넣어 먼저 프로젝트로 불러오세요.`
+              : 'preset_detail(characterPresets: true)로 이름을 확인하세요.'),
+        );
         continue;
       }
       base = src.fields;
@@ -628,6 +670,7 @@ export function prepareCharacterPresetWrite(
   session: AgentSessionView,
   deps: AgentReadDeps,
   input: CharacterPresetWriteInput,
+  globals?: readonly { id: string; name: string }[],
 ): Prepared<CharacterPresetWritePlan> {
   const blockNow = deps.writer?.characterPresetBlockNow;
   if (!blockNow || !deps.writer?.applyCharacterPresetWrite) return { ok: false, result: refusal(NO_WRITER, []) };
@@ -635,7 +678,7 @@ export function prepareCharacterPresetWrite(
   const current = characterPresetRevisionOfSnapshot(session, snap);
   const bad = revisionProblem(input.revision, current, 'list');
   if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: '캐릭터 프리셋 목록', reason: bad }]) };
-  const planned = planCharacterPresetWrite(snap, input, blockNow());
+  const planned = planCharacterPresetWrite(snap, input, blockNow(), globals);
   if (!planned.ok) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, planned.problems) };
   return {
     ok: true,
@@ -712,13 +755,13 @@ function reportCharacterPresetWrite(
   }));
 }
 
-function steps(ctx: ActionContext<AgentReadDeps>, input: CharacterPresetWriteInput) {
+function steps(ctx: ActionContext<AgentReadDeps>, input: CharacterPresetWriteInput, globals?: readonly { id: string; name: string }[]) {
   const session = requireWriteSession(ctx.deps);
   // 실행기가 돌려준 「실제로 바뀌었는가」(결과의 되돌리기 칸) — 이 호출 하나 안에서만
   let changedNow = false;
   return {
     session,
-    prepare: () => prepareCharacterPresetWrite(session, ctx.deps, input),
+    prepare: () => prepareCharacterPresetWrite(session, ctx.deps, input, globals),
     preview: previewCharacterPresetWrite,
     apply: (plan: CharacterPresetWritePlan) => {
       const writer = ctx.deps.writer;
@@ -745,6 +788,203 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: CharacterPresetWriteInp
   };
 }
 
+// ── 4b. 글로벌 불러오기(import_global — 기다림이 끼는 길, 혼자만) ──
+//
+// 화면 「프로젝트로 복사」(CharacterPresetEditor.handleLoadGlobal)와 같은 길: 실행기 instantiateGlobalCharacterPresets(앱 쪽
+// instantiateGlobalCharacterPresetsRecorded + instantiateIntoSession — 되돌리기 1항목). 뜻은 서비스 그대로(겹치면 「X (글로벌)」, 같은 글로벌
+// 사본이 그대로면 unchanged·바뀌었으면 updated·없으면 added, 바이브·레퍼런스·대표 이미지 복사 — 되돌려도 복사한 파일은 남음).
+// 글로벌 목록은 executeAsyncWrite 앞에서 읽어 둔다(안 읽혔으면 load). 준비 단계는 개정 번호·사람 충돌(관리 창·순차 생성)·모르는 id 를 본다.
+// 첫 복사는 확인이 끝난 동기 흐름에서 시작되고, 둘째부터는 시작 전에 같은 판정(지금 창의 프로젝트·관리 창·순차 생성)을 다시 본다 — 문제면
+// 그 항목부터 실패로 답한다(앞 항목은 이미 들어감 — 결과에 항목별로).
+
+export type CharacterPresetImportStatus = 'added' | 'updated' | 'unchanged';
+
+interface ImportItemPlan {
+  id: string;
+  globalName: string;
+  status: CharacterPresetImportStatus;
+  /** 이미 있는 사본(updated·unchanged)의 지금 이름 */
+  name?: string;
+}
+
+interface ImportPlan {
+  session: AgentSessionView;
+  revision: string;
+  items: ImportItemPlan[];
+}
+
+type GlobalsLoad =
+  | { ok: true; list: readonly { id: string; name: string; updatedAt: number }[] }
+  | { ok: false; result: AgentToolResult };
+
+export const CHARACTER_PRESET_GLOBALS_UNREADABLE =
+  '글로벌 캐릭터 프리셋 목록을 읽지 못해 불러오지 않았습니다(읽기 실패 — 사용자에게 알려 주세요).';
+
+async function loadGlobals(deps: AgentReadDeps): Promise<GlobalsLoad> {
+  const read = deps.writer?.characterPresetGlobals;
+  if (!read || !deps.writer?.instantiateGlobalCharacterPresets) return { ok: false, result: refusal(NO_WRITER, []) };
+  try {
+    const r = await read();
+    if (!r.loaded) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: 'import_global', reason: CHARACTER_PRESET_GLOBALS_UNREADABLE }]) };
+    return { ok: true, list: r.list };
+  } catch (e) {
+    const d = e instanceof Error && e.message ? `(${e.message})` : '';
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: 'import_global', reason: `${CHARACTER_PRESET_GLOBALS_UNREADABLE}${d}` }]) };
+  }
+}
+
+export function prepareCharacterPresetImport(
+  session: AgentSessionView,
+  deps: AgentReadDeps,
+  input: CharacterPresetWriteInput,
+  globals: readonly { id: string; name: string; updatedAt: number }[],
+): Prepared<ImportPlan> {
+  const blockNow = deps.writer?.characterPresetBlockNow;
+  if (!blockNow || !deps.writer?.instantiateGlobalCharacterPresets) return { ok: false, result: refusal(NO_WRITER, []) };
+  const snap = characterPresetSnapshotOf(session);
+  const current = characterPresetRevisionOfSnapshot(session, snap);
+  const bad = revisionProblem(input.revision, current, 'list');
+  if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: '캐릭터 프리셋 목록', reason: bad }]) };
+  const block = blockNow();
+  let problems: WriteProblem[] = [];
+  if (block.managerOpen) problems = problems.concat([{ item: '캐릭터 프리셋 관리 창', reason: CHARACTER_PRESET_MANAGER_OPEN }]);
+  if (block.cycling) problems = problems.concat([{ item: '순차 생성', reason: CHARACTER_PRESET_CYCLING }]);
+  const ids = input.globalIds ?? [];
+  const unknown = ids.filter((id) => !globals.some((g) => g.id === id));
+  if (unknown.length > 0) {
+    problems = problems.concat([
+      {
+        item: 'import_global',
+        reason: `모르는 글로벌 캐릭터 프리셋 id ${unknown.map((x) => `「${x}」`).join(', ')} — 아래 globalCharacterPresets 의 id 를 그대로 넣으세요`,
+      },
+    ]);
+  }
+  if (problems.length > 0) {
+    return {
+      ok: false,
+      result: refusal(
+        ALL_OR_NOTHING_HEAD,
+        problems,
+        unknown.length > 0 ? { unknownGlobalIds: unknown, globalCharacterPresets: globals.map((g) => ({ id: g.id, name: g.name })) } : {},
+      ),
+    };
+  }
+  const local = session.characterPresets ? Array.from(session.characterPresets.values()) : [];
+  // 서비스 instantiateIntoSession 과 같은 판정(fromGlobalId 링크 사본 — 글로벌의 updatedAt 과 fromGlobalRev 가 같으면 그대로)
+  const items = ids.map((id): ImportItemPlan => {
+    const g = globals.find((x) => x.id === id)!;
+    const existing = local.find((p) => p?.fromGlobalId === id);
+    if (!existing) return { id, globalName: g.name, status: 'added' };
+    return { id, globalName: g.name, status: existing.fromGlobalRev === g.updatedAt ? 'unchanged' : 'updated', name: existing.name };
+  });
+  return { ok: true, plan: { session, revision: current, items }, edits: [], fingerprint: JSON.stringify([current, items]) };
+}
+
+const importChanges = (plan: ImportPlan) => plan.items.some((it) => it.status !== 'unchanged');
+
+function globalCopySteps(ctx: ActionContext<AgentReadDeps>, input: CharacterPresetWriteInput, globals: GlobalsLoad & { ok: true }) {
+  const session = requireWriteSession(ctx.deps);
+  const deps = ctx.deps;
+  const fromGlobalLabel = (names: readonly string[]) => deps.writer?.undoLabels.characterPresetFromGlobal?.(names) ?? '';
+  const okNames = (o: AgentGlobalImportOutcome) => o.items.flatMap((it) => (it.ok ? [it.name] : []));
+  /** 둘째 복사부터 시작 전에 보는 같은 판정(동기) — 문제면 사유 */
+  const recheck = (plan: ImportPlan) => (): string | null => {
+    if (deps.getSession() !== plan.session) return REVISION_OTHER_PROJECT;
+    const b = deps.writer?.characterPresetBlockNow?.();
+    if (!b) return NO_WRITER;
+    if (b.managerOpen) return CHARACTER_PRESET_MANAGER_OPEN;
+    if (b.cycling) return CHARACTER_PRESET_CYCLING;
+    return null;
+  };
+  const report = (plan: ImportPlan, outcome: AgentGlobalImportOutcome | null, savedNow: boolean) => {
+    const imported = outcome
+      ? outcome.items.flatMap((it) => (it.ok ? [{ id: it.id, name: it.name, status: it.status }] : []))
+      : plan.items.map((it) => ({ id: it.id, name: it.name ?? it.globalName, status: it.status }));
+    const failed = outcome ? outcome.items.flatMap((it) => (it.ok ? [] : [{ id: it.id, reason: it.reason }])) : [];
+    const changed = !!outcome?.changed;
+    if (imported.length === 0 && failed.length > 0) {
+      return refusal(
+        '글로벌 캐릭터 프리셋을 하나도 불러오지 못했습니다(프리셋 목록은 그대로입니다).',
+        failed.map((f) => ({ item: `import_global 「${f.id}」`, reason: f.reason })),
+        { project: plan.session.name, revision: characterPresetRevisionOf(plan.session) },
+      );
+    }
+    return sizedResult(
+      {
+        ok: true,
+        project: plan.session.name,
+        imported,
+        ...(failed.length > 0 ? { failed, note: '일부를 불러오지 못했습니다 — 앞의 항목은 이미 들어갔습니다(failed 의 사유를 보고 다시 부르세요).' } : {}),
+        revision: characterPresetRevisionOf(plan.session),
+        undo: changed
+          ? { label: fromGlobalLabel(outcome ? okNames(outcome) : []), note: `${UNDO_HINT} 복사한 이미지 파일은 되돌려도 남습니다.` }
+          : { label: null, note: '바뀐 값이 없어 되돌리기 기록도 없습니다.' },
+        ...(savedNow ? { savedNow: true } : {}),
+      },
+      () => ({ ok: true, project: plan.session.name, imported: imported.map(({ name, status }) => ({ name, status })), failedCount: failed.length }),
+    );
+  };
+  return {
+    session,
+    prepare: () => prepareCharacterPresetImport(session, deps, input, globals.list),
+    preview: (plan: ImportPlan) =>
+      sizedPreview({
+        ok: true,
+        preview: true,
+        note: `${PREVIEW_NOTE} added 의 이름은 겹치면 「이름 (글로벌)」처럼 바뀝니다.`,
+        project: plan.session.name,
+        imported: plan.items.map((it) => ({ id: it.id, name: it.name ?? it.globalName, status: it.status })),
+        revision: plan.revision,
+      }),
+    hasChanges: importChanges,
+    // 씬·공용 설정을 건드리지 않는다(프로젝트 캐릭터 프리셋 목록만) — 대상 없음
+    targets: () => ({ scenes: [] as AgentSceneRef[], workflow: false }),
+    // 첫 await 전에 실행기 호출(그 안의 첫 복사)이 시작된다(executeAsyncWrite 규칙 1)
+    applyAsync: (plan: ImportPlan) => {
+      const run = deps.writer?.instantiateGlobalCharacterPresets;
+      if (!run) return Promise.reject(new Error(NO_WRITER));
+      return run(plan.session, plan.items.map((it) => it.id), recheck(plan));
+    },
+    report: (plan: ImportPlan, _style: PromptStyleCheckResult, extra: { savedNow: boolean; outcome: AgentGlobalImportOutcome | null }) =>
+      report(plan, extra.outcome, extra.savedNow),
+    reportFailure: (plan: ImportPlan, error: unknown) =>
+      refusal(
+        `글로벌 캐릭터 프리셋을 불러오지 못했습니다: ${error instanceof Error && error.message ? error.message : String(error)} ${PARTIAL_CHANGE_NOTE}`,
+        [],
+        { project: plan.session.name },
+      ),
+    mayHaveChangedOnFailure: () => true,
+    activity: (plan: ImportPlan, outcome: AgentGlobalImportOutcome) => {
+      const names = okNames(outcome);
+      return { tool: 'character_preset_write' as const, label: fromGlobalLabel(names), changedCount: names.length, targets: names };
+    },
+  };
+}
+
+async function runCharacterPresetWrite(
+  input: CharacterPresetWriteInput,
+  ctx: ActionContext<AgentReadDeps>,
+  previewOnly: boolean,
+): Promise<AgentToolResult> {
+  if (input.globalIds !== undefined) {
+    const globals = await loadGlobals(ctx.deps);
+    if (!globals.ok) return globals.result;
+    return executeAsyncWrite(ctx, globalCopySteps(ctx, input, globals), previewOnly);
+  }
+  // copy_from 이 프로젝트에 없을 때 글로벌과 맞는지 알리려고 목록을 읽어 둔다(읽을 수 있을 때만 — 못 읽으면 지금 사유 그대로)
+  let globals: readonly { id: string; name: string }[] | undefined;
+  const read = ctx.deps.writer?.characterPresetGlobals;
+  if (read && input.presets.some((it) => it.copyFrom !== undefined)) {
+    try {
+      const r = await read();
+      if (r.loaded) globals = r.list;
+    } catch {
+      globals = undefined;
+    }
+  }
+  return executeWrite(ctx, steps(ctx, input, globals), previewOnly);
+}
+
 // ── 5. 행동 정의 ──
 
 // 속성 설명 = 그 칸 하나에만 해당하는 내용(상한 100자), 본문 = 칸을 가로지르는 규칙(처리 순서·이름 기준).
@@ -758,7 +998,7 @@ const NAMES_PROP = (max: number, description?: string) =>
 const TEXT_PROP = (max: number, description?: string) => withDescription({ type: 'string', maxLength: max }, description);
 
 export const CHARACTER_PRESET_WRITE_DESCRIPTION =
-  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). 삭제는 하지 않고, presets 에 적지 않은 프리셋은 그대로 둡니다. 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 바이브는 바꾸지 못하고 레퍼런스·대표 이미지는 image_attach 로 붙입니다.';
+  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). 삭제는 하지 않고, presets 에 적지 않은 프리셋은 그대로 둡니다. 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 바이브는 바꾸지 못하고 레퍼런스·대표 이미지는 image_attach 로 붙입니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
 
 export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'character_preset_write',
@@ -801,6 +1041,13 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
         '지금 고른 작업 종류에 적용(캐릭터 프롬프트·UC 와 그 프리셋의 바이브·레퍼런스가 실림).',
       ),
       unapply: NAMES_PROP(CHARACTER_PRESET_APPLY_MAX, '그 프리셋으로 적용된 항목만 뺌.'),
+      import_global: {
+        type: 'array',
+        minItems: 1,
+        maxItems: CHARACTER_PRESET_IMPORT_MAX,
+        items: { type: 'string', minLength: 1, maxLength: CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH },
+        description: 'project_list 의 characterPresets id(혼자만).',
+      },
     },
     required: ['revision'],
     additionalProperties: false,
@@ -814,6 +1061,7 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
     ctx.deps.writer?.applyCharacterPresetWrite && ctx.deps.writer.characterPresetBlockNow ? true : NO_WRITER,
   describe: (input) => {
     const parts = [
+      ...(input.globalIds ? [`글로벌 불러오기 ${input.globalIds.length}개`] : []),
       ...(input.presets.length > 0 ? [`프리셋 ${input.presets.length}개`] : []),
       ...(input.order ? ['순서'] : []),
       ...(input.apply.length > 0 ? [`적용 ${input.apply.length}개`] : []),
@@ -821,6 +1069,6 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
     ];
     return `캐릭터 프리셋 쓰기(${parts.join('·')})`;
   },
-  run: (input, ctx) => executeWrite(ctx, steps(ctx, input), false),
-  preview: (input, ctx) => executeWrite(ctx, steps(ctx, input), true),
+  run: (input, ctx) => runCharacterPresetWrite(input, ctx, false),
+  preview: (input, ctx) => runCharacterPresetWrite(input, ctx, true),
 };

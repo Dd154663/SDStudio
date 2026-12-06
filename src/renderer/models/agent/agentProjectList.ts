@@ -11,7 +11,7 @@ import type { ActionDef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { toolError } from './agentEndpoint';
 import { okResult, pageTooLarge } from './agentReadShared';
-import { projectListRevision } from './agentRevision';
+import { binnedProjectRevision, projectListRevision } from './agentRevision';
 import {
   AGENT_RESULT_MAX_BYTES,
   PROJECT_FOLDER_MAX_LENGTH,
@@ -19,7 +19,7 @@ import {
   PROJECT_LIST_DESCRIPTION,
   PROJECT_LIST_MAX_LIMIT,
 } from './agentToolDefs';
-import type { AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
+import type { AgentBinnedProjectView, AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
 
 export const PROJECT_LIST_UNAVAILABLE =
   '이 창에서 프로젝트 목록을 읽을 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
@@ -39,7 +39,7 @@ export const PROJECT_LIST_RESCAN_SECONDS = 20;
 export const PROJECT_LIST_NOTE =
   `목록은 SDStudio 가 마지막으로 훑은 결과입니다 — 창이 보이는 동안 약 ${PROJECT_LIST_RESCAN_SECONDS}초마다, 그리고 이 창에서 프로젝트·폴더를 만들거나 옮기거나 지울 때 다시 훑으므로, 다른 SDStudio 창이나 SDStudio 밖에서 바꾼 것은 조금 늦게(이 창이 숨겨져 있으면 다시 보일 때까지) 반영될 수 있습니다. ` +
   'items 는 이름순입니다(사람 화면의 정렬과 다를 수 있음). hidden 이 true 인 항목(숨김 씬 템플릿·퀵 생성 전용 프로젝트)은 사람의 프로젝트 목록·선택 화면에 보이지 않습니다. ' +
-  '휴지통에 있는 프로젝트는 나오지 않습니다. openInOtherWindow 가 null 이면 다른 창에 열렸는지 확인하지 못한 것입니다. 이 도구는 프로젝트를 열거나 바꾸지 않습니다.';
+  '휴지통에 있는 프로젝트는 나오지 않습니다(trash: true 로 따로 읽음). openInOtherWindow 가 null 이면 다른 창에 열렸는지 확인하지 못한 것입니다. 이 도구는 프로젝트를 열거나 바꾸지 않습니다.';
 export const PROJECT_LIST_ERROR_NOTE =
   '마지막 목록 훑기가 실패해 직전에 읽은 목록을 돌려줍니다(낡았거나 비어 있을 수 있음 — 저장소 접근 문제일 수 있으니 사용자에게 알려 주세요).';
 export const PROJECT_LIST_TEMPLATES_NOTE =
@@ -49,7 +49,7 @@ export const PROJECT_LIST_PROJECT_TEMPLATES_NOTE =
   'SDStudio 가 프로젝트 템플릿 목록을 아직 읽지 않아 projectTemplates 가 비어 있을 수 있습니다 — project_create 에 template 을 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
 
 export const PROJECT_LIST_CHARACTER_PRESETS_NOTE =
-  'SDStudio 가 전역 캐릭터 프리셋 목록을 아직 읽지 않아(또는 읽기 실패) characterPresets 가 비어 있을 수 있습니다 — project_batch_create 에 characterPresets 를 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
+  'SDStudio 가 전역 캐릭터 프리셋 목록을 아직 읽지 않아(또는 읽기 실패) characterPresets 가 비어 있을 수 있습니다 — project_batch_create 의 characterPresets 나 character_preset_write 의 import_global 에 id 를 넣으면 그때 읽어서 확인하고, 없는 id 면 있는 목록을 함께 답합니다.';
 
 export interface ProjectListInput {
   /** 이 폴더만(빈 글자 = 최상위). 없으면 전체. */
@@ -57,10 +57,26 @@ export interface ProjectListInput {
   includeSubfolders: boolean;
   offset: number;
   limit: number;
+  /** 프로젝트 휴지통 목록만(휴지통이 있는 삭제 1단계 — true 일 때만 칸이 있다) */
+  trash?: true;
 }
 
+export const PROJECT_LIST_TRASH_ONLY_ARGS = 'trash: true 와는 offset·limit 만 함께 쓸 수 있습니다(folder·includeSubfolders 는 빼세요).';
+
 export function parseProjectList(args: unknown): ProjectListInput {
-  const obj = readArgs(args, ['folder', 'includeSubfolders', 'offset', 'limit']);
+  const obj = readArgs(args, ['folder', 'includeSubfolders', 'offset', 'limit', 'trash']);
+  const trash = obj.trash;
+  if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash 는 true 또는 false 여야 합니다.');
+  if (trash === true) {
+    if (obj.folder !== undefined || obj.includeSubfolders !== undefined) throw new ActionInputError(PROJECT_LIST_TRASH_ONLY_ARGS);
+    return {
+      folder: undefined,
+      includeSubfolders: false,
+      offset: optInt(obj, 'offset', 0, 0, 1_000_000),
+      limit: optInt(obj, 'limit', PROJECT_LIST_DEFAULT_LIMIT, 1, PROJECT_LIST_MAX_LIMIT),
+      trash: true,
+    };
+  }
   const folder = obj.folder;
   if (folder !== undefined && (typeof folder !== 'string' || folder.length > PROJECT_FOLDER_MAX_LENGTH)) {
     throw new ActionInputError(`folder 는 ${PROJECT_FOLDER_MAX_LENGTH}자 이하의 문자열이어야 합니다(최상위는 빈 글자).`);
@@ -125,7 +141,59 @@ async function openElsewhereOf(deps: AgentReadDeps, names: readonly string[]): P
   );
 }
 
+// ── 프로젝트 휴지통(휴지통이 있는 삭제 1단계 — project_list 의 trash: true, scene_delete·trash_restore 의 target: project 가 함께 쓴다) ──
+
+/** 프로젝트 휴지통의 보존 일수(models/trash/trashTypes.PROJECT_RETENTION_DAYS 와 같은 값 — 테스트가 대조) */
+export const PROJECT_BIN_RETENTION_DAYS = 30;
+// 프로젝트 휴지통은 원래 자동 정리가 없고 넣은 지 30일 뒤 사람에게 묻는다(ExpiredProjectsDialog) — 그래서 에이전트 표식을 넣지 않는다.
+export const PROJECT_BIN_RETENTION_NOTE =
+  `프로젝트 휴지통의 프로젝트는 자동으로 지워지지 않고, 넣은 지 ${PROJECT_BIN_RETENTION_DAYS}일이 지나면 SDStudio 가 사용자에게 지울지 묻습니다.`;
+export const PROJECT_BIN_UNAVAILABLE =
+  '이 창에서 프로젝트 휴지통을 읽을 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+export function projectBinReadFailed(e: unknown): string {
+  const msg = e instanceof Error && e.message ? e.message : String(e);
+  return `프로젝트 휴지통을 읽지 못해 실행하지 않았습니다(${msg}). 잠시 뒤 다시 시도하고, 계속 같으면 사용자에게 알려 주세요.`;
+}
+
+export type ProjectBinRead = { ok: true; items: readonly AgentBinnedProjectView[] } | { ok: false; reason: string };
+
+/** 프로젝트 휴지통 기록(읽기만). 조회가 없거나 던지면 사유. */
+export async function readProjectBin(deps: AgentReadDeps): Promise<ProjectBinRead> {
+  if (!deps.projectBin) return { ok: false, reason: PROJECT_BIN_UNAVAILABLE };
+  try {
+    return { ok: true, items: await deps.projectBin() };
+  } catch (e) {
+    return { ok: false, reason: projectBinReadFailed(e) };
+  }
+}
+
+async function projectBinListRead(input: ProjectListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  const read = await readProjectBin(deps);
+  if (!read.ok) return toolError(read.reason);
+  // 최근 것 먼저, 같은 시각이면 이름순
+  const list = [...read.items].sort((a, b) => b.deletedAt - a.deletedAt || byCodeUnit(a.name, b.name));
+  const page = list.slice(input.offset, input.offset + input.limit);
+  const nextOffset = input.offset + page.length < list.length ? input.offset + page.length : null;
+  const items = page.map((x) => ({
+    name: x.name,
+    trashedAt: x.deletedAt > 0 && Number.isFinite(x.deletedAt) ? new Date(x.deletedAt).toISOString() : null,
+    ...(x.sceneTemplate ? { sceneTemplate: true } : {}),
+    revision: binnedProjectRevision(x),
+  }));
+  const { result, bytes } = okResult({
+    trash: true,
+    total: list.length,
+    offset: input.offset,
+    nextOffset,
+    items,
+    note: `프로젝트 휴지통 목록입니다(최근 것 먼저 — 같은 이름이 둘 이상일 수 있음, trashedAt 이 null 이면 넣은 시각 기록이 없음). ${PROJECT_BIN_RETENTION_NOTE} 되살리려면 trash_restore 에 target: project 와 name·revision 을 그대로 넣으세요(되살린 프로젝트는 열지 않음).`,
+  });
+  if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);
+  return result;
+}
+
 async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  if (input.trash) return projectBinListRead(input, deps);
   const read = readSnapshot(deps);
   if (!read.ok) return toolError(read.reason);
   const snap = read.snap;
@@ -197,7 +265,7 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
     items,
     // project_create 의 template 에 넣을 id — 사람의 템플릿 고르기 창과 같은 목록·순서(listRevision 재료 아님)
     projectTemplates: (snap.projectTemplates ?? []).map((t) => ({ id: t.id, name: t.name })),
-    // project_batch_create 의 캐릭터 축 id — 사람의 일괄 생성 탭과 같은 목록·순서(읽혀 있을 때만, listRevision 재료 아님, 내용은 싣지 않음)
+    // project_batch_create 의 캐릭터 축 id · character_preset_write 의 import_global 에 넣을 id — 사람의 일괄 생성 탭과 같은 목록·순서(읽혀 있을 때만, listRevision 재료 아님, 내용은 싣지 않음)
     characterPresets: (snap.characterPresets ?? []).map((p) => ({
       id: p.id,
       name: p.name,
@@ -232,6 +300,7 @@ export const PROJECT_LIST_DEF: ActionDef<ProjectListInput, AgentToolResult, Agen
         minimum: 1,
         maximum: PROJECT_LIST_MAX_LIMIT,
       },
+      trash: { type: 'boolean' },
     },
     additionalProperties: false,
   },
@@ -239,6 +308,6 @@ export const PROJECT_LIST_DEF: ActionDef<ProjectListInput, AgentToolResult, Agen
   humanConfirm: false,
   recovery: 'none-needed',
   available: () => true,
-  describe: () => '프로젝트 목록 읽기',
+  describe: (input) => (input.trash ? '프로젝트 휴지통 목록 읽기' : '프로젝트 목록 읽기'),
   run: (input, ctx) => projectListRead(input, ctx.deps),
 };

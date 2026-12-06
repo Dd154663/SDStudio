@@ -27,6 +27,9 @@
 // · order = 그 종류 씬 이름 전부를 새 순서로(정확히 한 번씩 — 앞 연산 뒤의 목록 기준, 앞에서 add 한 씬 포함). 빠짐·모름·겹침이 하나라도 있으면
 //   전부 거부(project_folder 의 order 와 같은 규칙·말투 — sceneOrderProblem). 지금 순서와 같으면 바뀐 것 없음. 실행기는 같은 묶음의
 //   recordSceneOrder 안에서 Session.reorderScenes 한 번.
+// · seed_set·seed_clear = name 씬이 든 시드 그룹의 그룹 시드 정하기·비우기(화면 그룹 시드 입력과 같은 setSceneSeedGroupSeed — 그룹의 모든 씬,
+//   기록은 다른 시드 연산과 같은 editSeedGroups 묶음). 그룹은 그 연산 직전의 사본 기준(앞 op 의 seed_group 이 묶은 그룹도). 같은 값이면 바뀐 것 없음.
+//   그룹 시드는 씬 meta 라 씬 개정 번호의 재료가 아니다(지문에 지금 그룹을 함께 넣는다).
 
 import { suggestFolderCopyName } from '../copyName';
 import { validateName } from '../nameRules';
@@ -72,6 +75,8 @@ export const SCENE_ARRANGE_OP_NAMES = [
   'seed_group',
   'seed_ungroup',
   'bookmark',
+  'seed_set',
+  'seed_clear',
 ] as const;
 export type SceneArrangeOpName = (typeof SCENE_ARRANGE_OP_NAMES)[number];
 
@@ -86,7 +91,10 @@ export type SceneArrangeOp =
   | { op: 'seed_group'; names: string[]; name?: string }
   | { op: 'seed_ungroup'; names: string[] }
   /** 이 프로젝트의 씬 북마크를 name 씬으로(없음 = 풂) — 한 호출에 혼자만 */
-  | { op: 'bookmark'; name?: string };
+  | { op: 'bookmark'; name?: string }
+  /** name 씬이 든 시드 그룹의 그룹 시드를 정함(seed_set)·비움(seed_clear) — 그룹의 모든 씬 */
+  | { op: 'seed_set'; name: string; seed: number }
+  | { op: 'seed_clear'; name: string };
 
 export interface SceneArrangeInput {
   type: 'scene' | 'inpaint';
@@ -94,8 +102,8 @@ export interface SceneArrangeInput {
   ops: SceneArrangeOp[];
 }
 
-type OpKey = 'name' | 'new_name' | 'before' | 'to' | 'template' | 'on_conflict' | 'columns' | 'names';
-const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'before', 'to', 'template', 'on_conflict', 'columns', 'names'];
+type OpKey = 'name' | 'new_name' | 'before' | 'to' | 'template' | 'on_conflict' | 'columns' | 'names' | 'seed';
+const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'before', 'to', 'template', 'on_conflict', 'columns', 'names', 'seed'];
 const OP_NEEDS: Readonly<Record<SceneArrangeOpName, readonly OpKey[]>> = {
   add: ['name'],
   duplicate: ['name'],
@@ -106,6 +114,8 @@ const OP_NEEDS: Readonly<Record<SceneArrangeOpName, readonly OpKey[]>> = {
   seed_group: ['names'],
   seed_ungroup: ['names'],
   bookmark: [],
+  seed_set: ['name'],
+  seed_clear: ['name'],
 };
 const OP_OPTIONAL: Readonly<Partial<Record<SceneArrangeOpName, readonly OpKey[]>>> = {
   add: ['columns'],
@@ -114,7 +124,12 @@ const OP_OPTIONAL: Readonly<Partial<Record<SceneArrangeOpName, readonly OpKey[]>
   add_from_template: ['on_conflict'],
   seed_group: ['name'],
   bookmark: ['name'],
+  // seed 가 없을 때의 사유(비우려면 seed_clear)는 parse 가 따로 답한다
+  seed_set: ['seed'],
 };
+
+/** 그룹 시드의 범위(화면 그룹 시드 입력·sceneSeedGroups.MAX_NAI_SEED 와 같은 0~2^32−1 정수) */
+export const GROUP_SEED_MAX = 4294967295;
 
 export const BOOKMARK_ALONE_REASON =
   'bookmark 는 한 호출에 혼자만 씁니다 — 북마크는 저장이 끝난 뒤 기록돼 다른 연산과 한 되돌리기 항목으로 묶을 수 없습니다. 다른 연산은 따로 부르세요.';
@@ -257,6 +272,16 @@ export function parseSceneArrange(args: unknown): SceneArrangeInput {
         const name = str('name');
         return { op: n, ...(name !== undefined ? { name } : {}) };
       }
+      case 'seed_set': {
+        const seed = o.seed;
+        if (seed === undefined) throw new ActionInputError(`${w}: op 'seed_set' 에는 seed 가 필요합니다 — 그룹 시드를 비우려면 op 'seed_clear' 를 쓰세요.`);
+        if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > GROUP_SEED_MAX) {
+          throw new ActionInputError(`${w}: seed 는 0~${GROUP_SEED_MAX} 사이의 정수여야 합니다.`);
+        }
+        return { op: n, name: str('name') as string, seed };
+      }
+      case 'seed_clear':
+        return { op: n, name: str('name') as string };
       default:
         return { op: 'sort_by_name' };
     }
@@ -305,14 +330,19 @@ export interface SceneArrangeOpView {
   names?: string[];
   /** seed_group: 새 그룹인가(false = name 씬의 그룹에 넣음) */
   newGroup?: boolean;
+  /** seed_set: 정할 그룹 시드 */
+  seed?: number;
+  /** seed_set·seed_clear: 그 그룹의 이름표(같은 호출에서 새로 묶은 그룹이면 없음) */
+  group?: string;
   changed: boolean;
 }
 
-/** 결과·미리보기의 시드 그룹 하나(label = 화면의 A·B… — 미리보기에서 새로 생길 그룹은 null) */
+/** 결과·미리보기의 시드 그룹 하나(label = 화면의 A·B… — 미리보기에서 새로 생길 그룹은 null). seed = 그룹 시드(있을 때만) */
 export interface SeedGroupResultView {
   label: string | null;
   names: string[];
   hasSeed: boolean;
+  seed?: number;
 }
 
 /** 불러 둔 씬 템플릿(이름 → 앱 쪽 불러오기 결과 중 성공한 것) */
@@ -345,7 +375,7 @@ export const SEED_GROUPS_UNREADABLE =
  */
 interface SeedSim {
   groupOf: Record<string, string>;
-  groups: Record<string, { label: string | null; hasSeed: boolean }>;
+  groups: Record<string, { label: string | null; hasSeed: boolean; seed?: number }>;
   /** 열쇠가 생긴 순서(있는 그룹 = 이름표 순서, 새 그룹 = 연산 순서) */
   keys: string[];
 }
@@ -354,7 +384,7 @@ function seedSimOf(groups: readonly AgentSeedGroupView[]): SeedSim {
   const sim: SeedSim = { groupOf: Object.create(null), groups: Object.create(null), keys: [] };
   for (const g of groups) {
     const key = `g:${g.id}`;
-    sim.groups[key] = { label: g.label, hasSeed: g.hasSeed };
+    sim.groups[key] = { label: g.label, hasSeed: g.hasSeed, ...(g.seed !== undefined ? { seed: g.seed } : {}) };
     sim.keys = sim.keys.concat([key]);
     for (const n of g.names) sim.groupOf[n] = key;
   }
@@ -366,7 +396,7 @@ function seedSimView(sim: SeedSim, order: readonly string[]): SeedGroupResultVie
   return sim.keys
     .map((key) => ({ ...sim.groups[key], names: order.filter((n) => sim.groupOf[n] === key) }))
     .filter((g) => g.names.length > 0)
-    .map((g) => ({ label: g.label, names: g.names, hasSeed: g.hasSeed }));
+    .map((g) => ({ label: g.label, names: g.names, hasSeed: g.hasSeed, ...(g.seed !== undefined ? { seed: g.seed } : {}) }));
 }
 
 export const ADD_INPAINT_REASON =
@@ -413,7 +443,8 @@ export function sceneOrderProblem(names: readonly string[], current: readonly st
   return `names 는 ${kindWord} 씬 이름 전부(같은 호출에서 앞서 더한 씬 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. scene_list 의 순서를 고쳐서 넣으세요.`;
 }
 
-const isSeedOp = (op: SceneArrangeOp) => op.op === 'seed_group' || op.op === 'seed_ungroup';
+const isSeedOp = (op: SceneArrangeOp) =>
+  op.op === 'seed_group' || op.op === 'seed_ungroup' || op.op === 'seed_set' || op.op === 'seed_clear';
 
 /**
  * seedGroups = 지금 그 종류의 시드 그룹(deps.sceneSeedGroups — seed_group·seed_ungroup 이 있을 때만 쓴다). null = 읽을 수 없음
@@ -599,6 +630,29 @@ export function prepareSceneArrange(
         if (joining.length > 0) steps = steps.concat([{ kind: 'seed_join', anchor: op.name, names: joining }]);
         views = views.concat([{ at, op: 'seed_group', name: op.name, names: joining, newGroup: false, changed: joining.length > 0 }]);
       }
+    } else if (op.op === 'seed_set' || op.op === 'seed_clear') {
+      // 그룹 시드 값 — 화면 그룹 시드 입력과 같은 setSceneSeedGroupSeed(그룹의 모든 씬). 그룹은 그 연산 직전의 사본 기준(앞 op 가 묶은 그룹도)
+      if (!order.includes(op.name)) return fail(at, op, notFound(session, type, op.name));
+      const key = sim.groupOf[op.name] ?? '';
+      if (key === '') {
+        return fail(at, op, `「${op.name}」 씬은 시드 그룹에 없습니다(그 연산 직전 기준) — 먼저 seed_group 으로 묶으세요(같은 호출의 앞 op 로 묶어도 됩니다).`);
+      }
+      const g = sim.groups[key];
+      const seed = op.op === 'seed_set' ? op.seed : undefined;
+      // 비우기: 시드가 있었으면 바뀜 / 정하기: 값이 다르면 바뀜
+      const changed = seed === undefined ? g.hasSeed : !(g.hasSeed && g.seed === seed);
+      sim.groups[key] = { label: g.label, hasSeed: seed !== undefined, ...(seed !== undefined ? { seed } : {}) };
+      if (changed) steps = steps.concat([{ kind: 'seed_value', anchor: op.name, ...(seed !== undefined ? { seed } : {}) }]);
+      views = views.concat([
+        {
+          at,
+          op: op.op,
+          name: op.name,
+          ...(seed !== undefined ? { seed } : {}),
+          ...(g.label !== null ? { group: g.label } : {}),
+          changed,
+        },
+      ]);
     } else if (op.op === 'bookmark') {
       // parse 가 혼자만 오게 하고, 실행은 bookmarkSteps(기다림이 끼는 길)가 맡는다 — 여기로 오지 않는다
       return fail(at, op, BOOKMARK_ALONE_REASON);
@@ -661,6 +715,9 @@ function labelOpsOf(plan: ArrangePlan): AgentArrangeLabelOp[] {
         case 'seed_group':
         case 'seed_ungroup':
           return { op: v.op, count: (v.names ?? []).length };
+        case 'seed_set':
+        case 'seed_clear':
+          return { op: v.op, label: v.group ?? null };
         default:
           return { op: 'sort_by_name' };
       }
@@ -698,7 +755,9 @@ function previewSceneArrange(plan: ArrangePlan, style: PromptStyleCheckResult): 
 function seedGroupsNow(deps: AgentReadDeps, plan: ArrangePlan): SeedGroupResultView[] | null {
   try {
     const groups = deps.sceneSeedGroups?.(plan.session, plan.type);
-    return groups ? groups.map((g) => ({ label: g.label, names: Array.from(g.names), hasSeed: g.hasSeed })) : null;
+    return groups
+      ? groups.map((g) => ({ label: g.label, names: Array.from(g.names), hasSeed: g.hasSeed, ...(g.seed !== undefined ? { seed: g.seed } : {}) }))
+      : null;
   } catch {
     return null;
   }
@@ -965,7 +1024,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInput, temp
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외) / seed_group(names — 새 시드 그룹으로 묶음(2개 이상), name 을 주면 그 씬이 든 그룹에 넣음) / seed_ungroup(names) / bookmark(name? — 프로젝트의 북마크 하나를 그 씬으로, 생략 = 풂; 이 op 은 혼자만).';
+  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 scene_delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from_template(template = 씬 템플릿 이름, on_conflict? — 그 생성 씬들을 끝에, 이미지 제외) / seed_group(names — 새 시드 그룹으로 묶음(2개 이상), name 을 주면 그 씬이 든 그룹에 넣음) / seed_ungroup(names) / seed_set(name, seed)·seed_clear(name) — 그 씬 그룹의 시드 / bookmark(name? — 프로젝트의 북마크 하나를 그 씬으로, 생략 = 풂; 이 op 은 혼자만).';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_arrange',
@@ -1002,6 +1061,7 @@ export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, Ag
             template: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
             on_conflict: { type: 'string', enum: ['number', 'skip'], description: '같은 이름이 있을 때: number(기본) = 「이름_1」 로 넣음, skip = 넣지 않음.' },
             names: { type: 'array', minItems: 1, maxItems: ORDER_NAMES_MAX, items: NAME_PROP() },
+            seed: { type: 'integer', minimum: 0, maximum: GROUP_SEED_MAX },
             columns: {
               type: 'array',
               minItems: 1,
