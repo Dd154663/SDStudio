@@ -151,7 +151,8 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(tools[16].name).toBe('trash_restore');
   expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
   // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
-  expect(client.getInstructions()).toMatch(/delete moves scenes and their images to the scene trash/);
+  // 2026-12-08 조각 휴지통 — 삭제 줄이 씬(이미지와 함께)·프로젝트·조각을 한 문장으로
+  expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\), projects \(target: project\) or pieces \(target: piece\) to their trash/);
   expect(client.getInstructions()).toMatch(/Auto = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of tools.slice(5, 13)) {

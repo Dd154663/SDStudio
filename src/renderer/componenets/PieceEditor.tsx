@@ -36,6 +36,8 @@ import { ListDragLockedHint, ListSearchBar } from './ListSearchBar';
 import { hasQuery, matchesQuery } from '../models/listSearch';
 import {
   beginPieceDrag,
+  deletePieceGroupRecorded,
+  deletePieceRecorded,
   editPieceGroups,
   editPieceLibrary,
   movePieceInLibrary,
@@ -53,6 +55,7 @@ import {
 } from '../models/pieceLibraryOps';
 import type { UndoPending } from '../models/undoService';
 import { UNDO_TEXT } from '../models/undoService';
+import { PieceTrashButton } from './PieceTrashView';
 
 interface PieceCellProps {
   piece: Piece;
@@ -65,6 +68,8 @@ interface PieceCellProps {
   onPieceContentChange?: () => void;
   // 검색 중(2026-11-14 M4) — 순서 드래그만 막는다(편집·삭제·이름 변경은 그대로)
   reorderLocked?: boolean;
+  // 로컬(프로젝트) 조각 — 삭제가 프로젝트 조각 휴지통으로 간다(2026-12-08). 전역 조각은 false(종전 그대로)
+  trashOnDelete?: boolean;
 }
 export const PieceCell = observer(
   ({
@@ -77,6 +82,7 @@ export const PieceCell = observer(
     onReloadDB,
     onPieceContentChange,
     reorderLocked = false,
+    trashOnDelete = false,
   }: PieceCellProps) => {
     const containerRef = useRef<any>();
     const elementRef = createRef<any>();
@@ -185,7 +191,21 @@ export const PieceCell = observer(
             aria-label="조각 삭제"
             onClick={() => {
               if (!movePiece) return;
-              // 조각은 휴지통이 없어 바로 사라진다 — 확인 1회(X11). editPieceLibrary 기록으로 되돌리기 가능(2026-11-15)
+              if (trashOnDelete) {
+                // 로컬(프로젝트) 조각 = 조각 휴지통으로(2026-12-08, 기한 없음) — 확인 1회(Enter = 확인).
+                // deletePieceRecorded = 휴지통 이동 + 되돌리기 1항목(에이전트의 삭제와 같은 함수)
+                appState.pushDialog({
+                  type: 'confirm',
+                  ...deleteConfirmText({ kind: 'piece', name: piece.name, outcome: 'trash' }),
+                  callback: () => {
+                    const session = appState.curSession;
+                    if (!session || !deletePieceRecorded(session, curPieceLibrary, piece)) return;
+                    onReloadDB?.();
+                  },
+                });
+                return;
+              }
+              // 전역 조각은 휴지통이 없어 바로 사라진다 — 확인 1회(X11). editPieceLibrary 기록으로 되돌리기 가능(2026-11-15)
               appState.pushDialog({
                 type: 'confirm',
                 ...deleteConfirmText({ kind: 'piece', name: piece.name, outcome: 'undoable' }),
@@ -504,24 +524,34 @@ const PieceEditor = observer(({ onClose }: { onClose: () => void }) => {
 
   const deleteLibrary = () => {
     if (!selectedPieceLibrary) return;
+    if (scope === 'local') {
+      // 로컬(프로젝트) 조각그룹 = 조각 휴지통으로 통째 한 항목(2026-12-08, 기한 없음) — 확인 1회(Enter = 확인).
+      // deletePieceGroupRecorded = 휴지통 이동 + 되돌리기 1항목(에이전트의 삭제와 같은 함수)
+      appState.pushDialog({
+        type: 'confirm',
+        ...deleteConfirmText({ kind: 'pieceGroup', name: selectedPieceLibrary, outcome: 'trash' }),
+        callback: () => {
+          const name = selectedPieceLibrary!;
+          if (!curSession || !deletePieceGroupRecorded(curSession, name)) return;
+          setSelectedPieceLibrary(null);
+          reloadDB();
+        },
+      });
+      return;
+    }
     appState.pushDialog({
       type: 'confirm',
-      // 조각그룹은 휴지통이 없다 — 이름을 보이고 Enter 무시(2026-10-03 E1). editPieceGroups 기록으로 되돌리기 가능(2026-11-15)
+      // 전역 조각그룹은 휴지통이 없다 — 이름을 보이고 Enter 무시(2026-10-03 E1). editPieceGroups 기록으로 되돌리기 가능(2026-11-15)
       ...deleteConfirmText({
         kind: 'pieceGroup',
         name: selectedPieceLibrary,
         outcome: 'undoable',
       }),
       callback: async () => {
-        // 되돌리기 = 같은 이름·내용·자리로 되살림(로컬 = 프로젝트 스택 U5, 전역 = 전역 스택 2차 묶음 5)
+        // 되돌리기 = 같은 이름·내용·자리로 되살림(전역 스택 2차 묶음 5). 로컬은 위 휴지통 갈래
         const name = selectedPieceLibrary!;
-        const source = scope === 'local' ? curSession!.library : globalPieceService.library;
-        editPieceGroups(curSession, source, [name], UNDO_TEXT.pieceGroupRemove(name), () => {
-          if (scope === 'local') {
-            source.delete(name);
-          } else {
-            globalPieceService.deleteLibrary(name);
-          }
+        editPieceGroups(curSession, globalPieceService.library, [name], UNDO_TEXT.pieceGroupRemove(name), () => {
+          globalPieceService.deleteLibrary(name);
         });
         setSelectedPieceLibrary(null);
         reloadDB();
@@ -799,6 +829,15 @@ const PieceEditor = observer(({ onClose }: { onClose: () => void }) => {
           </button>
         </Tooltip>
       )}
+      {/* 프로젝트 조각 휴지통(2026-12-08) — 로컬 범위 전용(전역 「백업」처럼 범위에 딸린 단추는 그 범위에서만) */}
+      {scope === 'local' && curSession && (
+        <PieceTrashButton
+          session={curSession}
+          className="icon-button h-8 px-3 flex items-center gap-1"
+          labelClass={labelClass}
+          onRestored={reloadDB}
+        />
+      )}
     </>
   );
 
@@ -946,6 +985,7 @@ const PieceEditor = observer(({ onClose }: { onClose: () => void }) => {
               curPieceLibrary={curPieceLibrary}
               movePiece={movePiece}
               reorderLocked={pieceSearching}
+              trashOnDelete={scope === 'local'}
               onReloadDB={reloadDB}
               onPieceContentChange={scope === 'global' ? () => globalPieceService.scheduleSave() : undefined}
             />

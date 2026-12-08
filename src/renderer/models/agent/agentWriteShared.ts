@@ -352,6 +352,17 @@ export interface AgentWriteOps {
    * 다른 창 잠금으로 조용히 돌아왔으면 undefined, 실패(같은 이름 씬·폴더 등)는 던진다.
    */
   bringBackScene(session: AgentSessionView, slot: string): Promise<AgentSceneView | undefined>;
+  /**
+   * 이 프로젝트의 조각 하나(piece 이름) 또는 그룹 통째(piece 생략)를 조각 휴지통으로(delete 의 target: piece — 2026-12-08). 실제 호출은 앱 쪽
+   * models/agentPieceTrashApp.ts — 화면 조각 편집 창의 삭제와 같은 기록 함수(휴지통 이동 + 되돌리기 1항목)를 바깥 묶음(이름표 label) 하나로
+   * 감싼다(묶음을 열기 전에 열린 편집 세션 확정). 옮겼으면 휴지통 항목 id, 그룹·조각이 없어 옮기지 않았으면 undefined. 끝난 뒤 자동완성 갱신.
+   */
+  binPiece?(session: AgentSessionView, group: string, piece: string | undefined, label: string): { id: string } | undefined;
+  /**
+   * 조각 휴지통에서 되살리기(trash_restore 의 target: piece — 2026-12-08). 화면 조각 휴지통 「복원」과 같은 함수(기록 없음 — 되돌리기 없음).
+   * 정책은 rename·skip 만(덮어쓰기는 열지 않음). 되살린 것이 있으면 끝난 뒤 자동완성 갱신.
+   */
+  bringBackPieces?(session: AgentSessionView, ids: readonly string[], policy: AgentPieceConflictPolicy | undefined): AgentPieceBringBackOutcome;
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -397,6 +408,8 @@ export interface AgentWriteOps {
     projectBin?(names: readonly string[], allSceneTemplates: boolean): string;
     /** 프로젝트 휴지통에서 되살리기(한 호출 = 전역 되돌리기 1항목의 이름표) */
     projectBringBack?(names: readonly string[]): string;
+    /** 프로젝트 조각(piece 이름) 또는 그룹 통째(piece 생략)를 조각 휴지통으로 — 항목 하나 = 되돌리기 1항목의 이름표(2026-12-08) */
+    pieceBin?(group: string, piece?: string): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -837,6 +850,23 @@ export type AgentPieceLabelOp =
   /** 그룹 복사 — group = 받는 쪽 그룹 이름, how = 화면 이름표의 방식(「새로」·「병합」·「새 이름」) */
   | { op: 'import_global'; group: string; how: string }
   | { op: 'to_global'; group: string; how: string };
+
+/** 조각 휴지통 되살리기의 겹침 정책(trash_restore 의 on_conflict) — 덮어쓰기는 열지 않는다 */
+export type AgentPieceConflictPolicy = 'rename' | 'skip';
+
+/** 조각 휴지통 되살리기 결과(앱 쪽 restoreFromPieceTrash 의 결과에서 옮긴 값) */
+export interface AgentPieceBringBackOutcome {
+  /** false = 정책 없이 충돌이 있어 아무것도 바꾸지 않음 */
+  applied: boolean;
+  missing: readonly string[];
+  conflicts: readonly { itemId: string; group: string; piece: string }[];
+  /** how: added 새로 넣음 / filled 같은 이름 빈 조각에 채움 / renamed 새 이름으로 / overwritten(에이전트는 쓰지 않음) */
+  restored: readonly { itemId: string; group: string; piece: string; as: string; how: 'added' | 'filled' | 'renamed' | 'overwritten' }[];
+  skipped: readonly { itemId: string; group: string; piece: string }[];
+  recreatedGroups: readonly string[];
+  /** 휴지통에서 빠진 항목(전부 되살아남) */
+  removedItemIds: readonly string[];
+}
 
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {

@@ -276,6 +276,24 @@ describe('삭제 확인 문구 단일 출처 deleteConfirmText(E1)', () => {
       deleteConfirmText({ kind: 'project', name: '바다', outcome: { trashDays: 30 } }).text,
     ).toBe('프로젝트 "바다"를 삭제할까요?\n휴지통으로 이동되어 30일 동안 복원할 수 있습니다.');
   });
+  it('기한 없는 휴지통(trash, 2026-12-08 조각 휴지통) — [삭제]·danger true·일수 없음', () => {
+    expect(deleteConfirmText({ kind: 'piece', name: 'pose.sit', outcome: 'trash' })).toEqual({
+      text: '조각 "pose.sit"을(를) 삭제할까요?\n휴지통으로 이동됩니다. 휴지통에서 복원할 수 있습니다.',
+      confirmText: '삭제',
+      danger: true,
+    });
+    const group = deleteConfirmText({ kind: 'pieceGroup', name: '머리', outcome: 'trash', extra: '덧붙임' });
+    expect(group.text.split('\n')).toEqual([
+      '조각그룹 "머리"를 삭제할까요?',
+      '휴지통으로 이동됩니다. 휴지통에서 복원할 수 있습니다.',
+      '덧붙임',
+    ]);
+    expect(group.text).not.toMatch(/일 동안|영구|되돌리기/);
+    // 기존 휴지통 갈래 문구는 그대로
+    expect(deleteConfirmText({ kind: 'piece', name: 'a', outcome: { trashDays: 30 } }).text).toBe(
+      '조각 "a"을(를) 삭제할까요?\n휴지통으로 이동되어 30일 동안 복원할 수 있습니다.',
+    );
+  });
   it('영구 — [영구 삭제]·danger permanent(Enter 무시)·되돌릴 수 없음', () => {
     expect(deleteConfirmText({ kind: 'pieceGroup', name: 'abc', outcome: 'permanent' })).toEqual({
       text: '조각그룹 "abc"을(를) 영구 삭제할까요?\n이 작업은 되돌릴 수 없습니다.',

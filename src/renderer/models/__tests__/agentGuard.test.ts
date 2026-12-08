@@ -233,6 +233,7 @@ const AGENT_FILES = [
   'agentGate.ts',
   'agentPermission.ts',
   'agentPieceEdit.ts',
+  'agentPieceBin.ts', // 조각 휴지통 — delete·trash_restore 의 target: piece 갈래와 piece_list 의 trash(순수 — 보내기·되살리기는 실행기 binPiece·bringBackPieces, 읽기는 deps.pieceBin 으로만)
   'agentPresetArrange.ts',
   'agentPresetEdit.ts',
   'agentProjectList.ts', // 묶음 3 — 작업 공간 읽기 project_list(순수 — 스냅숏은 deps.projectList, 잠금은 deps.projectOpenElsewhere 로만)

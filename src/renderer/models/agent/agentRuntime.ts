@@ -19,6 +19,7 @@
 // 묶음 4: 생성 예약 창(queue_edit·읽기의 에이전트 몫·비용·계정 칸 — models/agentQueueApp.ts 의 agentQueuePort). 큐를 만지는 일은 그 파일에만.
 // 시작 도구 묶음: 생성 큐 시작·멈춤 창(queue_run — models/agentQueueRunApp.ts 의 agentQueueRunPort). 큐의 에이전트 시작·정지는 그 파일에만.
 // 조각 그룹 복사(piece_edit 의 import_global·to_global): 전역 조각 파일을 읽지 못한 상태인가의 조회(models/agentPieceGlobalApp.ts — 읽기만).
+// 조각 휴지통(2026-12-08): 목록·복원 계획 읽기(models/agentPieceTrashApp.ts — 메모리 값만).
 
 import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';
 import { appState } from '../AppService';
@@ -44,6 +45,7 @@ import { sceneBookmarkForAgent, sceneSeedGroupsForAgent } from '../agentSceneMar
 import { agentQueuePort } from '../agentQueueApp';
 import { agentQueueRunPort } from '../agentQueueRunApp';
 import { globalPiecesUnreadableForAgent } from '../agentPieceGlobalApp';
+import { pieceBinForAgent, pieceBinPlanForAgent } from '../agentPieceTrashApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -74,6 +76,10 @@ export function agentRuntimeDeps(): AgentReadDeps {
     projectOpenElsewhere: projectOpenInOtherWindow,
     // 휴지통이 있는 삭제 1단계 — 프로젝트 휴지통 기록(사람의 프로젝트 휴지통 화면과 같은 조회, 읽기만). 폴더 밖 models/agentProjectTrashApp.ts
     projectBin: readProjectBinForAgent,
+    // 조각 휴지통(2026-12-08 — piece_list 의 trash·trash_restore 의 target: piece) — 화면 조각 휴지통과 같은 목록·복원 계획(읽기만).
+    // 폴더 밖 models/agentPieceTrashApp.ts
+    pieceBin: (session) => pieceBinForAgent(session as unknown as Session),
+    pieceBinPlan: (session, ids) => pieceBinPlanForAgent(session as unknown as Session, ids),
     // 묶음 3 — 이 창의 프로젝트 바꾸기(project_open). 대입·잠금·「사람이 일하는 중」 판정은 이 폴더 밖(models/agentProjectOpenApp.ts)에만 있다.
     openProject: openProjectForAgent,
     // 빈 곳 메우기 1차 — 시드 그룹(화면 메뉴와 같은 listSceneSeedGroups)·씬 북마크(전역 bookmarks.json) 읽기. 폴더 밖 models/agentSceneMarkApp.ts

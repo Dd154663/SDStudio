@@ -79,6 +79,13 @@ describe('문구 형식', () => {
       '기존 캐릭터 프리셋 2개를 덮어씁니다. 기존 항목은 프로젝트와의 연결을 유지한 채 내용만 교체됩니다. 계속할까요?',
     );
   });
+  it('휴지통 복원의 덮어쓰기 보호 방식(trashRestored, 2026-12-08 조각 휴지통) — 기한 없음·기존 키 문구 그대로', () => {
+    expect(IMPORT_FLOW_TEXT.overwriteConfirm('조각', 2, IMPORT_FLOW_TEXT.protection.trashRestored)).toBe(
+      '기존 조각 2개를 덮어씁니다. 기존 항목은 휴지통으로 옮겨진 뒤 복원한 내용으로 교체됩니다. 계속할까요?',
+    );
+    expect(IMPORT_FLOW_TEXT.protection.trashRestored).not.toMatch(/일 보관/);
+    expect(IMPORT_FLOW_TEXT.protection.trashReplaced).toBe('휴지통으로 옮겨진 뒤(30일 보관) 불러온 내용으로 교체');
+  });
   it('완료 = 「추가 N · 갱신 N · 건너뜀 N」 (+ 덧붙임 줄)', () => {
     expect(formatImportSummary({ added: 3, updated: 1, skipped: 0 })).toBe(
       '추가 3 · 갱신 1 · 건너뜀 0',

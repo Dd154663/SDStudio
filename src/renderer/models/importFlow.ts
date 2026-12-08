@@ -78,6 +78,8 @@ export const IMPORT_FLOW_TEXT = {
     trashWithBackup: '임시 백업 파일로 저장된 뒤 휴지통으로 이관',
     // 휴지통으로 옮긴 뒤 새 항목으로 추가 — 글로벌 프리셋(2026-11-24 휴지통). 영구 삭제하지 않는다.
     trashReplaced: `휴지통으로 옮겨진 뒤(${GLOBAL_LIBRARY_TRASH_DAYS}일 보관) 불러온 내용으로 교체`,
+    // 휴지통에서 복원하며 덮어쓰기 — 프로젝트 조각 휴지통(2026-12-08, 기한 없음). 있던 조각은 휴지통 새 항목으로 옮긴다.
+    trashRestored: '휴지통으로 옮겨진 뒤 복원한 내용으로 교체',
   },
   summary: (s: ImportSummary) =>
     `추가 ${s.added} · 갱신 ${s.updated} · 건너뜀 ${s.skipped}`,

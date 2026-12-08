@@ -60,11 +60,12 @@ export const TRASH_LIST_MAX_LIMIT = 100;
 
 // 휴지통이 있는 삭제 1단계(2026-12-06): 두 도구에 target(생략 = 씬, project = 프로젝트·씬 템플릿 — 프로젝트 휴지통)을 더했다.
 // 거부 조건(열린 프로젝트·예약·다른 창·저장소 배치)은 설명에 넣지 않고 실패 사유에서 알린다.
+// 2026-12-08 조각 휴지통: 두 도구에 target: piece(이 프로젝트의 조각 — 조각 휴지통, 되살리기는 휴지통 항목 id·on_conflict)를 더했다.
 export const SCENE_DELETE_DESCRIPTION =
-  '씬이나 프로젝트를 휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로, list_revision = scene_list 의 listRevision). target: project = 프로젝트·씬 템플릿(프로젝트 휴지통으로, list_revision = project_list 의 listRevision). 결과의 이름·revision 으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
+  '씬·프로젝트·조각을 휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로, list_revision = scene_list 의 listRevision). target: project = 프로젝트·씬 템플릿(프로젝트 휴지통으로, list_revision = project_list 의 listRevision). target: piece = 이 프로젝트의 조각(group 과 names — 생략 = 그룹 통째, 조각 휴지통으로, list_revision = piece_list 의 groups[].revision). 결과의 이름·revision(조각은 trash.id)으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
 
 export const TRASH_RESTORE_DESCRIPTION =
-  '씬 휴지통의 씬을 이미지와 함께 되살립니다(하나씩 차례로, 휴지통 안 이름으로 그 종류 목록 맨 끝에). 이름과 revision 은 scene_list 의 trash: true 나 delete 결과에서. 같은 이름의 씬이 이미 있으면 그 씬 이름을 먼저 바꾸세요. target: project = 프로젝트 휴지통의 프로젝트(열지 않음). 이름과 revision 은 project_list 의 trash: true 나 삭제 결과에서, 같은 이름의 프로젝트가 있으면 newName.';
+  '휴지통에서 되살립니다(하나씩 차례로). 씬 = 이미지와 함께, 휴지통 안 이름으로 그 종류 목록 맨 끝에(name·revision = scene_list 의 trash: true 나 delete 결과, 같은 이름의 씬이 있으면 그 씬 이름을 먼저 바꾸세요). target: project = 프로젝트(열지 않음, name·revision = project_list 의 trash: true 나 삭제 결과, 같은 이름이 있으면 newName). target: piece = 조각(id = piece_list 의 trash: true 나 delete 결과). 조각 되살리기는 되돌리기가 없습니다(다시 지우려면 delete). 글이 든 같은 이름 조각이 있으면 on_conflict 를 고르세요.';
 
 // ── 작업 공간 읽기(묶음 3 — project_list). 정의는 agentProjectList.ts, 설명·상한만 여기에. ──
 
@@ -253,7 +254,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'piece_list',
     '프롬프트 조각 목록',
-    '프롬프트 조각(프롬프트에 <그룹.이름> 으로 넣는 글 묶음) 목록과 그룹별 revision·libraryRevision. scope 기본 all. 같은 참조가 양쪽에 있으면 프로젝트 것이 쓰이고 가려진 쪽은 shadowed. multi 조각은 줄 하나를 무작위로 씁니다.',
+    '프롬프트 조각(프롬프트에 <그룹.이름> 으로 넣는 글 묶음) 목록과 그룹별 revision·libraryRevision. scope 기본 all. 같은 참조가 양쪽에 있으면 프로젝트 것이 쓰이고 가려진 쪽은 shadowed. multi 조각은 줄 하나를 무작위로 씁니다. trash: true = 이 프로젝트의 조각 휴지통(항목 id·담긴 조각, group 으로 좁힘).',
     {
       scope: {
         type: 'string',
@@ -274,6 +275,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
         minimum: 1,
         maximum: PIECE_LIST_MAX_LIMIT,
       },
+      trash: { type: 'boolean' },
     },
   ),
 ];

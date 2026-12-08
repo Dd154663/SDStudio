@@ -2589,6 +2589,8 @@ export class SessionService extends ResourceSyncService<Session> {
     opts?: { includeVariants?: boolean; keepSharedVibes?: boolean },
   ) {
     const sess: ISession = session.toJSON();
+    // 조각 휴지통은 이 프로젝트 자신의 것 — 사본(파일 내보내기·복제·씬 템플릿)에는 싣지 않는다(2026-12-08)
+    delete sess.pieceTrash;
     if (!opts?.keepSharedVibes) {
       if (sess.presetShareds.SDImageGenEasy) {
         sess.presetShareds.SDImageGenEasy.vibes = [];
@@ -3012,6 +3014,7 @@ export class SessionService extends ResourceSyncService<Session> {
       if (opts?.shouldCancel?.()) throw new DeepCopyCancelledError();
       const json = session.toJSON();
       json.name = newName;
+      delete json.pieceTrash; // 조각 휴지통은 복제본에 싣지 않는다(2026-12-08)
       if (isWorkspaceLayout() && dupPreId) {
         json.id = dupPreId; // 선등록 id 유지(migrate 가 그대로 둠)
       } else {

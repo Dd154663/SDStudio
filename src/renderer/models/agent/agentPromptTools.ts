@@ -639,7 +639,7 @@ export const REFERENCED_PIECES_OMITTED = {
 
 type PieceScope = 'project' | 'global' | 'all';
 
-interface PieceListInput {
+export interface PieceListInput {
   scope: PieceScope;
   group: string | undefined;
   query: string | undefined;

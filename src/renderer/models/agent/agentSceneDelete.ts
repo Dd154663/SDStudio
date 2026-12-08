@@ -14,6 +14,7 @@
 // · 씬 목록을 직접 건드리거나 휴지통 서비스를 부르지 않는다 — 휴지통 이동이 확인된 뒤에만 씬을 목록에서 빼는 일은 기록기 안의 서비스가 한다.
 // · 휴지통이 있는 삭제 1단계(2026-12-06): target: 'project' 갈래 — 프로젝트(숨김 씬 템플릿 포함)를 프로젝트 휴지통으로(agentProjectBin.ts).
 //   target 생략 = 'scene' = 위의 씬 동작 그대로(옛 모양의 호출이 그대로 통한다). 범위는 입력으로 정한다(scope 함수 — 씬 project, 프로젝트 workspace).
+// · 조각 휴지통(2026-12-08): target: 'piece' 갈래 — 이 프로젝트의 조각·그룹을 조각 휴지통으로(agentPieceBin.ts, 범위 project, names 생략 = 그룹 통째).
 
 import { AGENT_TRASH_RETENTION_DAYS } from '../agentTrashMark';
 import { ActionInputError, readArgs } from './agentActions';
@@ -22,7 +23,7 @@ import type { AgentToolResult } from './agentEndpoint';
 import { okResult } from './agentReadShared';
 import { binnedSceneRevision, sceneListRevisionOfSession } from './agentRevision';
 import { queueRemainOf } from './agentSceneRename';
-import { SCENE_DELETE_DESCRIPTION, SCENE_DELETE_MAX, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
+import { PIECE_GROUP_MAX_LENGTH, PIECE_NAME_MAX_LENGTH, SCENE_DELETE_DESCRIPTION, SCENE_DELETE_MAX, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   applyEachInOrder,
   executeAsyncWrite,
@@ -47,6 +48,8 @@ import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 import { parseProjectBinFields, runProjectBin } from './agentProjectBin';
 import type { ProjectBinInput } from './agentProjectBin';
+import { parsePieceBinFields, runPieceBin } from './agentPieceBin';
+import type { PieceBinInput } from './agentPieceBin';
 
 export interface SceneBinInput {
   /** 씬 갈래에는 칸이 없다(target 생략·'scene') — 프로젝트 갈래와 가르는 표시 */
@@ -56,20 +59,25 @@ export interface SceneBinInput {
   names: string[];
 }
 
-/** delete 의 입력 — 씬 갈래(target 생략·'scene') 또는 프로젝트 갈래(target: 'project') */
-export type SceneDeleteInput = SceneBinInput | ProjectBinInput;
+/** delete 의 입력 — 씬 갈래(target 생략·'scene'), 프로젝트 갈래(target: 'project'), 조각 갈래(target: 'piece') */
+export type SceneDeleteInput = SceneBinInput | ProjectBinInput | PieceBinInput;
 
 // ── 1. 입력 검증 ──
 
-export const SCENE_DELETE_TARGETS = ['scene', 'project'] as const;
+export const SCENE_DELETE_TARGETS = ['scene', 'project', 'piece'] as const;
+
+export const SCENE_DELETE_TARGET_BAD = "target 은 'scene'·'project'·'piece' 중 하나여야 합니다(생략 = 'scene').";
+export const SCENE_DELETE_GROUP_PIECE_ONLY = "group 은 조각을 지울 때만 씁니다(target: 'piece').";
 
 /** delete 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
 export function parseBinRequest(args: unknown): SceneDeleteInput {
-  const obj = readArgs(args, ['target', 'type', 'list_revision', 'names']);
+  const obj = readArgs(args, ['target', 'type', 'list_revision', 'names', 'group']);
   const target = obj.target;
-  if (target !== undefined && target !== 'scene' && target !== 'project') {
-    throw new ActionInputError("target 은 'scene' 또는 'project' 여야 합니다(생략 = 'scene').");
+  if (target !== undefined && target !== 'scene' && target !== 'project' && target !== 'piece') {
+    throw new ActionInputError(SCENE_DELETE_TARGET_BAD);
   }
+  if (target === 'piece') return parsePieceBinFields(obj);
+  if (obj.group !== undefined) throw new ActionInputError(SCENE_DELETE_GROUP_PIECE_ONLY);
   if (target === 'project') return parseProjectBinFields(obj, SCENE_DELETE_MAX);
   return sceneBinFields(obj);
 }
@@ -395,20 +403,28 @@ export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, Agen
         type: 'array',
         minItems: 1,
         maxItems: SCENE_DELETE_MAX,
-        items: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+        items: { type: 'string', minLength: 1, maxLength: Math.max(SCENE_NAME_MAX_LENGTH, PIECE_NAME_MAX_LENGTH) },
       },
+      group: { type: 'string', minLength: 1, maxLength: PIECE_GROUP_MAX_LENGTH },
     },
-    required: ['list_revision', 'names'],
+    // names 는 씬·프로젝트 갈래에 필요(parse 가 확인) — 조각 갈래는 생략 = 그룹 통째
+    required: ['list_revision'],
     additionalProperties: false,
   },
   parse: parseBinRequest,
-  // 사람이 지울 때는 확인 창이 뜬다(씬은 조건부 — 뜨는 쪽, 프로젝트·씬 템플릿은 늘). 되살릴 길 = 씬 휴지통·프로젝트 휴지통(표 A5·A1·A4)
+  // 사람이 지울 때는 확인 창이 뜬다(씬은 조건부 — 뜨는 쪽, 프로젝트·씬 템플릿·조각은 늘). 되살릴 길 = 씬·프로젝트·조각 휴지통(표 A5·A1·A4·C6a·C6b)
   humanConfirm: true,
   recovery: 'trash',
   targetScenes: (input): readonly AgentSceneRef[] =>
-    input.target === 'project' ? [] : input.names.map((name) => ({ type: input.type, name })),
+    input.target === 'project' || input.target === 'piece' ? [] : input.names.map((name) => ({ type: input.type, name })),
   available: writerAvailable,
   describe: (input) => {
+    if (input.target === 'piece') {
+      if (!input.names) return `「${input.group}」 조각 그룹을 휴지통으로`;
+      return input.names.length === 1
+        ? `조각 <${input.group}.${input.names[0]}> 를 휴지통으로`
+        : `「${input.group}」 그룹의 조각 ${input.names.length}개를 휴지통으로`;
+    }
     if (input.target === 'project') {
       return input.names.length === 1 ? `「${input.names[0]}」 프로젝트를 휴지통으로` : `프로젝트 ${input.names.length}개를 휴지통으로`;
     }
@@ -417,7 +433,15 @@ export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, Agen
       : `${sceneKindWord(input.type)} 씬 ${input.names.length}개를 휴지통으로`;
   },
   run: (input, ctx) =>
-    input.target === 'project' ? runProjectBin(input, ctx, false) : executeAsyncWrite(ctx, steps(ctx, input, false), false),
+    input.target === 'project'
+      ? runProjectBin(input, ctx, false)
+      : input.target === 'piece'
+        ? runPieceBin(input, ctx, false)
+        : executeAsyncWrite(ctx, steps(ctx, input, false), false),
   preview: (input, ctx) =>
-    input.target === 'project' ? runProjectBin(input, ctx, true) : executeAsyncWrite(ctx, steps(ctx, input, true), true),
+    input.target === 'project'
+      ? runProjectBin(input, ctx, true)
+      : input.target === 'piece'
+        ? runPieceBin(input, ctx, true)
+        : executeAsyncWrite(ctx, steps(ctx, input, true), true),
 };

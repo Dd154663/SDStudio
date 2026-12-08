@@ -144,6 +144,7 @@ import {
 } from '../agentCharacterPresetApp';
 import { instantiateGlobalStylePresetsForAgent, stylePresetGlobalsForAgent, stylePresetGlobalsNowForAgent } from '../agentPresetImportApp';
 import { sendPieceGroupsToGlobalForAgent } from '../agentPieceGlobalApp';
+import { binPieceForAgent, bringBackPiecesForAgent } from '../agentPieceTrashApp';
 import { applySeedGroupStepForAgent, recordSeedGroupsForAgent, setSceneBookmarkForAgent } from '../agentSceneMarkApp';
 import {
   assignAttachedImagesForAgent,
@@ -895,6 +896,43 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return restored as unknown as Awaited<ReturnType<AgentWriteOps['bringBackScene']>>;
     },
+    // delete 의 target: piece(2026-12-08) — 폴더 밖 앱 파일(화면 조각 편집 창의 삭제와 같은 기록 함수). 항목 하나 = 바깥 묶음 하나(이름표 label)
+    // = 되돌리기 1항목, 그 항목을 알림의 되돌리기 단추에 잇는다(marked). 옮겼으면 화면과 같은 자동완성 사전 갱신(기다리지 않음)
+    binPiece(session, group, piece, label) {
+      const s = session as unknown as Session;
+      const moved = marked(s, label, () => {
+        flushSceneFieldEdit();
+        const outer = service.beginGroup(s, label);
+        try {
+          return binPieceForAgent(s, group, piece, { service });
+        } finally {
+          outer.commit();
+        }
+      });
+      if (moved) {
+        try {
+          void sessionService.reloadPieceLibraryDB(s).catch(() => undefined);
+        } catch {
+          /* 자동완성 갱신 실패는 결과와 무관 */
+        }
+      }
+      return moved;
+    },
+    // trash_restore 의 target: piece(2026-12-08) — 화면 조각 휴지통 「복원」과 같은 함수(기록 없음 — 알림에 잇는 되돌리기 항목도 없음). 넘기기만
+    bringBackPieces(session, ids, policy) {
+      const s = session as unknown as Session;
+      lastEntry = undefined;
+      lastGlobalEntry = undefined;
+      const out = bringBackPiecesForAgent(s, ids, policy);
+      if (out.restored.length > 0) {
+        try {
+          void sessionService.reloadPieceLibraryDB(s).catch(() => undefined);
+        } catch {
+          /* 자동완성 갱신 실패는 결과와 무관 */
+        }
+      }
+      return out;
+    },
     async setSceneBookmark(session, value) {
       const s = session as unknown as Session;
       lastEntry = undefined;
@@ -983,6 +1021,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       sceneBringBack: (names) => UNDO_TEXT.agentSceneBroughtBack(names),
       projectBin: (names, allSceneTemplates) => UNDO_TEXT.agentProjectBinned(names, allSceneTemplates),
       projectBringBack: (names) => UNDO_TEXT.agentProjectBroughtBack(names),
+      // 화면 조각 삭제의 이름표에 머리 「에이전트: 」(조각 하나·그룹 통째 — 항목 하나 = 되돌리기 1항목)
+      pieceBin: (group, piece) => `에이전트: ${piece === undefined ? UNDO_TEXT.pieceGroupRemove(group) : UNDO_TEXT.pieceRemove(group, piece)}`,
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

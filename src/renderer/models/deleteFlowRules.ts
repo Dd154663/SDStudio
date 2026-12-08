@@ -24,12 +24,15 @@ import { josaEulReul, NAME_KIND_LABEL, type NameKind } from './nameInput';
 //    같게). 파일(이미지·폴더)을 지우지 않고 되돌리기 기록(*Recorded·edit*·begin…commit)이 있는 삭제만 이 갈래.
 //    글로벌 프리셋·글로벌 캐릭터 삭제는 2026-11-24 부터 휴지통 갈래(`{ trashDays: GLOBAL_LIBRARY_TRASH_DAYS }`,
 //    models/globalLibraryTrash.ts) — 같은 저장소 파일 안 휴지통으로 옮기고 이미지는 영구 삭제 때만 지운다.
+//  · 기한 없는 휴지통으로 가는 삭제('trash', 2026-12-08 프로젝트 조각 휴지통): 「{대상}을(를) 삭제할까요? /
+//    휴지통으로 이동됩니다. 휴지통에서 복원할 수 있습니다.」 [삭제] · danger true(Enter = 확인). 자동 만료가 없는
+//    휴지통(models/pieceTrash.ts)이라 「N일 동안」을 적지 않는다.
 //  · 대상: 단건 「{종류} "{이름}"」(이름 없으면 「이 {종류}」), 복수 「{종류} {count}개」(이미지 장·작가 명).
 //  · extra: 본문 끝에 덧붙일 줄(첨부 이미지도 함께 삭제됨·모든 프로젝트에 영향 등).
 
 export type DeleteTargetKind = NameKind;
 
-export type DeleteOutcome = { trashDays: number } | 'permanent' | 'undoable';
+export type DeleteOutcome = { trashDays: number } | 'trash' | 'permanent' | 'undoable';
 
 export interface DeleteConfirmInput {
   kind: DeleteTargetKind;
@@ -93,6 +96,13 @@ export function deleteConfirmText(input: DeleteConfirmInput): DeleteConfirmText 
       text: `${phrase}${josa} 삭제할까요?\n되돌리기(Ctrl+Z)로 되살릴 수 있습니다.${tail}`,
       confirmText: DELETE_CONFIRM_LABEL.trash,
       danger: 'permanent',
+    };
+  }
+  if (input.outcome === 'trash') {
+    return {
+      text: `${phrase}${josa} 삭제할까요?\n휴지통으로 이동됩니다. 휴지통에서 복원할 수 있습니다.${tail}`,
+      confirmText: DELETE_CONFIRM_LABEL.trash,
+      danger: true,
     };
   }
   return {

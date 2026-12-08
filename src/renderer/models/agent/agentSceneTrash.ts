@@ -12,6 +12,8 @@
 //   되살린 씬의 이름 = 휴지통 안 이름, 자리 = 그 종류 목록 맨 끝(서비스 동작 그대로 — 원래 이름·자리로 되돌리지 않음).
 // · 휴지통이 있는 삭제 1단계(2026-12-06): trash_restore 의 target: 'project' 갈래 — 프로젝트 휴지통에서 되살리기(agentProjectBin.ts, 열지 않음).
 //   target 생략 = 'scene' = 위의 씬 동작 그대로. 범위는 입력으로 정한다(scope 함수 — 씬 project, 프로젝트 workspace).
+// · 조각 휴지통(2026-12-08): trash_restore 의 target: 'piece' 갈래 — 항목 id 로 되살리기, 겹침은 on_conflict(rename·skip, 덮어쓰기 없음).
+//   처리는 agentPieceBin.ts(되돌리기 기록 없음 — 다시 지우려면 delete 의 target: piece).
 
 import { ActionInputError, optInt, readArgs } from './agentActions';
 import type { ActionContext, ActionDef } from './agentActions';
@@ -52,9 +54,11 @@ import {
 import type { AsyncWriteOutcome, EachTargetResult, Prepared, WriteProblem } from './agentWriteShared';
 import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import type { AgentBinnedSceneView, AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
-import { SCENE_BIN_RETENTION_NOTE, SCENE_DELETE_TARGETS } from './agentSceneDelete';
+import { SCENE_BIN_RETENTION_NOTE, SCENE_DELETE_TARGET_BAD, SCENE_DELETE_TARGETS } from './agentSceneDelete';
 import { parseProjectBringBackItem, runProjectBringBack } from './agentProjectBin';
 import type { ProjectBringBackInput } from './agentProjectBin';
+import { parseOnConflict, parsePieceBringBackItems, PIECE_ID_MAX_LENGTH, PIECE_ON_CONFLICT_PIECE_ONLY, runPieceBringBack } from './agentPieceBin';
+import type { PieceBringBackInput } from './agentPieceBin';
 
 // ── 공용: 휴지통 읽기 ──
 
@@ -151,19 +155,24 @@ export interface BringBackInput {
   items: BringBackItem[];
 }
 
-/** trash_restore 의 입력 — 씬 갈래(target 생략·'scene') 또는 프로젝트 갈래(target: 'project') */
-export type TrashRestoreInput = BringBackInput | ProjectBringBackInput;
+/** trash_restore 의 입력 — 씬 갈래(target 생략·'scene'), 프로젝트 갈래(target: 'project'), 조각 갈래(target: 'piece') */
+export type TrashRestoreInput = BringBackInput | ProjectBringBackInput | PieceBringBackInput;
 
 export const BRING_BACK_NEW_NAME_PROJECT_ONLY = "newName 은 프로젝트를 되살릴 때만 씁니다(target: 'project').";
 
 /** trash_restore 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
 export function parseBringBackRequest(args: unknown): TrashRestoreInput {
-  const obj = readArgs(args, ['target', 'items']);
+  const obj = readArgs(args, ['target', 'items', 'on_conflict']);
   const target = obj.target;
-  if (target !== undefined && target !== 'scene' && target !== 'project') {
-    throw new ActionInputError("target 은 'scene' 또는 'project' 여야 합니다(생략 = 'scene').");
+  if (target !== undefined && target !== 'scene' && target !== 'project' && target !== 'piece') {
+    throw new ActionInputError(SCENE_DELETE_TARGET_BAD);
   }
   const raws = itemArray(obj, 'items', TRASH_RESTORE_MAX);
+  if (target === 'piece') {
+    const onConflict = parseOnConflict(obj.on_conflict);
+    return { target: 'piece', ids: parsePieceBringBackItems(raws), ...(onConflict ? { onConflict } : {}) };
+  }
+  if (obj.on_conflict !== undefined) throw new ActionInputError(PIECE_ON_CONFLICT_PIECE_ONLY);
   if (target === 'project') {
     const items = raws.map((raw, at) => parseProjectBringBackItem(readItemArgs(raw, `items[${at}]`, ['name', 'revision', 'newName']), `items[${at}]`));
     return { target: 'project', items };
@@ -419,28 +428,42 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
               maxLength: REVISION_MAX_LENGTH,
             },
             newName: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
+            id: { type: 'string', minLength: 1, maxLength: PIECE_ID_MAX_LENGTH },
           },
-          required: ['name', 'revision'],
+          // 씬·프로젝트 = name·revision, 조각 = id(parse 가 갈래마다 확인)
           additionalProperties: false,
         },
       },
+      on_conflict: { type: 'string', enum: ['rename', 'skip'] },
     },
     required: ['items'],
     additionalProperties: false,
   },
   parse: parseBringBackRequest,
-  // 사람의 복원에는 확인 창이 없고 되돌리기 기록이 있다(되살리기는 안전한 쪽 — 씬·프로젝트 모두) — 편집으로 본다
+  // 사람의 복원에는 확인 창이 없다(되살리기는 안전한 쪽) — 편집으로 본다. 씬·프로젝트는 되돌리기 기록이 있다. 조각(2026-12-08)은 화면 조각
+  // 휴지통 「복원」처럼 기록이 없지만 delete 의 target: piece 로 다시 휴지통에 보낼 수 있다 — 값은 종전 그대로 'undo'(보고에 적음)
   humanConfirm: false,
   recovery: 'undo',
   available: writerAvailable,
   describe: (input) => {
+    if (input.target === 'piece') {
+      return input.ids.length === 1 ? `조각 휴지통에서 항목 「${input.ids[0]}」 되살리기` : `조각 휴지통에서 항목 ${input.ids.length}개 되살리기`;
+    }
     const what = input.target === 'project' ? '프로젝트' : '씬';
     return input.items.length === 1
       ? `휴지통에서 「${input.items[0].name}」 ${what} 되살리기`
       : `휴지통에서 ${what} ${input.items.length}개 되살리기`;
   },
   run: (input, ctx) =>
-    input.target === 'project' ? runProjectBringBack(input, ctx, false) : executeAsyncWrite(ctx, bringBackSteps(ctx, input), false),
+    input.target === 'project'
+      ? runProjectBringBack(input, ctx, false)
+      : input.target === 'piece'
+        ? runPieceBringBack(input, ctx, false)
+        : executeAsyncWrite(ctx, bringBackSteps(ctx, input), false),
   preview: (input, ctx) =>
-    input.target === 'project' ? runProjectBringBack(input, ctx, true) : executeAsyncWrite(ctx, bringBackSteps(ctx, input), true),
+    input.target === 'project'
+      ? runProjectBringBack(input, ctx, true)
+      : input.target === 'piece'
+        ? runPieceBringBack(input, ctx, true)
+        : executeAsyncWrite(ctx, bringBackSteps(ctx, input), true),
 };

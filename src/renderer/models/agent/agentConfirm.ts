@@ -284,6 +284,7 @@ function capLines(lines: readonly string[]): string[] {
  * (휴지통이 있는 삭제 1단계). 씬 갈래는 줄 없이 요약만(종전 그대로).
  */
 function projectBinLines(tool: string, p: any): string[] {
+  if (p?.target === 'piece') return pieceBinLines(tool, p);
   if (p?.target !== 'project') return [];
   if (tool === 'delete') {
     const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
@@ -298,6 +299,48 @@ function projectBinLines(tool: string, p: any): string[] {
         ? `· 휴지통의 ${sceneNameOf(v?.name)} → 프로젝트 ${sceneNameOf(v.restoreAs)}로 되살리기(열지 않음)`
         : `· 휴지통의 프로젝트 ${sceneNameOf(v?.name)} 되살리기(열지 않음)`,
     ),
+  );
+}
+
+/** 조각 하나의 쓰는 곳 수(delete 의 target: 'piece' 미리보기의 uses) → 「 — 씬 2곳에서 씀」 */
+function pieceUseText(v: any): string {
+  const u = v?.uses;
+  if (!u || typeof u !== 'object') return '';
+  const parts = [
+    u.scenes ? `씬 ${u.scenes}` : '',
+    u.presets ? `사전 세팅 ${u.presets}` : '',
+    u.pieces ? `조각 ${u.pieces}` : '',
+    u.characterPresets ? `캐릭터 프리셋 ${u.characterPresets}` : '',
+  ].filter((x) => x);
+  return parts.length > 0 ? ` — ${parts.join('·')}곳에서 씀` : '';
+}
+
+/**
+ * delete·trash_restore 의 target: 'piece' 미리보기(2026-12-08) → 「· 조각 <g.n> → 조각 휴지통 — 씬 2곳에서 씀」·「· 조각 그룹 「g」(조각 N개) → 조각 휴지통」·
+ * 「· 조각 휴지통의 「n」(그룹 g) 되살리기」
+ */
+function pieceBinLines(tool: string, p: any): string[] {
+  if (tool === 'delete') {
+    const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
+    const lines = capLines(
+      list.map((v: any) =>
+        v?.kind === 'group'
+          ? `· 조각 그룹 ${sceneNameOf(v?.group)}(조각 ${Array.isArray(v?.pieces) ? v.pieces.length : 0}개) → 조각 휴지통`
+          : `· 조각 ${clipText(String(v?.reference ?? ''), CONFIRM_NAME_MAX)} → 조각 휴지통${pieceUseText(v)}`,
+      ),
+    );
+    const refused = Array.isArray(p?.refused) ? p.refused.length : 0;
+    return refused > 0 ? lines.concat([`· 거부될 항목 ${refused}개가 있어 실제로는 아무것도 지우지 않습니다.`]) : lines;
+  }
+  const list = Array.isArray(p?.toRestore) ? p.toRestore : [];
+  return capLines(
+    list.map((v: any) => {
+      const renamed = Array.isArray(v?.pieces) ? v.pieces.filter((x: any) => x?.how === 'rename').length : 0;
+      const skipped = Array.isArray(v?.pieces) ? v.pieces.filter((x: any) => x?.how === 'skip').length : 0;
+      const extra = [renamed > 0 ? `새 이름으로 ${renamed}개` : '', skipped > 0 ? `휴지통에 남김 ${skipped}개` : ''].filter((x) => x);
+      const what = v?.kind === 'group' ? `조각 그룹 ${sceneNameOf(v?.name)}` : `조각 ${sceneNameOf(v?.name)}(그룹 ${sceneNameOf(v?.group)})`;
+      return `· 조각 휴지통의 ${what} 되살리기${extra.length > 0 ? ` — ${extra.join('·')}` : ''}`;
+    }),
   );
 }
 

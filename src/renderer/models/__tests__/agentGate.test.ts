@@ -455,6 +455,14 @@ describe('접속점 노출 규칙', () => {
         expect(() => d.parse({ library_revision: 'r1.a.b', ops: [{ op: 'add_group', group: 'g' }, { op: 'add_piece', group: 'g', name: 'n' }] })).not.toThrow();
         continue;
       }
+      if (d.name === 'trash_restore') {
+        // 2026-12-08 조각 휴지통 — 항목 모양이 갈래마다 달라(씬·프로젝트 = name·revision, 조각 = 휴지통 항목 id) 항목 required 를 스키마에서 뺐다.
+        // 씬·프로젝트의 revision 은 parse 가 지키고, 조각은 휴지통 항목 id 하나가 한 번만 되살아나 두 번 불러도 같은 결과(「이미 없음」)다.
+        expect(() => d.parse({ items: [{ name: 'A' }] })).toThrow('revision');
+        expect(() => d.parse({ target: 'project', items: [{ name: 'A' }] })).toThrow('revision');
+        expect(() => d.parse({ target: 'piece', items: [{ id: 'x' }] })).not.toThrow();
+        continue;
+      }
       const schema = d.inputSchema as any;
       const required: string[] = schema.required ?? [];
       // 목록 단위 번호(A4 파트 3 scene_arrange·scene_rename 의 list_revision)도 같은 근거 — 읽은 뒤 바뀌면 거부
@@ -739,7 +747,8 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         // A4 파트 5 — 이 프로젝트의 조각만, 이름 바꾸기·지우기·전역 편집은 못 함, 글을 고치면 쓰는 씬이 모두 바뀜
         // (2026-12-08 조각 관리 넓히기 — 전역과의 그룹 복사 import_global·to_global 만 열림, 전역의 편집·삭제는 여전히 못 함)
         expect(t.description).toContain('이 프로젝트의 프롬프트 조각');
-        expect(t.description).toContain('이름 변경·삭제·전역 편집은 못 함');
+        // (2026-12-08 조각 휴지통 — 프로젝트 조각의 삭제는 delete 의 target: piece 로 열림)
+        expect(t.description).toContain('이름 변경·전역 편집 못 함, 삭제는 delete');
         expect(t.description).toContain('import_global·to_global');
         expect(t.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
       } else if (t.name === 'scene_edit') {
@@ -791,7 +800,8 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
       ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'cost', 'preset'],
       ['query', 'category', 'limit'],
       ['workflow', 'name', 'characterPresets'],
-      ['scope', 'group', 'query', 'offset', 'limit'],
+      // 2026-12-08 조각 휴지통 — piece_list 에 trash(이 프로젝트의 조각 휴지통 목록)를 맨 끝에
+      ['scope', 'group', 'query', 'offset', 'limit', 'trash'],
     ]);
     expect(tools.map((t) => (t.inputSchema as any).required ?? null)).toEqual([
       null,

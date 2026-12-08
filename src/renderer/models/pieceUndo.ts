@@ -21,6 +21,14 @@ import type { FocusLeaveWatcher } from './sceneFieldUndo';
 import { Piece, PieceLibrary } from './types';
 import type { IPieceLibrary, Session } from './types';
 import {
+  moveGroupToTrash,
+  movePieceToTrash,
+  planPieceTrashRestore,
+  PIECE_TRASH_TEXT,
+  restoreFromPieceTrash,
+} from './pieceTrash';
+import type { PieceGroupRef, PieceRef, PieceTrashItem } from './pieceTrash';
+import {
   GLOBAL_UNDO_SCOPE,
   undoDeepClone,
   undoDeepEqual,
@@ -344,6 +352,115 @@ export function beginPieceDrag(
   if (!hit || !canRecordHost(service, hit.host)) return NOOP;
   flushSceneFieldEdit();
   return service.drag(hit.host.scope, hit.host.label(UNDO_TEXT.pieceMove(hit.name)), groupsAdapter(hit.host, [hit.name]));
+}
+
+// ── 프로젝트 조각 휴지통으로 삭제(2026-12-08 — pieceTrash.ts) ─────────────────
+//
+// 사람(PieceEditor)·에이전트가 함께 부르는 「조각 삭제」·「조각그룹 삭제」. 프로젝트 스택 1항목(새 기록 — service.record 직접).
+//   · 되돌리기 = 그 항목(id)만 휴지통에서 빼서 원래 자리로(restoreFromPieceTrash — 정책 없음). 휴지통 목록을 통째로 옛 상태로
+//     돌리지 않는다(그사이 기록 없이 들어온 다른 항목을 지우지 않게).
+//   · 다시 실행 = 같은 id 로 다시 휴지통으로(movePieceToTrash / moveGroupToTrash).
+//   · 실패·폐기(verify — 기존 전역 조각 규칙과 같은 「실행 직전 검사 → 실패면 그 항목만 버림」): 되돌릴 때 항목이 휴지통에 없음
+//     (그사이 화면에서 복원·영구 삭제) / 같은 이름의 글이 든 조각과 부딪침(덮어쓰지 않음 — 휴지통 화면에서 정책을 골라 복원),
+//     다시 실행할 때 조각·그룹이 없음.
+//   · 되살리거나 다시 지운 뒤 onRestored(자동완성 재구성). 처음 삭제 뒤의 재구성은 부르는 쪽 몫(종전 onReloadDB·reloadDB 그대로).
+//   · 휴지통 화면의 복원·영구 삭제·비우기는 기록하지 않는다(pieceTrash.ts 의 함수를 그대로 부른다).
+//   · 프로젝트 조각 전용 — 전역 조각 그룹 객체를 넘기면 아무것도 하지 않는다(undefined).
+
+function trashUndoRecord(
+  session: Session,
+  item: PieceTrashItem,
+  label: string,
+  redoMove: () => PieceTrashItem | undefined,
+  redoGone: () => string | undefined,
+  service: UndoService,
+): void {
+  if (!service.canRecord(session)) return;
+  const id = item.id;
+  service.record(session, {
+    label,
+    verify: (dir) => {
+      if (dir === 'undo') {
+        if (!session.pieceTrash.some((t) => t.id === id)) return PIECE_TRASH_TEXT.notInTrash;
+        const plan = planPieceTrashRestore(session, [id]);
+        if (plan.conflicts.length > 0) {
+          return PIECE_TRASH_TEXT.conflict(plan.conflicts.map((c) => `${c.group}.${c.piece}`).join(', '));
+        }
+        return true;
+      }
+      return redoGone() ?? true;
+    },
+    undo: () => {
+      const r = restoreFromPieceTrash(session, [id]);
+      if (!r.applied) throw new Error(PIECE_TRASH_TEXT.conflict(r.conflicts.map((c) => `${c.group}.${c.piece}`).join(', ')));
+      if (r.missing.length > 0) throw new Error(PIECE_TRASH_TEXT.notInTrash);
+      deps.onRestored?.(session);
+    },
+    redo: () => {
+      const moved = redoMove();
+      if (!moved) throw new Error(redoGone() ?? PIECE_TRASH_TEXT.groupGone(item.group));
+      deps.onRestored?.(session);
+    },
+  });
+}
+
+/**
+ * 프로젝트 조각 하나를 휴지통으로 + 되돌리기 1항목(라벨 UNDO_TEXT.pieceRemove). group = 이름 또는 이 프로젝트의 그룹 객체,
+ * piece = 이름(같은 이름이 여럿이면 앞의 것) 또는 조각 객체. 그룹·조각이 없으면 아무것도 하지 않고 undefined.
+ * 반환 = 만든 휴지통 항목(사본). 미러·되돌리기 실행 중이면 기록 없이 옮기기만 한다.
+ */
+export function deletePieceRecorded(
+  session: Session,
+  group: PieceGroupRef,
+  piece: PieceRef,
+  opts: PieceUndoOptions = {},
+): PieceTrashItem | undefined {
+  const service = opts.service ?? undoService;
+  flushSceneFieldEdit();
+  const item = movePieceToTrash(session, group, piece);
+  if (!item || !item.piece) return item;
+  const groupName = item.group;
+  const pieceName = item.piece.name;
+  const lib = () => session.library.get(groupName);
+  trashUndoRecord(
+    session,
+    item,
+    UNDO_TEXT.pieceRemove(groupName, pieceName),
+    () => movePieceToTrash(session, groupName, pieceName, { id: item.id }),
+    () => {
+      const g = lib();
+      if (!g) return PIECE_TRASH_TEXT.groupGone(groupName);
+      if (!g.pieces.some((p) => p.name === pieceName)) return PIECE_TRASH_TEXT.pieceGone(groupName, pieceName);
+      return undefined;
+    },
+    service,
+  );
+  return item;
+}
+
+/**
+ * 프로젝트 조각그룹 통째를 휴지통으로 + 되돌리기 1항목(라벨 UNDO_TEXT.pieceGroupRemove). 그룹이 없으면 undefined.
+ * 반환 = 만든 휴지통 항목(사본).
+ */
+export function deletePieceGroupRecorded(
+  session: Session,
+  group: PieceGroupRef,
+  opts: PieceUndoOptions = {},
+): PieceTrashItem | undefined {
+  const service = opts.service ?? undoService;
+  flushSceneFieldEdit();
+  const item = moveGroupToTrash(session, group);
+  if (!item) return undefined;
+  const groupName = item.group;
+  trashUndoRecord(
+    session,
+    item,
+    UNDO_TEXT.pieceGroupRemove(groupName),
+    () => moveGroupToTrash(session, groupName, { id: item.id }),
+    () => (session.library.has(groupName) ? undefined : PIECE_TRASH_TEXT.groupGone(groupName)),
+    service,
+  );
+  return item;
 }
 
 // ── 조각 드래그(F1 수정 — 되돌리기와 별개 결함) ─────────────────────────────

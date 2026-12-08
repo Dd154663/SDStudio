@@ -27,6 +27,8 @@ import { normalizeImageAccounts } from './boostMode';
 import type { ComboMode } from './comboMode';
 import { holdEntry, weaveHeld } from './heldEntries';
 import type { HeldEntry } from './heldEntries';
+import { parsePieceTrash, pieceTrashToJSON } from './pieceTrashFormat';
+import type { PieceTrashItem } from './pieceTrashFormat';
 
 export type PARR = string[];
 
@@ -501,6 +503,9 @@ export interface ISession {
   // 추가 프롬프트 (2026-07-18) — 세션 레벨 필드로만 저장(프리셋/글로벌 프리셋 구조
   // 비대상, 사용자 확정). 구버전은 미지 필드로 무시(데이터 호환 안전)
   extraPrompt?: string;
+  // 프로젝트 조각 휴지통(2026-12-08, pieceTrashFormat.ts) — 비면 칸을 쓰지 않는다. 구버전은 미지 필드로 무시
+  // (구버전이 저장하면 사라짐 — 받아들인 한계). 복제·JSON 파일 내보내기에는 싣지 않는다.
+  pieceTrash?: PieceTrashItem[];
 }
 
 export class Session implements Serealizable {
@@ -528,6 +533,9 @@ export class Session implements Serealizable {
   // 저장 구조에는 의도적으로 넣지 않는다(프리셋 전환/글로벌화와 무관하게 유지, 사용자
   // 확정 2026-07-18). 조합 반영은 PromptService.createSDPrompts 단일 지점.
   @observable accessor extraPrompt: string = '';
+  // 프로젝트 조각 휴지통(2026-12-08) — 항목은 평범한 객체(깊은 사본)이고 바꿀 때는 배열을 통째로 갈아 끼운다
+  // (observable.ref — 바꾸는 곳은 pieceTrash.ts 한 곳). 자동 저장은 toJSON 반응(RS.watch)이 그대로 맡는다.
+  @observable.ref accessor pieceTrash: readonly PieceTrashItem[] = [];
   // 이 버전이 모르는 워크플로 종류의 사전 세팅(2026-11-18 경로 14) — presets 키별 원본 JSON 과 원래 자리.
   // 화면·편집 대상이 아니고(관찰 대상 아님), toJSON 이 같은 키의 원래 자리로 되돌려 쓴다(heldEntries.ts). 파일 형식 불변.
   heldUnknownPresets: Map<string, HeldEntry[]> = new Map();
@@ -804,6 +812,8 @@ export class Session implements Serealizable {
     session.sceneCardStyle = json.sceneCardStyle || {};
     session.newSceneResolution = json.newSceneResolution;
     session.extraPrompt = json.extraPrompt || '';
+    // 깨진 항목은 버리고 나머지만(프로젝트 열기를 막지 않음)
+    session.pieceTrash = parsePieceTrash(json.pieceTrash);
     return session;
   }
 
@@ -871,6 +881,8 @@ export class Session implements Serealizable {
       newSceneResolution: this.newSceneResolution,
       // 빈 값은 필드 생략 — 미사용 프로젝트의 JSON 을 오염시키지 않는다
       extraPrompt: this.extraPrompt || undefined,
+      // 조각 휴지통 — 비면 칸 생략(조각을 지운 적 없는 프로젝트의 JSON 은 종전과 같음)
+      pieceTrash: pieceTrashToJSON(this.pieceTrash),
     };
   }
 }

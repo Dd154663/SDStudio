@@ -701,7 +701,8 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
     expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('<그룹.이름>');
     expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('multi 조각은 줄 하나를 무작위로');
     // 2026-12-08 조각 관리 넓히기 — 전역과의 그룹 복사만 열고 전역의 편집·삭제는 여전히 못 함
-    expect(def.description).toContain('이름 변경·삭제·전역 편집은 못 함');
+    // 2026-12-08 조각 휴지통 — 프로젝트 조각의 삭제는 delete 의 target: piece 로 열림
+    expect(def.description).toContain('이름 변경·전역 편집 못 함, 삭제는 delete');
     expect(def.description).toContain('import_global·to_global(group, new_name?');
     expect(def.description).toContain('to_global 단독');
     expect(def.description.length).toBeLessThanOrEqual(600);

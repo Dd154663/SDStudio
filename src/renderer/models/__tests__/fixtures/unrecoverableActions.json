@@ -334,24 +334,50 @@
     {
       "id": "C6a",
       "grade": "C",
-      "title": "프롬프트 조각 삭제(로컬·전역)",
+      "title": "프롬프트 조각 삭제(프로젝트)",
+      "entry": ["renderer/models/pieceUndo.ts#deletePieceRecorded"],
+      "kind": "delete",
+      "humanConfirm": true,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "delete",
+      "coverage": ["recorded:deletePieceRecorded"],
+      "note": "2026-12-08 조각 휴지통 뒤 — 지운 조각은 조각 휴지통으로(되돌리기 기록도 함께). 에이전트는 delete 의 target: piece(자동에서만), 되살리기는 trash_restore. 지운 동안 그 조각을 쓰는 씬은 같은 이름의 전역 조각으로 바뀌거나 생성이 실패함(결과에 사용처 수·globalFallback)"
+    },
+    {
+      "id": "C6b",
+      "grade": "C",
+      "title": "조각 그룹 삭제(프로젝트)",
+      "entry": ["renderer/models/pieceUndo.ts#deletePieceGroupRecorded"],
+      "kind": "delete",
+      "humanConfirm": true,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "delete",
+      "coverage": ["recorded:deletePieceGroupRecorded"],
+      "note": "C6a 와 같음 — 그룹 통째가 조각 휴지통 항목 하나. 에이전트는 delete 의 target: piece 에서 names 를 빼면 그룹 통째"
+    },
+    {
+      "id": "C6c",
+      "grade": "C",
+      "title": "프롬프트 조각 삭제(전역)",
       "entry": ["renderer/componenets/PieceEditor.tsx@splice"],
       "kind": "delete",
       "humanConfirm": true,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
-      "note": "알맹이 = 화면 안 pieces.splice 를 editPieceLibrary 로 감쌈. editPieceLibrary 는 piece_edit 가 쓰는 열린 기록 함수라 entry 에 넣지 않음(에이전트 폴더는 .splice( 가 금지). 씬의 <그룹.조각> 참조가 말없이 풀림"
+      "note": "옛 C6a 의 전역 쪽(2026-12-08 프로젝트 쪽을 C6a 로 나눔). 화면 안 전역 pieces.splice 를 editPieceLibrary 로 감쌈 — 조각 휴지통이 없어 되돌리기뿐. 에이전트 폴더는 .splice( 가 금지"
     },
     {
-      "id": "C6b",
+      "id": "C6d",
       "grade": "C",
-      "title": "조각 그룹 삭제(로컬·전역)",
+      "title": "조각 그룹 삭제(전역)",
       "entry": ["renderer/componenets/PieceEditor.tsx#deleteLibrary", "renderer/models/GlobalPieceService.ts#deleteLibrary"],
       "kind": "delete",
       "humanConfirm": true,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
-      "note": "로컬은 library.delete, 전역은 globalPieceService.deleteLibrary — 둘 다 editPieceGroups 안"
+      "note": "옛 C6b 의 전역 쪽 — globalPieceService.deleteLibrary(editPieceGroups 안). 되돌리기뿐이라 닫힘"
     },
     {
       "id": "C7a",

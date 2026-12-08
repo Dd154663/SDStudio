@@ -63,9 +63,7 @@ import { revisionOfScene as sharedRevisionOfScene, sceneListRevisionOfSession } 
 import {
   globalPiecesOrEmpty,
   overviewCatalogFields,
-  parsePieceList,
   parsePresetDetail,
-  pieceList,
   presetDetail,
   promptPreview,
   REFERENCED_PIECES_OMITTED,
@@ -79,6 +77,7 @@ import { AGENT_WRITE_ACTIONS } from './agentWriteTools';
 import { PROMPT_SEARCH_DEF } from './agentPromptSearch';
 import { PROMPT_REPLACE_DEF } from './agentPromptReplace';
 import { SCENE_DELETE_DEF } from './agentSceneDelete';
+import { parsePieceListRequest, pieceListRun } from './agentPieceBin';
 import { binListRead, parseBinListFields, TRASH_RESTORE_DEF } from './agentSceneTrash';
 import type { BinListInput } from './agentSceneTrash';
 import { PROJECT_LIST_DEF } from './agentProjectList';
@@ -224,6 +223,33 @@ export interface AgentBinnedSceneView {
   originalName?: string;
   /** 에이전트가 넣었음(휴지통 표시) */
   byAgent?: true;
+}
+
+/**
+ * 프로젝트 조각 휴지통 항목 하나(앱 쪽 models/agentPieceTrashApp.ts 가 화면 조각 휴지통과 같은 목록으로 읽어 준다 — 2026-12-08).
+ * kind piece = 조각 하나(name = 조각 이름), group = 그룹 통째(name = 그룹 이름). pieces = 담긴 조각의 사본.
+ */
+export interface AgentPieceBinEntry {
+  id: string;
+  kind: 'piece' | 'group';
+  /** 원래 그룹 이름 */
+  group: string;
+  name: string;
+  /** 넣은 시각(ms) */
+  deletedAt: number;
+  pieces: readonly { name: string; prompt: string; multi?: boolean }[];
+}
+
+/** 조각 휴지통 복원 계획(앱 쪽 planPieceTrashRestore — 아무것도 바꾸지 않음) */
+export interface AgentPieceBinPlan {
+  /** 휴지통에 없는 id */
+  missing: readonly string[];
+  /** 같은 이름의 글이 든 조각과 부딪치는 조각(정책이 필요) */
+  conflicts: readonly { itemId: string; group: string; piece: string }[];
+  /** 같은 이름의 빈 조각이라 묻지 않고 채울 조각 */
+  fills: readonly { itemId: string; group: string; piece: string }[];
+  /** 없어서 다시 만들 그룹 */
+  recreateGroups: readonly string[];
 }
 
 /**
@@ -400,6 +426,13 @@ export interface AgentReadDeps {
    * 읽지 못했으면 던진다. 없으면 project_list 의 trash·delete/trash_restore 의 target: project 는 실행하지 않는다.
    */
   projectBin?(): Promise<readonly AgentBinnedProjectView[]>;
+  /**
+   * 이 프로젝트의 조각 휴지통(앱 쪽 models/agentPieceTrashApp.ts — 화면 조각 휴지통과 같은 목록, 최근 삭제 순, 읽기만). 2026-12-08.
+   * 없으면 piece_list 의 trash·trash_restore 의 target: piece 는 실행하지 않는다.
+   */
+  pieceBin?(session: AgentSessionView): readonly AgentPieceBinEntry[];
+  /** 조각 휴지통 복원 계획(같은 앱 쪽 파일 — 아무것도 바꾸지 않음). 없으면 trash_restore 의 target: piece 는 실행하지 않는다. */
+  pieceBinPlan?(session: AgentSessionView, ids: readonly string[]): AgentPieceBinPlan;
   /**
    * 묶음 3 — 이 창에 열린 프로젝트를 그 이름의 프로젝트로 바꾼다(앱 쪽 models/agentProjectOpenApp.ts — 사람이 일하는 중·다른 창 잠금이면
    * 거부하고 화면을 그대로 둔다). 던지지 않고 결과로 답한다. 없으면 project_open 은 실행하지 않는다.
@@ -1041,7 +1074,8 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   readAction('scene_list', parseSceneList, sceneListRun),
   readAction('tag_search', parseTagSearch, tagSearch),
   readAction('preset_detail', parsePresetDetail, presetDetail),
-  readAction('piece_list', parsePieceList, pieceList),
+  // 2026-12-08 — trash: true = 이 프로젝트의 조각 휴지통(agentPieceBin.ts), 아니면 종전 목록 그대로
+  readAction('piece_list', parsePieceListRequest, pieceListRun),
   ...AGENT_WRITE_ACTIONS,
   // A4 파트 6 — 읽기 도구지만 맨 뒤(이미 나간 목록의 순서를 바꾸지 않는다 — 설치된 확장의 사본·고정 테스트)
   PROMPT_SEARCH_DEF,

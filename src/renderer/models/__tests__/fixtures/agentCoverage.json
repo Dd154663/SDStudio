@@ -133,7 +133,7 @@
   "global:piece-editor": {
     "by": "piece_edit",
     "partial": true,
-    "note": "프로젝트 조각 추가·글·multi·그룹 추가·그룹 안 조각 순서(op add_piece·edit_piece·add_group·order — 순서는 빈 곳 메우기 1차 2026-12-05), 전역↔프로젝트 그룹 복사(op import_global·to_global — 더하기만, 같은 이름 그룹엔 없는 조각만 더하고 겹치는 조각은 건너뜀, 2026-12-08). 조각 이름 변경·삭제·그룹끼리의 순서, 전역 조각의 편집·삭제, 복사의 덮어쓰기·「병합(겹치는 조각 덮어쓰기)」, 불러오기·내보내기는 범위 밖"
+    "note": "프로젝트 조각 추가·글·multi·그룹 추가·그룹 안 조각 순서(op add_piece·edit_piece·add_group·order — 순서는 빈 곳 메우기 1차 2026-12-05), 전역↔프로젝트 그룹 복사(op import_global·to_global — 더하기만, 같은 이름 그룹엔 없는 조각만 더하고 겹치는 조각은 건너뜀, 2026-12-08), 프로젝트 조각·조각 그룹 삭제(delete 의 target: piece — 조각 휴지통으로, 2026-12-08). 조각 휴지통 보기는 읽기 piece_list 의 trash: true·되살리기 trash_restore 의 target: piece(덮어쓰기는 안 엶), 휴지통에서 영구 삭제·비우기는 닫힘. 조각 이름 변경·그룹끼리의 순서, 전역 조각의 편집·삭제, 복사의 덮어쓰기·「병합(겹치는 조각 덮어쓰기)」, 불러오기·내보내기는 범위 밖"
   },
   "global:project-browser": {
     "excluded": "screen-only",
@@ -446,6 +446,14 @@
   "recorded:deleteImageFilesRecorded": {
     "later": "A5",
     "note": "이미지 삭제"
+  },
+  "recorded:deletePieceGroupRecorded": {
+    "by": "delete",
+    "note": "프로젝트 조각 그룹 삭제 — delete 의 target: piece 에서 names 를 빼면 그룹 통째(2026-12-08, 화면과 같은 함수 — 앱 쪽 agentPieceTrashApp). 조각 휴지통 항목 하나 + 되돌리기 1항목, 되살리기는 trash_restore 의 target: piece. 전역 그룹 삭제는 닫힘"
+  },
+  "recorded:deletePieceRecorded": {
+    "by": "delete",
+    "note": "프로젝트 조각 삭제 — delete 의 target: piece 의 names(2026-12-08, 화면과 같은 함수 — 앱 쪽 agentPieceTrashApp). 조각 하나 = 조각 휴지통 항목 하나 + 되돌리기 1항목. 사람이 조각 편집 칸에 쓰는 중이면 거절. 전역 조각 삭제는 닫힘"
   },
   "recorded:deleteProjectRecorded": {
     "by": "delete",
@@ -892,7 +900,7 @@
   "toolbar:piece-editor": {
     "by": "piece_edit",
     "partial": true,
-    "note": "프로젝트 조각 추가·글·multi·그룹 추가·그룹 안 조각 순서(op add_piece·edit_piece·add_group·order — 순서는 빈 곳 메우기 1차 2026-12-05), 전역↔프로젝트 그룹 복사(op import_global·to_global — 더하기만, 같은 이름 그룹엔 없는 조각만 더하고 겹치는 조각은 건너뜀, 2026-12-08). 조각 이름 변경·삭제·그룹끼리의 순서, 전역 조각의 편집·삭제, 복사의 덮어쓰기·「병합(겹치는 조각 덮어쓰기)」, 불러오기·내보내기는 범위 밖"
+    "note": "프로젝트 조각 추가·글·multi·그룹 추가·그룹 안 조각 순서(op add_piece·edit_piece·add_group·order — 순서는 빈 곳 메우기 1차 2026-12-05), 전역↔프로젝트 그룹 복사(op import_global·to_global — 더하기만, 같은 이름 그룹엔 없는 조각만 더하고 겹치는 조각은 건너뜀, 2026-12-08), 프로젝트 조각·조각 그룹 삭제(delete 의 target: piece — 조각 휴지통으로, 2026-12-08). 조각 휴지통 보기는 읽기 piece_list 의 trash: true·되살리기 trash_restore 의 target: piece(덮어쓰기는 안 엶), 휴지통에서 영구 삭제·비우기는 닫힘. 조각 이름 변경·그룹끼리의 순서, 전역 조각의 편집·삭제, 복사의 덮어쓰기·「병합(겹치는 조각 덮어쓰기)」, 불러오기·내보내기는 범위 밖"
   },
   "toolbar:project-browser": {
     "excluded": "screen-only",
@@ -997,12 +1005,12 @@
   "undo:editPieceGroups": {
     "by": "piece_edit",
     "partial": true,
-    "note": "프로젝트 조각 그룹 추가(op add_group — 화면과 같은 함수), 전역↔프로젝트 그룹 복사(op import_global = 프로젝트 스택·to_global = 전역 스택, 화면 「복사」와 같은 대상 Map·이름표 — 더하기만, 2026-12-08). 그룹 삭제·JSON 불러오기·복사의 덮어쓰기·와일드카드, 전역 조각의 편집·삭제는 범위 밖"
+    "note": "프로젝트 조각 그룹 추가(op add_group — 화면과 같은 함수), 전역↔프로젝트 그룹 복사(op import_global = 프로젝트 스택·to_global = 전역 스택, 화면 「복사」와 같은 대상 Map·이름표 — 더하기만, 2026-12-08). 그룹 삭제는 이 기록이 아니라 deletePieceGroupRecorded(delete 의 target: piece). JSON 불러오기·복사의 덮어쓰기·와일드카드, 전역 조각의 편집·삭제는 범위 밖"
   },
   "undo:editPieceLibrary": {
     "by": "piece_edit",
     "partial": true,
-    "note": "프로젝트 조각 추가·글·multi(op add_piece·edit_piece — 화면과 같은 함수). 조각 삭제, 전역 조각은 범위 밖"
+    "note": "프로젝트 조각 추가·글·multi(op add_piece·edit_piece — 화면과 같은 함수). 조각 삭제는 이 기록이 아니라 deletePieceRecorded(delete 의 target: piece), 전역 조각은 범위 밖"
   },
   "undo:editPresetList": {
     "by": "preset_arrange",

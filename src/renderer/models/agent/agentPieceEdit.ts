@@ -828,7 +828,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
 // ── 4. 행동 정의 ──
 
 export const PIECE_EDIT_DESCRIPTION =
-  '이 프로젝트의 프롬프트 조각을 고칩니다(이름 변경·삭제·전역 편집은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 하나 이상 — text 는 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로) / import_global·to_global(group, new_name? — 전역에서·전역으로 그룹 복사, 같은 이름 그룹엔 없는 조각만 더함, to_global 단독). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략(import_global 의 새 그룹은 library_revision). 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. ' +
+  '이 프로젝트의 프롬프트 조각을 고칩니다(이름 변경·전역 편집 못 함, 삭제는 delete). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi — text 는 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로) / import_global·to_global(group, new_name? — 전역에서·전역으로 그룹 복사, 같은 이름 그룹엔 없는 조각만 더함, to_global 단독). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략(import_global 의 새 그룹은 library_revision). 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. ' +
   PIECE_WHEN_TO_CREATE;
 
 export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentReadDeps> = {
