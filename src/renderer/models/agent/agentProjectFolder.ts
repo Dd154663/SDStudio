@@ -33,6 +33,7 @@ import {
   PREVIEW_NOTE,
   readItemArgs,
   refusal,
+  REVISION_LIST_UNREAD,
   REVISION_MAX_LENGTH,
   sizedPreview,
   writerAvailable,
@@ -343,6 +344,7 @@ function readSnapshot(deps: AgentReadDeps): SnapRead {
 function revisionReason(given: string, current: string): string | null {
   const m = compareRevision(given, current);
   if (m === 'same') return null;
+  if (m === 'unread') return REVISION_LIST_UNREAD;
   return m === 'changed' ? PROJECT_FOLDER_REVISION_CHANGED : PROJECT_FOLDER_REVISION_MALFORMED;
 }
 

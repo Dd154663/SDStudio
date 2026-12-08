@@ -85,8 +85,10 @@ import {
   koreanAwareLookup,
   REVISION_CHANGED,
   REVISION_OTHER_PROJECT,
+  REVISION_UNREAD,
   STYLE_REFUSED_HEAD,
 } from '../agent/agentWriteShared';
+import { resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
 import {
   AGENT_ACTIVITY_MAX,
   AGENT_ACTIVITY_TARGETS_MAX,
@@ -1811,5 +1813,52 @@ describe('다리 — main 의 취소 채널(A3 파트 5)', () => {
     // 답을 보낸 뒤의 늦은 취소·이상한 모양은 아무 일도 하지 않는다
     expect(() => onCancel({ id: 'c1' })).not.toThrow();
     expect(() => onCancel(null)).not.toThrow();
+  });
+});
+
+describe('개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
+  beforeEach(() => resetIssuedRevisionsForTest());
+
+  test('scene_edit — 읽지 않았으면 거절, 읽은 뒤면 통과, 쓰기 결과의 새 번호로 이어서 통과, 사람이 고치면 거절', async () => {
+    const { service } = harness();
+    const { s, a } = makeSession();
+    const deps = depsWith(service);
+    const before = JSON.stringify(s.toJSON());
+    const r0 = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: 'last_read', target: 'scene_negative', text: 'x' }] });
+    expect(r0.isError).toBe(true);
+    expect(data(r0).problems[0].reason).toBe(REVISION_UNREAD);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    await revOf(deps, 'scene', 'A');
+    const r1 = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: 'last_read', target: 'scene_negative', text: 'x' }] });
+    expect(r1.isError).toBeFalsy();
+    expect(a.sceneUC).toBe('x');
+    // 다시 읽지 않아도 쓰기 결과가 준 새 번호가 기억돼 있다
+    const r2 = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: 'last_read', target: 'scene_negative', text: 'y' }] });
+    expect(r2.isError).toBeFalsy();
+    expect(a.sceneUC).toBe('y');
+    // 사람이 고치면 지금 번호를 내준 적이 없다
+    a.sceneUC = '사람이 고침';
+    const r3 = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: 'last_read', target: 'scene_negative', text: 'z' }] });
+    expect(data(r3).problems[0].reason).toBe(REVISION_UNREAD);
+    expect(a.sceneUC).toBe('사람이 고침');
+    // 긴 번호는 종전과 같다
+    const fresh = await revOf(deps, 'scene', 'A');
+    const r4 = await call(deps, 'scene_edit', { edits: [{ name: 'A', revision: fresh, target: 'scene_negative', text: 'w' }] });
+    expect(r4.isError).toBeFalsy();
+    expect(a.sceneUC).toBe('w');
+  });
+
+  test('preset_edit — preset_detail 을 읽은 뒤 "last_read" 로 통과, 읽기 전엔 거절', async () => {
+    const { service } = harness();
+    const { preset } = makeSession();
+    const deps = depsWith(service);
+    const args = { revision: 'last_read', edits: [{ source: 'preset', field: 'frontPrompt', text: '2girls' }] };
+    const r0 = await call(deps, 'preset_edit', args);
+    expect(r0.isError).toBe(true);
+    expect(preset.frontPrompt).toBe('1girl');
+    await presetRev(deps);
+    const r1 = await call(deps, 'preset_edit', args);
+    expect(r1.isError).toBeFalsy();
+    expect(preset.frontPrompt).toBe('2girls');
   });
 });

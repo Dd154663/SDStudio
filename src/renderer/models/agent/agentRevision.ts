@@ -28,6 +28,7 @@ import {
   plainOfWorkflowObject,
   referenceViewsOf,
 } from './agentReadShared';
+import { lastIssuedProjectPart, noteIssuedRevisions, wasRevisionIssued } from './agentRevisionMemory';
 
 export const REVISION_PREFIX = 'r1';
 
@@ -215,15 +216,83 @@ export function parseRevision(text: unknown): ParsedRevision | undefined {
   return { project: parts[1], value: parts[2] };
 }
 
-/** 받은 번호와 지금 번호의 대조 — same / other-project(프로젝트 부분이 다름) / changed(값 부분이 다름) / malformed. */
-export type RevisionMatch = 'same' | 'other-project' | 'changed' | 'malformed';
+/**
+ * 긴 번호 대신 넣는 고정 값(2026-12-08 사용자 결정 — 에이전트가 긴 번호를 옮겨 적다 틀리는 일을 없앤다).
+ * 번호를 받는 모든 칸(revision·list_revision·조각 그룹 revision·library_revision 등)에서 받는다 — 판정은 compareRevision 한 곳.
+ */
+export const LAST_READ_REVISION = 'last_read';
+
+/**
+ * 받은 번호와 지금 번호의 대조 — same / other-project(프로젝트 부분이 다름) / changed(값 부분이 다름) /
+ * unread("last_read" 인데 지금 번호를 에이전트에게 내준 적이 없음 — 읽지 않았거나 읽은 뒤 바뀜) / malformed.
+ */
+export type RevisionMatch = 'same' | 'other-project' | 'changed' | 'unread' | 'malformed';
 
 export function compareRevision(given: unknown, current: string): RevisionMatch {
-  const g = parseRevision(given);
   const c = parseRevision(current);
+  // "last_read": 지금 번호가 읽기·쓰기 결과로 에이전트에게 나간 적이 있으면 같은 것으로 본다(agentRevisionMemory)
+  if (given === LAST_READ_REVISION) {
+    if (!c) return 'malformed';
+    // 긴 번호의 「다른 프로젝트」 판정을 잃지 않게: 에이전트가 마지막으로 읽은 프로젝트와 지금 대상의 프로젝트가 다르면 통과시키지 않는다
+    // (예전에 읽어 둔 같은 이름의 대상이 다른 프로젝트에 있어도 — 복제한 프로젝트 등). 작업 공간 번호(프로젝트 목록·휴지통)는 프로젝트와 무관.
+    const last = lastIssuedProjectPart();
+    if (c.project !== workspaceProjectPart() && last !== undefined && last !== c.project) return 'other-project';
+    return wasRevisionIssued(current) ? 'same' : 'unread';
+  }
+  const g = parseRevision(given);
   if (!g || !c) return 'malformed';
   if (g.project !== c.project) return 'other-project';
   return g.value === c.value ? 'same' : 'changed';
+}
+
+/** 작업 공간 번호(프로젝트 목록·프로젝트 휴지통)의 프로젝트 부분 */
+function workspaceProjectPart(): string {
+  return projectPart(WORKSPACE_REVISION_PROJECT);
+}
+
+/**
+ * 에이전트에게 나가는 결과의 번호를 기억한다(agentEndpoint 가 부르는 한 지점) — 모으기(issuedRevisionsIn) + 기억(agentRevisionMemory).
+ * 작업 공간 번호는 「마지막으로 읽은 프로젝트」를 바꾸지 않는다.
+ */
+export function rememberIssuedRevisions(value: unknown): void {
+  noteIssuedRevisions(issuedRevisionsIn(value), workspaceProjectPart());
+}
+
+/** 이름이 revision 으로 끝나는 칸(revision·listRevision·libraryRevision·newRevision·list_revision …, 대소문자 무관) */
+const REVISION_KEY = /revision$/i;
+/** 번호를 묶어 담는 칸(revisions·listRevisions) — 바로 아래의 글 값(예: { scene, inpaint })도 번호로 본다 */
+const REVISION_GROUP_KEY = /revisions$/i;
+const ISSUED_WALK_DEPTH_MAX = 32;
+
+/**
+ * 도구 결과(직렬화 전의 객체)에서 에이전트에게 나가는 개정 번호를 모은다 — "last_read" 의 기억 재료(agentRevisionMemory).
+ * 이름이 revision 으로 끝나는 칸의 글 값과 revisions 로 끝나는 칸 바로 아래의 글 값 가운데 번호 모양(parseRevision)인 것만.
+ * 배열·중첩 객체를 따라 내려가되, 다른 칸의 글(프롬프트·이름·메모)은 보지 않는다.
+ */
+export function issuedRevisionsIn(value: unknown): string[] {
+  const found: string[] = [];
+  const take = (v: unknown) => {
+    if (typeof v === 'string' && parseRevision(v)) found[found.length] = v;
+  };
+  const walk = (v: unknown, depth: number) => {
+    if (!v || typeof v !== 'object' || depth > ISSUED_WALK_DEPTH_MAX) return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x, depth + 1);
+      return;
+    }
+    for (const [key, child] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof child === 'string') {
+        if (REVISION_KEY.test(key)) take(child);
+        continue;
+      }
+      if (REVISION_GROUP_KEY.test(key) && child && typeof child === 'object') {
+        for (const x of Array.isArray(child) ? child : Object.values(child)) take(x);
+      }
+      walk(child, depth + 1);
+    }
+  };
+  walk(value, 0);
+  return found;
 }
 
 export interface PresetRevisionInput {

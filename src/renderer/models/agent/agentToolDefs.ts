@@ -26,6 +26,13 @@ export const PIECE_LIST_DEFAULT_LIMIT = 30;
 export const PIECE_LIST_MAX_LIMIT = 100;
 export const PIECE_QUERY_MAX_LENGTH = 100;
 export const PIECE_GROUP_MAX_LENGTH = 300;
+/**
+ * 조각을 언제 새로 만드는가(2026-12-08 사용자 결정) — 개요의 pieceGroups.whenToCreate 와 piece_edit 설명이 같은 글을 쓴다.
+ * 구조 안내일 뿐 내용에 관한 말이 아니다. 강제하지 않는다(권고 — 도구는 묻지 않고 실행된다).
+ */
+export const PIECE_WHEN_TO_CREATE =
+  '조각은 여러 씬에서 대량으로 쓰이거나 되풀이해 재사용될 글에만 권합니다(한 곳에서만 쓰는 글은 그 자리에 바로). 새 그룹·조각을 만들기 전에 되도록 사용자에게 먼저 물어보세요.';
+
 /** 조각 이름 글자 수 상한(A4 파트 5 piece_edit — 그룹 이름과 같은 값) */
 export const PIECE_NAME_MAX_LENGTH = 300;
 /** scene_list 의 names(씬 상세 — 옛 scene_detail 의 names, A4 파트 7) 개수 상한 */
@@ -36,7 +43,7 @@ export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 
 /** scene_list 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군) */
 export const SCENE_LIST_DESCRIPTION =
-  `씬을 읽습니다(네 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅. ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 씬 휴지통: trash: true(type 생략 = 두 종류). 목록에 cost: true = 씬별 예약 비용(queue_edit 과 같은 판정, preset = 쓸 사전 세팅).`;
+  `씬을 읽습니다(네 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅(참조한 조각의 글은 referencedPieces). ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 씬 휴지통: trash: true(type 생략 = 두 종류). 목록에 cost: true = 씬별 예약 비용(queue_edit 과 같은 판정, preset = 쓸 사전 세팅).`;
 
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
@@ -169,7 +176,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'project_overview',
     '프로젝트 개요',
-    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태와 에이전트 몫, 고른 모델, 마지막으로 받아 둔 할당량·Anlas(표시용).',
+    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태와 에이전트 몫, 고른 모델, 마지막으로 받아 둔 할당량·Anlas(표시용). 사전 세팅·캐릭터 프리셋·프롬프트 조각 그룹의 이름 목록도 줍니다(내용은 preset_detail·piece_list).',
     {},
   ),
   def(
@@ -228,7 +235,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'preset_detail',
     '사전 세팅 상세',
-    '열린 프로젝트의 사전 세팅 하나(workflow·name 생략 = 지금 고른 것, 목록도 줌): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다. characterPresets: true(다른 입력 없이) = 캐릭터 프리셋 목록(character_preset_write 의 revision).',
+    '열린 프로젝트의 사전 세팅 하나(workflow·name 생략 = 지금 고른 것, 목록도 줌): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision, 참조한 조각의 글은 referencedPieces. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다. characterPresets: true(다른 입력 없이) = 캐릭터 프리셋 목록(character_preset_write 의 revision).',
     {
       workflow: {
         type: 'string',

@@ -251,6 +251,7 @@ const AGENT_FILES = [
   'agentReadShared.ts',
   'agentReadTools.ts',
   'agentRevision.ts',
+  'agentRevisionMemory.ts', // 에이전트에게 내준 개정 번호의 기억("last_read" — 순수, 메모리 전용 모듈 상태)
   'agentRuntime.ts',
   'agentSceneArrange.ts',
   'agentSceneDelete.ts', // 덩어리 1 파트 1-3 — 씬 휴지통 보내기(순수 — 실행기 openSceneBin 으로만)

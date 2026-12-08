@@ -41,6 +41,8 @@ import {
 } from '../agent/agentProjectFolder';
 import type { AgentFolderRunRequest, AgentFolderSidecarState } from '../agent/agentProjectFolder';
 import { snapshotListRevision } from '../agent/agentProjectList';
+import { noteIssuedRevisions, resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
+import { REVISION_LIST_UNREAD } from '../agent/agentWriteShared';
 import { createActionRegistry, validateActionDef } from '../agent/agentActions';
 import type { ActionContext, AgentWriteReadiness } from '../agent/agentActions';
 import { annotationsForDef, annotationsForKind, callEndpointAction } from '../agent/agentEndpoint';
@@ -624,5 +626,31 @@ describe('project_folder — 실행', () => {
       const src = fs.readFileSync(path.join(__dirname, f), 'utf8');
       expect(src).not.toMatch(/renameFolder|deleteFolder|setFolderTemplate|moveProjectsToFolderRecorded/);
     }
+  });
+});
+
+describe('project_folder — 개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
+  beforeEach(() => resetIssuedRevisionsForTest());
+
+  test('읽기 전엔 거절(실행기 안 부름), 지금 listRevision 을 내준 뒤엔 통과, 결과의 새 번호로 이어서 통과, 사람이 바꾸면 거절', async () => {
+    const h = harness();
+    const r0 = await h.call({ revision: 'last_read', ops: [{ op: 'create', path: 'New' }] });
+    expect(r0.isError).toBe(true);
+    expect(text(r0)).toContain(REVISION_LIST_UNREAD);
+    expect(h.writer.applyProjectFolder).not.toHaveBeenCalled();
+    // project_list 가 준 listRevision 을 흉내(읽기 도구가 이 등록부에 없어 기억에 직접 넣는다)
+    noteIssuedRevisions([h.rev()]);
+    const r1 = await h.call({ revision: 'last_read', ops: [{ op: 'create', path: 'New' }] });
+    expect(r1.isError).toBeFalsy();
+    expect(h.store.folders).toContain('New');
+    // 결과의 listRevision 이 기억돼 다시 읽지 않고 이어서 통과
+    const r2 = await h.call({ revision: 'last_read', ops: [{ op: 'create', path: 'New2' }] });
+    expect(r2.isError).toBeFalsy();
+    expect(h.store.folders).toContain('New2');
+    h.store.favorites.add('A');
+    const r3 = await h.call({ revision: 'last_read', ops: [{ op: 'create', path: 'New3' }] });
+    expect(r3.isError).toBe(true);
+    expect(text(r3)).toContain(REVISION_LIST_UNREAD);
+    expect(h.store.folders).not.toContain('New3');
   });
 });

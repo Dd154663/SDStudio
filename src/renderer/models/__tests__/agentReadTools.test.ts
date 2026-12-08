@@ -10,7 +10,7 @@ import {
   sanitizeForAgent,
   utf8ByteLength,
 } from '../agent/agentReadTools';
-import { AGENT_RESULT_MAX_BYTES, AGENT_TOOL_DEFS } from '../agent/agentToolDefs';
+import { AGENT_RESULT_MAX_BYTES, AGENT_TOOL_DEFS, PIECE_WHEN_TO_CREATE } from '../agent/agentToolDefs';
 import { handleAgentToolCall } from '../agent/agentBridge';
 
 function makeScene(name: string, extra: Partial<AgentSceneView> = {}): AgentSceneView {
@@ -161,8 +161,62 @@ describe('project_overview', () => {
       newSceneResolution: { preset: 'portrait', width: 832, height: 1216 },
       // 묶음 4 — 마지막 계정 값(예약 창이 없으면 null)
       account: null,
+      // 목록 셋 — 비어 있으면 빈 목록(고른 작업 종류가 없으면 workflow null)
+      presets: { workflow: null, selected: null, names: [], readWith: 'preset_detail' },
+      characterPresets: { names: [], applied: [], readWith: 'preset_detail(characterPresets: true)' },
+      pieceGroups: {
+        reference: '<그룹.조각>',
+        project: { groups: [] },
+        global: { groups: [] },
+        priority: '같은 <그룹.조각> 이 양쪽에 있으면 프로젝트 것이 쓰입니다.',
+        whenToCreate: PIECE_WHEN_TO_CREATE,
+        readWith: 'piece_list',
+      },
     });
     expect(JSON.parse(r.content[0].text)).toEqual(data(r));
+  });
+
+  test('사전 세팅·캐릭터 프리셋·조각 그룹 목록(있음·적용 중·상한 넘음)', async () => {
+    const lib = (n: number) => ({ pieces: Array.from({ length: n }, (_, i) => ({ name: `p${i}`, prompt: 'x' })) });
+    const session: AgentSessionView = {
+      ...sessionOf([makeScene('a')]),
+      selectedWorkflow: { workflowType: 'SDImageGen', presetName: '둘' },
+      presets: new Map([['SDImageGen', [{ name: '하나' }, { name: '둘' }]]]),
+      presetShareds: new Map([['SDImageGen', { characterPrompts: [{ prompt: 'g', fromPreset: '앨리스' }, { prompt: 'h', fromPreset: '지운것' }] }]]),
+      characterPresets: new Map(
+        Array.from({ length: 33 }, (_, i) => {
+          const name = i === 0 ? '밥' : i === 1 ? '앨리스' : `c${i}`;
+          return [name, { name, characterPrompt: '', characterUC: '', backgroundPrompt: '' }] as [string, any];
+        }),
+      ),
+      library: new Map([['인물', lib(2)]]),
+    };
+    const global = new Map(Array.from({ length: 31 }, (_, i) => [`g${i}`, lib(i === 0 ? 0 : 1)] as [string, any]));
+    const { deps } = makeDeps(session, {
+      workflowDef: (t) => (t === 'SDImageGen' ? ({ title: '이미지 생성', presetVars: [], sharedVars: [] } as any) : undefined),
+      globalPieceLibrary: () => global,
+    });
+    const d = data(await runAgentTool('project_overview', {}, deps));
+    expect(d.presets).toEqual({ workflow: 'SDImageGen', workflowTitle: '이미지 생성', selected: '둘', names: ['하나', '둘'], readWith: 'preset_detail' });
+    expect(d.characterPresets.names).toHaveLength(30);
+    expect(d.characterPresets.names.slice(0, 2)).toEqual(['밥', '앨리스']);
+    expect(d.characterPresets.more).toBe(3);
+    // 목록에 없는 프리셋 이름의 태그(지운것)는 적용 중으로 보이지 않는다
+    expect(d.characterPresets.applied).toEqual(['앨리스']);
+    expect(d.pieceGroups.project).toEqual({ groups: [{ name: '인물', pieces: 2 }] });
+    expect(d.pieceGroups.global.groups).toHaveLength(30);
+    expect(d.pieceGroups.global.groups[0]).toEqual({ name: 'g0', pieces: 0 });
+    expect(d.pieceGroups.global.more).toBe(1);
+    // 전역 조각을 못 읽으면 그 칸만 null
+    const { deps: broken } = makeDeps(session, {
+      globalPieceLibrary: () => {
+        throw new Error('x');
+      },
+    });
+    const b = await runAgentTool('project_overview', {}, broken);
+    expect(b.isError).toBeFalsy();
+    expect(data(b).pieceGroups.global).toBeNull();
+    expect(data(b).pieceGroups.project).toEqual({ groups: [{ name: '인물', pieces: 2 }] });
   });
 
   test('빈 곳 메우기 1차 — 씬 북마크(있으면 이름·종류, 읽기가 던지면 null)', async () => {
@@ -561,6 +615,95 @@ describe('tag_search', () => {
     for (const bad of [{}, { query: '' }, { query: 'x'.repeat(81) }, { query: 'a', category: 'person' }, { query: 'a', limit: 31 }]) {
       expect((await runAgentTool('tag_search', bad, deps)).isError).toBe(true);
     }
+  });
+});
+
+describe('referencedPieces — 답의 글이 참조하는 조각의 실제 글', () => {
+  const libOf = (pieces: { name: string; prompt: string; multi?: boolean }[]) => ({ pieces });
+  const local = new Map([
+    ['인물', libOf([{ name: '앨리스', prompt: 'alice, <옷.교복>' }, { name: '긴', prompt: 'y'.repeat(700) }])],
+    ['옷', libOf([{ name: '교복', prompt: 'uniform, <소품.모자>' }])],
+    ['배경', libOf([{ name: '공용', prompt: '프로젝트 것' }])],
+  ]);
+  const global = new Map([
+    ['배경', libOf([{ name: '공용', prompt: '전역 것' }, { name: '숲', prompt: 'forest', multi: true }])],
+    ['소품', libOf([{ name: '모자', prompt: 'hat, <소품.깊은>' }])],
+  ]);
+  const sessionWith = (scenes: AgentSceneView[]): AgentSessionView => ({ ...sessionOf(scenes), library: local });
+
+  test('프로젝트·전역 조각, 프로젝트 우선, 한 단계만 더, 길이 자름, 없는 조각은 missingPieces 와 겹치지 않게', async () => {
+    const a = makeScene('a', {
+      slots: [[{ prompt: '<인물.앨리스>, <배경.공용>, <없는.것>' }]],
+      sceneUC: '<배경.숲>, <인물.긴>',
+    });
+    const { deps } = makeDeps(sessionWith([a]), {
+      globalPieceLibrary: () => global,
+      findMissingPieces: () => [{ library: '없는', piece: '것' }],
+    });
+    const d = data(await runAgentTool('scene_list', { names: ['a'] }, deps));
+    const rp = d.referencedPieces;
+    const byRef = Object.fromEntries(rp.items.map((i: any) => [i.reference, i]));
+    expect(Object.keys(byRef)).toEqual(['<인물.앨리스>', '<배경.공용>', '<배경.숲>', '<인물.긴>', '<옷.교복>']);
+    expect(byRef['<배경.공용>']).toEqual({ reference: '<배경.공용>', scope: 'project', depth: 1, prompt: '프로젝트 것' });
+    expect(byRef['<배경.숲>']).toMatchObject({ scope: 'global', multi: true, prompt: 'forest' });
+    expect(byRef['<인물.긴>']).toMatchObject({ truncated: true, length: 700 });
+    expect(byRef['<인물.긴>'].prompt).toHaveLength(600);
+    // 조각 안의 조각(depth 2)까지 — 그보다 깊은 참조는 이름만
+    expect(byRef['<옷.교복>']).toEqual({
+      reference: '<옷.교복>',
+      scope: 'project',
+      depth: 2,
+      via: '<인물.앨리스>',
+      prompt: 'uniform, <소품.모자>',
+      notExpanded: ['<소품.모자>'],
+    });
+    // 씬의 missingPieces 가 이미 알린 없는 조각은 missing 에 다시 싣지 않는다
+    expect(rp.missing).toBeUndefined();
+    expect(d.items[0].missingPieces).toEqual([{ library: '없는', piece: '것', reference: '<없는.것>' }]);
+  });
+
+  test('여러 씬을 읽어도 같은 조각은 한 번, 참조가 없으면 칸 없음, 상한 30', async () => {
+    const many = Array.from({ length: 35 }, (_, i) => ({ name: `p${i}`, prompt: `t${i}` }));
+    const lib = new Map([['g', libOf(many)]]);
+    const a = makeScene('a', { slots: [[{ prompt: '<g.p0>, <g.p1>' }]] });
+    const b = makeScene('b', { slots: [[{ prompt: '<g.p1>' }]], sceneUC: many.map((p) => `<g.${p.name}>`).join(',') });
+    const c = makeScene('c', { slots: [[{ prompt: 'plain' }]] });
+    const { deps } = makeDeps({ ...sessionOf([a, b, c]), library: lib });
+    const two = data(await runAgentTool('scene_list', { names: ['a', 'c'] }, deps)).referencedPieces;
+    expect(two.items.map((i: any) => i.reference)).toEqual(['<g.p0>', '<g.p1>']);
+    expect(data(await runAgentTool('scene_list', { names: ['c'] }, deps))).not.toHaveProperty('referencedPieces');
+    const all = data(await runAgentTool('scene_list', { names: ['a', 'b'] }, deps)).referencedPieces;
+    expect(all.items).toHaveLength(30);
+    expect(new Set(all.items.map((i: any) => i.reference)).size).toBe(30);
+    expect(all.more).toBe(5);
+  });
+
+  test('preset_detail — 프롬프트 칸의 참조, 없는 조각은 missing', async () => {
+    const preset = { name: '기본', toJSON: () => ({ name: '기본', frontPrompt: '<인물.앨리스>, <없는.것>' }) };
+    const session: AgentSessionView = {
+      ...sessionWith([]),
+      selectedWorkflow: { workflowType: 'SDImageGen', presetName: '기본' },
+      presets: new Map([['SDImageGen', [preset]]]),
+    };
+    const { deps } = makeDeps(session, {
+      globalPieceLibrary: () => global,
+      workflowDef: () =>
+        ({
+          title: '이미지 생성',
+          presetVars: [{ name: 'frontPrompt', type: 'prompt' }],
+          sharedVars: [],
+          editor: { type: 'inline', field: 'frontPrompt', fieldType: 'preset', label: '상위' },
+        }) as any,
+      commonSetup: () => ({ type: 'SDImageGen', preset, shared: undefined }),
+    });
+    const r = await runAgentTool('preset_detail', {}, deps);
+    expect(r.isError).toBeFalsy();
+    const rp = data(r).referencedPieces;
+    expect(rp.items.map((i: any) => [i.reference, i.depth])).toEqual([
+      ['<인물.앨리스>', 1],
+      ['<옷.교복>', 2],
+    ]);
+    expect(rp.missing).toEqual(['<없는.것>']);
   });
 });
 

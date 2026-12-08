@@ -28,6 +28,7 @@ import {
 } from './agentConfirm';
 import { isActionOpen, judge } from './agentGate';
 import type { AgentPermissionMode } from './agentPermission';
+import { rememberIssuedRevisions } from './agentRevision';
 
 /**
  * 접속점에 여는 행동 종류. delete 는 덩어리 1 파트 1-3(씬 삭제 — 휴지통행)에서 열었다. create(만들기)는 묶음 3 파트 3-2 에서 열었다
@@ -208,7 +209,36 @@ async function confirmThenRun<D>(
   }
 }
 
-/** tools/call 실행. 입력 오류·금지·처리 중 예외는 isError 결과(모델이 읽고 고칠 수 있게). */
+/** 글 결과가 JSON 객체 하나면 그 객체(structuredContent 가 없는 결과의 번호 모으기용), 아니면 undefined. */
+function jsonObjectOf(text: unknown): unknown {
+  if (typeof text !== 'string' || !text.startsWith('{')) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 에이전트에게 나가는 결과의 개정 번호를 기억한다("last_read" 의 재료 — agentRevisionMemory). 직렬화 전의 structuredContent 에서
+ * 모으고, 없으면 JSON 글 결과를 읽는다. 기록이 실패해도 도구 결과에는 영향이 없다.
+ */
+function noteIssuedRevisionsOf(result: AgentToolResult | undefined): void {
+  try {
+    if (!result) return;
+    const sources = result.structuredContent
+      ? [result.structuredContent]
+      : (result.content ?? []).map((c) => jsonObjectOf(c?.text));
+    for (const source of sources) rememberIssuedRevisions(source);
+  } catch {
+    /* 기록 실패는 도구 결과와 무관 */
+  }
+}
+
+/**
+ * tools/call 실행. 입력 오류·금지·처리 중 예외는 isError 결과(모델이 읽고 고칠 수 있게).
+ * 결과(읽기·쓰기·미리보기·거부 모두)가 나가기 전에 그 안의 개정 번호를 기억한다 — 결과가 에이전트에게 나가는 한 지점.
+ */
 export async function callEndpointAction<D>(
   registry: ActionRegistry<D>,
   name: unknown,
@@ -216,6 +246,19 @@ export async function callEndpointAction<D>(
   ctx: ActionContext<D>,
   mode: AgentPermissionMode,
   kinds: readonly ActionKind[] = AGENT_ENDPOINT_KINDS,
+): Promise<AgentToolResult> {
+  const result = await runEndpointAction(registry, name, args, ctx, mode, kinds);
+  noteIssuedRevisionsOf(result);
+  return result;
+}
+
+async function runEndpointAction<D>(
+  registry: ActionRegistry<D>,
+  name: unknown,
+  args: unknown,
+  ctx: ActionContext<D>,
+  mode: AgentPermissionMode,
+  kinds: readonly ActionKind[],
 ): Promise<AgentToolResult> {
   const def = findEndpointAction(registry, name, ctx.platform, kinds);
   if (!def) return toolError(unknownToolMessage(name));

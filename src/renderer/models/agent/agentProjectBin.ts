@@ -18,7 +18,7 @@ import type { ActionContext } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { toolError } from './agentEndpoint';
 import { okResult } from './agentReadShared';
-import { binnedProjectRevision, compareRevision } from './agentRevision';
+import { binnedProjectRevision, compareRevision, LAST_READ_REVISION } from './agentRevision';
 import { PROJECT_NAME_MAX_LENGTH } from './agentToolDefs';
 import { PROJECT_BIN_RETENTION_NOTE, readProjectBin, snapshotListRevision } from './agentProjectList';
 import { agentProjectNameProblem, sameProjectName } from './agentProjectCreate';
@@ -28,7 +28,9 @@ import {
   itemString,
   PREVIEW_NOTE,
   refusal,
+  REVISION_LIST_UNREAD,
   REVISION_MAX_LENGTH,
+  REVISION_UNREAD,
   sizedPreview,
   WRITE_EACH_TARGET_NOTE,
 } from './agentWriteShared';
@@ -204,6 +206,8 @@ export const PROJECT_BRING_BACK_CHANGED_REASON =
   "프로젝트 휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름을 다시 지웠을 수 있음) — project_list 의 trash: true 로 다시 읽고 새 revision 으로 정하세요.";
 export const PROJECT_BRING_BACK_MALFORMED =
   "revision 이 프로젝트 휴지통 기록의 번호가 아닙니다 — project_list 의 trash: true 나 delete 의 target: 'project' 결과의 revision 을 그대로 넣으세요.";
+export const PROJECT_BRING_BACK_LAST_READ_AMBIGUOUS =
+  '프로젝트 휴지통에 같은 이름의 기록이 여럿이라 "last_read" 로는 고를 수 없습니다 — project_list 의 trash: true 가 준 그 기록의 revision 을 그대로 넣으세요.';
 export const PROJECT_BRING_BACK_LEGACY_NEW_NAME =
   '이 저장소 배치에서는 새 이름으로 되살릴 수 없습니다 — newName 을 빼세요(같은 이름의 프로젝트가 있으면 사람이 화면에서 정리해야 합니다).';
 export const PROJECT_BRING_BACK_LEGACY_TAKEN =
@@ -330,7 +334,8 @@ async function prepareProjectBin(
   const current = snapshotListRevision(snap);
   const m = compareRevision(input.listRevision, current);
   if (m !== 'same') {
-    const reason = m === 'changed' ? PROJECT_BIN_REVISION_CHANGED : PROJECT_BIN_REVISION_MALFORMED;
+    const reason =
+      m === 'changed' ? PROJECT_BIN_REVISION_CHANGED : m === 'unread' ? REVISION_LIST_UNREAD : PROJECT_BIN_REVISION_MALFORMED;
     return { ok: false, result: refusal(PROJECT_BIN_PREPARE_HEAD, [{ item: 'list_revision', reason }], { listRevision: current }) };
   }
   const legacy = writer.projectStorageLayout!() !== 'workspace';
@@ -537,13 +542,18 @@ interface ProjectBringBackPlan {
 /** 되살릴 이름이 지금 프로젝트와 겹치는가(대소문자만 다른 이름 포함) */
 const nameTaken = (names: readonly string[], final: string) => names.some((n) => sameProjectName(n, final));
 
-/** 기록 하나 고르기 — 같은 이름 가운데 번호가 같은 것. 없으면 사유. */
+/**
+ * 기록 하나 고르기 — 같은 이름 가운데 번호가 맞는 것(compareRevision — "last_read" 는 내준 적 있는 번호의 기록). 없으면 사유.
+ * "last_read" 에 맞는 같은 이름 기록이 여럿이면 고르지 않는다(긴 번호로 하나를 집어야 함).
+ */
 function pickEntry(bin: readonly AgentBinnedProjectView[], name: string, revision: string): AgentBinnedProjectView | string {
   const same = bin.filter((e) => e.name === name);
   if (same.length === 0) return PROJECT_BRING_BACK_GONE_REASON;
-  const hit = same.find((e) => binnedProjectRevision(e) === revision);
-  if (hit) return hit;
+  const hits = same.filter((e) => compareRevision(revision, binnedProjectRevision(e)) === 'same');
+  if (hits.length > 1 && revision === LAST_READ_REVISION) return PROJECT_BRING_BACK_LAST_READ_AMBIGUOUS;
+  if (hits.length > 0) return hits[0];
   const m = compareRevision(revision, binnedProjectRevision(same[0]));
+  if (m === 'unread') return REVISION_UNREAD;
   return m === 'changed' ? PROJECT_BRING_BACK_CHANGED_REASON : PROJECT_BRING_BACK_MALFORMED;
 }
 

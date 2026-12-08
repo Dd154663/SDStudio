@@ -28,7 +28,7 @@ import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { pieceGroupRevision, pieceLibraryRevision } from './agentRevision';
-import { PIECE_GROUP_MAX_LENGTH, PIECE_NAME_MAX_LENGTH } from './agentToolDefs';
+import { PIECE_GROUP_MAX_LENGTH, PIECE_NAME_MAX_LENGTH, PIECE_WHEN_TO_CREATE } from './agentToolDefs';
 import {
   ALL_OR_NOTHING_HEAD,
   executeWrite,
@@ -583,7 +583,8 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
 // ── 4. 행동 정의 ──
 
 export const PIECE_EDIT_DESCRIPTION =
-  '이 프로젝트의 프롬프트 조각을 순서대로 고칩니다(이름 변경·삭제·전역 조각은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 중 하나 이상 — text 는 글 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다.';
+  '이 프로젝트의 프롬프트 조각을 순서대로 고칩니다(이름 변경·삭제·전역 조각은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 중 하나 이상 — text 는 글 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. ' +
+  PIECE_WHEN_TO_CREATE;
 
 export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'piece_edit',

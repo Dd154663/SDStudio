@@ -70,8 +70,10 @@ import {
   HUMAN_TYPING_PIECE,
   humanConflictReason,
   REVISION_LIST_CHANGED,
+  REVISION_LIST_UNREAD,
   STYLE_REFUSED_HEAD,
 } from '../agent/agentWriteShared';
+import { resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
 import type { PromptStyleMode } from '../agent/promptStyleCheck';
@@ -800,3 +802,30 @@ function runInActionPush(s: Session, group: string, name: string) {
     l.pieces = l.pieces.concat([Piece.fromJSON({ name, prompt: 'dup' } as any)]);
   });
 }
+
+describe('piece_edit — 개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
+  beforeEach(() => resetIssuedRevisionsForTest());
+
+  test('조각 그룹 revision·library_revision — 읽기 전엔 목록 문구로 거절, piece_list 를 읽은 뒤 통과, 결과의 새 번호로 이어서 통과', async () => {
+    const s = makeSession();
+    const deps = depsWith(makeService());
+    const before = libJson(s.library);
+    const g0 = await call(deps, { ops: [{ op: 'edit_piece', group: 'hair', name: 'short', text: 'bob', revision: 'last_read' }] });
+    expect(g0.isError).toBe(true);
+    expect(data(g0).problems[0]).toEqual({ item: '「hair」 그룹', reason: REVISION_LIST_UNREAD });
+    const l0 = await call(deps, { library_revision: 'last_read', ops: [{ op: 'add_group', group: 'pose' }] });
+    expect(data(l0).problems[0].reason).toBe(REVISION_LIST_UNREAD);
+    expect(libJson(s.library)).toBe(before);
+    await runAgentTool('piece_list', { scope: 'project', group: 'hair' }, deps);
+    const g1 = await call(deps, { ops: [{ op: 'edit_piece', group: 'hair', name: 'short', text: 'bob', revision: 'last_read' }] });
+    expect(g1.isError).toBeFalsy();
+    // 다시 읽지 않아도 결과의 groups[].revision 이 기억돼 있다
+    const g2 = await call(deps, { ops: [{ op: 'edit_piece', group: 'hair', name: 'long', text: 'very long hair', revision: 'last_read' }] });
+    expect(g2.isError).toBeFalsy();
+    expect(s.library.get('hair')!.pieces.map((p) => p.prompt)).toEqual(['very long hair', 'bob']);
+    await libRev(deps);
+    const l1 = await call(deps, { library_revision: 'last_read', ops: [{ op: 'add_group', group: 'pose' }] });
+    expect(l1.isError).toBeFalsy();
+    expect(s.library.has('pose')).toBe(true);
+  });
+});

@@ -60,7 +60,18 @@ import {
   utf8ByteLength,
 } from './agentReadShared';
 import { revisionOfScene as sharedRevisionOfScene, sceneListRevisionOfSession } from './agentRevision';
-import { parsePieceList, parsePresetDetail, pieceList, presetDetail, promptPreview } from './agentPromptTools';
+import {
+  globalPiecesOrEmpty,
+  overviewCatalogFields,
+  parsePieceList,
+  parsePresetDetail,
+  pieceList,
+  presetDetail,
+  promptPreview,
+  REFERENCED_PIECES_OMITTED,
+  referencedPiecesOf,
+  stringsIn,
+} from './agentPromptTools';
 import type { PromptPreviewInput } from './agentPromptTools';
 import type { AgentWriteOps } from './agentWriteShared';
 import type { AgentConfirmRunner } from './agentActions';
@@ -583,6 +594,8 @@ async function projectOverview(
     newSceneResolution: newSceneResolutionView(session),
     // 묶음 4 — 마지막으로 받아 둔 V5 할당량·Anlas 잔액(새 NovelAI 요청 없음, 표시용 — 과금 허가 근거가 아님). 없으면 각각 null
     account: accountFields(deps),
+    // 사전 세팅·캐릭터 프리셋·조각 그룹의 이름 목록과 읽는 도구(agentPromptTools.overviewCatalogFields — 메모리 값만)
+    ...overviewCatalogFields(session, deps),
   }).result;
 }
 
@@ -846,6 +859,9 @@ function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: 
   };
 }
 
+/** 씬 상세에서 프롬프트 글이 드는 칸(참조 조각을 찾는 곳 — 조합 조각·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅) */
+const SCENE_TEXT_KEYS = ['slots', 'sceneUC', 'sceneCharacterPrompts', 'sceneCharacterUC', 'preset'] as const;
+
 export const SCENE_DETAIL_NOT_INCLUDED_NOTE =
   '결과 크기 상한 때문에 notIncluded 의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_list(names)를 다시 부르세요.';
 
@@ -865,15 +881,28 @@ function sceneDetailMany(
   const notFound = names.filter((n) => !map.has(n));
   let items: Record<string, unknown>[] = [];
   let notIncluded: string[] = [];
-  const build = (list: Record<string, unknown>[], rest: string[]) =>
-    okResult({
+  const global = globalPiecesOrEmpty(deps);
+  const build = (list: Record<string, unknown>[], rest: string[]) => {
+    const head = {
       project: session.name,
       type,
       items: list,
       notFound,
       notIncluded: rest,
       ...(rest.length > 0 ? { note: SCENE_DETAIL_NOT_INCLUDED_NOTE } : {}),
-    });
+    };
+    // 실은 씬들의 글이 참조하는 조각의 실제 글(답 전체에서 한 번씩). 없는 조각은 각 씬의 missingPieces 가 알리므로 빼고
+    const referenced = referencedPiecesOf(
+      stringsIn(list.map((it) => SCENE_TEXT_KEYS.map((k) => it[k]))),
+      session.library,
+      global,
+      new Set(list.flatMap((it) => ((it.missingPieces as { reference: string }[] | undefined) ?? []).map((m) => m.reference))),
+    );
+    if (!referenced) return okResult(head);
+    const full = okResult({ ...head, referencedPieces: referenced });
+    // 조각 글 때문에 상한을 넘으면 씬을 덜 싣는 대신 조각 글을 빼고 표시만
+    return full.bytes <= limit ? full : okResult({ ...head, referencedPieces: REFERENCED_PIECES_OMITTED });
+  };
   for (let i = 0; i < found.length; i++) {
     const scene = map.get(found[i]) as AgentSceneView;
     const item = sceneDetailData(deps, session, scene);

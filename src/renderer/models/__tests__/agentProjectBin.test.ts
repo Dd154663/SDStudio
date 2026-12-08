@@ -48,6 +48,7 @@ import {
   PROJECT_BIN_TYPE_SCENE_ONLY,
   PROJECT_BRING_BACK_CHANGED_REASON,
   PROJECT_BRING_BACK_GONE_REASON,
+  PROJECT_BRING_BACK_LAST_READ_AMBIGUOUS,
   PROJECT_BRING_BACK_LEGACY_NEW_NAME,
   PROJECT_BRING_BACK_LEGACY_TAKEN,
   PROJECT_BRING_BACK_MALFORMED,
@@ -70,6 +71,8 @@ import { judge, WRITE_REASON_NO_PROJECT } from '../agent/agentGate';
 import { agentModeDenyReason } from '../agent/agentPermission';
 import { callEndpointAction } from '../agent/agentEndpoint';
 import { binnedProjectRevision } from '../agent/agentRevision';
+import { resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
+import { REVISION_LIST_UNREAD, REVISION_UNREAD } from '../agent/agentWriteShared';
 import { buildAgentConfirmText } from '../agent/agentConfirm';
 import type { AgentBinnedProjectView, AgentProjectListSnapshot, AgentReadDeps } from '../agent/agentReadTools';
 import type { AgentWorkspaceAppliedActivity, AgentWriteOps } from '../agent/agentWriteShared';
@@ -741,5 +744,43 @@ describe('앱 쪽 읽기 — readProjectBinForAgent', () => {
       { name: 'Tpl', deletedAt: 7, dir: 'Tpl__1', sceneTemplate: true },
     ]);
     expect(peek).toHaveBeenCalledWith('Tpl', 'Tpl__1');
+  });
+});
+
+describe('개정 번호의 대체 값 "last_read"(2026-12-08) — 프로젝트 삭제·복원', () => {
+  beforeEach(() => resetIssuedRevisionsForTest());
+
+  test('delete 의 list_revision — 읽기 전엔 거절, project_list 뒤엔 통과, 결과의 trash.revision 으로 trash_restore 가 "last_read" 로 통과', async () => {
+    const h = harness();
+    const r0 = await h.call('delete', { target: 'project', list_revision: 'last_read', names: ['A'] });
+    expect(r0.isError).toBe(true);
+    expect(text(r0)).toContain(REVISION_LIST_UNREAD);
+    expect(h.binRuns).toHaveLength(0);
+    await h.call('project_list', {});
+    const r1 = await h.call('delete', { target: 'project', list_revision: 'last_read', names: ['A'] });
+    expect(r1.isError).toBeFalsy();
+    expect(h.store.projects).not.toContain('A');
+    const rr = await h.call('trash_restore', { target: 'project', items: [{ name: 'A', revision: 'last_read' }] });
+    expect(rr.isError).toBeFalsy();
+    expect(data(rr).results[0]).toMatchObject({ name: 'A', status: 'restored', restoredAs: 'A' });
+  });
+
+  test('trash_restore — 휴지통 기록을 읽지 않았으면 거절, 같은 이름 기록이 여럿이면 "last_read" 로는 고르지 않음(긴 번호는 그대로)', async () => {
+    const h = harness();
+    h.store.bin = [{ name: 'Z', deletedAt: 1, dir: 'Z-1' }];
+    const r0 = await h.call('trash_restore', { target: 'project', items: [{ name: 'Z', revision: 'last_read' }] });
+    expect(text(r0)).toContain(`items[0] 「Z」: ${REVISION_UNREAD}`);
+    h.store.bin = [
+      { name: 'Z', deletedAt: 1, dir: 'Z-1' },
+      { name: 'Z', deletedAt: 2, dir: 'Z-2' },
+    ];
+    await h.call('project_list', { trash: true });
+    const r1 = await h.call('trash_restore', { target: 'project', items: [{ name: 'Z', revision: 'last_read' }] });
+    expect(r1.isError).toBe(true);
+    expect(text(r1)).toContain(`items[0] 「Z」: ${PROJECT_BRING_BACK_LAST_READ_AMBIGUOUS}`);
+    expect(h.bringRuns).toHaveLength(0);
+    const r2 = await h.call('trash_restore', { target: 'project', items: [{ name: 'Z', revision: binnedProjectRevision(h.store.bin[1]) }] });
+    expect(r2.isError).toBeFalsy();
+    expect(h.bringRuns[0].targets.map((t: any) => t.dir ?? t.name)).toEqual(['Z-2']);
   });
 });

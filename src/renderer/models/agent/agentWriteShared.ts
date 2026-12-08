@@ -1045,7 +1045,9 @@ export const REVISION_OTHER_PROJECT =
   '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_list·preset_detail) 고칠 내용을 정하세요.';
 export const REVISION_CHANGED =
   '읽은 뒤 바뀌었습니다(사용자가 고쳤거나 다른 편집이 있었음) — 다시 읽고 새 revision 으로 고칠 내용을 다시 정하세요.';
-export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — 읽기 도구가 준 revision 을 그대로 넣으세요.';
+export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — "last_read" 를 넣거나 읽기 도구가 준 revision 을 그대로 넣으세요.';
+/** "last_read" 인데 지금 번호를 내준 적이 없을 때(항목 번호 — agentRevision.compareRevision 의 unread) */
+export const REVISION_UNREAD = '이 대상을 아직 읽지 않았거나 읽은 뒤 바뀌었습니다 — 다시 읽은 뒤 부르세요.';
 
 /**
  * 목록 단위 번호(A4 파트 1 — 씬 목록 listRevision·사전 세팅 목록 listRevision·조각 그룹 revision·libraryRevision)가 읽은 뒤
@@ -1054,7 +1056,9 @@ export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — 읽기 �
 export const REVISION_LIST_CHANGED =
   '목록이 읽은 뒤 바뀌었습니다(사용자가 항목을 더하거나 지우거나 순서·이름·고른 것을 바꿨을 수 있음) — 목록을 다시 읽고(scene_list·preset_detail·piece_list) 새 listRevision(조각 그룹은 groups 의 revision·libraryRevision)으로 고칠 내용을 다시 정하세요.';
 export const REVISION_LIST_MALFORMED =
-  '목록 번호의 모양이 다릅니다 — 읽기 도구가 준 listRevision(조각 그룹은 groups 의 revision·libraryRevision)을 그대로 넣으세요.';
+  '목록 번호의 모양이 다릅니다 — "last_read" 를 넣거나 읽기 도구가 준 listRevision(조각 그룹은 groups 의 revision·libraryRevision)을 그대로 넣으세요.';
+/** "last_read" 인데 지금 목록 번호를 내준 적이 없을 때(목록 단위 번호 — compareRevision 의 unread) */
+export const REVISION_LIST_UNREAD = '이 목록을 아직 읽지 않았거나 읽은 뒤 바뀌었습니다 — 목록을 다시 읽은 뒤 부르세요.';
 
 /**
  * 받은 번호와 지금 번호가 같으면 null, 다르면 사유. scope 'list' = 목록 단위 번호(문구만 다름 — 대조 규칙은 같은 compareRevision).
@@ -1068,6 +1072,8 @@ export function revisionProblem(given: string, current: string, scope: 'item' | 
       return REVISION_OTHER_PROJECT;
     case 'changed':
       return scope === 'list' ? REVISION_LIST_CHANGED : REVISION_CHANGED;
+    case 'unread':
+      return scope === 'list' ? REVISION_LIST_UNREAD : REVISION_UNREAD;
     default:
       return scope === 'list' ? REVISION_LIST_MALFORMED : REVISION_MALFORMED;
   }

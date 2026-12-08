@@ -10,7 +10,7 @@ import { ActionInputError, optInt, optString, readArgs } from './agentActions';
 import { AgentToolResult, toolError } from './agentEndpoint';
 import { NO_PROJECT, okResult, pageTooLarge, plainOfWorkflowObject, sanitizeForAgent } from './agentReadShared';
 import { pieceGroupRevision, pieceLibraryRevision, presetListRevision, presetRevision } from './agentRevision';
-import { characterPresetsDetail } from './agentCharacterPresetWrite';
+import { characterPresetSnapshotOf, characterPresetsDetail } from './agentCharacterPresetWrite';
 import {
   AGENT_RESULT_MAX_BYTES,
   PIECE_GROUP_MAX_LENGTH,
@@ -19,6 +19,7 @@ import {
   PIECE_QUERY_MAX_LENGTH,
   PRESET_NAME_MAX_LENGTH,
   WORKFLOW_TYPE_MAX_LENGTH,
+  PIECE_WHEN_TO_CREATE,
 } from './agentToolDefs';
 import type {
   AgentCombinationSegmentView,
@@ -441,12 +442,198 @@ export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps
     revision: presetRevisionOfTarget(session, t),
     listRevision: presetListRevisionOf(session),
   };
-  const { result, bytes } = okResult(data);
+  // 이 답의 프롬프트 칸·값이 참조하는 조각의 실제 글(참조가 없으면 칸 없음, 실으면 상한을 넘을 때는 표시만)
+  const referenced = referencedPiecesOf(
+    stringsIn([data.prompts, data.values]),
+    session.library,
+    globalPiecesOrEmpty(deps),
+  );
+  const withPieces = referenced ? okResult({ ...data, referencedPieces: referenced }) : undefined;
+  const { result, bytes } =
+    withPieces && withPieces.bytes <= AGENT_RESULT_MAX_BYTES * 4
+      ? withPieces
+      : okResult(referenced ? { ...data, referencedPieces: REFERENCED_PIECES_OMITTED } : data);
   if (bytes > AGENT_RESULT_MAX_BYTES * 4) {
     return toolError(`이 사전 세팅의 값이 약 ${Math.ceil(bytes / 1000)}KB 로 너무 커서 보내지 않았습니다. (Preset detail too large.)`);
   }
   return result;
 }
+
+// ── 1-2. 개요의 목록(project_overview 의 presets·characterPresets·pieceGroups) ──
+
+/** 개요의 이름 목록 하나의 상한 — 넘으면 앞에서부터 이만큼과 more(남은 수) */
+export const OVERVIEW_NAMES_MAX = 30;
+
+function capped<T>(list: readonly T[]): { list: T[]; more: number } {
+  return { list: list.slice(0, OVERVIEW_NAMES_MAX), more: Math.max(0, list.length - OVERVIEW_NAMES_MAX) };
+}
+
+/**
+ * project_overview 에 싣는 목록 셋 — 이름과 「어느 도구로 읽는가」만(내용은 각 읽기 도구). 메모리에 있는 값만 읽는다
+ * (전역 조각은 deps.globalPieceLibrary — 로드·저장 없음). 사전 세팅 이름 = presetNamesOf, 캐릭터 프리셋의 화면 순서·적용 중 판정 =
+ * characterPresetSnapshotOf(preset_detail 의 characterPresets: true 와 같은 함수).
+ */
+export function overviewCatalogFields(session: AgentSessionView, deps: AgentReadDeps) {
+  const sel = session.selectedWorkflow;
+  const presetNames = sel ? capped(presetNamesOf(session, sel.workflowType)) : { list: [], more: 0 };
+  const snap = characterPresetSnapshotOf(session);
+  const cpNames = snap.presets.map((p) => p.name);
+  const cp = capped(cpNames);
+  const groupsOf = (map: ReadonlyMap<string, AgentPieceLibraryView> | undefined) => {
+    const g = capped(mapEntries(map).map(([name, lib]) => ({ name, pieces: lib?.pieces?.length ?? 0 })));
+    return { groups: g.list, ...(g.more > 0 ? { more: g.more } : {}) };
+  };
+  // 전역 조각을 못 읽으면 그 칸만 null(개요 전체를 실패시키지 않음 — sceneBookmark 와 같은 방식)
+  let globalGroups: ReturnType<typeof groupsOf> | null;
+  try {
+    globalGroups = groupsOf(deps.globalPieceLibrary());
+  } catch {
+    globalGroups = null;
+  }
+  return {
+    presets: {
+      workflow: sel?.workflowType ?? null,
+      ...(sel ? { workflowTitle: deps.workflowDef(sel.workflowType)?.title ?? sel.workflowType } : {}),
+      selected: sel?.presetName ?? null,
+      names: presetNames.list,
+      ...(presetNames.more > 0 ? { more: presetNames.more } : {}),
+      readWith: 'preset_detail',
+    },
+    characterPresets: {
+      names: cp.list,
+      ...(cp.more > 0 ? { more: cp.more } : {}),
+      // 적용 중(preset_detail 의 characterPresets: true 의 applied 와 같은 판정 — 목록에 있는 이름만)
+      applied: cpNames.filter((n) => snap.applied.includes(n)),
+      readWith: 'preset_detail(characterPresets: true)',
+    },
+    pieceGroups: {
+      reference: '<그룹.조각>',
+      project: groupsOf(session.library),
+      global: globalGroups,
+      // PromptService.tryExpandPiece — 프로젝트 그룹의 조각을 먼저 찾고 없으면 전역
+      priority: '같은 <그룹.조각> 이 양쪽에 있으면 프로젝트 것이 쓰입니다.',
+      whenToCreate: PIECE_WHEN_TO_CREATE,
+      readWith: 'piece_list',
+    },
+  };
+}
+
+// ── 1-3. 답에 실린 글이 참조하는 조각의 실제 글(scene_list 상세·preset_detail 의 referencedPieces) ──
+
+/** 한 답에 싣는 참조 조각 수의 상한(넘으면 more) */
+export const REFERENCED_PIECES_MAX = 30;
+/** 조각 하나의 글 길이 상한(넘으면 잘라 truncated·length) */
+export const REFERENCED_PIECE_TEXT_MAX = 600;
+
+/** 조각 참조 꼴 — PromptService.findMissingPieces 와 같은 정규식, 점으로 나눠 정확히 두 부분인 것만(tryExpandPiece 와 같음) */
+const PIECE_REF_PATTERN = /<([^<>]+\.[^<>]+)>/g;
+
+/** 글에서 조각 참조(`<그룹.조각>`)를 나온 순서로, 겹치지 않게 */
+export function pieceRefsIn(text: string): { group: string; name: string; reference: string }[] {
+  const seen = new Set<string>();
+  let out: { group: string; name: string; reference: string }[] = [];
+  for (const m of Array.from(text.matchAll(PIECE_REF_PATTERN))) {
+    const parts = m[1].split('.');
+    if (parts.length !== 2) continue;
+    const reference = `<${parts[0]}.${parts[1]}>`;
+    if (seen.has(reference)) continue;
+    seen.add(reference);
+    out = out.concat([{ group: parts[0], name: parts[1], reference }]);
+  }
+  return out;
+}
+
+/** 참조가 가리키는 조각(PromptService.tryExpandPiece 와 같은 순서 — 프로젝트 그룹의 앞 조각, 없으면 전역 그룹의 앞 조각) */
+function resolvePieceRef(
+  group: string,
+  name: string,
+  local: ReadonlyMap<string, AgentPieceLibraryView> | undefined,
+  global: ReadonlyMap<string, AgentPieceLibraryView>,
+): { scope: 'project' | 'global'; prompt: string; multi: boolean } | undefined {
+  const own = local?.get(group)?.pieces.find((x) => x.name === name);
+  if (own) return { scope: 'project', prompt: own.prompt ?? '', multi: !!own.multi };
+  const shared = global.get(group)?.pieces.find((x) => x.name === name);
+  if (shared) return { scope: 'global', prompt: shared.prompt ?? '', multi: !!shared.multi };
+  return undefined;
+}
+
+/** 값 안의 글을 모두(배열·객체를 따라 — 답에 실은 값만 넘긴다) */
+export function stringsIn(value: unknown, depth = 0): string[] {
+  if (typeof value === 'string') return [value];
+  if (!value || typeof value !== 'object' || depth > 10) return [];
+  const children = Array.isArray(value) ? value : Object.values(value as Record<string, unknown>);
+  return children.reduce((acc: string[], v) => acc.concat(stringsIn(v, depth + 1)), [] as string[]);
+}
+
+export const REFERENCED_PIECES_NOTE = `items = 이 답의 글이 참조하는 조각의 실제 글(같은 참조는 한 번, scope = 쓰이는 쪽). depth 2 = 조각 안에서 참조한 조각이고, 그보다 깊은 참조는 펼치지 않고 notExpanded 에 이름만 둡니다. ${REFERENCED_PIECE_TEXT_MAX}자를 넘는 글은 잘라 truncated·length 를 붙였습니다. multi 조각은 줄 하나를 무작위로 씁니다.`;
+
+/**
+ * 글들이 참조하는 조각의 실제 글 — 글에 바로 쓰인 참조(depth 1)와 그 조각 안의 참조(depth 2)까지만 펼친다. 없는 조각은 missing 에
+ * (knownMissing 에 든 참조 = 답의 다른 칸 missingPieces 가 이미 알린 것은 빼고). 참조가 하나도 없으면 undefined(칸을 싣지 않음).
+ */
+export function referencedPiecesOf(
+  texts: readonly string[],
+  local: ReadonlyMap<string, AgentPieceLibraryView> | undefined,
+  global: ReadonlyMap<string, AgentPieceLibraryView>,
+  knownMissing: ReadonlySet<string> = new Set(),
+) {
+  type Found = { reference: string; depth: 1 | 2; scope: 'project' | 'global'; prompt: string; multi: boolean; via?: string };
+  const seen = new Set<string>();
+  let found: Found[] = [];
+  let missing: string[] = [];
+  const visit = (refs: ReturnType<typeof pieceRefsIn>, depth: 1 | 2, via?: string) => {
+    for (const r of refs) {
+      if (seen.has(r.reference)) continue;
+      seen.add(r.reference);
+      const piece = resolvePieceRef(r.group, r.name, local, global);
+      if (!piece) {
+        if (!knownMissing.has(r.reference)) missing = missing.concat([r.reference]);
+        continue;
+      }
+      found = found.concat([{ reference: r.reference, depth, ...piece, ...(via ? { via } : {}) }]);
+    }
+  };
+  visit(pieceRefsIn(texts.join('\n')), 1);
+  // 한 단계만 더(조각 안의 참조) — 그 안의 참조는 notExpanded 에 이름만
+  for (const f of found.filter((x) => x.depth === 1)) visit(pieceRefsIn(f.prompt), 2, f.reference);
+  if (found.length === 0 && missing.length === 0) return undefined;
+  const shown = found.slice(0, REFERENCED_PIECES_MAX);
+  const items = shown.map((f) => {
+    const deeper = f.depth === 2 ? pieceRefsIn(f.prompt).map((r) => r.reference).filter((ref) => !seen.has(ref)) : [];
+    const cut = f.prompt.length > REFERENCED_PIECE_TEXT_MAX;
+    return {
+      reference: f.reference,
+      scope: f.scope,
+      depth: f.depth,
+      ...(f.via ? { via: f.via } : {}),
+      prompt: cut ? f.prompt.slice(0, REFERENCED_PIECE_TEXT_MAX) : f.prompt,
+      ...(cut ? { truncated: true, length: f.prompt.length } : {}),
+      ...(f.multi ? { multi: true } : {}),
+      ...(deeper.length > 0 ? { notExpanded: deeper } : {}),
+    };
+  });
+  return {
+    items,
+    ...(found.length > shown.length ? { more: found.length - shown.length } : {}),
+    ...(missing.length > 0 ? { missing } : {}),
+    note: REFERENCED_PIECES_NOTE,
+  };
+}
+
+/** 전역 조각(메모리 값) — 못 읽으면 빈 표(참조 조각 칸 때문에 씬 상세·사전 세팅 읽기 전체가 실패하지 않게) */
+export function globalPiecesOrEmpty(deps: AgentReadDeps): ReadonlyMap<string, AgentPieceLibraryView> {
+  try {
+    return deps.globalPieceLibrary() ?? new Map();
+  } catch {
+    return new Map();
+  }
+}
+
+/** referencedPieces 를 실으면 상한을 넘을 때 대신 싣는 표시(조용히 빼지 않음) */
+export const REFERENCED_PIECES_OMITTED = {
+  omitted: 'size',
+  note: '결과 크기 상한 때문에 참조 조각의 글은 싣지 않았습니다 — piece_list 로 읽으세요.',
+};
 
 // ── 2. 프롬프트 조각 목록 ──
 

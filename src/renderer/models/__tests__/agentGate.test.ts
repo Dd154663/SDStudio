@@ -752,7 +752,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     }
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('the call changes nothing and lists every reason (all or nothing)');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('returns the new revision for the next edit');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('pass "last_read" as its revision (or listRevision)');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('the user chooses it in SDStudio; no tool can change it');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
   });
