@@ -366,7 +366,7 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     });
   });
 
-  test('목록: create 정의가 나오고, 덮어쓴 read 정의는 readOnlyHint false(칸 순서는 종류의 값 그대로)', () => {
+  test('목록: create 정의가 나오고(시작 도구 묶음부터 generate 도 — 거르기는 정의의 available·권한 표), 덮어쓴 read 정의는 readOnlyHint false(칸 순서는 종류의 값 그대로)', () => {
     const reg = createActionRegistry<unknown>([
       fakeDef({ name: 'fake_read', kind: 'read', recovery: 'none-needed' }),
       fakeDef({ name: 'fake_open', kind: 'read', recovery: 'none-needed', scope: 'workspace', annotations: { readOnlyHint: false } }),
@@ -374,7 +374,7 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
       fakeDef({ name: 'fake_generate', kind: 'generate', recovery: 'none-needed' }),
     ]);
     const tools = endpointToolList(reg, 'desktop').tools;
-    expect(tools.map((t) => t.name)).toEqual(['fake_read', 'fake_open', 'fake_create']);
+    expect(tools.map((t) => t.name)).toEqual(['fake_read', 'fake_open', 'fake_create', 'fake_generate']);
     expect(tools[0].annotations).toEqual({ ...annotationsForKind('read'), title: '가짜' });
     expect(tools[1].annotations).toEqual({
       readOnlyHint: false,
@@ -392,7 +392,8 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
   });
 
   test('실제 등록부: scope 칸은 project_list·project_open·project_create(복제는 source 인자 — 통폐합 1군)·project_folder(묶음 3 — workspace)와 job_status·job_cancel(파트 3-6)·project_batch_create 만, annotations 칸은 project_open·job_cancel(읽기 전용 표시 끔)만, create 종류 정의는 만들기 둘(project_create·project_batch_create)만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
-    const workspace = ['project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create'];
+    // 시작 도구 묶음 — queue_run(큐 전체 — 열린 프로젝트와 무관)도 workspace
+    const workspace = ['project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'queue_run'];
     const creates = ['project_create', 'project_batch_create'];
     const readOnlyOff = ['project_open', 'job_cancel'];
     // 범위를 입력으로 정하는 정의(휴지통이 있는 삭제 묶음 2026-12-06) — 삭제·되살리기 둘뿐. target: project 만 workspace, 그 밖은 project.

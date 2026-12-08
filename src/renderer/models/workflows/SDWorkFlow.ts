@@ -39,7 +39,7 @@ import {
   toPARR,
 } from '../PromptService';
 import { imageService, promptService, taskQueueService, workFlowService } from '..';
-import { TaskParam } from '../TaskQueueService';
+import { TaskParam, TaskOrigin } from '../TaskQueueService';
 import { dataUriToBase64 } from '../ImageService';
 import { resolveSceneSeed, resolveVariantSceneSeed } from '../sceneSeedGroups';
 import {
@@ -275,6 +275,7 @@ const SDImageGenHandler = async (
   onComplete?: (img: string) => void,
   nodelay?: boolean,
   generationSnapshot?: GenerationSettingsSnapshot,
+  origin?: TaskOrigin,
 ) => {
   const job = buildSDImageGenJob(scene, prompt, characterPrompts, preset, shared);
   const param: TaskParam = {
@@ -285,6 +286,8 @@ const SDImageGenHandler = async (
     outputPath: imageService.getOutputDir(session, scene),
     onComplete: onComplete,
     generationSnapshot,
+    // 사람 예약(출처 없음)에는 키를 두지 않는다 — 작업 모양을 종전과 같게.
+    ...(origin ? { origin } : {}),
   };
   await taskQueueService.addTask(param, samples);
 };
@@ -446,6 +449,7 @@ const createSDI2IHandler = (type: string) => {
     onComplete?: (img: string) => void,
     _nodelay?: boolean,
     generationSnapshot?: GenerationSettingsSnapshot,
+    origin?: TaskOrigin,
   ) => {
     // 샘플링·모델 설정(스텝·가이던스·CFG·샘플러·노이즈 스케줄·legacy·Variety+·DEA 버그·바이브 강도 정규화)은
     // 생성 시점의 메인 사전 세팅 값(2026-10-11 사용자 결정, SPEC §7-5 — variantSampling 단일 출처). 변형 생성 경로는
@@ -527,6 +531,7 @@ const createSDI2IHandler = (type: string) => {
       outputPath: imageService.getOutputDir(session, scene),
       onComplete: onComplete,
       generationSnapshot,
+      ...(origin ? { origin } : {}),
     };
     await taskQueueService.addTask(param, samples);
   };

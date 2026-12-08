@@ -134,6 +134,64 @@ export function hasSeedField(def: AgentWorkflowDefView, source: 'preset' | 'shar
     .some((f) => f.kind === 'inline' && f.field === SEED_FIELD && f.fieldType === source);
 }
 
+/** 사전 세팅 편집기의 「샘플링/모델 설정」 칸 하나(preset_edit 의 settings — 화면 WFRInline 이 그리는 입력과 같은 재료) */
+export interface SettingField {
+  field: string;
+  source: 'preset' | 'shared';
+  label: string;
+  /** 변수 종류('int'·'sampling'·'noiseSchedule'·'bool') */
+  varType: string;
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+/** 샘플링 칸으로 받는 변수 종류(프롬프트·캐릭터·바이브·레퍼런스·시드·이미지 칸은 다른 길) */
+const SETTING_VAR_TYPES = new Set(['int', 'sampling', 'noiseSchedule', 'bool']);
+const SETTING_GROUP_ID = 'sampling-group';
+
+/**
+ * 그 작업 종류의 편집 칸 트리에 「샘플링/모델 설정」 묶음(group)이 있으면 그 안의 입력 칸을 화면 순서로(정의에 같은 source 의 변수가 있고
+ * 종류가 SETTING_VAR_TYPES 인 것만). 묶음이 없는 종류(변형 씬 — 메인 사전 세팅을 따름)는 빈 목록. preset_edit 의 settings 가 이것만 받는다.
+ */
+export function settingFieldsOf(def: AgentWorkflowDefView): SettingField[] {
+  const groups = (el: unknown, depth = 0): unknown[] => {
+    if (!el || typeof el !== 'object' || depth > 20) return [];
+    const e = el as any;
+    // 묶음의 안정 키(하단 아이콘 행 PRESET_ICON_ROW_KEYS 의 'sampling-group' — 배포 후 불변 계약)
+    if (e.type === 'group' && e.id === SETTING_GROUP_ID) return [e];
+    if (e.type === 'stack' || e.type === 'group') {
+      return (Array.isArray(e.inputs) ? e.inputs : []).reduce((acc: unknown[], c: unknown) => acc.concat(groups(c, depth + 1)), [] as unknown[]);
+    }
+    if (e.type === 'ifIn' || e.type === 'sceneOnly') return groups(e.element, depth + 1);
+    return [];
+  };
+  const inputs = groups(def.editor)
+    .concat(groups(def.innerEditor))
+    .reduce((acc: EditorField[], g) => acc.concat(editorFields(g)), [] as EditorField[]);
+  let out: SettingField[] = [];
+  for (const f of inputs) {
+    if (f.kind !== 'inline' || (f.fieldType !== 'preset' && f.fieldType !== 'shared')) continue;
+    const source = f.fieldType;
+    const v = (source === 'preset' ? def.presetVars : def.sharedVars).find((x) => x.name === f.field) as
+      | { name: string; type: string; min?: number; max?: number; step?: number }
+      | undefined;
+    if (!v || !SETTING_VAR_TYPES.has(v.type) || out.some((x) => x.field === f.field)) continue;
+    out = out.concat([
+      {
+        field: f.field,
+        source,
+        label: f.label,
+        varType: v.type,
+        ...(typeof v.min === 'number' ? { min: v.min } : {}),
+        ...(typeof v.max === 'number' ? { max: v.max } : {}),
+        ...(typeof v.step === 'number' ? { step: v.step } : {}),
+      },
+    ]);
+  }
+  return out;
+}
+
 /** 기본 캐릭터 목록의 칸 이름(화면의 기본 캐릭터 = preset·shared 의 이 칸을 합친 것 — sceneCharacterPrompts.getOrderedBaseCharacterPrompts) */
 export const BASE_CHARACTER_FIELD = 'characterPrompts';
 

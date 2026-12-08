@@ -43,7 +43,10 @@ export type AgentActivityTool =
   | 'project_batch_create'
   | 'scene_write'
   | 'character_preset_write'
-  | 'image_attach';
+  | 'image_attach'
+  | 'queue_edit'
+  // 시작 도구 묶음 — 생성 시작·멈춤(되돌리기 없음 — 알림 문구 그대로)과 큐가 스스로 멈춘 것(한도·범위 — agentRunNotice)
+  | 'queue_run';
 
 export interface AgentActivityItem {
   readonly id: number;
@@ -71,6 +74,11 @@ export interface AgentActivityRecord {
   targets: readonly string[];
   /** 그 호출이 쌓은 되돌리기 항목(UndoEntry.id) — 잡지 못했으면 없음(단추 없이 안내만) */
   undoEntryId?: number;
+  /**
+   * 알림 문구 그대로(묶음 4 queue_edit — 예약 넣기·빼기). 있으면 되돌리기 안내가 붙는 「고쳤습니다」 알림 대신 이 문구 한 건을 단추 없이
+   * 띄운다(되돌리기 기록이 없는 일이라 — 「N건 고쳤습니다」에 세지 않음). 「최근 한 일」 기록은 종전대로 남는다.
+   */
+  notice?: string;
 }
 
 /**
@@ -415,6 +423,10 @@ export function createAgentActivityNotifier(deps: AgentActivityNotifierDeps): Ag
 
   return {
     report(rec) {
+      if (typeof rec.notice === 'string') {
+        enqueue({ scope: 'notice', text: rec.notice });
+        return;
+      }
       enqueue({ scope: 'project', session: rec.session, label: rec.label, undoEntryId: rec.undoEntryId });
     },
     reportWorkspace(rec) {

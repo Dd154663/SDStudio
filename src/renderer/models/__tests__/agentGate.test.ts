@@ -263,11 +263,12 @@ describe('권한 모드', () => {
 
   test('판정표', () => {
     expect(AGENT_MODE_TABLE).toEqual({
-      plan: { edit: 'preview', delete: 'preview', anlas: 'deny' },
-      confirm: { edit: 'ask', delete: 'ask', anlas: 'ask' },
+      // 묶음 4 — 예약(reserve): 계획 = 미리보기, 편집 자동부터 바로
+      plan: { edit: 'preview', delete: 'preview', anlas: 'deny', reserve: 'preview' },
+      confirm: { edit: 'ask', delete: 'ask', anlas: 'ask', reserve: 'ask' },
       // 편집 자동의 삭제·Anlas 는 표에서 「묻기」 그대로 — MCP 연결에서만 거부로 읽는다(아래 「연결 종류」)
-      'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask' },
-      auto: { edit: 'allow', delete: 'allow', anlas: 'allow' },
+      'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask', reserve: 'allow' },
+      auto: { edit: 'allow', delete: 'allow', anlas: 'allow', reserve: 'allow' },
     });
   });
 
@@ -316,7 +317,7 @@ describe('등록 검사', () => {
   });
 
   test('실제 등록부 = 읽기 다섯(read·확인 없음·none-needed — 2026-12-04 통폐합 1군) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 그 뒤에 씬 삭제·되살리기(덩어리 1 파트 1-3 — 휴지통 읽기는 scene_list 의 trash), 그 뒤에 작업 공간 읽기 project_list·이 창의 프로젝트 바꾸기 project_open(묶음 3), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run']);
     const byName = (n: string) => AGENT_ACTIONS.find(n)!;
     const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat([byName('prompt_search'), byName('project_list'), byName('project_open'), byName('job_status'), byName('job_cancel')]);
     const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, AGENT_TOOL_NAMES.length + 8).concat([byName('prompt_replace'), byName('trash_restore')]);
@@ -358,13 +359,21 @@ describe('접속점 노출 규칙', () => {
       fakeDef({ name: 'fake_generate', kind: 'generate', recovery: 'none-needed' }),
     ]);
 
-  test('여는 종류는 read·edit(A3 파트 3)·delete(덩어리 1 파트 1-3)·create(묶음 3 파트 3-2) — generate 는 닫힘', () => {
-    expect(AGENT_ENDPOINT_KINDS).toEqual(['read', 'edit', 'delete', 'create']);
+  test('여는 종류는 read·edit(A3 파트 3)·delete(덩어리 1 파트 1-3)·create(묶음 3 파트 3-2)·reserve(묶음 4)·generate(시작 도구 묶음) — generate 는 열림, 스위치·모드로 거른다', () => {
+    // 묶음 4 — reserve(생성 예약 넣기·빼기)를 연다. 시작 도구 묶음 — generate(생성 시작·멈춤 queue_run)를 연다(정의의 available·권한 표가 거른다)
+    expect(AGENT_ENDPOINT_KINDS).toEqual(['read', 'edit', 'delete', 'create', 'reserve', 'generate']);
   });
 
-  test('생성 종류는 목록에 없고, 찾아도 없음(읽기·편집·삭제는 등록 순서대로, 삭제는 파괴적 표시)', () => {
+  test('생성 종류도 목록에 나오고 찾아짐(등록 순서대로, 삭제는 파괴적 표시, 생성은 열린 세계 표시) — 거르기는 정의의 available·권한 표', () => {
     const reg = testRegistry();
-    expect(endpointToolList(reg, 'desktop').tools.map((t) => t.name)).toEqual(['fake_read', 'fake_edit', 'fake_delete']);
+    expect(endpointToolList(reg, 'desktop').tools.map((t) => t.name)).toEqual(['fake_read', 'fake_edit', 'fake_delete', 'fake_generate']);
+    expect(endpointToolList(reg, 'desktop').tools[3].annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+      title: '가짜 편집',
+    });
     expect(endpointToolList(reg, 'desktop').tools[2].annotations).toEqual({
       readOnlyHint: false,
       destructiveHint: true,
@@ -375,24 +384,26 @@ describe('접속점 노출 규칙', () => {
     expect(findEndpointAction(reg, 'fake_read', 'desktop')).toBe(read);
     expect(findEndpointAction(reg, 'fake_edit', 'desktop')).toBe(reg.find('fake_edit'));
     expect(findEndpointAction(reg, 'fake_delete', 'desktop')).toBe(reg.find('fake_delete'));
-    expect(findEndpointAction(reg, 'fake_generate', 'desktop')).toBeUndefined();
+    expect(findEndpointAction(reg, 'fake_generate', 'desktop')).toBe(reg.find('fake_generate'));
   });
 
-  test('다리: 생성 종류를 부르면 모르는 도구(-32602)와 같은 답, run 은 불리지 않음', async () => {
+  test('다리: 생성 종류는 목록에 있고, 모드 표가 자동에서만 실행(계획·편집 자동(MCP) = 거절, run 불리지 않음), available 이 거절하면 그 사유', async () => {
     const reg = testRegistry();
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, {} as AgentReadDeps, reg as any);
-    expect(list.ok && (list.result as any).tools.map((t: any) => t.name)).toEqual(['fake_read', 'fake_edit', 'fake_delete']);
-    for (const n of ['fake_generate']) {
-      const call = await handleAgentToolCall(
-        { id: '2', method: 'tools/call', params: { name: n, arguments: {} } },
-        {} as AgentReadDeps,
-        reg as any,
-      );
-      expect(call).toEqual({ id: '2', ok: false, error: { code: -32602, message: `Unknown tool: ${n}` } });
-      expect(reg.find(n)!.run).not.toHaveBeenCalled();
-      const direct = await callEndpointAction(reg, n, {}, ctxOf(), 'auto');
-      expect(direct).toEqual({ content: [{ type: 'text', text: `Unknown tool: ${n}` }], isError: true });
+    expect(list.ok && (list.result as any).tools.map((t: any) => t.name)).toEqual(['fake_read', 'fake_edit', 'fake_delete', 'fake_generate']);
+    const gen = reg.find('fake_generate')!;
+    for (const mode of ['plan', 'edit-auto'] as const) {
+      const r = await callEndpointAction(reg, 'fake_generate', {}, { ...ctxOf(), connection: 'mcp' }, mode);
+      expect(r.isError).toBe(true);
+      expect(gen.run).not.toHaveBeenCalled();
     }
+    const ok = await callEndpointAction(reg, 'fake_generate', {}, { ...ctxOf(), connection: 'mcp' }, 'auto');
+    expect(ok.isError).toBeFalsy();
+    expect(gen.run).toHaveBeenCalledTimes(1);
+    const off = createActionRegistry<unknown>([fakeDef({ name: 'fake_generate', kind: 'generate', recovery: 'none-needed', available: () => '스위치 꺼짐' })]);
+    const r = await callEndpointAction(off, 'fake_generate', {}, { ...ctxOf(), connection: 'mcp' }, 'auto');
+    expect(r).toEqual({ content: [{ type: 'text', text: '스위치 꺼짐' }], isError: true });
+    expect(off.find('fake_generate')!.run).not.toHaveBeenCalled();
   });
 
   test('실제 등록부: 읽기 다섯 + 쓰기·작업 공간 도구를 이름으로 부를 수 있음, 통폐합 1군에서 없앤 이름은 모르는 이름(별칭 없음)', () => {
@@ -629,9 +640,14 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     expect(readTools()).toEqual(before());
     expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
     const all = listAgentTools().tools;
-    expect(all).toHaveLength(27);
+    // 묶음 4 — queue_edit(종류 reserve), 시작 도구 묶음 — 맨 뒤에 queue_run(종류 generate — 열린 세계 표시)
+    expect(all).toHaveLength(29);
+    expect(all[27].name).toBe('queue_edit');
+    expect(all[28].name).toBe('queue_run');
+    expect(all[28].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true, title: '생성 시작·멈춤' });
+    expect(all[27].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: '생성 예약 넣기·빼기' });
     // 덩어리 1 파트 1-3 — 씬 삭제(파괴적)·되살리기(편집) 가 이 순서로(휴지통 읽기는 scene_list 의 trash — 통폐합 1군), 묶음 3 의 도구가 그 뒤
-    expect(all.slice(15).map((t) => t.name)).toEqual(['delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
+    expect(all.slice(15).map((t) => t.name)).toEqual(['delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run']);
     // 묶음 3 — 폴더 정리는 종류 edit 의 값 그대로(되살리기와 같은 표시)
     expect(all[20].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 폴더 정리' });
     // 묶음 3 파트 3-5a — 만들기(복제는 source 인자 — 통폐합 1군)는 종류 create 의 값 그대로(읽기 전용 아님·파괴적 아님·멱등 아님)
@@ -727,7 +743,8 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
       } else if (t.name === 'scene_edit') {
         expect(t.description).toContain('씬 프롬프트의 글(text)과 조각 켬끔');
       } else if (t.name === 'preset_edit') {
-        expect(t.description).toContain('글자만');
+        // 묶음 4 파트 5 — 글자만 고치던 도구가 샘플링 칸·새 씬 해상도까지 받으므로, 계열 값 보존을 알리는 구절을 본다
+        expect(t.description).toContain('settings 는 지금 모델 계열의 값만 바꿉니다');
       } else {
         expect(t.description).toContain('같은 말을 쉼표로 이어 넣습니다');
       }
@@ -769,7 +786,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     // 2026-12-04 통폐합 1군 — scene_list 에 옛 scene_detail(names)·prompt_preview(preview)·trash_list(trash)를 인자로 합침(required 없음)
     expect(tools.map((t) => Object.keys((t.inputSchema as any).properties))).toEqual([
       [],
-      ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash'],
+      ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'cost', 'preset'],
       ['query', 'category', 'limit'],
       ['workflow', 'name', 'characterPresets'],
       ['scope', 'group', 'query', 'offset', 'limit'],
@@ -854,8 +871,12 @@ describe('연결 종류(덩어리 1 파트 1-3) — 판정표는 그대로, MCP 
     expect(judge(def, input, { ...ctxOf(), connection: 'mcp' }, 'confirm').verdict).toBe('forbidden');
   });
 
-  test('모드 설명 — 「자동」은 지금 되는 일(편집·휴지통 삭제), 편집 자동은 연결 종류에 따라', () => {
-    expect(AGENT_MODE_INFO.auto.description).toBe('편집·만들기(프로젝트 만들기·복제)와 휴지통으로 보내는 삭제를 바로 합니다(지운 씬은 휴지통에서 되살릴 수 있습니다).');
+  test('모드 설명 — 「자동」은 지금 되는 일(편집·휴지통 삭제, 「생성 맡기기」를 켜 둔 경우의 생성 시작·멈춤), 편집 자동은 연결 종류에 따라', () => {
+    expect(AGENT_MODE_INFO.auto.description).toBe(
+      '편집·만들기(프로젝트 만들기·복제)와 휴지통으로 보내는 삭제를 바로 합니다(지운 씬은 휴지통에서 되살릴 수 있습니다). 생성 시작·멈춤은 아래 「생성 맡기기」를 켜 둔 경우에만 합니다.',
+    );
+    // 편집 자동은 여전히 생성 시작을 하지 않는다(사용자가 시작)
+    expect(agentModeDescription('edit-auto', 'mcp')).toContain('생성 시작은 사용자가 합니다');
     expect(AGENT_MODE_INFO.plan.description).toContain('만들 프로젝트');
     expect(AGENT_MODE_INFO.plan.description).toContain('지울 씬·만들 프로젝트 포함');
     expect(agentModeDescription('edit-auto', 'mcp')).toBe(AGENT_MODE_MCP_DESCRIPTIONS['edit-auto']);

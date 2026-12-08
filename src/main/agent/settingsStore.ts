@@ -1,4 +1,4 @@
-// AI 에이전트 A3 파트 1 — 에이전트 설정 파일(권한 모드·작성 방식). main 만 읽고 쓴다(2026-11-29).
+// AI 에이전트 A3 파트 1 — 에이전트 설정 파일(권한 모드·작성 방식 + 2026-12-06 생성 맡기기 세 칸). main 만 읽고 쓴다(2026-11-29).
 //
 // 위치: app.getPath('userData')/agent-settings.json — 접속 상태 파일(agent-connection.json)과 같은 폴더지만 **다른 파일**.
 // 중계기(assets/agent/mcpb-relay.js)는 요청마다 접속 상태 파일만 읽으므로 이 파일과 섞지 않는다. 토큰을 넣지 않는다.
@@ -26,7 +26,12 @@ export function decodeAgentSettings(text: string): { settings: AgentSettings; co
   }
   const settings = normalizeAgentSettings(json);
   const raw = json as Record<string, unknown>;
-  const corrupted = raw.permissionMode !== settings.permissionMode || raw.promptStyle !== settings.promptStyle;
+  // 생성 맡기기 세 칸(2026-12-06 추가)은 칸이 없으면 옛 파일 — 처음 값으로 읽되 깨짐으로 보지 않는다. 있는데 틀리면 깨짐.
+  const laterKeyBad = (['generationStart', 'generationScope', 'generationLimit'] as const).some(
+    (k) => k in raw && raw[k] !== settings[k],
+  );
+  const corrupted =
+    raw.permissionMode !== settings.permissionMode || raw.promptStyle !== settings.promptStyle || laterKeyBad;
   return { settings, corrupted };
 }
 
@@ -47,6 +52,14 @@ export async function writeAgentSettings(filePath: string, settings: AgentSettin
   const clean = normalizeAgentSettings(settings);
   await writeAgentFileAtomic(
     filePath,
-    JSON.stringify({ version: 1, permissionMode: clean.permissionMode, promptStyle: clean.promptStyle }),
+    // version 은 1 그대로 — 칸을 더하기만 했다(옛 앱은 모르는 칸을 무시하고 두 칸만 읽는다).
+    JSON.stringify({
+      version: 1,
+      permissionMode: clean.permissionMode,
+      promptStyle: clean.promptStyle,
+      generationStart: clean.generationStart,
+      generationScope: clean.generationScope,
+      generationLimit: clean.generationLimit,
+    }),
   );
 }

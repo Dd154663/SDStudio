@@ -16,8 +16,12 @@ import {
   findEndpointAction,
   unknownToolMessage,
 } from './agentEndpoint';
-import { normalizeAgentConnectionKind, runtimeAgentPermissionMode } from '../../../shared/agentSettings';
-import type { AgentConnectionKind } from '../../../shared/agentSettings';
+import {
+  normalizeAgentConnectionKind,
+  normalizeAgentGenerationContext,
+  runtimeAgentPermissionMode,
+} from '../../../shared/agentSettings';
+import type { AgentConnectionKind, AgentGenerationContext } from '../../../shared/agentSettings';
 import type { AgentPermissionMode } from './agentPermission';
 import { AGENT_ACTIONS } from './agentReadTools';
 import type { AgentReadDeps } from './agentReadTools';
@@ -43,14 +47,18 @@ export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>
   promptStyle: PromptStyleMode;
   /** 연결 종류(덩어리 1 파트 1-3) — main 이 실은 값이 'mcp'·'in-app' 일 때만, 아니면 없음(판정표 그대로) */
   connection?: AgentConnectionKind;
+  /** 생성 맡기기(시작 도구 묶음 2026-12-06) — main 이 실은 칸이 객체일 때만(칸마다 정규화), 아니면 없음(= 스위치 꺼짐) */
+  generation?: AgentGenerationContext;
 } {
   const raw: unknown = request.context;
   const c = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const connection = normalizeAgentConnectionKind(c.connection);
+  const generation = normalizeAgentGenerationContext(c.generation);
   return {
     mode: runtimeAgentPermissionMode(c.permissionMode),
     promptStyle: normalizePromptStyleMode(c.promptStyle),
     ...(connection ? { connection } : {}),
+    ...(generation ? { generation } : {}),
   };
 }
 
@@ -76,13 +84,14 @@ export async function handleAgentToolCall(
     }
     // 쓰기 종류만 쓰기 가능 판정 재료를 모은다(잠금 조회가 비동기 — 읽기 호출마다 하지 않는다).
     const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
-    const { mode, promptStyle, connection } = contextSettingsOf(request);
+    const { mode, promptStyle, connection, generation } = contextSettingsOf(request);
     const ctx = {
       platform: 'desktop' as const,
       deps,
       ...(write ? { write } : {}),
       promptStyle,
       ...(connection ? { connection } : {}),
+      ...(generation ? { generation } : {}),
       ...(deps.confirm ? { confirm: deps.confirm } : {}),
       ...(signal ? { signal } : {}),
     };

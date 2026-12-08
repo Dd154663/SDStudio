@@ -351,7 +351,8 @@ export const UNDO_TEXT = {
   // AI 에이전트 쓰기 도구(A2 파트 4 — models/agent/agentWriteRuntime.ts). 한 호출 = 1항목, 머리 「에이전트: 」 고정
   agentSceneEdit: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 씬 프롬프트 편집: ${names[0]}` : `에이전트: 씬 프롬프트 편집 ${names.length}개 씬`,
-  agentPresetEdit: (owner: string) => `에이전트: 사전 세팅 프롬프트 편집: ${owner}`,
+  // preset_edit — 프롬프트 칸·기본 캐릭터 순서·공용 시드·샘플링 칸·새 씬 해상도(한 호출 = 1항목)
+  agentPresetEdit: (owner: string) => `에이전트: 사전 세팅 편집: ${owner}`,
   agentBatchInsert: (count: number) => `에이전트: 일괄 삽입 ${count}개 씬`,
   agentComboEdit: (name: string) => `에이전트: 조합 편집: ${name}`,
   // scene_write — 생성 씬 내용 통째로 쓰기(여러 씬 = 1항목)

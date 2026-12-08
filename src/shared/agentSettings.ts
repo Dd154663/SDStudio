@@ -4,7 +4,8 @@
 //   권한 모드 = models/agent/agentPermission.ts `AGENT_MODE_INFO`, 작성 방식 = models/agent/promptStyleCheck.ts `PROMPT_STYLE_MODES`.
 // 그 두 파일은 아래 값을 다시 내보낸다(바깥 이름·동작 불변).
 //
-// 저장: main 이 userData/agent-settings.json 에 { version, permissionMode, promptStyle } 를 쓴다(src/main/agent/settingsStore.ts).
+// 저장: main 이 userData/agent-settings.json 에 { version, permissionMode, promptStyle, generationStart, generationScope,
+// generationLimit } 를 쓴다(src/main/agent/settingsStore.ts — 생성 맡기기 세 칸은 2026-12-06 추가, 칸이 없는 옛 파일은 처음 값).
 // 토큰 파일(agent-connection.json)과 섞지 않는다. config.json·백업·동기화에 넣지 않는다. 바꾸는 길은 설정 화면 IPC 하나뿐 —
 // MCP 도구·접속점·중계기로는 바꿀 수 없다.
 
@@ -83,6 +84,60 @@ export function normalizePromptStyleMode(v: unknown): PromptStyleMode {
   return isPromptStyleMode(v) ? v : DEFAULT_PROMPT_STYLE_MODE;
 }
 
+// ── 생성 맡기기(시작 도구 묶음 파트 2, 2026-12-06) ──
+//
+// 에이전트가 자기가 넣은 예약의 생성을 직접 시작·정지할 수 있게 하는 스위치와 그 범위·한도. 사람이 설정 화면에서만 바꾼다.
+// 스위치는 권한 모드 「자동」에서만 동작한다(판정은 실행 쪽). 화면 문구는 렌더러 ConfigAgentTab 의 AGENT_SECTION_TEXT 에 있다.
+
+/**
+ * 에이전트가 넣고 사람이 승인하지 않은 예약에 적용하는 Anlas 범위(부스트 「참여 범위」와 같은 이름 — boostMode.BOOST_SCOPE_LABEL).
+ * free = 무료 할당만(처음 값) / purchased = 추가 충전 할당까지 / anlas = Anlas 까지.
+ */
+export type AgentGenerationScope = 'free' | 'purchased' | 'anlas';
+export const AGENT_GENERATION_SCOPES: readonly AgentGenerationScope[] = ['free', 'purchased', 'anlas'];
+export const DEFAULT_AGENT_GENERATION_SCOPE: AgentGenerationScope = 'free';
+/** 에이전트가 시작한 생성의 장수 한도 처음 값(앱을 켠 동안 누적). 0 = 한도 없음. */
+export const AGENT_GENERATION_LIMIT_DEFAULT = 500;
+/** 한도로 받는 가장 큰 값(0 을 빼면 1 ~ 이것). */
+export const AGENT_GENERATION_LIMIT_MAX = 100000;
+
+export function isAgentGenerationScope(v: unknown): v is AgentGenerationScope {
+  return typeof v === 'string' && (AGENT_GENERATION_SCOPES as readonly string[]).includes(v);
+}
+
+/** 모르는 값·없음 = free(가장 보수적인 범위). */
+export function normalizeAgentGenerationScope(v: unknown): AgentGenerationScope {
+  return isAgentGenerationScope(v) ? v : DEFAULT_AGENT_GENERATION_SCOPE;
+}
+
+/** 한도로 받을 수 있는 값인가 — 정수 0(없음) 또는 1 ~ AGENT_GENERATION_LIMIT_MAX. 문자열·소수·음수는 아니다. */
+export function isAgentGenerationLimit(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= AGENT_GENERATION_LIMIT_MAX;
+}
+
+/** 받을 수 없는 값은 처음 값(500) — 손으로 고친 파일로 한도가 풀리지 않게. */
+export function normalizeAgentGenerationLimit(v: unknown): number {
+  return isAgentGenerationLimit(v) ? v : AGENT_GENERATION_LIMIT_DEFAULT;
+}
+
+/** 실행 쪽(요청의 context)으로 넘기는 생성 맡기기 값 — main 이 정규화한 설정에서 채운다. */
+export interface AgentGenerationContext {
+  start: boolean;
+  scope: AgentGenerationScope;
+  limit: number;
+}
+
+/** 바깥에서 온 값(요청의 context 칸)을 생성 맡기기 값으로 — 객체가 아니면 undefined, 칸마다 정규화(start 는 true 일 때만 켜짐). */
+export function normalizeAgentGenerationContext(v: unknown): AgentGenerationContext | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const g = v as Record<string, unknown>;
+  return {
+    start: g.start === true,
+    scope: normalizeAgentGenerationScope(g.scope),
+    limit: normalizeAgentGenerationLimit(g.limit),
+  };
+}
+
 // ── 저장되는 설정 ──
 
 /** userData 안 파일 이름(데이터 루트 밖). */
@@ -91,33 +146,63 @@ export const AGENT_SETTINGS_FILE = 'agent-settings.json';
 export interface AgentSettings {
   permissionMode: AgentPermissionMode;
   promptStyle: PromptStyleMode;
+  /** 에이전트가 생성을 시작·정지할 수 있게 하기(처음 값 false) */
+  generationStart: boolean;
+  /** 에이전트가 넣은 예약의 Anlas 범위(처음 값 free) */
+  generationScope: AgentGenerationScope;
+  /** 에이전트가 시작한 생성의 장수 한도(정수, 처음 값 500, 0 = 없음) */
+  generationLimit: number;
 }
 
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({
   permissionMode: DEFAULT_AGENT_PERMISSION_MODE,
   promptStyle: DEFAULT_PROMPT_STYLE_MODE,
+  generationStart: false,
+  generationScope: DEFAULT_AGENT_GENERATION_SCOPE,
+  generationLimit: AGENT_GENERATION_LIMIT_DEFAULT,
 }) as AgentSettings;
+
+/** 설정에서 실행 쪽으로 넘길 값(main getContext). */
+export function agentGenerationContextOf(settings: AgentSettings): AgentGenerationContext {
+  return { start: settings.generationStart, scope: settings.generationScope, limit: settings.generationLimit };
+}
 
 /** 바꿀 칸만 담는다(설정 화면 → main). */
 export type AgentSettingsPatch = Partial<AgentSettings>;
 
-/** 바깥에서 온 값(저장 파일 등)을 설정으로 — 칸마다 정규화, 객체가 아니면 처음 값. */
+/**
+ * 바깥에서 온 값(저장 파일 등)을 설정으로 — 칸마다 정규화, 객체가 아니면 처음 값.
+ * 생성 맡기기 칸이 없는 옛 파일은 처음 값(꺼짐·free·500)으로 읽는다. generationStart 는 true 일 때만 켜짐.
+ */
 export function normalizeAgentSettings(raw: unknown): AgentSettings {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   return {
     permissionMode: normalizeAgentPermissionMode(o.permissionMode),
     promptStyle: normalizePromptStyleMode(o.promptStyle),
+    generationStart: o.generationStart === true,
+    generationScope: normalizeAgentGenerationScope(o.generationScope),
+    generationLimit: normalizeAgentGenerationLimit(o.generationLimit),
   };
 }
 
+/** 변경 요청(patch)이 받는 칸. */
+const AGENT_SETTINGS_PATCH_KEYS: readonly string[] = [
+  'permissionMode',
+  'promptStyle',
+  'generationStart',
+  'generationScope',
+  'generationLimit',
+];
+
 /**
  * 변경 요청을 검사해 새 설정을 만든다. 모르는 칸·고를 수 없는 값(confirm 포함)이 하나라도 있으면 null(아무것도 바꾸지 않음).
+ * 생성 맡기기 칸: generationStart 는 boolean, generationScope 는 셋 중 하나, generationLimit 은 정수 0 ~ 100000 만.
  */
 export function applyAgentSettingsPatch(current: AgentSettings, patch: unknown): AgentSettings | null {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return null;
   const p = patch as Record<string, unknown>;
   const keys = Object.keys(p);
-  if (keys.length === 0 || keys.some((k) => k !== 'permissionMode' && k !== 'promptStyle')) return null;
+  if (keys.length === 0 || keys.some((k) => !AGENT_SETTINGS_PATCH_KEYS.includes(k))) return null;
   const next: AgentSettings = { ...current };
   if ('permissionMode' in p) {
     if (!(AGENT_SELECTABLE_PERMISSION_MODES as readonly unknown[]).includes(p.permissionMode)) return null;
@@ -126,6 +211,18 @@ export function applyAgentSettingsPatch(current: AgentSettings, patch: unknown):
   if ('promptStyle' in p) {
     if (!isPromptStyleMode(p.promptStyle)) return null;
     next.promptStyle = p.promptStyle;
+  }
+  if ('generationStart' in p) {
+    if (typeof p.generationStart !== 'boolean') return null;
+    next.generationStart = p.generationStart;
+  }
+  if ('generationScope' in p) {
+    if (!isAgentGenerationScope(p.generationScope)) return null;
+    next.generationScope = p.generationScope;
+  }
+  if ('generationLimit' in p) {
+    if (!isAgentGenerationLimit(p.generationLimit)) return null;
+    next.generationLimit = p.generationLimit;
   }
   return next;
 }

@@ -36,7 +36,7 @@ export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 
 /** scene_list 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군) */
 export const SCENE_LIST_DESCRIPTION =
-  `씬을 읽습니다(네 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅. ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 씬 휴지통: trash: true(type 생략 = 두 종류).`;
+  `씬을 읽습니다(네 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅. ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 씬 휴지통: trash: true(type 생략 = 두 종류). 목록에 cost: true = 씬별 예약 비용(queue_edit 과 같은 판정, preset = 쓸 사전 세팅).`;
 
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
@@ -169,7 +169,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'project_overview',
     '프로젝트 개요',
-    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태, 고른 모델.',
+    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태와 에이전트 몫, 고른 모델, 마지막으로 받아 둔 할당량·Anlas(표시용).',
     {},
   ),
   def(
@@ -198,6 +198,9 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
       },
       preview: { type: 'boolean' },
       trash: { type: 'boolean' },
+      // 묶음 4 — 목록의 씬별 예약 비용(queue_edit 의 넣기와 같은 판정)과 그때 쓸 사전 세팅
+      cost: { type: 'boolean' },
+      preset: { type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH },
     },
   ),
   def(

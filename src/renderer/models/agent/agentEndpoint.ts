@@ -2,7 +2,7 @@
 //
 // 노출 규칙: AGENT_ENDPOINT_KINDS 에 든 종류이고 닫히지 않은 행동만 목록에 나오고 부를 수 있다.
 // A3 파트 3(2026-11-29): read·edit 를 연다(읽기 일곱 뒤에 쓰기 셋). 덩어리 1 파트 1-3(2026-12-02): delete 를 연다
-// (파괴적 표시 destructiveHint). generate 는 닫혀 있다 — 목록에 없고, 부르면 모르는 도구와 같은 답이다.
+// (파괴적 표시 destructiveHint). 시작 도구 묶음(2026-12-06): generate 를 연다(queue_run — 스위치·권한 모드로 거른다).
 //
 // 실행 순서: 찾기(노출·열림) → parse(입력 검증) → judge → run(판정 preview 면 정의의 preview, 없으면 오류).
 // ask(확인 모드, A3 파트 5): 정의의 preview → 거부면 묻지 않고 그 거부 → 통과면 ctx.confirm(확인 창) → 「허용」이면 run.
@@ -31,9 +31,11 @@ import type { AgentPermissionMode } from './agentPermission';
 
 /**
  * 접속점에 여는 행동 종류. delete 는 덩어리 1 파트 1-3(씬 삭제 — 휴지통행)에서 열었다. create(만들기)는 묶음 3 파트 3-2 에서 열었다
- * (그 종류의 도구는 뒤 파트에서 등록). generate 는 닫힘.
+ * (그 종류의 도구는 뒤 파트에서 등록). reserve(생성 예약 넣기·빼기 — queue_edit)는 묶음 4 에서 열었다. generate(생성 시작·멈춤 —
+ * queue_run)는 시작 도구 묶음(2026-12-06)에서 열었다 — 늘 목록에 있고, 사용자의 「생성 맡기기」 스위치(정의의 available)와 권한 모드
+ * (표의 anlas 줄 — 자동에서만)가 거른다.
  */
-export const AGENT_ENDPOINT_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'create'];
+export const AGENT_ENDPOINT_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'create', 'reserve', 'generate'];
 
 export interface AgentToolResult {
   content: { type: 'text'; text: string }[];
@@ -59,6 +61,10 @@ export const NOT_YET_PREVIEWABLE = '이 작업의 미리보기(계획 모드)는
  *   (agentGate.test.ts 가 등록부의 edit 정의마다 revision 필수를 확인한다 — 종류 'edit' 만 거른다).
  * create(묶음 3 파트 3-2): 읽기 전용 아님 / 파괴적 아님(아무것도 지우거나 덮지 않음) / 멱등 아님(같은 호출을 다시 보내면 두 번째는
  *   이름 충돌로 거절되겠지만, 만들기는 개정 번호 대조가 없어 MCP 뜻의 멱등이라고 적지 않는다). revision 필수 계약은 create 에 걸지 않는다.
+ * reserve(묶음 4): 읽기 전용 아님 / 파괴적 아님(씬·파일을 바꾸지 않고, 빼기도 자기가 넣은 예약만) / 멱등 아님(같은 넣기를 다시 보내면
+ *   예약이 한 번 더 들어간다) / 닫힌 세계(생성을 시작하지 않으므로 바깥 서비스에 닿지 않는다). revision 필수 계약은 걸지 않는다.
+ * generate(시작 도구 묶음 — queue_run): 따로 갈래를 두지 않고 기본값 — 읽기 전용 아님 / 파괴적 아님 / 멱등 아님 / 열린 세계(바깥 서비스
+ *   NovelAI 에 생성 요청이 나간다).
  */
 export function annotationsForKind(kind: ActionKind): Record<ActionAnnotationKey, boolean> {
   switch (kind) {
@@ -69,6 +75,8 @@ export function annotationsForKind(kind: ActionKind): Record<ActionAnnotationKey
     case 'delete':
       return { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
     case 'create':
+      return { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+    case 'reserve':
       return { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
     default:
       return { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };

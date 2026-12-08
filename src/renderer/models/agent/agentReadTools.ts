@@ -40,6 +40,7 @@ import {
   AgentToolName,
   PROMPT_PREVIEW_DEFAULT_LIMIT,
   PROMPT_PREVIEW_MAX_LIMIT,
+  PRESET_NAME_MAX_LENGTH,
   SCENE_LIST_DEFAULT_LIMIT,
   SCENE_DETAIL_NAMES_MAX,
   SCENE_LIST_MAX_LIMIT,
@@ -78,6 +79,21 @@ import { PROJECT_BATCH_CREATE_DEF } from './agentProjectBatch';
 import { SCENE_WRITE_DEF } from './agentSceneWrite';
 import { CHARACTER_PRESET_WRITE_DEF } from './agentCharacterPresetWrite';
 import { IMAGE_ATTACH_DEF } from './agentImageAttach';
+import {
+  accountFields,
+  agentRemainingOfQueue,
+  costPresetFor,
+  pendingApprovalOfQueue,
+  QUEUE_BLOCK_LEGEND,
+  QUEUE_COST_NOTE,
+  QUEUE_EDIT_DEF,
+  QUEUE_NO_PORT,
+  sceneCostFields,
+  sceneQueueFields,
+} from './agentQueueEdit';
+import type { AgentQueuePort } from './agentQueueEdit';
+import { agentRunOfQueue, QUEUE_RUN_DEF } from './agentQueueRun';
+import type { AgentQueueRunPort } from './agentQueueRun';
 import type { AgentJobsPort } from './agentJobs';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
@@ -138,6 +154,8 @@ export interface AgentSessionView {
   /** 작업 종류 → 공용 값 */
   presetShareds?: ReadonlyMap<string, any>;
   extraPrompt?: string;
+  /** 새 씬 기본 해상도(Session.newSceneResolution — 없으면 portrait). 쓰기는 preset_edit 의 new_scene_resolution(실행기 editWorkflow 안에서만) */
+  newSceneResolution?: { resolution: string; width?: number; height?: number };
   /** 프로젝트 조각: 그룹 이름 → 그룹 */
   library?: ReadonlyMap<string, AgentPieceLibraryView>;
   /** 이 프로젝트의 캐릭터 프리셋: 이름 → 프리셋(Map 순서 = 화면 순서). 읽기만 — 쓰기는 실행기 applyCharacterPresetWrite 로만. */
@@ -447,6 +465,16 @@ export interface AgentReadDeps {
    * 없으면 job_status·job_cancel 은 실행하지 않는다.
    */
   jobs?: AgentJobsPort;
+  /**
+   * 묶음 4 — 생성 예약 창(넣기·빼기·에이전트 몫 조회·비용 추정·마지막 계정 값 — models/agentQueueApp.ts). 실제 값은 agentRuntime.ts 가 넣는다.
+   * 없으면 queue_edit 은 실행하지 않고, scene_list 의 cost 는 거부, 읽기의 에이전트 몫은 0·계정 칸은 null.
+   */
+  queueOps?: AgentQueuePort;
+  /**
+   * 시작 도구 묶음 — 생성 큐 시작·멈춤 창(models/agentQueueRunApp.ts). 실제 값은 agentRuntime.ts 가 넣는다.
+   * 없으면 queue_run 은 실행하지 않고, project_overview 의 queue.agentRun 은 null.
+   */
+  queueRunOps?: AgentQueueRunPort;
 }
 
 // ── 결과 모양(접속점 공용 — agentEndpoint.ts) ──
@@ -480,6 +508,15 @@ function resolutionOf(scene: AgentSceneView) {
   return { preset, ...(width ? { width } : {}), ...(height ? { height } : {}) };
 }
 
+/** 새 씬 기본 해상도 — 씬 해상도와 같은 모양({preset, width, height}) */
+export function newSceneResolutionView(session: AgentSessionView) {
+  const r = session.newSceneResolution;
+  return resolutionOf({
+    resolution: r?.resolution ?? 'portrait',
+    ...(r?.resolution === 'custom' ? { resolutionWidth: r.width, resolutionHeight: r.height } : {}),
+  } as AgentSceneView);
+}
+
 function countsOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView) {
   return { images: deps.getOutputs(session, scene).length, favorites: scene.mains.length };
 }
@@ -491,7 +528,11 @@ function parseProjectOverview(args: unknown): Record<string, never> {
   return {};
 }
 
-async function projectOverview(_input: Record<string, never>, deps: AgentReadDeps): Promise<AgentToolResult> {
+async function projectOverview(
+  _input: Record<string, never>,
+  deps: AgentReadDeps,
+  generation?: ActionContext<AgentReadDeps>['generation'],
+): Promise<AgentToolResult> {
   const session = requireSession(deps);
   const sum = (type: 'scene' | 'inpaint') => {
     let images = 0;
@@ -530,8 +571,18 @@ async function projectOverview(_input: Record<string, never>, deps: AgentReadDep
       remainingTotal: Math.max(0, q.total - q.done),
       remainingThisProject: q.projectRemains[session.name] ?? 0,
       runningProject: q.runningProject,
+      // 묶음 4 — 큐 전체에서 에이전트(queue_edit)가 넣은 몫의 남은 장 수
+      agentRemaining: agentRemainingOfQueue(deps),
+      // 시작 도구 묶음 파트 4 — 300장을 넘어 사용자의 승인을 기다리는 보류(큐에 아직 없음). 없으면 null
+      pendingApproval: pendingApprovalOfQueue(deps),
+      // 시작 도구 묶음 — 생성 맡기기 스위치·지금 실행(누가 시작했나)·범위·한도·쓴 장수(queue_run). 창이 없으면 null
+      agentRun: agentRunOfQueue(deps, generation),
     },
     model,
+    // 새 씬 기본 해상도(씬 추가가 쓰는 값 — 없으면 portrait, sceneArrange.newSceneResolutionFields 와 같음). preset_edit 의 new_scene_resolution 으로 바꾼다
+    newSceneResolution: newSceneResolutionView(session),
+    // 묶음 4 — 마지막으로 받아 둔 V5 할당량·Anlas 잔액(새 NovelAI 요청 없음, 표시용 — 과금 허가 근거가 아님). 없으면 각각 null
+    account: accountFields(deps),
   }).result;
 }
 
@@ -569,6 +620,8 @@ function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: Age
     // 그룹 시드 값(있을 때만 — scene_arrange 의 seed_set·seed_clear 로 바꾼다)
     if (seedGroup.seed !== undefined) base.groupSeed = seedGroup.seed;
   }
+  // 묶음 4 — 그 씬에 남은 예약(queued)과 그중 에이전트 몫(queuedByAgent). 0 이면 싣지 않는다
+  for (const [k, v] of Object.entries(sceneQueueFields(deps, session, scene))) base[k] = v;
   base.revision = revisionOfScene(session, scene);
   return base;
 }
@@ -609,6 +662,9 @@ interface SceneSummaryListInput {
   offset: number;
   limit: number;
   query: string | undefined;
+  /** 묶음 4 — 씬별 예약 비용(queue_edit 의 넣기와 같은 판정). preset = 생성 씬이 쓸 사전 세팅(생략 = 지금 고른 것) */
+  cost?: boolean;
+  preset?: string;
 }
 
 /**
@@ -645,9 +701,13 @@ function sceneNamesOf(list: unknown): string[] {
 }
 
 function parseSceneList(args: unknown): SceneListInput {
-  const obj = readArgs(args, ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash']);
+  const obj = readArgs(args, ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'cost', 'preset']);
   const preview = optFlag(obj, 'preview');
   const trash = optFlag(obj, 'trash');
+  // 묶음 4 — cost(예약 비용)는 목록 방식에서만, preset 은 cost 와 함께만
+  const cost = optFlag(obj, 'cost');
+  if (cost && (trash || obj.names !== undefined || preview)) throw new InputError('cost 는 목록(names·preview·trash 없이)에서만 씁니다.');
+  if (obj.preset !== undefined && !cost) throw new InputError('preset 은 cost: true 와 함께만 씁니다.');
   const hasNames = obj.names !== undefined;
   if (trash) {
     if (hasNames) throw notTogether('trash', 'names');
@@ -673,7 +733,9 @@ function parseSceneList(args: unknown): SceneListInput {
   const offset = optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
   const limit = optInt(obj, 'limit', SCENE_LIST_DEFAULT_LIMIT, 1, SCENE_LIST_MAX_LIMIT);
   const query = optString(obj, 'query', SCENE_NAME_MAX_LENGTH)?.trim().toLowerCase();
-  return { mode: 'list', type, offset, limit, query };
+  const preset = optString(obj, 'preset', PRESET_NAME_MAX_LENGTH);
+  if (preset !== undefined && preset.length === 0) throw new InputError('preset 이 비었습니다.');
+  return { mode: 'list', type, offset, limit, query, ...(cost ? { cost: true } : {}), ...(preset !== undefined ? { preset } : {}) };
 }
 
 async function sceneListRun(input: SceneListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
@@ -699,14 +761,24 @@ async function sceneList(input: SceneSummaryListInput, deps: AgentReadDeps): Pro
   const page = list.slice(offset, offset + limit);
   const nextOffset = offset + page.length < list.length ? offset + page.length : null;
   const seedLabels = seedGroupLabelsOf(deps, session, type);
+  // 묶음 4 — cost: 씬마다 queue_edit 의 넣기와 같은 판정(judgeSceneForQueue)으로 등급·장당 레퍼런스 Anlas. 부스트 참여 조회 없음(새 요청 없음)
+  let costOf: ((s: AgentSceneView) => Record<string, unknown>) | undefined;
+  if (input.cost) {
+    if (!deps.queueOps) throw new InputError(QUEUE_NO_PORT);
+    const picked = costPresetFor(session, type, input.preset);
+    if ('problem' in picked) throw new InputError(picked.problem);
+    const est = await deps.queueOps.begin({ boost: false });
+    costOf = (s) => sceneCostFields(deps, est, session, s, picked.name);
+  }
   const { result, bytes } = okResult({
     project: session.name,
     type,
     total: list.length,
     offset,
     nextOffset,
-    items: page.map((s) => sceneSummary(deps, session, s, seedLabels)),
+    items: page.map((s) => (costOf ? { ...sceneSummary(deps, session, s, seedLabels), ...costOf(s) } : sceneSummary(deps, session, s, seedLabels))),
     listRevision,
+    ...(costOf ? { costNote: `${QUEUE_COST_NOTE} ${QUEUE_BLOCK_LEGEND}` } : {}),
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, limit, offset);
   return result;
@@ -930,7 +1002,8 @@ function readAction<I>(
  * 인자로 합쳐 등록부에서 뺐다(남은 도구의 상대 순서는 그대로, 옛 이름을 받는 별칭은 없다).
  */
 export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
-  readAction('project_overview', parseProjectOverview, projectOverview),
+  // 시작 도구 묶음 — queue.agentRun 의 스위치 칸(enabled)은 호출 문맥(ctx.generation — main 이 채움)에서
+  { ...readAction('project_overview', parseProjectOverview, projectOverview), run: (input, ctx) => projectOverview(input, ctx.deps, ctx.generation) },
   readAction('scene_list', parseSceneList, sceneListRun),
   readAction('tag_search', parseTagSearch, tagSearch),
   readAction('preset_detail', parsePresetDetail, presetDetail),
@@ -962,6 +1035,10 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   CHARACTER_PRESET_WRITE_DEF,
   // 이미지 붙이기(종류 edit — 캐릭터 프리셋 대표 이미지·레퍼런스, 공용 설정 레퍼런스), 맨 뒤에(같은 이유)
   IMAGE_ATTACH_DEF,
+  // 묶음 4 — 생성 예약 넣기·빼기(종류 reserve — 생성은 시작하지 않음), 맨 뒤에(같은 이유)
+  QUEUE_EDIT_DEF,
+  // 시작 도구 묶음 — 생성 큐 시작·멈춤(종류 generate·범위 workspace — 스위치·자동 모드에서만), 맨 뒤에(같은 이유)
+  QUEUE_RUN_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

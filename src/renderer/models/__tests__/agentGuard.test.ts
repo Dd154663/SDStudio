@@ -246,6 +246,8 @@ const AGENT_FILES = [
   'agentPromptReplace.ts', // A4 파트 7 — 모두 바꾸기(순수 — 실행기 replaceAcross 로만 고침)
   'agentPromptSearch.ts',
   'agentPromptTools.ts',
+  'agentQueueEdit.ts', // 묶음 4 — 생성 예약 넣기·빼기 queue_edit(순수 — 큐는 deps.queueOps, 실제 조작은 폴더 밖 models/agentQueueApp.ts)
+  'agentQueueRun.ts', // 시작 도구 묶음 — 생성 큐 시작·멈춤 queue_run(순수 — 큐는 deps.queueRunOps, 실제 조작은 폴더 밖 models/agentQueueRunApp.ts)
   'agentReadShared.ts',
   'agentReadTools.ts',
   'agentRevision.ts',
@@ -298,6 +300,8 @@ const RUNTIME_IMPORTS: Record<string, readonly RuleImport[]> = RULES.runtimeImpo
  */
 const PURE_MODULES = [
   'renderer/backends/imageGen.ts', // 열거형·해상도 표·인터페이스(값 import 는 아래 TYPE_ONLY_BY_USAGE 하나)
+  'renderer/backends/genVendors/naiModelCapabilities.ts', // 모델 표·V5 판정·V5 샘플러·V5M 고정값·1MP 상수(묶음 4 파트 5 — preset_edit 의 settings·해상도 판정을 화면과 같은 값으로, 불러오는 것 = imageGen)
+  'renderer/models/modelSamplingProfiles.ts', // 모델 계열별 샘플링 프로필(묶음 4 파트 5 — preset_edit 의 settings 가 화면 setWorkflowField 와 같은 setPresetSamplingField 로 대입, 불러오는 것 = imageGen)
   'renderer/models/appliedCharacterPreset.ts', // 적용 중인 캐릭터 프리셋 이름 appliedCharacterPresetNamesOf(화면의 appliedCharacterPresetNames 와 같은 함수 — 형식 import 뿐)
   'renderer/models/agentTrashMark.ts', // 휴지통 에이전트 표시의 형식·상수(덩어리 1 파트 1-2 — 불러오는 것 없음). 도구 문구의 보관 일수 AGENT_TRASH_RETENTION_DAYS
   'renderer/models/Tags.ts', // 형식만
@@ -316,6 +320,7 @@ const PURE_MODULES = [
   'renderer/models/promptTagMatch.ts', // 태그 통째 일치·알맹이 치환·구획 단어(A4 파트 8 — 화면의 「정확 일치」와 prompt_search·prompt_replace 의 tag 방식이 함께 쓰는 단일 출처)
   'renderer/models/promptWeightSyntax.ts', // 가중치 문법(artistTags·promptAutocomplete 가 불러옴)
   'renderer/models/sceneContentWrite.ts', // 생성 씬 내용 통째로 쓰기의 바뀌는가 판정·대입·작성 방식 검사 목록(scene_write 의 준비 단계와 실행기가 함께 쓰는 단일 출처, 불러오는 것 = comboSlotOps)
+  'renderer/models/sampleCount.ts', // 생성 개수 범위 1~99(묶음 4 queue_edit 의 count — 화면 생성 개수 입력과 같은 상수, 형식 import 뿐)
   'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
   'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange 가 불러옴 — 의존성 없는 리프)
 ];
@@ -680,7 +685,8 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
   test('도구 목록(tools/list — desktop)의 JSON 에 없다', () => {
     const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
     expect(removedNameHits(json)).toEqual([]);
-    expect(AGENT_ACTIONS.defs).toHaveLength(27);
+    // 묶음 4 에서 queue_edit 하나를 더해 28, 시작 도구 묶음에서 queue_run 하나를 더해 29
+    expect(AGENT_ACTIONS.defs).toHaveLength(29);
   });
 
   test('서버 안내문에 없다', () => {
@@ -710,14 +716,16 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
 // 2026-12-05 — NovelAI 가 생성 API 설명에 「개별 생성은 사람의 행동으로」 권고와 서드파티 미지원을 적었다. 그에 맞춘 안내 한 단락:
 // 생성을 시작하는 도구가 없다는 것, 다른 길로 대신 생성하지 말 것, NovelAI 지원에 문의하지 말 것. 생성을 시작하는 도구를 더하게 되면
 // 이 단락과 첫 확인을 함께 고친다(그냥 지우지 않는다).
+// 시작 도구 묶음(2026-12-06): 생성을 시작하는 도구 queue_run 을 더했다 — 첫 확인을 「자동 모드이고 사용자가 켜 두었을 때만, 아니면 사용자가 시작」으로 바꿨다.
 describe('서버 안내문의 생성·문의 안내', () => {
-  test('생성은 사용자가 시작하고, NovelAI 지원에 문의하지 않는다는 단락이 있다', () => {
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('no tool starts generation; the user starts it in SDStudio');
+  test('생성은 사용자가 켜 둔 경우의 queue_run 말고는 사용자가 시작하고, NovelAI 지원에 문의하지 않는다는 단락이 있다', () => {
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('queue_run works only in Auto mode and if the user enabled it in SDStudio; otherwise the user starts it');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('queue_edit waits for user approval; do not call again');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('never contact NovelAI support');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('unofficial tool that NovelAI does not support');
   });
 
-  test('대조: 지금 생성 종류(generate)의 도구는 없다', () => {
-    expect(AGENT_ACTIONS.defs.filter((d) => d.kind === 'generate').map((d) => d.name)).toEqual([]);
+  test('대조: 생성 종류(generate)의 도구는 queue_run 하나뿐이다', () => {
+    expect(AGENT_ACTIONS.defs.filter((d) => d.kind === 'generate').map((d) => d.name)).toEqual(['queue_run']);
   });
 });

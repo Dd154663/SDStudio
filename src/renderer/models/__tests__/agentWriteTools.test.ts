@@ -596,6 +596,10 @@ describe('관문·접속점', () => {
       'character_preset_write',
       // 이미지 붙이기(맨 뒤)
       'image_attach',
+      // 묶음 4 — 생성 예약 넣기·빼기(맨 뒤)
+      'queue_edit',
+      // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
+      'queue_run',
     ]);
     for (const t of tools.slice(5, 13)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[13].name).toBe('prompt_search');
@@ -863,7 +867,7 @@ describe('preset_edit', () => {
     expect(preset.steps).toBe(23);
     expect(s.extraPrompt).toBe('rain');
     const past = service.entries(s).past;
-    expect(past.map((e) => e.label)).toEqual(['에이전트: 사전 세팅 프롬프트 편집: 기본']);
+    expect(past.map((e) => e.label)).toEqual(['에이전트: 사전 세팅 편집: 기본']);
     expect(data(r).preset.revision).toBe(await presetRev(deps));
     await service.undo(s);
     expect(JSON.stringify(s.toJSON())).toBe(before);
@@ -1276,7 +1280,7 @@ describe('A3 파트 4 — 「에이전트가 한 일」 기록', () => {
       {
         project: '프로젝트',
         tool: 'preset_edit',
-        label: '에이전트: 사전 세팅 프롬프트 편집: 기본',
+        label: '에이전트: 사전 세팅 편집: 기본',
         changedCount: 1,
         targets: ['기본'],
         undoEntryId: past[0].id,

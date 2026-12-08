@@ -9,17 +9,32 @@
 // 색은 --c-* 토큰·기존 클래스만(back-sky 는 「Claude 데스크톱에 연결」 하나, 나머지 back-gray), 등장 움직임·단축키 없음.
 // 「권한」 구획의 모드 묶음 아래 「최근 한 일」(A3 파트 4) = 에이전트가 고친 기록(models/agentActivity — 메모리만)이 한 건 이상일 때만.
 // 단추 없음(되돌리기는 하단 되돌리기 단추·Ctrl+Z).
+// 「권한」 구획의 모드 묶음과 「최근 한 일」 사이 「생성 맡기기」(시작 도구 묶음 파트 2, 2026-12-06) = 스위치·범위·한도·쓴 장수.
+// 켜기·anlas 로 바꾸기·한도 늘리기만 위험 확인 창(매번, 「다시 보지 않음」 없음 — agentGenerationWarningKind).
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { backend, isMobile } from '../models';
+import { backend, isMobile, taskQueueService } from '../models';
 import { appState } from '../models/AppService';
+import { BOOST_SCOPE_LABEL } from '../models/boostMode';
 import {
   claudeCodeAddCommand,
   type AgentConnectionInfo,
   type AgentStatus,
   type AgentStdioConfigsResult,
 } from '../../shared/agentPreview';
-import type { AgentSettings, AgentSettingsPatch, AgentPermissionMode, PromptStyleMode } from '../../shared/agentSettings';
+import type {
+  AgentGenerationScope,
+  AgentSettings,
+  AgentSettingsPatch,
+  AgentPermissionMode,
+  PromptStyleMode,
+} from '../../shared/agentSettings';
+import {
+  AGENT_GENERATION_LIMIT_DEFAULT,
+  AGENT_GENERATION_LIMIT_MAX,
+  AGENT_GENERATION_SCOPES,
+  isAgentGenerationLimit,
+} from '../../shared/agentSettings';
 import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES, agentModeDescription } from '../models/agent/agentPermission';
 import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
@@ -99,7 +114,75 @@ export const AGENT_SECTION_TEXT = {
   promptStyleNote:
     '에이전트가 프롬프트를 고칠 때 새로 쓴 부분에만 적용되는 표기 검사입니다. 내용은 제한하지 않습니다.',
   settingsFailed: '에이전트 설정을 바꾸지 못했습니다.',
+  // ── 「권한」 구획의 「생성 맡기기」(시작 도구 묶음 파트 2, 2026-12-06 — 사용자가 본 초안 그대로) ──
+  generationGroup: '생성 맡기기',
+  generationStartLabel: '에이전트가 생성을 시작할 수 있게 하기',
+  generationStartDescription:
+    '에이전트가 넣은 예약을 에이전트가 직접 시작하고 멈출 수 있습니다. 꺼 두면 생성은 사용자가 시작합니다.',
+  generationAutoOnly: '자동 모드에서만 동작합니다.',
+  generationStartConfirmButton: '위험을 이해하고 켜기',
+  generationScopeTitle: '범위',
+  generationScopeHint: {
+    free: '에이전트가 넣은 예약은 무료 할당량 안에서만 생성합니다. 바닥나면 멈춥니다.',
+    purchased: '추가 충전 할당량까지 씁니다. 그것도 바닥나면 멈춥니다.',
+    anlas: 'Anlas 가 차감됩니다. 에이전트가 넣은 예약을 크기·스텝·할당량과 상관없이 생성합니다.',
+  } as Readonly<Record<AgentGenerationScope, string>>,
+  generationScopeNote:
+    '범위는 에이전트가 넣은 예약에만 적용됩니다. 사용자가 직접 넣었거나 승인한 예약은 직접 시작했을 때와 같습니다.',
+  generationAnlasConfirm:
+    '에이전트가 넣은 예약이 Anlas 를 쓸 수 있게 됩니다. 한도는 장수만 세므로 Anlas 양은 막지 못합니다.',
+  generationAnlasConfirmButton: 'Anlas 사용을 이해하고 바꾸기',
+  generationLimitTitle: '한도',
+  generationLimitUnit: '장',
+  generationLimitDescription: '에이전트가 시작한 생성에서 만들 수 있는 장수입니다(앱을 켠 동안 누적). 0 은 한도 없음.',
+  generationLimitConfirm: (next: number) =>
+    `에이전트가 시작한 생성의 한도를 ${next === 0 ? '없음' : String(next)}(으)로 늘립니다. NovelAI는 자동화된 반복 생성을 허용하지 않는다고 밝히고 있습니다.`,
+  generationLimitConfirmButton: '위험을 이해하고 바꾸기',
+  generationUsedTitle: '쓴 장수',
+  generationUsed: (used: number, limit: number) =>
+    `이번에 앱을 켠 뒤 ${used}장` + (limit > 0 ? ` / ${limit}장` : ''),
+  generationUsedReset: '다시 세기',
+  generationUsedPeer: '쓴 장수는 메인 창에서 볼 수 있습니다.',
 } as const;
+
+/**
+ * 「생성 맡기기」 스위치를 켤 때의 경고 본문(시작 도구 묶음 파트 2 — 사용자가 본 초안). 범위 이름은 부스트 「참여 범위」와 같은
+ * BOOST_SCOPE_LABEL. 한도 0 이면 넷째 줄을 「한도 없음」으로, 범위가 anlas 면 끝에 한 줄을 더한다.
+ */
+export function agentGenerationStartWarningText(scope: AgentGenerationScope, limit: number): string {
+  const lines = [
+    '에이전트가 생성을 직접 시작할 수 있게 합니다.',
+    'NovelAI는 생성을 사람이 직접 시작할 것을 강하게 권고하며, 자동화된 반복 생성과 일괄 생성은 약관에 따라 허용하지 않는다고 밝히고 있습니다. 이 기능을 켜서 생기는 계정 조치의 책임은 사용자에게 있습니다.',
+    '· 권한 모드가 「자동」일 때만 동작합니다.',
+    `· 에이전트가 넣은 예약은 「범위」에서 고른 데까지만 생성합니다(지금: ${BOOST_SCOPE_LABEL[scope]}).`,
+    '· 사용자가 직접 넣은 예약은 직접 시작했을 때와 똑같이 생성됩니다.',
+    limit === 0
+      ? '· 에이전트가 시작한 생성에 한도가 없습니다.'
+      : `· 에이전트가 시작한 생성은 ${limit}장까지입니다(설정에서 바꿀 수 있습니다).`,
+  ];
+  if (scope === 'anlas') lines.push('Anlas 가 차감됩니다.');
+  return lines.join('\n');
+}
+
+/**
+ * 「생성 맡기기」 변경 가운데 확인 창이 필요한 것(순수 판정). start = 스위치를 꺼짐 → 켜짐(끌 때는 묻지 않음) /
+ * anlas = 범위를 다른 값에서 anlas 로 / limit = 한도를 기본값(500)보다 크게 늘리거나 0(없음)으로 — 줄이는 것은 묻지 않는다.
+ * 그 밖에는 null. patch 에 칸이 여럿이면 앞의 순서(start → anlas → limit)로 첫 것을 돌려준다.
+ */
+export function agentGenerationWarningKind(
+  current: Pick<AgentSettings, 'generationStart' | 'generationScope' | 'generationLimit'>,
+  patch: AgentSettingsPatch,
+): 'start' | 'anlas' | 'limit' | null {
+  if (patch.generationStart === true && !current.generationStart) return 'start';
+  if (patch.generationScope === 'anlas' && current.generationScope !== 'anlas') return 'anlas';
+  if (patch.generationLimit !== undefined && patch.generationLimit !== current.generationLimit) {
+    const next = patch.generationLimit;
+    const prev = current.generationLimit;
+    if (next === 0) return 'limit'; // prev 는 0 이 아님(같으면 위에서 걸러짐)
+    if (prev !== 0 && next > prev && next > AGENT_GENERATION_LIMIT_DEFAULT) return 'limit';
+  }
+  return null;
+}
 
 /**
  * 지금 단계에만 맞는 안내(A3 파트 1). 편집 도구를 접속점에 내놓는 파트·확인 창 파트에서 이 한 곳만 고치거나 지운다.
@@ -236,6 +319,15 @@ export function agentPermissionChoices(): AgentChoice<AgentPermissionMode>[] {
     label: AGENT_MODE_INFO[mode].label,
     description: agentModeDescription(mode, 'mcp'),
     note: AGENT_STAGE_NOTES.modeNotes[mode],
+  }));
+}
+
+/** 「생성 맡기기」의 범위 셋 — 이름은 부스트 「참여 범위」와 같은 BOOST_SCOPE_LABEL, 설명은 AGENT_SECTION_TEXT. */
+export function agentGenerationScopeChoices(): AgentChoice<AgentGenerationScope>[] {
+  return AGENT_GENERATION_SCOPES.map((scope) => ({
+    value: scope,
+    label: BOOST_SCOPE_LABEL[scope],
+    description: AGENT_SECTION_TEXT.generationScopeHint[scope],
   }));
 }
 
@@ -383,6 +475,64 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     } finally {
       setSettingsBusy(false);
     }
+  };
+
+  // ── 「생성 맡기기」 ──
+  // 한도 입력은 글자 그대로 들고 있다가 blur·Enter 때 저장한다(저장값이 바뀌거나 되돌려지면 입력도 그 값으로).
+  const savedLimit = settings?.generationLimit;
+  const [limitDraft, setLimitDraft] = useState('');
+  useEffect(() => {
+    if (savedLimit !== undefined) setLimitDraft(String(savedLimit));
+  }, [savedLimit]);
+  // 「다시 세기」 직후 화면을 다시 그리기 위한 값(쓴 장수는 그릴 때마다 큐 서비스에서 읽는다 — observable 을 새로 요구하지 않음)
+  const [, setUsageTick] = useState(0);
+
+  /** 확인이 필요한 변경이면 창을 띄운다(위험 표시·단추를 직접 눌러야 함·「다시 보지 않음」 없음). 취소면 false. */
+  const confirmGeneration = async (cur: AgentSettings, patch: AgentSettingsPatch): Promise<boolean> => {
+    const kind = agentGenerationWarningKind(cur, patch);
+    if (!kind) return true;
+    const ask =
+      kind === 'start'
+        ? {
+            text: agentGenerationStartWarningText(cur.generationScope, cur.generationLimit),
+            confirmText: AGENT_SECTION_TEXT.generationStartConfirmButton,
+          }
+        : kind === 'anlas'
+          ? { text: AGENT_SECTION_TEXT.generationAnlasConfirm, confirmText: AGENT_SECTION_TEXT.generationAnlasConfirmButton }
+          : {
+              text: AGENT_SECTION_TEXT.generationLimitConfirm(patch.generationLimit ?? 0),
+              confirmText: AGENT_SECTION_TEXT.generationLimitConfirmButton,
+            };
+    return !!(await appState.confirmAsync({ ...ask, danger: true, requireClick: true }));
+  };
+
+  const changeGeneration = async (cur: AgentSettings, patch: AgentSettingsPatch) => {
+    if (settingsBusy) return;
+    if (!(await confirmGeneration(cur, patch))) return;
+    await changeSettings(patch);
+  };
+
+  const commitLimit = async (cur: AgentSettings) => {
+    const text = limitDraft.trim();
+    const next = text === '' ? NaN : Number(text);
+    if (!isAgentGenerationLimit(next) || settingsBusy) {
+      setLimitDraft(String(cur.generationLimit));
+      return;
+    }
+    if (next === cur.generationLimit) {
+      setLimitDraft(String(next));
+      return;
+    }
+    if (!(await confirmGeneration(cur, { generationLimit: next }))) {
+      setLimitDraft(String(cur.generationLimit));
+      return;
+    }
+    await changeSettings({ generationLimit: next });
+  };
+
+  const onResetUsage = () => {
+    taskQueueService.resetAgentRunUsage();
+    setUsageTick((n) => n + 1);
   };
 
   // 다른 도구용 문안 — 토큰이 있고 탭이 보일 때 만든다(성공하면 그대로 두고, 실패면 다음에 탭을 열 때 다시).
@@ -586,6 +736,91 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     </>
   );
 
+  /**
+   * 「생성 맡기기」 묶음(시작 도구 묶음 파트 2) — 스위치·범위·한도·쓴 장수. 색 단추 없음(보조 단추는 back-gray).
+   * 쓴 장수는 생성 담당 창(메인 창)만 안다 — 보조 창에서는 안내 한 줄.
+   */
+  const renderGeneration = (cur: AgentSettings) => {
+    const host = taskQueueService.isGenerationHost;
+    const used = host ? taskQueueService.agentRunState().used : 0;
+    return (
+      <SettingGroup title={AGENT_SECTION_TEXT.generationGroup}>
+        <SettingSwitchRow
+          id="agent-generation-start"
+          checked={cur.generationStart}
+          disabled={settingsBusy}
+          onChange={(checked) => void changeGeneration(cur, { generationStart: checked })}
+          label={AGENT_SECTION_TEXT.generationStartLabel}
+          description={AGENT_SECTION_TEXT.generationStartDescription}
+        />
+        {cur.permissionMode !== 'auto' && (
+          <SettingField>
+            <p className="text-xs text-muted" data-agent-generation-auto-only="">
+              {AGENT_SECTION_TEXT.generationAutoOnly}
+            </p>
+          </SettingField>
+        )}
+        <SettingField className="space-y-2">
+          <div className="text-sm gray-label">{AGENT_SECTION_TEXT.generationScopeTitle}</div>
+          <AgentChoiceList
+            name="agentGenerationScope"
+            legend={AGENT_SECTION_TEXT.generationScopeTitle}
+            choices={agentGenerationScopeChoices()}
+            value={cur.generationScope}
+            disabled={settingsBusy}
+            onChange={(generationScope) => void changeGeneration(cur, { generationScope })}
+          />
+          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.generationScopeNote}</p>
+        </SettingField>
+        <SettingField className="space-y-1">
+          <div className="flex items-center gap-2">
+            <label htmlFor="agent-generation-limit" className="text-sm gray-label">
+              {AGENT_SECTION_TEXT.generationLimitTitle}
+            </label>
+            <input
+              type="number"
+              id="agent-generation-limit"
+              min={0}
+              max={AGENT_GENERATION_LIMIT_MAX}
+              step={1}
+              value={limitDraft}
+              disabled={settingsBusy}
+              onChange={(e) => setLimitDraft(e.target.value)}
+              onBlur={() => void commitLimit(cur)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+              className="w-20 text-sm text-center border rounded px-1 py-1 back-gray"
+              data-agent-generation-limit=""
+            />
+            <span className="text-sm text-muted">{AGENT_SECTION_TEXT.generationLimitUnit}</span>
+          </div>
+          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.generationLimitDescription}</p>
+        </SettingField>
+        <SettingField className="space-y-1">
+          <div className="text-sm gray-label">{AGENT_SECTION_TEXT.generationUsedTitle}</div>
+          {host ? (
+            <div className="flex items-center gap-2 flex-wrap text-xs text-default">
+              <span data-agent-generation-used="">{AGENT_SECTION_TEXT.generationUsed(used, cur.generationLimit)}</span>
+              <button
+                type="button"
+                className={GRAY_BTN}
+                data-agent-generation-reset=""
+                onClick={onResetUsage}
+              >
+                {AGENT_SECTION_TEXT.generationUsedReset}
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted" data-agent-generation-used-peer="">
+              {AGENT_SECTION_TEXT.generationUsedPeer}
+            </p>
+          )}
+        </SettingField>
+      </SettingGroup>
+    );
+  };
+
   const renderPermission = (cur: AgentSettings) => (
     <>
       <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
@@ -609,6 +844,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
           )}
         </SettingField>
       </SettingGroup>
+      {renderGeneration(cur)}
       <AgentRecentActivity />
     </>
   );

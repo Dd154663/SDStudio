@@ -29,19 +29,21 @@ export {
 } from '../../../shared/agentSettings';
 export type { AgentConnectionKind, AgentPermissionMode } from '../../../shared/agentSettings';
 
-export type AgentPermissionKind = 'edit' | 'delete' | 'anlas';
-export const AGENT_PERMISSION_KINDS: readonly AgentPermissionKind[] = ['edit', 'delete', 'anlas'];
+// reserve(묶음 4) = 생성 예약을 넣고 빼기. 시작은 사람이 하므로 Anlas 소비(anlas — 생성 시작, 닫힘)와 따로 둔다.
+export type AgentPermissionKind = 'edit' | 'delete' | 'anlas' | 'reserve';
+export const AGENT_PERMISSION_KINDS: readonly AgentPermissionKind[] = ['edit', 'delete', 'anlas', 'reserve'];
 
 /** preview = 고치지 않고 바뀔 내용만 / deny = 실행 안 함 / ask = 사람에게 묻기 / allow = 바로 */
 export type AgentModeDecision = 'preview' | 'deny' | 'ask' | 'allow';
 
 export const AGENT_MODE_TABLE: Readonly<Record<AgentPermissionMode, Readonly<Record<AgentPermissionKind, AgentModeDecision>>>> = {
   // 계획 모드의 삭제 = 미리보기(편집과 같게 — 「고치지 않고 무엇이 바뀔지만」, 덩어리 1 파트 1-3). Anlas 는 생성 묶음에서.
-  plan: { edit: 'preview', delete: 'preview', anlas: 'deny' },
-  confirm: { edit: 'ask', delete: 'ask', anlas: 'ask' },
-  'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask' },
-  // Anlas 의 한도 판정은 나중(생성 도구가 생길 때) — 지금은 자리만.
-  auto: { edit: 'allow', delete: 'allow', anlas: 'allow' },
+  // 예약(reserve): 계획 = 미리보기, 편집 자동부터 바로(2026-12-06 사용자 결정 — 예약은 편집 자동 이상).
+  plan: { edit: 'preview', delete: 'preview', anlas: 'deny', reserve: 'preview' },
+  confirm: { edit: 'ask', delete: 'ask', anlas: 'ask', reserve: 'ask' },
+  'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask', reserve: 'allow' },
+  // Anlas(생성 시작 queue_run — 시작 도구 묶음 2026-12-06)는 자동에서만. 스위치·한도·범위는 정의(available)와 큐가 따로 본다.
+  auto: { edit: 'allow', delete: 'allow', anlas: 'allow', reserve: 'allow' },
 };
 
 /**
@@ -58,15 +60,20 @@ export const AGENT_MODE_INFO: Readonly<Record<AgentPermissionMode, { label: stri
   'edit-auto': {
     label: '편집 자동',
     description:
-      '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 먼저 묻습니다.',
+      '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 먼저 묻습니다. 생성 예약은 바로 넣습니다(생성 시작은 사용자가 합니다).',
   },
-  auto: { label: '자동', description: '편집·만들기(프로젝트 만들기·복제)와 휴지통으로 보내는 삭제를 바로 합니다(지운 씬은 휴지통에서 되살릴 수 있습니다).' },
+  // 시작 도구 묶음(2026-12-06): 생성 시작·멈춤(queue_run)은 이 모드에서, 사용자가 「생성 맡기기」를 켜 둔 경우에만.
+  auto: {
+    label: '자동',
+    description:
+      '편집·만들기(프로젝트 만들기·복제)와 휴지통으로 보내는 삭제를 바로 합니다(지운 씬은 휴지통에서 되살릴 수 있습니다). 생성 시작·멈춤은 아래 「생성 맡기기」를 켜 둔 경우에만 합니다.',
+  },
 };
 
 /** MCP 연결에서 표의 「묻기」가 거부로 읽혀 뜻이 달라지는 모드의 설명(덩어리 1 파트 1-3). */
 export const AGENT_MODE_MCP_DESCRIPTIONS: Readonly<Partial<Record<AgentPermissionMode, string>>> = {
   'edit-auto':
-    '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 하지 않습니다.',
+    '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 하지 않습니다. 생성 예약은 바로 넣습니다(생성 시작은 사용자가 합니다).',
 };
 
 /** 그 연결에서 보일 모드 설명 — MCP 면 AGENT_MODE_MCP_DESCRIPTIONS 가 있을 때 그것, 아니면 AGENT_MODE_INFO 의 설명. */
@@ -79,6 +86,7 @@ export const AGENT_PERMISSION_KIND_LABELS: Readonly<Record<AgentPermissionKind, 
   edit: '편집',
   delete: '삭제',
   anlas: 'Anlas 소비',
+  reserve: '생성 예약',
 };
 
 /**
@@ -97,6 +105,8 @@ export function permissionKindOf(kind: ActionKind): AgentPermissionKind | null {
       return 'delete';
     case 'generate':
       return 'anlas';
+    case 'reserve':
+      return 'reserve';
     default: {
       const unknownKind: never = kind;
       void unknownKind;

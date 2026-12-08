@@ -15,6 +15,7 @@ import { addScenesToQueue } from '../models/sceneQueueActions';
 import { REQUEST_DELAY_TEXT } from '../models/requestTiming';
 import { BOOST_TEXT } from '../models/boostMode';
 import { parseSampleCount, SAMPLE_COUNT_MAX, SAMPLE_COUNT_MIN } from '../models/sampleCount';
+import { AGENT_QUEUE_HOLD_TEXT, agentQueueHold } from '../models/agentQueueHoldApp';
 
 /** 예약 없이 「생성 시작」을 눌렀을 때의 안내(2026-11-22) — 자동으로 예약하지 않고 알리기만 한다 */
 export const QUEUE_EMPTY_NOTICE = '예약된 작업이 없습니다. 생성할 씬을 먼저 예약해 주세요';
@@ -349,6 +350,8 @@ const TaskQueueControl = observer(({}) => {
   }, []);
 
   const cyclingActive = cyclingSessionService.state === 'running' || cyclingSessionService.state === 'paused';
+  // 에이전트 예약 보류(메모리 전용 observable — PC 의 MCP 길에서만 생긴다)
+  const heldRequest = agentQueueHold.current();
   // 모바일 V2: 생성 위주 하단 바(막대는 남는 폭, 생성/중지 버튼은 이름을 달아 크게). 클래식은 기존 그대로.
   const v2 = isV2('main');
   // 하단 일괄 예약의 대상 종류 = 지금 보고 있는 메인 탭(2026-09-21 버그 수정). 예전에는 'scene' 고정이라
@@ -381,6 +384,19 @@ const TaskQueueControl = observer(({}) => {
             순차 ({cyclingSessionService.completedPresets + 1}/{cyclingSessionService.totalPresets})
           </span>
         </div>
+      )}
+      {/* 시작 도구 묶음 파트 4 — 300장을 넘어 보류된 에이전트 예약(누르면 넣기·버리기 창). 창이 좁아도 보이게 hidden 을 걸지 않는다 */}
+      {heldRequest && (
+        <button
+          type="button"
+          aria-label={AGENT_QUEUE_HOLD_TEXT.badgeAria(heldRequest.images)}
+          className="flex items-center gap-1 px-2 py-1 back-yellow rounded-lg text-xs whitespace-nowrap"
+          onClick={() => {
+            void agentQueueHold.prompt();
+          }}
+        >
+          {AGENT_QUEUE_HOLD_TEXT.badge(heldRequest.images)}
+        </button>
       )}
       <div className="whitespace-nowrap">
         {/* PC: 라벨 14px·칸 32px(2026-11-19 PC 마감 — 하단 바 버튼 높이와 같게, 종전 16px·36px) */}

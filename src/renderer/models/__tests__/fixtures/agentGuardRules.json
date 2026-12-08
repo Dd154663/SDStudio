@@ -111,6 +111,12 @@
       "flags": "",
       "added": "B3-1",
       "why": "묶음 3 파트 3-1: 폴더 조작의 기록 없는 원본 호출 — 되돌리기 기록 래퍼(createFolderRecorded( 등 projectFolderUndo)만 쓴다. moveToFolder( 원본은 다른 창 잠금이면 말없이 돌아와 성공으로 잘못 보고하게 된다"
+    },
+    {
+      "re": "\\b(queueScene|queueWorkflow|queueI2IWorkflow|queueMirrorWorkflow|queueQuickScene|addTask\\w*|runLocal|runInternal|removeAgentTasks|removeAllTasks|setAgentStartConfirm|withProgressBatch)\\b|taskQueueService\\.(run|stop)\\s*\\(",
+      "flags": "",
+      "added": "B4-4",
+      "why": "묶음 4 파트 4: 큐에 작업을 넣고 빼고 시작·멈추는 함수 — 에이전트 폴더는 예약 창(deps.queueOps → models/agentQueueApp.ts)으로만 큐에 닿는다(출처 'agent'·자기 몫만 빼기). 생성 시작·멈춤은 이 묶음에서 에이전트에게 열지 않는다. 시작 도구 묶음(2026-12-06)부터 시작·멈춤은 queue_run 이 앱 쪽 창(deps.queueRunOps → models/agentQueueRunApp.ts 의 startByAgent·stopByAgent)으로만 — 이 폴더는 여전히 큐 함수를 직접 부르지 않는다"
     }
   ],
   "runtimeImportsAbout": "실제 앱에 잇는 파일(agentRuntime.ts·agentWriteRuntime.ts)이 불러오는 모듈과 그 이름(names = 값, types = import type). 같은 모듈에서 이름을 하나 더 불러와도 실패한다(A5-1 — 종전은 모듈 목록만 고정). 새 이름·모듈을 들이면 여기에 이유와 함께 더한다.",
@@ -127,6 +133,8 @@
       { "spec": "../agentProjectTrashApp", "names": ["readProjectBinForAgent"], "why": "휴지통이 있는 삭제 1단계 — 프로젝트 휴지통 기록 읽기(사람의 프로젝트 휴지통 화면과 같은 trashService.getDeletedProjects, 읽기만). 휴지통 서비스를 만지는 일은 그 파일에만" },
       { "spec": "../agentProjectOpenApp", "names": ["openProjectForAgent"], "why": "묶음 3 project_open — 이 창의 프로젝트 바꾸기(사람이 일하는 중·다른 창 잠금이면 거부, 잠금 선점 → get → 대입 직전 동기 재확인 → 대입). 대입·잠금·서비스를 만지는 일은 그 파일에만" },
       { "spec": "../agentSceneMarkApp", "names": ["sceneBookmarkForAgent", "sceneSeedGroupsForAgent"], "why": "빈 곳 메우기 1차 — 시드 그룹 읽기(화면 메뉴와 같은 listSceneSeedGroups)·씬 북마크 읽기(SessionService.getSceneBookmark, 메모리 값만). 읽기만" },
+      { "spec": "../agentQueueApp", "names": ["agentQueuePort"], "why": "묶음 4 queue_edit — 생성 예약 창(사람 예약과 같은 queueWorkflow·queueScene 사슬에 출처 'agent', 자기 몫만 빼는 removeAgentTasks, 에이전트 몫 조회, 비용 추정, 마지막으로 받아 둔 할당량·잔액). 큐·서비스를 만지는 일은 그 파일에만, 생성 시작·멈춤 함수는 없음" },
+      { "spec": "../agentQueueRunApp", "names": ["agentQueueRunPort"], "why": "시작 도구 묶음 queue_run — 생성 큐 시작·멈춤 창(큐의 에이전트 시작 startByAgent·에이전트 실행만 멈추는 stopByAgent, 미승인 에이전트 예약의 Anlas 판정, Opus 구독 조회 한 번, 알림·「최근 한 일」). 큐·계정·순환 생성을 만지는 일은 그 파일에만" },
       { "spec": "../imageDetailInfo", "names": ["MODEL_VERSION_LABELS"] },
       { "spec": "../types", "types": ["PromptNode", "Session"] },
       { "spec": "../workflows/SDWorkFlow", "names": ["SDImageGenDef", "buildSDImageGenJob"] },
@@ -159,6 +167,7 @@
       { "spec": "../sceneContentWrite", "names": ["applySceneContent", "applyVariantContent"], "types": ["SceneContentHolder", "VariantContentHolder"], "why": "scene_write(생성 씬 내용 통째로 쓰기)의 대입 — 준비 단계(agentSceneWrite.ts)와 같은 순수 모듈의 함수(바뀌는 칸만 대입, 같은 id 의 살아 있는 조각 객체 다시 쓰기). 빈 곳 메우기 1차에서 applyVariantContent·VariantContentHolder(변형 씬 — 같은 모듈의 대입, 첫 조각과 preset.prompt 이중 보관은 scene_edit 와 같은 규칙)를 더함" },
       { "spec": "../variantBatch", "names": ["applyStrengthBatch", "splitStrengthTargets"], "why": "빈 곳 메우기 1차 scene_write(변형 씬)의 강도·노이즈 — 화면 일괄 강도 적용(P4)과 같은 대상 판정·대입 함수(순수 대입, 호출부가 editVariantScenesFields 기록 안에서 부름)" },
       { "spec": "../i2iBatch", "names": ["parseUnitInterval", "workflowHasNoise"], "why": "빈 곳 메우기 1차 scene_write(변형 씬)의 강도·노이즈 값 — 화면과 같은 0~1·0.01 반올림 판정과 노이즈 칸이 있는 작업 종류(I2I) 판정(읽기만)" },
+      { "spec": "../deleteFlowRules", "names": ["parseCustomResolution"], "why": "묶음 4 파트 5 scene_write·preset_edit 의 사용자 지정 해상도 — 화면 직접 입력(ResolutionPicker·customResolutionPrompt)과 같은 검사·64 배수 올림 보정(순수 계산, 읽기만)" },
       { "spec": "../sceneCharacterPrompts", "names": ["getSceneCharacterPromptMode", "setSceneCharacterPromptMode"], "why": "scene_write 의 씬 캐릭터 방식 — 화면과 같은 단일 출처(유효 방식 읽기, 방식과 useSceneCharacterPrompts 를 함께 대입)" },
       { "spec": "../sceneArrange", "names": ["nameSortMoves", "newGenerationSceneJSON", "newGenerationSceneJSONWithColumns", "newSceneResolutionFields"], "why": "씬 구성 편집(A4 파트 3)의 새 씬 처음 값·이름순 이동 — 화면(SceneQueueControl·BatchProcessService)과 같은 함수" },
       { "spec": "../sceneEditingRegistry", "names": ["editingScenesNow"] },

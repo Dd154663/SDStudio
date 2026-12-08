@@ -1,5 +1,6 @@
 import { action, observable, makeAutoObservable } from 'mobx';
 import type { GenerationSettingsSnapshot } from '../../backends/imageGen';
+import type { TaskOrigin } from '../TaskQueueService';
 import {
   isModelSamplingFamily,
   normalizeSamplingProfiles,
@@ -49,6 +50,8 @@ export type WFHandler = (
   onComplete?: (img: string) => void,
   nodelay?: boolean,
   generationSnapshot?: GenerationSettingsSnapshot,
+  // 예약 출처(없으면 사람) — 큐에 넣는 핸들러는 TaskParam.origin 으로 넘긴다.
+  origin?: TaskOrigin,
 ) => void | Promise<void>;
 
 export type WFCreatePrompt = (

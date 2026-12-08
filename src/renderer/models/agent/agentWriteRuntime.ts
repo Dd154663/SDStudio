@@ -100,6 +100,7 @@ import { applySceneContent, applyVariantContent } from '../sceneContentWrite';
 import type { SceneContentHolder, VariantContentHolder } from '../sceneContentWrite';
 import { applyStrengthBatch, splitStrengthTargets } from '../variantBatch';
 import { parseUnitInterval, workflowHasNoise } from '../i2iBatch';
+import { parseCustomResolution } from '../deleteFlowRules';
 import { getSceneCharacterPromptMode, setSceneCharacterPromptMode } from '../sceneCharacterPrompts';
 import type { AgentWriteReadiness } from './agentActions';
 import type {
@@ -668,6 +669,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       return { strength: splitStrengthTargets([sc]).targets.length > 0, noise: workflowHasNoise(sc.workflowType) && !!sc.preset };
     },
     unitValue: (raw) => parseUnitInterval(String(raw)),
+    // 해상도 직접 입력 — 화면(ResolutionPicker·customResolutionPrompt)과 같은 검사·64 배수 올림 보정(읽기만)
+    customResolution: (width, height) => parseCustomResolution(width, height),
     characterPresetBlockNow: () => characterPresetBlockForAgent(),
     applyCharacterPresetWrite(session, steps, label) {
       const s = session as unknown as Session;
@@ -941,6 +944,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
           changedCount: rec.changedCount,
           targets: rec.targets,
           ...(undoEntryId !== undefined ? { undoEntryId } : {}),
+          // 예약 넣기·빼기(queue_edit)는 되돌리기가 없어 알림 문구를 그대로 넘긴다
+          ...(typeof rec.notice === 'string' ? { notice: rec.notice } : {}),
         });
       } catch {
         /* 기록·알림 실패는 도구 결과와 무관 */

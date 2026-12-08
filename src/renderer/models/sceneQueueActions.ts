@@ -14,6 +14,7 @@ import {
   queueI2IWorkflow,
   queueMirrorWorkflow,
   queueWorkflow,
+  TaskOrigin,
 } from './TaskQueueService';
 import { GenerationSettingsSnapshot } from '../backends/imageGen';
 import {
@@ -76,18 +77,40 @@ export const queueScene = async (
   generationSnapshot?: GenerationSettingsSnapshot,
   // 일괄 예약 묶음이 공유하는 미러 합성 캔버스 기억(없으면 씬마다 새로 만든다)
   mirrorCanvasMemo?: MirrorCanvasMemo,
+  // 예약 출처(없으면 사람). 'agent' 는 생성 호스트 창에서만 받는다(addTask 가 보조 창이면 던진다).
+  origin?: TaskOrigin,
 ) => {
+  // 미러 예약은 씬 값(해상도·크롭)과 파일을 바꾸므로 에이전트 예약에서 받지 않는다 — 설정 읽기보다 먼저 막는다.
+  if (
+    origin === 'agent' &&
+    scene.type === 'inpaint' &&
+    (scene as InpaintScene).workflowType === 'SDMirror'
+  ) {
+    throw new Error('미러 씬은 에이전트가 예약할 수 없습니다.');
+  }
   const snapshot =
     generationSnapshot ??
     (await taskQueueService.captureGenerationSnapshot());
   if (scene.type === 'scene') {
-    await queueWorkflow(
-      session,
-      session.selectedWorkflow!,
-      scene,
-      samples,
-      snapshot,
-    );
+    // 사람 예약은 인자 모양까지 종전과 같게(출처 인자를 붙이지 않는다).
+    if (origin) {
+      await queueWorkflow(
+        session,
+        session.selectedWorkflow!,
+        scene,
+        samples,
+        snapshot,
+        origin,
+      );
+    } else {
+      await queueWorkflow(
+        session,
+        session.selectedWorkflow!,
+        scene,
+        samples,
+        snapshot,
+      );
+    }
   } else {
     const inpaintScene = scene as InpaintScene;
     if (inpaintScene.workflowType === 'SDMirror') {
@@ -110,6 +133,7 @@ export const queueScene = async (
         samples,
         undefined,
         snapshot,
+        origin,
       );
     }
   }

@@ -19,6 +19,10 @@
 //   preset 의 그 밖의 칸은 읽기 모양에 있으면 무시,
 //   없으면 거부. 조합 씬의 preset.prompt 는 첫 조각과 이중 보관이라 무시하고(slots 로), 첫 조각과의 동기는 scene_edit 와 같은 규칙
 //   (sceneContentWrite.applyVariantContent). 기록 = 실행기 applyVariantContents 한 번 = editVariantScenesFields 1항목.
+// · 해상도(resolution — 묶음 4, 생성 씬·변형 씬 공용): scene_list 의 resolution 모양({preset, width, height}) 그대로 받는다. 이름 붙은 크기 =
+//   화면 목록(small 계열 제외)의 이름, custom = 가로·세로(화면 직접 입력과 같은 parseCustomResolution — 64 배수로 올림 보정). 1MP
+//   (NAI_FREE_PIXEL_LIMIT)를 넘는 값은 화면에서도 확인 창이 뜨는 값이라 거부(사용자 결정). 지금 값과 같으면(읽은 그대로) 판정 없이 바뀐 것 없음.
+//   미러 씬은 예약 때마다 미러 캔버스 크기로 다시 맞춰져 거부. 저장 모양·기록은 화면의 해상도 고르기와 같음(같은 세 칸, 같은 1항목에).
 
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
@@ -47,10 +51,13 @@ import type { AgentSceneContentWrite, AgentVariantContentWrite, Prepared, WriteP
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 import { hasSeedField, promptVarKind, SEED_FIELD } from './agentPromptTools';
-import { isComboVariant } from '../comboMode';
+import { isComboVariant, MIRROR_WORKFLOW } from '../comboMode';
+import { resolutionMap } from '../../backends/imageGen';
+import { NAI_FREE_PIXEL_LIMIT } from '../../backends/genVendors/naiModelCapabilities';
 import { normalizeSlotPieceName } from '../comboSlotOps';
 import {
   isEmptySceneSlots,
+  resolutionWouldChange,
   SCENE_CHARACTER_MODE_NAMES,
   sceneContentChanges,
   sceneContentTextEdits,
@@ -67,6 +74,8 @@ import type {
   SceneContentField,
   SceneContentHolder,
   SceneContentSpec,
+  SceneResolutionHolder,
+  SceneResolutionSpec,
   ScenePieceSpec,
   VariantContentHolder,
   VariantContentSpec,
@@ -89,12 +98,12 @@ export const SCENE_WRITE_KEYS = [
   'sceneCharacterPrompts',
   'sceneCharacterPromptMode',
   'sceneSeed',
+  'resolution',
 ] as const;
 /** 상세 읽기가 내는 읽기 전용 칸 — 와도 무시(읽은 것을 그대로 돌려줄 수 있게). type 은 따로 본다('inpaint' 면 거부). */
 export const SCENE_WRITE_READ_ONLY_KEYS = [
   'project',
   'type',
-  'resolution',
   'counts',
   'meta',
   'combination',
@@ -126,12 +135,11 @@ export const SCENE_WRITE_NOT_COMBO_REASON =
   '이 변형 씬은 조합을 쓰지 않아 slots 를 바꿀 수 없습니다 — 프롬프트는 preset.prompt 로 쓰세요(slots 는 읽은 그대로 두거나 빼세요).';
 
 /** 변형 씬 항목에서 받는 칸 */
-export const SCENE_WRITE_VARIANT_KEYS = ['name', 'revision', 'slots', 'preset'] as const;
+export const SCENE_WRITE_VARIANT_KEYS = ['name', 'revision', 'slots', 'preset', 'resolution'] as const;
 /** 변형 씬 상세 읽기가 내는 읽기 전용 칸 — 와도 무시 */
 export const SCENE_WRITE_VARIANT_READ_ONLY_KEYS = [
   'project',
   'type',
-  'resolution',
   'counts',
   'meta',
   'combination',
@@ -151,6 +159,8 @@ export interface SceneWriteItem {
   name: string;
   revision: string;
   spec: SceneContentSpec;
+  /** 해상도 입력(값 판정·보정은 준비 단계 — 지금 값과 견줘 spec.resolution 으로) */
+  resolution?: ResolutionInput;
 }
 
 /** 변형 씬 항목 하나 — preset 의 칸은 씬의 작업 종류에 따라 준비 단계에서 거른다 */
@@ -160,6 +170,112 @@ export interface VariantWriteItem {
   revision: string;
   slots?: ScenePieceSpec[][];
   preset?: Record<string, unknown>;
+  resolution?: ResolutionInput;
+}
+
+// ── 해상도(scene_write 의 resolution·preset_edit 의 new_scene_resolution 공용) ──
+
+/** 해상도 입력 — scene_list 의 resolution 모양({preset, width, height}) 그대로 */
+export interface ResolutionInput {
+  preset: string;
+  width?: number;
+  height?: number;
+}
+
+const RESOLUTION_PRESET_MAX_LENGTH = 40;
+const NAMED_SIZES = resolutionMap as Record<string, { width: number; height: number }>;
+/** 화면 목록에 있는 이름 붙은 크기(SceneEditor·InPaintEditor·대량 작업·ResolutionPicker 와 같이 small 계열과 custom 은 뺌) */
+const PICKABLE_SIZES = Object.keys(NAMED_SIZES).filter((k) => !k.startsWith('small') && k !== 'custom');
+const fitsFree = (w: number, h: number) => w * h <= NAI_FREE_PIXEL_LIMIT;
+
+/** 사유 글 끝에 붙는 고를 수 있는 값(1MP 이하만) */
+export function resolutionChoicesText(): string {
+  const named = PICKABLE_SIZES.filter((k) => fitsFree(NAMED_SIZES[k].width, NAMED_SIZES[k].height)).map(
+    (k) => `${k}(${NAMED_SIZES[k].width}x${NAMED_SIZES[k].height})`,
+  );
+  return `고를 수 있는 값: ${named.join(', ')}, custom(width·height — 64 배수로 올림, 곱 ${NAI_FREE_PIXEL_LIMIT} 이하)`;
+}
+
+/** 저장 모양 → 읽기 모양({preset, width, height} — scene_list 의 resolution 과 같음) */
+export function resolutionSpecView(r: SceneResolutionSpec): { preset: string; width?: number; height?: number } {
+  const size = r.resolution === 'custom' ? { width: r.width, height: r.height } : NAMED_SIZES[r.resolution];
+  return {
+    preset: r.resolution,
+    ...(size?.width ? { width: size.width } : {}),
+    ...(size?.height ? { height: size.height } : {}),
+  };
+}
+
+export const RESOLUTION_OVER_FREE = (size: string) =>
+  `${size} 는 1MP 를 넘습니다 — 1MP 를 넘는 해상도는 SDStudio 화면에서 바꿉니다. ${resolutionChoicesText()}`;
+export const RESOLUTION_MIRROR_REASON = '미러 씬의 해상도는 예약할 때마다 미러 캔버스 크기로 맞춰져 바꾸지 않습니다.';
+
+/** 해상도 입력 모양 검사(값 판정은 resolveResolution) */
+export function parseResolutionInput(raw: unknown, where: string): ResolutionInput {
+  const o = asObject(raw, where);
+  checkKeys(o, where, ['preset', 'width', 'height'], []);
+  const preset = str(o, 'preset', where, RESOLUTION_PRESET_MAX_LENGTH, true) as string;
+  const num = (key: 'width' | 'height') => {
+    const v = o[key];
+    if (v === undefined) return undefined;
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new ActionInputError(`${where}: ${key} 는 수여야 합니다.`);
+    return v;
+  };
+  const width = num('width');
+  const height = num('height');
+  return { preset, ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}) };
+}
+
+export type ResolvedResolution =
+  | { ok: true; value: SceneResolutionSpec; changed: boolean; adjusted: boolean }
+  | { ok: false; reason: string };
+
+/**
+ * 해상도 입력 → 저장할 값(화면과 같은 모양) 또는 사유. current = 지금 값(같으면 changed false — 1MP·목록 판정 없이 통과해 읽은 그대로
+ * 돌려줘도 된다). custom 의 검사·보정은 화면과 같은 함수(실행기 customResolution).
+ */
+export function resolveResolution(input: ResolutionInput, current: SceneResolutionHolder, deps: AgentReadDeps): ResolvedResolution {
+  const no = (reason: string): ResolvedResolution => ({ ok: false, reason });
+  // 읽은 그대로(지금 값과 같은 이름·크기)면 이름·크기 판정 없이 바뀐 것 없음 — 옛 데이터의 빈 이름·목록 밖 이름도 그대로 돌려줄 수 있게
+  const custom = input.preset === 'custom';
+  if (
+    input.preset === (current.resolution ?? '') &&
+    (!custom || (input.width === current.resolutionWidth && input.height === current.resolutionHeight))
+  ) {
+    const same = custom ? { resolution: 'custom', width: input.width, height: input.height } : { resolution: input.preset };
+    return { ok: true, value: same, changed: false, adjusted: false };
+  }
+  let value: SceneResolutionSpec;
+  let adjusted = false;
+  if (input.preset === 'custom') {
+    if (input.width === undefined || input.height === undefined) return no(`custom 은 width·height 가 필요합니다. ${resolutionChoicesText()}`);
+    const parse = deps.writer?.customResolution;
+    if (!parse) return no('이 SDStudio 에서는 사용자 지정 해상도를 검사할 수 없어 쓰지 않았습니다.');
+    const r = parse(input.width, input.height);
+    if (!r.ok) return no(`width·height: ${r.message}(양의 정수). ${resolutionChoicesText()}`);
+    value = { resolution: 'custom', width: r.width, height: r.height };
+    adjusted = r.adjusted;
+  } else {
+    const size = NAMED_SIZES[input.preset];
+    if (!size) return no(`「${input.preset}」 는 알 수 없는 해상도 이름입니다. ${resolutionChoicesText()}`);
+    if ((input.width !== undefined && input.width !== size.width) || (input.height !== undefined && input.height !== size.height)) {
+      return no(`${input.preset} 의 크기는 ${size.width}x${size.height} 입니다 — 다른 크기는 preset 을 custom 으로 주세요.`);
+    }
+    value = { resolution: input.preset };
+  }
+  if (!resolutionWouldChange(current, value)) return { ok: true, value, changed: false, adjusted };
+  if (value.resolution === 'custom') {
+    const w = value.width as number;
+    const h = value.height as number;
+    if (!fitsFree(w, h)) return no(RESOLUTION_OVER_FREE(`${w}x${h}${adjusted ? '(64 배수로 올린 값)' : ''}`));
+  } else {
+    const size = NAMED_SIZES[value.resolution];
+    if (!fitsFree(size.width, size.height)) return no(RESOLUTION_OVER_FREE(`${value.resolution}(${size.width}x${size.height})`));
+    if (!PICKABLE_SIZES.includes(value.resolution)) {
+      return no(`${value.resolution} 는 SDStudio 화면의 해상도 목록에 없는 크기라 쓰지 않습니다. ${resolutionChoicesText()}`);
+    }
+  }
+  return { ok: true, value, changed: true, adjusted };
 }
 
 export interface SceneWriteInput {
@@ -306,7 +422,8 @@ function parseItem(raw: unknown, at: number): SceneWriteItem {
     if (bad) throw new ActionInputError(`${where}: ${bad}`);
     spec = { ...spec, sceneSeed: o.sceneSeed as number | null };
   }
-  return { at, name, revision, spec };
+  const resolution = o.resolution !== undefined ? parseResolutionInput(o.resolution, `${where}.resolution`) : undefined;
+  return { at, name, revision, spec, ...(resolution ? { resolution } : {}) };
 }
 
 function parseVariantItem(raw: unknown, at: number): VariantWriteItem {
@@ -334,6 +451,7 @@ function parseVariantItem(raw: unknown, at: number): VariantWriteItem {
     revision,
     ...(o.slots !== undefined ? { slots: parseSlots(o.slots, where) } : {}),
     ...(preset ? { preset } : {}),
+    ...(o.resolution !== undefined ? { resolution: parseResolutionInput(o.resolution, `${where}.resolution`) } : {}),
   };
 }
 
@@ -380,6 +498,10 @@ interface SceneWriteEntry {
   scene: AgentSceneView;
   /** 실제로 바뀌는 칸(없으면 []) */
   fields: SceneContentField[];
+  /** 쓸 칸(item.spec + 판정을 마친 해상도) */
+  spec: SceneContentSpec;
+  /** 사용자 지정 해상도를 64 배수로 올려 보정했는가(바뀔 때만) */
+  adjusted: boolean;
 }
 
 /** 변형 씬 하나 — spec 은 준비 단계가 작업 종류로 거른 것, fields 는 바뀌는 칸('slots'·'preset.<칸>') */
@@ -389,6 +511,8 @@ interface VariantWriteEntry {
   spec: VariantContentSpec;
   fields: string[];
   combo: boolean;
+  /** 사용자 지정 해상도를 64 배수로 올려 보정했는가(바뀔 때만) */
+  adjusted: boolean;
 }
 
 interface SceneWritePlan {
@@ -431,10 +555,21 @@ function prepareGenerationWrite(session: AgentSessionView, deps: AgentReadDeps, 
       problems = problems.concat([{ item: label, reason: '이 SDStudio 에서는 씬 캐릭터 방식을 읽을 수 없어 sceneCharacterPromptMode 를 쓰지 않았습니다.' }]);
       continue;
     }
-    const fields = sceneContentChanges(holderOf(scene), it.spec, (s) => (modeOf ? modeOf(s as unknown as AgentSceneView) : 'base'));
+    let spec = it.spec;
+    let adjusted = false;
+    if (it.resolution) {
+      const r = resolveResolution(it.resolution, holderOf(scene), deps);
+      if (!r.ok) {
+        problems = problems.concat([{ item: label, reason: `resolution: ${r.reason}` }]);
+        continue;
+      }
+      spec = { ...spec, resolution: r.value };
+      adjusted = r.changed && r.adjusted;
+    }
+    const fields = sceneContentChanges(holderOf(scene), spec, (s) => (modeOf ? modeOf(s as unknown as AgentSceneView) : 'base'));
     revisions = revisions.concat([current]);
-    entries = entries.concat([{ item: it, scene, fields }]);
-    edits = edits.concat(sceneContentTextEdits(it.name, holderOf(scene), it.spec, fields));
+    entries = entries.concat([{ item: it, scene, fields, spec, adjusted }]);
+    edits = edits.concat(sceneContentTextEdits(it.name, holderOf(scene), spec, fields));
   }
   if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
   return {
@@ -560,9 +695,19 @@ function prepareVariantWrite(session: AgentSessionView, deps: AgentReadDeps, inp
       }
       spec = { ...spec, ...part };
     }
+    let adjusted = false;
+    if (it.resolution) {
+      const r = resolveResolution(it.resolution, variantHolderOf(scene), deps);
+      if (!r.ok || (r.changed && scene.workflowType === MIRROR_WORKFLOW)) {
+        problems = problems.concat([{ item: label, reason: `resolution: ${r.ok ? RESOLUTION_MIRROR_REASON : r.reason}` }]);
+        continue;
+      }
+      spec = { ...spec, resolution: r.value };
+      adjusted = r.changed && r.adjusted;
+    }
     const fields = variantContentChanges(holder, spec);
     revisions = revisions.concat([current]);
-    entries = entries.concat([{ item: it, scene, spec, fields, combo }]);
+    entries = entries.concat([{ item: it, scene, spec, fields, combo, adjusted }]);
     edits = edits.concat(variantContentTextEdits(it.name, holder, spec, fields));
   }
   if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
@@ -604,11 +749,17 @@ function applySceneWrite(deps: AgentReadDeps, plan: SceneWritePlan): void {
   }
   const live = liveEntries(plan);
   const keys = Array.from(new Set(live.reduce<string[]>((acc, e) => acc.concat(sceneContentUndoKeys(e.fields)), [])));
-  const items: AgentSceneContentWrite[] = live.map((e) => ({ scene: e.scene, spec: e.item.spec, fields: e.fields }));
+  const items: AgentSceneContentWrite[] = live.map((e) => ({ scene: e.scene, spec: e.spec, fields: e.fields }));
   writer.applySceneContents(plan.session, items, keys, labelOf(deps, plan));
 }
 
 /** 씬 한 줄 — 미리보기는 지금 번호·쓸 조합의 크기, 결과는 대입 뒤 번호·크기 */
+/** 해상도를 바꾸는 씬이면 쓸 값(보정했으면 adjusted) — 결과·미리보기의 씬 한 줄에 */
+function resolutionView(spec: { resolution?: SceneResolutionSpec }, fields: readonly string[], adjusted: boolean) {
+  if (!fields.includes('resolution') || !spec.resolution) return {};
+  return { resolution: { ...resolutionSpecView(spec.resolution), ...(adjusted ? { adjusted: true } : {}) } };
+}
+
 function sceneView(session: AgentSessionView, e: SceneWriteEntry, after: boolean) {
   const slots = after || e.item.spec.slots === undefined || e.item.spec.slots.length === 0 ? e.scene.slots : e.item.spec.slots;
   return {
@@ -617,6 +768,7 @@ function sceneView(session: AgentSessionView, e: SceneWriteEntry, after: boolean
     revision: revisionOfScene(session, e.scene),
     changed: e.fields,
     ...sceneSlotCounts(slots),
+    ...resolutionView(e.spec, e.fields, e.adjusted),
   };
 }
 
@@ -628,6 +780,7 @@ function variantView(session: AgentSessionView, e: VariantWriteEntry, after: boo
     revision: revisionOfScene(session, e.scene),
     changed: e.fields,
     ...sceneSlotCounts(slots),
+    ...resolutionView(e.spec, e.fields, e.adjusted),
   };
 }
 
@@ -698,9 +851,21 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneWriteInput) {
 
 const TEXT_PROP = () => ({ type: 'string', maxLength: WRITE_TEXT_MAX_LENGTH });
 const ID_PROP = () => ({ type: 'string', maxLength: ID_MAX_LENGTH });
+/** 해상도 칸 스키마(scene_write·preset_edit 공용) — 값 목록·1MP 판정은 길어서 실패 사유로 */
+export const RESOLUTION_PROP = () => ({
+  type: 'object',
+  description: 'scene_list 의 resolution 모양 그대로. 1MP 이하만(넘으면 사유에 고를 수 있는 값).',
+  properties: {
+    preset: { type: 'string', maxLength: RESOLUTION_PRESET_MAX_LENGTH },
+    width: { type: 'integer' },
+    height: { type: 'integer' },
+  },
+  required: ['preset'],
+  additionalProperties: false,
+});
 
 export const SCENE_WRITE_DESCRIPTION =
-  '씬 여러 개의 내용을 통째로 씁니다 — scene_list(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null=비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. 해상도·meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_edit.';
+  '씬 여러 개의 내용을 통째로 씁니다 — scene_list(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null=비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 두 type 공통 resolution. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_edit.';
 
 export const SCENE_WRITE_DEF: ActionDef<SceneWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_write',
@@ -765,6 +930,7 @@ export const SCENE_WRITE_DEF: ActionDef<SceneWriteInput, AgentToolResult, AgentR
             sceneCharacterPromptMode: { type: ['string', 'null'], enum: [...SCENE_CHARACTER_MODE_NAMES, null] },
             // 씬 전용 시드 — null = 비움(같은 선례: 타입 배열에 null). 범위는 parse 가 사유와 함께 답한다
             sceneSeed: { type: ['integer', 'null'] },
+            resolution: RESOLUTION_PROP(),
             // 변형 씬의 사전 세팅 — 받는 칸은 씬의 작업 종류에 따라 준비 단계가 거른다(읽기는 사전 세팅 없는 씬에 null)
             preset: {
               type: ['object', 'null'],

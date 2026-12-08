@@ -108,6 +108,33 @@ import {
   BoostPlannerLike,
   RESERVATION_PARTICIPANT_MAX_AGE_MS,
 } from './boostPlanner';
+import type { AgentRunScope } from './agentRunScope';
+import {
+  normalizeAgentGenerationLimit,
+  normalizeAgentGenerationScope,
+} from '../../shared/agentSettings';
+
+// ─── 에이전트가 시작한 실행(시작 도구 묶음, 2026-12-06) ───
+// 범위 판정은 순수 모듈 agentRunScope 가 단일 출처 — 큐는 표식·한도·누적만 맡는다.
+export type { AgentRunScope } from './agentRunScope';
+
+/** 에이전트가 생성을 시작할 때 넘기는 것 — 범위와 한도(앱을 켠 동안 누적 장 수, 0 = 한도 없음). */
+export interface AgentRunOptions {
+  scope: AgentRunScope;
+  limit: number;
+}
+
+export type AgentRunStartRefusal = 'not-host' | 'running' | 'confirm-pending' | 'empty' | 'limit-used';
+export type AgentRunStopRefusal = 'not-host' | 'not-running' | 'not-agent-run';
+
+/** 에이전트가 시작한 실행이 큐 쪽 사정(한도·범위)으로 멈췄을 때 주입된 알림에 넘기는 것. */
+export interface AgentRunNoticeEvent {
+  kind: 'limit' | 'scope';
+  used: number;
+  limit: number;
+  scope: AgentRunScope;
+  detail?: string;
+}
 
 export const FAST_TASK_TIME_ESTIMATOR_SAMPLE_COUNT = 16;
 export const TASK_TIME_ESTIMATOR_SAMPLE_COUNT = 128;
@@ -130,6 +157,28 @@ export interface TaskParam {
   // 채워진다. 존재하면 호스트는 로컬 onComplete/onAddImage 를 하지 않고(=자기 세션을
   // 건드리지 않음) 완료를 원 창에 브리지한다. 로컬 예약(단일 창 포함)은 항상 undefined.
   delegation?: DelegationInfo;
+  // 누가 넣은 예약인가(메모리 전용). 없으면 사람 — 사람 예약에는 이 키 자체를 두지 않는다.
+  // 'agent' 는 AI 에이전트가 넣은 예약이다. 사람이 시작할 때 알리고(확인 창), 에이전트가 자기 몫만
+  // 빼고 세는 데 쓴다. 저장되는 작업 로그·보조 창 위임 payload·큐 미러에는 싣지 않는다
+  // (에이전트 예약은 생성 호스트 창에서만 받는다 — addTask 참고).
+  origin?: TaskOrigin;
+}
+
+// 예약 출처. 값이 하나뿐인 것은 「없음 = 사람」으로 두어 옛 작업·옛 호출부가 그대로 사람이 되게 하려는 것.
+export type TaskOrigin = 'agent';
+
+// 에이전트 예약을 훑는 읽기 전용 조회의 한 줄(agentTasks). 큐 안의 Task 를 그대로 내주지 않는다 —
+// 바깥에서 done·total·통계 키를 바꾸면 통계가 어긋나기 때문이다. params 는 예약 때 잡은 값(조합·시드·
+// 사전 세팅 사본)이며 읽기만 한다.
+export interface AgentTaskView {
+  id: string;
+  params: Readonly<TaskParam>;
+  sceneKey: string;
+  projectKey: string;
+  /** 예약 장 수(부스트 A 배수 포함 — 통계와 같은 값). */
+  total: number;
+  /** 아직 끝나지 않은 장 수(진행 중인 장 포함, 건너뛴 장 제외). */
+  remaining: number;
 }
 
 // 위임 태스크의 원 창 귀속 정보 — 완료 브리지·취소 매칭의 키.
@@ -188,7 +237,13 @@ export interface QueueMirror {
   boostWorkers?: number;
   // 다중 계정 실행에서 지금 긴 휴식 중인 계정 수(부스트 B2). 없으면 0.
   boostResting?: number;
+  // 호스트 큐의 유료 목록 앞 MIRROR_COST_ITEM_LIMIT 줄(calculateCost 와 같은 순서·같은 글). 보조 창의 하단 「생성 시작」이
+  // 유료 확인 창을 띄우는 데 쓴다 — 그 창은 앞 10줄만 보이므로 그만큼만 싣는다. 구 호스트 미러에는 없다(= 빈 목록).
+  costItems?: CostItem[];
 }
+
+// 미러에 싣는 유료 목록 줄 수 — 하단 「생성 시작」 확인 창이 보이는 줄 수(slice(0, 10))와 같다.
+export const MIRROR_COST_ITEM_LIMIT = 10;
 
 export interface Task {
   id: string | undefined;
@@ -222,6 +277,26 @@ export interface Task {
   boostShares?: number;
   boostShareUsed?: number[];
   boostShareCancelled?: boolean[];
+  // 에이전트 예약(params.origin 'agent')을 사람이 시작 확인 창에서 「함께 생성」으로 받아들였는가(메모리 전용).
+  // 한 번 받아들인 작업은 멈췄다 다시 시작해도 다시 묻지 않는다. 사람 예약에는 두지 않는다.
+  agentConfirmed?: boolean;
+}
+
+// 사람이 생성을 시작할 때 확인하지 않은 에이전트 예약이 있으면 묻는 창의 답.
+// 'with' = 함께 생성 / 'without' = 확인하지 않은 에이전트 예약은 빼고 생성 / 'cancel' = 시작하지 않음(창 닫기 포함).
+export type AgentStartChoice = 'with' | 'without' | 'cancel';
+
+// 확인 창에 넘기는 것 — 아직 확인하지 않은 에이전트 작업과 그 남은 장 수(큐 순서). task 는 읽기만 한다.
+// 비용 숫자는 확인 창 쪽이 이 순간의 씬 값으로 낸다(큐 모듈이 비용 판정·화면을 알지 않게).
+export interface AgentStartConfirmRequest {
+  tasks: ReadonlyArray<{ task: Readonly<Task>; remaining: number }>;
+}
+
+// 앱이 뜰 때 한 번 주입하는 확인 창(setAgentStartConfirm). 큐 모듈은 화면을 직접 알지 않는다.
+export interface AgentStartConfirmHandler {
+  confirm(request: AgentStartConfirmRequest): Promise<AgentStartChoice>;
+  /** 「빼고 생성」으로 뺀 뒤 큐가 비어 시작하지 않을 때(예약 없음 안내). */
+  queueEmpty?(): void;
 }
 
 // 고정 시드 연쇄(xorshift32)는 순수 모듈 seedSchedule 이 단일 출처(부스트 B0) — 구 import 호환 재수출.
@@ -276,6 +351,10 @@ export interface TaskQueueRun {
   // 키 = `경로|손질 방식`(한 실행 안에서 모델이 다른 작업이 섞일 수 있음). 쓰는 값은 손질된 image 뿐 — 나머지는 매번 항목에서 다시 싣는다.
   cachedReferences?: Map<string, { image: string; info: number; strength: number; fidelity: number; referenceType: string; description: string }>;
   lastSessionName?: string;
+  // 에이전트가 시작한 실행이면 그 범위·한도(startByAgent 가 단다). 없으면 사람이 시작한 실행 = 종전 그대로.
+  // 그룹 run(= pool.run)에만 둔다 — 추가 워커의 run 은 stopped 만 공유하므로 큐는 늘 pool.run 에서 읽는다.
+  // 실행마다 새 객체라 다음 실행에 남지 않는다.
+  agent?: { scope: AgentRunScope; limit: number };
 }
 
 export interface TaskInfo {
@@ -310,6 +389,9 @@ export interface TaskAttemptContext {
   /** 부스트 참여 범위·대상 정책(B2). 설정으로 켠 부스트 실행에서만 — 개발 플래그·단일 워커는 없음. 다른 계정 워커는
    *  이 정책으로 생성 직전 대상·할당량을 다시 확인한다. */
   boost?: BoostWorkerPolicy;
+  /** 에이전트가 시작한 실행의 Anlas 범위(시작 도구 묶음). 에이전트가 시작한 실행이고 이 작업이 사람이 승인하지
+   *  않은 에이전트 예약(origin 'agent' && !agentConfirmed)일 때만 — 그 밖(사람 예약·승인된 예약·사람 실행)은 없음. */
+  agentScope?: AgentRunScope;
 }
 
 // 시도를 맡은 워커 정보. token 은 메모리로만 흐른다 — 로그·미러·IPC·이미지 메타에 싣지 않는다.
@@ -522,6 +604,16 @@ export class TaskQueueService extends EventTarget {
   private peerWindowCount = 0;
   // 보조 창이 호스트로부터 받은 최신 큐 미러(표시 전용). 호스트는 항상 null(로컬 사용).
   private mirror: QueueMirror | null = null;
+  // ─── 사람 시작 때의 에이전트 예약 확인(묶음 4) ───
+  // 주입된 확인 창(bootstrap 이 등록). 없으면 확인하지 않은 에이전트 예약이 있을 때 시작하지 않는다.
+  private agentStartConfirm?: AgentStartConfirmHandler;
+  // 떠 있는 확인 하나 — 그동안 들어온 다른 시작 요청은 이것에 합쳐진다(창을 더 띄우지 않고, 답이 오면 한 번만 시작).
+  private agentStartPending: Promise<void> | null = null;
+  // ─── 에이전트가 시작한 실행(시작 도구 묶음) ───
+  // 앱을 켠 동안 에이전트가 시작한 실행에서 성공한 장의 누적(메모리 전용 — 저장하지 않는다). 사람이 「다시 세기」로 0.
+  private agentRunUsed = 0;
+  // 에이전트가 시작한 실행이 한도·범위로 멈췄을 때 부르는 알림(bootstrap 이 토스트를 건다). 없으면 알리지 않는다.
+  private agentRunNotice?: (e: AgentRunNoticeEvent) => void;
   // 위임한 태스크의 onComplete 대행 맵(원 창 보유) — taskId → 콜백.
   private delegatedCallbacks = new Map<string, (path: string) => void>();
   private snapshotThrottle: any = null;
@@ -643,6 +735,14 @@ export class TaskQueueService extends EventTarget {
       }
       return;
     }
+    this.rebuildQueueWithout((task) => scenes.has(task.params.scene));
+  }
+
+  // 호스트 로컬 큐를 다시 쌓으며 pred 가 참인 작업을 뺀다(씬 단위 빼기·에이전트 몫 빼기 공용).
+  // 빠지는 위임 작업은 원 창에 'done' 을 알린다. 반환 = 뺀 작업들(빼기 직전 상태 그대로).
+  // 돌고 있는 작업도 같은 규칙으로 통계·집합에서만 지운다(이미 보낸 요청은 끝까지 간다 — 종전과 같음).
+  private rebuildQueueWithout(pred: (task: Task) => boolean): Task[] {
+    const removed: Task[] = [];
     const oldQueue = this.queue;
     this.queue = new CircularQueue<Task>();
     this.beginProgressBatch();
@@ -651,9 +751,10 @@ export class TaskQueueService extends EventTarget {
         const task = oldQueue.peek();
         oldQueue.dequeue();
         this.removeTaskInternal(task);
-        if (!scenes.has(task.params.scene)) {
+        if (!pred(task)) {
           this.addTaskInternal(task);
         } else {
+          removed.push(task);
           this.notifyDelegationDone(task);
         }
       }
@@ -661,6 +762,84 @@ export class TaskQueueService extends EventTarget {
     } finally {
       this.endProgressBatch();
     }
+    return removed;
+  }
+
+  /**
+   * 에이전트가 넣은 예약(origin 'agent')만 뺀다. scenes 를 주면 그 씬들의 에이전트 몫만(씬 객체 동일성 —
+   * removeTasksFromScenes 와 같은 키), 없으면 에이전트 몫 전부. 사람 예약은 남는다.
+   * 반환: 뺀 작업 수와 뺀 장 수(아직 끝나지 않은 장 — 진행 중인 장 포함). 뺄 것이 없으면 큐를 건드리지 않고 0.
+   * 에이전트 예약은 생성 호스트 창에서만 받으므로(addTask) 보조 창에서 부르면 예외를 던진다.
+   */
+  removeAgentTasks(scenes?: ReadonlySet<GenericScene>): { tasks: number; images: number } {
+    if (!this.isGenerationHost) {
+      throw new Error('에이전트 예약은 생성 호스트 창에서만 다룹니다.');
+    }
+    const match = (task: Task) =>
+      task.params.origin === 'agent' && (!scenes || scenes.has(task.params.scene));
+    let any = false;
+    for (const task of this.queue) {
+      if (task && match(task)) {
+        any = true;
+        break;
+      }
+    }
+    if (!any) return { tasks: 0, images: 0 };
+    const removed = this.rebuildQueueWithout(match);
+    // 다시 쌓기는 통계만 지우고 작업 객체의 done·total 은 그대로 두므로 뺀 뒤에 세도 빼기 직전 값이다.
+    let images = 0;
+    for (const task of removed) images += remainingImageCount(task);
+    return { tasks: removed.length, images };
+  }
+
+  /** 큐에 남은 에이전트 예약 장 수(진행 중인 장 포함). 보조 창은 출처를 모르므로 0(에이전트 예약은 호스트에만 있다). */
+  agentRemainingImageCount(): number {
+    if (!this.isGenerationHost) return 0;
+    let n = 0;
+    for (const task of this.queue) {
+      if (task && task.params.origin === 'agent') n += remainingImageCount(task);
+    }
+    return n;
+  }
+
+  /**
+   * 한 씬에 남은 예약 가운데 에이전트 몫(장 수). statsTasksFromScene 과 같은 씬 키(현재 이름으로 계산 —
+   * 이름 변경 때 작업의 고정 키도 함께 옮겨진다). 보조 창은 0.
+   */
+  agentRemainingFromScene(session: Session, scene: GenericScene): number {
+    if (!this.isGenerationHost) return 0;
+    const sceneKey = getSceneKey(session, scene);
+    let n = 0;
+    for (const task of this.queue) {
+      if (!task || task.params.origin !== 'agent') continue;
+      const key =
+        task.sceneKey ??
+        (task.params.scene ? getSceneKey(task.params.session, task.params.scene) : '');
+      if (key === sceneKey) n += remainingImageCount(task);
+    }
+    return n;
+  }
+
+  /** 남은 에이전트 예약을 큐 순서대로 훑는 읽기 전용 조회(새 배열·새 객체). 남은 장이 0 인 작업은 뺀다. 보조 창은 빈 배열. */
+  agentTasks(): AgentTaskView[] {
+    if (!this.isGenerationHost) return [];
+    const out: AgentTaskView[] = [];
+    for (const task of this.queue) {
+      if (!task || task.params.origin !== 'agent') continue;
+      const remaining = remainingImageCount(task);
+      if (remaining <= 0) continue;
+      out.push({
+        id: task.id!,
+        params: task.params,
+        sceneKey:
+          task.sceneKey ??
+          (task.params.scene ? getSceneKey(task.params.session, task.params.scene) : ''),
+        projectKey: task.projectKey ?? task.params.session.name,
+        total: this.statTotalOf(task),
+        remaining,
+      });
+    }
+    return out;
   }
 
   // 위임 태스크가 실행 없이 제거될 때 원 창에 'done'을 브리지해 onComplete 대행
@@ -673,6 +852,11 @@ export class TaskQueueService extends EventTarget {
   }
 
   async addTask(params: TaskParam, numExec: number): Promise<void> {
+    // 에이전트 예약은 생성 호스트 창에서만 받는다. 위임 payload 에는 출처 칸이 없어서, 보조 창에서 그대로
+    // 위임하면 출처가 사라진 「사람 예약」이 되어 버린다 — 조용히 넘기지 않고 호출부에 실패로 알린다.
+    if (params.origin === 'agent' && !this.isGenerationHost) {
+      throw new Error('에이전트 예약은 생성 호스트 창에서만 할 수 있습니다.');
+    }
     const n = Math.floor(Number(numExec));
     if (!Number.isFinite(n) || n <= 0) {
       appState.pushMessage('예약 개수가 올바르지 않습니다.');
@@ -904,10 +1088,233 @@ export class TaskQueueService extends EventTarget {
     return n;
   }
 
+  // 호스트 쪽 시작의 공통 지점 — run()(시작 길 9곳·하단 단추)과 보조 창의 위임 시작(onDelegateRun)이 모두 지난다.
+  // 아직 확인하지 않은 에이전트 예약이 없으면 종전과 같은 틱·같은 순서로 바로 시작한다(startRunLocal).
+  // 있으면 주입된 확인 창에 한 번 묻고 그 답대로 한다. 이미 돌고 있으면 종전처럼 아무것도 하지 않는다.
   runLocal() {
+    if (this.currentRun) return;
+    if (this.agentStartPending) return; // 확인 창이 떠 있다 — 그 답에 합쳐진다
+    const pending = this.unconfirmedAgentTasks();
+    if (pending.length === 0) {
+      this.startRunLocal();
+      return;
+    }
+    const wait = this.confirmAgentStart(pending);
+    this.agentStartPending = wait;
+    void wait.finally(() => {
+      if (this.agentStartPending === wait) this.agentStartPending = null;
+    });
+  }
+
+  /** 시작 확인 창을 주입한다(앱이 뜰 때 한 번). undefined 를 주면 뺀다. */
+  setAgentStartConfirm(handler: AgentStartConfirmHandler | undefined) {
+    this.agentStartConfirm = handler;
+  }
+
+  /** 확인 창이 떠서 답을 기다리는 중인가(그동안 큐는 돌지 않는다). */
+  isAgentStartPending(): boolean {
+    return this.agentStartPending != null;
+  }
+
+  // 아직 확인하지 않은 에이전트 작업(남은 장이 있는 것만, 큐 순서).
+  private unconfirmedAgentTasks(): { task: Task; remaining: number }[] {
+    const out: { task: Task; remaining: number }[] = [];
+    for (const task of this.queue) {
+      if (!task || task.params.origin !== 'agent' || task.agentConfirmed) continue;
+      const remaining = remainingImageCount(task);
+      if (remaining > 0) out.push({ task, remaining });
+    }
+    return out;
+  }
+
+  // ─── 에이전트가 시작한 실행(시작 도구 묶음, 2026-12-06) ───
+
+  /**
+   * 에이전트가 생성을 시작한다. 사람의 시작 길(runLocal)·시작 확인 창을 거치지 않고 startRunLocal 로 바로 시작하며,
+   * 큐에 있는 사람 예약·에이전트 예약이 넣은 순서대로 함께 돈다. agentConfirmed 는 건드리지 않는다(사람이 멈췄다 다시
+   * 시작하면 종전처럼 확인 창이 뜬다). 거절: 보조 창 / 이미 돎 / 사람의 시작 확인 창 대기 중 / 큐 빔 / 한도를 다 씀.
+   */
+  startByAgent(opts: AgentRunOptions): { ok: true } | { ok: false; reason: AgentRunStartRefusal } {
+    if (!this.isGenerationHost) return { ok: false, reason: 'not-host' };
+    if (this.currentRun) return { ok: false, reason: 'running' };
+    if (this.agentStartPending) return { ok: false, reason: 'confirm-pending' };
+    if (this.queue.isEmpty() || this.pendingImageCount() <= 0) return { ok: false, reason: 'empty' };
+    // 설정과 같은 정규화 — 틀린 한도는 처음 값(500, 한도가 풀리지 않게), 틀린 범위는 'free'.
+    const limit = normalizeAgentGenerationLimit(opts.limit);
+    const scope = normalizeAgentGenerationScope(opts.scope);
+    if (limit > 0 && this.agentRunUsed >= limit) return { ok: false, reason: 'limit-used' };
+    this.startRunLocal({ scope, limit });
+    return { ok: true };
+  }
+
+  /** 에이전트가 시작한 실행만 멈춘다(사람의 「중지」와 같은 stop). remaining = 멈춘 뒤 큐에 남은 장 수. */
+  stopByAgent(): { ok: true; remaining: number } | { ok: false; reason: AgentRunStopRefusal } {
+    if (!this.isGenerationHost) return { ok: false, reason: 'not-host' };
+    const cur = this.currentRun;
+    if (!cur) return { ok: false, reason: 'not-running' };
+    if (!cur.agent) return { ok: false, reason: 'not-agent-run' };
+    this.stop();
+    return { ok: true, remaining: this.pendingImageCount() };
+  }
+
+  /** used = 앱을 켠 동안 에이전트가 시작한 실행에서 성공한 장의 누적. running/byAgent = 지금 실행. */
+  agentRunState(): {
+    running: boolean;
+    byAgent: boolean;
+    used: number;
+    scope?: AgentRunScope;
+    limit?: number;
+  } {
+    const agent = this.isGenerationHost ? this.currentRun?.agent : undefined;
+    return {
+      running: this.isRunning(),
+      byAgent: !!agent,
+      used: this.agentRunUsed,
+      ...(agent ? { scope: agent.scope, limit: agent.limit } : {}),
+    };
+  }
+
+  /** 사람이 설정에서 「다시 세기」를 누를 때 — 누적을 0 으로. 지금 실행의 한도 판정도 다음 장부터 새 누적으로 본다. */
+  resetAgentRunUsage(): void {
+    this.agentRunUsed = 0;
+    this.notifyPoolChange();
+  }
+
+  /** 아직 사람이 승인하지 않은 에이전트 예약(origin 'agent' && !agentConfirmed, 남은 장이 있는 것만, 큐 순서). 보조 창은 빈 배열. */
+  unconfirmedAgentTaskList(): Task[] {
+    if (!this.isGenerationHost) return [];
+    return this.unconfirmedAgentTasks().map((x) => x.task);
+  }
+
+  /** 사람이 승인한 보류 예약용 — 주어진 id 의 에이전트 예약을 승인함(agentConfirmed)으로 표시한다. 반환 = 바꾼 수. */
+  markAgentTasksConfirmed(ids: readonly string[]): number {
+    if (!this.isGenerationHost || ids.length === 0) return 0;
+    const want = new Set(ids);
+    let n = 0;
+    for (const task of this.queue) {
+      if (!task || task.params.origin !== 'agent' || task.agentConfirmed) continue;
+      if (task.id === undefined || !want.has(task.id)) continue;
+      task.agentConfirmed = true;
+      n++;
+    }
+    return n;
+  }
+
+  /** 에이전트가 시작한 실행이 큐 쪽 사정(한도·범위)으로 멈출 때 부를 알림을 주입한다(앱이 뜰 때 한 번). */
+  setAgentRunNotice(fn: ((e: AgentRunNoticeEvent) => void) | undefined) {
+    this.agentRunNotice = fn;
+  }
+
+  /**
+   * 생성 핸들러가 부른다 — 에이전트 실행의 범위 밖 요청(free·purchased 에서 할당량이 범위를 벗어남)을 만나 창 없이
+   * 멈출 때. run = 그 시도의 실행(핸들러가 받은 run). 이미 멈춘 실행이면 아무것도 하지 않는다(새 실행을 멈추지 않게).
+   */
+  stopAgentRunForScope(run: TaskQueueRun, detail?: string) {
+    const agent = run.agent;
+    if (run.stopped || !agent) return;
+    this.haltAgentRun(run);
+    this.emitAgentRunNotice({ kind: 'scope', used: this.agentRunUsed, limit: agent.limit, scope: agent.scope, ...(detail ? { detail } : {}) });
+  }
+
+  // 에이전트 실행을 사람의 「중지」와 같은 길로 멈춘다(지금 실행이면 stop — 'stop' 이벤트 그대로).
+  private haltAgentRun(run: TaskQueueRun) {
+    if (run.stopped) return;
+    if (run === this.currentRun) {
+      this.stop();
+      return;
+    }
+    run.stopped = true;
+    this.releasePoolClaimsOnStop(run);
+  }
+
+  private emitAgentRunNotice(e: AgentRunNoticeEvent) {
+    try {
+      this.agentRunNotice?.(e);
+    } catch (err) {
+      console.error('에이전트 실행 알림 실패:', err);
+    }
+  }
+
+  // 에이전트가 시작한 실행들에서 지금 요청 중이거나 곧 보낼 장 수(한도 판정용 — 정지된 실행의 장은 요청 중인 것만).
+  private agentInFlightCount(): number {
+    let n = 0;
+    for (const pool of this.pools.values()) {
+      if (!pool.run.agent) continue;
+      for (const w of pool.workers) {
+        const claim = w.claim;
+        if (claim && (claim.attempting || !pool.run.stopped)) n++;
+      }
+    }
+    return n;
+  }
+
+  // 장을 꺼내기 직전의 한도 판정. 'reached' = 누적이 한도에 닿음(멈춤) / 'wait' = 요청 중인 장까지 세면 닿음(더 꺼내지 않고
+  // 그 장이 끝나기를 기다림 — 끝난 장은 정지로 버려지지 않게 멈추지 않는다) / 'ok' = 꺼냄. 사람 실행·한도 0 은 늘 'ok'.
+  private agentLimitState(cur: TaskQueueRun): 'ok' | 'wait' | 'reached' {
+    const agent = cur.agent;
+    if (!agent || agent.limit <= 0) return 'ok';
+    if (this.agentRunUsed >= agent.limit) return 'reached';
+    if (this.agentRunUsed + this.agentInFlightCount() >= agent.limit) return 'wait';
+    return 'ok';
+  }
+
+  // 한도에 닿은 에이전트 실행을 멈추고 한 번 알린다.
+  private stopAgentRunForLimit(cur: TaskQueueRun) {
+    const agent = cur.agent;
+    if (cur.stopped || !agent) return;
+    this.haltAgentRun(cur);
+    this.emitAgentRunNotice({ kind: 'limit', used: this.agentRunUsed, limit: agent.limit, scope: agent.scope });
+  }
+
+  // 확인 창에 묻고 답대로 한다. 예외는 밖으로 내지 않는다(시작하지 않은 것으로 끝).
+  private async confirmAgentStart(first: { task: Task; remaining: number }[]): Promise<void> {
+    const handler = this.agentStartConfirm;
+    if (!handler) {
+      // 보호가 조용히 사라지지 않게 — 확인할 길이 없으면 시작하지 않는다.
+      console.warn('에이전트 예약 시작 확인 창이 등록되지 않아 생성을 시작하지 않습니다.');
+      return;
+    }
+    let shown = first;
+    for (;;) {
+      let choice: AgentStartChoice | undefined;
+      try {
+        choice = await handler.confirm({ tasks: shown });
+      } catch (e) {
+        console.error('에이전트 예약 시작 확인 실패(시작하지 않음):', e);
+        return;
+      }
+      // 기다리는 동안 다른 길로 이미 시작됐으면 손대지 않는다.
+      if (this.currentRun || !this.isGenerationHost) return;
+      if (choice === 'without') {
+        const unconfirmed = (task: Task) =>
+          task.params.origin === 'agent' && !task.agentConfirmed;
+        if (this.unconfirmedAgentTasks().length > 0) this.rebuildQueueWithout(unconfirmed);
+        if (this.queue.isEmpty()) {
+          handler.queueEmpty?.();
+          return;
+        }
+        this.startRunLocal();
+        return;
+      }
+      if (choice !== 'with') return; // 취소·창 닫기·알 수 없는 답
+      // 창에 보인 작업만 확인함으로 표시한다. 창이 떠 있는 동안 새로 들어온 에이전트 작업은 사람이 본 적이
+      // 없으므로 한 번 더 묻는다(큐가 멈춰 있는 동안이라 Anlas 가 드는 예약도 들어올 수 있다).
+      for (const { task } of shown) task.agentConfirmed = true;
+      const more = this.unconfirmedAgentTasks();
+      if (more.length === 0) {
+        this.startRunLocal();
+        return;
+      }
+      shown = more;
+    }
+  }
+
+  // 실제 시작(종전 runLocal 본체 그대로). agent = 에이전트가 시작한 실행의 표식(startByAgent 만 넘긴다 — 없으면 종전과 같은 객체).
+  private startRunLocal(agent?: { scope: AgentRunScope; limit: number }) {
     if (!this.currentRun) {
       const cur: TaskQueueRun = {
         stopped: false,
+        ...(agent ? { agent } : {}),
       };
       this.currentRun = cur;
       // 사용자가 실행을 새로 시작하면 연속 실패 수를 새로 센다(T4).
@@ -933,6 +1340,9 @@ export class TaskQueueService extends EventTarget {
   }
 
   calculateCost(): CostItem[] {
+    // 보조 창은 로컬 큐가 늘 비어 있으므로 호스트 미러에 실린 유료 목록(앞 몇 줄)을 쓴다 — 하단 「생성 시작」의
+    // 유료 확인 창이 보조 창에서도 호스트 큐 기준으로 뜨게(예전에는 목록이 비어 확인 없이 위임됐다).
+    if (!this.isGenerationHost) return [...(this.mirror?.costItems ?? [])];
     const res: CostItem[] = [];
     for (const task of this.queue) {
       const handler = this.handlers[task!.cls];
@@ -1258,7 +1668,12 @@ export class TaskQueueService extends EventTarget {
     cur: TaskQueueRun,
     requestTimeoutMs: number,
     // 워커 풀(B1)이 넘기는 장 번호·워커. 생략(구 호출부·테스트)하면 문맥에 넣지 않는다.
-    assignment?: { imageIndex?: number; worker?: TaskAttemptWorker; boost?: BoostWorkerPolicy },
+    assignment?: {
+      imageIndex?: number;
+      worker?: TaskAttemptWorker;
+      boost?: BoostWorkerPolicy;
+      agentScope?: AgentRunScope;
+    },
   ): Promise<boolean> {
     const controller = new AbortController();
     const outerMs = queueAttemptTimeoutMs(requestTimeoutMs);
@@ -1293,6 +1708,7 @@ export class TaskQueueService extends EventTarget {
         ...(assignment?.imageIndex !== undefined ? { imageIndex: assignment.imageIndex } : {}),
         ...(assignment?.worker ? { worker: assignment.worker } : {}),
         ...(assignment?.boost ? { boost: assignment.boost } : {}),
+        ...(assignment?.agentScope ? { agentScope: assignment.agentScope } : {}),
         pauseTimeoutWhile: async <T,>(fn: () => Promise<T>): Promise<T> => {
           paused++;
           clear();
@@ -1528,6 +1944,23 @@ export class TaskQueueService extends EventTarget {
           return;
         }
         if (w.dropped) return;
+        // 에이전트가 시작한 실행의 한도(시작 도구 묶음) — 사람 실행·한도 0 은 늘 'ok' 라 종전 그대로.
+        // 꺼낼 때 「누적 + 요청 중인 장」으로 재므로 부스트(워커 여럿)에서도 넘치지 않는다.
+        if (cur.agent) {
+          const limitState = this.agentLimitState(cur);
+          if (limitState === 'reached') {
+            this.stopAgentRunForLimit(cur);
+            this.dispatchProgress();
+            return;
+          }
+          if (limitState === 'wait') {
+            // 요청 중인 장이 끝나면(성공·실패·반납 모두 finishClaim → notifyPoolChange) 깨어나 다시 잰다.
+            w.idle = true;
+            await this.waitPoolChange();
+            w.idle = false;
+            continue;
+          }
+        }
         const claim = this.claimNext(pool, w);
         if (!claim) {
           if (this.poolHasOtherBusyWorker(pool, w)) {
@@ -1885,6 +2318,10 @@ export class TaskQueueService extends EventTarget {
             imageIndex: claim.index,
             worker: attemptWorker,
             ...(pool.boost ? { boost: pool.boost } : {}),
+            // 에이전트가 시작한 실행에서, 사람이 승인하지 않은 에이전트 예약에만 범위를 싣는다(시작 도구 묶음).
+            ...(cur.agent && task.params.origin === 'agent' && !task.agentConfirmed
+              ? { agentScope: cur.agent.scope }
+              : {}),
           });
         } finally {
           claim.attempting = false;
@@ -1896,6 +2333,8 @@ export class TaskQueueService extends EventTarget {
         this.setConsecutiveFailures(w, 0);
         // 실제로 보낸 성공 요청이므로 정지된 루프의 마지막 성공도 센다(서비스·워커 수준 카운터).
         this.setLongBreakRemaining(w, this.getLongBreakRemaining(w) - 1);
+        // 에이전트가 시작한 실행의 누적(시작 도구 묶음) — 정지 뒤 끝난 요청도 실제로 보낸 장이므로 센다.
+        if (cur.agent) this.agentRunUsed++;
         // 이 장의 시드는 썼다 — 정지 뒤 끝난 요청이면 종전처럼 집계하지 않고, 새 실행은 다른 번호로 그 장을 만든다.
         this.settleClaimIndex(claim, true);
         if (!cur.stopped) {
@@ -1926,6 +2365,10 @@ export class TaskQueueService extends EventTarget {
         this.progressCycleStartedAt = Date.now();
         this.dispatchEvent(new CustomEvent('complete', {}));
         this.dispatchProgress();
+        // 이 장으로 한도에 닿았으면 긴 휴식에 들어가기 전에 바로 멈춘다(사람 실행·한도 0 은 해당 없음).
+        if (cur.agent && !cur.stopped && this.agentLimitState(cur) === 'reached') {
+          this.stopAgentRunForLimit(cur);
+        }
         // 주기적 긴 휴식: 성공 300~399장마다 2~4분(지연 설정과 무관, requestTiming). 이번 장의 완료
         // 집계 뒤에 쉬므로 휴식 중 정지해도 방금 만든 장이 미완료로 남지 않는다. 정지하면 즉시 끝나고,
         // 남은(아직 아무 워커도 꺼내지 않은) 예약이 없으면 쉬지 않는다. 휴식에 들어갔으면 카운터를 새로 센다 —
@@ -2450,7 +2893,25 @@ export class TaskQueueService extends EventTarget {
       longBreakUntil: this.longBreakUntil,
       boostWorkers: this.activeWorkerCount(),
       boostResting: this.boostRestingCount(),
+      costItems: this.costItemsPreview(MIRROR_COST_ITEM_LIMIT),
     };
+  }
+
+  // 유료 목록 앞 limit 줄 — calculateCost 와 같은 순서·같은 글이되, 다 모이면 거기서 멈춘다(미러를 보낼 때마다
+  // 큐 전체를 훑지 않게). 작업마다의 판정은 해상도·스텝 비교뿐인 가벼운 계산이다.
+  private costItemsPreview(limit: number): CostItem[] {
+    const res: CostItem[] = [];
+    try {
+      for (const task of this.queue) {
+        if (res.length >= limit) break;
+        const handler = this.handlers[task!.cls];
+        res.push(...handler.calculateCost(task!));
+      }
+    } catch (e) {
+      // 판정 하나가 실패해도 미러(진행 표시 전체)는 보낸다 — 목록만 지금까지 모은 것으로.
+      console.error('미러 유료 목록 계산 실패:', e);
+    }
+    return res.slice(0, limit);
   }
 }
 
@@ -2461,6 +2922,8 @@ export const queueWorkflow = async (
   scene: GenericScene,
   samples: number,
   generationSnapshot?: GenerationSettingsSnapshot,
+  // 예약 출처(없으면 사람). 핸들러를 거쳐 addTask 의 TaskParam.origin 까지 그대로 간다.
+  origin?: TaskOrigin,
 ) => {
   const [type, preset, shared, def] = session.getCommonSetup(workflow);
   const prompts = await def.createPrompt!(session, scene, preset, shared);
@@ -2484,6 +2947,7 @@ export const queueWorkflow = async (
       undefined,
       undefined,
       generationSnapshot,
+      origin,
     );
   }
 };
@@ -2500,6 +2964,7 @@ const queueComboVariant = async (
   samples: number,
   onComplete?: (path: string) => void,
   generationSnapshot?: GenerationSettingsSnapshot,
+  origin?: TaskOrigin,
 ): Promise<number> => {
   const def = workFlowService.getDef(type)!;
   const source = variantComboSource(session, scene, preset)!;
@@ -2517,6 +2982,7 @@ const queueComboVariant = async (
       onComplete,
       undefined,
       generationSnapshot,
+      origin,
     );
   }
   return combos.length;
@@ -2534,6 +3000,8 @@ export const queueI2IWorkflow = async (
   samples: number,
   onComplete?: (path: string) => void,
   generationSnapshot?: GenerationSettingsSnapshot,
+  // 예약 출처(없으면 사람) — queueWorkflow 와 같다.
+  origin?: TaskOrigin,
 ): Promise<number> => {
   // 저장된 변형 씬 자신의 프리셋일 때만 조합 전개(이미지 변형 메뉴의 임시 프리셋은 단일 프롬프트)
   if (
@@ -2549,6 +3017,7 @@ export const queueI2IWorkflow = async (
       samples,
       onComplete,
       generationSnapshot,
+      origin,
     );
   }
   const def = workFlowService.getDef(type)!;
@@ -2565,6 +3034,7 @@ export const queueI2IWorkflow = async (
     onComplete,
     undefined,
     generationSnapshot,
+    origin,
   );
   return 1;
 };

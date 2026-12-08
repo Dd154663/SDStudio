@@ -196,7 +196,17 @@ function changeLines(changes: unknown, targetOf: (c: any) => string): string[] {
 function presetEditLines(p: any): string[] {
   // 공용 설정의 시드(seed — 2026-12-06)를 바꾸면 한 줄(순서 줄과 같이 덧붙임)
   const seed = p?.seed?.changed === true ? [`· 공용 설정 시드 — ${p.seed.after === null ? '비움' : String(p.seed.after)}`] : [];
-  const order = (p?.characterOrder?.changed === true ? ['· 기본 캐릭터 순서 바꾸기'] : []).concat(seed);
+  // 샘플링 칸(settings — 묶음 4)은 바뀌는 칸마다 한 줄, 새 씬 해상도는 한 줄
+  const settings = (Array.isArray(p?.settings) ? p.settings : [])
+    .filter((c: any) => c && c.changed === true)
+    .map((c: any) => `· ${clipText(String(c.label ?? c.field ?? ''), CONFIRM_NAME_MAX)} — ${String(c.before)} → ${String(c.after)}`);
+  const nsr = p?.newSceneResolution;
+  const newScene =
+    nsr?.changed === true
+      ? [`· 새 씬 해상도 — ${String(nsr.after?.width ?? '')}x${String(nsr.after?.height ?? '')}(${String(nsr.after?.preset ?? '')})`]
+      : [];
+  const note = typeof p?.settingsNote === 'string' && p.settingsNote ? [`· ${p.settingsNote}`] : [];
+  const order = (p?.characterOrder?.changed === true ? ['· 기본 캐릭터 순서 바꾸기'] : []).concat(seed, settings, newScene, note);
   const texts = Array.isArray(p?.changes) ? p.changes.filter((c: any) => c && c.changed !== false) : [];
   if (texts.length === 0 && order.length > 0) return order;
   return changeLines(p?.changes, presetTargetOf).concat(texts.length > 0 ? order : []);

@@ -16,6 +16,8 @@
 // 묶음 3: 작업 공간 스냅숏·다른 창 잠금 조회(project_list) — 서비스를 만지는 일은 이 폴더 밖(models/agentProjectListApp.ts)에만 있다.
 // 묶음 3: 이 창의 프로젝트 바꾸기(project_open) — 함수 이름만 들인다(실제 전환은 models/agentProjectOpenApp.ts).
 // 묶음 3 파트 3-6: 긴 작업 등록부의 창(job_status·job_cancel — models/agentJobsApp.ts 의 agentJobsPort, 메모리 기록 읽기·중단 표시만).
+// 묶음 4: 생성 예약 창(queue_edit·읽기의 에이전트 몫·비용·계정 칸 — models/agentQueueApp.ts 의 agentQueuePort). 큐를 만지는 일은 그 파일에만.
+// 시작 도구 묶음: 생성 큐 시작·멈춤 창(queue_run — models/agentQueueRunApp.ts 의 agentQueueRunPort). 큐의 에이전트 시작·정지는 그 파일에만.
 
 import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';
 import { appState } from '../AppService';
@@ -38,6 +40,8 @@ import { openProjectForAgent } from '../agentProjectOpenApp';
 import { readProjectBinForAgent } from '../agentProjectTrashApp';
 import { agentJobsPort } from '../agentJobsApp';
 import { sceneBookmarkForAgent, sceneSeedGroupsForAgent } from '../agentSceneMarkApp';
+import { agentQueuePort } from '../agentQueueApp';
+import { agentQueueRunPort } from '../agentQueueRunApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -132,6 +136,10 @@ export function agentRuntimeDeps(): AgentReadDeps {
     confirm: requestAgentConfirm,
     // 묶음 3 파트 3-6 — 긴 작업 등록부(기록 읽기·기다리기·중단 표시 — 메모리만). 등록부의 상태는 이 폴더 밖(models/agentJobsApp.ts)에만 있다.
     jobs: agentJobsPort,
+    // 묶음 4 — 생성 예약 창(넣기·자기 몫 빼기·조회·비용 추정·마지막 계정 값). 큐를 만지는 일은 이 폴더 밖(models/agentQueueApp.ts)에만 있다.
+    queueOps: agentQueuePort,
+    // 시작 도구 묶음 — 생성 큐 시작·멈춤 창(queue_run·읽기의 agentRun 칸). 큐·계정·순환 생성을 만지는 일은 이 폴더 밖(models/agentQueueRunApp.ts)에만 있다.
+    queueRunOps: agentQueueRunPort,
   };
 }
 

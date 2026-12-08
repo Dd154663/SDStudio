@@ -422,9 +422,10 @@ describe('project_open — 정의와 관문', () => {
 
   test('접속점 목록: project_list 바로 뒤(그 뒤는 묶음 3 파트 3-5a 의 만들기 — 복제는 source 인자), annotations = read 의 값에 readOnlyHint false', () => {
     const tools = listAgentTools().tools;
-    const t = tools[tools.length - 9];
+    // 묶음 4 — 맨 뒤에 queue_edit, 시작 도구 묶음 — 그 뒤에 queue_run 이 더해져 두 칸 앞
+    const t = tools[tools.length - 11];
     // 그 뒤 = 만들기(복제 포함 — 통폐합 1군)와 묶음 3 의 폴더 정리, 파트 3-6 의 긴 작업 도구 둘, 여러 개 만들기
-    expect(tools.slice(-8).map((x) => x.name)).toEqual(['project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach']);
+    expect(tools.slice(-10).map((x) => x.name)).toEqual(['project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run']);
     expect(t.name).toBe('project_open');
     expect(t.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 열기' });
     expect(JSON.stringify(t.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);

@@ -18,6 +18,7 @@ import { appState } from '../models/AppService';
 import { resolveLayout } from '../models/layoutTemplates';
 import { observer } from 'mobx-react-lite';
 import OpusUsageBadge from './OpusUsageBadge';
+import { forgetAnlasBalance, rememberAnlasBalance } from '../models/anlasBalanceCache';
 import { normalizeTokenRotateWarning } from '../models/tokenAutoRotation';
 import ModelFamilySwitch from './ModelFamilySwitch';
 import Tooltip from './Tooltip';
@@ -77,6 +78,7 @@ const TobBar = observer(() => {
       setLoggedIn(loginService.loggedIn);
       if (!loginService.loggedIn) {
         setCredits(0);
+        forgetAnlasBalance();
         opusUsageService.clear();
         return;
       }
@@ -85,6 +87,8 @@ const TobBar = observer(() => {
           const credits = await backend.getRemainCredits();
           if (revision !== accountRevision) return;
           setCredits(credits);
+          // 에이전트 읽기(project_overview 의 account)가 새 요청 없이 볼 수 있게 화면이 받은 값을 옮겨 둔다
+          rememberAnlasBalance(credits);
           opusUsageService.refresh().catch(() => {});
         } catch (e) {
           // 로그인 표기는 ON인데 크레딧 조회가 실패 → 토큰 만료 의심 → 재검증
@@ -95,6 +99,7 @@ const TobBar = observer(() => {
     };
     const onLoginChange = () => {
       accountRevision++;
+      forgetAnlasBalance();
       opusUsageService.invalidateAccount();
       onChange();
     };

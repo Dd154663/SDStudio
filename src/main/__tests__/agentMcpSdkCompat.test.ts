@@ -134,6 +134,10 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'character_preset_write',
     // 이미지 붙이기(맨 뒤)
     'image_attach',
+    // 묶음 4 — 생성 예약 넣기·빼기(맨 뒤)
+    'queue_edit',
+    // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
+    'queue_run',
   ]);
   // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_list 의 인자), 순번을 그에 맞춤
   expect(tools.slice(0, 5).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);

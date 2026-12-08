@@ -205,7 +205,7 @@ describe('scene_write — 입력 검증', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('읽기 전용 칸(project·type scene·resolution·counts·meta·combination·missingPieces·useSceneCharacterPrompts)과 캐릭터의 fromPreset·order 는 와도 무시(같은 sceneSeed 는 바뀐 것 없음)', async () => {
+  test('읽기 전용 칸(project·type scene·counts·meta·combination·missingPieces·useSceneCharacterPrompts)과 캐릭터의 fromPreset·order 는 와도 무시(같은 sceneSeed 는 바뀐 것 없음)', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -216,7 +216,6 @@ describe('scene_write — 입력 검증', () => {
           revision: await revOf(deps, 'A'),
           project: '다른 이름',
           type: 'scene',
-          resolution: 'landscape',
           counts: { images: 99 },
           meta: { seedGroup: 'zz' },
           combination: { total: 1 },
@@ -438,7 +437,8 @@ describe('scene_write — 계획 모드·작성 방식 검사·정의', () => {
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.scenes.items.additionalProperties).toBeUndefined();
     expect(schema.properties.scenes.items.required).toEqual(['name', 'revision']);
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-3)).toEqual(['scene_write', 'character_preset_write', 'image_attach']);
+    // 묶음 4 — 맨 뒤에 queue_edit
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-5)).toEqual(['scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run']);
   });
 });
 

@@ -263,7 +263,8 @@ describe('image_attach — 입력 검증', () => {
   test('정의: 이름·종류·되돌리기·예외 없음·스키마·설명 길이·상한이 main 의 천장과 같음', () => {
     expect(IMAGE_ATTACH_DEF).toMatchObject({ name: 'image_attach', title: '이미지 붙이기', kind: 'edit', humanConfirm: false, recovery: 'undo' });
     expect((IMAGE_ATTACH_DEF as any).exception).toBeUndefined();
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-1)).toEqual(['image_attach']);
+    // 묶음 4 — 맨 뒤에 queue_edit
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-3)).toEqual(['image_attach', 'queue_edit', 'queue_run']);
     const schema = IMAGE_ATTACH_DEF.inputSchema as any;
     expect(schema.additionalProperties).toBe(false);
     expect(schema.required).toEqual(['revision']);

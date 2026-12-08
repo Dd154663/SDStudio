@@ -121,6 +121,10 @@ describe('정의', () => {
       'character_preset_write',
       // 이미지 붙이기(맨 뒤)
       'image_attach',
+      // 묶음 4 — 생성 예약 넣기·빼기(맨 뒤)
+      'queue_edit',
+      // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
+      'queue_run',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -150,8 +154,13 @@ describe('project_overview', () => {
       sceneBookmark: null,
       scenes: { count: 2, images: 2, favorites: 1 },
       inpaints: { count: 1, images: 1, favorites: 2 },
-      queue: { running: true, remainingTotal: 7, remainingThisProject: 4, runningProject: '프로젝트' },
+      // 묶음 4 — 에이전트 몫(예약 창이 없으면 0)
+      queue: { running: true, remainingTotal: 7, remainingThisProject: 4, runningProject: '프로젝트', agentRemaining: 0, pendingApproval: null, agentRun: null },
       model: { id: '5-full', label: 'V5 Full' },
+      // 묶음 4 파트 5 — 새 씬 해상도(세션에 값이 없으면 화면 기본값 portrait)
+      newSceneResolution: { preset: 'portrait', width: 832, height: 1216 },
+      // 묶음 4 — 마지막 계정 값(예약 창이 없으면 null)
+      account: null,
     });
     expect(JSON.parse(r.content[0].text)).toEqual(data(r));
   });
@@ -559,7 +568,8 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    expect(list.ok && (list.result as any).tools).toHaveLength(27);
+    // 묶음 4 — queue_edit 를 더해 28, 시작 도구 묶음 — queue_run 을 더해 29
+    expect(list.ok && (list.result as any).tools).toHaveLength(29);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);

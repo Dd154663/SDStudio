@@ -5,15 +5,17 @@
 // 구조 계획: guides/plans/2026-11-24-ai-agent-structure.md 4장 1절.
 
 import type { PromptStyleMode } from './promptStyleCheck';
-import type { AgentConnectionKind } from '../../../shared/agentSettings';
+import type { AgentConnectionKind, AgentGenerationScope } from '../../../shared/agentSettings';
 
 /**
  * 행동 종류. create = 새것을 만들기(프로젝트·사본·씬 템플릿 — 덩어리 1 묶음 3 파트 3-2). 아무것도 지우거나 덮지 않으므로 권한 종류는
  * 편집과 같다(agentPermission.permissionKindOf('create') = 'edit'). 되살릴 길은 정의마다 적는다(만든 프로젝트 = 사람이 프로젝트 삭제 →
  * 30일 휴지통이라 recovery 'trash') — 「복원 불필요」(RECOVERY_NONE_NEEDED_KINDS)에는 넣지 않는다.
+ * reserve = 생성 예약을 넣고 빼기(묶음 4). 큐에 작업을 더하거나 자기가 넣은 몫을 뺄 뿐 생성을 시작하지 않고(시작은 사람),
+ * 씬·파일을 바꾸지 않으므로 「복원 불필요」다. 이미지 생성(generate — Anlas 소비, 닫힘)과는 다른 권한 종류('reserve')를 받는다.
  */
-export type ActionKind = 'read' | 'edit' | 'delete' | 'generate' | 'create';
-export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'generate', 'create'];
+export type ActionKind = 'read' | 'edit' | 'delete' | 'generate' | 'create' | 'reserve';
+export const ACTION_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'generate', 'create', 'reserve'];
 
 /**
  * 대상 범위(덩어리 1 묶음 3 파트 3-2). project = 이 창에 열린 프로젝트를 다룸(기본값 — 칸을 적지 않은 정의는 모두 이것).
@@ -59,7 +61,7 @@ export const ACTION_ANNOTATION_CAUTIOUS: Readonly<Record<ActionAnnotationKey, bo
 
 /**
  * 되살릴 방법.
- * none-needed = 바꾸는 것이 없음(read·generate 전용) / undo = 되돌리기 기록 / trash = 앱 휴지통 /
+ * none-needed = 바꾸는 것이 없음(read·generate·reserve 전용 — reserve 는 큐만 바꾸고 씬·파일은 그대로) / undo = 되돌리기 기록 / trash = 앱 휴지통 /
  * os-trash = 운영체제 휴지통(Android 에는 없음) / none = 되살릴 방법 없음.
  */
 export type ActionRecovery = 'none-needed' | 'undo' | 'trash' | 'os-trash' | 'none';
@@ -76,7 +78,7 @@ export const ACTION_EXCEPTION_LABELS: Readonly<Record<ActionException, string>> 
 };
 
 /** none-needed 를 쓸 수 있는 종류. */
-export const RECOVERY_NONE_NEEDED_KINDS: readonly ActionKind[] = ['read', 'generate'];
+export const RECOVERY_NONE_NEEDED_KINDS: readonly ActionKind[] = ['read', 'generate', 'reserve'];
 
 export type AgentPlatform = 'desktop' | 'android';
 
@@ -152,6 +154,11 @@ export interface ActionContext<D = unknown> {
    * 'mcp' 면 권한 판정의 「묻기」를 거부로 읽는다(agentPermission.agentModeDecision). 없으면 판정표 그대로.
    */
   connection?: AgentConnectionKind;
+  /**
+   * 생성 맡기기(시작 도구 묶음, 2026-12-06, 선택) — 스위치·범위·한도. 다리가 요청의 context(main 이 사람의 설정에서 채우는 칸 —
+   * MCP 요청 내용으로 바꿀 수 없음)에서 넣는다. 없으면 스위치가 꺼진 것으로 본다.
+   */
+  generation?: { start: boolean; scope: AgentGenerationScope; limit: number };
 }
 
 export type ActionRecoveryOf<I, D> = ActionRecovery | ((input: I, ctx: ActionContext<D>) => ActionRecovery);
@@ -263,7 +270,7 @@ export function validateActionDef(def: AnyActionDef<unknown>): void {
       throw new ActionRegistryError(`${where}: recovery 를 알 수 없습니다.`);
     }
     if (def.recovery === 'none-needed' && !RECOVERY_NONE_NEEDED_KINDS.includes(def.kind)) {
-      throw new ActionRegistryError(`${where}: none-needed 는 read·generate 종류에만 쓸 수 있습니다.`);
+      throw new ActionRegistryError(`${where}: none-needed 는 read·generate·reserve 종류에만 쓸 수 있습니다.`);
     }
   } else if (typeof def.recovery !== 'function') {
     throw new ActionRegistryError(`${where}: recovery 가 없습니다.`);

@@ -34,6 +34,16 @@ afterEach(async () => {
 
 const quietLog = { info: () => {}, warn: () => {} };
 
+/** 생성 맡기기 세 칸의 처음 값(시작 도구 묶음 2026-12-06) */
+const GEN_DEFAULT = { generationStart: false, generationScope: 'free', generationLimit: 500 } as const;
+/** 권한 모드·작성 방식 + 생성 맡기기(처음 값 또는 extra) */
+const S = (permissionMode: string, promptStyle: string, extra: Record<string, unknown> = {}): any => ({
+  permissionMode,
+  promptStyle,
+  ...GEN_DEFAULT,
+  ...extra,
+});
+
 function fakeIpc() {
   const handlers = new Map<string, (...a: any[]) => any>();
   return {
@@ -63,7 +73,7 @@ describe('값 정의의 단일 출처', () => {
   test('렌더러 두 파일은 shared 의 값을 다시 내보낸다(동작 불변)', () => {
     expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
     expect(DEFAULT_PROMPT_STYLE_MODE).toBe('guided');
-    expect(DEFAULT_AGENT_SETTINGS).toEqual({ permissionMode: 'edit-auto', promptStyle: 'guided' });
+    expect(DEFAULT_AGENT_SETTINGS).toEqual(S('edit-auto', 'guided'));
     // 덩어리 1 파트 1-3 — 「자동」을 고를 수 있게 열었다(저장값 그대로), 예전 「확인」은 계획
     expect(normalizeAgentPermissionMode('auto')).toBe('auto');
     expect(normalizeAgentPermissionMode('confirm')).toBe('plan');
@@ -75,14 +85,8 @@ describe('값 정의의 단일 출처', () => {
 
   test('정규화·변경 검사', () => {
     expect(normalizeAgentSettings(null)).toEqual(DEFAULT_AGENT_SETTINGS);
-    expect(normalizeAgentSettings({ permissionMode: 'auto', promptStyle: 'strict' })).toEqual({
-      permissionMode: 'auto',
-      promptStyle: 'strict',
-    });
-    expect(normalizeAgentSettings({ permissionMode: 'nope', promptStyle: 'strict' })).toEqual({
-      permissionMode: 'edit-auto',
-      promptStyle: 'strict',
-    });
+    expect(normalizeAgentSettings({ permissionMode: 'auto', promptStyle: 'strict' })).toEqual(S('auto', 'strict'));
+    expect(normalizeAgentSettings({ permissionMode: 'nope', promptStyle: 'strict' })).toEqual(S('edit-auto', 'strict'));
     const cur = { ...DEFAULT_AGENT_SETTINGS };
     expect(applyAgentSettingsPatch(cur, { permissionMode: 'plan' })).toEqual({ ...cur, permissionMode: 'plan' });
     expect(applyAgentSettingsPatch(cur, { promptStyle: 'natural' })).toEqual({ ...cur, promptStyle: 'natural' });
@@ -94,6 +98,50 @@ describe('값 정의의 단일 출처', () => {
     expect(applyAgentSettingsPatch(cur, { token: 'x' })).toBeNull();
     expect(applyAgentSettingsPatch(cur, {})).toBeNull();
     expect(applyAgentSettingsPatch(cur, null)).toBeNull();
+  });
+
+  test('생성 맡기기 세 칸(시작 도구 묶음) — 옛 파일·틀린 값·경계 정규화', () => {
+    // 칸이 없는 옛 설정 = 처음 값(꺼짐·free·500)
+    expect(normalizeAgentSettings({ permissionMode: 'auto', promptStyle: 'strict' })).toMatchObject(GEN_DEFAULT);
+    expect(DEFAULT_AGENT_SETTINGS).toMatchObject(GEN_DEFAULT);
+    const n = (o: Record<string, unknown>) => normalizeAgentSettings(o);
+    // 스위치는 true 일 때만 켜짐
+    expect(n({ generationStart: true }).generationStart).toBe(true);
+    for (const v of ['true', 1, 'yes', null, {}]) expect(n({ generationStart: v }).generationStart).toBe(false);
+    // 범위 — 모르는 값은 free
+    for (const v of ['free', 'purchased', 'anlas'] as const) expect(n({ generationScope: v }).generationScope).toBe(v);
+    for (const v of ['ANLAS', 'paid', 2, null]) expect(n({ generationScope: v }).generationScope).toBe('free');
+    // 한도 — 정수 0 ~ 100000, 그 밖은 500
+    for (const v of [0, 1, 100000, 500, 1234]) expect(n({ generationLimit: v }).generationLimit).toBe(v);
+    for (const v of [100001, -1, 1.5, '300', NaN, Infinity, null, true]) {
+      expect(n({ generationLimit: v }).generationLimit).toBe(500);
+    }
+  });
+
+  test('생성 맡기기 세 칸 — patch 로 저장, 틀린 값·모르는 키는 거절(null)', () => {
+    const cur = { ...DEFAULT_AGENT_SETTINGS };
+    expect(applyAgentSettingsPatch(cur, { generationStart: true })).toEqual({ ...cur, generationStart: true });
+    expect(applyAgentSettingsPatch(cur, { generationScope: 'anlas' })).toEqual({ ...cur, generationScope: 'anlas' });
+    expect(applyAgentSettingsPatch(cur, { generationLimit: 0 })).toEqual({ ...cur, generationLimit: 0 });
+    expect(applyAgentSettingsPatch(cur, { generationLimit: 100000 })).toEqual({ ...cur, generationLimit: 100000 });
+    expect(applyAgentSettingsPatch(cur, { generationLimit: 1, permissionMode: 'auto' })).toEqual({
+      ...cur,
+      generationLimit: 1,
+      permissionMode: 'auto',
+    });
+    for (const bad of [
+      { generationStart: 'true' },
+      { generationStart: 1 },
+      { generationScope: 'paid' },
+      { generationLimit: 100001 },
+      { generationLimit: -1 },
+      { generationLimit: 2.5 },
+      { generationLimit: '500' },
+      { generationLimit: 10, token: 'x' },
+      { generationLimitX: 10 },
+    ]) {
+      expect(applyAgentSettingsPatch(cur, bad)).toBeNull();
+    }
   });
 });
 
@@ -110,26 +158,52 @@ describe('설정 파일', () => {
       DEFAULT_AGENT_SETTINGS,
     );
     const auto = decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'auto', promptStyle: 'strict' }));
-    expect(auto).toEqual({ settings: { permissionMode: 'auto', promptStyle: 'strict' }, corrupted: false });
+    // 생성 맡기기 칸이 없는 옛 파일 = 처음 값, 깨짐으로 보지 않는다
+    expect(auto).toEqual({ settings: S('auto', 'strict'), corrupted: false });
     const confirm = decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'confirm', promptStyle: 'strict' }));
-    expect(confirm.settings).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
+    expect(confirm.settings).toEqual(S('plan', 'strict'));
     expect(confirm.corrupted).toBe(true);
     expect(decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'plan', promptStyle: 'natural' }))).toEqual({
-      settings: { permissionMode: 'plan', promptStyle: 'natural' },
+      settings: S('plan', 'natural'),
       corrupted: false,
     });
   });
 
+  test('생성 맡기기 칸 — 맞는 값은 그대로, 있는데 틀린 값은 처음 값 + 깨짐', () => {
+    const ok = decodeAgentSettings(
+      JSON.stringify({
+        version: 1,
+        permissionMode: 'auto',
+        promptStyle: 'guided',
+        generationStart: true,
+        generationScope: 'purchased',
+        generationLimit: 0,
+      }),
+    );
+    expect(ok).toEqual({
+      settings: S('auto', 'guided', { generationStart: true, generationScope: 'purchased', generationLimit: 0 }),
+      corrupted: false,
+    });
+    for (const bad of [{ generationStart: 'yes' }, { generationScope: 'x' }, { generationLimit: 100001 }, { generationLimit: 1.5 }]) {
+      const r = decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'plan', promptStyle: 'guided', ...bad }));
+      expect(r).toEqual({ settings: S('plan', 'guided'), corrupted: true });
+    }
+  });
+
   test('쓰고 다시 읽기, tmp 가 남지 않음, 모양', async () => {
     const file = path.join(dir, 'sub', AGENT_SETTINGS_FILE);
-    await writeAgentSettings(file, { permissionMode: 'plan', promptStyle: 'strict' });
-    expect((await readAgentSettings(file)).settings).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
-    expect(JSON.parse(await fs.readFile(file, 'utf-8'))).toEqual({
-      version: 1,
-      permissionMode: 'plan',
-      promptStyle: 'strict',
-    });
+    await writeAgentSettings(file, S('plan', 'strict'));
+    expect((await readAgentSettings(file)).settings).toEqual(S('plan', 'strict'));
+    expect(JSON.parse(await fs.readFile(file, 'utf-8'))).toEqual({ version: 1, ...S('plan', 'strict') });
     expect(await fs.readdir(path.dirname(file))).toEqual([AGENT_SETTINGS_FILE]);
+    // 생성 맡기기 칸 왕복
+    const gen = S('auto', 'natural', { generationStart: true, generationScope: 'anlas', generationLimit: 100000 });
+    await writeAgentSettings(file, gen);
+    expect(await readAgentSettings(file)).toEqual({ settings: gen, corrupted: false });
+    expect(JSON.parse(await fs.readFile(file, 'utf-8'))).toEqual({ version: 1, ...gen });
+    // 틀린 값은 쓰기 전에 정규화
+    await writeAgentSettings(file, { ...gen, generationLimit: -5, generationScope: 'x' } as any);
+    expect((await readAgentSettings(file)).settings).toEqual({ ...gen, generationLimit: 500, generationScope: 'free' });
   });
 });
 
@@ -165,21 +239,16 @@ describe('조회·변경 IPC', () => {
     // 조회만으로는 파일을 만들지 않는다
     await expect(fs.stat(settingsFile)).rejects.toMatchObject({ code: 'ENOENT' });
 
-    expect(await a.ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'plan' })).toEqual({
-      permissionMode: 'plan',
-      promptStyle: 'guided',
-    });
-    expect(await a.ipc.call(AGENT_CHANNEL.setSettings, {}, { promptStyle: 'strict' })).toEqual({
-      permissionMode: 'plan',
-      promptStyle: 'strict',
-    });
+    expect(await a.ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'plan' })).toEqual(S('plan', 'guided'));
+    expect(await a.ipc.call(AGENT_CHANNEL.setSettings, {}, { promptStyle: 'strict' })).toEqual(S('plan', 'strict'));
     // 잘못된 값은 던지고 아무것도 바꾸지 않는다
     await expect(a.ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'confirm' })).rejects.toThrow();
     await expect(a.ipc.call(AGENT_CHANNEL.setSettings, {}, { token: 'x' })).rejects.toThrow();
-    expect(await a.ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
+    await expect(a.ipc.call(AGENT_CHANNEL.setSettings, {}, { generationLimit: 100001 })).rejects.toThrow();
+    expect(await a.ipc.call(AGENT_CHANNEL.settings)).toEqual(S('plan', 'strict'));
 
     const saved = await fs.readFile(settingsFile, 'utf-8');
-    expect(JSON.parse(saved)).toEqual({ version: 1, permissionMode: 'plan', promptStyle: 'strict' });
+    expect(JSON.parse(saved)).toEqual({ version: 1, ...S('plan', 'strict') });
     expect(saved).not.toContain(token);
     // 토큰 파일은 글자 그대로
     expect(await fs.readFile(state, 'utf-8')).toBe(tokenBefore);
@@ -188,8 +257,15 @@ describe('조회·변경 IPC', () => {
 
     const b = setup(state);
     await b.handle.ready;
-    expect(await b.ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
+    expect(await b.ipc.call(AGENT_CHANNEL.settings)).toEqual(S('plan', 'strict'));
+    // 생성 맡기기 칸 — IPC 로 저장, 다시 띄우면 그 값
+    const gen = { generationStart: true, generationScope: 'purchased', generationLimit: 0 };
+    expect(await b.ipc.call(AGENT_CHANNEL.setSettings, {}, gen)).toEqual(S('plan', 'strict', gen));
     await b.handle.shutdown();
+    const c = setup(state);
+    await c.handle.ready;
+    expect(await c.ipc.call(AGENT_CHANNEL.settings)).toEqual(S('plan', 'strict', gen));
+    await c.handle.shutdown();
   });
 
   test('저장된 auto 는 그대로(덩어리 1 파트 1-3), 예전 confirm 은 계획으로 읽는다', async () => {
@@ -200,7 +276,7 @@ describe('조회·변경 IPC', () => {
     );
     const { ipc, handle } = setup(state);
     await handle.ready;
-    expect(await ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'auto', promptStyle: 'natural' });
+    expect(await ipc.call(AGENT_CHANNEL.settings)).toEqual(S('auto', 'natural'));
     await handle.shutdown();
     await fs.writeFile(
       path.join(dir, AGENT_SETTINGS_FILE),
@@ -208,7 +284,7 @@ describe('조회·변경 IPC', () => {
     );
     const again = setup(state);
     await again.handle.ready;
-    expect(await again.ipc.call(AGENT_CHANNEL.settings)).toEqual({ permissionMode: 'plan', promptStyle: 'natural' });
+    expect(await again.ipc.call(AGENT_CHANNEL.settings)).toEqual(S('plan', 'natural'));
     await again.handle.shutdown();
   });
 
@@ -285,7 +361,7 @@ describe('도구 전달 요청의 context', () => {
     const s = await ipc.call(AGENT_CHANNEL.setEnabled, {}, true);
     const { token } = await ipc.call(AGENT_CHANNEL.connectionInfo);
     await ipc.call(AGENT_CHANNEL.bridgeReady, { sender: wc });
-    await ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'plan', promptStyle: 'natural' });
+    await ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'plan', promptStyle: 'natural', generationLimit: 20 });
 
     const pending = fetch(`http://127.0.0.1:${s.port}/mcp`, {
       method: 'POST',
@@ -295,7 +371,13 @@ describe('도구 전달 요청의 context', () => {
     for (let i = 0; i < 50 && sent.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
     expect(sent[0].channel).toBe(AGENT_CHANNEL.toolCall);
     // 연결 종류(덩어리 1 파트 1-3) — 이 중계기는 MCP 접속점의 호출만 넘긴다
-    expect(sent[0].payload.context).toEqual({ permissionMode: 'plan', promptStyle: 'natural', connection: 'mcp' });
+    // 생성 맡기기(시작 도구 묶음) — main 의 설정값을 generation 칸으로
+    expect(sent[0].payload.context).toEqual({
+      permissionMode: 'plan',
+      promptStyle: 'natural',
+      connection: 'mcp',
+      generation: { start: false, scope: 'free', limit: 20 },
+    });
     expect(JSON.stringify(sent[0].payload)).not.toContain(token);
     await ipc.call(AGENT_CHANNEL.toolResult, { sender: wc }, { id: sent[0].payload.id, ok: true, result: { tools: [] } });
     await pending;
@@ -332,7 +414,12 @@ describe('접속점으로 들어온 요청은 context 를 위조할 수 없다(A
     await ipc.call(AGENT_CHANNEL.bridgeReady, { sender: wc });
     await ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'plan', promptStyle: 'strict' });
 
-    const forged = { permissionMode: 'auto', promptStyle: 'natural', connection: 'in-app' };
+    const forged = {
+      permissionMode: 'auto',
+      promptStyle: 'natural',
+      connection: 'in-app',
+      generation: { start: true, scope: 'anlas', limit: 0 },
+    };
     const post = (body: unknown) =>
       fetch(`http://127.0.0.1:${s.port}/mcp`, {
         method: 'POST',
@@ -359,7 +446,12 @@ describe('접속점으로 들어온 요청은 context 를 위조할 수 없다(A
 
     expect(sent).toHaveLength(2);
     for (const { payload } of sent) {
-      expect(payload.context).toEqual({ permissionMode: 'plan', promptStyle: 'strict', connection: 'mcp' });
+      expect(payload.context).toEqual({
+        permissionMode: 'plan',
+        promptStyle: 'strict',
+        connection: 'mcp',
+        generation: { start: false, scope: 'free', limit: 500 },
+      });
       expect(Object.keys(payload).sort()).toEqual(['context', 'id', 'method', 'params']);
     }
     // tools/call 은 name·arguments 만 옮긴다(arguments 안의 값은 도구의 입력 검사가 받는다 — 모드 칸이 아님)

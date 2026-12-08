@@ -30,7 +30,7 @@
   },
   "drawer:folder:queue-all": {
     "later": "A7",
-    "note": "일괄 예약 = 생성"
+    "note": "일괄 예약 = 생성 — 열린 프로젝트 밖이라 queue_edit(묶음 4)에 넣지 않음"
   },
   "drawer:folder:rename": {
     "excluded": "other-scope",
@@ -74,7 +74,7 @@
   },
   "drawer:project:queue-all": {
     "later": "A7",
-    "note": "일괄 예약 = 생성"
+    "note": "일괄 예약 = 생성 — 열린 프로젝트 밖이라 queue_edit(묶음 4)에 넣지 않음"
   },
   "drawer:project:rename": {
     "excluded": "other-scope",
@@ -309,8 +309,9 @@
     "note": "업스케일(Anlas)"
   },
   "menu:Scene:change-resolution": {
-    "later": "A7",
-    "note": "해상도 — 결정 5(비용 값)"
+    "by": "scene_write",
+    "partial": true,
+    "note": "씬 해상도(2026-12-06 묶음 4) — scene_write 의 resolution, 여러 씬 = 한 호출. 1MP 이하만(넘는 값은 화면에서), 미러 씬 제외"
   },
   "menu:Scene:copy-to-project": {
     "excluded": "other-scope",
@@ -350,12 +351,13 @@
     "note": "씬 순서(op move to first)"
   },
   "menu:Scene:queue-add-all-or-selected": {
-    "later": "A7",
-    "note": "예약 = 생성"
+    "by": "queue_edit",
+    "note": "예약 넣기(2026-12-06 묶음 4) — op add, scenes 또는 all, count(1~99), filter(빈 씬만·즐겨찾기 없는 씬만), 생성 씬의 preset. 출처 'agent' 로 들어가고 생성은 시작하지 않음. 미러 씬·없는 조각·원본 없는 변형 씬은 사유와 함께 빠짐"
   },
   "menu:Scene:queue-remove-all-or-selected": {
-    "later": "A7",
-    "note": "예약 빼기(생성 큐)"
+    "by": "queue_edit",
+    "partial": true,
+    "note": "예약 빼기(2026-12-06 묶음 4) — op remove 는 에이전트가 넣은 몫만(사람이 넣은 예약은 빼지 않음 — 사람이 모르게 사라지지 않게)"
   },
   "menu:Scene:regenerate-scene": {
     "later": "A7",
@@ -573,8 +575,9 @@
     "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
   },
   "recorded:setNewSceneResolutionRecorded": {
-    "later": "A7",
-    "note": "새 씬 해상도 — 결정 5"
+    "by": "preset_edit",
+    "partial": true,
+    "note": "새 씬 해상도(2026-12-06 묶음 4) — preset_edit 의 new_scene_resolution(이 함수가 아니라 editWorkflowFields 한 기록에 묶음, 1MP 이하만). 읽기는 project_overview"
   },
   "recorded:setSceneBookmarkRecorded": {
     "by": "scene_arrange",
@@ -706,16 +709,17 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:queue-all-scenes": {
-    "later": "A7",
-    "note": "모든 씬 예약 = 생성"
+    "by": "queue_edit",
+    "note": "모든 씬 예약 = op add 의 all: true(2026-12-06 묶음 4)"
   },
   "shortcut:queue-clear": {
-    "later": "A7",
-    "note": "예약 모두 빼기(생성 큐)"
+    "excluded": "by-design",
+    "note": "예약 모두 빼기 — 사람이 넣은 예약까지 지우는 동작이라 열지 않음(2026-12-06 묶음 4 결정: 에이전트는 자기 몫만 queue_edit remove)"
   },
   "shortcut:queue-run": {
-    "later": "A7",
-    "note": "예약 실행 = 생성"
+    "by": "queue_run",
+    "partial": true,
+    "note": "예약 실행 = 생성 시작 — queue_run op start(시작 도구 묶음 2026-12-06). 사용자가 「생성 맡기기」를 켜 두었고 권한 모드 「자동」일 때만, 범위 밖의 미승인 에이전트 Anlas 예약·순환 생성 중·한도를 다 씀이면 거절. 하단 바의 생성 시작·중지 단추(분류표 수집기 밖)도 같은 도구 — stop 은 에이전트가 시작한 실행만"
   },
   "shortcut:quick-menu": {
     "excluded": "screen-only",
@@ -750,8 +754,8 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:scene-queue-add": {
-    "later": "A7",
-    "note": "예약 = 생성"
+    "by": "queue_edit",
+    "note": "씬 예약 = op add 의 scenes(2026-12-06 묶음 4)"
   },
   "shortcut:scene-right": {
     "excluded": "screen-only",
@@ -842,8 +846,9 @@
     "note": "북마크된 씬으로 이동"
   },
   "toolbar:change-resolution": {
-    "later": "A7",
-    "note": "해상도 — 결정 5(비용 값)"
+    "by": "scene_write",
+    "partial": true,
+    "note": "해상도 일괄 변경(2026-12-06 묶음 4) — scene_write 에 여러 씬. 1MP 이하만"
   },
   "toolbar:character-presets": {
     "by": "character_preset_write",
@@ -898,8 +903,8 @@
     "note": "프로젝트 휴지통 창 열기"
   },
   "toolbar:queue-add": {
-    "later": "A7",
-    "note": "예약 = 생성(비용)"
+    "by": "queue_edit",
+    "note": "예약 넣기(2026-12-06 묶음 4) — 사용자가 승인하지 않은 에이전트 예약과 합쳐 300장을 넘으면 넣지 않고 보류, 사용자가 SDStudio 하단 「승인 대기」에서 넣거나 버림"
   },
   "toolbar:quick-export": {
     "excluded": "export",
@@ -1007,12 +1012,12 @@
   "undo:editSceneFields": {
     "by": "scene_edit",
     "partial": true,
-    "note": "프롬프트 글자만(조합의 열·조각 구조는 combo_edit — 화면 editSlots 와 같은 필드, 씬 전용 시드는 scene_write(2026-12-06), 해상도는 바꾸는 도구 없음)"
+    "note": "프롬프트 글자만(조합의 열·조각 구조는 combo_edit — 화면 editSlots 와 같은 필드, 씬 전용 시드는 scene_write(2026-12-06), 해상도는 scene_write 의 resolution(1MP 이하, 2026-12-06 묶음 4))"
   },
   "undo:editScenesFields": {
     "by": "scene_edit",
     "partial": true,
-    "note": "프롬프트 글자(scene_edit)·조합 구조(combo_edit — 실행기가 이 함수 한 번)·생성 씬 내용 통째로 쓰기(scene_write — 조합·씬 네거티브·씬 캐릭터 프롬프트 칸의 추가·삭제·순서·켬끔·위치·방식, 씬 전용 시드 sceneSeed(2026-12-06), 여러 씬 = 이 함수 한 번)"
+    "note": "프롬프트 글자(scene_edit)·조합 구조(combo_edit — 실행기가 이 함수 한 번)·생성 씬 내용 통째로 쓰기(scene_write — 조합·씬 네거티브·씬 캐릭터 프롬프트 칸의 추가·삭제·순서·켬끔·위치·방식, 씬 전용 시드 sceneSeed(2026-12-06), 해상도 resolution(1MP 이하, 2026-12-06 묶음 4), 여러 씬 = 이 함수 한 번)"
   },
   "undo:editSeedGroups": {
     "by": "scene_arrange",
@@ -1026,12 +1031,12 @@
   "undo:editVariantScenesFields": {
     "by": "scene_edit",
     "partial": true,
-    "note": "변형 씬 프롬프트 글자(scene_edit)와 scene_write(type inpaint)의 통째로 쓰기 — 조합·프롬프트 칸·캐릭터·강도·노이즈(빈 곳 메우기 1차 2026-12-05)·사전 세팅 시드 preset.seed(2026-12-06). 이미지·마스크는 아님"
+    "note": "변형 씬 프롬프트 글자(scene_edit)와 scene_write(type inpaint)의 통째로 쓰기 — 조합·프롬프트 칸·캐릭터·강도·노이즈(빈 곳 메우기 1차 2026-12-05)·사전 세팅 시드 preset.seed(2026-12-06)·해상도 resolution(1MP 이하, 2026-12-06 묶음 4). 이미지·마스크는 아님"
   },
   "undo:editWorkflowFields": {
     "by": "preset_edit",
     "partial": true,
-    "note": "프롬프트 칸만(스텝·샘플링 등 비용 값은 A7). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기·종류·세기·켬끔 고치기를 같은 기록으로(agentImageAttachApp), preset_edit 의 character_order(기본 캐릭터 순서)도 이 기록(빈 곳 메우기 1차 2026-12-05), preset_edit 의 seed(그 작업 종류의 공용 시드 shared.seed, 2026-12-06)도 이 기록"
+    "note": "프롬프트 칸과 샘플링 칸(preset_edit 의 settings — 지금 모델 계열의 값만, 2026-12-06 묶음 4)·새 씬 해상도(new_scene_resolution, 같은 기록). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기·종류·세기·켬끔 고치기를 같은 기록으로(agentImageAttachApp), preset_edit 의 character_order(기본 캐릭터 순서)도 이 기록(빈 곳 메우기 1차 2026-12-05), preset_edit 의 seed(그 작업 종류의 공용 시드 shared.seed, 2026-12-06)도 이 기록"
   },
   "undo:groupProjectFolderOps": {
     "by": "project_folder",

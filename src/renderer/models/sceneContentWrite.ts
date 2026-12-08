@@ -48,7 +48,44 @@ export interface SceneContentSpec {
   sceneCharacterPromptMode?: SceneCharacterModeName;
   /** 씬 전용 시드 — 정수 = 정하기, null = 비우기(화면과 같이 키 생략 = undefined 로 저장). 범위 검사는 부르는 쪽 */
   sceneSeed?: number | null;
+  /** 씬 해상도(검사·64 배수 보정을 마친 값 — 1MP 판정은 부르는 쪽) */
+  resolution?: SceneResolutionSpec;
 }
+
+/**
+ * 씬 해상도 값 — 화면의 해상도 고르기와 같은 저장 모양: 이름 붙은 크기 = resolution 만(가로·세로 칸은 그대로 둔다 — SceneEditor·
+ * 대량 작업 「해상도 변경」과 같음), custom = resolution + resolutionWidth·resolutionHeight.
+ */
+export interface SceneResolutionSpec {
+  resolution: string;
+  width?: number;
+  height?: number;
+}
+
+/** 해상도 칸 쪽 모양(생성 씬·변형 씬 공용) */
+export interface SceneResolutionHolder {
+  resolution?: string;
+  resolutionWidth?: number;
+  resolutionHeight?: number;
+}
+
+/** 해상도가 바뀌는가 — 이름 붙은 크기는 이름만, custom 은 이름과 가로·세로 */
+export function resolutionWouldChange(scene: SceneResolutionHolder, next: SceneResolutionSpec): boolean {
+  if (scene.resolution !== next.resolution) return true;
+  return next.resolution === 'custom' && (scene.resolutionWidth !== next.width || scene.resolutionHeight !== next.height);
+}
+
+/** 해상도 대입(화면과 같은 저장 모양) */
+export function applyResolution(scene: SceneResolutionHolder, next: SceneResolutionSpec): void {
+  scene.resolution = next.resolution;
+  if (next.resolution === 'custom') {
+    scene.resolutionWidth = next.width;
+    scene.resolutionHeight = next.height;
+  }
+}
+
+/** 되돌리기에 담을 해상도 칸 — 화면의 해상도 선택 1항목과 같은 세 칸(SceneEditor·InPaintEditor 의 editResolution) */
+export const RESOLUTION_UNDO_KEYS = ['resolution', 'resolutionWidth', 'resolutionHeight'] as const;
 
 export const SCENE_CONTENT_FIELDS = [
   'slots',
@@ -57,11 +94,12 @@ export const SCENE_CONTENT_FIELDS = [
   'sceneCharacterPrompts',
   'sceneCharacterPromptMode',
   'sceneSeed',
+  'resolution',
 ] as const;
 export type SceneContentField = (typeof SCENE_CONTENT_FIELDS)[number];
 
 /** 생성 씬 쪽 모양(Scene 과 일반 객체 공용) */
-export interface SceneContentHolder {
+export interface SceneContentHolder extends SceneResolutionHolder {
   slots?: SlotPieceLike[][];
   sceneUC?: string;
   sceneCharacterUC?: string;
@@ -156,6 +194,8 @@ export function sceneContentChanges(
         return spec.sceneCharacterPrompts !== undefined && charactersWouldChange(scene.sceneCharacterPrompts, spec.sceneCharacterPrompts);
       case 'sceneSeed':
         return spec.sceneSeed !== undefined && seedValueOf(scene.sceneSeed) !== spec.sceneSeed;
+      case 'resolution':
+        return spec.resolution !== undefined && resolutionWouldChange(scene, spec.resolution);
       default:
         return spec.sceneCharacterPromptMode !== undefined && effectiveMode(scene) !== spec.sceneCharacterPromptMode;
     }
@@ -165,7 +205,14 @@ export function sceneContentChanges(
 /** 되돌리기에 담을 씬 필드(SceneFieldKey) — 캐릭터 방식은 useSceneCharacterPrompts 와 함께 */
 export function sceneContentUndoKeys(fields: readonly SceneContentField[]): string[] {
   return fields.reduce<string[]>(
-    (acc, f) => acc.concat(f === 'sceneCharacterPromptMode' ? ['sceneCharacterPromptMode', 'useSceneCharacterPrompts'] : [f]),
+    (acc, f) =>
+      acc.concat(
+        f === 'sceneCharacterPromptMode'
+          ? ['sceneCharacterPromptMode', 'useSceneCharacterPrompts']
+          : f === 'resolution'
+            ? Array.from(RESOLUTION_UNDO_KEYS)
+            : [f],
+      ),
     [],
   );
 }
@@ -258,6 +305,8 @@ export function applySceneContent<P extends SlotPieceLike>(
     } else if (field === 'sceneSeed' && spec.sceneSeed !== undefined) {
       // 화면 SceneSeedInput 과 같은 저장 모양 — 비움 = undefined(직렬화에서 키 생략)
       scene.sceneSeed = spec.sceneSeed === null ? undefined : spec.sceneSeed;
+    } else if (field === 'resolution' && spec.resolution !== undefined) {
+      applyResolution(scene, spec.resolution);
     }
   }
 }
@@ -339,10 +388,12 @@ export interface VariantContentSpec {
   noise?: number;
   /** 사전 세팅 시드 — 정수 = 정하기, null = 비우기(화면 시드 입력과 같이 undefined 로 저장). 시드 칸 유무·범위는 부르는 쪽 */
   seed?: number | null;
+  /** 씬 해상도(생성 씬과 같은 값·같은 저장 모양 — 씬 필드라 바뀐 칸 이름은 'resolution') */
+  resolution?: SceneResolutionSpec;
 }
 
 /** 변형 씬 쪽 모양(InpaintScene 과 일반 객체 공용) */
-export interface VariantContentHolder {
+export interface VariantContentHolder extends SceneResolutionHolder {
   slots?: SlotPieceLike[][];
   preset?: Record<string, any> | null;
 }
@@ -394,13 +445,14 @@ export function variantContentChanges(holder: VariantContentHolder, spec: Varian
   if (spec.strength !== undefined && preset.strength !== spec.strength) out = out.concat(['preset.strength']);
   if (spec.noise !== undefined && preset.noise !== spec.noise) out = out.concat(['preset.noise']);
   if (spec.seed !== undefined && seedValueOf(preset.seed) !== spec.seed) out = out.concat(['preset.seed']);
+  if (spec.resolution !== undefined && resolutionWouldChange(holder, spec.resolution)) out = out.concat(['resolution']);
   return out;
 }
 
 /** 되돌리기에 담을 칸(variantSceneUndo 의 VariantFieldKeys 모양) */
 export function variantContentUndoKeys(fields: readonly string[]): { scene: string[]; preset: string[] } {
   return {
-    scene: fields.includes('slots') ? ['slots'] : [],
+    scene: (fields.includes('slots') ? ['slots'] : []).concat(fields.includes('resolution') ? Array.from(RESOLUTION_UNDO_KEYS) : []),
     preset: fields.filter((f) => f.startsWith('preset.')).map((f) => f.slice('preset.'.length)),
   };
 }
@@ -419,6 +471,7 @@ export function applyVariantContent<P extends SlotPieceLike>(
     holder.slots = nextSceneSlots(holder.slots as P[][] | undefined, spec.slots, makers.makePiece);
     if (synced !== undefined && preset) preset.prompt = synced;
   }
+  if (fields.includes('resolution') && spec.resolution !== undefined) applyResolution(holder, spec.resolution);
   if (!preset) return;
   for (const key of Object.keys(spec.texts ?? {})) {
     if (fields.includes(`preset.${key}`)) preset[key] = (spec.texts as Record<string, string>)[key];

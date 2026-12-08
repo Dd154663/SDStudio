@@ -210,6 +210,14 @@ export interface AgentWriteOps {
   /** 0~1 값 하나(화면 일괄 편집과 같은 i2iBatch.parseUnitInterval — 0.01 단위 반올림). 범위 밖·수가 아니면 undefined. */
   unitValue?(raw: number): number | undefined;
   /**
+   * 사용자 지정 해상도 가로·세로 하나 — 화면의 직접 입력과 같은 deleteFlowRules.parseCustomResolution(양의 정수, 64 배수로 올림 보정).
+   * 받지 못하는 값이면 ok false 와 화면과 같은 안내 글. scene_write·preset_edit 의 해상도가 함께 쓴다. 읽기만.
+   */
+  customResolution?(
+    width: number,
+    height: number,
+  ): { ok: true; width: number; height: number; adjusted: boolean } | { ok: false; message: string };
+  /**
    * 씬 북마크를 절대값으로(scene_arrange 의 bookmark — 앱 쪽 models/agentSceneMarkApp.ts 의 sceneStructureUndo.setSceneBookmarkRecorded).
    * value 없음 = 풂. **첫 await 전에 저장이 시작된다.** 저장이 끝난 뒤 기록된다(되돌리기 1항목). 지금 값과 같으면 아무것도 하지 않는다
    * (changed false, label null). 저장 실패는 던진다.
@@ -816,7 +824,8 @@ export interface AgentAppliedActivity {
     | 'project_batch_create'
     | 'scene_write'
     | 'character_preset_write'
-    | 'image_attach';
+    | 'image_attach'
+    | 'queue_edit';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
@@ -827,6 +836,11 @@ export interface AgentAppliedActivity {
    * 여럿 쌓아(scene_rename 이 둘 이상 바꿈) 단추 한 번이 일부만 되돌리게 될 때.
    */
   linkUndo?: boolean;
+  /**
+   * 알림 문구를 그대로 쓸 때(묶음 4 queue_edit — 예약 넣기·빼기). 되돌리기 기록이 없는 일이라 「고쳤습니다 … 되돌리기 단추로」 문구를
+   * 쓰면 틀린 안내가 되므로, 이 문구 한 건을 단추 없이 따로 띄운다(「N건 고쳤습니다」에 세지 않음). 없으면 종전 알림.
+   */
+  notice?: string;
 }
 
 /**

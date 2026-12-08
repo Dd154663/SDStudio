@@ -58,9 +58,14 @@ import { getImageDimensions } from '../componenets/BrushTool';
 import {
   FocusedInpaintSpec,
   focusedRequestSize,
-  isFocusRectInput,
   remapCharacterCenter,
 } from './focusedInpaint';
+import {
+  focusSpecForRequest,
+  generationCostFacts,
+  GenerationCostFacts,
+  toBoostJobFacts,
+} from './generationCost';
 import {
   composeFocusedResult,
   FocusedRequest,
@@ -110,6 +115,11 @@ import {
   recordImageAccount,
   shouldSkipAutoRotation,
 } from './boostMode';
+import {
+  AGENT_RUN_SCOPE_STOP_ERROR,
+  agentScopeAllowsQuota,
+  agentScopeStopDetail,
+} from './agentRunScope';
 import type {
   TaskHandler,
   TaskQueueRun,
@@ -150,11 +160,14 @@ async function discardIfStale(ctx: TaskAttemptContext | undefined, writtenPath: 
 
 // Focused inpainting(SPEC §7) 을 이 작업에 적용할지 — 인페인트 잡에 사각형이 있고 미러 씬이 아닐 때만.
 // 미러(SDMirror)는 좌우 합성 캔버스 전체가 요청 단위라 영역 개념이 없다(프리셋 키도 없지만 이중으로 막는다).
+// 판정 본체는 비용 판정 순수 모듈(generationCost.focusSpecForRequest — 예약 전 씬과 같은 함수), 여기는 작업에서 값을 집어 넘긴다.
 export function activeFocusSpec(task: Task): FocusedInpaintSpec | undefined {
   const job = task.params.job as SDInpaintJob;
-  if (job?.type !== 'sd_inpaint' || !job.focus) return undefined;
-  if ((task.params.scene as InpaintScene | undefined)?.workflowType === 'SDMirror') return undefined;
-  return isFocusRectInput(job.focus) ? job.focus : undefined;
+  return focusSpecForRequest({
+    jobType: job?.type,
+    focus: job?.focus,
+    workflowType: (task.params.scene as InpaintScene | undefined)?.workflowType,
+  });
 }
 
 export const FOCUSED_COMPOSE_FAILED_TEXT =
@@ -296,33 +309,29 @@ class GenerateImageTaskHandler implements TaskHandler {
 
   // 예약 값으로 계산한 작업 사실(비용 갈래 판정용) — handleTask 의 요청 조립과 같은 해석(해상도·Focused 영역·스텝·
   // 캐릭터 레퍼런스·모델). 실제 요청 직전에는 조립된 값으로 다시 판정한다.
-  boostFacts(task: Task, fallbackModelVersion?: unknown): BoostJobFacts | undefined {
+  // 해석 본체는 비용 판정 순수 모듈(generationCost.generationCostFacts — 예약 전 씬도 같은 함수를 지난다). 여기는 작업에서
+  // 값을 집어 넘기는 얇은 부분만 남긴다. 씬 해상도는 이 순간의 씬 객체 값(실행 때 다시 읽히는 살아 있는 값)이다.
+  costFacts(task: Task, fallbackModelVersion?: unknown): GenerationCostFacts | undefined {
     const job = task.params.job as SDAbstractJob<PromptNode>;
     const scene = task.params.scene;
     if (!job || !scene) return undefined;
-    const version = normalizeModelVersion(
-      task.params.generationSnapshot?.modelVersion ?? fallbackModelVersion,
-    );
-    const isV5 = isV5ModelVersion(version);
-    const resol = job.overrideResolution ? job.overrideResolution : (scene.resolution as Resolution);
-    let size = lowerResolution(resol as any, scene.resolutionWidth, scene.resolutionHeight);
-    const focus = this.type === 'inpaint' ? activeFocusSpec(task) : undefined;
-    if (focus) {
-      const req = focusedRequestSize(focus, size.width || Infinity, size.height || Infinity);
-      if (req) size = { width: req.width, height: req.height };
-    }
-    // 실제로 보낼 레퍼런스(모델 능력·켜짐·경로·보낼 종류) — handleTask·calculateCost 와 같은 함수.
-    const hasCharacterReference = referencesForModel(job.characterReferences, version).length > 0;
-    return {
+    return generationCostFacts({
       kind: this.type,
       fast: this.fast,
-      isV5,
-      width: Number(size?.width),
-      height: Number(size?.height),
-      // V5 Medium 은 스텝 14 고정 — 사용자 값 대신 실제로 보낼 값으로 판정
-      steps: effectiveNaiSteps(version, Math.min(Number(job.steps), 50)),
-      hasCharacterReference,
-    };
+      modelVersion: task.params.generationSnapshot?.modelVersion ?? fallbackModelVersion,
+      resolution: job.overrideResolution ? job.overrideResolution : (scene.resolution as Resolution),
+      resolutionWidth: scene.resolutionWidth,
+      resolutionHeight: scene.resolutionHeight,
+      focus: this.type === 'inpaint' ? activeFocusSpec(task) : undefined,
+      steps: job.steps,
+      // 실제로 보낼 레퍼런스(모델 능력·켜짐·경로·보낼 종류) — handleTask·calculateCost 와 같은 함수(referencesForModel)로 센다.
+      characterReferences: job.characterReferences,
+    });
+  }
+
+  boostFacts(task: Task, fallbackModelVersion?: unknown): BoostJobFacts | undefined {
+    const facts = this.costFacts(task, fallbackModelVersion);
+    return facts ? toBoostJobFacts(facts) : undefined;
   }
 
   checkTask(task: Task): boolean {
@@ -768,8 +777,17 @@ class GenerateImageTaskHandler implements TaskHandler {
       if (opusUsageService.takePurchasedNotice(usage, quiet)) {
         appState.pushMessage(OPUS_USAGE_TEXT.purchasedNotice(usage), 'info');
       }
+      // 에이전트가 시작한 실행의, 사람이 승인하지 않은 에이전트 예약(ctx.agentScope — 시작 도구 묶음). 없으면 종전 그대로.
+      //  · free·purchased: 할당량이 범위를 벗어나면 창 없이 알리고 실행을 멈춘 뒤 이 시도를 끝낸다(아래 「확인 거부」와 같은 길).
+      //  · anlas: 설정이 곧 동의 — 과금 위험 확인 창을 띄우지 않는다(앱 실행 동안의 승인도 남기지 않는다).
+      const agentScope = ctx?.agentScope;
+      if (agentScope && agentScope !== 'anlas' && !agentScopeAllowsQuota(agentScope, usage)) {
+        throwIfAborted(ctx?.signal);
+        taskQueueService.stopAgentRunForScope(run, agentScopeStopDetail(usage));
+        throw new Error(AGENT_RUN_SCOPE_STOP_ERROR);
+      }
       // Anlas 확인 = 과금 위험(미확인·미구독·isNegative)일 때만. 추가 충전분이 남아 있으면 묻지 않는다.
-      if (opusUsageService.needsPaidConfirm(usage, quiet)) {
+      if (agentScope !== 'anlas' && opusUsageService.needsPaidConfirm(usage, quiet)) {
         const detail = usage?.opusSubscribed === false
           ? '현재 계정은 Opus 무료 할당량 대상이 아닙니다.'
           : usage
@@ -1146,6 +1164,23 @@ class UpscaleTaskHandler implements TaskHandler {
     // 다른 생성 작업의 유료 설정 확인은 각 핸들러의 기존 정책을 유지한다.
     return [];
   }
+}
+
+/**
+ * 큐에 든 작업 하나의 비용 판정 사실(생성·I2I·인페인트 작업만 — 증강·업스케일·배경 제거·알 수 없는 작업은 undefined).
+ * 시작 확인 창처럼 큐를 훑는 쪽이 generationCost.classifyGenerationCost·summarizeGenerationCost 에 넘길 값을 얻는 길.
+ * fallbackModelVersion = 예약 스냅숏이 없는 옛 작업에 쓸 지금 config 모델(부스트 정책과 같은 뜻). 씬 해상도는 부르는 순간의 값.
+ */
+export function generationCostFactsOfTask(
+  task: Task,
+  fallbackModelVersion?: unknown,
+): GenerationCostFacts | undefined {
+  for (const handler of taskHandlers) {
+    if (handler instanceof GenerateImageTaskHandler && handler.checkTask(task)) {
+      return handler.costFacts(task, fallbackModelVersion);
+    }
+  }
+  return undefined;
 }
 
 export const taskHandlers = [

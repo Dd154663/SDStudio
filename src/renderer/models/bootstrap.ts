@@ -32,6 +32,8 @@ import { installGlobalStoreHiddenFlush } from './globalStoreFlush';
 import { GLOBAL_STORE_SYNC_KEYS } from './storeFile';
 import { GLOBAL_LIBRARY_TRASH_CLEANUP_DELAY_MS } from './globalLibraryTrash';
 import { startAgentRuntime } from './agent/agentRuntime';
+import { installAgentStartConfirm } from './agentStartConfirm';
+import { installAgentRunNotice } from './agentRunNotice';
 
 // ── 명시적 부트 시퀀스 ──
 // 앱의 모든 비동기 초기화가 여기서 "정해진 순서"로 일어난다.
@@ -162,6 +164,12 @@ export async function bootstrapApp(): Promise<void> {
   // 락 소유 창으로 전달된 안내 수신 — 다른 창의 열기/파괴 작업 충돌 시 main 이
   // 이 창(소유 창)에 보낸 메시지를 토스트로 표시한다.
   backend.onLockOwnerNotice((message) => appState.pushMessage(message));
+
+  // 사람이 생성을 시작할 때 확인하지 않은 에이전트 예약이 있으면 묻는 창(묶음 4). 위임 시작(onDelegateRun)이
+  // 연결되기 전에 등록한다 — 등록 전에 시작 요청이 오면 큐는 에이전트 예약이 있을 때 시작하지 않는다.
+  installAgentStartConfirm();
+  // 에이전트가 시작한 생성이 한도·범위로 멈췄을 때의 토스트(시작 도구 묶음).
+  installAgentRunNotice();
 
   // 생성 위임 브리지 (W6 P3, 데스크톱 멀티 윈도우): 이 창이 호스트인지 조회하고
   // 제출/실행/취소/완료/미러 IPC 를 연결한다. 모바일/단일 창은 backend 기본 구현이
