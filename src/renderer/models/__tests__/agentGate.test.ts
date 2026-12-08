@@ -736,9 +736,11 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         expect(t.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
         expect(t.description).toContain('지우기는 못 함');
       } else if (t.name === 'piece_edit') {
-        // A4 파트 5 — 이 프로젝트의 조각만, 이름 바꾸기·지우기·전역은 못 함, 글을 고치면 쓰는 씬이 모두 바뀜
+        // A4 파트 5 — 이 프로젝트의 조각만, 이름 바꾸기·지우기·전역 편집은 못 함, 글을 고치면 쓰는 씬이 모두 바뀜
+        // (2026-12-08 조각 관리 넓히기 — 전역과의 그룹 복사 import_global·to_global 만 열림, 전역의 편집·삭제는 여전히 못 함)
         expect(t.description).toContain('이 프로젝트의 프롬프트 조각');
-        expect(t.description).toContain('이름 변경·삭제·전역 조각은 못 함');
+        expect(t.description).toContain('이름 변경·삭제·전역 편집은 못 함');
+        expect(t.description).toContain('import_global·to_global');
         expect(t.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
       } else if (t.name === 'scene_edit') {
         expect(t.description).toContain('씬 프롬프트의 글(text)과 조각 켬끔');

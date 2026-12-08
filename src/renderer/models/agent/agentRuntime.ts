@@ -18,6 +18,7 @@
 // 묶음 3 파트 3-6: 긴 작업 등록부의 창(job_status·job_cancel — models/agentJobsApp.ts 의 agentJobsPort, 메모리 기록 읽기·중단 표시만).
 // 묶음 4: 생성 예약 창(queue_edit·읽기의 에이전트 몫·비용·계정 칸 — models/agentQueueApp.ts 의 agentQueuePort). 큐를 만지는 일은 그 파일에만.
 // 시작 도구 묶음: 생성 큐 시작·멈춤 창(queue_run — models/agentQueueRunApp.ts 의 agentQueueRunPort). 큐의 에이전트 시작·정지는 그 파일에만.
+// 조각 그룹 복사(piece_edit 의 import_global·to_global): 전역 조각 파일을 읽지 못한 상태인가의 조회(models/agentPieceGlobalApp.ts — 읽기만).
 
 import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';
 import { appState } from '../AppService';
@@ -42,6 +43,7 @@ import { agentJobsPort } from '../agentJobsApp';
 import { sceneBookmarkForAgent, sceneSeedGroupsForAgent } from '../agentSceneMarkApp';
 import { agentQueuePort } from '../agentQueueApp';
 import { agentQueueRunPort } from '../agentQueueRunApp';
+import { globalPiecesUnreadableForAgent } from '../agentPieceGlobalApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -111,6 +113,8 @@ export function agentRuntimeDeps(): AgentReadDeps {
     enumerateCombinations: (scene, limit) => enumerateCombinations(scene as any, limit),
     findMissingPieces: (session, scene) => promptService.findMissingPieces(session as any, scene as any),
     globalPieceLibrary: () => globalPieceService.library,
+    // piece_edit 의 import_global·to_global — 전역 조각 파일을 읽지 못한 상태인가(조회만). 폴더 밖 models/agentPieceGlobalApp.ts
+    globalPieceLoadFailed: () => globalPiecesUnreadableForAgent(),
     createPrompts: (type, session, scene, preset, shared) =>
       workFlowService.createPrompts(type, session as any, scene as any, preset, shared),
     createCharacterPrompts: (type, session, scene, preset, shared) =>

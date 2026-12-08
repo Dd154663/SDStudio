@@ -59,12 +59,22 @@ import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTo
 import { callEndpointAction } from '../agent/agentEndpoint';
 import { buildAgentConfirmText } from '../agent/agentConfirm';
 import {
+  COPY_NEED_GROUP_REVISION,
+  COPY_NEED_LIBRARY_REVISION,
   GLOBAL_GROUP_REASON,
   GLOBAL_PIECE_REASON,
+  GLOBAL_PIECES_UNREADABLE,
+  GLOBAL_SOURCE_MISSING,
+  IMPORT_GLOBAL_NOTE,
   NEED_LIBRARY_REVISION,
   PIECE_EDIT_DESCRIPTION,
   PIECE_TEXT_NOTE,
+  piecesToAdd,
+  TO_GLOBAL_ALONE,
+  TO_GLOBAL_NOTE,
 } from '../agent/agentPieceEdit';
+import { globalPiecesUnreadableForAgent, sendPieceGroupsToGlobalForAgent } from '../agentPieceGlobalApp';
+import type { AgentWorkspaceActivityRecord } from '../agentActivity';
 import {
   ALL_OR_NOTHING_HEAD,
   HUMAN_TYPING_PIECE,
@@ -137,15 +147,33 @@ function makeSession() {
     ['hair', lib('hair', [['long', 'global long'], ['gl', 'global only piece']])],
     ['gonly', lib('gonly', [['x', 'gx']])],
   ]);
+  // 가짜 전역 조각 서비스(GlobalPieceService 와 같은 모양 — 읽기 실패면 addLibrary 가 말없이 아무것도 안 함, 넣으면 저장 예약)
+  index.globalPieceService.loadFailed = false;
+  index.globalPieceService.scheduleSave = jest.fn();
+  index.globalPieceService.addLibrary = jest.fn((name: string, l: PieceLibrary) => {
+    if (index.globalPieceService.loadFailed) return;
+    index.globalPieceService.library.set(name, l);
+    index.globalPieceService.scheduleSave();
+  });
   appStateMock.curSession = s;
   return s;
 }
 
-function depsWith(service: UndoService, recs?: AgentActivityRecord[]): AgentReadDeps {
+function depsWith(service: UndoService, recs?: AgentActivityRecord[], wrecs?: AgentWorkspaceActivityRecord[]): AgentReadDeps {
   return {
     ...agentRuntimeDeps(),
-    writer: agentWriteOps({ service, ...(recs ? { activity: (r: AgentActivityRecord) => recs.push(r) } : {}) }),
+    writer: agentWriteOps({
+      service,
+      ...(recs ? { activity: (r: AgentActivityRecord) => recs.push(r) } : {}),
+      // to_global(전역 스택) 기록 — 실제 앱은 recordAgentWorkspaceActivity(알림 단추가 전역 항목을 봄)
+      ...(wrecs ? { workspaceActivity: (r: AgentWorkspaceActivityRecord) => wrecs.push(r) } : {}),
+    }),
   };
+}
+
+async function globalGroupRev(deps: AgentReadDeps, group: string): Promise<string> {
+  const groups = data(await runAgentTool('piece_list', { scope: 'global', group }, deps)).groups as any[];
+  return groups.find((g) => g.scope === 'global' && g.group === group).revision;
 }
 
 function call(
@@ -302,6 +330,7 @@ describe('piece_edit — 되돌리기·스택·전부 아니면 전무·대조',
     const label = UNDO_TEXT.agentPieceEdit(4);
     expect(label).toBe('에이전트: 조각 편집 4건');
     expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    // 전역 스택에 쌓는 것은 to_global 하나뿐(2026-12-08 — 아래 「전역과의 그룹 복사」) — 이 프로젝트를 고치는 연산은 여전히 프로젝트 스택에만
     expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
     expect(data(r).undo.label).toBe(label);
     expect(recs).toHaveLength(1);
@@ -384,7 +413,8 @@ describe('piece_edit — 되돌리기·스택·전부 아니면 전무·대조',
 });
 
 describe('piece_edit — 전역 조각·가려짐', () => {
-  test('전역에만 있는 그룹·조각은 거부(사유 안내), 전역 조각 Map 은 그대로', async () => {
+  // 2026-12-08 — 전역과의 그룹 복사(import_global·to_global)가 열린 뒤에도 전역 조각의 편집·삭제는 그대로 거부
+  test('전역에만 있는 그룹·조각은 거부(사유 안내 — 가져오기는 import_global), 전역 조각 Map 은 그대로', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const globalBefore = libJson(index.globalPieceService.library);
@@ -393,6 +423,13 @@ describe('piece_edit — 전역 조각·가려짐', () => {
     const g2 = await call(deps, { ops: [{ op: 'edit_piece', group: 'hair', name: 'gl', text: 'x', revision: await groupRev(deps, 'hair') }] });
     expect(text(g2)).toContain(GLOBAL_PIECE_REASON('hair', 'gl'));
     expect(text(g2)).toContain('SDStudio 화면');
+    expect(text(g1)).toContain('op import_global');
+    // 지우기·이름 바꾸기 op 는 여전히 없음
+    for (const op of ['delete_group', 'delete_piece', 'rename_group']) {
+      const bad = await call(deps, { ops: [{ op, group: 'gonly', revision: 'r1.a.b' }] });
+      expect(bad.isError).toBe(true);
+    }
+    expect(index.globalPieceService.addLibrary).not.toHaveBeenCalled();
     expect(libJson(index.globalPieceService.library)).toBe(globalBefore);
     expect(pieceNames(s, 'hair')).toEqual(['long', 'short']);
   });
@@ -663,7 +700,11 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
     // <그룹.이름> 의 뜻은 형제 도구 piece_list 의 설명에 한 번만(2026-12-04)
     expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('<그룹.이름>');
     expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('multi 조각은 줄 하나를 무작위로');
-    expect(def.description).toContain('이름 변경·삭제·전역 조각은 못 함');
+    // 2026-12-08 조각 관리 넓히기 — 전역과의 그룹 복사만 열고 전역의 편집·삭제는 여전히 못 함
+    expect(def.description).toContain('이름 변경·삭제·전역 편집은 못 함');
+    expect(def.description).toContain('import_global·to_global(group, new_name?');
+    expect(def.description).toContain('to_global 단독');
+    expect(def.description.length).toBeLessThanOrEqual(600);
     expect(def.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
@@ -672,7 +713,9 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
     for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean', 'array']).toContain(prop.type);
-    expect(Object.keys(items)).toEqual(['op', 'group', 'name', 'names', 'text', 'multi', 'revision']);
+    expect(Object.keys(items)).toEqual(['op', 'group', 'name', 'names', 'text', 'multi', 'revision', 'new_name']);
+    expect(items.op.enum).toEqual(expect.arrayContaining(['import_global', 'to_global']));
+    expect(items.new_name.description.length).toBeLessThanOrEqual(100);
     expect(def.targetScenes!(def.parse({ ops: [{ op: 'edit_piece', group: 'g', name: 'n', text: 'x', revision: 'r1.a.b' }] }), {} as any)).toEqual([]);
   });
 });
@@ -827,5 +870,468 @@ describe('piece_edit — 개정 번호의 대체 값 "last_read"(2026-12-08)', (
     const l1 = await call(deps, { library_revision: 'last_read', ops: [{ op: 'add_group', group: 'pose' }] });
     expect(l1.isError).toBeFalsy();
     expect(s.library.has('pose')).toBe(true);
+  });
+});
+
+// ── 2026-12-08 조각 관리 넓히기 1단계 — 전역과의 그룹 복사(import_global·to_global, 더하기만·덮어쓰지 않음) ──
+
+describe('piece_edit — import_global(전역 그룹을 이 프로젝트로 복사)', () => {
+  test('받는 쪽에 그룹 없음: 통째로 깊은 사본(맨 끝), library_revision, 프로젝트 스택 1항목·전역 0, 이름표·알림·기록, 되돌리기', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const deps = depsWith(service, recs);
+    const before = libJson(s.library);
+    const globalBefore = libJson(index.globalPieceService.library);
+    const r = await call(deps, { library_revision: await libRev(deps), ops: [{ op: 'import_global', group: 'gonly' }] });
+    expect(r.isError).toBeFalsy();
+    expect(Array.from(s.library.keys())).toEqual(['hair', 'mood', 'gonly']);
+    const copied = s.library.get('gonly')!;
+    const src = index.globalPieceService.library.get('gonly') as PieceLibrary;
+    expect(copied).toBeInstanceOf(PieceLibrary);
+    expect(copied.pieces[0]).toBeInstanceOf(Piece);
+    expect(copied.toJSON().pieces).toEqual([{ name: 'x', prompt: 'gx', multi: undefined }]);
+    // 깊은 사본 — 그룹·조각 객체를 공유하지 않는다(프로젝트 쪽을 고쳐도 전역은 그대로)
+    expect(copied).not.toBe(src);
+    expect(copied.pieces[0]).not.toBe(src.pieces[0]);
+    runInAction(() => {
+      copied.pieces[0].prompt = 'changed';
+    });
+    expect(src.pieces[0].prompt).toBe('gx');
+    runInAction(() => {
+      copied.pieces[0].prompt = 'gx';
+    });
+    const d = data(r);
+    expect(d.ops).toEqual([{ at: 0, op: 'import_global', group: 'gonly', into: 'gonly', newGroup: true, added: ['x'], skipped: [], index: 2, changed: true }]);
+    expect(d.groups).toEqual([{ group: 'gonly', revision: await groupRev(deps, 'gonly') }]);
+    expect(d.globalGroups).toBeUndefined();
+    expect(d.notes).toContain(IMPORT_GLOBAL_NOTE(['gonly']));
+    const label = `에이전트: ${UNDO_TEXT.pieceGroupFromGlobal('gonly', '새로')}`;
+    expect(label).toBe('에이전트: 전역 조각그룹을 로컬로 복사(새로): gonly');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
+    expect(data(r).undo.label).toBe(label);
+    expect(recs).toHaveLength(1);
+    expect(recs[0]).toMatchObject({ tool: 'piece_edit', label, changedCount: 1, targets: ['gonly'] });
+    expect(recs[0].undoEntryId).toBe(service.entries(s).past[0].id);
+    expect(index.sessionService.reloadPieceLibraryDB).toHaveBeenCalledWith(s);
+    expect(index.globalPieceService.addLibrary).not.toHaveBeenCalled();
+    expect(libJson(index.globalPieceService.library)).toBe(globalBefore);
+    await service.undo(s);
+    expect(libJson(s.library)).toBe(before);
+  });
+
+  test('같은 이름 그룹: 없는 조각만 뒤에 더하고 겹친 이름은 건너뜀(받는 쪽 글 그대로), 그 그룹의 revision 필요, 전부 겹치면 바뀐 것 없음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const hr = await groupRev(deps, 'hair');
+    // 번호 없이 / library_revision 만 = 거절(같은 이름 그룹에 더하는 것이라 그 그룹의 번호)
+    for (const args of [{ ops: [{ op: 'import_global', group: 'hair' }] }, { library_revision: await libRev(deps), ops: [{ op: 'import_global', group: 'hair' }] }]) {
+      const bad = await call(deps, args);
+      expect(bad.isError).toBe(true);
+      expect(text(bad)).toContain(COPY_NEED_GROUP_REVISION('hair'));
+    }
+    const r = await call(deps, { ops: [{ op: 'import_global', group: 'hair', revision: hr }] });
+    expect(r.isError).toBeFalsy();
+    expect(s.library.get('hair')!.toJSON().pieces).toEqual([
+      { name: 'long', prompt: 'long hair', multi: undefined },
+      { name: 'short', prompt: 'short hair', multi: undefined },
+      { name: 'gl', prompt: 'global only piece', multi: undefined },
+    ]);
+    expect(data(r).ops[0]).toMatchObject({ op: 'import_global', group: 'hair', into: 'hair', newGroup: false, added: ['gl'], skipped: ['long'], changed: true });
+    const label = `에이전트: ${UNDO_TEXT.pieceGroupFromGlobal('hair', '병합')}`;
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
+    // 다시 = 전부 겹침 → 바뀐 것 없음(오류 아님·기록 없음)
+    const again = await call(deps, { ops: [{ op: 'import_global', group: 'hair', revision: await groupRev(deps, 'hair') }] });
+    expect(again.isError).toBeFalsy();
+    expect(data(again).changedCount).toBe(0);
+    expect(data(again).ops[0]).toMatchObject({ added: [], skipped: ['long', 'gl'], changed: false });
+    expect(data(again).undo.label).toBeNull();
+    expect(service.entries(s).past).toHaveLength(1);
+  });
+
+  test('new_name: 받는 쪽에 새 그룹(새 이름 방식), 이미 있는 이름·참조 문법 위반은 거절, 뒤 연산은 그 그룹에 번호 없이', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const lr = await libRev(deps);
+    const r = await call(deps, {
+      library_revision: lr,
+      ops: [
+        { op: 'import_global', group: 'hair', new_name: 'hair2' },
+        { op: 'add_piece', group: 'hair2', name: 'extra', text: 'e' },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(s.library.get('hair2')!.toJSON().pieces.map((p: any) => [p.name, p.prompt])).toEqual([
+      ['long', 'global long'],
+      ['gl', 'global only piece'],
+      ['extra', 'e'],
+    ]);
+    expect(s.library.get('hair')!.toJSON().pieces.map((p: any) => p.name)).toEqual(['long', 'short']);
+    expect(data(r).ops[0]).toMatchObject({ into: 'hair2', newGroup: true, added: ['long', 'gl'] });
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentPieceEdit(2)]);
+    // 하나면 화면 이름표의 「새 이름」
+    const one = await call(deps, { library_revision: await libRev(deps), ops: [{ op: 'import_global', group: 'gonly', new_name: 'g3' }] });
+    expect(one.isError).toBeFalsy();
+    expect(data(one).undo.label).toBe(`에이전트: ${UNDO_TEXT.pieceGroupFromGlobal('g3', '새 이름')}`);
+    const before = libJson(s.library);
+    const exists = await call(deps, { library_revision: await libRev(deps), ops: [{ op: 'import_global', group: 'gonly', new_name: 'mood' }] });
+    expect(exists.isError).toBe(true);
+    expect(text(exists)).toContain('같은 이름의 조각그룹이 이미 있습니다: mood');
+    const badName = await call(deps, { library_revision: await libRev(deps), ops: [{ op: 'import_global', group: 'gonly', new_name: 'a.b' }] });
+    expect(text(badName)).toContain('<그룹.이름> 으로 가리킬 수 없습니다');
+    expect(libJson(s.library)).toBe(before);
+  });
+
+  test('거절: 전역에 없는 그룹·전역을 읽지 못한 상태·새 그룹인데 library_revision 없음 — 아무것도 바꾸지 않음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = libJson(s.library);
+    const lr = await libRev(deps);
+    const missing = await call(deps, { library_revision: lr, ops: [{ op: 'import_global', group: 'nope' }] });
+    expect(missing.isError).toBe(true);
+    expect(text(missing)).toContain(GLOBAL_SOURCE_MISSING('nope'));
+    const noLib = await call(deps, { ops: [{ op: 'import_global', group: 'gonly' }] });
+    expect(text(noLib)).toContain(COPY_NEED_LIBRARY_REVISION('gonly'));
+    // 새 그룹이 되는데 그룹 번호를 준 경우도 같은 안내
+    const wrongRev = await call(deps, { library_revision: lr, ops: [{ op: 'import_global', group: 'gonly', revision: 'r1.a.b' }] });
+    expect(text(wrongRev)).toContain(COPY_NEED_LIBRARY_REVISION('gonly'));
+    index.globalPieceService.loadFailed = true;
+    try {
+      expect(globalPiecesUnreadableForAgent()).toBe(true);
+      const failed = await call(deps, { library_revision: lr, ops: [{ op: 'import_global', group: 'gonly' }] });
+      expect(failed.isError).toBe(true);
+      expect(text(failed)).toContain(GLOBAL_PIECES_UNREADABLE);
+    } finally {
+      index.globalPieceService.loadFailed = false;
+    }
+    // 조회가 없는 deps(옛 배선) = 확인할 수 없음 → 거절
+    const noProbe = await call({ ...deps, globalPieceLoadFailed: undefined }, { library_revision: lr, ops: [{ op: 'import_global', group: 'gonly' }] });
+    expect(text(noProbe)).toContain(GLOBAL_PIECES_UNREADABLE);
+    expect(libJson(s.library)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('번호: 읽은 뒤 사람이 그 그룹을 고치면 거절, "last_read" 는 읽기 전 거절·읽은 뒤 통과', async () => {
+    resetIssuedRevisionsForTest();
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const hr = await groupRev(deps, 'hair');
+    const hair = s.library.get('hair')!;
+    editPieceLibrary(s, hair, (g) => UNDO_TEXT.pieceAdd(g, 'bob'), () => appendPieceTo(hair, Piece.fromJSON(newPieceJSON('bob'))), { service });
+    const stale = await call(deps, { ops: [{ op: 'import_global', group: 'hair', revision: hr }] });
+    expect(stale.isError).toBe(true);
+    expect(data(stale).problems[0]).toEqual({ item: '「hair」 그룹', reason: REVISION_LIST_CHANGED });
+    resetIssuedRevisionsForTest();
+    const unread = await call(deps, { library_revision: 'last_read', ops: [{ op: 'import_global', group: 'gonly' }] });
+    expect(data(unread).problems[0].reason).toBe(REVISION_LIST_UNREAD);
+    await libRev(deps);
+    const ok = await call(deps, { library_revision: 'last_read', ops: [{ op: 'import_global', group: 'gonly' }] });
+    expect(ok.isError).toBeFalsy();
+    await groupRev(deps, 'hair');
+    const ok2 = await call(deps, { ops: [{ op: 'import_global', group: 'hair', revision: 'last_read' }] });
+    expect(ok2.isError).toBeFalsy();
+    expect(pieceNames(s, 'hair')).toEqual(['long', 'short', 'bob', 'gl']);
+  });
+
+  test('계획 모드: 바뀔 내용(더할·건너뛸 조각)만, 라이브러리·기록·전역 불변', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const before = libJson(s.library);
+    const plan = await call(deps, { ops: [{ op: 'import_global', group: 'hair', revision: await groupRev(deps, 'hair') }] }, { mode: 'plan' });
+    expect(data(plan).preview).toBe(true);
+    expect(data(plan).ops[0]).toMatchObject({ op: 'import_global', added: ['gl'], skipped: ['long'], changed: true });
+    expect(data(plan).notes).toContain(IMPORT_GLOBAL_NOTE(['hair']));
+    expect(libJson(s.library)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
+  });
+});
+
+describe('piece_edit — to_global(이 프로젝트 그룹을 전역으로 복사)', () => {
+  test('전역에 그룹 없음: 화면과 같은 addLibrary 로 깊은 사본, 전역 스택 1항목·프로젝트 0, 작업 공간 기록(전역 항목 id), 프로젝트 그대로, 되돌리기', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const wrecs: AgentWorkspaceActivityRecord[] = [];
+    const deps = depsWith(service, recs, wrecs);
+    const before = libJson(s.library);
+    const globalBefore = libJson(index.globalPieceService.library);
+    const r = await call(deps, { ops: [{ op: 'to_global', group: 'mood', revision: await groupRev(deps, 'mood') }] });
+    expect(r.isError).toBeFalsy();
+    const g = index.globalPieceService.library.get('mood') as PieceLibrary;
+    expect(g).toBeInstanceOf(PieceLibrary);
+    expect(g.toJSON().pieces).toEqual([{ name: 'happy', prompt: 'smile\nlaugh', multi: true }]);
+    expect(g).not.toBe(s.library.get('mood'));
+    expect(g.pieces[0]).not.toBe(s.library.get('mood')!.pieces[0]);
+    expect(index.globalPieceService.addLibrary).toHaveBeenCalledTimes(1);
+    expect(index.globalPieceService.addLibrary).toHaveBeenCalledWith('mood', g);
+    expect(index.globalPieceService.scheduleSave).toHaveBeenCalledTimes(1);
+    expect(libJson(s.library)).toBe(before);
+    const label = `에이전트: ${UNDO_TEXT.pieceGroupToGlobal('mood', '새로')}`;
+    expect(label).toBe('에이전트: 로컬 조각그룹을 전역으로 복사(새로): mood');
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past.map((e) => e.label)).toEqual([label]);
+    expect(service.entries(s).past).toHaveLength(0);
+    const d = data(r);
+    expect(d.ops).toEqual([{ at: 0, op: 'to_global', group: 'mood', into: 'mood', newGroup: true, added: ['happy'], skipped: [], index: 2, changed: true }]);
+    // 보낸 프로젝트 그룹의 번호(그대로)와 받은 전역 그룹의 번호
+    expect(d.groups).toEqual([{ group: 'mood', revision: await groupRev(deps, 'mood') }]);
+    expect(d.globalGroups).toEqual([{ group: 'mood', revision: await globalGroupRev(deps, 'mood') }]);
+    expect(d.notes).toContain(TO_GLOBAL_NOTE(['mood']));
+    expect(d.undo.label).toBe(label);
+    // 알림의 되돌리기 단추가 전역 항목을 보게 작업 공간 기록으로(프로젝트 기록 없음)
+    expect(recs).toHaveLength(0);
+    expect(wrecs).toHaveLength(1);
+    expect(wrecs[0]).toMatchObject({ tool: 'piece_edit', label, changedCount: 1, targets: ['mood'], project: '프로젝트' });
+    expect(wrecs[0].undoEntryId).toBe(service.entries(GLOBAL_UNDO_SCOPE).past[0].id);
+    expect(index.sessionService.reloadPieceLibraryDB).toHaveBeenCalledWith(s);
+    await service.undo(s);
+    expect(libJson(index.globalPieceService.library)).toBe(globalBefore);
+    expect(libJson(s.library)).toBe(before);
+  });
+
+  test('같은 이름 전역 그룹: 없는 조각만 더하고 저장 예약(addLibrary 아님), 전역의 겹친 조각 글 그대로, 전부 겹치면 바뀐 것 없음', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const r = await call(deps, { ops: [{ op: 'to_global', group: 'hair', revision: await groupRev(deps, 'hair') }] });
+    expect(r.isError).toBeFalsy();
+    const g = index.globalPieceService.library.get('hair') as PieceLibrary;
+    expect(g.toJSON().pieces).toEqual([
+      { name: 'long', prompt: 'global long', multi: undefined },
+      { name: 'gl', prompt: 'global only piece', multi: undefined },
+      { name: 'short', prompt: 'short hair', multi: undefined },
+    ]);
+    expect(g.pieces[2]).not.toBe(s.library.get('hair')!.pieces[1]);
+    expect(index.globalPieceService.addLibrary).not.toHaveBeenCalled();
+    expect(index.globalPieceService.scheduleSave).toHaveBeenCalledTimes(1);
+    expect(data(r).ops[0]).toMatchObject({ newGroup: false, added: ['short'], skipped: ['long'], changed: true });
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past.map((e) => e.label)).toEqual([`에이전트: ${UNDO_TEXT.pieceGroupToGlobal('hair', '병합')}`]);
+    expect(pieceNames(s, 'hair')).toEqual(['long', 'short']);
+    const again = await call(deps, { ops: [{ op: 'to_global', group: 'hair', revision: await groupRev(deps, 'hair') }] });
+    expect(again.isError).toBeFalsy();
+    expect(data(again).changedCount).toBe(0);
+    expect(data(again).ops[0]).toMatchObject({ added: [], skipped: ['long', 'short'], changed: false });
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(1);
+    expect(index.globalPieceService.scheduleSave).toHaveBeenCalledTimes(1);
+  });
+
+  test('new_name·여러 to_global 은 한 호출 = 전역 1항목, 다른 op 와 섞으면 거절, 이미 있는 전역 이름은 거절', async () => {
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const mr = await groupRev(deps, 'mood');
+    const hr = await groupRev(deps, 'hair');
+    const exists = await call(deps, { ops: [{ op: 'to_global', group: 'mood', new_name: 'gonly', revision: mr }] });
+    expect(exists.isError).toBe(true);
+    expect(text(exists)).toContain('같은 이름의 조각그룹이 이미 있습니다: gonly');
+    const mixed = await call(deps, {
+      ops: [
+        { op: 'to_global', group: 'mood', revision: mr },
+        { op: 'edit_piece', group: 'hair', name: 'long', text: 'x', revision: hr },
+      ],
+    });
+    expect(mixed.isError).toBe(true);
+    expect(text(mixed)).toContain(TO_GLOBAL_ALONE);
+    const mixed2 = await call(deps, { library_revision: await libRev(deps), ops: [{ op: 'import_global', group: 'gonly' }, { op: 'to_global', group: 'mood', revision: mr }] });
+    expect(text(mixed2)).toContain(TO_GLOBAL_ALONE);
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
+    expect(service.entries(s).past).toHaveLength(0);
+    const r = await call(deps, {
+      ops: [
+        { op: 'to_global', group: 'mood', new_name: 'mood2', revision: mr },
+        { op: 'to_global', group: 'hair', revision: hr },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(Array.from(index.globalPieceService.library.keys())).toEqual(['hair', 'gonly', 'mood2']);
+    const label = `에이전트: ${UNDO_TEXT.pieceGroupToGlobal('mood2, hair', '새 이름·병합')}`;
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past.map((e) => e.label)).toEqual([label]);
+    expect(service.entries(s).past).toHaveLength(0);
+    expect(data(r).globalGroups.map((g: any) => g.group)).toEqual(['mood2', 'hair']);
+    // 되돌리기 한 번에 둘 다
+    await service.undo(s);
+    expect(Array.from(index.globalPieceService.library.keys())).toEqual(['hair', 'gonly']);
+    expect((index.globalPieceService.library.get('hair') as PieceLibrary).pieces.map((p) => p.name)).toEqual(['long', 'gl']);
+  });
+
+  test('거절: 이 프로젝트에 없는 그룹·revision 없음·낡은 번호·전역 읽기 실패 / "last_read" 통과 / 계획 모드 불변', async () => {
+    resetIssuedRevisionsForTest();
+    const s = makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    const globalBefore = libJson(index.globalPieceService.library);
+    const noRev = await call(deps, { ops: [{ op: 'to_global', group: 'mood' }] });
+    expect(text(noRev)).toContain('revision(piece_list 의 groups[].revision)이 필요');
+    const missing = await call(deps, { ops: [{ op: 'to_global', group: 'nope', revision: 'r1.a.b' }] });
+    expect(missing.isError).toBe(true);
+    expect(text(missing)).toContain('「nope」 조각 그룹이 이 프로젝트');
+    // 전역에만 있는 그룹을 to_global 로 = 이 프로젝트에 없음(전역 편집이 아님)
+    const globalOnly = await call(deps, { ops: [{ op: 'to_global', group: 'gonly', revision: 'r1.a.b' }] });
+    expect(text(globalOnly)).toContain('「gonly」 조각 그룹이 이 프로젝트');
+    const unread = await call(deps, { ops: [{ op: 'to_global', group: 'mood', revision: 'last_read' }] });
+    expect(data(unread).problems[0].reason).toBe(REVISION_LIST_UNREAD);
+    const mr = await groupRev(deps, 'mood');
+    const mood = s.library.get('mood')!;
+    editPieceLibrary(s, mood, (g) => UNDO_TEXT.pieceAdd(g, 'sad'), () => appendPieceTo(mood, Piece.fromJSON(newPieceJSON('sad'))), { service });
+    const stale = await call(deps, { ops: [{ op: 'to_global', group: 'mood', revision: mr }] });
+    expect(data(stale).problems[0]).toEqual({ item: '「mood」 그룹', reason: REVISION_LIST_CHANGED });
+    await groupRev(deps, 'mood');
+    index.globalPieceService.loadFailed = true;
+    try {
+      const failed = await call(deps, { ops: [{ op: 'to_global', group: 'mood', revision: 'last_read' }] });
+      expect(text(failed)).toContain(GLOBAL_PIECES_UNREADABLE);
+    } finally {
+      index.globalPieceService.loadFailed = false;
+    }
+    const plan = await call(deps, { ops: [{ op: 'to_global', group: 'mood', revision: 'last_read' }] }, { mode: 'plan' });
+    expect(data(plan).preview).toBe(true);
+    expect(data(plan).ops[0]).toMatchObject({ op: 'to_global', newGroup: true, added: ['happy', 'sad'] });
+    expect(data(plan).globalGroups).toEqual([{ group: 'mood', revision: null }]);
+    expect(libJson(index.globalPieceService.library)).toBe(globalBefore);
+    expect(index.globalPieceService.addLibrary).not.toHaveBeenCalled();
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
+    const ok = await call(deps, { ops: [{ op: 'to_global', group: 'mood', revision: 'last_read' }] });
+    expect(ok.isError).toBeFalsy();
+    expect((index.globalPieceService.library.get('mood') as PieceLibrary).pieces.map((p) => p.name)).toEqual(['happy', 'sad']);
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(1);
+  });
+});
+
+describe('piece_edit — 그룹 복사의 순수 계산·확인 창 글', () => {
+  test('piecesToAdd: 받는 쪽에 없는 이름만(적힌 순서), 보내는 쪽 안의 같은 이름은 앞의 것만, 받는 쪽은 읽기만', () => {
+    const to = [{ name: 'a' }];
+    const r = piecesToAdd(
+      [
+        { name: 'a', prompt: 'A' },
+        { name: 'b', prompt: 'B', multi: true },
+        { name: 'b', prompt: 'B2' },
+        { name: 'c' },
+      ],
+      to,
+    );
+    expect(r.added).toEqual([
+      { name: 'b', prompt: 'B', multi: true },
+      { name: 'c', prompt: '' },
+    ]);
+    expect(r.skipped).toEqual(['a', 'b']);
+    expect(to).toEqual([{ name: 'a' }]);
+  });
+
+  test('확인 창: 어디서 어디로·새 그룹·더할/건너뛸 조각 수', () => {
+    const t = buildAgentConfirmText({
+      tool: 'piece_edit',
+      summary: '조각 편집 2개 연산',
+      preview: {
+        ops: [
+          { at: 0, op: 'import_global', group: 'gonly', into: 'g2', newGroup: true, added: ['x'], skipped: [], changed: true },
+          { at: 1, op: 'import_global', group: 'hair', into: 'hair', newGroup: false, added: ['gl'], skipped: ['long'], changed: true },
+        ],
+      },
+      seconds: 45,
+    });
+    expect(t).toContain('· 전역 「gonly」 → 프로젝트 「g2」 새 그룹으로 복사(조각 1개)');
+    expect(t).toContain('· 전역 「hair」의 조각 1개를 프로젝트 「hair」에 더함 (겹쳐서 건너뜀 1개)');
+    const t2 = buildAgentConfirmText({
+      tool: 'piece_edit',
+      summary: '조각 편집 1개 연산',
+      preview: { ops: [{ at: 0, op: 'to_global', group: 'mood', into: 'mood', newGroup: false, added: ['a', 'b'], skipped: [], changed: true }] },
+      seconds: 45,
+    });
+    expect(t2).toContain('· 프로젝트 「mood」의 조각 2개를 전역 「mood」에 더함');
+    expect(t2).not.toContain('건너뜀');
+  });
+});
+
+describe('agentPieceGlobalApp — 앱 쪽 창(가짜 전역 서비스)', () => {
+  test('새 그룹 = 서비스 addLibrary, 더하기 = 그룹 끝에 사본 + scheduleSave, 바깥 이름표 하나로 전역 1항목, 돌려준 id = 그 항목', () => {
+    const s = makeSession();
+    const service = makeService();
+    const id = sendPieceGroupsToGlobalForAgent(
+      s,
+      [
+        { kind: 'new_group', group: 'pose', pieces: [{ name: 'a', prompt: 'pa', multi: true }], how: '새로' },
+        { kind: 'append', group: 'hair', pieces: [{ name: 'short', prompt: 'p', multi: false }] },
+      ],
+      'L',
+      { service },
+    );
+    const past = service.entries(GLOBAL_UNDO_SCOPE).past;
+    expect(past.map((e) => e.label)).toEqual(['L']);
+    expect(id).toBe(past[0].id);
+    expect(service.entries(s).past).toHaveLength(0);
+    expect(index.globalPieceService.addLibrary).toHaveBeenCalledTimes(1);
+    expect(index.globalPieceService.addLibrary.mock.calls[0][0]).toBe('pose');
+    expect(index.globalPieceService.addLibrary.mock.calls[0][1]).toBeInstanceOf(PieceLibrary);
+    // addLibrary 의 저장 예약 1 + 더하기의 저장 예약 1
+    expect(index.globalPieceService.scheduleSave).toHaveBeenCalledTimes(2);
+    expect((index.globalPieceService.library.get('pose') as PieceLibrary).toJSON().pieces).toEqual([{ name: 'a', prompt: 'pa', multi: true }]);
+    expect((index.globalPieceService.library.get('hair') as PieceLibrary).pieces.map((p) => p.name)).toEqual(['long', 'gl', 'short']);
+  });
+
+  test('사람의 「로컬 → 전역 복사」(editPieceGroups + addLibrary / 끝에 붙이기 + scheduleSave)와 같은 전역 결과·같은 스택', () => {
+    // 사람 경로(PieceEditor.copyToOtherScope 의 recordTarget·doFullCopy·doMerge(건너뛰기)를 그대로 옮김)
+    const s1 = makeSession();
+    const human = makeService();
+    const src = s1.library.get('mood')!;
+    editPieceGroups(s1, index.globalPieceService.library, ['mood'], UNDO_TEXT.pieceGroupToGlobal('mood', '새로'), () => {
+      const cloned = PieceLibrary.fromJSON(src.toJSON());
+      cloned.name = 'mood';
+      index.globalPieceService.addLibrary('mood', cloned);
+    }, { service: human });
+    const hairSrc = s1.library.get('hair')!;
+    editPieceGroups(s1, index.globalPieceService.library, ['hair'], UNDO_TEXT.pieceGroupToGlobal('hair', '병합'), () => {
+      const target = index.globalPieceService.library.get('hair') as PieceLibrary;
+      runInAction(() => {
+        for (const p of hairSrc.pieces) if (!target.pieces.some((t) => t.name === p.name)) target.pieces.push(Piece.fromJSON(p.toJSON()));
+      });
+      index.globalPieceService.scheduleSave();
+    }, { service: human });
+    const humanGlobal = libJson(index.globalPieceService.library);
+    const humanStack = human.entries(GLOBAL_UNDO_SCOPE).past.length;
+
+    // 에이전트 경로(piece_edit 두 번 — to_global 은 한 호출 1항목)
+    makeSession();
+    const service = makeService();
+    const deps = depsWith(service);
+    return (async () => {
+      expect((await call(deps, { ops: [{ op: 'to_global', group: 'mood', revision: await groupRev(deps, 'mood') }] })).isError).toBeFalsy();
+      expect((await call(deps, { ops: [{ op: 'to_global', group: 'hair', revision: await groupRev(deps, 'hair') }] })).isError).toBeFalsy();
+      expect(libJson(index.globalPieceService.library)).toBe(humanGlobal);
+      expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(humanStack);
+    })();
+  });
+
+  test('전역을 읽지 못한 상태·조회가 던짐·이미 있는 새 그룹 이름 = 아무것도 하지 않고 던짐(기록 없음)', () => {
+    const s = makeSession();
+    const service = makeService();
+    const globalBefore = libJson(index.globalPieceService.library);
+    index.globalPieceService.loadFailed = true;
+    try {
+      expect(() => sendPieceGroupsToGlobalForAgent(s, [{ kind: 'new_group', group: 'pose', pieces: [], how: '새로' }], 'L', { service })).toThrow();
+    } finally {
+      index.globalPieceService.loadFailed = false;
+    }
+    Object.defineProperty(index.globalPieceService, 'loadFailed', {
+      configurable: true,
+      get: () => {
+        throw new Error('boom');
+      },
+    });
+    try {
+      expect(globalPiecesUnreadableForAgent()).toBe(true);
+    } finally {
+      Object.defineProperty(index.globalPieceService, 'loadFailed', { configurable: true, writable: true, value: false });
+    }
+    expect(() => sendPieceGroupsToGlobalForAgent(s, [{ kind: 'new_group', group: 'gonly', pieces: [], how: '새로' }], 'L', { service })).toThrow('이미');
+    expect(index.globalPieceService.addLibrary).not.toHaveBeenCalled();
+    expect(libJson(index.globalPieceService.library)).toBe(globalBefore);
+    expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
   });
 });

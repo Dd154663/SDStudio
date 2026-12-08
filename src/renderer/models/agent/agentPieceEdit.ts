@@ -1,8 +1,17 @@
 // AI 에이전트 A4 파트 5 — piece_edit(이 프로젝트의 프롬프트 조각 편집: 그룹 추가·조각 추가·조각 글/multi 고치기).
 // 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
-// · 범위 = **이 프로젝트의 조각만**(session.library). 전역 조각(모든 프로젝트 공용)을 가리키는 요청은 거부한다(사유 안내 — 전역 조각은
-//   SDStudio 화면에서). 조각 이름 바꾸기(씬에 적힌 <그룹.조각> 참조가 따라 바뀌지 않아 그 조각을 쓰던 씬이 조용히 깨짐)·조각/그룹 삭제
+// · 범위 = **이 프로젝트의 조각만**(session.library). 전역 조각(모든 프로젝트 공용)을 고치는 요청은 거부한다(사유 안내 — 전역 조각은
+//   SDStudio 화면에서). 예외는 그룹 복사 둘(2026-12-08 사용자 결정 — 더하기만, 아무것도 덮어쓰지 않음):
+//     import_global = 전역 그룹 하나를 이 프로젝트로, to_global = 이 프로젝트 그룹 하나를 전역으로(프로젝트 쪽은 그대로). 화면 「복사」와 같은
+//     그룹 단위 깊은 사본. 받는 쪽에 같은 이름의 그룹이 없으면(또는 new_name) 새 그룹(맨 끝), 있으면 그 그룹에 없는 이름의 조각만 뒤에 더하고
+//     겹치는 조각은 건너뛴다(받는 쪽 글 불변 — 화면 「병합(겹치는 조각 건너뛰기)」와 같은 결과, 계산은 이 파일의 piecesToAdd). new_name 이 이미
+//     있으면 거절. 더할 것이 없으면 바뀐 것 없음. 전역을 읽지 못한 상태(deps.globalPieceLoadFailed)면 두 op 모두 거절.
+//     번호: import_global 이 있던 프로젝트 그룹에 더하면 그 그룹의 revision, 새 그룹이면 library_revision. to_global 은 보내는 그룹의 revision
+//     (전역 쪽 번호는 받지 않음 — 더하기만이라). 되돌리기: import_global = 다른 op 와 함께 프로젝트 스택 1항목, to_global = 실행기
+//     sendPiecesToGlobal(앱 쪽 models/agentPieceGlobalApp.ts — 사람의 「로컬 → 전역 복사」와 같은 기록·저장 길)로 전역 스택 1항목. 그래서
+//     to_global 은 다른 종류의 op 와 한 호출에 섞지 않는다(parse 가 거절). 복사한 글은 사람이 쓴 글을 옮길 뿐이라 작성 방식 검사에 넣지 않는다.
+//   조각 이름 바꾸기(씬에 적힌 <그룹.조각> 참조가 따라 바뀌지 않아 그 조각을 쓰던 씬이 조용히 깨짐)·조각/그룹 삭제
 //   (사람에게 확인 창이 뜸)은 넣지 않는다. 그룹끼리의 순서도 다루지 않는다(화면도 되돌리기 기록도 없음).
 // · 조각 순서(order — 빈 곳 메우기 1차): 그 그룹의 조각 이름 **전부**를 새 순서로(순열 — 빠짐·없음·겹침은 각각 사유). 같은 이름의 조각이
 //   여럿인 그룹은 이름으로 자리를 가릴 수 없어 거부한다. 지금 순서와 같으면 바뀐 것 없음. 실행은 화면의 조각 끌어 옮기기와 같은 자료(같은
@@ -48,18 +57,22 @@ import {
   WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
 } from './agentWriteShared';
-import type { AgentPieceLabelOp, AgentPieceStep, Prepared, WriteProblem } from './agentWriteShared';
+import type { AgentGlobalPieceStep, AgentPieceCopy, AgentPieceLabelOp, AgentPieceStep, Prepared, WriteProblem } from './agentWriteShared';
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 import type { AgentPieceLibraryView, AgentReadDeps, AgentSessionView } from './agentReadTools';
 
-export const PIECE_EDIT_OP_NAMES = ['add_group', 'add_piece', 'edit_piece', 'order'] as const;
+export const PIECE_EDIT_OP_NAMES = ['add_group', 'add_piece', 'edit_piece', 'order', 'import_global', 'to_global'] as const;
 export type PieceEditOpName = (typeof PIECE_EDIT_OP_NAMES)[number];
 
 export type PieceEditOp =
   | { op: 'add_group'; group: string }
   | { op: 'add_piece'; group: string; name: string; text?: string; multi?: boolean; revision?: string }
   | { op: 'edit_piece'; group: string; name: string; text?: string; multi?: boolean; revision?: string }
-  | { op: 'order'; group: string; names: string[]; revision?: string };
+  | { op: 'order'; group: string; names: string[]; revision?: string }
+  /** 전역 그룹 group 을 이 프로젝트로 복사(받는 그룹 = new_name ?? group). revision = 같은 이름의 프로젝트 그룹에 더할 때 그 그룹의 번호 */
+  | { op: 'import_global'; group: string; new_name?: string; revision?: string }
+  /** 이 프로젝트의 그룹 group 을 전역으로 복사(받는 그룹 = new_name ?? group). revision = 보내는 프로젝트 그룹의 번호 */
+  | { op: 'to_global'; group: string; new_name?: string; revision?: string };
 
 /** order 의 names 개수 상한(그룹 하나의 조각 전부) */
 export const PIECE_ORDER_MAX = 1000;
@@ -69,20 +82,31 @@ export interface PieceEditInput {
   ops: PieceEditOp[];
 }
 
-type OpKey = 'name' | 'names' | 'text' | 'multi' | 'revision';
-const OP_KEYS: readonly OpKey[] = ['name', 'names', 'text', 'multi', 'revision'];
+type OpKey = 'name' | 'names' | 'text' | 'multi' | 'revision' | 'new_name';
+const OP_KEYS: readonly OpKey[] = ['name', 'names', 'text', 'multi', 'revision', 'new_name'];
 const OP_NEEDS: Readonly<Record<PieceEditOpName, readonly OpKey[]>> = {
   add_group: [],
   add_piece: ['name'],
   edit_piece: ['name'],
   order: ['names'],
+  import_global: [],
+  to_global: [],
 };
 const OP_OPTIONAL: Readonly<Record<PieceEditOpName, readonly OpKey[]>> = {
   add_group: [],
   add_piece: ['text', 'multi', 'revision'],
   edit_piece: ['text', 'multi', 'revision'],
   order: ['revision'],
+  import_global: ['new_name', 'revision'],
+  to_global: ['new_name', 'revision'],
 };
+
+/** 그룹 복사 op(import_global·to_global) */
+const isCopyOp = (op: PieceEditOp): op is Extract<PieceEditOp, { op: 'import_global' | 'to_global' }> =>
+  op.op === 'import_global' || op.op === 'to_global';
+
+/** 그룹 복사의 받는 그룹 이름(new_name 은 화면의 이름 입력 창처럼 앞뒤 공백을 지운 값) */
+const copyTargetOf = (op: { group: string; new_name?: string }): string => (op.new_name !== undefined ? op.new_name.trim() : op.group);
 
 const ORDER_SHOW = 10;
 const listedNames = (list: readonly string[]) => {
@@ -127,6 +151,9 @@ const refOf = (group: string, name: string) => `<${group}.${name}>`;
 export const NEED_LIBRARY_REVISION =
   "op 'add_group' 이 있으면 library_revision(piece_list 의 libraryRevision)이 필요합니다.";
 
+export const TO_GLOBAL_ALONE =
+  "op 'to_global' 은 다른 종류의 op 와 한 호출에 섞을 수 없습니다(되돌리기 기록이 전역과 이 프로젝트로 나뉨) — to_global 만 따로 부르세요.";
+
 export function parsePieceEdit(args: unknown): PieceEditInput {
   const obj = readArgs(args, ['library_revision', 'ops']);
   const libraryRevision = itemString(obj, 'library_revision', '입력', REVISION_MAX_LENGTH, { nonEmpty: true });
@@ -154,22 +181,43 @@ export function parsePieceEdit(args: unknown): PieceEditInput {
       created = created.concat([group.trim()]);
       return { op: n, group };
     }
-    const revisionOf = (rev: string | undefined) => {
-      const fresh = created.includes(group);
+    // key = 번호를 대조하는 프로젝트 그룹(보통 group, import_global 은 받는 그룹). required false = 있어야 하는지는 준비 단계가 정함
+    const revisionOf = (rev: string | undefined, key: string = group, required = true) => {
+      const fresh = created.includes(key);
       if (fresh && rev !== undefined) {
-        throw new ActionInputError(`${w}: 「${group}」 은 이 호출의 앞 연산(add_group)에서 만드는 그룹이라 revision 을 쓰지 않습니다.`);
+        throw new ActionInputError(`${w}: 「${key}」 은 이 호출의 앞 연산(add_group 등)에서 만드는 그룹이라 revision 을 쓰지 않습니다.`);
       }
-      if (!fresh && rev === undefined) {
+      if (required && !fresh && rev === undefined) {
         throw new ActionInputError(`${w}: op '${n}' 에는 그 그룹의 revision(piece_list 의 groups[].revision)이 필요합니다.`);
       }
       if (rev !== undefined) {
-        const seen = revisions.find(([g]) => g === group);
+        const seen = revisions.find(([g]) => g === key);
         if (seen && seen[1] !== rev) {
-          throw new ActionInputError(`${w}: 같은 그룹 「${group}」 을 건드리는 연산은 같은 revision 을 씁니다(앞 연산과 다름).`);
+          throw new ActionInputError(`${w}: 같은 그룹 「${key}」 을 건드리는 연산은 같은 revision 을 씁니다(앞 연산과 다름).`);
         }
-        if (!seen) revisions = revisions.concat([[group, rev]]);
+        if (!seen) revisions = revisions.concat([[key, rev]]);
       }
     };
+    if (n === 'import_global' || n === 'to_global') {
+      const newName = itemString(o, 'new_name', w, PIECE_GROUP_MAX_LENGTH, { nonEmpty: true });
+      const revision = itemString(o, 'revision', w, REVISION_MAX_LENGTH, { nonEmpty: true });
+      if (n === 'to_global') {
+        // 보내는 프로젝트 그룹을 읽었는가 — 언제나 그 그룹의 번호(to_global 은 다른 op 와 섞이지 않아 같은 호출에서 만든 그룹이 없다)
+        revisionOf(revision);
+      } else {
+        // 받는 프로젝트 그룹이 있으면 그 그룹의 번호, 없으면(새 그룹) library_revision — 있고 없음은 준비 단계가 지금 라이브러리로 정한다
+        const target = copyTargetOf({ group, ...(newName !== undefined ? { new_name: newName } : {}) });
+        revisionOf(revision, target, false);
+        // new_name 의 그룹은 언제나 새로 만든다(이미 있으면 준비 단계가 거절) — 뒤 연산은 번호 없이
+        if (newName !== undefined) created = created.concat([target]);
+      }
+      return {
+        op: n,
+        group,
+        ...(newName !== undefined ? { new_name: newName } : {}),
+        ...(revision !== undefined ? { revision } : {}),
+      };
+    }
     if (n === 'order') {
       const names = readOrderNames(o, w, PIECE_NAME_MAX_LENGTH, PIECE_ORDER_MAX);
       const revision = itemString(o, 'revision', w, REVISION_MAX_LENGTH, { nonEmpty: true });
@@ -194,6 +242,10 @@ export function parsePieceEdit(args: unknown): PieceEditInput {
       ...(revision !== undefined ? { revision } : {}),
     };
   });
+  // to_global 은 전역 스택, 나머지는 프로젝트 스택에 기록된다 — 한 호출 = 되돌리기 1항목을 지키려고 섞지 않는다
+  if (ops.some((op) => op.op === 'to_global') && ops.some((op) => op.op !== 'to_global')) {
+    throw new ActionInputError(TO_GLOBAL_ALONE);
+  }
   return { libraryRevision, ops };
 }
 
@@ -225,6 +277,14 @@ export interface PieceEditOpView {
   alsoInGlobal?: boolean;
   /** add_piece: 같은 <그룹.이름> 의 전역 조각이 있어 이제 이 조각이 먼저 쓰임(그 전역 조각을 쓰던 씬의 프롬프트가 바뀜) */
   shadowsGlobal?: boolean;
+  /** import_global·to_global: 받는 쪽 그룹 이름(import_global = 이 프로젝트, to_global = 전역) */
+  into?: string;
+  /** import_global·to_global: 받는 쪽에 새 그룹을 만듦(false = 같은 이름 그룹에 없던 조각만 더함) */
+  newGroup?: boolean;
+  /** import_global·to_global: 받는 쪽에 더한(더할) 조각 이름 */
+  added?: string[];
+  /** import_global·to_global: 받는 쪽에 같은 이름이 있어 건너뛴 조각 이름(받는 쪽 글은 그대로) */
+  skipped?: string[];
   changed: boolean;
 }
 
@@ -243,6 +303,10 @@ interface PieceEditPlan {
   session: AgentSessionView;
   libraryRevision: string;
   steps: AgentPieceStep[];
+  /** to_global 의 전역 단계(있으면 steps 는 비어 있다 — 섞지 않음) */
+  globalSteps: AgentGlobalPieceStep[];
+  /** to_global 이 건드린 전역 그룹(받는 쪽 — 결과의 전역 번호) */
+  globalTouched: string[];
   views: PieceEditOpView[];
   /** 건드린 그룹(적힌 순서, 겹치지 않게) */
   touched: string[];
@@ -253,7 +317,7 @@ interface PieceEditPlan {
 }
 
 export const GLOBAL_GROUP_REASON = (group: string) =>
-  `「${group}」 은 이 프로젝트에 없는 전역 조각 그룹입니다 — 이 도구는 이 프로젝트의 조각만 고칩니다. 전역 조각(모든 프로젝트 공용)은 SDStudio 화면의 프롬프트조각 편집 창(「전역」)에서 고쳐 달라고 사용자에게 알려 주세요.`;
+  `「${group}」 은 이 프로젝트에 없는 전역 조각 그룹입니다 — 이 도구는 이 프로젝트의 조각만 고칩니다(전역 그룹을 이 프로젝트로 가져오려면 op import_global). 전역 조각(모든 프로젝트 공용)은 SDStudio 화면의 프롬프트조각 편집 창(「전역」)에서 고쳐 달라고 사용자에게 알려 주세요.`;
 
 export const GLOBAL_PIECE_REASON = (group: string, name: string) =>
   `${refOf(group, name)} 는 이 프로젝트가 아니라 전역 조각입니다(이 프로젝트의 「${group}」 그룹에는 「${name}」 조각이 없음) — 이 도구는 이 프로젝트의 조각만 고칩니다. 전역 조각은 SDStudio 화면의 프롬프트조각 편집 창(「전역」)에서 고쳐 달라고 사용자에게 알려 주세요.`;
@@ -277,6 +341,55 @@ export const PIECE_ORDER_DUPLICATE_NAMES = (group: string, dup: readonly string[
 
 export const PIECE_ORDER_PROBLEM = (group: string, detail: string) =>
   `order 의 names 는 「${group}」 그룹의 조각 이름 전부를 한 번씩 넣은 새 순서여야 합니다(그 연산 직전 기준) — ${detail}. piece_list 의 순서를 고쳐서 넣으세요.`;
+
+export const GLOBAL_PIECES_UNREADABLE =
+  '전역 조각 파일을 읽지 못한 상태라(SDStudio 가 전역 조각 쓰기를 막음) 전역과의 그룹 복사를 하지 않았습니다. 사용자에게 전역 조각 파일 상태를 확인해 달라고 알려 주세요.';
+
+export const GLOBAL_COPY_UNAVAILABLE = '이 SDStudio 에서는 조각 그룹을 전역으로 복사할 수 없습니다.';
+
+export const GLOBAL_SOURCE_MISSING = (group: string) =>
+  `전역에 「${group}」 조각 그룹이 (그 연산 직전에) 없습니다. piece_list(scope global)로 그룹 이름을 확인하세요.`;
+
+export const COPY_NEED_GROUP_REVISION = (group: string) =>
+  `이 프로젝트에 같은 이름의 「${group}」 그룹이 있어 그 그룹에 없는 조각만 더합니다 — 그 그룹의 revision(piece_list 의 groups[].revision)이 필요합니다.`;
+
+export const COPY_NEED_LIBRARY_REVISION = (group: string) =>
+  `이 프로젝트에 「${group}」 그룹이 없어 새 그룹으로 복사합니다 — revision 대신 최상위 library_revision(piece_list 의 libraryRevision)이 필요합니다.`;
+
+/** import_global 뒤의 알림 — 불러온 사본이 먼저 쓰이고 전역을 고쳐도 반영되지 않음(가려짐 알림과 같은 말투) */
+export const IMPORT_GLOBAL_NOTE = (groups: readonly string[]) =>
+  `${groups.map((g) => `「${g}」`).join(', ')}: 불러온 조각은 이 프로젝트의 사본입니다 — 프롬프트에서는 같은 <그룹.이름> 의 전역 조각보다 이 프로젝트의 것이 먼저 쓰이고, 앞으로 전역 조각을 고쳐도 이 프로젝트에는 반영되지 않습니다.`;
+
+/** to_global 뒤의 알림 */
+export const TO_GLOBAL_NOTE = (groups: readonly string[]) =>
+  `전역 ${groups.map((g) => `「${g}」`).join(', ')}: 이제 모든 프로젝트가 이 전역 그룹의 조각을 <그룹.이름> 으로 쓸 수 있습니다(같은 <그룹.이름> 의 프로젝트 조각이 있는 프로젝트에서는 그 프로젝트의 것이 먼저 쓰임). 이 프로젝트의 그룹은 그대로입니다.`;
+
+/** 복사로 옮기는 조각의 값 — multi 는 원본 값 그대로(없으면 없음 — 화면 복사의 toJSON 사본과 같은 저장 모양) */
+function rawPieceCopy(p: { name: string; prompt?: string; multi?: boolean }): AgentPieceCopy {
+  return { name: p.name, prompt: p.prompt ?? '', ...(p.multi !== undefined ? { multi: p.multi } : {}) };
+}
+
+/**
+ * 받는 쪽 조각(to)에 없는 이름의 조각만 from 에서 골라 사본으로(적힌 순서). 이름이 겹치면 건너뛴다 — from 안에서 같은 이름이 여럿이면
+ * 앞의 것만(화면 「병합(겹치는 조각 건너뛰기)」가 앞에서부터 하나씩 붙이며 보는 것과 같은 결과). 받는 쪽 조각은 읽기만.
+ */
+export function piecesToAdd(
+  from: readonly { name: string; prompt?: string; multi?: boolean }[],
+  to: readonly { name: string }[],
+): { added: AgentPieceCopy[]; skipped: string[] } {
+  let names = to.map((p) => p.name);
+  let added: AgentPieceCopy[] = [];
+  let skipped: string[] = [];
+  for (const p of from) {
+    if (names.includes(p.name)) {
+      skipped = skipped.concat([p.name]);
+      continue;
+    }
+    names = names.concat([p.name]);
+    added = added.concat([rawPieceCopy(p)]);
+  }
+  return { added, skipped };
+}
 
 export const PIECE_TEXT_NOTE =
   '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로입니다 — 결과는 scene_list 의 preview 로 확인할 수 있음).';
@@ -305,19 +418,43 @@ export function preparePieceEdit(
     if (bad) problems = problems.concat([{ item: '조각 라이브러리(그룹 목록)', reason: bad }]);
   }
   let checked: string[] = [];
-  for (const op of input.ops) {
-    if (op.op === 'add_group' || op.revision === undefined || checked.includes(op.group)) continue;
-    checked = checked.concat([op.group]);
-    const lib = live.get(op.group);
+  // 그 이름의 그룹을 이 호출의 앞 연산이 새로 만드는가(add_group·새 그룹이 되는 import_global — 그 그룹에는 번호 없이)
+  const createdBefore = (at: number, name: string) =>
+    input.ops
+      .slice(0, at)
+      .some((o) => (o.op === 'add_group' && o.group.trim() === name) || (o.op === 'import_global' && copyTargetOf(o) === name && !live.has(name)));
+  input.ops.forEach((op, at) => {
+    if (op.op === 'add_group') return;
+    // import_global 의 번호: 받는 프로젝트 그룹이 있으면 그 그룹의 revision, 없으면(새 그룹) library_revision — 있고 없음은 지금 라이브러리로
+    if (op.op === 'import_global') {
+      const target = copyTargetOf(op);
+      if (!live.has(target)) {
+        if (op.revision !== undefined || (input.libraryRevision === undefined && !createdBefore(at, target))) {
+          problems = problems.concat([{ item: `ops[${at}] 「${target}」 그룹`, reason: COPY_NEED_LIBRARY_REVISION(target) }]);
+        }
+        return;
+      }
+      // new_name 이 이미 있는 이름이면 아래 이름 검사가 사유로 거절한다(번호와 무관)
+      if (op.new_name !== undefined) return;
+      if (op.revision === undefined) {
+        problems = problems.concat([{ item: `ops[${at}] 「${target}」 그룹`, reason: COPY_NEED_GROUP_REVISION(target) }]);
+        return;
+      }
+    }
+    if (op.revision === undefined) return;
+    const key = op.op === 'import_global' ? copyTargetOf(op) : op.group;
+    if (checked.includes(key)) return;
+    checked = checked.concat([key]);
+    const lib = live.get(key);
     if (!lib) {
       problems = problems.concat([
-        { item: `「${op.group}」 그룹`, reason: globalHas(global, op.group) ? GLOBAL_GROUP_REASON(op.group) : groupNotFound(session, op.group) },
+        { item: `「${key}」 그룹`, reason: op.op !== 'to_global' && globalHas(global, key) ? GLOBAL_GROUP_REASON(key) : groupNotFound(session, key) },
       ]);
-      continue;
+      return;
     }
-    const bad = listRevisionProblem(op.revision, pieceGroupRevision(project, 'project', op.group, lib));
-    if (bad) problems = problems.concat([{ item: `「${op.group}」 그룹`, reason: bad }]);
-  }
+    const bad = listRevisionProblem(op.revision, pieceGroupRevision(project, 'project', key, lib));
+    if (bad) problems = problems.concat([{ item: `「${key}」 그룹`, reason: bad }]);
+  });
   if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
 
   // 사본(일반 객체) — multi 는 undefined 와 false 를 같게(생성 규칙·개정 번호와 같은 뜻)
@@ -325,13 +462,30 @@ export function preparePieceEdit(
     name,
     pieces: (lib?.pieces ?? []).map((p) => ({ name: p.name, prompt: p.prompt ?? '', multi: !!p.multi })),
   }));
+  // 전역 사본(to_global 이 차례로 더하는 것을 뒤 연산이 보게)
+  let globalGroups: GroupCopy[] = Array.from(global.entries()).map(([name, lib]) => ({
+    name,
+    pieces: (lib?.pieces ?? []).map((p) => ({ name: p.name, prompt: p.prompt ?? '', multi: !!p.multi })),
+  }));
   let steps: AgentPieceStep[] = [];
+  let globalSteps: AgentGlobalPieceStep[] = [];
   let views: PieceEditOpView[] = [];
   let edits: PromptFieldEdit[] = [];
   let touched: string[] = [];
+  let globalTouched: string[] = [];
   const touch = (g: string) => {
     if (!touched.includes(g)) touched = touched.concat([g]);
   };
+  // 전역을 읽지 못한 상태 — 조회가 없으면 확인할 수 없는 것으로 본다(성공한 것처럼 답하지 않는 쪽)
+  const globalUnreadable = () => {
+    try {
+      return deps.globalPieceLoadFailed ? deps.globalPieceLoadFailed() === true : true;
+    } catch {
+      return true;
+    }
+  };
+  // 사본(groups·globalGroups) 안의 조각 모양 — multi 는 undefined 와 false 를 같게
+  const copyOf = (p: { name: string; prompt?: string; multi?: boolean }): PieceCopy => ({ name: p.name, prompt: p.prompt ?? '', multi: !!p.multi });
   const fail = (at: number, op: PieceEditOp, reason: string): Prepared<PieceEditPlan> => ({
     ok: false,
     result: refusal(ALL_OR_NOTHING_HEAD, [{ item: `ops[${at}](${at + 1}번째 연산) ${op.op}`, reason }]),
@@ -340,6 +494,58 @@ export function preparePieceEdit(
 
   for (let at = 0; at < input.ops.length; at++) {
     const op = input.ops[at];
+    if (op.op === 'import_global' || op.op === 'to_global') {
+      if (globalUnreadable()) return fail(at, op, GLOBAL_PIECES_UNREADABLE);
+      if (op.op === 'to_global' && deps.writer && !deps.writer.sendPiecesToGlobal) return fail(at, op, GLOBAL_COPY_UNAVAILABLE);
+      const toGlobal = op.op === 'to_global';
+      // 보내는 쪽·받는 쪽(사본) — import_global = 전역 → 이 프로젝트, to_global = 이 프로젝트 → 전역
+      const from = toGlobal ? groups.find((g) => g.name === op.group) : globalGroups.find((g) => g.name === op.group);
+      if (!from) return fail(at, op, toGlobal ? groupNotFound(session, op.group) : GLOBAL_SOURCE_MISSING(op.group));
+      // 옮기는 값은 보내는 쪽 원본에서 그대로(multi 가 없으면 없음 — 화면의 toJSON 사본과 같게). 한 호출 안에서 보내는 쪽은 바뀌지 않는다
+      // (to_global 은 다른 op 와 섞이지 않아 이 프로젝트를 고치지 않고, import_global 은 전역을 고치지 않음)
+      const sourcePieces: AgentPieceCopy[] = ((toGlobal ? live : global).get(op.group)?.pieces ?? []).map(rawPieceCopy);
+      const receiving = toGlobal ? globalGroups : groups;
+      const target = copyTargetOf(op);
+      if (op.new_name !== undefined) {
+        // 새 이름 = 받는 쪽에 새 그룹(이미 있으면 화면의 이름 입력 창과 같은 「같은 이름」 사유로 거절) + 참조 문법
+        const problem =
+          validateName(target, pieceGroupNameRules((n) => receiving.some((g) => g.name === n))) ?? pieceReferenceNameProblem(target, 'group');
+        if (problem) return fail(at, op, problem);
+      }
+      const ri = receiving.findIndex((g) => g.name === target);
+      let next: GroupCopy[];
+      let view: PieceEditOpView;
+      if (ri < 0) {
+        // 받는 쪽에 그 이름이 없음 = 통째로 새 그룹(맨 끝 — 화면의 통째로 복사와 같음, 조각은 깊은 사본)
+        const pieces = sourcePieces;
+        const how = op.new_name !== undefined ? '새 이름' : '새로';
+        next = receiving.concat([{ name: target, pieces: pieces.map(copyOf) }]);
+        if (toGlobal) globalSteps = globalSteps.concat([{ kind: 'new_group', group: target, pieces, how }]);
+        else steps = steps.concat([{ kind: 'import_group', group: target, pieces, how }]);
+        view = { at, op: op.op, group: op.group, into: target, newGroup: true, added: pieces.map((p) => p.name), skipped: [], index: next.length - 1, changed: true };
+      } else {
+        // 같은 이름의 그룹이 있음 = 그 그룹에 없는 조각만 뒤에(겹치는 조각은 건너뜀 — 받는 쪽 글은 그대로)
+        const cur = receiving[ri];
+        const { added, skipped } = piecesToAdd(sourcePieces, cur.pieces);
+        next = added.length > 0 ? receiving.map((g, i) => (i === ri ? { name: g.name, pieces: g.pieces.concat(added.map(copyOf)) } : g)) : receiving;
+        if (added.length > 0) {
+          if (toGlobal) globalSteps = globalSteps.concat([{ kind: 'append', group: target, pieces: added }]);
+          else steps = steps.concat([{ kind: 'import_pieces', group: target, pieces: added }]);
+        }
+        view = { at, op: op.op, group: op.group, into: target, newGroup: false, added: added.map((p) => p.name), skipped, changed: added.length > 0 };
+      }
+      if (toGlobal) {
+        globalGroups = next;
+        // 보내는 프로젝트 그룹(번호를 대조한 그룹 — 결과에 지금 번호를 다시 싣는다)
+        touch(op.group);
+        if (view.changed && !globalTouched.includes(target)) globalTouched = globalTouched.concat([target]);
+      } else {
+        groups = next;
+        if (view.changed) touch(target);
+      }
+      views = views.concat([view]);
+      continue;
+    }
     if (op.op === 'add_group') {
       // 화면의 이름 입력 창(promptName)과 같이 앞뒤 공백을 지운 이름
       const name = op.group.trim();
@@ -451,14 +657,23 @@ export function preparePieceEdit(
   const changedViews = views.filter((v) => v.changed);
   const shadowRefs = changedViews.filter((v) => v.shadowsGlobal).map((v) => v.reference as string);
   const alsoRefs = changedViews.filter((v) => v.op === 'edit_piece' && v.alsoInGlobal).map((v) => v.reference as string);
+  const imported = Array.from(new Set(changedViews.filter((v) => v.op === 'import_global').map((v) => v.into as string)));
+  const sent = Array.from(new Set(changedViews.filter((v) => v.op === 'to_global').map((v) => v.into as string)));
   const notes = ([] as string[])
     .concat(shadowRefs.length > 0 ? [SHADOW_GLOBAL_NOTE(shadowRefs)] : [])
     .concat(alsoRefs.length > 0 ? [ALSO_IN_GLOBAL_NOTE(alsoRefs)] : [])
-    .concat(changedViews.some((v) => v.op === 'edit_piece' && v.before !== v.after) ? [PIECE_TEXT_NOTE] : []);
-  // 지문 = 라이브러리 번호 + 건드린(있던) 그룹의 번호 + 단계 — 작성 방식 검사 동안 사람이 고쳤으면 두 번째 준비에서 달라진다
+    .concat(changedViews.some((v) => v.op === 'edit_piece' && v.before !== v.after) ? [PIECE_TEXT_NOTE] : [])
+    .concat(imported.length > 0 ? [IMPORT_GLOBAL_NOTE(imported)] : [])
+    .concat(sent.length > 0 ? [TO_GLOBAL_NOTE(sent)] : []);
+  // 지문 = 라이브러리 번호 + 건드린(있던) 그룹의 번호 + 단계(+ 전역 단계·받는 전역 그룹의 번호) — 작성 방식 검사 동안 사람이 고쳤으면
+  // 두 번째 준비에서 달라진다(import_global 의 단계에는 전역에서 떠 온 값이 들어 있어 전역이 바뀌어도 달라진다)
   const liveRevisions = touched.map((g) => {
     const lib = live.get(g);
     return lib ? pieceGroupRevision(project, 'project', g, lib) : null;
+  });
+  const globalRevisions = globalTouched.map((g) => {
+    const lib = global.get(g);
+    return lib ? pieceGroupRevision(project, 'global', g, lib) : null;
   });
   return {
     ok: true,
@@ -466,6 +681,8 @@ export function preparePieceEdit(
       session,
       libraryRevision,
       steps,
+      globalSteps,
+      globalTouched,
       views,
       touched,
       finalGroups: groups.map((g) => g.name),
@@ -473,7 +690,7 @@ export function preparePieceEdit(
       changed: changedViews.length > 0,
     },
     edits,
-    fingerprint: JSON.stringify([libraryRevision, touched, liveRevisions, steps]),
+    fingerprint: JSON.stringify([libraryRevision, touched, liveRevisions, steps, globalTouched, globalRevisions, globalSteps]),
   };
 }
 
@@ -491,6 +708,11 @@ function labelOpsOf(plan: PieceEditPlan): AgentPieceLabelOp[] {
       if (v.op === 'add_group') return { op: 'add_group', group: v.group };
       if (v.op === 'add_piece') return { op: 'add_piece', group: v.group, name: v.name ?? '' };
       if (v.op === 'order') return { op: 'order', group: v.group };
+      if (v.op === 'import_global' || v.op === 'to_global') {
+        // 화면 이름표의 방식 — 새 그룹(받는 이름이 보낸 이름과 같으면 「새로」, 다르면 「새 이름」) / 같은 이름 그룹에 더함 = 「병합」
+        const into = v.into ?? v.group;
+        return { op: v.op, group: into, how: v.newGroup ? (into === v.group ? '새로' : '새 이름') : '병합' };
+      }
       return { op: 'edit_piece', group: v.group, name: v.name ?? '', textChanged: v.before !== v.after };
     });
 }
@@ -502,7 +724,27 @@ function labelOf(deps: AgentReadDeps, plan: PieceEditPlan): string {
 function applyPieceEditPlan(deps: AgentReadDeps, plan: PieceEditPlan): void {
   const writer = deps.writer;
   if (!writer) return;
+  // to_global(전역 스택 1항목 — 앱 쪽 창)과 나머지(프로젝트 스택 1항목)는 한 호출에 섞이지 않는다(parse 가 거절)
+  if (plan.globalSteps.length > 0) {
+    if (!writer.sendPiecesToGlobal) throw new Error(GLOBAL_COPY_UNAVAILABLE);
+    writer.sendPiecesToGlobal(plan.session, plan.globalSteps, labelOf(deps, plan));
+    return;
+  }
   writer.editPieces(plan.session, plan.steps, labelOf(deps, plan));
+}
+
+/** to_global 이 받은 전역 그룹의 지금 번호(piece_list scope global 의 revision 과 같은 값) */
+function globalGroupRevisionsOf(deps: AgentReadDeps, plan: PieceEditPlan): { group: string; revision: string | null }[] {
+  let global: ReadonlyMap<string, AgentPieceLibraryView> = new Map();
+  try {
+    global = deps.globalPieceLibrary() ?? new Map();
+  } catch {
+    /* 읽지 못하면 null */
+  }
+  return plan.globalTouched.map((g) => {
+    const lib = global.get(g);
+    return { group: g, revision: lib ? pieceGroupRevision(projectOf(plan.session), 'global', g, lib) : null };
+  });
 }
 
 /** 건드린 그룹의 지금 번호(없는 그룹 = 미리보기에서 아직 안 만든 것 → null) */
@@ -514,7 +756,7 @@ function groupRevisionsOf(plan: PieceEditPlan): { group: string; revision: strin
   });
 }
 
-function previewPieceEdit(plan: PieceEditPlan, style: PromptStyleCheckResult): AgentToolResult {
+function previewPieceEdit(deps: AgentReadDeps, plan: PieceEditPlan, style: PromptStyleCheckResult): AgentToolResult {
   return sizedPreview({
     ok: true,
     preview: true,
@@ -524,6 +766,7 @@ function previewPieceEdit(plan: PieceEditPlan, style: PromptStyleCheckResult): A
     ops: plan.views,
     groupsAfter: plan.finalGroups,
     groups: groupRevisionsOf(plan),
+    ...(plan.globalTouched.length > 0 ? { globalGroups: globalGroupRevisionsOf(deps, plan) } : {}),
     libraryRevision: plan.libraryRevision,
     ...(plan.notes.length > 0 ? { notes: plan.notes } : {}),
     styleCheck: styleReport(style, 'preview'),
@@ -542,6 +785,8 @@ function reportPieceEdit(
     project: plan.session.name,
     changedCount: count,
     groups: groupRevisionsOf(plan),
+    // to_global — 받은 전역 그룹의 새 번호(전역 쪽 번호는 요구하지 않지만 이어서 읽을 때 쓸 수 있게)
+    ...(plan.globalTouched.length > 0 ? { globalGroups: globalGroupRevisionsOf(deps, plan) } : {}),
     libraryRevision: pieceLibraryRevision(projectOf(plan.session), Array.from((plan.session.library ?? new Map()).keys())),
     ...(plan.notes.length > 0 ? { notes: plan.notes } : {}),
     undo:
@@ -564,7 +809,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
   return {
     session,
     prepare: () => preparePieceEdit(session, ctx.deps, input),
-    preview: (plan: PieceEditPlan, style: PromptStyleCheckResult) => previewPieceEdit(plan, style),
+    preview: (plan: PieceEditPlan, style: PromptStyleCheckResult) => previewPieceEdit(ctx.deps, plan, style),
     apply: (plan: PieceEditPlan) => applyPieceEditPlan(ctx.deps, plan),
     report: (plan: PieceEditPlan, style: PromptStyleCheckResult, extra: { savedNow: boolean }) =>
       reportPieceEdit(ctx.deps, plan, style, extra),
@@ -575,7 +820,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
       tool: 'piece_edit' as const,
       label: labelOf(ctx.deps, plan),
       changedCount: changedCountOf(plan),
-      targets: plan.views.filter((v) => v.changed).map((v) => v.reference ?? v.group),
+      targets: plan.views.filter((v) => v.changed).map((v) => v.reference ?? v.into ?? v.group),
     }),
   };
 }
@@ -583,7 +828,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
 // ── 4. 행동 정의 ──
 
 export const PIECE_EDIT_DESCRIPTION =
-  '이 프로젝트의 프롬프트 조각을 순서대로 고칩니다(이름 변경·삭제·전역 조각은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 중 하나 이상 — text 는 글 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략. 조각 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. ' +
+  '이 프로젝트의 프롬프트 조각을 고칩니다(이름 변경·삭제·전역 편집은 못 함). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi 하나 이상 — text 는 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로) / import_global·to_global(group, new_name? — 전역에서·전역으로 그룹 복사, 같은 이름 그룹엔 없는 조각만 더함, to_global 단독). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략(import_global 의 새 그룹은 library_revision). 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. ' +
   PIECE_WHEN_TO_CREATE;
 
 export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentReadDeps> = {
@@ -637,6 +882,12 @@ export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentRea
               type: 'string',
               minLength: 1,
               maxLength: REVISION_MAX_LENGTH,
+            },
+            new_name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: PIECE_GROUP_MAX_LENGTH,
+              description: 'import_global·to_global: 받는 쪽에 이 이름의 새 그룹으로 복사(이미 있으면 거절)',
             },
           },
           required: ['op', 'group'],

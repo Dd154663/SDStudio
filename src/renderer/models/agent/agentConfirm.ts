@@ -386,6 +386,17 @@ function pieceEditOpLine(v: any): string {
     }
     case 'order':
       return `${group} 조각 순서 바꾸기`;
+    case 'import_global':
+    case 'to_global': {
+      // 그룹 복사(더하기만) — 어디서 어디로·새 그룹인가·더할 조각 수·건너뛸 조각 수
+      const [from, to] = v.op === 'import_global' ? ['전역', '프로젝트'] : ['프로젝트', '전역'];
+      const into = sceneNameOf(v?.into ?? v?.group);
+      const added = Array.isArray(v?.added) ? v.added.length : 0;
+      const skipped = Array.isArray(v?.skipped) ? v.skipped.length : 0;
+      return v?.newGroup === true
+        ? `${from} ${group} → ${to} ${into} 새 그룹으로 복사(조각 ${added}개)`
+        : `${from} ${group}의 조각 ${added}개를 ${to} ${into}에 더함${skipped > 0 ? ` (겹쳐서 건너뜀 ${skipped}개)` : ''}`;
+    }
     default:
       return String(v?.op ?? '');
   }

@@ -329,6 +329,13 @@ export interface AgentWriteOps {
    */
   editPieces(session: AgentSessionView, steps: readonly AgentPieceStep[], label: string): void;
   /**
+   * piece_edit 의 to_global(이 프로젝트의 조각 그룹을 전역으로 복사 — 더하기만) — 실제 호출은 앱 쪽 models/agentPieceGlobalApp.ts.
+   * 사람의 「로컬 → 전역 복사」와 같은 기록(editPieceGroups(…, 전역 조각 Map, …))·같은 저장 길(새 그룹 = 서비스의 addLibrary, 더하기 =
+   * 그 그룹 끝에 붙인 뒤 저장 예약)을 탄다. 호출 전체가 **전역 되돌리기 1항목**(바깥 묶음 이름표 label) — 프로젝트 스택은 건드리지 않는다.
+   * 전역 조각을 읽지 못한 상태면 아무것도 하지 않고 던진다(준비 단계가 먼저 거르므로 정상 흐름에서는 오지 않음).
+   */
+  sendPiecesToGlobal?(session: AgentSessionView, steps: readonly AgentGlobalPieceStep[], label: string): void;
+  /**
    * 모두 바꾸기(A4 파트 7 prompt_replace) — 씬·프로젝트 사전 세팅·프로젝트 조각에 걸친 고침을 되돌리기 1항목으로. 바깥 묶음 하나(묶음을 열기
    * 전에 열린 편집 세션 확정) 안에서 기존 길을 그대로 부른다: 씬 = editScenePrompts 와 같은 길(생성 editScenesFields·변형
    * editVariantScenesFields), 사전 세팅 = 대상마다 editWorkflowFields, 조각 = editPieces 와 같은 단계 처리(editPieceLibrary). 전부 프로젝트 스택.
@@ -776,7 +783,30 @@ export type AgentPieceStep =
   | { kind: 'add_piece'; group: string; name: string; prompt: string; multi: boolean }
   | { kind: 'edit_piece'; group: string; name: string; prompt?: string; multi?: boolean }
   /** 그 그룹 조각 이름 전부의 새 순서(준비 단계가 거른 순열 — 같은 조각 객체를 새 순서로) */
-  | { kind: 'order'; group: string; names: readonly string[] };
+  | { kind: 'order'; group: string; names: readonly string[] }
+  /**
+   * import_global — 전역 그룹의 사본으로 이 프로젝트에 새 그룹(맨 끝). pieces = 준비 단계가 전역 그룹에서 떠 온 값(일반 객체 — 실행기가
+   * Piece.fromJSON 으로 새 객체를 만든다). how = 화면 「전역 → 로컬 복사」 이름표의 방식(「새로」·「새 이름」)
+   */
+  | { kind: 'import_group'; group: string; pieces: readonly AgentPieceCopy[]; how: string }
+  /** import_global — 같은 이름의 프로젝트 그룹 끝에 그 그룹에 없던 조각만 더함(있던 조각은 건드리지 않음) */
+  | { kind: 'import_pieces'; group: string; pieces: readonly AgentPieceCopy[] };
+
+/** 그룹 복사(import_global·to_global)로 옮기는 조각 하나의 값(일반 객체 — 원본 객체를 공유하지 않는다) */
+export interface AgentPieceCopy {
+  name: string;
+  prompt: string;
+  /** 원본 값 그대로(없으면 없음 — 화면의 toJSON 사본과 같은 저장 모양) */
+  multi?: boolean;
+}
+
+/**
+ * to_global 의 실행 단계(전역 조각 라이브러리 — 준비에서 정한 그대로). new_group = 전역에 새 그룹(맨 끝, how = 화면 「로컬 → 전역 복사」
+ * 이름표의 방식), append = 같은 이름의 전역 그룹 끝에 그 그룹에 없던 조각만 더함(있던 조각은 건드리지 않음)
+ */
+export type AgentGlobalPieceStep =
+  | { kind: 'new_group'; group: string; pieces: readonly AgentPieceCopy[]; how: string }
+  | { kind: 'append'; group: string; pieces: readonly AgentPieceCopy[] };
 
 /** 되돌리기 이름표를 고르는 데 쓰는 「실제로 바뀐 연산」(A4 파트 5 다듬기 — 하나면 그 연산을 이름표에) */
 export type AgentArrangeLabelOp =
@@ -803,7 +833,10 @@ export type AgentPieceLabelOp =
   | { op: 'add_group'; group: string }
   | { op: 'add_piece'; group: string; name: string }
   | { op: 'edit_piece'; group: string; name: string; textChanged: boolean }
-  | { op: 'order'; group: string };
+  | { op: 'order'; group: string }
+  /** 그룹 복사 — group = 받는 쪽 그룹 이름, how = 화면 이름표의 방식(「새로」·「병합」·「새 이름」) */
+  | { op: 'import_global'; group: string; how: string }
+  | { op: 'to_global'; group: string; how: string };
 
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {

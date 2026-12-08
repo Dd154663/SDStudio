@@ -68,6 +68,10 @@
 //   · 순서 연산(빈 곳 메우기 1차): 조각 order = 같은 묶음의 editPieceLibrary 안에서 같은 조각 객체를 새 순서로 한 번 대입(화면 끌어 옮기기와 같은 자료),
 //     사전 세팅 order = editPresetList 안에서 화면 카드 끌어 옮기기와 같은 Session.movePreset 을 자리마다. 모두 바꾸기의 캐릭터 프리셋 칸 = 같은 바깥
 //     묶음 안에서 models/agentCharacterPresetApp.ts 의 replaceCharacterPresetTextsForAgent(editCharacterPresets 하위 칸 — 넘기기만).
+//   · 조각 그룹 복사(piece_edit 의 import_global·to_global — 더하기만): import_global 은 위 조각 편집 묶음 안의 단계(새 그룹 = editPieceGroups(session.library,
+//     화면 「전역 → 로컬 복사」 이름표), 더하기 = 같은 함수로 그 그룹 끝에 사본) — 프로젝트 스택. to_global 은 전역 조각 Map 을 만지므로 폴더 밖
+//     models/agentPieceGlobalApp.ts(사람의 「로컬 → 전역 복사」와 같은 기록 함수·저장 길, 전역 되돌리기 1항목)에 넘기기만 하고, 그 전역 항목 id 를
+//     recordApplied 가 작업 공간 범위 기록(전역 단추)으로 넘긴다.
 
 import { runInAction } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
@@ -139,6 +143,7 @@ import {
   replaceCharacterPresetTextsForAgent,
 } from '../agentCharacterPresetApp';
 import { instantiateGlobalStylePresetsForAgent, stylePresetGlobalsForAgent, stylePresetGlobalsNowForAgent } from '../agentPresetImportApp';
+import { sendPieceGroupsToGlobalForAgent } from '../agentPieceGlobalApp';
 import { applySeedGroupStepForAgent, recordSeedGroupsForAgent, setSceneBookmarkForAgent } from '../agentSceneMarkApp';
 import {
   assignAttachedImagesForAgent,
@@ -186,6 +191,8 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
   const activity = options.activity ?? recordAgentActivity;
   const workspaceActivity = options.workspaceActivity ?? recordAgentWorkspaceActivity;
   let lastEntry: { session: object; id: number } | undefined;
+  /** piece_edit 의 to_global 이 쌓은 **전역** 스택 항목(UndoEntry.id) — 있으면 recordApplied 가 작업 공간 범위 기록(전역 단추)으로 넘긴다 */
+  let lastGlobalEntry: number | undefined;
 
   /** 씬 프롬프트 편집(생성 씬 editScenesFields, 변형 씬 editVariantScenesFields, 섞이면 바깥 묶음 하나) */
   const editScenePromptsNow = (s: Session, edit: AgentScenePromptEdit, label: string): void => {
@@ -507,6 +514,34 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
           service,
         });
         added = true;
+      } else if (step.kind === 'import_group') {
+        // import_global 의 새 그룹 — 화면 「전역 → 로컬 복사」의 통째로 복사(doFullCopy 의 로컬 쪽 = library 에 넣기)와 같은 대상 Map·같은 이름표.
+        // 사본은 준비 단계가 떠 온 값에서 새로 만든다(전역 객체를 공유하지 않음)
+        const lib = PieceLibrary.fromJSON({ ...newPieceGroupJSON(step.group), pieces: step.pieces.map((p) => ({ ...p })) });
+        editPieceGroups(
+          s,
+          s.library,
+          [step.group],
+          UNDO_TEXT.pieceGroupFromGlobal(step.group, step.how),
+          () => runInAction(() => addPieceGroupTo(s.library, step.group, lib)),
+          { service },
+        );
+        added = true;
+      } else if (step.kind === 'import_pieces') {
+        // import_global 의 더하기 — 같은 이름의 프로젝트 그룹 끝에 그 그룹에 없던 조각 사본만(화면 「병합(겹치는 조각 건너뛰기)」와 같은 결과)
+        const lib = groupOf(step.group);
+        editPieceGroups(
+          s,
+          s.library,
+          [step.group],
+          UNDO_TEXT.pieceGroupFromGlobal(step.group, '병합'),
+          () =>
+            runInAction(() => {
+              for (const p of step.pieces) appendPieceTo(lib, Piece.fromJSON({ ...p }));
+            }),
+          { service },
+        );
+        added = true;
       } else if (step.kind === 'order') {
         // 화면의 조각 끌어 옮기기(movePieceInLibrary)와 같은 자료 — 같은 조각 객체를 새 순서로(준비 단계가 이름이 겹치지 않는 순열만 넘김)
         const lib = groupOf(step.group);
@@ -593,6 +628,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
   /** 묶음 편집 하나를 부르고, 그것이 쌓은 맨 위 항목(이름표가 같은 새 항목)을 잡아 둔다 */
   const marked = <R>(session: Session, label: string, run: () => R): R => {
     lastEntry = undefined;
+    lastGlobalEntry = undefined;
     let before: number | undefined;
     let known = true;
     try {
@@ -757,6 +793,19 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       marked(s, label, () => editPiecesNow(s, steps, label));
     },
+    // piece_edit 의 to_global — 폴더 밖 앱 파일(사람의 「로컬 → 전역 복사」와 같은 기록 함수·저장 길, 전역 되돌리기 1항목). 넘기기만
+    sendPiecesToGlobal(session, steps, label) {
+      const s = session as unknown as Session;
+      lastEntry = undefined;
+      lastGlobalEntry = undefined;
+      lastGlobalEntry = sendPieceGroupsToGlobalForAgent(s, steps, label, { service });
+      // 전역 그룹도 자동완성 사전에 들어간다 — 화면 reloadDB 와 같은 갱신(기다리지 않음)
+      try {
+        void sessionService.reloadPieceLibraryDB(s).catch(() => undefined);
+      } catch {
+        /* 자동완성 갱신 실패는 편집 결과와 무관 */
+      }
+    },
     replaceAcross(session, parts, label) {
       const s = session as unknown as Session;
       marked(s, label, () => replaceAcrossNow(s, parts, label));
@@ -913,8 +962,16 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         return UNDO_TEXT.agentPresetSelect(one.name);
       },
       pieceEdit: (changed) => {
+        // to_global 만 있는 호출(다른 op 와 섞이지 않음 — 전역 스택 1항목) = 화면 「로컬 → 전역 복사」 이름표에 머리 「에이전트: 」(여럿이면 이름·방식을 이어서)
+        if (changed.length > 0 && changed.every((c) => c.op === 'to_global')) {
+          const list = changed as readonly { group: string; how: string }[];
+          const hows = Array.from(new Set(list.map((c) => c.how)));
+          return `에이전트: ${UNDO_TEXT.pieceGroupToGlobal(list.map((c) => c.group).join(', '), hows.join('·'))}`;
+        }
         const one = changed.length === 1 ? changed[0] : undefined;
         if (!one) return UNDO_TEXT.agentPieceEdit(changed.length);
+        if (one.op === 'import_global') return `에이전트: ${UNDO_TEXT.pieceGroupFromGlobal(one.group, one.how)}`;
+        if (one.op === 'to_global') return `에이전트: ${UNDO_TEXT.pieceGroupToGlobal(one.group, one.how)}`;
         if (one.op === 'add_group') return UNDO_TEXT.agentPieceGroupAdd(one.group);
         if (one.op === 'order') return UNDO_TEXT.agentPieceOrder(one.group);
         const ref = `<${one.group}.${one.name}>`;
@@ -932,6 +989,24 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     recordApplied(rec) {
       const entry = lastEntry;
       lastEntry = undefined;
+      const globalEntry = lastGlobalEntry;
+      lastGlobalEntry = undefined;
+      // 전역 스택에 쌓은 호출(piece_edit 의 to_global) — 알림의 되돌리기 단추가 전역 항목을 보게 작업 공간 범위 기록으로(프로젝트 칸은 이 프로젝트)
+      if (globalEntry !== undefined) {
+        try {
+          workspaceActivity({
+            tool: rec.tool,
+            label: rec.label,
+            changedCount: rec.changedCount,
+            targets: rec.targets,
+            project: rec.project,
+            undoEntryId: globalEntry,
+          });
+        } catch {
+          /* 기록·알림 실패는 도구 결과와 무관 */
+        }
+        return;
+      }
       // linkUndo false(한 호출이 되돌리기 항목을 여럿 쌓음 — scene_rename 이 둘 이상)면 단추 없는 알림
       const undoEntryId =
         rec.linkUndo !== false && entry && entry.session === (rec.session as unknown) ? entry.id : undefined;

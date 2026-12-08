@@ -733,7 +733,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PromptReplaceInput, pre
       targets: plan.sceneRefs
         .map((r) => r.name)
         .concat(plan.workflows.map(presetOwnerName))
-        .concat(plan.pieceSteps.map((p) => (p.kind === 'add_group' || p.kind === 'order' ? p.group : `<${p.group}.${p.name}>`)))
+        .concat(plan.pieceSteps.map((p) => (p.kind === 'add_piece' || p.kind === 'edit_piece' ? `<${p.group}.${p.name}>` : p.group)))
         .concat(plan.characterPresets.map((c) => c.name))
         .filter((x, i, all) => all.indexOf(x) === i),
     }),

@@ -374,7 +374,7 @@
       "humanConfirm": true,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
-      "note": "조사 원문 C7 의 PieceEditor 쪽(앱 안 복사라 바깥 불러오기 예외는 아님). 같은 이름 그룹이 있을 때만 select 창"
+      "note": "조사 원문 C7 의 PieceEditor 쪽(앱 안 복사라 바깥 불러오기 예외는 아님). 같은 이름 그룹이 있을 때만 select 창. 덮어쓰는 갈래(통째로 덮어쓰기·겹치는 조각 덮어쓰기)는 계속 닫힘 — 에이전트는 piece_edit 의 import_global·to_global(2026-12-08)로 더하기만 한다(새 그룹 또는 받는 쪽에 없는 조각만, 겹치는 조각은 건너뜀 — 아무것도 덮어쓰지 않아 이 표의 「없애거나 덮어쓰는 동작」이 아님)"
     },
     {
       "id": "C8",

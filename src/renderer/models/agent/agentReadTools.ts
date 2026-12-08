@@ -435,6 +435,11 @@ export interface AgentReadDeps {
   findMissingPieces(session: AgentSessionView, scene: AgentSceneView): readonly { library: string; piece: string }[];
   /** globalPieceService.library — 이미 메모리에 있는 전역 조각(로드·저장 안 함). */
   globalPieceLibrary(): ReadonlyMap<string, AgentPieceLibraryView>;
+  /**
+   * 전역 조각 파일을 읽지 못해 쓰기가 막힌 상태인가(조회만 — 앱 쪽 models/agentPieceGlobalApp.ts). piece_edit 의 import_global·to_global 이
+   * 거절 사유로 쓴다. 없으면(배선 전·가짜 deps) 확인할 수 없는 것으로 보고 두 op 를 거절한다.
+   */
+  globalPieceLoadFailed?(): boolean;
   /** workFlowService.createPrompts — 씬 편집 창 미리보기와 같은 함수(조합마다 PromptNode). */
   createPrompts(type: string, session: AgentSessionView, scene: AgentSceneView, preset: any, shared: any): Promise<readonly unknown[]>;
   /** workFlowService.createCharacterPrompts — 조합마다 캐릭터별 PromptNode. */
