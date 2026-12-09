@@ -120,7 +120,10 @@ async function decode(base64: string, mime: string, fitWidth?: number): Promise<
       return decodeWithElement(base64, mime);
     }
   }
-  return Object.assign(bitmap, { close: () => bitmap.close() }) as unknown as Decoded;
+  // ImageBitmap 은 width·height·close() 를 이미 갖고 있다 — 그대로 돌려준다.
+  // (2026-12-09 실기 버그: 여기서 close 를 「bitmap.close() 를 부르는 함수」로 덮어써 자기 자신을 끝없이 불렀다 — 시트는
+  //  「Maximum call stack size exceeded」, 한 장 보기는 전부 unreadable. 형식(WebP 등)과는 무관했다.)
+  return bitmap as unknown as Decoded;
 }
 
 function renderDeps(session: AgentSessionView, signal?: AbortSignal): AgentImageRenderDeps {
@@ -145,7 +148,14 @@ function renderDeps(session: AgentSessionView, signal?: AbortSignal): AgentImage
       return decode(raw, mimeOf(path), fitWidth);
     },
     // 읽은 그림은 그리자마자 놓는다(전부 메모리에 들고 있지 않게)
-    releaseImage: (img) => (img as Decoded).close?.(),
+    // 놓다가 난 오류로 이미 그린 그림을 버리지 않는다(놓기는 메모리 정리일 뿐)
+    releaseImage: (img) => {
+      try {
+        (img as Decoded).close?.();
+      } catch {
+        /* 정리 실패는 결과에 영향 없음 */
+      }
+    },
     isCancelled: () => !!signal?.aborted,
     fontFamily: family,
   };
