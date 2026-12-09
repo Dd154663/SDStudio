@@ -51,6 +51,11 @@ export function characterPresetImagePath(session: AgentSessionView, presetName: 
 function sourcePathOf(session: AgentSessionView, source: AgentImageSource): string | undefined {
   const ref: AgentReferenceSource | AgentImageSource = source.kind === 'reference' ? source.ref : source;
   if (ref.kind === 'character_preset') return characterPresetImagePath(session, ref.name);
+  // 공용 설정에 붙은 캐릭터 레퍼런스·바이브 — 화면과 같은 규칙(ImageService.getReferenceImagePath·getVibeImagePath: 그 폴더 + 파일 이름)
+  if (ref.kind === 'attached') {
+    const name = baseName(ref.path);
+    return name ? projectPath(ref.list === 'reference' ? 'references' : 'vibes', session.name, name) : undefined;
+  }
   return outputImagePath(session, ref.scene, ref.name);
 }
 

@@ -82,7 +82,9 @@ const LIST_GROWS_NOTE = 'Lists grow while images are being generated; refer to i
 /** 기준 이미지(시트의 첫 칸 「REF」) */
 export type AgentReferenceSource =
   | { kind: 'output'; scene: AgentSceneView; name: string }
-  | { kind: 'character_preset'; name: string };
+  | { kind: 'character_preset'; name: string }
+  /** 공용 설정에 붙은 캐릭터 레퍼런스·바이브 한 장(path = 그 항목이 가리키는 파일 — 앱 쪽이 경로 관문으로 푼다) */
+  | { kind: 'attached'; list: ImageViewAttachedKind; path: string };
 
 /** 그릴 그림 하나 */
 export type AgentImageSource = { kind: 'output'; scene: AgentSceneView; name: string } | { kind: 'reference'; ref: AgentReferenceSource };
@@ -454,7 +456,15 @@ export function parseSceneImageListFields(
 /** 파일 이름 글자 수 상한 */
 export const IMAGE_NAME_MAX_LENGTH = 300;
 
-export type ImageViewReferenceInput = { scene: string; name: string } | { character_preset: string };
+/** 붙은 이미지의 종류 — reference = 캐릭터 레퍼런스, vibe = 바이브 */
+export const IMAGE_VIEW_ATTACHED_KINDS = ['reference', 'vibe'] as const;
+export type ImageViewAttachedKind = (typeof IMAGE_VIEW_ATTACHED_KINDS)[number];
+
+export type ImageViewReferenceInput =
+  | { scene: string; name: string }
+  | { character_preset: string }
+  /** 지금 고른 작업 종류의 공용 설정에 붙은 것 — index = preset_detail 이 보여 주는 목록 안 번호(0부터, 기본 0) */
+  | { attached: ImageViewAttachedKind; index: number };
 
 export type ImageViewInput =
   | {
@@ -502,8 +512,13 @@ function choiceOf(obj: Record<string, unknown>, key: string, allowed: readonly n
 }
 
 function parseReference(v: unknown): ImageViewReferenceInput {
-  const obj = readArgs(v, ['scene', 'name', 'character_preset']);
+  const obj = readArgs(v, ['scene', 'name', 'character_preset', 'attached', 'index']);
   if (typeof v !== 'object' || v === null) throw new InputError('reference 는 객체여야 합니다.');
+  if (obj.attached !== undefined) {
+    if (obj.scene !== undefined || obj.name !== undefined || obj.character_preset !== undefined) throw new InputError(REFERENCE_ONE_OF);
+    return { attached: enumOf(obj, 'attached', IMAGE_VIEW_ATTACHED_KINDS, 'reference'), index: optInt(obj, 'index', 0, 0, 999) };
+  }
+  if (obj.index !== undefined) throw new InputError('reference.index 는 attached 와 함께 씁니다.');
   const text = (key: string, max: number) => {
     const x = obj[key];
     if (x === undefined) return undefined;
@@ -514,11 +529,33 @@ function parseReference(v: unknown): ImageViewReferenceInput {
   const scene = text('scene', SCENE_NAME_MAX_LENGTH);
   const name = text('name', IMAGE_NAME_MAX_LENGTH);
   if (preset !== undefined) {
-    if (scene !== undefined || name !== undefined) throw new InputError('reference 는 {scene, name} 또는 {character_preset} 중 하나만 씁니다.');
+    if (scene !== undefined || name !== undefined) throw new InputError(REFERENCE_ONE_OF);
     return { character_preset: preset };
   }
-  if (scene === undefined || name === undefined) throw new InputError('reference 는 {scene, name}(생성 이미지) 또는 {character_preset} 이어야 합니다.');
+  if (scene === undefined || name === undefined) throw new InputError(REFERENCE_ONE_OF);
   return { scene, name };
+}
+
+const REFERENCE_ONE_OF =
+  'reference 는 {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index?}(공용 설정에 붙은 이미지) 중 하나만 씁니다.';
+/** 붙은 것이 없을 때 — 다음에 할 일을 알려 준다(사용자 지시 2026-12-09: 없으면 에이전트가 생성 이미지에서 고름, 보통 default 씬) */
+const ATTACHED_FALLBACK = '생성 이미지에서 기준을 직접 골라 reference: {scene, name} 으로 주세요(보통 default 씬).';
+const ATTACHED_LABEL: Record<ImageViewAttachedKind, string> = { reference: '캐릭터 레퍼런스', vibe: '바이브' };
+const ATTACHED_VAR_TYPE: Record<ImageViewAttachedKind, string> = { reference: 'characterReferences', vibe: 'vibeSet' };
+
+/**
+ * 지금 고른 작업 종류의 공용 설정에 붙은 캐릭터 레퍼런스·바이브 목록(읽기만 — image_attach·preset_detail 과 같은 목록, 같은 번호).
+ * 변형 작업 종류는 공용 설정이 없어 범위 밖(image_attach 와 같음). 목록을 못 찾으면 빈 목록.
+ */
+export function attachedImagesOf(deps: AgentReadDeps, session: AgentSessionView, kind: ImageViewAttachedKind): readonly unknown[] {
+  const sel = session.selectedWorkflow;
+  if (!sel?.workflowType) return [];
+  const def = deps.workflowDef(sel.workflowType);
+  const field = def && !def.i2i ? def.sharedVars.find((v) => v.type === ATTACHED_VAR_TYPE[kind]) : undefined;
+  if (!field) return [];
+  const shared = safely(() => deps.commonSetup(session, sel).shared);
+  const list = shared ? shared[field.name] : undefined;
+  return Array.isArray(list) ? list : [];
 }
 
 const notWith = (a: string, mode: string) => new InputError(`${a} 는 mode ${mode} 에서 쓰지 않습니다.`);
@@ -603,13 +640,27 @@ function imageResult(summary: Record<string, unknown>, images: readonly string[]
   };
 }
 
-/** 기준 이미지 확인 — 열린 프로젝트의 생성 이미지(같은 type) 또는 캐릭터 프리셋의 대표 이미지(카드와 같은 순서: 대표 → 첫 레퍼런스 → 첫 바이브) */
+/**
+ * 기준 이미지 확인 — 열린 프로젝트의 생성 이미지(같은 type), 캐릭터 프리셋의 대표 이미지(카드와 같은 순서: 대표 → 첫 레퍼런스 → 첫 바이브),
+ * 또는 공용 설정에 붙은 캐릭터 레퍼런스·바이브 한 장(2026-12-09 사용자 지시 — 사용자가 기준을 주지 않았을 때 쓸 것. 없으면 오류가 다음 할 일을 알림).
+ */
 function referenceOf(
   deps: AgentReadDeps,
   session: AgentSessionView,
   type: 'scene' | 'inpaint',
   ref: ImageViewReferenceInput,
 ): { source: AgentReferenceSource; view: Record<string, unknown> } {
+  if ('attached' in ref) {
+    const label = ATTACHED_LABEL[ref.attached];
+    const list = attachedImagesOf(deps, session, ref.attached);
+    if (list.length === 0) throw new InputError(`reference: 공용 설정에 붙은 ${label}가 없습니다. ${ATTACHED_FALLBACK}`);
+    const item = list[ref.index] as { path?: unknown } | undefined;
+    const path = item && typeof item.path === 'string' ? item.path : '';
+    if (!path) {
+      throw new InputError(`reference: 붙은 ${label}는 ${list.length}개입니다(index 0~${list.length - 1}) — index ${ref.index} 에는 이미지가 없습니다.`);
+    }
+    return { source: { kind: 'attached', list: ref.attached, path }, view: { attached: ref.attached, index: ref.index, of: list.length } };
+  }
   if ('character_preset' in ref) {
     const preset = session.characterPresets?.get(ref.character_preset);
     if (!preset) throw new InputError(`reference: 캐릭터 프리셋 「${ref.character_preset}」 이(가) 이 프로젝트에 없습니다.`);
@@ -812,7 +863,7 @@ async function imageViewRun(input: ImageViewInput, deps: AgentReadDeps, signal?:
 }
 
 export const IMAGE_VIEW_DESCRIPTION =
-  '열린 프로젝트의 생성 이미지를 봅니다. mode sheet(기본): 번호 붙은 칸에 여러 장을 모은 시트, 한 호출 4장까지(더 있으면 결과의 nextOffset 을 offset 으로). pick recent·favorites·non_favorites 또는 names(씬 하나), 씬마다 count 장(기본 12)이나 all, per_sheet 6·12·24(칸이 적을수록 선명), reference = 시트마다 첫 칸 REF 로 넣을 기준 이미지. 씬이 여럿이면 칸마다 씬 이름이 붙습니다. single: names(8장까지)를 한 장씩 size px 로. info: 그림 없이 생성 설정만. 시트로 먼저 보고, single 은 사용자가 자세히 보라고 했거나 시트로 부족할 때만 쓰세요(작은 칸은 손·눈 같은 세부가 안 보임). 칸 번호는 그 호출에서만 통하니 이미지는 파일 이름으로 가리키세요.';
+  '열린 프로젝트의 생성 이미지를 봅니다. mode sheet(기본): 번호 붙은 칸에 여러 장을 모은 시트, 한 호출 4장까지(더 있으면 nextOffset 을 offset 으로). pick recent·favorites·non_favorites 또는 names(씬 하나), 씬마다 count 장(기본 12)이나 all, per_sheet 6·12·24(칸이 적을수록 선명), reference = 시트마다 첫 칸 REF 로 넣을 기준 이미지: {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index}(공용 설정에 붙은 캐릭터 레퍼런스·바이브). 사용자가 기준을 주지 않았으면 붙은 것을 쓰거나 생성 이미지에서 직접 고르세요(보통 default 씬). 씬이 여럿이면 칸마다 씬 이름이 붙습니다. single: names(8장까지)를 한 장씩 size px 로. info: 그림 없이 생성 설정만. 시트로 먼저 보고, single 은 사용자가 자세히 보라고 했거나 시트로 부족할 때만 쓰세요(작은 칸은 손·눈 같은 세부가 안 보임). 칸 번호는 그 호출에서만 통하니 파일 이름으로 가리키세요.';
 
 const NAME_LIST = { type: 'array', minItems: 1, items: { type: 'string', minLength: 1, maxLength: IMAGE_NAME_MAX_LENGTH } };
 
@@ -840,6 +891,8 @@ export const IMAGE_VIEW_DEF: ActionDef<ImageViewInput, AgentToolResult, AgentRea
           scene: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
           name: { type: 'string', minLength: 1, maxLength: IMAGE_NAME_MAX_LENGTH },
           character_preset: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+          attached: { type: 'string', enum: [...IMAGE_VIEW_ATTACHED_KINDS] },
+          index: { type: 'integer', minimum: 0 },
         },
         additionalProperties: false,
       },

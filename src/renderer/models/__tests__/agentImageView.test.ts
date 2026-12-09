@@ -213,6 +213,35 @@ describe('image_view 시트', () => {
     expect(bad.isError).toBe(true);
   });
 
+  test('reference attached: 공용 설정에 붙은 레퍼런스·바이브를 REF 로, 없으면 다음 할 일을 알리는 오류', async () => {
+    const { deps, drawn, session } = makeDeps({ a: [T(1), T(2)] });
+    (session as any).selectedWorkflow = { workflowType: 'gen', presetName: 'p1' };
+    const shared = { characterReferences: [{ path: 'r0.png' }, { path: 'dir/r1.png' }], vibes: [] as unknown[] };
+    Object.assign(deps as any, {
+      workflowDef: () => ({ title: '이미지생성', i2i: false, presetVars: [], sharedVars: [{ name: 'vibes', type: 'vibeSet' }, { name: 'characterReferences', type: 'characterReferences' }] }),
+      commonSetup: () => ({ type: 'gen', preset: {}, shared }),
+    });
+    const res: any = await call({ scenes: ['a'], reference: { attached: 'reference', index: 1 } }, deps);
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent.reference).toEqual({ attached: 'reference', index: 1, of: 2 });
+    expect(drawn[0].cells[0]).toMatchObject({ tag: 'REF', source: { kind: 'reference', ref: { kind: 'attached', list: 'reference', path: 'dir/r1.png' } } });
+    // index 생략 = 0
+    const first: any = await call({ scenes: ['a'], reference: { attached: 'reference' } }, deps);
+    expect(first.structuredContent.reference).toEqual({ attached: 'reference', index: 0, of: 2 });
+    // 번호가 목록 밖
+    const out: any = await call({ scenes: ['a'], reference: { attached: 'reference', index: 2 } }, deps);
+    expect(out.isError).toBe(true);
+    expect(out.content[0].text).toContain('index 0~1');
+    // 붙은 것이 없으면 생성 이미지에서 고르라고 알림
+    const none: any = await call({ scenes: ['a'], reference: { attached: 'vibe' } }, deps);
+    expect(none.isError).toBe(true);
+    expect(none.content[0].text).toContain('default');
+    // 변형 작업 종류는 공용 설정이 없음
+    Object.assign(deps as any, { workflowDef: () => ({ title: '변형', i2i: true, presetVars: [], sharedVars: [] }) });
+    const i2i: any = await call({ scenes: ['a'], reference: { attached: 'reference' } }, deps);
+    expect(i2i.isError).toBe(true);
+  });
+
   test('그리기 창이 없으면 오류 결과', async () => {
     const { deps } = makeDeps({ a: [T(1)] });
     (deps as any).imageView = undefined;
@@ -296,6 +325,10 @@ describe('입력 검사', () => {
     expect(() => parseImageView({ scenes: ['a'], mode: 'single', names: Array.from({ length: 9 }, (_, i) => `${i}`) })).toThrow();
     expect(() => parseImageView({ scenes: ['a'], reference: { scene: 'a' } })).toThrow();
     expect(() => parseImageView({ scenes: ['a'], reference: { scene: 'a', name: 'x', character_preset: 'c' } })).toThrow();
+    expect(() => parseImageView({ scenes: ['a'], reference: { attached: 'reference', scene: 'a' } })).toThrow();
+    expect(() => parseImageView({ scenes: ['a'], reference: { attached: 'other' } })).toThrow();
+    expect(() => parseImageView({ scenes: ['a'], reference: { scene: 'a', name: 'x', index: 1 } })).toThrow();
+    expect((parseImageView({ scenes: ['a'], reference: { attached: 'vibe' } }) as any).reference).toEqual({ attached: 'vibe', index: 0 });
     expect(parseImageView({ scenes: ['a'] })).toEqual({ mode: 'sheet', type: 'scene', scenes: ['a'], pick: 'recent', count: 12, cells: 12, offset: 0 });
   });
 });
