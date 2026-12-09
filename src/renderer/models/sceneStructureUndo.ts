@@ -48,6 +48,11 @@ export interface SceneStructureOps {
    * 없으면(테스트 등) 검사를 건너뛰고 restoreScene 의 오류로 판정한다.
    */
   hasTrashedScene?(session: Session, slot: string): boolean;
+  /**
+   * 휴지통의 그 슬롯이 에이전트가 넣은 씬인가(2026-12-08 묶음 5 결정 6 가 — 읽기만). 되살린 씬의 되돌림이 다시 에이전트 표시로
+   * 넣을지 정한다. 없으면(테스트 등) 사람 규칙.
+   */
+  trashedSceneByAgent?(session: Session, slot: string): boolean;
   /** 실패 문구용 씬 휴지통 보존 기간(일, TrashService.SCENE_RETENTION_DAYS) */
   sceneRetentionDays?: number;
   /**
@@ -100,7 +105,10 @@ function resolveOps(ops?: SceneStructureOps): SceneStructureOps {
 export interface SceneStructureUndoOptions {
   service?: UndoService;
   ops?: SceneStructureOps;
-  /** 삭제 항목의 「다시 실행」(다시 휴지통으로)에 실을 출처 — 에이전트가 지운 씬일 때만(sceneDeletedEntry) */
+  /**
+   * 휴지통으로 보낼 때 실을 출처 — 삭제 항목(sceneDeletedEntry)은 「다시 실행」에, 복원 항목(sceneRestoredEntry — 2026-12-08
+   * 묶음 5 결정 6 가, 에이전트가 넣었던 씬을 되살린 경우)은 「되돌림」에 싣는다. 사람 동작은 넘기지 않는다.
+   */
   origin?: TrashOrigin;
 }
 
@@ -209,8 +217,9 @@ function createdEntry(
   label: string,
   getOps: () => SceneStructureOps,
   hooks: CreatedHooks = {},
+  origin?: TrashOrigin,
 ): UndoEntryInit {
-  const pair = sceneTrashPair(session, scene, getOps);
+  const pair = sceneTrashPair(session, scene, getOps, undefined, origin);
   return {
     label,
     kind: 'file',
@@ -259,7 +268,7 @@ export function sceneRestoredEntry(
   label: string,
   opts: SceneStructureUndoOptions = {},
 ): UndoEntryInit {
-  return createdEntry(session, scene, label, () => resolveOps(opts.ops));
+  return createdEntry(session, scene, label, () => resolveOps(opts.ops), {}, opts.origin);
 }
 
 /**

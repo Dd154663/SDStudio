@@ -1,7 +1,9 @@
 // AI 에이전트 덩어리 1 파트 1-4 — 에이전트가 휴지통에 넣은 씬의 화면 표시와 30일 확인 창.
 //  · 씬 휴지통: 에이전트 줄 = 회색 「에이전트」 이름표 + 아랫줄 끝 「 · 자동 정리 안 함(30일 뒤 확인)」, 사람 줄은 예전 글자 그대로
 //  · 확인 창: 만료 프로젝트 목록이 있으면 그리지 않음(Esc 삼키기도 없음) → 비면 다시 읽고 그림 → 남은 것이 없으면 그리지 않음,
-//    창 안 확인 뒤에만 영구 삭제, 미루기, 실패 안내, Esc 로 닫히지 않음, 이미지 항목은 무시
+//    창 안 확인 뒤에만 영구 삭제, 미루기, 실패 안내, Esc 로 닫히지 않음
+//  · 이미지 몫(묶음 5 파트 3): 씬 자리마다 한 줄(「프로젝트 / 씬 · 이미지 n장」), 같은 단추로 영구 삭제(직전 다시 읽기 대조 뒤
+//    permanentlyDeleteExpiredAgentImages)·미루기, 이미지만 있을 때도 뜸
 //  · 시작 때 채우는 자리(SessionService 사전 로드): 조회 실패 때 목록을 채우지 않음(소스 검사)
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -14,6 +16,7 @@ const mockTrash: any = {
   permanentlyDeleteScene: jest.fn(async () => undefined),
   getExpiredAgentTrash: jest.fn(async () => ({ scenes: [], images: [] })),
   deferAgentTrash: jest.fn(async () => 0),
+  permanentlyDeleteExpiredAgentImages: jest.fn(async (items: any[]) => ({ deleted: items.length, failed: [] })),
   getDeletedProjects: jest.fn(async () => []),
   deferProjects: jest.fn(async () => undefined),
   permanentlyDeleteProject: jest.fn(async () => undefined),
@@ -35,6 +38,7 @@ jest.mock('../AppService', () => {
       curSession: { name: 'p' },
       pendingExpiredProjects: [],
       pendingExpiredAgentScenes: [],
+      pendingExpiredAgentImages: [],
       pushMessage() {},
       pushDialog() {},
       setProgressDialog() {},
@@ -56,7 +60,7 @@ import { appState } from '../AppService';
 import { backStackService } from '../BackStackService';
 import { deleteConfirmText } from '../deleteFlowRules';
 import { AGENT_TRASH_RETENTION_DAYS } from '../agentTrashMark';
-import { SceneTrashView, formatTrashDate } from '../../componenets/TrashViews';
+import { SceneTrashView, formatTrashDate, AgentTrashThumbBadge, imageTrashNoticeText, trashNoticeText } from '../../componenets/TrashViews';
 import ExpiredProjectsDialog from '../../componenets/ExpiredProjectsDialog';
 import ExpiredAgentTrashDialog from '../../componenets/ExpiredAgentTrashDialog';
 
@@ -74,9 +78,11 @@ beforeEach(() => {
   mockTrash.getExpiredAgentTrash.mockImplementation(async () => ({ scenes: [], images: [] }));
   mockTrash.permanentlyDeleteScene.mockImplementation(async () => undefined);
   mockTrash.deferAgentTrash.mockImplementation(async () => 0);
+  mockTrash.permanentlyDeleteExpiredAgentImages.mockImplementation(async (items: any[]) => ({ deleted: items.length, failed: [] }));
   runInAction(() => {
     state.pendingExpiredProjects = [];
     state.pendingExpiredAgentScenes = [];
+    state.pendingExpiredAgentImages = [];
   });
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -153,6 +159,36 @@ describe('씬 휴지통 — 에이전트가 넣은 씬의 표시', () => {
   });
 });
 
+describe('이미지 휴지통 — 에이전트가 넣은 이미지의 표시(묶음 5 파트 3)', () => {
+  test('썸네일 이름표 = 회색 「에이전트」(불투명 바탕 위), 누르는 것이 아님', async () => {
+    await act(async () => root.render(<div className="relative"><AgentTrashThumbBadge /></div>));
+    const badge = container.querySelector('[data-agent-trash-badge]')!;
+    expect(badge.className).toContain('bg-[var(--c-surface)]');
+    expect(badge.className).toContain('pointer-events-none');
+    expect(badge.className).toContain('left-1 top-1');
+    expect(badge.querySelector('.back-gray')!.textContent).toBe('에이전트');
+    expect(container.querySelector('button')).toBeNull();
+  });
+
+  test('보존 안내: 에이전트 이미지가 없으면 예전 글자 그대로, 있으면 한 문장을 더함', () => {
+    expect(imageTrashNoticeText(false)).toBe(trashNoticeText('image'));
+    expect(imageTrashNoticeText(true)).toBe(
+      `${trashNoticeText('image')} 에이전트가 넣은 이미지는 자동 정리하지 않고 ${AGENT_TRASH_RETENTION_DAYS}일 뒤에 확인합니다.`,
+    );
+  });
+
+  test('결과 보기 휴지통 탭·검수 휴지통이 byAgent 로 이름표와 안내를 붙인다(소스 검사)', () => {
+    const read = (f: string) => fs.readFileSync(path.join(__dirname, '..', '..', 'componenets', f), 'utf8');
+    const rv = read('ResultViewer.tsx');
+    expect(rv).toContain('{item.byAgent && <AgentTrashThumbBadge />}');
+    expect(rv).toContain('imageTrashNoticeText(trashImages.some((i) => i.byAgent))');
+    const ir = read('ImageReview.tsx');
+    expect(ir).toContain('{entry.byAgent && <AgentTrashThumbBadge />}');
+    expect(ir).toContain('imageTrashNoticeText(trashItems.some((e) => e.byAgent))');
+    expect(ir).toContain('className="relative h-44');
+  });
+});
+
 describe('30일 확인 창 — 프로젝트 만료 창과 겹치지 않게', () => {
   const renderBoth = async () => {
     await act(async () =>
@@ -204,7 +240,7 @@ describe('30일 확인 창 — 프로젝트 만료 창과 겹치지 않게', () 
     expect(backStackService.size).toBe(0);
   });
 
-  test('에이전트 것만 있으면 바로 — 다시 읽는 동안은 아무것도 그리지 않음(번쩍임 없음), 이미지 항목은 무시', async () => {
+  test('에이전트 것만 있으면 바로 — 다시 읽는 동안은 아무것도 그리지 않음(번쩍임 없음), 이미지는 씬 자리마다 한 줄(파일 이름 없음)', async () => {
     let resolve!: (v: any) => void;
     mockTrash.getExpiredAgentTrash.mockImplementation(() => new Promise((r) => (resolve = r)));
     runInAction(() => {
@@ -216,13 +252,16 @@ describe('30일 확인 창 — 프로젝트 만료 창과 겹치지 않게', () 
     expect(backStackService.size).toBe(0);
     await act(async () => resolve({ scenes: [sceneA], images: [imageX] }));
     expect(agentDialog()).not.toBeNull();
-    expect(container.textContent).toContain('에이전트가 휴지통에 넣은 씬 정리');
-    expect(container.textContent).toContain('에이전트가 휴지통에 넣은 지 30일이 지난 씬입니다.');
+    expect(container.textContent).toContain('에이전트가 휴지통에 넣은 씬과 이미지 정리');
+    expect(container.textContent).toContain('에이전트가 휴지통에 넣은 지 30일이 지난 씬과 이미지입니다.');
     expect(container.textContent).toContain('영구 삭제하거나 30일 미룰 수 있습니다.');
-    expect(rowsText()).toHaveLength(1);
+    expect(rowsText()).toHaveLength(2);
     expect(rowsText()[0]).toContain('P / A');
     expect(rowsText()[0]).toMatch(/\(31일 경과\)$/);
+    expect(rowsText()[1]).toContain('P / S · 이미지 1장 · 휴지통에 있는 씬');
+    expect(rowsText()[1]).toMatch(/\(31일 경과\)$/);
     expect(container.textContent).not.toContain('x.png');
+    expect(state.pendingExpiredAgentImages).toEqual([imageX]);
     expect(backStackService.size).toBe(1);
   });
 
@@ -356,6 +395,96 @@ describe('30일 확인 창 — 단추', () => {
   });
 });
 
+describe('30일 확인 창 — 이미지 몫(묶음 5 파트 3)', () => {
+  const imgA1 = { project: 'P', root: 'outs' as const, scene: 'S', inTrashedScene: false, filename: 'a1.png', at: T0 + DAY, due: T0 + 31 * DAY };
+  const imgA2 = { ...imgA1, filename: 'a2.png', at: T0 };
+  const imgB = { project: 'Q', root: 'inpaints' as const, scene: 'V', inTrashedScene: false, filename: 'b.png', at: T0, due: T0 + 30 * DAY };
+  const renderWith = async (scenes: any[], images: any[]) => {
+    mockTrash.getExpiredAgentTrash.mockImplementation(async () => ({ scenes, images }));
+    runInAction(() => {
+      state.pendingExpiredAgentScenes = scenes;
+      state.pendingExpiredAgentImages = images;
+    });
+    await act(async () => root.render(<ExpiredAgentTrashDialog />));
+    await flush();
+  };
+
+  test('이미지만 있어도 뜬다 — 씬 자리마다 한 줄, 넣은 날은 가장 이른 것, 절 제목은 섞일 때만', async () => {
+    await renderWith([], [imgA1, imgA2, imgB]);
+    expect(container.textContent).toContain('에이전트가 휴지통에 넣은 이미지 정리');
+    expect(container.textContent).toContain('30일이 지난 이미지입니다.');
+    expect(container.querySelector('[data-agent-trash-section]')).toBeNull();
+    expect(rowsText()).toHaveLength(2);
+    expect(rowsText()[0]).toContain('P / S · 이미지 2장');
+    expect(rowsText()[0]).toMatch(/\(31일 경과\)$/); // a2(T0)이 더 이름
+    expect(rowsText()[1]).toContain('Q / V · 이미지 1장 · 인페인트 씬');
+    expect(container.textContent).not.toContain('a1.png');
+    expect(container.textContent).toContain('전체 선택 (0/2)');
+  });
+
+  test('씬과 섞이면 절 제목 둘, 확인 문구 = 씬 문구 + 이미지 장 수, 씬·이미지 각각 지운다', async () => {
+    await renderWith([sceneA], [imgA1, imgA2]);
+    expect(Array.from(container.querySelectorAll('[data-agent-trash-section]')).map((e) => e.textContent)).toEqual(['씬', '이미지']);
+    await click(buttonByText('모두 영구 삭제'));
+    const expected = deleteConfirmText({ kind: 'scene', count: 1, outcome: 'permanent', extra: '이미지 2장도 함께 영구 삭제합니다.' });
+    expect(container.querySelector('[data-agent-trash-confirm]')!.textContent).toContain('이미지 2장도 함께 영구 삭제합니다.');
+    expect(mockTrash.permanentlyDeleteExpiredAgentImages).not.toHaveBeenCalled();
+    await click(buttonByText(expected.confirmText));
+    expect(mockTrash.permanentlyDeleteScene.mock.calls).toEqual([['P', 'A', 'scene']]);
+    expect(mockTrash.permanentlyDeleteExpiredAgentImages.mock.calls).toEqual([[[imgA1, imgA2]]]);
+    expect(agentDialog()).toBeNull();
+    expect(state.pendingExpiredAgentImages).toHaveLength(0);
+  });
+
+  test('이미지만 고르면 확인 문구는 이미지 n장, 직전 다시 읽기에서 빠진 파일은 넘기지 않는다', async () => {
+    await renderWith([], [imgA1, imgA2, imgB]);
+    // 읽은 뒤 a2 가 다른 창에서 미뤄짐
+    mockTrash.getExpiredAgentTrash.mockImplementation(async () => ({ scenes: [], images: [imgA1, imgB] }));
+    const rowBox = container.querySelectorAll<HTMLInputElement>('[data-agent-trash-image-row] input')[0];
+    await click(rowBox);
+    await click(buttonByText('선택 영구 삭제'));
+    const expected = deleteConfirmText({ kind: 'image', count: 2, outcome: 'permanent' });
+    expect(container.querySelector('[data-agent-trash-confirm]')!.textContent).toContain(expected.text.split('\n')[0]);
+    await click(buttonByText(expected.confirmText));
+    expect(mockTrash.permanentlyDeleteExpiredAgentImages.mock.calls).toEqual([[[imgA1]]]);
+    expect(rowsText()).toHaveLength(1);
+    expect(rowsText()[0]).toContain('Q / V');
+  });
+
+  test('일부 파일을 못 지우면 창 안에 알리고 그 줄은 남은 장 수로 남는다', async () => {
+    mockTrash.permanentlyDeleteExpiredAgentImages.mockImplementation(async () => ({ deleted: 1, failed: [imgA2] }));
+    await renderWith([], [imgA1, imgA2]);
+    await click(buttonByText('모두 영구 삭제'));
+    await click(buttonByText('영구 삭제'));
+    expect(container.querySelector('[data-agent-trash-failures]')!.textContent).toBe('「P / S」 이미지 1장을 영구 삭제하지 못했습니다.');
+    expect(rowsText()).toHaveLength(1);
+    expect(rowsText()[0]).toContain('P / S · 이미지 1장');
+    expect(state.pendingExpiredAgentImages).toEqual([imgA2]);
+  });
+
+  test('모두 미루기 = deferAgentTrash(씬과 이미지 파일 전부), 창이 닫힌다', async () => {
+    await renderWith([sceneA], [imgA1, imgB]);
+    await click(buttonByText('모두 미루기'));
+    expect(mockTrash.deferAgentTrash).toHaveBeenCalledWith({
+      scenes: [{ project: 'P', slot: 'A' }],
+      images: [
+        { project: 'P', root: 'outs', scene: 'S', inTrashedScene: false, filename: 'a1.png' },
+        { project: 'Q', root: 'inpaints', scene: 'V', inTrashedScene: false, filename: 'b.png' },
+      ],
+    });
+    expect(mockTrash.permanentlyDeleteExpiredAgentImages).not.toHaveBeenCalled();
+    expect(agentDialog()).toBeNull();
+  });
+
+  test('휴지통에 있는 씬 안쪽 이미지는 원래 이름 + 보조 표기로', async () => {
+    mockTrash.scenes = [{ name: 'S (삭제 2)', type: 'scene', deletedAt: T0, originalName: 'S' }];
+    await renderWith([], [{ ...imgA1, scene: 'S (삭제 2)', inTrashedScene: true }]);
+    const row = container.querySelector('[data-agent-trash-image-row]')!;
+    expect(row.querySelector('.back-sky')!.textContent).toBe('(삭제 2)');
+    expect(row.textContent).toContain('P / S(삭제 2) · 이미지 1장 · 휴지통에 있는 씬');
+  });
+});
+
 describe('시작 때 채우는 자리(SessionService 사전 로드)', () => {
   const src = fs
     .readFileSync(path.join(__dirname, '..', 'SessionService.ts'), 'utf8')
@@ -373,5 +502,11 @@ describe('시작 때 채우는 자리(SessionService 사전 로드)', () => {
     const block = src.slice(src.lastIndexOf('try {', agent), cleanup);
     expect(block).toMatch(/\} catch \(e\) \{\n\s*console\.error\('에이전트 휴지통 확인 목록 조회 실패/);
     expect(block).not.toContain('pendingExpiredAgentScenes = [');
+    // 이미지 몫(묶음 5 파트 3)도 같은 try 안에서 채운다
+    const fillImages = src.indexOf('getAppState().pendingExpiredAgentImages = agentExpired.images;');
+    expect(fillImages).toBeGreaterThan(agent);
+    expect(cleanup).toBeGreaterThan(fillImages);
+    expect(block).toContain('getAppState().pendingExpiredAgentImages = agentExpired.images;');
+    expect(block).not.toContain('pendingExpiredAgentImages = [');
   });
 });

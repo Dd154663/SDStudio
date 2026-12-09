@@ -283,6 +283,8 @@ export class AppState {
   // 에이전트가 휴지통에 넣은 씬 중 30일 확인 기한이 지난 것(덩어리 1 파트 1-4) — 시작 때 채우고, 확인 창
   // (ExpiredAgentTrashDialog)은 위 만료 프로젝트 목록이 비었을 때만 뜨며 뜰 때 다시 읽는다.
   @observable accessor pendingExpiredAgentScenes: ExpiredAgentTrash['scenes'] = [];
+  // 같은 창의 이미지 몫(묶음 5 파트 3) — 에이전트가 넣은 이미지 중 30일 확인 기한이 지난 것. 씬 목록과 함께 창을 띄운다.
+  @observable accessor pendingExpiredAgentImages: ExpiredAgentTrash['images'] = [];
 
   // 씬 카드 디자인 설정
   @observable accessor classicSceneCard: boolean = false;

@@ -602,6 +602,10 @@ describe('관문·접속점', () => {
       'queue_edit',
       // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
       'queue_run',
+      // 묶음 5 파트 1 — 생성 이미지 보기(읽기지만 맨 뒤)
+      'image_view',
+      // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
+      'image_mark',
     ]);
     for (const t of tools.slice(5, 13)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[13].name).toBe('prompt_search');

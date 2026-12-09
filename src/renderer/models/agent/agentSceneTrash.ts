@@ -14,6 +14,8 @@
 //   target 생략 = 'scene' = 위의 씬 동작 그대로. 범위는 입력으로 정한다(scope 함수 — 씬 project, 프로젝트 workspace).
 // · 조각 휴지통(2026-12-08): trash_restore 의 target: 'piece' 갈래 — 항목 id 로 되살리기, 겹침은 on_conflict(rename·skip, 덮어쓰기 없음).
 //   처리는 agentPieceBin.ts(되돌리기 기록 없음 — 다시 지우려면 delete 의 target: piece).
+// · 묶음 5 파트 2(2026-12-08): trash_restore 의 target: 'image' 갈래 — 이미지 휴지통에서 되살리기(agentImageBin.ts — items 마다 scene·name·trashedAt,
+//   씬마다 되돌리기 1항목, 같은 이름 파일이 있으면 되살리지 않음). 이 갈래만 따로 읽어 다른 갈래의 입력 검사·오류 글은 종전 그대로다.
 
 import { ActionInputError, optInt, readArgs } from './agentActions';
 import type { ActionContext, ActionDef } from './agentActions';
@@ -59,6 +61,9 @@ import { parseProjectBringBackItem, runProjectBringBack } from './agentProjectBi
 import type { ProjectBringBackInput } from './agentProjectBin';
 import { parseOnConflict, parsePieceBringBackItems, PIECE_ID_MAX_LENGTH, PIECE_ON_CONFLICT_PIECE_ONLY, runPieceBringBack } from './agentPieceBin';
 import type { PieceBringBackInput } from './agentPieceBin';
+import { IMAGE_BRING_BACK_MAX, isImageTarget, parseImageBringBackRequest, runImageBringBack, TRASHED_AT_MAX_LENGTH } from './agentImageBin';
+import type { ImageBringBackInput } from './agentImageBin';
+import { IMAGE_NAME_MAX_LENGTH } from './agentImageView';
 
 // ── 공용: 휴지통 읽기 ──
 
@@ -156,12 +161,14 @@ export interface BringBackInput {
 }
 
 /** trash_restore 의 입력 — 씬 갈래(target 생략·'scene'), 프로젝트 갈래(target: 'project'), 조각 갈래(target: 'piece') */
-export type TrashRestoreInput = BringBackInput | ProjectBringBackInput | PieceBringBackInput;
+export type TrashRestoreInput = BringBackInput | ProjectBringBackInput | PieceBringBackInput | ImageBringBackInput;
 
 export const BRING_BACK_NEW_NAME_PROJECT_ONLY = "newName 은 프로젝트를 되살릴 때만 씁니다(target: 'project').";
 
 /** trash_restore 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
 export function parseBringBackRequest(args: unknown): TrashRestoreInput {
+  // 이미지 갈래는 받는 칸이 달라 먼저 가른다(다른 갈래의 「알 수 없는 입력」 글은 종전 그대로)
+  if (isImageTarget(args)) return parseImageBringBackRequest(args);
   const obj = readArgs(args, ['target', 'items', 'on_conflict']);
   const target = obj.target;
   if (target !== undefined && target !== 'scene' && target !== 'project' && target !== 'piece') {
@@ -414,14 +421,17 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
     type: 'object',
     properties: {
       target: { type: 'string', enum: [...SCENE_DELETE_TARGETS] },
+      // 이미지 갈래(묶음 5 파트 2)의 씬 종류
+      type: { type: 'string', enum: ['scene', 'inpaint'] },
       items: {
         type: 'array',
         minItems: 1,
-        maxItems: TRASH_RESTORE_MAX,
+        // 씬·프로젝트·조각은 TRASH_RESTORE_MAX, 이미지는 IMAGE_BRING_BACK_MAX — 갈래마다 parse 가 지킨다
+        maxItems: Math.max(TRASH_RESTORE_MAX, IMAGE_BRING_BACK_MAX),
         items: {
           type: 'object',
           properties: {
-            name: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+            name: { type: 'string', minLength: 1, maxLength: Math.max(SCENE_NAME_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH) },
             revision: {
               type: 'string',
               minLength: 1,
@@ -429,8 +439,10 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
             },
             newName: { type: 'string', minLength: 1, maxLength: PROJECT_NAME_MAX_LENGTH },
             id: { type: 'string', minLength: 1, maxLength: PIECE_ID_MAX_LENGTH },
+            scene: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+            trashedAt: { type: 'string', minLength: 1, maxLength: TRASHED_AT_MAX_LENGTH },
           },
-          // 씬·프로젝트 = name·revision, 조각 = id(parse 가 갈래마다 확인)
+          // 씬·프로젝트 = name·revision, 조각 = id, 이미지 = scene·name·trashedAt(parse 가 갈래마다 확인)
           additionalProperties: false,
         },
       },
@@ -446,6 +458,11 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
   recovery: 'undo',
   available: writerAvailable,
   describe: (input) => {
+    if (input.target === 'image') {
+      return input.items.length === 1
+        ? `이미지 휴지통에서 「${input.items[0].scene}」 씬의 「${input.items[0].name}」 되살리기`
+        : `이미지 휴지통에서 이미지 ${input.items.length}장 되살리기`;
+    }
     if (input.target === 'piece') {
       return input.ids.length === 1 ? `조각 휴지통에서 항목 「${input.ids[0]}」 되살리기` : `조각 휴지통에서 항목 ${input.ids.length}개 되살리기`;
     }
@@ -455,13 +472,17 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
       : `휴지통에서 ${what} ${input.items.length}개 되살리기`;
   },
   run: (input, ctx) =>
-    input.target === 'project'
+    input.target === 'image'
+      ? runImageBringBack(input, ctx, false)
+      : input.target === 'project'
       ? runProjectBringBack(input, ctx, false)
       : input.target === 'piece'
         ? runPieceBringBack(input, ctx, false)
         : executeAsyncWrite(ctx, bringBackSteps(ctx, input), false),
   preview: (input, ctx) =>
-    input.target === 'project'
+    input.target === 'image'
+      ? runImageBringBack(input, ctx, true)
+      : input.target === 'project'
       ? runProjectBringBack(input, ctx, true)
       : input.target === 'piece'
         ? runPieceBringBack(input, ctx, true)

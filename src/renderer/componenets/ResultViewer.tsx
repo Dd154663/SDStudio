@@ -176,7 +176,7 @@ import {
   shouldSkipImageDeleteConfirm,
   showImageDeleteSkipOption,
 } from '../models/deleteFlowRules';
-import { EMPTY_TRASH_EXTRA, trashNoticeText } from './TrashViews';
+import { AgentTrashThumbBadge, EMPTY_TRASH_EXTRA, imageTrashNoticeText, trashNoticeText } from './TrashViews';
 import { getResultDirectory } from '../models/SessionService';
 import { extractPromptDataFromBase64 } from '../models/util';
 import { appState } from '../models/AppService';
@@ -213,7 +213,7 @@ interface TrashImageViewProps {
 
 const TrashImageView = ({ session, scene, imageSize, thumbSize }: TrashImageViewProps) => {
   const [trashImages, setTrashImages] = useState<
-    { filename: string; deletedAt: number }[]
+    { filename: string; deletedAt: number; byAgent?: true }[]
   >([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
@@ -429,7 +429,9 @@ const TrashImageView = ({ session, scene, imageSize, thumbSize }: TrashImageView
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-none px-2 pt-2 text-xs text-faint break-keep">{retentionNotice}</div>
+      <div className="flex-none px-2 pt-2 text-xs text-faint break-keep" data-image-trash-notice="">
+        {imageTrashNoticeText(trashImages.some((i) => i.byAgent))}
+      </div>
       <div className="flex-none p-2 flex gap-2 flex-wrap border-b line-color">
         <button
           className={`round-button back-green`}
@@ -485,6 +487,8 @@ const TrashImageView = ({ session, scene, imageSize, thumbSize }: TrashImageView
                 {isSelected && (
                   <div className="absolute left-0 top-0 z-10 bg-sky-500 opacity-40 w-full h-full" />
                 )}
+                {/* 에이전트가 넣은 이미지(묶음 5 결정 4 가) — 선택 덮개 뒤에 그려 위에 보인다 */}
+                {item.byAgent && <AgentTrashThumbBadge />}
                 <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-60 text-white text-xs px-1 py-0.5 truncate">
                   {formatDate(item.deletedAt)}
                 </div>

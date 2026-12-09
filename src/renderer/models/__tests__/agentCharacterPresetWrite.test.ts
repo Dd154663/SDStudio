@@ -592,6 +592,6 @@ describe('정의', () => {
     expect(schema.properties.presets.items.additionalProperties).toBe(false);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|nullable/);
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-4)).toEqual(['character_preset_write', 'image_attach', 'queue_edit', 'queue_run']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-6)).toEqual(['character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark']);
   });
 });

@@ -204,6 +204,34 @@ export function agentTrashRowNote(): string {
   return ` · 자동 정리 안 함(${AGENT_TRASH_RETENTION_DAYS}일 뒤 확인)`;
 }
 
+/**
+ * 이미지 휴지통(결과 보기 휴지통 탭·검수 휴지통)의 보존 안내(묶음 5 결정 4 가) — 에이전트가 넣은 이미지가 하나라도 있을 때만
+ * 기존 안내 뒤에 한 문장을 더한다(없으면 예전 글자 그대로).
+ */
+export function agentImageTrashNotice(): string {
+  return `에이전트가 넣은 이미지는 자동 정리하지 않고 ${AGENT_TRASH_RETENTION_DAYS}일 뒤에 확인합니다.`;
+}
+export function imageTrashNoticeText(hasAgentImages: boolean): string {
+  const base = trashNoticeText('image');
+  return hasAgentImages ? `${base} ${agentImageTrashNotice()}` : base;
+}
+
+/**
+ * 이미지 휴지통 썸네일 왼쪽 위의 「에이전트」 이름표(묶음 5 결정 4 가) — 누르는 것이 아닌 표시. 씬 휴지통 이름표와 같은 낱말·
+ * 같은 회색(back-gray). back-gray 는 다크에서 반투명이라 사진 위에서 묻히지 않게 바깥에 불투명 바탕(--c-surface)을 깐다.
+ * 부모는 relative 여야 한다. z-10 = 칸 안(선택 표시 덮개와 같은 층 — 뒤에 그려 위에 보인다).
+ */
+export function AgentTrashThumbBadge() {
+  return (
+    <span
+      className="absolute left-1 top-1 z-10 rounded bg-[var(--c-surface)] pointer-events-none"
+      data-agent-trash-badge=""
+    >
+      <span className="back-gray block rounded px-1 text-xs font-bold">{AGENT_TRASH_BADGE}</span>
+    </span>
+  );
+}
+
 export function SceneTrashView({
   projectName,
   onClose,

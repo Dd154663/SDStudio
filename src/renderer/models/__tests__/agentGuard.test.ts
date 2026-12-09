@@ -226,6 +226,9 @@ const AGENT_FILES = [
   'agentBatchInsertTool.ts',
   'agentBridge.ts',
   'agentCharacterPresetWrite.ts', // 프로젝트 캐릭터 프리셋 읽기·쓰기 character_preset_write(순수 — 대입은 실행기 applyCharacterPresetWrite 로만)
+  'agentImageView.ts', // 묶음 5 파트 1 — 생성 이미지 보기 image_view·scene_list 의 images(순수 — 고르기·시트 나누기·격자·상한 셈, 읽기·그리기는 deps.imageView → 폴더 밖 models/agentImageViewApp.ts)
+  'agentImageBin.ts', // 묶음 5 파트 2 — 이미지 휴지통 delete·trash_restore 의 target: image, scene_list 의 trash + names(순수 — 옮기기·되살리기는 실행기 openImageBin·bringBackImages, 목록은 deps.imageBin → 폴더 밖 models/agentImageTrashApp.ts)
+  'agentImageMark.ts', // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 image_mark(순수 — 절대값 대입은 실행기 markImages 로만)
   'agentImageAttach.ts', // 이미지 붙이기 image_attach(순수 — 읽기·저장·대입은 실행기 imageAttachRead·imageAttachStore·imageAttachAssign 로만)
   'agentComboEdit.ts',
   'agentConfirm.ts',
@@ -324,6 +327,7 @@ const PURE_MODULES = [
   'renderer/models/sceneContentWrite.ts', // 생성 씬 내용 통째로 쓰기의 바뀌는가 판정·대입·작성 방식 검사 목록(scene_write 의 준비 단계와 실행기가 함께 쓰는 단일 출처, 불러오는 것 = comboSlotOps)
   'renderer/models/sampleCount.ts', // 생성 개수 범위 1~99(묶음 4 queue_edit 의 count — 화면 생성 개수 입력과 같은 상수, 형식 import 뿐)
   'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
+  'renderer/models/imageOrderSort.ts', // 결과 파일 이름의 생성 시각·최신순(묶음 5 파트 1 image_view 의 pick — 화면 「보기 순서」와 같은 규칙, 불러오는 것 없음)
   'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange 가 불러옴 — 의존성 없는 리프)
 ];
 
@@ -688,7 +692,7 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
     const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
     expect(removedNameHits(json)).toEqual([]);
     // 묶음 4 에서 queue_edit 하나를 더해 28, 시작 도구 묶음에서 queue_run 하나를 더해 29
-    expect(AGENT_ACTIONS.defs).toHaveLength(29);
+    expect(AGENT_ACTIONS.defs).toHaveLength(31);
   });
 
   test('서버 안내문에 없다', () => {

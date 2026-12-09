@@ -125,6 +125,10 @@ describe('정의', () => {
       'queue_edit',
       // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
       'queue_run',
+      // 묶음 5 파트 1 — 생성 이미지 보기(읽기지만 맨 뒤)
+      'image_view',
+      // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
+      'image_mark',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -173,7 +177,7 @@ describe('project_overview', () => {
         readWith: 'piece_list',
       },
     });
-    expect(JSON.parse(r.content[0].text)).toEqual(data(r));
+    expect(JSON.parse(r.content[0].text!)).toEqual(data(r));
   });
 
   test('사전 세팅·캐릭터 프리셋·조각 그룹 목록(있음·적용 중·상한 넘음)', async () => {
@@ -303,10 +307,10 @@ describe('scene_list', () => {
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/limit 을 \d+ 이하로 줄여/);
     expect(r.structuredContent).toBeUndefined();
-    const m = /limit 을 (\d+) 이하로/.exec(r.content[0].text)!;
+    const m = /limit 을 (\d+) 이하로/.exec(r.content[0].text!)!;
     const retry = await runAgentTool('scene_list', { limit: Number(m[1]) }, deps);
     expect(retry.isError).toBeFalsy();
-    expect(utf8ByteLength(retry.content[0].text)).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES);
+    expect(utf8ByteLength(retry.content[0].text!)).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES);
   });
 
   test('입력 검증 — type·limit·offset·query', async () => {
@@ -462,7 +466,7 @@ describe('scene_list — names(씬 상세)', () => {
     expect(d.notIncluded).toEqual(['c', 'd']);
     expect(d.note).toContain('notIncluded');
     expect(d.note).toContain('scene_list(names)');
-    expect(r.content[0].text.length).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES * 4);
+    expect(r.content[0].text!.length).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES * 4);
     // 다시 부르면 나머지
     expect(data(await runAgentTool('scene_list', { names: d.notIncluded }, deps)).items.map((x: any) => x.name)).toEqual(['c', 'd']);
     // 첫 씬이 혼자 상한을 넘으면 오류(씬 하나만 주든 뒤에 더 주든 같은 오류)
@@ -515,7 +519,8 @@ describe('scene_list — 부르는 법 조합(2026-12-04 통폐합 1군)', () =>
     const cases: [Record<string, unknown>, RegExp][] = [
       [{ names: ['a'], query: 'a' }, /names 와 query 는 함께 쓸 수 없습니다/],
       [{ names: ['a'], offset: 0 }, /names 와 offset 는 함께 쓸 수 없습니다/],
-      [{ names: ['a'], trash: true }, /trash 와 names 는 함께 쓸 수 없습니다/],
+      // 묶음 5 파트 2 — trash + names 는 이미지 휴지통(오류 아님). preview·query 와는 여전히 함께 못 씀
+      [{ names: ['a'], trash: true, preview: true }, /trash 와 preview 는 함께 쓸 수 없습니다/],
       [{ preview: true }, /preview 는 names\(씬 하나\)와 함께 써야 합니다/],
       [{ names: ['a', 'b'], preview: true }, /preview 는 names 에 씬 하나만/],
       [{ trash: true, query: 'a' }, /trash 와 query 는 함께 쓸 수 없습니다/],
@@ -711,8 +716,8 @@ describe('다리 요청 처리', () => {
   test('tools/list·tools/call·모르는 도구(-32602)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
-    // 묶음 4 — queue_edit 를 더해 28, 시작 도구 묶음 — queue_run 을 더해 29
-    expect(list.ok && (list.result as any).tools).toHaveLength(29);
+    // 묶음 4 — queue_edit 를 더해 28, 시작 도구 묶음 — queue_run 을 더해 29, 묶음 5 파트 1 — image_view 를 더해 30
+    expect(list.ok && (list.result as any).tools).toHaveLength(31);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);

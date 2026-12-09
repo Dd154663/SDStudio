@@ -138,6 +138,10 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'queue_edit',
     // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
     'queue_run',
+    // 묶음 5 파트 1 — 생성 이미지 보기(맨 뒤)
+    'image_view',
+    // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
+    'image_mark',
   ]);
   // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_list 의 인자), 순번을 그에 맞춤
   expect(tools.slice(0, 5).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
@@ -152,7 +156,9 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
   // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
   // 2026-12-08 조각 휴지통 — 삭제 줄이 씬(이미지와 함께)·프로젝트·조각을 한 문장으로
-  expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\), projects \(target: project\) or pieces \(target: piece\) to their trash/);
+  // 2026-12-08 묶음 5 파트 2 — 이미지(target: image)를 더하고 target 값을 한 괄호로
+  expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\), projects, pieces or images \(target: project, piece, image\) to their trash/);
+  expect(client.getInstructions()).toMatch(/image_mark sets image favorites\/bookmarks/);
   expect(client.getInstructions()).toMatch(/Auto = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of tools.slice(5, 13)) {
@@ -181,6 +187,38 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
 
   await expect(client.ping()).resolves.toBeDefined();
   await client.close();
+});
+
+// 묶음 5 파트 1 — 글 블록 + 그림 블록(ImageContent)과 structuredContent 가 섞인 결과도 SDK 가 받는다(요약에는 base64 없음)
+test('SDK 클라이언트: image_view 의 그림 블록 + structuredContent', async () => {
+  const sheet = Buffer.from('fake-jpeg-sheet').toString('base64');
+  (deps as any).imageView = {
+    folderOf: async () => 'C:/data/outs/p/a',
+    imageBookmark: () => undefined,
+    rankOf: () => undefined,
+    renderSheet: async () => ({ data: sheet, unreadable: [] }),
+    renderSingle: async () => undefined,
+    readInfo: async () => undefined,
+  };
+  try {
+    const client = new Client({ name: 'sdk-compat-test', version: '1.0.0' });
+    await client.connect(transport());
+    const res: any = await client.callTool({ name: 'image_view', arguments: { scenes: ['a'] } });
+    expect(res.isError).toBeFalsy();
+    expect(res.content[0].type).toBe('text');
+    expect(res.content.slice(1)).toEqual([{ type: 'image', data: sheet, mimeType: 'image/jpeg' }]);
+    expect(res.structuredContent.shown).toBe(2);
+    // recent = 최근 생성순(이름이 생성 시각이 아니면 원래 순서), 즐겨찾기 표시는 칸마다
+    expect(res.structuredContent.sheets[0].cells.map((c: any) => [c.name, !!c.favorite])).toEqual([
+      ['x.png', true],
+      ['y.png', false],
+    ]);
+    expect(JSON.stringify(res.structuredContent)).not.toContain(sheet);
+    expect(res.content[0].text).not.toContain(sheet);
+    await client.close();
+  } finally {
+    delete (deps as any).imageView;
+  }
 });
 
 test('SDK 클라이언트: 틀린 토큰이면 연결 실패', async () => {

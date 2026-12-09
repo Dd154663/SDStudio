@@ -130,6 +130,14 @@ export const sceneStructureOps: SceneStructureOps = {
       return true;
     }
   },
+  // 에이전트가 넣은 씬인가(2026-12-08 묶음 5 결정 6 가 — 되살린 씬의 되돌림이 다시 에이전트 표시로 넣는다). 못 읽으면 사람 규칙
+  trashedSceneByAgent: (s, slot) => {
+    try {
+      return trashService.getDeletedScenes(s.name).some((d) => d.name === slot && d.byAgent === true);
+    } catch (e) {
+      return false;
+    }
+  },
   sceneRetentionDays: SCENE_RETENTION_DAYS,
 };
 configureSceneStructureUndo(sceneStructureOps);

@@ -438,7 +438,8 @@ describe('scene_write — 계획 모드·작성 방식 검사·정의', () => {
     expect(schema.properties.scenes.items.additionalProperties).toBeUndefined();
     expect(schema.properties.scenes.items.required).toEqual(['name', 'revision']);
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-5)).toEqual(['scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run']);
+    // 묶음 5 파트 1 — 맨 뒤에 image_view
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-7)).toEqual(['scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark']);
   });
 });
 

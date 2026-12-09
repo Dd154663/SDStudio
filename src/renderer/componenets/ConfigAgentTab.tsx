@@ -110,6 +110,9 @@ export const AGENT_SECTION_TEXT = {
   // 앱 안 API 연결이 생기면 그 연결에서만 고를 수 있게 다시 연다(shared/agentSettings.ts).
   permissionHostApproval:
     '편집을 하나씩 허용·거부하려면 연결한 도구의 권한 설정을 쓰세요(예: Claude 의 「수동」 모드 — 도구를 부르기 전에 그 앱에서 묻습니다). SDStudio 는 같은 편집을 따로 한 번 더 묻지 않습니다.',
+  // 2026-12-08 사용자 결정(묶음 5 결정 3 가) — 안내만(스위치·설정값 없음)
+  permissionImageViewNote:
+    '에이전트가 이미지를 보면 줄인 그림이 연결한 AI 서비스로 전송되고, 그 프로그램의 대화 기록에 남을 수 있습니다.',
   promptGroup: '프롬프트 작성 방식',
   promptStyleNote:
     '에이전트가 프롬프트를 고칠 때 새로 쓴 부분에만 적용되는 표기 검사입니다. 내용은 제한하지 않습니다.',
@@ -836,6 +839,9 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
           <p className="text-xs text-muted">{AGENT_SECTION_TEXT.permissionHumanOnly}</p>
           <p className="text-xs text-muted" data-agent-host-approval="">
             {AGENT_SECTION_TEXT.permissionHostApproval}
+          </p>
+          <p className="text-xs text-muted" data-agent-image-view-note="">
+            {AGENT_SECTION_TEXT.permissionImageViewNote}
           </p>
           {AGENT_STAGE_NOTES.editToolsPending && (
             <p className="text-xs text-faint" data-agent-stage-note="">

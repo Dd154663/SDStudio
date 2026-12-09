@@ -105,6 +105,11 @@ import type { AgentQueuePort } from './agentQueueEdit';
 import { agentRunOfQueue, QUEUE_RUN_DEF } from './agentQueueRun';
 import type { AgentQueueRunPort } from './agentQueueRun';
 import type { AgentJobsPort } from './agentJobs';
+import { IMAGE_VIEW_DEF, parseSceneImageListFields, sceneImageList } from './agentImageView';
+import type { AgentImageViewPort, SceneImageListInput } from './agentImageView';
+import { IMAGE_MARK_DEF } from './agentImageMark';
+import { imageBinListRead, parseImageBinListFields } from './agentImageBin';
+import type { ImageBinListInput } from './agentImageBin';
 
 // ── 앱 상태를 보는 창(구조형 — 실제 클래스를 불러오지 않는다) ──
 
@@ -123,6 +128,8 @@ export interface AgentSceneView {
   resolutionWidth?: number;
   resolutionHeight?: number;
   mains: readonly string[];
+  /** 씬의 이미지 순서(Scene.imageMap — 읽기만). 묶음 5 파트 2 delete 의 target: image 「즐겨찾기 빼고 전부」가 화면 우클릭과 같은 규칙(imageMap − mains)으로 쓴다 */
+  imageMap?: readonly string[];
   slots?: readonly (readonly AgentPieceView[])[];
   meta?: ReadonlyMap<string, unknown>;
   // 생성 씬
@@ -524,6 +531,23 @@ export interface AgentReadDeps {
    * 없으면 queue_run 은 실행하지 않고, project_overview 의 queue.agentRun 은 null.
    */
   queueRunOps?: AgentQueueRunPort;
+  /**
+   * 묶음 5 파트 1 — 생성 이미지 보기 창(이미지 폴더 경로·이미지 북마크·순위 읽기, 원본을 직접 읽어 캔버스로 줄인 JPEG·생성 정보 —
+   * models/agentImageViewApp.ts, 파일·캐시를 쓰지 않음). 없으면 image_view 는 실행하지 않고, scene_list 의 images 는 폴더·북마크·순위 없이.
+   */
+  imageView?: AgentImageViewPort;
+  /**
+   * 묶음 5 파트 2 — 그 씬의 이미지 휴지통(앱 쪽 models/agentImageTrashApp.ts — 화면 휴지통 탭과 같은 getTrashImages, 읽기만. 시각은 실제 넣은 시각).
+   * 읽지 못했으면 던진다. 없으면 scene_list 의 trash + names·trash_restore 의 target: image 는 실행하지 않는다.
+   */
+  imageBin?(session: AgentSessionView, scene: AgentSceneView): Promise<readonly AgentBinnedImageView[]>;
+}
+
+/** 이미지 휴지통 항목 하나(파일 이름·넣은 실제 시각·에이전트가 넣었는가) */
+export interface AgentBinnedImageView {
+  filename: string;
+  deletedAt: number;
+  byAgent?: boolean;
 }
 
 // ── 결과 모양(접속점 공용 — agentEndpoint.ts) ──
@@ -726,7 +750,9 @@ type SceneListInput =
   | ({ mode: 'list' } & SceneSummaryListInput)
   | { mode: 'detail'; type: 'scene' | 'inpaint'; names: string[] }
   | ({ mode: 'preview' } & PromptPreviewInput)
-  | ({ mode: 'trash' } & BinListInput);
+  | ({ mode: 'trash' } & BinListInput)
+  | ({ mode: 'images' } & SceneImageListInput)
+  | ({ mode: 'imageTrash' } & ImageBinListInput);
 
 const notTogether = (a: string, b: string) => new InputError(`${a} 와 ${b} 는 함께 쓸 수 없습니다.`);
 
@@ -752,18 +778,25 @@ function sceneNamesOf(list: unknown): string[] {
 }
 
 function parseSceneList(args: unknown): SceneListInput {
-  const obj = readArgs(args, ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'cost', 'preset']);
+  const obj = readArgs(args, ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'cost', 'preset', 'images']);
   const preview = optFlag(obj, 'preview');
   const trash = optFlag(obj, 'trash');
+  // 묶음 5 파트 1 — images: true + names = 그 씬들의 이미지 파일 목록(agentImageView.sceneImageList)
+  if (optFlag(obj, 'images')) {
+    for (const k of ['trash', 'preview', 'cost', 'query', 'preset']) if (obj[k] !== undefined) throw notTogether('images', k);
+    if (obj.names === undefined) throw new InputError('images 는 names(씬 이름)와 함께 써야 합니다.');
+    return { mode: 'images', ...parseSceneImageListFields(obj, sceneNamesOf(obj.names)) };
+  }
   // 묶음 4 — cost(예약 비용)는 목록 방식에서만, preset 은 cost 와 함께만
   const cost = optFlag(obj, 'cost');
   if (cost && (trash || obj.names !== undefined || preview)) throw new InputError('cost 는 목록(names·preview·trash 없이)에서만 씁니다.');
   if (obj.preset !== undefined && !cost) throw new InputError('preset 은 cost: true 와 함께만 씁니다.');
   const hasNames = obj.names !== undefined;
   if (trash) {
-    if (hasNames) throw notTogether('trash', 'names');
     if (obj.query !== undefined) throw notTogether('trash', 'query');
     if (preview) throw notTogether('trash', 'preview');
+    // 묶음 5 파트 2 — trash + names = 그 씬들의 이미지 휴지통(agentImageBin.imageBinListRead)
+    if (hasNames) return { mode: 'imageTrash', ...parseImageBinListFields(obj, sceneNamesOf(obj.names)) };
     return { mode: 'trash', ...parseBinListFields(obj) };
   }
   if (hasNames) {
@@ -797,6 +830,10 @@ async function sceneListRun(input: SceneListInput, deps: AgentReadDeps): Promise
       return promptPreview({ type: input.type, name: input.name, limit: input.limit }, deps);
     case 'trash':
       return binListRead({ type: input.type, offset: input.offset, limit: input.limit }, deps);
+    case 'images':
+      return sceneImageList(input, deps);
+    case 'imageTrash':
+      return imageBinListRead(input, deps);
     default:
       return sceneList(input, deps);
   }
@@ -1107,6 +1144,10 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   QUEUE_EDIT_DEF,
   // 시작 도구 묶음 — 생성 큐 시작·멈춤(종류 generate·범위 workspace — 스위치·자동 모드에서만), 맨 뒤에(같은 이유)
   QUEUE_RUN_DEF,
+  // 묶음 5 파트 1 — 생성 이미지 보기(종류 read — 시트·한 장·정보만, 파일을 쓰지 않음), 맨 뒤에(같은 이유)
+  IMAGE_VIEW_DEF,
+  // 묶음 5 파트 2 — 이미지 즐겨찾기·이미지 북마크(종류 edit — 절대값, 되돌리기 1항목), 맨 뒤에(같은 이유)
+  IMAGE_MARK_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

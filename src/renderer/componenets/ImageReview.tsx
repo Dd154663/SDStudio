@@ -28,7 +28,7 @@ import { appState } from '../models/AppService';
 import { deleteImageFilesRecorded, restoreTrashImagesRecorded } from '../models/deleteUndo';
 import { deleteConfirmText, imageRestoreResultText } from '../models/deleteFlowRules';
 import { IMAGE_RETENTION_DAYS } from '../models/TrashService';
-import { trashNoticeText } from './TrashViews';
+import { AgentTrashThumbBadge, imageTrashNoticeText } from './TrashViews';
 import { themePortalRoot } from './themePortal';
 import { queueScene } from '../models/sceneQueueActions';
 import { GenericScene, Session } from '../models/types';
@@ -52,6 +52,8 @@ interface Props {
 interface TrashItem {
   filename: string;
   deletedAt: number;
+  /** 에이전트가 넣은 이미지(묶음 5 — 썸네일 왼쪽 위 이름표) */
+  byAgent?: true;
   thumbnail?: string | null;
 }
 
@@ -515,7 +517,7 @@ const ImageReview = ({
           </header>
           {/* 보존 기간 안내(2026-10-03 E1-5) — 휴지통 목록과 같은 형식 */}
           <div className="flex-none px-3 pt-2 text-xs text-faint break-keep">
-            {trashNoticeText('image')}
+            {imageTrashNoticeText(trashItems.some((e) => e.byAgent))}
           </div>
           <div className="grid flex-1 grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2 overflow-auto p-3">
             {trashLoading && (
@@ -529,7 +531,7 @@ const ImageReview = ({
                 key={entry.filename}
                 className="flex min-w-0 flex-col gap-2 rounded border line-color bg-[var(--c-surface-2)] p-2"
               >
-                <div className="h-44 bg-[var(--c-canvas)]">
+                <div className="relative h-44 bg-[var(--c-canvas)]">
                   {entry.thumbnail && (
                     <img
                       src={entry.thumbnail}
@@ -537,6 +539,7 @@ const ImageReview = ({
                       className="h-full w-full object-contain"
                     />
                   )}
+                  {entry.byAgent && <AgentTrashThumbBadge />}
                 </div>
                 <div
                   className="truncate text-xs text-muted"

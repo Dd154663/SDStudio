@@ -285,6 +285,7 @@ function capLines(lines: readonly string[]): string[] {
  */
 function projectBinLines(tool: string, p: any): string[] {
   if (p?.target === 'piece') return pieceBinLines(tool, p);
+  if (p?.target === 'image') return imageBinLines(tool, p);
   if (p?.target !== 'project') return [];
   if (tool === 'delete') {
     const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
@@ -300,6 +301,28 @@ function projectBinLines(tool: string, p: any): string[] {
         : `· 휴지통의 프로젝트 ${sceneNameOf(v?.name)} 되살리기(열지 않음)`,
     ),
   );
+}
+
+/**
+ * delete·trash_restore 의 target: 'image' 미리보기(묶음 5 파트 2) → 「· 「A」 씬의 이미지 3장 → 이미지 휴지통(즐겨찾기 1장 남김)」·
+ * 「· 「A」 씬의 이미지 2장 되살리기」
+ */
+function imageBinLines(tool: string, p: any): string[] {
+  const countOf = (v: unknown) => (Array.isArray(v) ? v.length : typeof v === 'number' ? v : 0);
+  if (tool === 'delete') {
+    const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
+    const lines = capLines(
+      list.map((v: any) => {
+        const n = v?.count ?? countOf(v?.names);
+        const kept = countOf(v?.favoritesKept);
+        return `· ${sceneNameOf(v?.scene)} 씬의 이미지 ${n}장 → 이미지 휴지통${kept > 0 ? `(즐겨찾기 ${kept}장 남김)` : ''}`;
+      }),
+    );
+    const refused = Array.isArray(p?.refused) ? p.refused.length : 0;
+    return refused > 0 ? lines.concat([`· 거부될 항목 ${refused}개가 있어 실제로는 아무것도 지우지 않습니다.`]) : lines;
+  }
+  const list = Array.isArray(p?.toRestore) ? p.toRestore : [];
+  return capLines(list.map((v: any) => `· ${sceneNameOf(v?.scene)} 씬의 이미지 ${countOf(v?.names)}장 되살리기`));
 }
 
 /** 조각 하나의 쓰는 곳 수(delete 의 target: 'piece' 미리보기의 uses) → 「 — 씬 2곳에서 씀」 */

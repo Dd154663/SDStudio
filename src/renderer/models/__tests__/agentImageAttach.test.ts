@@ -264,7 +264,7 @@ describe('image_attach — 입력 검증', () => {
     expect(IMAGE_ATTACH_DEF).toMatchObject({ name: 'image_attach', title: '이미지 붙이기', kind: 'edit', humanConfirm: false, recovery: 'undo' });
     expect((IMAGE_ATTACH_DEF as any).exception).toBeUndefined();
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-3)).toEqual(['image_attach', 'queue_edit', 'queue_run']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-5)).toEqual(['image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark']);
     const schema = IMAGE_ATTACH_DEF.inputSchema as any;
     expect(schema.additionalProperties).toBe(false);
     expect(schema.required).toEqual(['revision']);

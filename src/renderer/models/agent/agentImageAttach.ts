@@ -486,7 +486,8 @@ export function checkImageAttachTarget(
   }
   const resolved = resolvePresetTarget(session, deps, { workflow: undefined, name: undefined });
   if (!resolved.ok) {
-    const text = resolved.error.content?.[0]?.text;
+    const first = resolved.error.content?.[0];
+    const text = first?.type === 'text' ? first.text : undefined;
     add('공용 설정', typeof text === 'string' ? text : '지금 고른 사전 세팅을 찾지 못했습니다.');
     return { ok: false, problems };
   }

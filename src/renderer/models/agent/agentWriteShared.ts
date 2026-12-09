@@ -363,6 +363,24 @@ export interface AgentWriteOps {
    * 정책은 rename·skip 만(덮어쓰기는 열지 않음). 되살린 것이 있으면 끝난 뒤 자동완성 갱신.
    */
   bringBackPieces?(session: AgentSessionView, ids: readonly string[], policy: AgentPieceConflictPolicy | undefined): AgentPieceBringBackOutcome;
+  // ── 묶음 5 파트 2 — 이미지 표시·휴지통. 실제 호출은 앱 쪽 models/agentImageTrashApp.ts ──
+  /** 이미지 북마크 파일(bookmarks.json)의 저장이 막혀 있는가(부팅 읽기 실패 — true = 막힘). 알 수 없으면 null. 동기, 읽기만. */
+  imageBookmarkBlocked?(): boolean | null;
+  /**
+   * 즐겨찾기·이미지 북마크를 절대값으로(image_mark) — imageStateUndo.markImagesRecorded 한 번 = 되돌리기 1항목(묶음 이름표 label, 바뀐 것만).
+   * 동기로 바꾸고 기록한다. 북마크 저장은 saved 로 기다린다(저장 실패 = 거부 — 메모리 값과 기록은 이미 바뀜).
+   */
+  markImages?(session: AgentSessionView, plans: readonly AgentImageMarkPlan[], label: string): AgentImageMarkOutcome;
+  /**
+   * 이미지 휴지통 보내기 묶음(delete 의 target: image) — 화면 이미지 삭제와 같은 기록기(deleteUndo.beginImageDelete)를 에이전트 출처로 하나 연다.
+   * put 을 씬마다 차례로 부르고, 끝나면 commit 한 번(지운 이미지 전부 = 되돌리기 1항목).
+   */
+  openImageBin?(session: AgentSessionView): AgentImageBinBatch;
+  /**
+   * 한 씬의 이미지 휴지통에서 되살리기(trash_restore 의 target: image) — 화면 「복원」과 같은 deleteUndo.restoreTrashImagesRecorded(씬마다
+   * 되돌리기 1항목, 같은 이름 파일이 있으면 덮지 않고 failed). **첫 await 전에 서비스 호출을 시작한다.** 실패(예외)는 던진다.
+   */
+  bringBackImages?(session: AgentSessionView, scene: AgentSceneView, files: readonly string[]): Promise<AgentImageBringBackOutcome>;
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -410,6 +428,12 @@ export interface AgentWriteOps {
     projectBringBack?(names: readonly string[]): string;
     /** 프로젝트 조각(piece 이름) 또는 그룹 통째(piece 생략)를 조각 휴지통으로 — 항목 하나 = 되돌리기 1항목의 이름표(2026-12-08) */
     pieceBin?(group: string, piece?: string): string;
+    /** 이미지 즐겨찾기·북마크 절대값(image_mark) — 「에이전트: 이미지 즐겨찾기·북마크: A」·「… N개 씬」 */
+    imageMark?(sceneNames: readonly string[]): string;
+    /** 이미지를 이미지 휴지통으로(delete 의 target: image — 한 호출 = 1항목) — 「에이전트: 이미지 N장 삭제: A」·「…(N개 씬)」 */
+    imageBin?(count: number, sceneNames: readonly string[]): string;
+    /** 이미지 되살리기의 「에이전트가 한 일」 이름표(되돌리기 항목은 화면과 같은 이름표 — 씬마다 1항목) */
+    imageBringBack?(count: number, sceneNames: readonly string[]): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -511,6 +535,40 @@ export interface AgentWriteOps {
 export interface AgentSceneTemplateMakeRequest {
   source?: string;
   name?: string;
+}
+
+/** image_mark 의 씬 하나(imageStateUndo.SceneImageMarkPlan 과 같은 모양 — 씬은 읽기 모양) */
+export interface AgentImageMarkPlan {
+  scene: AgentSceneView;
+  favoriteOn?: readonly string[];
+  favoriteOff?: readonly string[];
+  /** 파일 이름 = 그 파일로, null = 풂, 생략 = 그대로 */
+  bookmark?: string | null;
+}
+
+export interface AgentImageMarkOutcome {
+  favorites: number;
+  bookmarks: number;
+  saved: Promise<void>;
+}
+
+/** delete 의 target: image 휴지통 보내기 묶음(실행기 openImageBin) */
+export interface AgentImageBinBatch {
+  /**
+   * 한 씬의 이미지 파일들(이름)을 이미지 휴지통으로(화면 삭제와 같은 기록기 — 휴지통 이동·캐시 무효화·목록 재로딩). **첫 await 전에 서비스
+   * 호출을 시작한다.** 돌려줌 = 옮긴 파일·옮기지 못한 파일(이름). 예외는 던진다.
+   */
+  put(scene: AgentSceneView, files: readonly string[]): Promise<{ moved: string[]; failed: string[] }>;
+  /** 옮긴 것 전부를 되돌리기 1항목으로(동기 — 열린 편집 세션 확정 → 바깥 묶음(labelOf) → 기록기 commit). 두 번째부터는 아무것도 하지 않는다. */
+  commit(labelOf: (count: number, sceneNames: readonly string[]) => string): boolean;
+}
+
+/** trash_restore 의 target: image 한 씬의 결과(TrashService.restoreImages 와 같은 모양 — 파일 이름) */
+export interface AgentImageBringBackOutcome {
+  restored: string[];
+  failed: string[];
+  /** failed 중 휴지통에도 원래 자리에도 없던 것 */
+  missing: string[];
 }
 
 /** delete 의 휴지통 보내기 묶음(실행기 openSceneBin) */
@@ -888,7 +946,9 @@ export interface AgentAppliedActivity {
     | 'scene_write'
     | 'character_preset_write'
     | 'image_attach'
-    | 'queue_edit';
+    | 'queue_edit'
+    // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값
+    | 'image_mark';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;

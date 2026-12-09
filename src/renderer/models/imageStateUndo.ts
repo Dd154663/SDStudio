@@ -236,6 +236,80 @@ export async function toggleImageBookmarkRecorded(
   });
 }
 
+/** 씬 하나에 줄 표시(에이전트 image_mark — 2026-12-08 묶음 5 파트 2). 빈 목록·생략 = 그대로 */
+export interface SceneImageMarkPlan {
+  scene: GenericScene;
+  /** 즐겨찾기로 지정할 파일(절대값) */
+  favoriteOn?: readonly string[];
+  /** 즐겨찾기를 풀 파일(절대값) */
+  favoriteOff?: readonly string[];
+  /** 이미지 북마크 절대값 — 파일 이름 = 그 파일로, null = 풂, 생략 = 그대로 */
+  bookmark?: string | null;
+}
+
+export interface ImageMarkOutcome {
+  /** 실제로 바뀐 즐겨찾기 수 */
+  favorites: number;
+  /** 실제로 바뀐 이미지 북마크 수(씬 수) */
+  bookmarks: number;
+  /** 북마크 저장(bookmarks.json)이 끝나는 약속 — 바뀐 북마크가 없으면 바로 끝난 약속. 저장 실패면 거부 */
+  saved: Promise<void>;
+}
+
+/**
+ * 여러 씬의 즐겨찾기·이미지 북마크를 절대값으로 한 번에(에이전트 image_mark) — 묶음 하나(label) = 되돌리기 1항목.
+ * 사람의 토글(toggleImageBookmarkRecorded)은 그대로 두고, 같은 setImageMain·setImageBookmark 를 절대값으로 부른다.
+ * 북마크는 메모리 값이 동기로 바뀌고 저장만 기다리므로(SessionService.setImageBookmark), 묶음을 기다림 너머로 열어 두지 않으려고
+ * 기록은 저장이 끝나기 전에 동기로 남기고 저장 약속은 돌려준다(saved — 부르는 쪽이 기다린다). 바뀐 것만 기록한다.
+ */
+export function markImagesRecorded(
+  session: Session,
+  plans: readonly SceneImageMarkPlan[],
+  label: string,
+  opts: ImageStateUndoOptions = {},
+): ImageMarkOutcome {
+  const service = opts.service ?? undoService;
+  const ops = resolveOps(opts.ops);
+  const canRecord = service.canRecord(session);
+  if (canRecord) flushSceneFieldEdit();
+  const group = canRecord ? service.beginGroup(session, label) : undefined;
+  let favorites = 0;
+  let bookmarks = 0;
+  const saves: Promise<void>[] = [];
+  try {
+    for (const plan of plans) {
+      const scene = plan.scene;
+      const changes = [
+        ...applyFavorites(ops, session, scene, plan.favoriteOn ?? [], true),
+        ...applyFavorites(ops, session, scene, plan.favoriteOff ?? [], false),
+      ];
+      favorites += changes.length;
+      if (group && changes.length > 0 && sceneInSession(session, scene)) {
+        group.add(favoriteEntry(session, scene, changes, favoriteLabel(scene, changes), () => resolveOps(opts.ops)));
+      }
+      if (plan.bookmark === undefined) continue;
+      const prev = ops.getImageBookmark(session.name, scene.name);
+      const next = plan.bookmark ?? undefined;
+      if (prev === next) continue;
+      bookmarks += 1;
+      saves.push(ops.setImageBookmark(session.name, scene.name, next));
+      if (group && sceneInSession(session, scene)) {
+        const ref = undoRef(scene);
+        const set = (value: string | undefined) => resolveOps(opts.ops).setImageBookmark(session.name, ref.current.name, value);
+        group.add({
+          label: next ? UNDO_TEXT.imageBookmarkOn(scene.name) : UNDO_TEXT.imageBookmarkOff(scene.name),
+          verify: sceneGoneCheck(session, scene),
+          undo: () => set(prev),
+          redo: () => set(next),
+        });
+      }
+    }
+  } finally {
+    group?.commit();
+  }
+  return { favorites, bookmarks, saved: Promise.all(saves).then(() => undefined) };
+}
+
 // ── 순서·순위 ──────────────────────────────────────────────────────────────
 
 function sameOrder(a: readonly string[], b: readonly string[]): boolean {

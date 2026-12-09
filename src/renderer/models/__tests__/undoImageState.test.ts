@@ -38,6 +38,7 @@ import {
   recordRanking,
   setFavoritesInScenes,
   setImageFavorites,
+  markImagesRecorded,
   toggleImageBookmarkRecorded,
   toggleImageFavorite,
 } from '../imageStateUndo';
@@ -297,6 +298,55 @@ describe('이미지 북마크 — setImageBookmark 절대값', () => {
     expect(service.entries(session).past[0].label).toBe(UNDO_TEXT.imageBookmarkOff('A'));
     await service.undo(session);
     expect(bookmarks.get('p:A')).toBe('b.png');
+  });
+});
+
+// 묶음 5 파트 2 — image_mark 의 절대값 기록 함수(여러 씬의 즐겨찾기 지정·해제 + 이미지 북마크를 묶음 이름표 하나 = 1항목)
+describe('markImagesRecorded — 여러 씬·즐겨찾기와 북마크·1항목', () => {
+  test('바뀐 것만 기록, 묶음 이름표 하나, 되돌림·다시 하기는 전부 함께', async () => {
+    const { service } = harness();
+    const { session, scenes } = makeSession('A', 'B');
+    const [a, b] = scenes;
+    a.mains = ['a.png'];
+    bookmarks.set('p:B', 'a.png');
+    const out = markImagesRecorded(
+      session,
+      [
+        // a.png 는 이미 즐겨찾기 — 바뀐 수에 들지 않음
+        { scene: a, favoriteOn: ['a.png', 'b.png'], favoriteOff: [] },
+        { scene: b, favoriteOn: [], favoriteOff: ['c.png'], bookmark: 'd.png' },
+      ],
+      '묶음 이름표',
+      { service, ops },
+    );
+    await out.saved;
+    expect({ favorites: out.favorites, bookmarks: out.bookmarks }).toEqual({ favorites: 1, bookmarks: 1 });
+    expect(a.mains).toEqual(['a.png', 'b.png']);
+    expect(bookmarks.get('p:B')).toBe('d.png');
+    expect(service.entries(session).past.map((e) => e.label)).toEqual(['묶음 이름표']);
+    await service.undo(session);
+    expect(a.mains).toEqual(['a.png']);
+    expect(bookmarks.get('p:B')).toBe('a.png');
+    await service.redo(session);
+    expect(a.mains).toEqual(['a.png', 'b.png']);
+    expect(bookmarks.get('p:B')).toBe('d.png');
+  });
+
+  test('북마크 풂(null) 과 해제 — 이미 그 값이면 기록 없음', async () => {
+    const { service } = harness();
+    const { session, scenes } = makeSession('A');
+    const [a] = scenes;
+    a.mains = ['b.png'];
+    bookmarks.set('p:A', 'c.png');
+    const out = markImagesRecorded(session, [{ scene: a, favoriteOff: ['b.png'], bookmark: null }], '풂', { service, ops });
+    await out.saved;
+    expect(a.mains).toEqual([]);
+    expect(bookmarks.has('p:A')).toBe(false);
+    expect(service.entries(session).past).toHaveLength(1);
+    const again = markImagesRecorded(session, [{ scene: a, favoriteOff: ['b.png'], bookmark: null }], '다시', { service, ops });
+    await again.saved;
+    expect({ favorites: again.favorites, bookmarks: again.bookmarks }).toEqual({ favorites: 0, bookmarks: 0 });
+    expect(service.entries(session).past).toHaveLength(1);
   });
 });
 

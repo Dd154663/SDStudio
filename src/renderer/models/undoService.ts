@@ -435,6 +435,19 @@ export const UNDO_TEXT = {
   // 프로젝트 휴지통에서 되살리기(trash_restore 의 target: project — 되살린 프로젝트 전부 = 전역 스택 1항목). names = 최종 이름
   agentProjectBroughtBack: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 휴지통에서 프로젝트 되살리기: ${names[0]}` : `에이전트: 휴지통에서 프로젝트 ${names.length}개 되살리기`,
+  // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값(image_mark — 한 호출 = 1항목, imageStateUndo.markImagesRecorded 의 묶음 이름표)
+  agentImageMark: (sceneNames: readonly string[]) =>
+    sceneNames.length === 1 ? `에이전트: 이미지 즐겨찾기·북마크: ${sceneNames[0]}` : `에이전트: 이미지 즐겨찾기·북마크 ${sceneNames.length}개 씬`,
+  // 이미지를 이미지 휴지통으로(delete 의 target: image — 지운 이미지 전부 = 1항목, 바깥 묶음의 이름표. 안쪽은 화면과 같은 imageDelete)
+  agentImageBinned: (count: number, sceneNames: readonly string[]) =>
+    sceneNames.length === 1
+      ? `에이전트: 이미지 ${count}장 삭제: ${sceneNames[0]}`
+      : `에이전트: 이미지 ${count}장 삭제(${sceneNames.length}개 씬)`,
+  // 이미지 되살리기(trash_restore 의 target: image)의 「에이전트가 한 일」 이름표 — 되돌리기 항목은 화면 「복원」과 같은 imageTrashRestore(씬마다 1항목)
+  agentImageBroughtBack: (count: number, sceneNames: readonly string[]) =>
+    sceneNames.length === 1
+      ? `에이전트: 휴지통에서 이미지 ${count}장 되살리기: ${sceneNames[0]}`
+      : `에이전트: 휴지통에서 이미지 ${count}장 되살리기(${sceneNames.length}개 씬)`,
   // 2차 묶음 5 원본 씬으로 이미지 복사(복사 + 원본 휴지통 — deleteUndo 두 기록의 묶음)
   imageCopyToOriginal: (sceneName: string) => `원본 씬으로 이미지 복사: ${sceneName}`,
   // 2차 P3 찾기/바꾸기 「모두 변환」 — findReplaceUndo.ts. 글로벌 프리셋·프로젝트 이름은 기록하지 않는다(사용자 결정 D4)

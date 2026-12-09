@@ -46,7 +46,9 @@ export type AgentActivityTool =
   | 'image_attach'
   | 'queue_edit'
   // 시작 도구 묶음 — 생성 시작·멈춤(되돌리기 없음 — 알림 문구 그대로)과 큐가 스스로 멈춘 것(한도·범위 — agentRunNotice)
-  | 'queue_run';
+  | 'queue_run'
+  // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값(되돌리기 1항목)
+  | 'image_mark';
 
 export interface AgentActivityItem {
   readonly id: number;

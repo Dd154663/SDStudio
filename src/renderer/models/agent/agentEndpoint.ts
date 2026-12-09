@@ -38,8 +38,26 @@ import { rememberIssuedRevisions } from './agentRevision';
  */
 export const AGENT_ENDPOINT_KINDS: readonly ActionKind[] = ['read', 'edit', 'delete', 'create', 'reserve', 'generate'];
 
+/** 결과의 글 블록 */
+export interface AgentToolTextContent {
+  type: 'text';
+  text: string;
+}
+
+/**
+ * 결과의 그림 블록(MCP ImageContent — 묶음 5 파트 1 image_view). data = 접두사 없는 base64.
+ * 그림 데이터는 structuredContent·글 블록·「최근 한 일」 기록에 넣지 않는다(개정 번호 기억도 글 블록만 읽는다).
+ */
+export interface AgentToolImageContent {
+  type: 'image';
+  data: string;
+  mimeType: string;
+  /** 그림 블록에는 글이 없다(content[i].text 를 읽는 곳은 undefined 를 받는다 — 글 블록인지 type 으로 가린 뒤 쓴다) */
+  text?: never;
+}
+
 export interface AgentToolResult {
-  content: { type: 'text'; text: string }[];
+  content: (AgentToolTextContent | AgentToolImageContent)[];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
@@ -209,7 +227,7 @@ async function confirmThenRun<D>(
   }
 }
 
-/** 글 결과가 JSON 객체 하나면 그 객체(structuredContent 가 없는 결과의 번호 모으기용), 아니면 undefined. */
+/** 글 결과가 JSON 객체 하나면 그 객체(structuredContent 가 없는 결과의 번호 모으기용), 아니면 undefined. 그림 블록은 읽지 않는다. */
 function jsonObjectOf(text: unknown): unknown {
   if (typeof text !== 'string' || !text.startsWith('{')) return undefined;
   try {
@@ -228,7 +246,7 @@ function noteIssuedRevisionsOf(result: AgentToolResult | undefined): void {
     if (!result) return;
     const sources = result.structuredContent
       ? [result.structuredContent]
-      : (result.content ?? []).map((c) => jsonObjectOf(c?.text));
+      : (result.content ?? []).map((c) => (c?.type === 'text' ? jsonObjectOf(c.text) : undefined));
     for (const source of sources) rememberIssuedRevisions(source);
   } catch {
     /* 기록 실패는 도구 결과와 무관 */

@@ -204,6 +204,10 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'queue_edit',
     // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
     'queue_run',
+    // 묶음 5 파트 1 — 생성 이미지 보기(맨 뒤)
+    'image_view',
+    // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
+    'image_mark',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);

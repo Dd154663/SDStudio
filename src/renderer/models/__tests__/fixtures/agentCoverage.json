@@ -177,8 +177,8 @@
     "note": "다른 씬으로 이미지 복사"
   },
   "menu:GallaryImage:delete": {
-    "later": "A5",
-    "note": "이미지 삭제"
+    "by": "delete",
+    "note": "이미지 삭제(묶음 5 파트 2 delete 의 target: image — 같은 기록기 beginImageDelete(에이전트 출처), 즐겨찾기는 include_favorites 일 때만)"
   },
   "menu:GallaryImage:download": {
     "excluded": "export",
@@ -189,8 +189,8 @@
     "note": "이미지 복제"
   },
   "menu:GallaryImage:fav": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기(이미지 상태)"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기 — image_mark 의 favorite(절대값)"
   },
   "menu:GallaryImage:image-edit": {
     "later": "A6",
@@ -225,16 +225,16 @@
     "note": "업스케일(Anlas)"
   },
   "menu:HistoryImage:delete": {
-    "later": "A5",
-    "note": "이미지 삭제"
+    "by": "delete",
+    "note": "이미지 삭제(묶음 5 파트 2 delete 의 target: image — 같은 기록기 beginImageDelete(에이전트 출처), 즐겨찾기는 include_favorites 일 때만)"
   },
   "menu:HistoryImage:download": {
     "excluded": "export",
     "note": "이미지 내려받기"
   },
   "menu:HistoryImage:fav": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기(이미지 상태)"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기 — image_mark 의 favorite(절대값)"
   },
   "menu:HistoryImage:goto-scene": {
     "excluded": "screen-only",
@@ -281,8 +281,8 @@
     "note": "이미지 복제"
   },
   "menu:Image:fav": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기(이미지 상태)"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기 — image_mark 의 favorite(절대값)"
   },
   "menu:Image:image-edit": {
     "later": "A6",
@@ -322,12 +322,13 @@
     "note": "씬 삭제(휴지통으로 — 덩어리 1 파트 1-3)"
   },
   "menu:Scene:delete-all-selected-images": {
-    "later": "A5",
-    "note": "이미지 삭제"
+    "by": "delete",
+    "partial": true,
+    "note": "고른 씬의 이미지 전부 삭제 — delete 의 target: image 는 scenes 로 즐겨찾기 아닌 것 전부만(즐겨찾기까지 전부는 안 엶 — 씬마다 names + include_favorites 로는 가능)"
   },
   "menu:Scene:delete-all-selected-images-except-fav": {
-    "later": "A5",
-    "note": "이미지 삭제"
+    "by": "delete",
+    "note": "고른 씬의 즐겨찾기 아닌 이미지 전부 삭제 — delete 의 target: image 의 scenes(50개까지, 즐겨찾기가 없는 씬은 건너뜀)"
   },
   "menu:Scene:duplicate": {
     "by": "scene_arrange",
@@ -444,8 +445,8 @@
     "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
   },
   "recorded:deleteImageFilesRecorded": {
-    "later": "A5",
-    "note": "이미지 삭제"
+    "by": "delete",
+    "note": "이미지 삭제 — delete 의 target: image 는 같은 기록기 undo:beginImageDelete 를 씀(이 래퍼 자체는 부르지 않음)"
   },
   "recorded:deletePieceGroupRecorded": {
     "by": "delete",
@@ -467,6 +468,10 @@
     "by": "character_preset_write",
     "partial": true,
     "note": "글로벌 캐릭터 프리셋 → 프로젝트 — character_preset_write 의 import_global(2026-12-06 실기 추가, 화면 「프로젝트로 복사」와 같은 이 기록 함수·한 호출 = 1항목). 화면의 「복사 + 적용」 한 항목은 아님(적용은 결과의 이름으로 다음 호출)"
+  },
+  "recorded:markImagesRecorded": {
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기·북마크를 절대값으로 — image_mark 전용(앱 쪽 agentImageTrashApp 에서만 부름, 묶음 5 파트 2 2026-12-08)"
   },
   "recorded:moveProjectsToFolderRecorded": {
     "by": "project_folder",
@@ -534,8 +539,8 @@
     "note": "씬 휴지통에서 복원(같은 함수 — 덩어리 1 파트 1-3)"
   },
   "recorded:restoreTrashImagesRecorded": {
-    "later": "A5",
-    "note": "이미지 휴지통 복원"
+    "by": "trash_restore",
+    "note": "이미지 휴지통 복원 — trash_restore 의 target: image(같은 함수, 같은 이름 파일이 있으면 덮지 않음, 씬마다 1항목)"
   },
   "recorded:saveExportPresetsRecorded": {
     "excluded": "other-scope",
@@ -604,8 +609,8 @@
     "note": "프로젝트 즐겨찾기(묶음 3 project_folder favorite — 절대값, 지금 값이 다를 때만 같은 래퍼)"
   },
   "recorded:toggleImageBookmarkRecorded": {
-    "later": "A8",
-    "note": "이미지 북마크(이미지 상태 — 검수 묶음의 즐겨찾기·순위와 함께)"
+    "by": "image_mark",
+    "note": "이미지 북마크 — image_mark 의 bookmark(절대값 기록 recorded:markImagesRecorded 로 같은 결과, 이 토글 함수 자체는 부르지 않음)"
   },
   "recorded:toggleSceneBookmarkRecorded": {
     "by": "scene_arrange",
@@ -616,8 +621,8 @@
     "note": "변형 씬 이미지 올리기"
   },
   "shortcut:delete-image": {
-    "later": "A5",
-    "note": "이미지 삭제(뷰어)"
+    "by": "delete",
+    "note": "이미지 삭제(뷰어) — delete 의 target: image(scene·names)"
   },
   "shortcut:find-replace": {
     "by": "prompt_replace",
@@ -629,8 +634,8 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:image-delete": {
-    "later": "A5",
-    "note": "이미지 삭제"
+    "by": "delete",
+    "note": "이미지 삭제 — delete 의 target: image(scene·names)"
   },
   "shortcut:image-down": {
     "excluded": "screen-only",
@@ -673,12 +678,12 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:image-toggle-bookmark": {
-    "later": "A6",
-    "note": "이미지 북마크"
+    "by": "image_mark",
+    "note": "이미지 북마크 — image_mark 의 bookmark(절대값)"
   },
   "shortcut:image-toggle-favorite": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기 — image_mark 의 favorite(절대값)"
   },
   "shortcut:image-toggle-select": {
     "excluded": "screen-only",
@@ -794,12 +799,12 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:toggle-bookmark": {
-    "later": "A6",
-    "note": "이미지 북마크(뷰어)"
+    "by": "image_mark",
+    "note": "이미지 북마크(뷰어) — image_mark 의 bookmark(절대값)"
   },
   "shortcut:toggle-favorite": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기(뷰어)"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기(뷰어) — image_mark 의 favorite(절대값)"
   },
   "shortcut:toggle-left-panel": {
     "excluded": "screen-only",
@@ -957,8 +962,8 @@
     "note": "캐릭터 프리셋 — 결정 5 — 모두 바꾸기의 캐릭터 프리셋 글 칸은 에이전트가 이 함수가 아니라 editCharacterPresets 로(빈 곳 메우기 1차 2026-12-05)"
   },
   "undo:beginImageDelete": {
-    "later": "A5",
-    "note": "이미지 삭제 기록"
+    "by": "delete",
+    "note": "이미지 삭제 기록 — delete 의 target: image(앱 쪽 agentImageTrashApp, 에이전트 출처 = 휴지통 표시, 호출 하나 = 1항목)"
   },
   "undo:beginMetaApplyRecord": {
     "later": "A6",
@@ -1089,12 +1094,12 @@
     "note": "빈 씬 추가·복제(scene_arrange). 이미지에서 재생성·변형 씬 생성·미러로 복제·변형 복사는 나중"
   },
   "undo:setFavoritesInScenes": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기(여러 씬)"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기(여러 씬) — image_mark 는 items 로 여러 씬을 한 번에(절대값, 1항목)"
   },
   "undo:setImageFavorites": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기 — image_mark 의 favorite(절대값 기록 recorded:markImagesRecorded 안의 같은 항목 모양)"
   },
   "undo:setSceneField": {
     "excluded": "by-design",
@@ -1113,8 +1118,8 @@
     "note": "1초 병합 편집 — 에이전트 금지"
   },
   "undo:toggleImageFavorite": {
-    "later": "A6",
-    "note": "이미지 즐겨찾기"
+    "by": "image_mark",
+    "note": "이미지 즐겨찾기 — image_mark 의 favorite(절대값, 같은 결과)"
   },
   "undo:touchPieceEdit": {
     "excluded": "by-design",

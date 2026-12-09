@@ -234,6 +234,11 @@ export interface ImageTrashRestoreResult {
    * 나머지 failed 는 원래 위치에 같은 이름 파일이 있거나 이동에 실패한 것.
    */
   missing: string[];
+  /**
+   * restored 중 되살리기 직전에 에이전트 표시가 있던 것(2026-12-08 묶음 5 — 선택 칸, 없으면 칸 자체가 없음).
+   * 되돌리기 기록이 「되살림의 되돌림(다시 휴지통으로)」을 에이전트 표시를 달고 넣는 데 쓴다(deleteUndo.restoreTrashImagesRecorded).
+   */
+  agentMarked?: string[];
 }
 
 // --- Service class ---

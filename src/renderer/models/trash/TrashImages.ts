@@ -137,20 +137,21 @@ export class TrashImages extends TrashCore {
 
   // 표시 줄을 뺀 뒤(복원·영구 삭제) 표시 파일과 색인을 맞춘다. meta 큐 안에서 부른다(같은 키를 다시 잡지 않음).
   // 표시 파일이 없으면 아무것도 하지 않는다(사람만 쓰는 폴더 — 예전과 같은 IO 결과).
-  private async dropAgentMarks(session: Session, scene: GenericScene, filenames: string[]): Promise<void> {
-    if (filenames.length === 0) return;
+  // 반환 = 표시 줄이 있어 뺀 파일 이름(묶음 5 — 복원의 되돌림이 다시 표시를 달고 넣을 수 있게). 표시를 못 읽었으면 빈 목록.
+  private async dropAgentMarks(session: Session, scene: GenericScene, filenames: string[]): Promise<string[]> {
+    if (filenames.length === 0) return [];
     const trashDir = this.getImageTrashDir(session, scene);
     const r = await this.readAgentMarksAt(trashDir);
-    if (r.uncertain) return; // 손상된 표시는 고치지 않는다(자동 정리가 그 폴더를 건너뜀)
+    if (r.uncertain) return []; // 손상된 표시는 고치지 않는다(자동 정리가 그 폴더를 건너뜀)
     const marks = r.marks;
-    let changed = false;
+    const dropped: string[] = [];
     for (const f of filenames) {
       if (f in marks) {
         delete marks[f];
-        changed = true;
+        dropped.push(f);
       }
     }
-    if (!changed) return;
+    if (dropped.length === 0) return dropped;
     try {
       await this.writeAgentMarksAt(trashDir, marks);
     } catch (e) {
@@ -160,6 +161,7 @@ export class TrashImages extends TrashCore {
     if (this.loaded && this.setAgentIndex(session.name, this.imageRootOf(scene), scene.name, earliestAgentDue(marks))) {
       await this.saveTrash();
     }
+    return dropped;
   }
 
   // 에이전트 출처 이미지 이동(묶음 1-2). 사람 경로(moveImagesToTrashDetailed 의 나머지)와 다른 점:
@@ -392,13 +394,15 @@ export class TrashImages extends TrashCore {
         await imageService.invalidateCacheBatch(restoredTrashPaths);
       } catch (e) {}
 
+      let agentMarked: string[] = [];
       if (restored.length > 0) {
         await this.saveImageTrashMeta(session, scene, meta);
         // 되살린 파일의 에이전트 표시를 뺀다(표시 파일이 없으면 아무것도 안 함)
-        await this.dropAgentMarks(session, scene, restored);
+        agentMarked = await this.dropAgentMarks(session, scene, restored);
       }
       this.dispatchEvent(new CustomEvent('trash-updated'));
-      return { restored, failed, missing };
+      // agentMarked(묶음 5) — 표시가 있던 것이 있을 때만 싣는다(없으면 예전과 같은 모양)
+      return agentMarked.length > 0 ? { restored, failed, missing, agentMarked } : { restored, failed, missing };
     });
   }
 

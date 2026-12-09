@@ -289,7 +289,11 @@ describe('정의 — 범위가 입력에 따름, 옛 모양 그대로', () => {
       expect(JSON.stringify(d.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     }
     // 2026-12-08 조각 휴지통 — target: piece 는 names 를 빼면 그룹 통째라 names 는 스키마 필수에서 빠지고 갈래마다 parse 가 본다
-    expect((SCENE_DELETE_DEF.inputSchema as any).required).toEqual(['list_revision']);
+    // 묶음 5 파트 2 — target: image 는 list_revision 없이(지금 목록 기준) 받아 스키마 필수에서 빠지고, 다른 갈래는 parse 가 종전 글 그대로 요구한다
+    expect((SCENE_DELETE_DEF.inputSchema as any).required).toBeUndefined();
+    for (const target of [undefined, 'project', 'piece']) {
+      expect(() => SCENE_DELETE_DEF.parse({ ...(target ? { target } : {}), names: ['A'], ...(target === 'piece' ? { group: 'g' } : {}) })).toThrow('list_revision');
+    }
     expect({ kind: SCENE_DELETE_DEF.kind, hc: SCENE_DELETE_DEF.humanConfirm, rec: SCENE_DELETE_DEF.recovery }).toEqual({ kind: 'delete', hc: true, rec: 'trash' });
     expect({ kind: TRASH_RESTORE_DEF.kind, hc: TRASH_RESTORE_DEF.humanConfirm, rec: TRASH_RESTORE_DEF.recovery }).toEqual({ kind: 'edit', hc: false, rec: 'undo' });
   });

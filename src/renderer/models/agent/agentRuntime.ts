@@ -20,6 +20,8 @@
 // 시작 도구 묶음: 생성 큐 시작·멈춤 창(queue_run — models/agentQueueRunApp.ts 의 agentQueueRunPort). 큐의 에이전트 시작·정지는 그 파일에만.
 // 조각 그룹 복사(piece_edit 의 import_global·to_global): 전역 조각 파일을 읽지 못한 상태인가의 조회(models/agentPieceGlobalApp.ts — 읽기만).
 // 조각 휴지통(2026-12-08): 목록·복원 계획 읽기(models/agentPieceTrashApp.ts — 메모리 값만).
+// 묶음 5 파트 1: 생성 이미지 보기(models/agentImageViewApp.ts — 폴더 경로·이미지 북마크·순위 읽기, 원본 직접 읽기 + 캔버스 축소, 파일·캐시 쓰기 없음).
+// 묶음 5 파트 2: 이미지 휴지통 목록(models/agentImageTrashApp.ts — 화면 휴지통 탭과 같은 getTrashImages, 읽기만).
 
 import { backend, gameService, globalPieceService, isMobile, promptService, taskQueueService, trashService, workFlowService } from '..';
 import { appState } from '../AppService';
@@ -30,7 +32,7 @@ import {
   expandPieces,
   lowerPromptNode,
 } from '../PromptService';
-import type { PromptNode, Session } from '../types';
+import type { GenericScene, PromptNode, Session } from '../types';
 import { buildSDImageGenJob, SDImageGenDef } from '../workflows/SDWorkFlow';
 import { isV5ModelVersion } from '../../backends/genVendors/naiModelCapabilities';
 import type { ModelVersion } from '../../backends/imageGen';
@@ -46,6 +48,8 @@ import { agentQueuePort } from '../agentQueueApp';
 import { agentQueueRunPort } from '../agentQueueRunApp';
 import { globalPiecesUnreadableForAgent } from '../agentPieceGlobalApp';
 import { pieceBinForAgent, pieceBinPlanForAgent } from '../agentPieceTrashApp';
+import { agentImageViewPort } from '../agentImageViewApp';
+import { readImageBinForAgent } from '../agentImageTrashApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
 
 /** 실제 앱 상태를 보는 deps(테스트가 이 배선을 그대로 확인할 수 있게 내보낸다 — 부를 때마다 새 객체, 상태 없음). */
@@ -150,6 +154,10 @@ export function agentRuntimeDeps(): AgentReadDeps {
     queueOps: agentQueuePort,
     // 시작 도구 묶음 — 생성 큐 시작·멈춤 창(queue_run·읽기의 agentRun 칸). 큐·계정·순환 생성을 만지는 일은 이 폴더 밖(models/agentQueueRunApp.ts)에만 있다.
     queueRunOps: agentQueueRunPort,
+    // 묶음 5 파트 1 — 생성 이미지 보기 창(image_view·scene_list 의 images). 원본 읽기·디코드·캔버스는 이 폴더 밖(models/agentImageViewApp.ts)에만 있다.
+    imageView: agentImageViewPort,
+    // 묶음 5 파트 2 — 그 씬의 이미지 휴지통(scene_list 의 trash + names·trash_restore 의 target: image). 휴지통 서비스는 이 폴더 밖(models/agentImageTrashApp.ts)에만.
+    imageBin: (session, scene) => readImageBinForAgent(session as unknown as Session, scene as unknown as GenericScene),
   };
 }
 

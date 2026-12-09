@@ -146,6 +146,7 @@ import { instantiateGlobalStylePresetsForAgent, stylePresetGlobalsForAgent, styl
 import { sendPieceGroupsToGlobalForAgent } from '../agentPieceGlobalApp';
 import { binPieceForAgent, bringBackPiecesForAgent } from '../agentPieceTrashApp';
 import { applySeedGroupStepForAgent, recordSeedGroupsForAgent, setSceneBookmarkForAgent } from '../agentSceneMarkApp';
+import { beginImageBinForAgent, bringBackImagesForAgent, imageBookmarkBlockedForAgent, markImagesForAgent } from '../agentImageTrashApp';
 import {
   assignAttachedImagesForAgent,
   readImageFileForAgent,
@@ -933,6 +934,82 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return out;
     },
+    // ── 묶음 5 파트 2 — 이미지 표시·이미지 휴지통(폴더 밖 앱 파일 agentImageTrashApp — 넘기기만) ──
+    imageBookmarkBlocked: () => imageBookmarkBlockedForAgent(),
+    // image_mark — 절대값 기록 함수 한 번(묶음 이름표 label = 되돌리기 1항목)을 알림의 되돌리기 단추에 잇는다(marked). 북마크 저장은 부르는 쪽이 saved 로 기다림
+    markImages(session, plans, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () =>
+        markImagesForAgent(
+          s,
+          plans.map((p) => ({ ...p, scene: p.scene as unknown as GenericScene })),
+          label,
+          { service },
+        ),
+      );
+    },
+    // delete 의 target: image — 화면 이미지 삭제와 같은 기록기(에이전트 출처). 다 끝나면(기다림 뒤 동기로) 열린 편집 세션 확정 → 바깥 묶음
+    // (「에이전트: 이미지 N장 삭제 …」) → 기록기 commit — 지운 이미지 전부가 되돌리기 1항목(openSceneBin 과 같은 모양)
+    openImageBin(session) {
+      const s = session as unknown as Session;
+      const rec = beginImageBinForAgent(s, { service, origin: AGENT_SCENE_BIN_ORIGIN });
+      let moved: { scene: string; count: number }[] = [];
+      let committed = false;
+      return {
+        put: async (scene, files) => {
+          const sc = scene as unknown as GenericScene;
+          // 첫 await 전에 서비스 호출이 시작된다(기록기의 delete 가 바로 deleteImageFiles 를 부름 — executeAsyncWrite 규칙 1)
+          const out = await rec.put(sc, files);
+          if (out.moved.length > 0) moved = moved.concat([{ scene: sc.name, count: out.moved.length }]);
+          return out;
+        },
+        commit: (labelOf) => {
+          if (committed) return false;
+          committed = true;
+          if (moved.length === 0) return false;
+          const names = moved.map((m) => m.scene).filter((n, i, all) => all.indexOf(n) === i);
+          const label = labelOf(
+            moved.reduce((n, m) => n + m.count, 0),
+            names,
+          );
+          let recorded = false;
+          marked(s, label, () => {
+            flushSceneFieldEdit();
+            const group = service.beginGroup(s, label);
+            try {
+              recorded = rec.commit();
+            } finally {
+              group.commit();
+            }
+          });
+          return recorded;
+        },
+      };
+    },
+    // trash_restore 의 target: image — 화면 「복원」과 같은 함수(씬마다 되돌리기 1항목, 이름표도 화면과 같음). 한 씬만 되살린 호출이면 그 항목을 알림 단추에
+    async bringBackImages(session, scene, files) {
+      const s = session as unknown as Session;
+      const sc = scene as unknown as GenericScene;
+      lastEntry = undefined;
+      let before: number | undefined;
+      let known = true;
+      try {
+        before = topUndoEntryId(service, s);
+      } catch {
+        known = false;
+      }
+      // 첫 await 전에 서비스 호출이 시작된다(기록 함수의 몸이 바로 restoreImages 를 부름). 기록은 그 함수가 한다
+      const out = await bringBackImagesForAgent(s, sc, files, { service });
+      if (out.restored.length > 0) {
+        try {
+          const id = known ? newTopUndoEntryId(service, s, before, UNDO_TEXT.imageTrashRestore(out.restored.length, sc.name)) : undefined;
+          lastEntry = id !== undefined ? { session: s, id } : undefined;
+        } catch {
+          lastEntry = undefined;
+        }
+      }
+      return out;
+    },
     async setSceneBookmark(session, value) {
       const s = session as unknown as Session;
       lastEntry = undefined;
@@ -1023,6 +1100,9 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       projectBringBack: (names) => UNDO_TEXT.agentProjectBroughtBack(names),
       // 화면 조각 삭제의 이름표에 머리 「에이전트: 」(조각 하나·그룹 통째 — 항목 하나 = 되돌리기 1항목)
       pieceBin: (group, piece) => `에이전트: ${piece === undefined ? UNDO_TEXT.pieceGroupRemove(group) : UNDO_TEXT.pieceRemove(group, piece)}`,
+      imageMark: (sceneNames) => UNDO_TEXT.agentImageMark(sceneNames),
+      imageBin: (count, sceneNames) => UNDO_TEXT.agentImageBinned(count, sceneNames),
+      imageBringBack: (count, sceneNames) => UNDO_TEXT.agentImageBroughtBack(count, sceneNames),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

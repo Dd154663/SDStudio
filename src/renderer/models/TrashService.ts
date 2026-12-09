@@ -379,4 +379,174 @@ export class TrashService extends TrashProjects {
     if (trashChanged) await this.saveTrash();
     return count;
   }
+
+  /**
+   * 30일 확인 창의 이미지 「영구 삭제」(묶음 5 파트 3) — **사람의 확인 창(ExpiredAgentTrashDialog) 전용. 에이전트 코드에서 부르지 않는다**
+   * (이름이 금지 이름 가드 permanentlyDelete* 에 걸린다). 열려 있지 않은 프로젝트의 것도 지우므로 Session 을 받지 않고 경로 재료로 고른다.
+   *  · 폴더 = deferAgentTrash 와 같은 방식(활성 씬 = projectPath(root, 프로젝트, 씬, .trash) / 휴지통 씬 안 = sceneTrashPath(…) + /.trash).
+   *    활성 씬 폴더 항목은 지금 활성 프로젝트일 때만(목록을 못 읽으면 지우지 않고 실패로). 휴지통 씬 기록이 없으면 조용히 건너뜀.
+   *  · 그 폴더의 meta 큐(키 = 그 meta 경로) **안에서** 표시 파일을 다시 읽어, 지금도 표시가 있고·확인 기한이 지났고·넣은 시각(at)이
+   *    창이 보여 준 것과 같고·그 파일이 지금 휴지통 폴더에 있는 것만 지운다(씬 창의 「직전 다시 읽기 대조」와 같은 규칙).
+   *    표시를 읽지 못하거나(uncertain) 폴더 목록을 못 읽으면 그 폴더는 하나도 지우지 않고 실패로 돌려준다.
+   *  · 순서 = 파일 삭제 → meta 줄·표시 줄 제거 → (큐 밖) 색인·휴지통 씬의 inner 보험 값 갱신. 썸네일 캐시는 큐 안에서 무효화.
+   *    큐 안에서 같은 키를 다시 잡지 않는다(dropAgentMarks·permanentlyDeleteImages 를 부르지 않음).
+   *  · 삭제에 실패한 파일은 남기고(meta·표시 줄도 그대로 — 다음에 다시 물음) failed 로 돌려준다. 대조에 걸린 것(이미 없음·미뤄짐·
+   *    다른 항목으로 바뀜)은 조용히 건너뛴다(어느 쪽에도 넣지 않음).
+   */
+  async permanentlyDeleteExpiredAgentImages(
+    items: ExpiredAgentTrash['images'],
+    now: number = Date.now(),
+  ): Promise<{ deleted: number; failed: ExpiredAgentTrash['images'] }> {
+    this.ensureLoaded();
+    let deleted = 0;
+    const failed: ExpiredAgentTrash['images'] = [];
+    let trashChanged = false;
+    let anyRemoved = false;
+
+    // 폴더별로 모아 한 번씩(deferAgentTrash 와 같은 묶음 키)
+    const groups = new Map<string, ExpiredAgentTrash['images']>();
+    for (const it of items) {
+      const k = JSON.stringify([it.project, it.root, it.scene, it.inTrashedScene]);
+      const g = groups.get(k) ?? [];
+      g.push(it);
+      groups.set(k, g);
+    }
+
+    // 활성 씬 폴더 항목은 지금 활성 프로젝트여야 한다(getExpiredAgentTrash 와 같은 판정) — 필요할 때만 한 번 읽는다
+    let active: Set<string> | null | undefined;
+    const activeProjects = async (): Promise<Set<string> | null> => {
+      if (active !== undefined) return active;
+      try {
+        active = new Set((await this.scanProjectFiles('.json')).keys());
+      } catch (e) {
+        console.error('에이전트 휴지통 이미지 영구 삭제: 프로젝트 목록을 읽지 못해 활성 씬 쪽은 지우지 않음:', e);
+        active = null;
+      }
+      return active;
+    };
+
+    for (const list of groups.values()) {
+      const head = list[0];
+      let trashDir: string;
+      let entry: TrashSceneEntry | undefined;
+      try {
+        if (head.inTrashedScene) {
+          entry = this.data.scenes[this.sceneKey(head.project, head.scene)];
+          if (!entry) continue; // 휴지통 씬이 없어짐(영구 삭제·복원) — 조용히 건너뜀
+          trashDir = this.sceneTrashPath(head.project, entry, head.root, head.scene) + '/' + IMAGE_TRASH_DIR;
+        } else {
+          const act = await activeProjects();
+          if (act === null) {
+            failed.push(...list);
+            continue;
+          }
+          if (!act.has(head.project)) continue; // 활성 프로젝트가 아니게 됨 — 조용히 건너뜀
+          trashDir = projectPath(head.root, head.project, head.scene, IMAGE_TRASH_DIR);
+        }
+      } catch (e) {
+        continue;
+      }
+      const metaPath = trashDir + '/' + TRASH_META_FILE;
+      const result = await this.imageMetaQueue.run(metaPath, async () => {
+        const read = await this.readAgentMarksAt(trashDir);
+        if (read.uncertain) return { removed: [] as string[], failed: [...list], marks: undefined };
+        const marks = read.marks;
+        if (Object.keys(marks).length === 0) return { removed: [] as string[], failed: [], marks: undefined };
+        let listing: string[];
+        try {
+          listing = await backend.listFiles(trashDir);
+        } catch (e) {
+          console.error('에이전트 휴지통 이미지 영구 삭제: 폴더 목록을 읽지 못해 지우지 않음:', trashDir, e);
+          return { removed: [] as string[], failed: [...list], marks: undefined };
+        }
+        const present = new Set(listing.filter(isOutputImageFile));
+        // meta 는 지운 줄만 빼서 다시 쓴다. 읽지 못하면(없음·손상) 새로 만들지 않는다(다른 줄의 시각을 잃지 않게).
+        let meta: TrashImageMeta | undefined;
+        try {
+          meta = JSON.parse(await backend.readFile(metaPath));
+          if (!meta || typeof meta !== 'object' || Array.isArray(meta)) meta = undefined;
+        } catch (e) {
+          meta = undefined;
+        }
+        const removed: string[] = [];
+        const removedPaths: string[] = [];
+        const notDeleted: ExpiredAgentTrash['images'] = [];
+        const seen = new Set<string>();
+        for (const it of list) {
+          const f = it.filename;
+          if (seen.has(f)) continue;
+          seen.add(f);
+          // 파일 이름 하나만(경로 조각 금지) — 표시 파일 키는 디스크의 글자라 그대로 믿지 않는다
+          if (!f || f.includes('/') || f.includes('\\') || f === '.' || f === '..') continue;
+          const m = marks[f];
+          // 직전 다시 읽기 대조 — 지금도 표시가 있고, 넣은 시각이 같고, 기한이 지났고, 파일이 휴지통에 있다
+          if (!m || m.at !== it.at || agentImageDue(m) > now || !present.has(f)) continue;
+          const trashPath = trashDir + '/' + f;
+          let ok = false;
+          try {
+            await backend.deleteFile(trashPath);
+            ok = true;
+          } catch (e) {
+            // 이미 없는 파일이면 지운 것으로 본다. 확인 자체가 실패하면 「아직 있음」(meta·표시를 남김)
+            ok = !(await backend.existFile(trashPath).catch(() => true));
+            if (!ok) console.error('에이전트 휴지통 이미지 영구 삭제 실패:', trashPath, e);
+          }
+          if (ok) {
+            removed.push(f);
+            removedPaths.push(trashPath);
+            delete marks[f];
+            if (meta) delete meta[f];
+          } else {
+            notDeleted.push(it);
+          }
+        }
+        if (removed.length === 0) return { removed, failed: notDeleted, marks: undefined };
+        // 남은 유효 표시 = 파일이 아직 휴지통에 있는 줄(무효 줄은 자동 정리처럼 함께 걷어 낸다)
+        const removedSet = new Set(removed);
+        const remaining = validAgentImageMarks(marks, new Set([...present].filter((f) => !removedSet.has(f))));
+        try {
+          await imageService.invalidateCacheBatch(removedPaths);
+        } catch (e) {}
+        if (meta) {
+          try {
+            await persistService.write(metaPath, JSON.stringify(meta));
+          } catch (e) {
+            // 남은 meta 줄은 파일이 없어 자동 정리가 걷어 낸다(해가 없음)
+            console.error('에이전트 휴지통 이미지 영구 삭제: meta 를 쓰지 못함(무해):', metaPath, e);
+          }
+        }
+        try {
+          await this.writeAgentMarksAt(trashDir, remaining);
+        } catch (e) {
+          // 남은 표시 줄은 파일이 휴지통에 없어 무효 — 해가 없다(자동 정리가 걷어 낸다)
+          console.error('에이전트 휴지통 이미지 영구 삭제: 표시를 정리하지 못함(무해):', trashDir, e);
+        }
+        return { removed, failed: notDeleted, marks: remaining };
+      });
+      failed.push(...result.failed);
+      if (!result.marks) continue;
+      deleted += result.removed.length;
+      anyRemoved = true;
+      // 남은 유효 표시(파일이 아직 휴지통에 있는 줄)로 색인·보험을 맞춘다
+      if (head.inTrashedScene) {
+        if (entry && entry.agent !== undefined) {
+          const mark = normalizeSceneAgentMark(entry.agent);
+          if (mark) {
+            // inner(구버전 보험 계산용)만 남은 표시에 맞춘다. deletedAt 은 낮추지 않는다(구버전에서 더 오래 지키는 쪽 —
+            // 새 버전 자동 정리가 안쪽 표시가 다 풀린 것을 보고 실제 시각으로 되돌린다).
+            const latest = latestAgentDue(result.marks);
+            if (latest !== undefined) mark.inner = latest;
+            else delete mark.inner;
+            entry.agent = mark;
+            trashChanged = true;
+          }
+        }
+      } else if (this.setAgentIndex(head.project, head.root, head.scene, earliestAgentDue(result.marks))) {
+        trashChanged = true;
+      }
+    }
+    if (trashChanged) await this.saveTrash();
+    if (anyRemoved) this.dispatchEvent(new CustomEvent('trash-updated'));
+    return { deleted, failed };
+  }
 }

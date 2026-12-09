@@ -41,9 +41,9 @@ export const SCENE_DETAIL_NAMES_MAX = 40;
 export const PROMPT_PREVIEW_DEFAULT_LIMIT = 3;
 export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 
-/** scene_list 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군) */
+/** scene_list 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군), 이미지 목록(images — 묶음 5 파트 1), 이미지 휴지통(trash + names — 묶음 5 파트 2) */
 export const SCENE_LIST_DESCRIPTION =
-  `씬을 읽습니다(네 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅(참조한 조각의 글은 referencedPieces). ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 씬 휴지통: trash: true(type 생략 = 두 종류). 목록에 cost: true = 씬별 예약 비용(queue_edit 과 같은 판정, preset = 쓸 사전 세팅).`;
+  `씬을 읽습니다(다섯 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅(참조한 조각의 글은 referencedPieces). ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 휴지통: trash: true = 씬 휴지통(type 생략 = 두 종류), names 를 더하면 그 씬들의 이미지 휴지통(파일 이름·trashedAt, offset·limit). ⑤ 이미지: names + images: true = 씬마다 이미지 파일(즐겨찾기·순위·이미지 북마크, offset·limit)과 폴더 경로(읽기만 — 그림은 image_view). 목록에 cost: true = 씬별 예약 비용(queue_edit 과 같은 판정, preset = 쓸 사전 세팅).`;
 
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
@@ -61,11 +61,12 @@ export const TRASH_LIST_MAX_LIMIT = 100;
 // 휴지통이 있는 삭제 1단계(2026-12-06): 두 도구에 target(생략 = 씬, project = 프로젝트·씬 템플릿 — 프로젝트 휴지통)을 더했다.
 // 거부 조건(열린 프로젝트·예약·다른 창·저장소 배치)은 설명에 넣지 않고 실패 사유에서 알린다.
 // 2026-12-08 조각 휴지통: 두 도구에 target: piece(이 프로젝트의 조각 — 조각 휴지통, 되살리기는 휴지통 항목 id·on_conflict)를 더했다.
+// 2026-12-08 묶음 5 파트 2: 두 도구에 target: image(생성 이미지 — 이미지 휴지통, 되살리기는 scene·name·trashedAt)를 더했다.
 export const SCENE_DELETE_DESCRIPTION =
-  '씬·프로젝트·조각을 휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로, list_revision = scene_list 의 listRevision). target: project = 프로젝트·씬 템플릿(프로젝트 휴지통으로, list_revision = project_list 의 listRevision). target: piece = 이 프로젝트의 조각(group 과 names — 생략 = 그룹 통째, 조각 휴지통으로, list_revision = piece_list 의 groups[].revision). 결과의 이름·revision(조각은 trash.id)으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
+  '씬·프로젝트·조각을 휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로, list_revision = scene_list 의 listRevision). target: project = 프로젝트·씬 템플릿(프로젝트 휴지통으로, list_revision = project_list 의 listRevision). target: piece = 이 프로젝트의 조각(group 과 names — 생략 = 그룹 통째, 조각 휴지통으로, list_revision = piece_list 의 groups[].revision). target: image = 이미지(list_revision 없이 지금 목록 기준 — scene·names, 즐겨찾기는 include_favorites: true 일 때만 / 또는 scenes = 그 씬들의 즐겨찾기 아닌 이미지 전부, 즐겨찾기가 없는 씬은 건너뜀 — 이미지 휴지통으로). 결과의 이름·revision(조각은 trash.id, 이미지는 trashedAt)으로 trash_restore 하거나 되돌리기 한 번으로 돌아옵니다. 실제 삭제는 권한 모드 「자동」에서만.';
 
 export const TRASH_RESTORE_DESCRIPTION =
-  '휴지통에서 되살립니다(하나씩 차례로). 씬 = 이미지와 함께, 휴지통 안 이름으로 그 종류 목록 맨 끝에(name·revision = scene_list 의 trash: true 나 delete 결과, 같은 이름의 씬이 있으면 그 씬 이름을 먼저 바꾸세요). target: project = 프로젝트(열지 않음, name·revision = project_list 의 trash: true 나 삭제 결과, 같은 이름이 있으면 newName). target: piece = 조각(id = piece_list 의 trash: true 나 delete 결과). 조각 되살리기는 되돌리기가 없습니다(다시 지우려면 delete). 글이 든 같은 이름 조각이 있으면 on_conflict 를 고르세요.';
+  '휴지통에서 되살립니다(하나씩 차례로). 씬 = 이미지와 함께, 휴지통 안 이름으로 그 종류 목록 맨 끝에(name·revision = scene_list 의 trash: true 나 delete 결과, 같은 이름의 씬이 있으면 그 씬 이름을 먼저 바꾸세요). target: project = 프로젝트(열지 않음, name·revision = project_list 의 trash: true 나 삭제 결과, 같은 이름이 있으면 newName). target: piece = 조각(id = piece_list 의 trash: true 나 delete 결과). target: image = 이미지(items 마다 scene·name·trashedAt = scene_list 의 trash: true + names 나 delete 결과, type, 같은 이름 파일이 있으면 되살리지 않음, 씬마다 되돌리기 한 번). 조각 되살리기는 되돌리기가 없습니다(다시 지우려면 delete). 글이 든 같은 이름 조각이 있으면 on_conflict 를 고르세요.';
 
 // ── 작업 공간 읽기(묶음 3 — project_list). 정의는 agentProjectList.ts, 설명·상한만 여기에. ──
 
@@ -95,7 +96,7 @@ export const PROJECT_FOLDER_MOVE_MAX = 50;
 export const PROJECT_FOLDER_ORDER_MAX = 1000;
 
 export const PROJECT_FOLDER_DESCRIPTION =
-  "작업 공간의 폴더와 프로젝트 배치를 정리합니다(revision = project_list 의 listRevision; 폴더 이름 변경·이동·삭제는 못 함). ops: create(path — 'a/b' 면 상위도) / move(projects, folder — 최상위는 '') / color(folder, color = '#rrggbb' 또는 null) / order(folders — 앞의 create 분까지 폴더 전부를 원하는 순서로) / favorite(project, on).";
+  "작업 공간의 폴더와 프로젝트 배치를 정리합니다(revision = project_list 의 listRevision; 폴더 이름 변경·이동·삭제는 못 함). ops: create(path — 'a/b' 면 상위도) / move(projects, folder — 최상위는 '') / color(folder, color = '#rrggbb' 또는 null) / order(folders — 앞의 create 분까지 폴더 전부를 원하는 순서로) / favorite(project, on — 프로젝트 즐겨찾기).";
 
 // ── 여러 개 만들기(묶음 3 파트 3-7 — project_batch_create). 정의는 agentProjectBatch.ts, 설명·상한만 여기에. ──
 
@@ -206,6 +207,8 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
       },
       preview: { type: 'boolean' },
       trash: { type: 'boolean' },
+      // 묶음 5 파트 1 — names 의 씬들의 이미지 파일 목록(agentImageView.sceneImageList)
+      images: { type: 'boolean' },
       // 묶음 4 — 목록의 씬별 예약 비용(queue_edit 의 넣기와 같은 판정)과 그때 쓸 사전 세팅
       cost: { type: 'boolean' },
       preset: { type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH },

@@ -161,12 +161,24 @@ export async function restoreSceneFromTrashRecorded(
 ): Promise<GenericScene | undefined> {
   const service = opts.service ?? undoService;
   const ops = sceneOpsOf(opts);
+  // 결정 6 가(2026-12-08): 되살리기 직전에 에이전트가 넣은 씬이었으면 이 기록의 되돌림(다시 휴지통으로)도 에이전트 표시로 넣는다
+  let byAgent = false;
+  try {
+    byAgent = !!ops.trashedSceneByAgent?.(session, slot);
+  } catch (e) {
+    byAgent = false;
+  }
   const restored = await ops.restoreScene(session, slot);
   if (restored && sceneInSession(session, restored) && service.canRecord(session)) {
     flushSceneFieldEdit();
     service.record(
       session,
-      sceneRestoredEntry(session, restored, UNDO_TEXT.sceneTrashRestore(restored.name), { ops }),
+      sceneRestoredEntry(
+        session,
+        restored,
+        UNDO_TEXT.sceneTrashRestore(restored.name),
+        byAgent ? { ops, origin: RESTORED_AGENT_ORIGIN } : { ops },
+      ),
     );
   }
   return restored;
@@ -184,6 +196,11 @@ interface ImagePart {
   rankBefore: RankingSnapshot;
   /** 휴지통으로 보낸 직후의 순위 — 되살릴 때 지금이 이것과 같아야 순위를 되돌린다 */
   rankAfter: RankingSnapshot;
+  /**
+   * 이 묶음을 휴지통으로 보낼 때 늘 실을 출처(2026-12-08 묶음 5 결정 6 가) — 에이전트가 넣었던 것을 되살린 묶음.
+   * 있으면 항목의 처음 동작·origin 과 무관하게 이 값으로 넣는다(되살림의 되돌림·그 뒤 다시 실행·되돌림 모두).
+   */
+  origin?: TrashOrigin;
 }
 
 interface PartTally {
@@ -329,7 +346,7 @@ function imageFilesEntry(
     const ops = getOps();
     const t = newTally();
     for (const part of toTrash ? parts : [...parts].reverse()) {
-      if (toTrash) await partToTrash(session, part, ops, t, startsInTrash ? origin : undefined);
+      if (toTrash) await partToTrash(session, part, ops, t, part.origin ?? (startsInTrash ? origin : undefined));
       else await partFromTrash(session, part, ops, t);
     }
     return tallyOutcome(t, ops.imageRetentionDays);
@@ -346,7 +363,7 @@ function imageFilesEntry(
   };
 }
 
-function emptyPart(scene: GenericScene, files: string[]): ImagePart {
+function emptyPart(scene: GenericScene, files: string[], origin?: TrashOrigin): ImagePart {
   return {
     ref: undoRef(scene),
     files,
@@ -354,8 +371,12 @@ function emptyPart(scene: GenericScene, files: string[]): ImagePart {
     mainsBefore: [],
     rankBefore: {},
     rankAfter: {},
+    ...(origin ? { origin } : {}),
   };
 }
+
+/** 되살린 것을 다시 휴지통으로 넣을 때 실을 출처(결정 6 가 — 새 표시는 그 시각부터 30일, 넣은 도구는 모름) */
+const RESTORED_AGENT_ORIGIN: TrashOrigin = { by: 'agent' };
 
 export interface ImageDeleteResult {
   moved: string[];
@@ -454,6 +475,8 @@ export async function deleteImageFilesRecorded(
 /**
  * 이미지 휴지통 「복원」(결과 화면 휴지통 탭·검수 휴지통) — restoreImages 그대로(목록 재로딩은 호출부 몫, 기존 동작).
  * 복원된 것이 있으면 기록(되돌림 = 다시 휴지통으로, 다시 실행 = 다시 꺼냄).
+ * 결정 6 가(2026-12-08): 되살리기 직전에 에이전트 표시가 있던 파일(restoreImages 의 agentMarked)은 되돌림이 다시 표시를 달고
+ * 넣는다(사람 규칙 3일이 아니라 30일 뒤 확인). 표시가 없던 파일은 예전처럼 사람 규칙 — 한 번에 섞이면 파일별로 가른다.
  */
 export async function restoreTrashImagesRecorded(
   session: Session,
@@ -466,11 +489,17 @@ export async function restoreTrashImagesRecorded(
   const r = await ops.restoreImages(session, scene, filenames);
   if (r.restored.length > 0 && service.canRecord(session) && sceneInSession(session, scene)) {
     flushSceneFieldEdit();
+    const marked = new Set(r.agentMarked ?? []);
+    const human = r.restored.filter((f) => !marked.has(f));
+    const agent = r.restored.filter((f) => marked.has(f));
+    const parts: ImagePart[] = [];
+    if (human.length > 0) parts.push(emptyPart(scene, human));
+    if (agent.length > 0) parts.push(emptyPart(scene, agent, RESTORED_AGENT_ORIGIN));
     service.record(
       session,
       imageFilesEntry(
         session,
-        [emptyPart(scene, [...r.restored])],
+        parts,
         UNDO_TEXT.imageTrashRestore(r.restored.length, scene.name),
         false,
         () => imageOpsOf(opts),
