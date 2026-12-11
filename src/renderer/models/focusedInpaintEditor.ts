@@ -228,7 +228,7 @@ export const FOCUS_EDITOR_TEXT = {
   toolTooltip: 'Focused 영역 — 사각형 안만 확대해 다시 그립니다(드래그 = 새 사각형, 사각형 안 드래그 = 이동)',
   contextLabel: '맥락 여백:',
   contextTooltip: '맥락 여백(Minimum Context Area) — 사각형 가장자리에서 이만큼은 다시 그리지 않고 맥락으로만 씁니다',
-  maskRule: '빨간 띠(맥락 여백)에 칠한 마스크는 요청 때 지워집니다. 상자 안을 비우면 상자 전체(안쪽)를 인페인트합니다.',
+  maskRule: '빨간 띠(맥락 여백)에 칠한 마스크는 생성할 때 빠집니다. 상자 안에 마스크를 칠하지 않으면 빨간 띠 안쪽 전체를 인페인트합니다.',
   noRect: '이미지 위를 드래그해 Focused 영역을 지정하세요.',
   off: '끄기',
 } as const;

@@ -247,8 +247,8 @@ const LegacyCleanupSection = () => {
         </button>
       </div>
       <p className="text-xs text-muted">
-        마이그레이션 후 구 저장 폴더에 남은 항목(프로젝트에 속하지 않는 고아
-        폴더·파일)을 정리합니다.
+        저장소 전환 뒤 옛 저장 폴더에 남은, 어느 프로젝트에도 속하지 않는
+        폴더·파일을 찾아 정리합니다.
       </p>
       {scan && scan.blocked && (
         <p className="text-xs text-orange-500 dark:text-orange-400">{scan.blocked}</p>
@@ -632,7 +632,7 @@ const SystemTab = ({
           checked={storageWriteGuard}
           onChange={setStorageWriteGuard}
           label="저장소 불안정 시 자동 저장 보호 (권장)"
-          description="저장소 접근이 일시적으로 불안정할 때 자동 저장을 잠시 멈춰 데이터 손상을 막습니다. 멈춘 동안의 직전 편집은 저장이 미뤄질 수 있습니다(접근이 회복되면 자동 재개). 꺼도 손상 방지 가드는 항상 동작합니다."
+          description="저장소 접근이 일시적으로 불안정할 때 자동 저장을 잠시 멈춰 데이터 손상을 막고, 회복되면 자동으로 다시 저장합니다. 멈춘 동안에는 직전 편집의 저장이 미뤄질 수 있습니다. 꺼도 손상 방지 가드는 항상 동작합니다."
         />
       </SettingGroup>
       <SettingGroup title="생성 간격">
@@ -693,7 +693,7 @@ const SystemTab = ({
             checked={autoConvertWebp}
             onChange={setAutoConvertWebp}
             label="새로 생성되는 이미지를 WebP로 자동 변환"
-            description="생성 직후 PNG를 WebP로 재인코딩해 저장 용량을 줄입니다. 프롬프트 메타데이터와 NAI 인식(스텔스 워터마크)은 유지되며, 기존 이미지에는 영향이 없습니다. 변환에 실패하면 원본 PNG가 그대로 저장됩니다."
+            description="생성 직후 WebP로 변환해 저장 용량을 줄입니다. 프롬프트 메타데이터와 NAI 인식(스텔스 워터마크)은 유지됩니다. 변환에 실패하면 원본 PNG로 저장됩니다."
           />
           {autoConvertWebp && (
             <SettingField className="flex items-center gap-2">

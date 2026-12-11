@@ -356,7 +356,7 @@ export const StorageDiagnosticsSection = observer(() => {
       </label>
       <p className="text-xs text-muted mb-2">
         프로젝트나 이미지가 갑자기 사라진 것처럼 보일 때 실행해 주세요. 권한
-        상태와 데이터 인식 현황을 실측해 원인을 알려줍니다. 검사 자체는
+        상태와 데이터 인식 현황을 확인해 원인을 알려줍니다. 검사 자체는
         아무것도 수정하지 않으며, 복구는 발견된 항목의 버튼을 눌러 확인했을
         때만 진행됩니다.
       </p>

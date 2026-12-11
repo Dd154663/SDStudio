@@ -270,7 +270,7 @@ export const REQUEST_DELAY_TEXT = {
   delayLabel: `생성 사이 지연 (0~${sec(REQUEST_DELAY_MAX_MS)})`,
   jitterLabel: `무작위 폭 (±0~${sec(REQUEST_DELAY_JITTER_MAX_MS)})`,
   help:
-    `고정 지연에 ±이 값만큼 무작위로 더합니다. ` +
+    `NovelAI 매크로 판정을 피하려고 생성 사이에 지연을 두고, 무작위 폭만큼 ±로 흔듭니다. ` +
     `${SMALL_QUEUE_RELIEF_MAX_PENDING}장 이하 예약은 지연을 최대 ${sec(SMALL_QUEUE_RELIEF_DELAY_MS)}로 줄입니다. ` +
     `${LONG_BREAK_INTERVAL_MIN}장마다 ${minutes(LONG_BREAK_MIN_MS)}~${minutes(LONG_BREAK_MAX_MS)}분 쉽니다. ` +
     `생성 중에 바꾸면 다음 실행부터 적용됩니다.`,

@@ -94,14 +94,14 @@ export const REAPPLY_TEXT = {
   first: '이 템플릿을 이 프로젝트에 처음 적용합니다 — 지워지는 항목은 없고 새로 추가만 됩니다.',
   replaceHead: '다음 항목은 지워진 뒤 템플릿 내용으로 다시 만들어집니다(교체):',
   // 대상 프로젝트가 열려 있지 않아 지금 남아 있는지 모를 때
-  replaceHeadRecorded: '이전 적용 때 이 템플릿이 넣은 다음 항목은(남아 있으면) 지워진 뒤 템플릿 내용으로 다시 만들어집니다(교체):',
+  replaceHeadRecorded: '이전 적용 때 이 템플릿이 넣은 다음 항목은, 남아 있으면 지워진 뒤 템플릿 내용으로 다시 만들어집니다(교체):',
   presets: (names: readonly string[]) => `그림체 프리셋 ${names.length}개: ${namesLine(names)}`,
   characterPresets: (names: readonly string[]) => `캐릭터 프리셋 ${names.length}개: ${namesLine(names)}`,
   sharedImages: (vibes: number, refs: number) =>
     [vibes > 0 ? `공용 바이브 ${vibes}개` : '', refs > 0 ? `공용 캐릭터 레퍼런스 ${refs}개` : ''].filter(Boolean).join(' · '),
   nothingReplaced: '지금 이 프로젝트에 남아 있는 교체 대상은 없습니다 — 새로 추가만 됩니다.',
   sameNameWarning:
-    '이전 적용 때 기록된 이름으로 찾아 교체하므로, 그 이름의 프리셋은 직접 고쳤거나 같은 이름으로 직접 만든 것이어도 교체됩니다.',
+    '기록된 이름으로 찾아 교체하므로, 같은 이름의 프리셋은 직접 편집했거나 새로 만든 것이어도 교체됩니다.',
   charactersProtected: '일괄 생성으로 만든 프로젝트라 캐릭터 프리셋은 건드리지 않습니다.',
   undoable: '되돌리기(Ctrl+Z)로 적용 전 상태로 되돌릴 수 있습니다.',
   notUndoableOther: '지금 열려 있는 프로젝트가 아니어서 되돌릴 수 없습니다. 되돌리려면 이 프로젝트를 연 뒤 적용해 주세요.',

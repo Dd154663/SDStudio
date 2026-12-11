@@ -21,7 +21,7 @@ describe('① 외부 편집 반영 문구', () => {
   test('새 묶음 제목·라벨·설명이 기존 SettingCheckRow description 으로 붙는다', () => {
     expect(src).toContain('<SettingGroup title="외부 편집 반영">');
     expect(src).toMatch(
-      /<SettingCheckRow\s+id="cfgRefresh"[\s\S]*?label="이미지의 외부 편집 자동 반영"\s+description="탐색기나 외부 편집기로 이미 있는 이미지를 고쳐 저장하면 화면에 다시 반영합니다\. 파일을 넣거나 지우거나 이름을 바꾼 것, 폴더를 옮긴 것은 감지하지 않습니다\. 켜거나 끈 뒤 앱을 다시 시작해야 적용됩니다\."/,
+      /<SettingCheckRow\s+id="cfgRefresh"[\s\S]*?label="이미지의 외부 편집 자동 반영"\s+description="외부 편집기로 기존 이미지를 편집해 저장하면 화면에 다시 반영합니다\. 파일 추가·삭제·이름 변경과 폴더 이동은 감지하지 않습니다\. 켜거나 끈 뒤 앱을 다시 시작해야 적용됩니다\."/,
     );
   });
 

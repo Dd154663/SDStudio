@@ -220,7 +220,7 @@ export async function sha256HexWebCrypto(bytes: Uint8Array): Promise<string> {
 export const EXAMPLE_VIBE_TEXT = {
   label: '예제 프리셋 잔존 이미지 정리',
   description:
-    '이전 버전이 새 프로젝트마다 넣던 예제 프리셋(애니스타일·동글·선명동글)의 이미지가 프리셋을 지운 뒤에도 vibes 폴더에 남습니다. 검사는 파일을 바꾸지 않습니다.',
+    '이전 버전이 새 프로젝트마다 넣던 예제 프리셋(애니스타일·동글·선명동글)의 이미지 가운데, 프리셋을 지운 뒤에도 남은 것을 찾아 정리합니다. 검사는 파일을 바꾸지 않습니다.',
   none: '남은 예제 이미지가 없습니다.',
   referencedBadge: '사용 중 — 제외',
   easyPresetBadge: '이지 모드 프리셋 — 퀵 생성 전용 프로젝트에서는 쓸 수 없음',

@@ -67,7 +67,7 @@ export const DownloadSettingsSection = observer(() => {
             이미지 그리드·이미지 우클릭의 「다운로드」가 저장하는 폴더와 파일명 규칙입니다. 바꾸면 바로 저장됩니다.
           </p>
           <p className="text-xs text-muted mb-2">
-            여러 장을 받으면 씬 이름으로 폴더를 만들어 그 안에 저장합니다(같은 이름이 있으면 「씬이름 (2)」처럼 새 이름).
+            여러 장을 받으면 씬 이름으로 폴더를 만들어 그 안에 저장합니다. 같은 이름의 폴더가 있으면 「씬이름 (2)」처럼 새로 만듭니다.
           </p>
           <div className="text-sm text-muted bg-gray-100 dark:bg-slate-700 rounded px-3 py-2 break-all">
             {settings.lastSavePath || '미지정 (처음 다운로드할 때 폴더를 고릅니다)'}

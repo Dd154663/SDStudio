@@ -224,13 +224,13 @@ export const CONFIG_SYNC_TEXT = {
   // 토큰
   tokenExportLabel: 'NovelAI 토큰 파일도 함께 내보내기',
   tokenExportDescription:
-    '토큰은 설정 파일과 따로 sdstudio-token 파일로 저장됩니다. 내보낸 뒤에는 이 선택이 다시 꺼집니다.',
+    '토큰은 설정 파일과 따로 sdstudio-token 파일로 저장됩니다. 내보낸 뒤에는 이 항목이 자동으로 꺼집니다.',
   tokenWarning:
     '토큰은 암호화되지 않은 채 파일에 들어갑니다. 이 파일을 가진 사람은 내 NovelAI 계정으로 생성할 수 있습니다. 개인 드라이브에만 두세요.',
   tokenWarningConfirm: '이해했습니다',
   tokenImportButton: '토큰 파일 불러오기',
   tokenImportDescription:
-    '다른 기기에서 내보낸 토큰 파일의 토큰을 토큰 프리셋에 추가합니다. 같은 토큰·같은 이름은 건너뛰고, 지금 쓰는 토큰은 바꾸지 않습니다.',
+    '다른 기기에서 내보낸 토큰 파일의 내용을 토큰 프리셋에 추가합니다. 같은 토큰·같은 이름은 건너뛰고, 지금 쓰는 토큰은 바꾸지 않습니다.',
   notTokenFile: '토큰 파일이 아닙니다. SDStudio에서 내보낸 sdstudio-token 파일을 골라 주세요.',
   noToken: '내보낼 토큰이 없습니다. 로그인하거나 토큰 프리셋을 저장한 뒤 다시 시도해 주세요.',
   tokenExported: '토큰 파일을 내보냈습니다. 개인 드라이브에만 보관해 주세요.',

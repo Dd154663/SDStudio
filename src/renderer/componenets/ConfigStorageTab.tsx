@@ -223,7 +223,7 @@ const StorageTab = ({
         checked={refreshImage}
         onChange={setRefreshImage}
         label="이미지의 외부 편집 자동 반영"
-        description="탐색기나 외부 편집기로 이미 있는 이미지를 고쳐 저장하면 화면에 다시 반영합니다. 파일을 넣거나 지우거나 이름을 바꾼 것, 폴더를 옮긴 것은 감지하지 않습니다. 켜거나 끈 뒤 앱을 다시 시작해야 적용됩니다."
+        description="외부 편집기로 기존 이미지를 편집해 저장하면 화면에 다시 반영합니다. 파일 추가·삭제·이름 변경과 폴더 이동은 감지하지 않습니다. 켜거나 끈 뒤 앱을 다시 시작해야 적용됩니다."
       />
     </SettingGroup>
     <SettingGroup title="WebP 자동 변환">
@@ -232,7 +232,7 @@ const StorageTab = ({
         checked={autoConvertWebp}
         onChange={setAutoConvertWebp}
         label="새로 생성되는 이미지를 WebP로 자동 변환"
-        description="생성 직후 PNG를 WebP로 재인코딩해 저장 용량을 줄입니다. 프롬프트 메타데이터와 NAI 인식(스텔스 워터마크)은 유지되며, 기존 이미지에는 영향이 없습니다. 변환에 실패하면 원본 PNG가 그대로 저장됩니다."
+        description="생성 직후 WebP로 변환해 저장 용량을 줄입니다. 프롬프트 메타데이터와 NAI 인식(스텔스 워터마크)은 유지됩니다. 변환에 실패하면 원본 PNG로 저장됩니다."
       />
       {autoConvertWebp && (
         <SettingField className="flex items-center gap-2">
@@ -255,7 +255,7 @@ const StorageTab = ({
     <SettingGroup title="이미지 복구 (실험적 기능)">
      <SettingField>
       <p className="text-xs text-muted mb-2">
-        이미지 파일은 존재하지만 프로그램에서 보이지 않는 경우, 파일시스템을 스캔하여 누락된 씬과 이미지를 재연결합니다.
+        이미지 파일은 남아 있는데 앱에서 보이지 않을 때, 저장 폴더를 다시 읽어 누락된 씬과 이미지를 다시 연결합니다. 파일은 삭제하지 않습니다.
       </p>
       <button
         className="px-4 py-2 rounded-lg btn-solid-orange text-sm font-medium transition-colors"
@@ -291,13 +291,13 @@ const RecoveryTab = () => (
         이미지 복구 (실험적 기능)
       </label>
       <p className="text-xs text-muted mb-2">
-        이미지 파일은 존재하지만 프로그램에서 보이지 않는 경우(씬에 이미지 개수만
-        뜨고 썸네일이 비어 있는 등), 파일시스템을 다시 스캔하여 누락된 씬과
-        이미지를 재연결합니다.
+        이미지 파일은 남아 있는데 앱에서 보이지 않을 때(씬에 이미지 개수만 뜨고
+        썸네일이 비어 있는 등), 저장 폴더를 다시 읽어 누락된 씬과 이미지를 다시
+        연결합니다. 파일은 삭제하지 않습니다.
       </p>
       <p className="text-xs text-amber-600 dark:text-amber-400 mb-3">
-        ⚠️ 저장소 접근이 안정된 상태에서 실행하세요. 파일을 읽지 못하는 순간에는
-        복구가 동작하지 않을 수 있습니다. 이 기능은 파일을 삭제하지 않습니다.
+        ⚠️ 저장소 접근이 안정된 상태에서 실행하세요. 파일을 읽지 못하는 동안에는
+        복구가 동작하지 않을 수 있습니다.
       </p>
       <button
         className="px-4 py-2 rounded-lg btn-solid-orange text-sm font-medium transition-colors"
