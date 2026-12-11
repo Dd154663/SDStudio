@@ -89,7 +89,7 @@ describe('① 문법 설명 데이터', () => {
   test('PC 는 Ctrl ↑ ↓ 키 줄, 모바일은 그 자리에 키보드 칩 줄', () => {
     const pcLast = promptSyntaxHelpGroups(false)[3].rows[1];
     expect(pcLast.example).toEqual({ kind: 'keys', keys: ['Ctrl', '↑', '↓'] });
-    expect(pcLast.desc).toBe('커서가 있는 구획의 세기를 0.05 씩');
+    expect(pcLast.desc).toBe('커서가 있는 구획의 세기를 0.05씩');
     const mLast = promptSyntaxHelpGroups(true)[3].rows[1];
     expect(mLast.id).toBe('mobile-chips');
     expect(mLast.desc).toBe('키보드 위 칩으로 세기 조절, # 칩으로 주석 감싸기와 풀기');

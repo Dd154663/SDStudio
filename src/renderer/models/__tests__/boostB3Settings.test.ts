@@ -182,8 +182,8 @@ describe('D11 경고 창(needsBoostWarning)·문구', () => {
       expect(t).toContain('모든 책임은 사용자에게');
       expect(t).not.toContain('Anlas');
     }
-    expect(BOOST_TEXT.warningText('anlas')).toContain('Anlas 가 각 계정에서 차감됩니다');
-    expect(BOOST_TEXT.scopeHint.anlas).toContain('Anlas 가 차감됩니다');
+    expect(BOOST_TEXT.warningText('anlas')).toContain('Anlas가 각 계정에서 차감됩니다');
+    expect(BOOST_TEXT.scopeHint.anlas).toContain('Anlas가 차감됩니다');
     expect(BOOST_TEXT.modeHint.replicate).toContain('씬 예약 수가 참여 계정 수만큼 늘어납니다');
   });
   test('참여 후보 미리보기: 이름만, 실행 시 판정 명시', () => {

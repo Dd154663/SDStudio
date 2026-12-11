@@ -76,7 +76,7 @@ export async function runMobilePermissionOnboarding(): Promise<void> {
     declinedKey: 'batteryPermissionDeclined',
     text:
       '🔋 백그라운드 동작 안내\n\n' +
-      '장시간 생성이 도중에 끊기지 않으려면 배터리 최적화 대상에서 SDStudio 를 ' +
+      '장시간 생성이 도중에 끊기지 않으려면 배터리 최적화 대상에서 SDStudio를 ' +
       '제외해야 합니다.\n\n' +
       "'확인'을 누르면 시스템 허용 창이 표시됩니다.\n'거절'을 누르면 다시 안내하지 않습니다.\n'나중에'를 누르면 다음 실행 때 다시 안내합니다.",
     isGranted: async () =>

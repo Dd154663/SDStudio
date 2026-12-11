@@ -111,7 +111,7 @@ const PersonalTab = ({
         checked={legacySceneEditor}
         onChange={setLegacySceneEditor}
         label="레거시 씬 편집 모드"
-        description="켜면 씬 에디터 첫 탭(프롬프트 에디터)을 예전 프리셋 형태의 전체 폼으로 표시합니다. 끄면 중간 프롬프트와 씬 전용 네거티브 두 입력만 노출합니다. (조합 에디터·씬 캐릭터 프롬프트·미리보기 탭은 항상 표시)"
+        description="켜면 씬 에디터 첫 탭(프롬프트 에디터)을 예전 프리셋 형태의 전체 폼으로 표시합니다. 끄면 중간 프롬프트와 씬 전용 네거티브 두 입력만 표시합니다. (조합 에디터·씬 캐릭터 프롬프트·미리보기 탭은 항상 표시)"
       />
       <SettingCheckRow
         id="cfgLegacyWorkflow"

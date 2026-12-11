@@ -153,10 +153,10 @@ export const BACKUP_KIND_LABEL: Record<Exclude<BackupKind, 'unknown'>, string> =
 export const BACKUP_IMPORT_TEXT = {
   /** 풀기 실패(다른 프로그램으로 다시 묶은 zip·tar.gz·잘린 파일 등) */
   unzipFailed:
-    '백업 파일을 풀 수 없습니다. 백업 파일(.tar)은 압축 프로그램으로 다시 묶지 않은, SDStudio 가 만든 원본 그대로여야 합니다(zip·tar.gz 로 다시 묶었거나 받는 도중 잘린 파일은 열 수 없습니다).',
+    '백업 파일을 풀 수 없습니다. 백업 파일(.tar)은 압축 프로그램으로 다시 묶지 않은, SDStudio가 만든 원본 그대로여야 합니다(zip·tar.gz로 다시 묶었거나 받는 도중 잘린 파일은 열 수 없습니다).',
   /** 풀었지만 종류를 알 수 없음 */
   unknownKind:
-    'SDStudio 백업 파일이 아니거나, 풀었다가 다시 묶으면서 구조가 바뀐 파일입니다. SDStudio 에서 만든 백업 파일(.tar)을 그대로 넣어 주세요.',
+    'SDStudio 백업 파일이 아니거나, 풀었다가 다시 묶으면서 구조가 바뀐 파일입니다. SDStudio에서 만든 백업 파일(.tar)을 그대로 넣어 주세요.',
   /** 다른 종류의 메뉴로 들어왔을 때 넘기기 전 한 줄 */
   kindNotice: (kind: Exclude<BackupKind, 'unknown'>): string =>
     kind === 'full'

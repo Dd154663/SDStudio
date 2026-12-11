@@ -502,7 +502,7 @@ export const TASK_FAILURE_TEXT = {
     `서버가 이전 요청을 아직 처리 중입니다. ${sec(CONCURRENT_RETRY_WAIT_MS)} 후 다시 시도합니다.`,
   /** 업스케일 타임아웃(1회라 바로 건너뜀) — 유료 요청이라 다시 보내지 않는다. */
   upscaleTimeout:
-    '업스케일 요청이 시간을 초과했습니다. 서버에서 처리되어 Anlas 가 소비됐을 수 있어 다시 시도하지 않습니다. ' +
+    '업스케일 요청이 시간을 초과했습니다. 서버에서 처리되어 Anlas가 소비됐을 수 있어 다시 시도하지 않습니다. ' +
     '결과는 NovelAI 사이트에서 확인해 주세요.',
   /** 큐 바깥 타임아웃이 시도를 abort 할 때의 로그(PC fetch abort·Android FetchService.cancel). */
   outerTimeoutAbort: (attempt: number) =>

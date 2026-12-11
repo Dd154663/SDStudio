@@ -56,15 +56,15 @@ export const DRIVE_AUTH_ERROR_TEXT: Record<DriveAuthErrorCode, string> = {
   'already-connected': '이미 연결되어 있습니다. 다른 계정으로 바꾸려면 먼저 연결을 해제해 주세요.',
   'not-connected': 'Google 드라이브에 연결되어 있지 않습니다.',
   'state-mismatch': '승인 응답이 이 요청과 일치하지 않아 중단했습니다. 다시 시도해 주세요.',
-  'exchange-failed': 'Google 에서 인증 정보를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  'exchange-failed': 'Google에서 인증 정보를 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
   'no-refresh-token':
-    'Google 에서 장기 인증 정보를 받지 못했습니다. Google 계정 권한 페이지에서 SDStudio 를 삭제한 뒤 다시 연결해 주세요.',
+    'Google에서 장기 인증 정보를 받지 못했습니다. Google 계정 권한 페이지에서 SDStudio를 삭제한 뒤 다시 연결해 주세요.',
   expired: '연결이 만료되었거나 Google 계정에서 권한이 해제되었습니다. 다시 연결해 주세요.',
   network: '네트워크에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.',
   server: 'Google 서버 응답이 올바르지 않습니다. 잠시 뒤 다시 시도해 주세요.',
   'not-configured': '이 빌드에는 Google 드라이브 연동 설정이 들어 있지 않습니다.',
   'signing-not-registered':
-    '이 빌드의 서명이 Google 프로젝트에 등록되어 있지 않습니다. 공식 배포 APK 를 쓰거나, 직접 빌드했다면 자신의 Google Cloud 프로젝트에 패키지 이름과 서명 지문을 등록해야 합니다.',
+    '이 빌드의 서명이 Google 프로젝트에 등록되어 있지 않습니다. 공식 배포 APK를 쓰거나, 직접 빌드했다면 자신의 Google Cloud 프로젝트에 패키지 이름과 서명 지문을 등록해야 합니다.',
   unknown: '알 수 없는 오류로 연결하지 못했습니다.',
 };
 

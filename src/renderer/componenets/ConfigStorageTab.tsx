@@ -55,7 +55,7 @@ const ImageEditTab = ({
       </select>
       {platform.isLinux && (
         <p className="text-xs text-muted mt-1">
-          리눅스에서는 GIMP만 지원됩니다 (PATH 의 gimp 실행).
+          리눅스에서는 GIMP만 지원됩니다 (PATH의 gimp 실행).
         </p>
       )}
      </SettingField>
@@ -106,7 +106,7 @@ const ImageEditTab = ({
               <>
                 배경 제거 시 GPU 사용{' '}
                 <a onClick={() => backend.openWebPage('https://developer.nvidia.com/cuda-11-8-0-download-archive')}
-                  className="underline text-blue-500 cursor-pointer">(CUDA를 설치 해야함)</a>
+                  className="underline text-blue-500 cursor-pointer">(CUDA 설치 필요)</a>
               </>
             }
           />
@@ -117,8 +117,8 @@ const ImageEditTab = ({
               <option value="low">낮음</option>
               <option value="normal">보통</option>
               <option value="high">높음</option>
-              <option value="veryhigh">매우높음</option>
-              <option value="veryveryhigh">최고 (메모리 최소 8기가)</option>
+              <option value="veryhigh">매우 높음</option>
+              <option value="veryveryhigh">최고 (메모리 최소 8GB)</option>
             </select>
           </SettingField>
         </>

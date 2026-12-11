@@ -387,7 +387,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
    <SettingGroup title="화면 배치">
     <SettingField>
       <p className="text-xs text-muted">
-        작업 화면의 하단 바 위치를 바꿉니다. 누르고 <b>저장</b>하면 적용됩니다.
+        작업 화면의 배치를 바꿉니다. 누르고 <b>저장</b>하면 적용됩니다.
       </p>
     </SettingField>
 
@@ -508,7 +508,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
     {mobileMode && (
       <SettingField>
         <p className="text-xs text-muted">
-          모바일에서는 클래식과 모바일 V2 중에서 고를 수 있습니다. 모바일 V2 는 선택 사항이며,
+          모바일에서는 클래식과 모바일 V2 중에서 고를 수 있습니다. 모바일 V2는 선택 사항이며,
           여기서 클래식을 다시 고르고 저장하면 언제든 이전 배치로 돌아갑니다.
         </p>
       </SettingField>
@@ -527,7 +527,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
             description={p.desc}
           />
         ))}
-        <p className="text-xs text-muted mt-1 px-2.5">끈 부위는 클래식 배치로 그려집니다. 저장 시 적용.</p>
+        <p className="text-xs text-muted mt-1 px-2.5">끈 부분은 클래식 배치로 표시됩니다. 저장 시 적용.</p>
       </div>
     )}
    </SettingGroup>

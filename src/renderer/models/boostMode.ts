@@ -497,7 +497,7 @@ export function boostParticipantPreviewText(preview: {
 export const BOOST_SCOPE_LABEL: Record<BoostAccountScope, string> = {
   free: '무료 할당만',
   purchased: '추가 충전 할당까지',
-  anlas: 'Anlas 까지',
+  anlas: 'Anlas까지',
 };
 
 export const BOOST_TEXT = {
@@ -542,7 +542,7 @@ export const BOOST_TEXT = {
   scopeHint: {
     free: 'Opus 구독의 무료 할당량이 남은 계정만 참여합니다.',
     purchased: '무료 할당량 또는 추가 충전 할당량이 남은 계정이 참여합니다.',
-    anlas: 'Anlas 가 차감됩니다. 로그인할 수 있는 모든 저장 계정이 참여합니다.',
+    anlas: 'Anlas가 차감됩니다. 로그인할 수 있는 모든 저장 계정이 참여합니다.',
   } as Record<BoostAccountScope, string>,
   variantToggle: '인페인트·I2I·미러 등 변형 작업에도 적용',
   variantHint: '끄면 일반 이미지 생성 예약만 여러 계정으로 나눕니다.',
@@ -557,7 +557,7 @@ export const BOOST_TEXT = {
   warningText: (scope: BoostAccountScope) =>
     '부스트 모드는 저장된 여러 NovelAI 계정으로 한 기기에서 동시에 생성합니다.\n' +
     'NovelAI 정책상 다계정 동시 사용은 제재·계정 정지 대상이 될 수 있으며, 이에 따른 모든 책임은 사용자에게 있습니다.' +
-    (scope === 'anlas' ? '\nAnlas 가 각 계정에서 차감됩니다.' : ''),
+    (scope === 'anlas' ? '\nAnlas가 각 계정에서 차감됩니다.' : ''),
   warningConfirm: '위험을 이해하고 켜기',
   warningDismiss: '다시 보지 않음',
 };

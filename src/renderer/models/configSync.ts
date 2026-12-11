@@ -204,16 +204,16 @@ export const CONFIG_SYNC_TEXT = {
   unsavedConfirm:
     '환경설정 화면에 저장 안 된 변경이 있습니다. 불러오기를 계속하면 저장 안 된 변경이 사라집니다. 계속할까요?',
   unsavedConfirmButton: '계속',
-  notConfigFile: '환경설정 파일이 아닙니다. SDStudio 에서 내보낸 sdstudio-config 파일을 골라 주세요.',
+  notConfigFile: '환경설정 파일이 아닙니다. SDStudio에서 내보낸 sdstudio-config 파일을 골라 주세요.',
   newerVersion:
-    '이 환경설정 파일은 더 새로운 버전의 SDStudio 에서 만들어졌습니다. 앱을 업데이트한 뒤 불러와 주세요.',
+    '이 환경설정 파일은 더 새로운 버전의 SDStudio에서 만들어졌습니다. 앱을 업데이트한 뒤 불러와 주세요.',
   readFailed: '파일을 읽지 못했습니다.',
   noChanges: '불러올 파일의 설정이 지금 설정과 같습니다. 바뀌는 항목이 없습니다.',
   previewTitle: '환경설정 불러오기',
   previewSource: (platform: string, appVersion: string, createdAt: string) =>
     `${platform === 'android' ? '모바일' : 'PC'}${appVersion ? ` · v${appVersion}` : ''}${createdAt ? ` · ${createdAt}` : ''} 에서 내보낸 파일`,
-  previewHint: '켠 필드군만 바꿉니다. 바뀌는 항목이 없는 군은 고를 수 없습니다.',
-  previewThemePresetNote: '내 테마 프리셋은 이름이 없는 것만 추가합니다(기존 프리셋은 그대로).',
+  previewHint: '켠 묶음만 바꿉니다. 바뀌는 항목이 없는 묶음은 고를 수 없습니다.',
+  previewThemePresetNote: '내 테마 프리셋은 같은 이름이 아직 없는 것만 추가합니다(기존 프리셋은 그대로).',
   groupChanges: (n: number) => (n > 0 ? `바뀌는 항목 ${n}개` : '바뀌는 항목 없음'),
   previewApply: '불러오기',
   previewCancel: '취소',
@@ -231,7 +231,7 @@ export const CONFIG_SYNC_TEXT = {
   tokenImportButton: '토큰 파일 불러오기',
   tokenImportDescription:
     '다른 기기에서 내보낸 토큰 파일의 토큰을 토큰 프리셋에 추가합니다. 같은 토큰·같은 이름은 건너뛰고, 지금 쓰는 토큰은 바꾸지 않습니다.',
-  notTokenFile: '토큰 파일이 아닙니다. SDStudio 에서 내보낸 sdstudio-token 파일을 골라 주세요.',
+  notTokenFile: '토큰 파일이 아닙니다. SDStudio에서 내보낸 sdstudio-token 파일을 골라 주세요.',
   noToken: '내보낼 토큰이 없습니다. 로그인하거나 토큰 프리셋을 저장한 뒤 다시 시도해 주세요.',
   tokenExported: '토큰 파일을 내보냈습니다. 개인 드라이브에만 보관해 주세요.',
   tokenExportFailed: (reason: string) => `토큰 파일 내보내기에 실패했습니다: ${reason}`,

@@ -156,7 +156,7 @@ describe('환경설정 「에이전트」 탭', () => {
     expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('AI 제공자에게 보냅니다');
     // A3 파트 3: 쓰기 공개 — 「읽기만」이 아니라 권한 모드에 따라 고칠 수 있고 되돌리기로 돌아간다
     expect(mockAppState.confirmAsync.mock.calls[0][0].text).not.toContain('읽기만');
-    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('프롬프트 글자를 고칠 수 있고');
+    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있습니다');
     expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('되돌리기');
     expect(container.textContent).toContain(AGENT_SECTION_TEXT.description);
     expect(container.textContent).not.toMatch(/읽기만|읽기 전용|아무것도 고치지/);
@@ -823,7 +823,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     expect(none).toContain('· 에이전트가 시작한 생성에 한도가 없습니다.');
     expect(none).toContain('(지금: 추가 충전 할당까지)');
     const anlas = agentGenerationStartWarningText('anlas', 500);
-    expect(anlas.split('\n').pop()).toBe('Anlas 가 차감됩니다.');
+    expect(anlas.split('\n').pop()).toBe('Anlas가 차감됩니다.');
   });
 
   test('contextSettingsOf 가 generation 을 실어 준다(칸마다 정규화, 없으면 칸 없음)', () => {

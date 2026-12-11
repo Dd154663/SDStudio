@@ -22,7 +22,7 @@ export const AGENT_STDIO_RELAY_DIR = 'agent-relay';
 export const AGENT_STDIO_CONFIG_FILE = 'config.json';
 
 export const STDIO_BRIDGE_TEXT = {
-  unavailable: '이 실행에서는 다른 도구용 설정을 만들 수 없습니다(SDSTUDIO_AGENT_PREVIEW=1 로 실행한 PC 앱에서만).',
+  unavailable: '이 실행에서는 다른 도구용 설정을 만들 수 없습니다(SDSTUDIO_AGENT_PREVIEW=1로 실행한 PC 앱에서만).',
   noTools:
     'SDStudio 창에서 도구 목록을 받지 못해 설정을 만들지 못했습니다. 창이 부팅을 마쳤는지 확인하고 다시 시도하세요.',
   noRelay: '중계 프로그램(assets/agent/mcpb-relay.js)을 찾지 못했습니다.',

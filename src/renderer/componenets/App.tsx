@@ -372,7 +372,7 @@ export const App = observer(() => {
       if (appUpdateNoticeService.outdated && !appUpdateNoticeService.isDismissed(latest)) {
         appState.pushDialog({
           type: 'select',
-          text: `새로운 버전(${latest})이 있습니다.\n새로 다운 받으시겠습니까?`,
+          text: `새로운 버전(${latest})이 있습니다.\n다운로드하시겠습니까?`,
           items: [
             { text: '다운로드 페이지 열기', value: 'open' },
             { text: '다시 알리지 않음', value: 'dismiss' },

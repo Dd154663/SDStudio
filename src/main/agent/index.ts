@@ -92,7 +92,7 @@ export interface AgentPreviewDeps {
 }
 
 export const DESKTOP_EXTENSION_UNAVAILABLE =
-  '이 실행에서는 Claude 데스크톱 확장을 만들 수 없습니다(SDSTUDIO_AGENT_PREVIEW=1 로 실행한 PC 앱에서만).';
+  '이 실행에서는 Claude 데스크톱 확장을 만들 수 없습니다(SDSTUDIO_AGENT_PREVIEW=1로 실행한 PC 앱에서만).';
 
 export interface AgentPreviewHandle {
   available: boolean;
@@ -103,8 +103,8 @@ export interface AgentPreviewHandle {
 }
 
 function describeListenError(e: any, port: number): string {
-  if (e?.code === 'EADDRINUSE') return `포트 ${port} 를 다른 프로그램이 쓰고 있어 열지 못했습니다.`;
-  if (e?.code === 'EACCES') return `포트 ${port} 를 열 권한이 없습니다.`;
+  if (e?.code === 'EADDRINUSE') return `포트 ${port}를 다른 프로그램이 쓰고 있어 열지 못했습니다.`;
+  if (e?.code === 'EACCES') return `포트 ${port}를 열 권한이 없습니다.`;
   return `접속점을 열지 못했습니다(${e?.code || 'unknown'}).`;
 }
 
@@ -222,7 +222,7 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
   }
 
   async function closeServer(): Promise<void> {
-    relay.abort('SDStudio 의 에이전트 연결이 꺼졌습니다. (The SDStudio agent connection was turned off.)');
+    relay.abort('SDStudio의 에이전트 연결이 꺼졌습니다. (The SDStudio agent connection was turned off.)');
     const s = server;
     server = null;
     if (s) {

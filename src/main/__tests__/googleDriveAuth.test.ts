@@ -114,7 +114,7 @@ describe('콜백 판정', () => {
     expect(sanitizeOAuthErrorCode(3)).toBeUndefined();
   });
   test('브라우저 페이지는 한국어 완료/실패 문구', () => {
-    expect(callbackPage(true)).toContain('연결이 완료되었습니다. 이 창을 닫고 SDStudio 로 돌아가세요.');
+    expect(callbackPage(true)).toContain('연결이 완료되었습니다. 이 창을 닫고 SDStudio로 돌아가세요.');
     expect(callbackPage(false)).toContain('연결하지 못했습니다');
     expect(callbackPage(true)).not.toMatch(/<script|<link|src=/);
   });

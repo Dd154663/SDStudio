@@ -361,8 +361,8 @@ describe('piece_edit — 되돌리기·스택·전부 아니면 전무·대조',
       [[{ op: 'add_piece', group: 'hair', name: ' long ', revision: hr }], '같은 이름의 조각이 이미 있습니다: long'],
       [[{ op: 'add_group', group: 'pose' }, { op: 'add_group', group: 'hair' }], '같은 이름의 조각그룹이 이미 있습니다: hair'],
       [[{ op: 'add_group', group: '   ' }], '이름을 입력해 주세요.'],
-      [[{ op: 'add_piece', group: 'hair', name: 'a.b', revision: hr }], '<그룹.이름> 으로 가리킬 수 없습니다'],
-      [[{ op: 'add_group', group: 'g<x>' }], '<그룹.이름> 으로 가리킬 수 없습니다'],
+      [[{ op: 'add_piece', group: 'hair', name: 'a.b', revision: hr }], '<그룹.이름>으로 가리킬 수 없습니다'],
+      [[{ op: 'add_group', group: 'g<x>' }], '<그룹.이름>으로 가리킬 수 없습니다'],
     ];
     for (const [ops, reason] of cases) {
       const r = await call(deps, { library_revision: lr, ops });
@@ -983,7 +983,7 @@ describe('piece_edit — import_global(전역 그룹을 이 프로젝트로 복�
     expect(exists.isError).toBe(true);
     expect(text(exists)).toContain('같은 이름의 조각그룹이 이미 있습니다: mood');
     const badName = await call(deps, { library_revision: await libRev(deps), ops: [{ op: 'import_global', group: 'gonly', new_name: 'a.b' }] });
-    expect(text(badName)).toContain('<그룹.이름> 으로 가리킬 수 없습니다');
+    expect(text(badName)).toContain('<그룹.이름>으로 가리킬 수 없습니다');
     expect(libJson(s.library)).toBe(before);
   });
 

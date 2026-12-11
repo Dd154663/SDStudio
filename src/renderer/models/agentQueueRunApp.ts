@@ -24,7 +24,7 @@ import type { AgentQueueRunPort, QueueRunAnlasBlock, QueueRunState } from './age
 
 export const AGENT_QUEUE_RUN_TEXT = {
   unknownCost: '비용을 판정하지 못함',
-  anlasCost: '크기·스텝 때문에 Anlas 가 듦',
+  anlasCost: '크기·스텝 때문에 Anlas가 듦',
 } as const;
 
 /** 큐 서비스에서 이 창이 쓰는 부분(테스트는 가짜) */

@@ -1309,7 +1309,7 @@ const InPaintEditor = observer(
               </TransformComponent>
               {!isMobile && def.hasMask && (
                 <div className="canvas-tooltip dark:text-white dark:bg-gray-600">
-                  ctrl+z 로 실행 취소 가능
+                  Ctrl+Z로 실행 취소 가능
                 </div>
               )}
             </TransformWrapper>

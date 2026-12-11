@@ -31,11 +31,11 @@ export const GOOGLE_DRIVE_TEXT = {
   description:
     '앱이 만든 SDStudio 폴더의 백업 파일에만 접근합니다(drive.file). 자동 동기화는 없으며 올리기·받기는 직접 실행합니다.',
   storageNote:
-    '인증 정보는 이 PC 에만 암호화해 저장되며, 백업·내보내기·환경설정 파일에는 포함되지 않습니다.',
+    '인증 정보는 이 PC에만 암호화해 저장되며, 백업·내보내기·환경설정 파일에는 포함되지 않습니다.',
   notPersistentConnected:
-    '이 PC 에서는 인증 정보를 암호화해 저장할 수 없어 이 실행 중에만 유지됩니다. 앱을 다시 시작하면 다시 연결해야 합니다.',
+    '이 PC에서는 인증 정보를 암호화해 저장할 수 없어 이 실행 중에만 유지됩니다. 앱을 다시 시작하면 다시 연결해야 합니다.',
   notPersistentBefore:
-    '이 PC 에서는 인증 정보를 암호화해 저장할 수 없어, 연결하더라도 이 실행 중에만 유지됩니다.',
+    '이 PC에서는 인증 정보를 암호화해 저장할 수 없어, 연결하더라도 이 실행 중에만 유지됩니다.',
   emailUnknown: '계정 이메일을 확인하지 못했습니다',
   androidUnsupported:
     '이 기기에서는 Google 드라이브 연동을 사용할 수 없습니다(Google Play 서비스가 필요합니다).',
@@ -74,7 +74,7 @@ export const GOOGLE_DRIVE_TEXT = {
   // ─── 백업 목록·받기 (드라이브 API ③) ───
   managerTitle: 'Google 드라이브 백업',
   pickerTitle: (label: string) => `Google 드라이브에서 ${label} 고르기`,
-  refresh: '새로 고침',
+  refresh: '새로고침',
   openFolder: '드라이브에서 열기',
   filterLabel: '종류',
   filterAll: '전체',
@@ -105,7 +105,7 @@ export const GOOGLE_DRIVE_TEXT = {
   tokenDownloadOnly:
     'NovelAI 토큰 파일은 드라이브에서 불러오지 않습니다. 다운로드 폴더에 파일로만 저장할 수 있습니다.',
   unknownDownloadOnly:
-    'SDStudio 가 올린 백업인지 확인할 수 없어(종류 표식 없음) 앱으로 불러오지 않습니다. 다운로드 폴더에 파일로만 저장할 수 있습니다.',
+    'SDStudio가 올린 백업인지 확인할 수 없어(종류 표식 없음) 앱으로 불러오지 않습니다. 다운로드 폴더에 파일로만 저장할 수 있습니다.',
   saveToDownloads: '다운로드 폴더에 저장',
   savedToDownloads: (path: string) => `다운로드 폴더에 저장했습니다: ${path}`,
 };

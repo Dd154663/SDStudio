@@ -113,7 +113,7 @@ export function promptSyntaxHelpGroups(mobile: boolean): SyntaxHelpGroup[] {
               {
                 id: 'weight-keys',
                 example: { kind: 'keys', keys: ['Ctrl', '↑', '↓'] },
-                desc: '커서가 있는 구획의 세기를 0.05 씩',
+                desc: '커서가 있는 구획의 세기를 0.05씩',
               } as SyntaxHelpRow,
               // 2026-11-22 — 편집기 안 Ctrl+3(PromptEditTextArea, promptTransforms.isPromptCommentToggleKey).
               {

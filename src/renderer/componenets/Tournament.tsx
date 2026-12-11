@@ -400,7 +400,7 @@ const Tournament = observer(({ scene, path }: TournamentProps) => {
             }
           }}
         >
-          둘다 패배 처리
+          둘 다 패배 처리
         </button>
         <button
           className="round-button back-orange"
@@ -412,7 +412,7 @@ const Tournament = observer(({ scene, path }: TournamentProps) => {
             }
           }}
         >
-          둘다 승리 처리
+          둘 다 승리 처리
         </button>
       </div>
       <div className="flex-1 w-full overflow-hidden">

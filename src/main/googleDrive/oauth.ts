@@ -114,8 +114,8 @@ export function sanitizeOAuthErrorCode(v: unknown): string | undefined {
 export function callbackPage(ok: boolean): string {
   const title = ok ? '연결이 완료되었습니다' : '연결하지 못했습니다';
   const message = ok
-    ? '연결이 완료되었습니다. 이 창을 닫고 SDStudio 로 돌아가세요.'
-    : '연결하지 못했습니다. 이 창을 닫고 SDStudio 에서 다시 시도해 주세요.';
+    ? '연결이 완료되었습니다. 이 창을 닫고 SDStudio로 돌아가세요.'
+    : '연결하지 못했습니다. 이 창을 닫고 SDStudio에서 다시 시도해 주세요.';
   const color = ok ? '#15803d' : '#b91c1c';
   return (
     '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +

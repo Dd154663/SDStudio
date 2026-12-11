@@ -42,13 +42,13 @@ function clip(s: string): string {
 export const WEIGHT_SPACING_TEXT = {
   toggleLabel: '가중치 안 숫자 태그 공백 보정',
   toggleHelp:
-    'NovelAI 가 1.5::0aaa0:: 처럼 :: 에 숫자가 맞닿은 태그를 가중치 숫자로 잘못 읽는 버그를 피하려고, 맞닿은 쪽에 공백을 넣습니다. 끄면 입력한 그대로 보냅니다.',
+    'NovelAI가 1.5::0aaa0::처럼 ::에 숫자가 맞닿은 태그를 가중치 숫자로 잘못 읽는 버그를 피하려고, 맞닿은 쪽에 공백을 넣습니다. 끄면 입력한 그대로 보냅니다.',
   dialog: (example: WeightSpacingExample) =>
-    '이 프롬프트에 NovelAI 가 잘못 읽을 수 있는 가중치 묶음이 있습니다.\n' +
+    '이 프롬프트에 NovelAI가 잘못 읽을 수 있는 가중치 묶음이 있습니다.\n' +
     `${clip(example.before)}  →  ${clip(example.after)}` +
     (example.more > 0 ? `  (외 ${example.more}곳)` : '') +
     '\n' +
-    'NovelAI 는 가중치 묶음 안 태그의 숫자가 :: 에 맞닿으면(예: 0aaa0, bbb1) 그 숫자를 가중치로 잘못 읽습니다. 맞닿은 쪽에 공백을 넣으면 피할 수 있습니다.\n' +
+    'NovelAI는 가중치 묶음 안 태그의 숫자가 ::에 맞닿으면(예: 0aaa0, bbb1) 그 숫자를 가중치로 잘못 읽습니다. 맞닿은 쪽에 공백을 넣으면 피할 수 있습니다.\n' +
     '취소하면 이 칸은 그대로 두고, 생성할 때만 공백을 넣어 보냅니다.',
   apply: '보정 적용',
   skipSession: '이번 세션에는 보정 안 함',

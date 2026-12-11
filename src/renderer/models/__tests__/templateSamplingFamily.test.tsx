@@ -326,7 +326,7 @@ describe('템플릿 편집기 샘플링 알약', () => {
     expect(pill('v5').className).toBe('seg-item text-xs');
     expect(pill('v5').getAttribute('aria-pressed')).toBe('false');
     expect(q('[data-template-sampling-head]')!.getAttribute('data-template-sampling-head')).toBe('row');
-    expect(q('[data-template-sampling-head]')!.textContent).toContain('알약은 이 템플릿에서 어느 계열 값을 고칠지만');
+    expect(q('[data-template-sampling-head]')!.textContent).toContain('계열 버튼은 이 템플릿에서 어느 계열 값을 고칠지만');
   });
 
   test('초기 계열: 미러 계열 우선(앱 모델이 5여도)', async () => {

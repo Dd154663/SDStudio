@@ -123,16 +123,16 @@ export interface AgentCreatedBatchNotice {
 export const AGENT_ACTIVITY_TEXT = {
   undoButton: '되돌리기',
   single: (what: string) => `에이전트가 고쳤습니다 — ${what}`,
-  singleNoButton: (what: string) => `에이전트가 고쳤습니다 — ${what}. 아래 되돌리기 단추로 되돌릴 수 있습니다.`,
+  singleNoButton: (what: string) => `에이전트가 고쳤습니다 — ${what}. 아래 되돌리기 버튼으로 되돌릴 수 있습니다.`,
   many: (count: number) =>
-    `에이전트가 ${count}건 고쳤습니다 — 환경설정 → 에이전트 → 권한의 「최근 한 일」에서 볼 수 있고, 아래 되돌리기 단추로 차례대로 되돌릴 수 있습니다.`,
+    `에이전트가 ${count}건 고쳤습니다 — 환경설정 → 에이전트 → 권한의 「최근 한 일」에서 볼 수 있고, 아래 되돌리기 버튼으로 차례대로 되돌릴 수 있습니다.`,
   notTop:
-    '그 뒤에 다른 편집이 있어 여기서는 되돌리지 않았습니다. 아래 되돌리기 단추로 차례대로 되돌릴 수 있습니다.',
+    '그 뒤에 다른 편집이 있어 여기서는 되돌리지 않았습니다. 아래 되돌리기 버튼으로 차례대로 되돌릴 수 있습니다.',
   alreadyUndone: '이미 되돌린 편집이라 여기서는 다시 되돌리지 않았습니다.',
   gone: '되돌리기 기록에서 그 편집을 찾을 수 없어 되돌리지 않았습니다.',
   otherProject: '다른 프로젝트가 열려 있어 여기서는 되돌리지 않았습니다.',
   recentGroup: '최근 한 일',
-  recentNote: '이 목록은 앱을 켜 둔 동안만 남습니다. 되돌리기는 아래 되돌리기 단추(Ctrl+Z)로 합니다.',
+  recentNote: '이 목록은 앱을 켜 둔 동안만 남습니다. 되돌리기는 아래 되돌리기 버튼(Ctrl+Z)로 합니다.',
   changed: (count: number) => `${count}곳`,
   /** 만들기 종류(project_create — 만들기·복제)의 한 건짜리 알림 — 되돌리기가 없으므로 단추·안내 없음 */
   created: (name: string) => `에이전트가 만들었습니다: 프로젝트 「${name}」`,

@@ -101,8 +101,8 @@ export const StorageDiagnosticsSection = observer(() => {
           label: '저장소 배치',
           status: markerVisible ? 'ok' : 'warn',
           detail: markerVisible
-            ? '신 배치(workspace) · 마커 정상'
-            : '신 배치인데 마커 파일이 보이지 않음 — 파일 숨김 의심',
+            ? '통합 구조(workspace) · 마커 정상'
+            : '통합 구조인데 마커 파일이 보이지 않음 — 파일 숨김 의심',
         });
       } else {
         next.push({

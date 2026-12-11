@@ -44,8 +44,8 @@ export const TEMPLATE_SAMPLING_DEFAULTS: Readonly<
 
 export const TEMPLATE_SAMPLING_TEXT = {
   familyHelp:
-    '새 프로젝트는 그때 선택된 모델 계열의 값으로 시작합니다. 알약은 이 템플릿에서 어느 계열 값을 고칠지만 바꾸고 앱의 모델은 바꾸지 않습니다.',
-  noiseScheduleForced: (value: string) => `V5 계열에서는 ${value} 로 고정됩니다`,
+    '새 프로젝트는 그때 선택된 모델 계열의 값으로 시작합니다. 계열 버튼은 이 템플릿에서 어느 계열 값을 고칠지만 바꾸고 앱의 모델은 바꾸지 않습니다.',
+  noiseScheduleForced: (value: string) => `V5 계열에서는 ${value}로 고정됩니다`,
 } as const;
 
 /** 초기 계열 — 템플릿의 미러 계열 → 현재 앱 모델 계열 → 4.5. */

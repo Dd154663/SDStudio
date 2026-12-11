@@ -51,8 +51,8 @@ export const GLOBAL_SHORTCUTS: ShortcutEntry[] = [
 const TOURNAMENT_SHORTCUTS: ShortcutEntry[] = [
   { keys: ['A', ','], desc: '왼쪽 우승' },
   { keys: ['D', '.'], desc: '오른쪽 우승' },
-  { keys: ['W', 'K'], desc: '둘다 승리' },
-  { keys: ['S', 'L'], desc: '둘다 패배' },
+  { keys: ['W', 'K'], desc: '둘 다 승리' },
+  { keys: ['S', 'L'], desc: '둘 다 패배' },
   { keys: ['R', '/'], desc: '순위 초기화' },
   { keys: ['H'], desc: '단축키 도움말' },
 ];

@@ -86,5 +86,5 @@ export function pieceReferenceNameProblem(name: string, what: 'group' | 'piece')
   for (const ch of name) if (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127) control = true;
   if (control) bad.push('줄바꿈·제어 문자');
   if (bad.length === 0) return null;
-  return `${label}에 ${bad.join(' ')} 가 들어 있어 프롬프트에서 <그룹.이름> 으로 가리킬 수 없습니다 — 다른 이름을 쓰세요.`;
+  return `${label}에 ${bad.join(' ')}가 들어 있어 프롬프트에서 <그룹.이름>으로 가리킬 수 없습니다 — 다른 이름을 쓰세요.`;
 }

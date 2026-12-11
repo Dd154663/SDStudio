@@ -424,7 +424,7 @@ const LoginTab = ({
           <li>좌측 사이드바의 톱니바퀴 아이콘 (User Settings) 클릭</li>
           <li>Account 탭으로 이동</li>
           <li>"Get Persistent API Token" 버튼 클릭</li>
-          <li>프롬프트가 표시됨. 처음 생성해도 "overwrite" 메시지가 뜰 수 있으며 이는 정상</li>
+          <li>확인 창이 표시됨. 처음 생성해도 "overwrite" 메시지가 뜰 수 있으며 이는 정상</li>
           <li>복사 아이콘으로 토큰을 클립보드에 복사</li>
         </ol>
         <p className="font-medium mb-1">로그인 방법</p>

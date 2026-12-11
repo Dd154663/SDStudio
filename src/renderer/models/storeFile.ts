@@ -239,9 +239,9 @@ export const GLOBAL_STORE_TEXT = {
     `${label} 파일이 이 창이 시작된 뒤에 새로 생겼습니다(다른 창 등).\n덮어쓰지 않도록 지금은 저장하지 않습니다.\n\n앱을 다시 시작해 주세요.`,
   recovered: (label: string, fromFile: string, corruptName?: string) =>
     `${label} 파일이 ${corruptName ? '손상되어' : '없어서'} 직전 사본(${fromFile})에서 되살렸습니다.\n최근 변경 일부가 빠졌을 수 있습니다.` +
-    (corruptName ? `\n\n손상된 파일은 ${corruptName} 로 보관했습니다.` : ''),
+    (corruptName ? `\n\n손상된 파일은 ${corruptName}로 보관했습니다.` : ''),
   corruptEmpty: (label: string, corruptName: string) =>
-    `${label} 파일이 손상되었고 되살릴 사본이 없어 빈 목록으로 시작합니다.\n\n손상된 파일은 ${corruptName} 로 보관했습니다.`,
+    `${label} 파일이 손상되었고 되살릴 사본이 없어 빈 목록으로 시작합니다.\n\n손상된 파일은 ${corruptName}로 보관했습니다.`,
   /** 관리 창 본문 — 읽기 실패·쓰기 충돌로 막혀 목록을 믿을 수 없을 때(「없습니다」 대신) */
   listUnavailable: (label: string) =>
     `${label} 파일을 읽지 못해 목록을 표시할 수 없습니다.\n기존 데이터를 지키기 위해 지금은 만들거나 바꿀 수 없습니다.\n\n[다시 읽기]로 다시 시도하거나 앱을 다시 시작해 주세요.`,

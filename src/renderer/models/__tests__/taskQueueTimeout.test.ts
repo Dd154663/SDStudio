@@ -834,7 +834,7 @@ describe('재시도 횟수·연속 실패 정지·409·업스케일 타임아웃
     expect(upscaleImage).toHaveBeenCalledTimes(1);
     expect(waits).toEqual([]);
     expect(TASK_FAILURE_TEXT.upscaleTimeout).toBe(
-      '업스케일 요청이 시간을 초과했습니다. 서버에서 처리되어 Anlas 가 소비됐을 수 있어 다시 시도하지 않습니다. 결과는 NovelAI 사이트에서 확인해 주세요.',
+      '업스케일 요청이 시간을 초과했습니다. 서버에서 처리되어 Anlas가 소비됐을 수 있어 다시 시도하지 않습니다. 결과는 NovelAI 사이트에서 확인해 주세요.',
     );
     expect(pushMessage).toHaveBeenCalledWith(TASK_FAILURE_TEXT.upscaleTimeout, 'error');
     expect(errors).toEqual([TASK_FAILURE_TEXT.upscaleTimeout, TASK_FAILURE_TEXT.upscaleTimeout]);

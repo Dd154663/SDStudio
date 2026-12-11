@@ -52,12 +52,12 @@ export const AGENT_SECTION_TEXT = {
   connectionSection: '연결',
   title: '에이전트 연결',
   description:
-    '바깥 AI 도구(Claude Code 등)가 이 PC 의 SDStudio 에 접속해 지금 창에 열린 프로젝트를 읽고, 「권한」에서 고른 모드에 따라 프롬프트 글자를 고칠 수 있게 합니다. 고친 것은 SDStudio 의 되돌리기로 돌아갑니다.',
+    '외부 AI 도구(Claude Code 등)가 이 PC의 SDStudio에 접속해 지금 창에 열린 프로젝트를 읽고, 「권한」에서 고른 모드에 따라 씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있게 합니다. 편집은 SDStudio의 되돌리기로 되돌릴 수 있고, 지운 것은 휴지통으로 갑니다.',
   switchLabel: '에이전트 연결 켜기',
   firstEnableConfirm:
     '연결한 도구가 이 창에 열린 프로젝트의 내용(씬 이름·프롬프트 등)을 읽어 그 도구의 AI 제공자에게 보냅니다.\n' +
     '이용 약관 위반의 결과는 그 도구의 계정에 돌아갑니다.\n' +
-    '연결한 도구는 「권한」에서 고른 모드에 따라 프롬프트 글자를 고칠 수 있고, 고친 것은 SDStudio 의 되돌리기로 돌아갑니다. 켤까요?',
+    '연결한 도구는 「권한」에서 고른 모드에 따라 씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있습니다. 편집은 SDStudio의 되돌리기로 되돌릴 수 있고, 지운 것은 휴지통으로 갑니다. 켤까요?',
   firstEnableConfirmButton: '켜기',
   regenerateConfirm:
     '접속 토큰을 다시 만들까요?\n' +
@@ -80,11 +80,11 @@ export const AGENT_SECTION_TEXT = {
   desktopFailed: 'Claude 데스크톱 확장 파일을 만들지 못했습니다.',
   otherToolsGroup: '다른 도구',
   codexTitle: 'Codex',
-  codexHint: '~/.codex/config.toml 에 붙여 넣고 Codex 를 다시 시작하세요.',
+  codexHint: '~/.codex/config.toml에 붙여 넣고 Codex를 다시 시작하세요.',
   mcpServersTitle: '그 밖의 도구(mcpServers 형식)',
   mcpServersHint: 'Cursor·Gemini CLI·Antigravity 등의 MCP 설정에 붙여 넣으세요.',
   snippetNote:
-    '이 설정에는 토큰이 들어 있지 않습니다. SDStudio 를 다른 폴더로 옮기거나 다시 설치했다면 다시 복사하세요.',
+    '이 설정에는 토큰이 들어 있지 않습니다. SDStudio를 다른 폴더로 옮기거나 다시 설치했다면 다시 복사하세요.',
   snippetLoading: '설정을 만드는 중…',
   snippetFailed: '다른 도구용 설정을 만들지 못했습니다.',
   copy: '복사',
@@ -105,11 +105,11 @@ export const AGENT_SECTION_TEXT = {
   permissionSection: '권한',
   promptSection: '프롬프트',
   permissionGroup: '권한 모드',
-  permissionHumanOnly: '모드는 여기서 사람만 바꿀 수 있습니다. 연결된 도구(Claude 등)는 모드를 바꿀 수 없습니다.',
+  permissionHumanOnly: '모드는 여기서 사용자만 바꿀 수 있습니다. 연결된 도구(Claude 등)는 모드를 바꿀 수 없습니다.',
   // 2026-11-30 사용자 결정: MCP 연결에서는 건별 승인을 연결한 도구가 맡는다(양쪽에서 두 번 묻지 않음). 「확인」 모드는 꺼 둔 것 —
   // 앱 안 API 연결이 생기면 그 연결에서만 고를 수 있게 다시 연다(shared/agentSettings.ts).
   permissionHostApproval:
-    '편집을 하나씩 허용·거부하려면 연결한 도구의 권한 설정을 쓰세요(예: Claude 의 「수동」 모드 — 도구를 부르기 전에 그 앱에서 묻습니다). SDStudio 는 같은 편집을 따로 한 번 더 묻지 않습니다.',
+    '편집을 하나씩 허용·거부하려면 연결한 도구의 권한 설정을 쓰세요(예: Claude의 「수동」 모드 — 도구를 부르기 전에 그 앱에서 묻습니다). SDStudio는 같은 편집을 따로 한 번 더 묻지 않습니다.',
   // 2026-12-08 사용자 결정(묶음 5 결정 3 가) — 안내만(스위치·설정값 없음)
   permissionImageViewNote:
     '에이전트가 이미지를 보면 줄인 그림이 연결한 AI 서비스로 전송되고, 그 프로그램의 대화 기록에 남을 수 있습니다.',
@@ -128,16 +128,16 @@ export const AGENT_SECTION_TEXT = {
   generationScopeHint: {
     free: '에이전트가 넣은 예약은 무료 할당량 안에서만 생성합니다. 바닥나면 멈춥니다.',
     purchased: '추가 충전 할당량까지 씁니다. 그것도 바닥나면 멈춥니다.',
-    anlas: 'Anlas 가 차감됩니다. 에이전트가 넣은 예약을 크기·스텝·할당량과 상관없이 생성합니다.',
+    anlas: 'Anlas가 차감됩니다. 에이전트가 넣은 예약을 크기·스텝·할당량과 상관없이 생성합니다.',
   } as Readonly<Record<AgentGenerationScope, string>>,
   generationScopeNote:
     '범위는 에이전트가 넣은 예약에만 적용됩니다. 사용자가 직접 넣었거나 승인한 예약은 직접 시작했을 때와 같습니다.',
   generationAnlasConfirm:
-    '에이전트가 넣은 예약이 Anlas 를 쓸 수 있게 됩니다. 한도는 장수만 세므로 Anlas 양은 막지 못합니다.',
+    '에이전트가 넣은 예약이 Anlas를 쓸 수 있게 됩니다. 한도는 장수만 세므로 Anlas 양은 막지 못합니다.',
   generationAnlasConfirmButton: 'Anlas 사용을 이해하고 바꾸기',
   generationLimitTitle: '한도',
   generationLimitUnit: '장',
-  generationLimitDescription: '에이전트가 시작한 생성에서 만들 수 있는 장수입니다(앱을 켠 동안 누적). 0 은 한도 없음.',
+  generationLimitDescription: '에이전트가 시작한 생성에서 만들 수 있는 장수입니다(앱을 켠 동안 누적). 0은 한도 없음.',
   generationLimitConfirm: (next: number) =>
     `에이전트가 시작한 생성의 한도를 ${next === 0 ? '없음' : String(next)}(으)로 늘립니다. NovelAI는 자동화된 반복 생성을 허용하지 않는다고 밝히고 있습니다.`,
   generationLimitConfirmButton: '위험을 이해하고 바꾸기',
@@ -163,7 +163,7 @@ export function agentGenerationStartWarningText(scope: AgentGenerationScope, lim
       ? '· 에이전트가 시작한 생성에 한도가 없습니다.'
       : `· 에이전트가 시작한 생성은 ${limit}장까지입니다(설정에서 바꿀 수 있습니다).`,
   ];
-  if (scope === 'anlas') lines.push('Anlas 가 차감됩니다.');
+  if (scope === 'anlas') lines.push('Anlas가 차감됩니다.');
   return lines.join('\n');
 }
 

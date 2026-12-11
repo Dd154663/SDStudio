@@ -1040,7 +1040,7 @@ export class BackupService {
         return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
       };
       const ok = await appState.confirmAsync(
-        `이미지를 포함한 전체 백업의 예상 용량은 약 ${fmt(bytes)} 입니다.\n용량이 클 수 있으니 저장 공간을 확인하세요.\n계속할까요?`,
+        `이미지를 포함한 전체 백업의 예상 용량은 약 ${fmt(bytes)}입니다.\n용량이 클 수 있으니 저장 공간을 확인하세요.\n계속할까요?`,
         '계속 진행',
       );
       if (!ok) return;
