@@ -14,7 +14,7 @@ import type { ActionContext, ActionDef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import { IMAGE_NAME_MAX_LENGTH, pickNamed } from './agentImageView';
-import { MASK_RECTS_MAX, parseMaskRects, ratioRectsToPixels } from './agentMaskRects';
+import { MASK_RECTS_MAX, MASK_VIEW_HINT, parseMaskRects, ratioRectsToPixels } from './agentMaskRects';
 import type { AgentRatioRect } from './agentMaskRects';
 import { okResult, sceneTypeOf } from './agentReadShared';
 import { sceneListRevisionOfSession } from './agentRevision';
@@ -405,6 +405,7 @@ function variantNotes(done: readonly VariantDone[], input: ImageUseVariantInput)
     ...(fromCurrent
       ? ['원본이 변형 씬인 조합 항목은 현재 프롬프트를 중간 프롬프트로 옮겼습니다 — 상위·하위 프롬프트와 전역 네거티브가 사전 세팅에서 붙으니 겹치는 태그를 다듬으세요.']
       : []),
+    ...(done.some((d) => d.maskPixels) ? [MASK_VIEW_HINT] : []),
   ];
 }
 

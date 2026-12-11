@@ -85,6 +85,8 @@ describe('attachOutputImagesToShared', () => {
       srcWidth: 832,
       srcHeight: 1216,
     });
+    // 원래 이름 — 기본은 파일 이름만, 메뉴가 씬을 알려 주면(nameOf) 그 이름
+    expect(shared.characterReferences[0].srcName).toBe('a.png');
     expect(labels(service, session)).toEqual([UNDO_TEXT.referenceAdd]);
     await service.undo(session);
     expect(shared.characterReferences).toHaveLength(0);
@@ -93,12 +95,13 @@ describe('attachOutputImagesToShared', () => {
   test('바이브 여러 장 — 한 번에 붙고 되돌리기 1항목(이름표에 장 수), 못 읽은 장은 건너뛰고 알림', async () => {
     const { session, shared } = makeSession();
     const { deps, service } = makeDeps();
-    const out = await attachOutputImagesToShared(session, 'vibe', ['a.png', 'bad.png', 'c.png'], deps);
+    const out = await attachOutputImagesToShared(session, 'vibe', ['a.png', 'bad.png', 'c.png'], { ...deps, nameOf: (p) => `default/${p}` });
     expect(out).toMatchObject({ ok: true, count: 2, skipped: 1, message: OUTPUT_ATTACH_TEXT.done('vibe', 2, 1) });
     expect(shared.vibes.map((v: any) => [v.path, v.info, v.strength])).toEqual([
       ['vibe_1.png', VIBE_NEW_DEFAULTS.info, VIBE_NEW_DEFAULTS.strength],
       ['vibe_2.png', VIBE_NEW_DEFAULTS.info, VIBE_NEW_DEFAULTS.strength],
     ]);
+    expect(shared.vibes.map((v: any) => v.srcName)).toEqual(['default/a.png', 'default/c.png']);
     expect(labels(service, session)).toEqual([UNDO_TEXT.imagesAddedMany(UNDO_TEXT.vibeAdd, 2)]);
     await service.undo(session);
     expect(shared.vibes).toHaveLength(0);

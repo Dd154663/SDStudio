@@ -32,7 +32,7 @@ import type { AgentToolResult } from './agentEndpoint';
 import { okResult } from './agentReadShared';
 import { revisionOfScene } from './agentRevision';
 import { SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
-import { parseMaskRects, ratioRectToPixels, ratioRectsToPixels } from './agentMaskRects';
+import { MASK_VIEW_HINT, parseMaskRects, ratioRectToPixels, ratioRectsToPixels } from './agentMaskRects';
 import type { AgentRatioRect } from './agentMaskRects';
 import { WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import {
@@ -602,7 +602,9 @@ function reportVariant(
     const focusView = focus ? { ...focus, ...(focus.rect ? { redraw: focusRedrawRect(focus.rect, context), context } : {}) } : undefined;
     return { ...rest, ...(focusView ? { focus: focusView } : {}), revision: scene ? revisionOfScene(plan.session, scene) : null };
   });
-  const notes = notesOf(outcome.scenes);
+  // 이 호출이 마스크나 Focused 사각형을 넣었으면 그 모양을 보는 길을 한 줄로
+  const gaveShape = outcome.changed && plan.input.variant.some((v) => !!v.mask || !!v.focus?.rect);
+  const notes = notesOf(outcome.scenes).concat(gaveShape ? [MASK_VIEW_HINT] : []);
   return okResult({
     ok: true,
     ...(outcome.changed ? {} : { changed: false }),

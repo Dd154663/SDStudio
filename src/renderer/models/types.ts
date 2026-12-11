@@ -25,6 +25,7 @@ import type { FocusedInpaintSpec } from './focusedInpaint';
 import { normalizeComboMode } from './comboMode';
 import { normalizeImageAccounts } from './boostMode';
 import type { ComboMode } from './comboMode';
+import { cleanAttachedName } from './attachedImageName';
 import { holdEntry, weaveHeld } from './heldEntries';
 import type { HeldEntry } from './heldEntries';
 import { parsePieceTrash, pieceTrashToJSON } from './pieceTrashFormat';
@@ -37,6 +38,8 @@ export interface IVibeItem {
   info: number;
   strength: number;
   fromPreset?: string;
+  /** 붙일 때 적어 둔 원래 이름(attachedImageName — 선택 값, 없으면 키를 내지 않는다) */
+  srcName?: string;
 }
 
 export class VibeItem implements IVibeItem {
@@ -44,20 +47,26 @@ export class VibeItem implements IVibeItem {
   @observable accessor info: number = 0;
   @observable accessor strength: number = 0;
   @observable accessor fromPreset: string | undefined = undefined;
+  @observable accessor srcName: string | undefined = undefined;
 
   static fromJSON(json: IVibeItem): VibeItem {
     const item = new VibeItem();
     Object.assign(item, json);
+    item.srcName = cleanAttachedName(item.srcName);
     return item;
   }
 
   toJSON(): IVibeItem {
-    return {
+    const json: IVibeItem = {
       path: this.path,
       info: this.info,
       strength: this.strength,
       fromPreset: this.fromPreset,
     };
+    // 새 선택 필드는 값이 있을 때만 키를 낸다(값이 없으면 종전 JSON 과 완전히 같게).
+    const srcName = cleanAttachedName(this.srcName);
+    if (srcName) json.srcName = srcName;
+    return json;
   }
 }
 
@@ -1149,6 +1158,8 @@ export interface IReferenceItem {
   /** 레퍼런스로 넣은 원본 그림 크기(저장 파일은 검정 여백이 붙은 규격 캔버스) — V5 로 보낼 때 여백을 정확히 자르는 데 쓴다. */
   srcWidth?: number;
   srcHeight?: number;
+  /** 붙일 때 적어 둔 원래 이름(attachedImageName — 선택 값, 없으면 키를 내지 않는다) */
+  srcName?: string;
 }
 
 function isPositiveSize(v: unknown): v is number {
@@ -1166,6 +1177,7 @@ export class ReferenceItem implements IReferenceItem {
   @observable accessor preferSameOutfit: boolean | undefined = undefined;
   @observable accessor srcWidth: number | undefined = undefined;
   @observable accessor srcHeight: number | undefined = undefined;
+  @observable accessor srcName: string | undefined = undefined;
 
   static fromJSON(json: IReferenceItem): ReferenceItem {
     const item = new ReferenceItem();
@@ -1182,6 +1194,7 @@ export class ReferenceItem implements IReferenceItem {
         item.srcWidth = json.srcWidth;
         item.srcHeight = json.srcHeight;
       }
+      item.srcName = cleanAttachedName(json.srcName);
     }
     return item;
   }
@@ -1202,6 +1215,8 @@ export class ReferenceItem implements IReferenceItem {
       json.srcWidth = this.srcWidth;
       json.srcHeight = this.srcHeight;
     }
+    const srcName = cleanAttachedName(this.srcName);
+    if (srcName) json.srcName = srcName;
     return json;
   }
 }

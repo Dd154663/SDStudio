@@ -24,6 +24,7 @@ import { readReferenceDefaults, referenceDefaultsFamily } from './referenceDefau
 import { referenceEditorSpec, referenceLockText } from './referenceEditorSpec';
 import { ReferenceItem, VibeItem } from './types';
 import type { Session } from './types';
+import { attachedNameOfFile } from './attachedImageName';
 import { UNDO_TEXT } from './undoService';
 import type { UndoService } from './undoService';
 import { VIBE_NEW_DEFAULTS, vibeLockReason } from './vibeEditorSpec';
@@ -63,6 +64,8 @@ export interface OutputAttachDeps {
   cycling?: () => boolean;
   /** 지금도 이 세션이 열린 프로젝트인가 */
   isCurrent?: (session: Session) => boolean;
+  /** 항목에 적을 원래 이름(attachedImageName) — 기본은 경로의 파일 이름만 */
+  nameOf?: (path: string) => string | undefined;
   service?: UndoService;
 }
 
@@ -144,6 +147,8 @@ export async function attachOutputImagesToShared(
       skipped += 1;
       continue;
     }
+    // 원래 이름(에이전트 읽기의 source) — 메뉴가 씬을 알면 「씬 이름/파일 이름」, 모르면 파일 이름만
+    const srcName = (deps.nameOf ?? attachedNameOfFile)(path);
     try {
       if (kind === 'reference') {
         const stored = await storeReference(session, base64);
@@ -155,11 +160,12 @@ export async function attachOutputImagesToShared(
             fidelity: defaults.fidelity,
             referenceType: defaults.referenceType,
             ...(stored.srcWidth > 0 && stored.srcHeight > 0 ? { srcWidth: stored.srcWidth, srcHeight: stored.srcHeight } : {}),
+            ...(srcName ? { srcName } : {}),
           } as any),
         );
       } else {
         const stored = await storeVibe(session, base64);
-        items.push(VibeItem.fromJSON({ path: stored, ...VIBE_NEW_DEFAULTS }));
+        items.push(VibeItem.fromJSON({ path: stored, ...VIBE_NEW_DEFAULTS, ...(srcName ? { srcName } : {}) }));
       }
     } catch {
       return fail(OUTPUT_ATTACH_TEXT.storeFailed);

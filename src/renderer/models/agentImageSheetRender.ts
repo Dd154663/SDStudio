@@ -8,8 +8,16 @@
 // 캡처(captureSheetRender.ts)의 그리기 방식(주입·fitDrawRect·fitText·toDataURL)을 따른다.
 import { fitDrawRect } from './captureSheetRender';
 import { fitText } from './presetExportDecoration';
-import type { AgentImageSource, AgentSheetDrawCell, AgentSheetLayout } from './agent/agentImageView';
-import { IMAGE_SHEET, IMAGE_SINGLE, sheetFontPx, sheetTextPad } from './agent/agentImageView';
+import type {
+  AgentCellRect,
+  AgentImageSource,
+  AgentSheetDrawCell,
+  AgentSheetLayout,
+  AgentSourceMaskResult,
+  AgentSourceViewRender,
+  AgentSourceViewRequest,
+} from './agent/agentImageView';
+import { IMAGE_SHEET, IMAGE_SINGLE, maskCoverage, maskPixelPainted, sheetFontPx, sheetTextPad } from './agent/agentImageView';
 
 export { sheetFontPx };
 
@@ -199,5 +207,192 @@ export async function renderAgentSingleImage(
     deps.releaseImage?.(image);
     canvas.width = 0;
     canvas.height = 0;
+  }
+}
+
+// ── 원본 보기(image_view 의 mode source — 변형 씬의 원본 + 마스크·Focused 겹침) ──
+
+/**
+ * 원본 보기의 겹침 표시 — 사람 인페인트 편집기가 보여 주는 값과 같게(편집기 코드는 그대로 두고 값만 여기 한 곳에).
+ * · 마스크: BrushTool 이 칠한 곳을 brushColor rgba(0, 0, 255, 1)(불러온 마스크도 (0,0,255,255) 픽셀)로 그린 캔버스를
+ *   App.css 의 .canvas { opacity: 0.5 } 로 원본 위에 겹친다 → 파랑 불투명 층을 50% 로.
+ * · Focused: FocusAreaOverlay 의 바깥 상자 border-red-500(실선), 다시 그릴 곳 border-red-300 border-dashed(점선) — tailwind 기본 팔레트 값.
+ */
+export const AGENT_SOURCE_OVERLAY = {
+  maskRgb: [0, 0, 255] as readonly [number, number, number],
+  maskAlpha: 0.5,
+  focusOuter: '#ef4444',
+  focusInner: '#fca5a5',
+} as const;
+
+/** 줄인 그림에서도 보이는 선 굵기(출력 긴 변 기준 — 512px 에서 2px) */
+export function sourceLineWidth(width: number, height: number): number {
+  return Math.max(2, Math.round(Math.max(width, height) / 256));
+}
+
+export interface AgentSourceRenderDeps {
+  createCanvas: (width: number, height: number) => AgentImageCanvas;
+  /** 첨부 파일(vibes 폴더의 이름) 하나를 원본 크기로 읽는다. 못 읽으면 undefined */
+  loadFile: (path: string) => Promise<AgentImageDrawable | null | undefined>;
+  releaseImage?: (image: AgentImageDrawable) => void;
+  isCancelled?: () => boolean;
+}
+
+const fine = (img: AgentImageDrawable | null | undefined): img is AgentImageDrawable => !!img && img.width > 0 && img.height > 0;
+
+async function loadQuietly(deps: AgentSourceRenderDeps, path: string): Promise<AgentImageDrawable | undefined> {
+  try {
+    const img = await deps.loadFile(path);
+    if (fine(img)) return img;
+    if (img) deps.releaseImage?.(img);
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 마스크를 원본 크기의 캔버스에 그려 칠한 곳의 범위를 재고, 칠한 곳은 편집기 색 불투명 파랑·나머지는 투명으로 바꾼 캔버스를 돌려준다.
+ * 캔버스를 만들지 못하면 undefined(마스크는 「읽지 못함」).
+ */
+function maskLayer(
+  deps: AgentSourceRenderDeps,
+  mask: AgentImageDrawable,
+): { canvas: AgentImageCanvas; box: AgentCellRect | null; ratio: number } | undefined {
+  const canvas = deps.createCanvas(mask.width, mask.height);
+  const free = () => {
+    canvas.width = 0;
+    canvas.height = 0;
+  };
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    free();
+    return undefined;
+  }
+  try {
+    return paintMaskLayer(canvas, ctx, mask);
+  } catch (e) {
+    free();
+    throw e;
+  }
+}
+
+function paintMaskLayer(
+  canvas: AgentImageCanvas,
+  ctx: CanvasRenderingContext2D,
+  mask: AgentImageDrawable,
+): { canvas: AgentImageCanvas; box: AgentCellRect | null; ratio: number } {
+  ctx.clearRect(0, 0, mask.width, mask.height);
+  ctx.drawImage(mask as unknown as CanvasImageSource, 0, 0);
+  const pixels = ctx.getImageData(0, 0, mask.width, mask.height);
+  const data = pixels.data;
+  const { box, ratio } = maskCoverage(data, mask.width, mask.height);
+  const [r, g, b] = AGENT_SOURCE_OVERLAY.maskRgb;
+  for (let i = 0; i < data.length; i += 4) {
+    const painted = maskPixelPainted(data, i);
+    data[i] = painted ? r : 0;
+    data[i + 1] = painted ? g : 0;
+    data[i + 2] = painted ? b : 0;
+    data[i + 3] = painted ? 255 : 0;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return { canvas, box, ratio };
+}
+
+function strokeBox(ctx: CanvasRenderingContext2D, rect: AgentCellRect, scale: number, line: number, color: string, dash: number[]): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = line;
+  ctx.setLineDash(dash);
+  // 선이 사각형 안쪽에 오게 반 굵기만큼 들여 그린다
+  const x = rect.x * scale + line / 2;
+  const y = rect.y * scale + line / 2;
+  ctx.strokeRect(x, y, Math.max(1, rect.w * scale - line), Math.max(1, rect.h * scale - line));
+}
+
+/**
+ * 원본 한 장을 긴 변 longSide 이하로 그리고(single 과 같은 크기·품질), 마스크의 칠한 곳을 편집기와 같은 반투명 파랑으로,
+ * Focused 바깥 상자를 실선·다시 그릴 곳을 점선으로 겹친다. 마스크 크기가 원본과 다르면 겹치지 않고 size_mismatch.
+ * 원본을 못 읽으면 undefined. 취소되면 오류. 파일을 쓰지 않는다(결과는 base64 글자).
+ */
+export async function renderAgentSourceView(
+  request: AgentSourceViewRequest,
+  longSide: number,
+  deps: AgentSourceRenderDeps,
+): Promise<AgentSourceViewRender | undefined> {
+  const image = await loadQuietly(deps, request.imagePath);
+  if (!image) return undefined;
+  const source = { width: image.width, height: image.height };
+  const size = singleImageSize(image.width, image.height, longSide);
+  const canvas = deps.createCanvas(size.width, size.height);
+  let layer: AgentImageCanvas | undefined;
+  try {
+    if (deps.isCancelled?.()) throw new Error('취소됨');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('캔버스를 만들 수 없습니다');
+    ctx.fillStyle = AGENT_SHEET_COLORS.background;
+    ctx.fillRect(0, 0, size.width, size.height);
+    ctx.imageSmoothingEnabled = true;
+    try {
+      (ctx as any).imageSmoothingQuality = 'high';
+    } catch {
+      /* 기본 품질 */
+    }
+    ctx.drawImage(image as unknown as CanvasImageSource, 0, 0, image.width, image.height, 0, 0, size.width, size.height);
+    let mask: AgentSourceMaskResult | undefined;
+    if (request.maskPath) {
+      const m = await loadQuietly(deps, request.maskPath);
+      if (!m) {
+        mask = { state: 'unreadable' };
+      } else {
+        try {
+          if (m.width !== image.width || m.height !== image.height) {
+            mask = { state: 'size_mismatch', width: m.width, height: m.height };
+          } else {
+            let made: ReturnType<typeof maskLayer>;
+            try {
+              made = maskLayer(deps, m);
+            } catch {
+              // 픽셀을 읽지 못함(캔버스 제한 등) — 원본 그림은 그대로 내고 마스크만 「읽지 못함」
+              made = undefined;
+            }
+            if (!made) {
+              mask = { state: 'unreadable' };
+            } else {
+              layer = made.canvas;
+              ctx.save();
+              ctx.globalAlpha = AGENT_SOURCE_OVERLAY.maskAlpha;
+              ctx.drawImage(layer as unknown as CanvasImageSource, 0, 0, m.width, m.height, 0, 0, size.width, size.height);
+              ctx.restore();
+              mask = { state: 'overlaid', box: made.box, ratio: made.ratio };
+            }
+          }
+        } finally {
+          deps.releaseImage?.(m);
+        }
+      }
+    }
+    if (request.focus) {
+      const scale = size.width / image.width;
+      const line = sourceLineWidth(size.width, size.height);
+      ctx.save();
+      strokeBox(ctx, request.focus.rect, scale, line, AGENT_SOURCE_OVERLAY.focusOuter, []);
+      strokeBox(ctx, request.focus.redraw, scale, line, AGENT_SOURCE_OVERLAY.focusInner, [line * 3, line * 2]);
+      ctx.restore();
+    }
+    return {
+      data: encodeJpeg(canvas, IMAGE_SINGLE.jpegQuality),
+      width: size.width,
+      height: size.height,
+      source,
+      ...(mask ? { mask } : {}),
+    };
+  } finally {
+    deps.releaseImage?.(image);
+    canvas.width = 0;
+    canvas.height = 0;
+    if (layer) {
+      layer.width = 0;
+      layer.height = 0;
+    }
   }
 }

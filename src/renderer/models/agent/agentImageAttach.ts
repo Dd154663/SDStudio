@@ -83,6 +83,7 @@ import type {
 } from './agentWriteShared';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 import { MASK_RECTS_MAX } from './agentMaskRects';
+import { attachedNameOfFile, attachedNameOfOutput } from '../attachedImageName';
 import {
   describeImageAttachVariant,
   parseImageAttachVariant,
@@ -1115,6 +1116,7 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
       srcHeight: s.srcHeight,
       ...(s.slot.ref?.referenceType !== undefined ? { referenceType: s.slot.ref.referenceType } : {}),
       ...(s.slot.ref?.strength !== undefined ? { strength: s.slot.ref.strength } : {}),
+      ...sourceNameOf(s.slot.source),
     })),
     modelVersion: plan.model?.version ?? '',
     ...(plan.changes.length > 0 ? { edits: plan.changes } : {}),
@@ -1122,6 +1124,7 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
       ? {
           vibes: vibes.map((s) => ({
             path: s.path,
+            ...sourceNameOf(s.slot.source),
             ...(s.slot.vibe?.strength !== undefined ? { strength: s.slot.vibe.strength } : {}),
             ...(s.slot.vibe?.info !== undefined ? { info: s.slot.vibe.info } : {}),
           })),
@@ -1297,6 +1300,12 @@ async function runOrPreview(input: ImageAttachInput, ctx: ActionContext<AgentRea
 async function runVariantCall(input: ImageAttachVariantInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean): Promise<AgentToolResult> {
   requireWriteSession(ctx.deps);
   return runImageAttachVariant(input, ctx, previewOnly);
+}
+
+/** 붙이는 항목에 적을 원래 이름(읽기의 source 로 나온다) — 생성 이미지 = 씬 이름/파일 이름, PC 파일 = 파일 이름만 */
+function sourceNameOf(source: ImageAttachSource): { srcName?: string } {
+  const name = source.output ? attachedNameOfOutput(source.output.scene, source.output.name) : attachedNameOfFile(source.path);
+  return name ? { srcName: name } : {};
 }
 
 // ── 5. 행동 정의 ──

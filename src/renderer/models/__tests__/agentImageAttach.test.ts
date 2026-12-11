@@ -349,6 +349,8 @@ describe('image_attach — 캐릭터 프리셋', () => {
     expect(a.characterReferences[0]).toBe(ref);
     expect(a.characterReferences.map((x) => x.path)).toEqual(['ref_a.png', 'refnew_2.png', 'refnew_3.png']);
     expect(a.characterReferences[1].toJSON()).toMatchObject({ info: 1, srcWidth: 640, srcHeight: 480 });
+    // 붙일 때 원래 이름을 적는다(PC 파일 = 파일 이름만 — 폴더 경로는 적지 않음)
+    expect(a.characterReferences.map((r) => r.srcName)).toEqual([undefined, 'r1.png', 'r2.webp']);
     expect(b.characterReferences).toEqual([]);
     const label = UNDO_TEXT.agentImageAttachPreset('A');
     expect(label).toBe('에이전트: 캐릭터 프리셋 이미지 붙이기: A');

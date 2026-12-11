@@ -5,6 +5,7 @@ import { v4 } from 'uuid';
 import { FaChevronRight, FaPortrait, FaTimes, FaToggleOff, FaToggleOn, FaTrash } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { FileUploadBase64 } from './UtilComponents';
+import { attachedNameOfFile } from '../models/attachedImageName';
 import Tooltip from './Tooltip';
 import { ReferenceItem } from '../models/types';
 import { imageService, isMobile } from '../models';
@@ -104,8 +105,9 @@ export const CharacterReferenceEditor = observer(({ disabled }: CharacterReferen
     commitOnPointerRelease(
       beginWorkflowSlide(appState.curSession, holders, fieldTarget(), UNDO_TEXT.referenceValue),
     );
-  const referenceChange = async (reference: string) => {
+  const referenceChange = async (reference: string, fileName?: string) => {
     if (!reference) return;
+    const srcName = attachedNameOfFile(fileName);
     // 사용자가 원본을 직접 넣는 경로 — 원본 크기를 항목에 적어 V5 로 보낼 때 여백을 정확히 자른다.
     const stored = await imageService.storeReferenceImageWithSize(curSession!, reference);
     const defaults = readReferenceDefaults(referenceDefaultsFamily(modelVersion));
@@ -120,6 +122,7 @@ export const CharacterReferenceEditor = observer(({ disabled }: CharacterReferen
           ...(stored.srcWidth > 0 && stored.srcHeight > 0
             ? { srcWidth: stored.srcWidth, srcHeight: stored.srcHeight }
             : {}),
+          ...(srcName ? { srcName } : {}),
         }),
       );
     });
@@ -190,7 +193,7 @@ export const CharacterReferenceEditor = observer(({ disabled }: CharacterReferen
         reader.onload = async (event) => {
           const base64 = (event.target?.result as string)?.split(',')[1];
           if (base64) {
-            await referenceChange(base64);
+            await referenceChange(base64, file.name);
           }
         };
         reader.readAsDataURL(file);

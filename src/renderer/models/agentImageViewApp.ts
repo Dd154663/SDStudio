@@ -8,6 +8,7 @@
 //   넣지 않는다). 디코드는 한 장씩(createImageBitmap — 시트는 칸 너비로 줄이며 읽음, 없으면 Image), 그리기·인코딩은 agentImageSheetRender.
 // · 이미지 북마크 = sessionService.getImageBookmark(전역 bookmarks.json 의 메모리 값), 순위 = imageDetailInfo.detailRankOf(씬의 game 읽기만),
 //   생성 정보 = util.extractPromptDataFromBase64(화면 상세 보기와 같은 파서) + detailModelLabel.
+// · 원본 보기(mode source): 변형 씬 프리셋의 image·mask(vibes 폴더의 첨부 파일)를 같은 readRaw 로 원본 크기로 읽어 agentImageSheetRender 가 겹쳐 그린다.
 // 파일을 쓰거나 지우거나 옮기는 호출은 없다.
 import { backend, sessionService } from '.';
 import { detailModelLabel, detailRankOf } from './imageDetailInfo';
@@ -15,7 +16,14 @@ import { projectPath } from './projectPaths';
 import type { ProjectImageRoot } from './projectPaths';
 import { extractPromptDataFromBase64 } from './util';
 import type { ImportableMetadata } from './types';
-import { AgentImageDrawable, AgentImageRenderDeps, renderAgentImageSheet, renderAgentSingleImage } from './agentImageSheetRender';
+import {
+  AgentImageDrawable,
+  AgentImageRenderDeps,
+  AgentSourceRenderDeps,
+  renderAgentImageSheet,
+  renderAgentSingleImage,
+  renderAgentSourceView,
+} from './agentImageSheetRender';
 import { absoluteDataPath } from './agent/agentImageView';
 import type { AgentImageSource, AgentImageViewPort, AgentReferenceSource } from './agent/agentImageView';
 import type { AgentSceneView, AgentSessionView } from './agent/agentReadTools';
@@ -164,6 +172,29 @@ function renderDeps(session: AgentSessionView, signal?: AbortSignal): AgentImage
   };
 }
 
+/** 변형 씬 프리셋의 첨부 파일(image·mask — vibes 폴더의 이름)의 데이터 경로. 화면과 같은 규칙(ImageService.getVibeImagePath: 그 폴더 + 파일 이름) */
+export function variantFilePath(session: AgentSessionView, path: string): string | undefined {
+  const name = baseName(path);
+  return name ? projectPath('vibes', session.name, name) : undefined;
+}
+
+/** 원본 보기(mode source)의 그리기 재료 — 첨부 파일을 원본 크기로 직접 읽는다(캐시·파일 쓰기 없음) */
+function sourceRenderDeps(session: AgentSessionView, signal?: AbortSignal): AgentSourceRenderDeps {
+  const base = renderDeps(session, signal);
+  return {
+    createCanvas: base.createCanvas,
+    loadFile: async (path) => {
+      const full = variantFilePath(session, path);
+      if (!full) return undefined;
+      const raw = await readRaw(full);
+      if (!raw) return undefined;
+      return decode(raw, mimeOf(full));
+    },
+    releaseImage: base.releaseImage,
+    isCancelled: base.isCancelled,
+  };
+}
+
 /** deps.imageView — 실제 앱의 이미지 보기 창(읽기만) */
 export const agentImageViewPort: AgentImageViewPort = {
   async folderOf(session, scene) {
@@ -182,6 +213,9 @@ export const agentImageViewPort: AgentImageViewPort = {
   },
   renderSingle(session, source, longSide, signal) {
     return renderAgentSingleImage(source, longSide, renderDeps(session, signal));
+  },
+  renderSource(session, request, longSide, signal) {
+    return renderAgentSourceView(request, longSide, sourceRenderDeps(session, signal));
   },
   async readInfo(session, scene, name) {
     const raw = await readRaw(outputImagePath(session, scene, name));

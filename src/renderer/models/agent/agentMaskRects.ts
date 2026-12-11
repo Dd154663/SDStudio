@@ -13,6 +13,9 @@ export const MASK_RECTS_MAX = 8;
 /** 칸 크기(사람 편집기 붓과 같음) */
 export const MASK_GRID = 8;
 
+/** 마스크·Focused 영역을 넣은 결과에 붙이는 한 줄 — 넣은 모양을 보는 길(image_view 의 mode source) */
+export const MASK_VIEW_HINT = '넣은 마스크·Focused 영역의 모양은 image_view(mode: source, scenes: [변형 씬 이름])로 원본 위에 겹쳐 볼 수 있습니다.';
+
 /** 0~1 비율 사각형 */
 export interface AgentRatioRect {
   x: number;

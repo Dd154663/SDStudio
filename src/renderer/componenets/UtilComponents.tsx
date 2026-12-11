@@ -79,7 +79,8 @@ export const DropdownSelect = <T,>({
 };
 
 export const FileUploadBase64: React.FC<{
-  onFileSelect: (file: string) => void;
+  /** name = 고른 파일의 이름(브라우저가 알려 줄 때만) — 붙인 이미지의 원래 이름을 적는 자리가 쓴다 */
+  onFileSelect: (file: string, name?: string) => void;
   disabled?: boolean;
   notext?: boolean;
 }> = ({ onFileSelect, disabled, notext }) => {
@@ -137,7 +138,7 @@ export const FileUploadBase64: React.FC<{
     const reader = new FileReader();
     reader.onloadend = () => {
       const base64String = reader.result as string;
-      onFileSelect(base64String.split(',')[1]);
+      onFileSelect(base64String.split(',')[1], typeof file?.name === 'string' ? file.name : undefined);
     };
     reader.readAsDataURL(file);
   };

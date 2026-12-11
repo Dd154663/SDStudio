@@ -859,6 +859,8 @@ export interface AgentImageAttachAssign {
     srcHeight: number;
     referenceType?: AgentReferenceType;
     strength?: number;
+    /** 원래 이름(attachedImageName — 생성 이미지 = 씬 이름/파일 이름, PC 파일 = 파일 이름) */
+    srcName?: string;
   }[];
   /** 새 레퍼런스 기본값을 고를 모델(imageAttachModel 의 version) */
   modelVersion: string;
@@ -868,7 +870,7 @@ export interface AgentImageAttachAssign {
    */
   edits?: readonly AgentReferenceEdit[];
   /** 뒤에 더할 바이브(vibes 폴더 파일 이름). strength·info 가 없으면 새 바이브 기본값(vibeEditorSpec.VIBE_NEW_DEFAULTS) */
-  vibes?: readonly { path: string; strength?: number; info?: number }[];
+  vibes?: readonly { path: string; strength?: number; info?: number; srcName?: string }[];
   /** 이미 붙은 바이브 고치기(edit_vibes — 지금 값과 다른 칸만). index = 더하기 전 목록의 번호. 더하기와 같은 기록 안에서 먼저 고친다 */
   vibeEdits?: readonly AgentVibeEdit[];
 }

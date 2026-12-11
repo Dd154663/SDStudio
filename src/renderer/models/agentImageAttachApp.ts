@@ -181,6 +181,7 @@ function newReferenceItems(
       fidelity: defaults.fidelity,
       referenceType: r.referenceType ?? defaults.referenceType,
       ...(r.srcWidth > 0 && r.srcHeight > 0 ? { srcWidth: r.srcWidth, srcHeight: r.srcHeight } : {}),
+      ...(r.srcName ? { srcName: r.srcName } : {}),
     } as any),
   );
 }
@@ -238,6 +239,7 @@ function newVibeItems(vibes: NonNullable<AgentImageAttachAssign['vibes']>): Vibe
       path: v.path,
       info: v.info ?? VIBE_NEW_DEFAULTS.info,
       strength: v.strength ?? VIBE_NEW_DEFAULTS.strength,
+      ...(v.srcName ? { srcName: v.srcName } : {}),
     } as any),
   );
 }

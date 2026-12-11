@@ -16,6 +16,7 @@ import Tooltip from './Tooltip';
 import { CharacterPreset, ReferenceItem, VibeItem } from '../models/types';
 import { appState } from '../models/AppService';
 import { FileUploadBase64 } from './UtilComponents';
+import { attachedNameOfFile } from '../models/attachedImageName';
 import PromptEditTextArea from './PromptEditTextArea';
 import { useGlobalModelVersion } from './useGlobalModelVersion';
 import {
@@ -116,16 +117,18 @@ export const CharacterPresetInnerEditor = observer(({
   useBackLayer(guarded, requestBackToList);
 
   // 바이브 이미지 추가
-  const handleVibeChange = async (vibe: string) => {
+  const handleVibeChange = async (vibe: string, fileName?: string) => {
     if (!vibe) return;
+    const srcName = attachedNameOfFile(fileName);
     const path = await imageBackend.storeVibe(vibe);
-    const newVibe = VibeItem.fromJSON({ path: path, ...VIBE_NEW_DEFAULTS });
+    const newVibe = VibeItem.fromJSON({ path: path, ...VIBE_NEW_DEFAULTS, ...(srcName ? { srcName } : {}) });
     setVibes((prev) => [...prev, newVibe]);
   };
 
   // 캐릭터 레퍼런스 이미지 추가
-  const handleReferenceChange = async (reference: string) => {
+  const handleReferenceChange = async (reference: string, fileName?: string) => {
     if (!reference) return;
+    const srcName = attachedNameOfFile(fileName);
     // 사용자가 원본을 직접 넣는 경로 — 원본 크기를 항목에 적는다.
     const stored = await imageBackend.storeReference(reference);
     const defaults = referenceDefaultsFor(globalModelVersion);
@@ -138,6 +141,7 @@ export const CharacterPresetInnerEditor = observer(({
       ...(stored.srcWidth && stored.srcHeight
         ? { srcWidth: stored.srcWidth, srcHeight: stored.srcHeight }
         : {}),
+      ...(srcName ? { srcName } : {}),
     }) as ReferenceItem;
     setCharacterReferences((prev) => [...prev, newRef]);
   };
@@ -155,7 +159,7 @@ export const CharacterPresetInnerEditor = observer(({
         const reader = new FileReader();
         reader.onload = async (event) => {
           const base64 = (event.target?.result as string)?.split(',')[1];
-          if (base64) await handleVibeChange(base64);
+          if (base64) await handleVibeChange(base64, file.name);
         };
         reader.readAsDataURL(file);
       }
@@ -175,7 +179,7 @@ export const CharacterPresetInnerEditor = observer(({
         const reader = new FileReader();
         reader.onload = async (event) => {
           const base64 = (event.target?.result as string)?.split(',')[1];
-          if (base64) await handleReferenceChange(base64);
+          if (base64) await handleReferenceChange(base64, file.name);
         };
         reader.readAsDataURL(file);
       }

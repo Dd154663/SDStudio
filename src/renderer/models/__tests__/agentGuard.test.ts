@@ -332,6 +332,7 @@ const PURE_MODULES = [
   'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
   'renderer/models/focusedInpaint.ts', // Focused 영역 규칙(클램프·안쪽 사각형·맥락 여백 — image_attach 의 variant focus 가 화면 편집기와 같은 clampFocusRect·innerContextRect 로, 불러오는 것 없음)
   'renderer/models/focusedInpaintEditor.ts', // Focused 키가 있는 프리셋인가·지금 사각형(presetSupportsFocus·presetFocusRect — 화면 편집기와 같은 판정, 불러오는 것 = focusedInpaint)
+  'renderer/models/attachedImageName.ts', // 붙인 이미지의 원래 이름(srcName — 읽기의 source·image_attach 가 적는 값, import 없음)
   'renderer/models/imageOrderSort.ts', // 결과 파일 이름의 생성 시각·최신순(묶음 5 파트 1 image_view 의 pick — 화면 「보기 순서」와 같은 규칙, 불러오는 것 없음)
   'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange 가 불러옴 — 의존성 없는 리프)
 ];

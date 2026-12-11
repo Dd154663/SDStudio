@@ -9,8 +9,16 @@ import {
   sheetGrid,
   absoluteDataPath,
   parseImageView,
+  IMAGE_SOURCE_MAX,
+  IMAGE_VIEW_TIME_BUDGET_MS,
+  maskCoverage,
+  sourcePlanOf,
+  SOURCE_LEGEND,
+  SOURCE_NO_IMAGE,
+  SOURCE_NO_PRESET,
+  SOURCE_UNREADABLE,
 } from '../agent/agentImageView';
-import type { AgentImageViewPort, AgentSheetDrawCell } from '../agent/agentImageView';
+import type { AgentImageViewPort, AgentSheetDrawCell, AgentSourceViewRequest } from '../agent/agentImageView';
 import { runAgentTool } from '../agent/agentReadTools';
 import type { AgentReadDeps } from '../agent/agentReadTools';
 
@@ -47,6 +55,7 @@ function makeDeps(outputs: Record<string, string[]>, mains: Record<string, strin
     },
     renderSingle: async () => ({ data: 'QUJD', width: 512, height: 512 }),
     readInfo: async () => ({ meta: undefined }),
+    renderSource: async () => ({ data: 'QUJD', width: 512, height: 512, source: { width: 1024, height: 1024 } }),
     ...port,
   };
   const deps = {
@@ -364,5 +373,184 @@ describe('scene_list images', () => {
     expect(((await runAgentTool('scene_list', { images: true }, deps)) as any).isError).toBe(true);
     expect(((await runAgentTool('scene_list', { names: ['a'], images: true, preview: true }, deps)) as any).isError).toBe(true);
     expect(((await runAgentTool('scene_list', { names: ['a'], images: true, trash: true }, deps)) as any).isError).toBe(true);
+  });
+});
+
+describe('image_view source(변형 씬 원본 + 마스크·Focused 겹침)', () => {
+  const variant = (name: string, workflowType: string, preset: Record<string, unknown> | null) => ({
+    ...scene(name, [], 'inpaint'),
+    workflowType,
+    preset,
+  });
+  const inpaintPreset = (extra: Record<string, unknown> = {}) => ({
+    image: 'img-a.png',
+    mask: 'mask-a.png',
+    focusEnabled: false,
+    focusX: 0,
+    focusY: 0,
+    focusW: 0,
+    focusH: 0,
+    focusContext: 48,
+    ...extra,
+  });
+
+  function sourceDeps(variants: ReturnType<typeof variant>[], port: Partial<AgentImageViewPort> = {}) {
+    const { deps, session } = makeDeps({ gen: [] }, {}, port);
+    (session as any).inpaints = new Map(variants.map((v) => [v.name, v]));
+    Object.assign(deps as any, {
+      workflowDef: (t: string) => ({ SDInpaint: { title: '인페인트' }, SDI2I: { title: '이미지 변형' }, SDMirror: { title: '이미지 미러' } } as any)[t],
+    });
+    return deps;
+  }
+
+  test('입력: type 생략 = inpaint, scene 은 오류, 씬 8개까지, 다른 갈래 칸은 거절, size 는 single 과 같은 선택지', () => {
+    expect(parseImageView({ scenes: ['a'], mode: 'source' })).toEqual({ mode: 'source', type: 'inpaint', scenes: ['a'], size: 512 });
+    expect(parseImageView({ scenes: ['a'], mode: 'source', type: 'inpaint', size: 768 })).toMatchObject({ size: 768 });
+    expect(() => parseImageView({ scenes: ['a'], mode: 'source', type: 'scene' })).toThrow('변형 씬');
+    expect(() => parseImageView({ scenes: Array.from({ length: IMAGE_SOURCE_MAX + 1 }, (_, i) => `s${i}`), mode: 'source' })).toThrow();
+    for (const k of ['pick', 'names', 'count', 'all', 'per_sheet', 'offset', 'reference']) {
+      const v = k === 'names' ? ['x'] : k === 'all' ? true : k === 'pick' ? 'recent' : k === 'reference' ? { scene: 'a', name: 'x' } : 12;
+      expect(() => parseImageView({ scenes: ['a'], mode: 'source', [k]: v })).toThrow(k);
+    }
+    expect(() => parseImageView({ scenes: ['a'], mode: 'source', size: 600 })).toThrow();
+  });
+
+  test('대상 판정: 인페인트 = 원본+마스크+켜진 Focused, I2I = 원본만, 미러 = 원본+마스크, 원본 없음·사전 세팅 없음·없는 씬은 사유', () => {
+    const deps = sourceDeps([
+      variant('inp', 'SDInpaint', inpaintPreset({ focusEnabled: true, focusX: 64, focusY: 128, focusW: 512, focusH: 384, focusContext: 48 })),
+      variant('i2i', 'SDI2I', { image: 'img-b.png', mask: 'stale.png' }),
+      variant('mir', 'SDMirror', { image: 'canvas.png', mask: 'mirror-mask.png' }),
+      variant('empty', 'SDInpaint', inpaintPreset({ image: '' })),
+      variant('nopreset', 'SDInpaint', null),
+    ]);
+    const session = (deps as any).getSession();
+    const inp: any = sourcePlanOf(deps, session, 'inp');
+    expect(inp.ok).toBe(true);
+    expect(inp.workflow).toBe('인페인트(SDInpaint)');
+    expect(inp.request).toEqual({
+      imagePath: 'img-a.png',
+      maskPath: 'mask-a.png',
+      focus: { rect: { x: 64, y: 128, w: 512, h: 384 }, redraw: { x: 112, y: 176, w: 416, h: 288 } },
+    });
+    expect(inp.focus).toEqual({ enabled: true, rect: { x: 64, y: 128, w: 512, h: 384 }, redraw: { x: 112, y: 176, w: 416, h: 288 }, context: 48 });
+    const i2i: any = sourcePlanOf(deps, session, 'i2i');
+    expect(i2i.request).toEqual({ imagePath: 'img-b.png' });
+    expect(i2i.maskApplies).toBe(false);
+    expect(i2i.focus).toBeUndefined();
+    const mir: any = sourcePlanOf(deps, session, 'mir');
+    expect(mir.request).toEqual({ imagePath: 'canvas.png', maskPath: 'mirror-mask.png' });
+    expect(sourcePlanOf(deps, session, 'empty')).toEqual({ ok: false, reason: SOURCE_NO_IMAGE });
+    expect(sourcePlanOf(deps, session, 'nopreset')).toEqual({ ok: false, reason: SOURCE_NO_PRESET });
+    expect((sourcePlanOf(deps, session, 'gen') as any).reason).toContain('생성 씬');
+    expect((sourcePlanOf(deps, session, '없음') as any).reason).toContain('scene_list');
+  });
+
+  test('Focused 가 꺼져 있으면 요약에만(사각형은 그리지 않음), 사각형이 없으면 rect: null', () => {
+    const deps = sourceDeps([
+      variant('off', 'SDInpaint', inpaintPreset({ focusX: 0, focusY: 0, focusW: 256, focusH: 256 })),
+      variant('none', 'SDInpaint', inpaintPreset({ focusEnabled: true })),
+    ]);
+    const session = (deps as any).getSession();
+    const off: any = sourcePlanOf(deps, session, 'off');
+    expect(off.request.focus).toBeUndefined();
+    expect(off.focus).toMatchObject({ enabled: false, rect: { x: 0, y: 0, w: 256, h: 256 }, context: 48 });
+    const none: any = sourcePlanOf(deps, session, 'none');
+    expect(none.focus).toEqual({ enabled: true, rect: null });
+    expect(none.request.focus).toBeUndefined();
+  });
+
+  test('요약: 씬마다 작업 종류·원본 크기·마스크 경계와 비율·Focused, 크기가 다른 마스크, 못 읽은 것은 notIncluded', async () => {
+    const requests: AgentSourceViewRequest[] = [];
+    const deps = sourceDeps(
+      [
+        variant('inp', 'SDInpaint', inpaintPreset({ focusEnabled: true, focusX: 0, focusY: 0, focusW: 512, focusH: 512 })),
+        variant('i2i', 'SDI2I', { image: 'img-b.png' }),
+        variant('nomask', 'SDInpaint', inpaintPreset({ mask: '' })),
+        variant('diff', 'SDInpaint', inpaintPreset({ mask: 'small.png' })),
+        variant('broken', 'SDInpaint', inpaintPreset({ image: 'gone.png' })),
+      ],
+      {
+        renderSource: async (_s, req) => {
+          requests.push(req);
+          if (req.imagePath === 'gone.png') return undefined;
+          const base = { data: 'QUJD', width: 350, height: 512, source: { width: 832, height: 1216 } };
+          if (req.maskPath === 'small.png') return { ...base, mask: { state: 'size_mismatch', width: 640, height: 640 } };
+          if (req.maskPath) return { ...base, mask: { state: 'overlaid', box: { x: 10, y: 20, w: 100, h: 50 }, ratio: 0.005 } };
+          return base;
+        },
+      },
+    );
+    const res: any = await call({ scenes: ['inp', 'i2i', 'nomask', 'diff', 'broken', '없음'], mode: 'source' }, deps);
+    expect(res.isError).toBeFalsy();
+    const s = res.structuredContent;
+    expect(s).toMatchObject({ type: 'inpaint', mode: 'source', size: 512, legend: SOURCE_LEGEND });
+    expect(s.items).toEqual([
+      {
+        n: 1,
+        scene: 'inp',
+        workflow: '인페인트(SDInpaint)',
+        width: 832,
+        height: 1216,
+        mask: { present: true, box: { x: 10, y: 20, w: 100, h: 50 }, ratio: 0.005 },
+        focus: { enabled: true, rect: { x: 0, y: 0, w: 512, h: 512 }, redraw: { x: 48, y: 48, w: 416, h: 416 }, context: 48 },
+      },
+      { n: 2, scene: 'i2i', workflow: '이미지 변형(SDI2I)', width: 832, height: 1216, mask: { applies: false } },
+      expect.objectContaining({ n: 3, scene: 'nomask', mask: { present: false } }),
+      expect.objectContaining({ n: 4, scene: 'diff', mask: expect.objectContaining({ present: true, overlaid: false, width: 640, height: 640 }) }),
+    ]);
+    expect(s.notIncluded).toEqual([
+      { scene: 'broken', reason: SOURCE_UNREADABLE },
+      { scene: '없음', reason: expect.stringContaining('scene_list') },
+    ]);
+    expect(res.content.filter((c: any) => c.type === 'image')).toHaveLength(4);
+    expect(requests.map((r) => r.imagePath)).toEqual(['img-a.png', 'img-b.png', 'img-a.png', 'img-a.png', 'gone.png']);
+  });
+
+  test('그림 데이터 상한에 닿으면 멈추고 남은 씬은 notIncluded(요약에 그림 데이터 없음), 전부 실패면 오류', async () => {
+    const big = 'B'.repeat(Math.floor(IMAGE_VIEW_DATA_MAX_CHARS / 2.5));
+    const deps = sourceDeps(
+      ['a', 'b', 'c', 'd'].map((n) => variant(n, 'SDI2I', { image: `${n}.png` })),
+      { renderSource: async () => ({ data: big, width: 512, height: 512, source: { width: 1024, height: 1024 } }) },
+    );
+    const res: any = await call({ scenes: ['a', 'b', 'c', 'd'], mode: 'source' }, deps);
+    const s = res.structuredContent;
+    expect(s.stopped).toBe('size');
+    expect(s.items.map((x: any) => x.scene)).toEqual(['a', 'b']);
+    expect(s.notIncluded.map((x: any) => x.scene)).toEqual(['c', 'd']);
+    expect(JSON.stringify(s)).not.toContain(big.slice(0, 100));
+    const none: any = await call({ scenes: ['없음'], mode: 'source' }, deps);
+    expect(none.isError).toBe(true);
+    expect(none.content[0].text).toContain('없음');
+  });
+
+  test('시간 여유를 넘기면 다음 씬을 시작하지 않음', async () => {
+    let t = 0;
+    const deps = sourceDeps(['a', 'b'].map((n) => variant(n, 'SDI2I', { image: `${n}.png` })), {
+      now: () => t,
+      renderSource: async () => {
+        t += IMAGE_VIEW_TIME_BUDGET_MS + 1;
+        return { data: 'QUJD', width: 512, height: 512, source: { width: 1024, height: 1024 } };
+      },
+    });
+    const res: any = await call({ scenes: ['a', 'b'], mode: 'source' }, deps);
+    expect(res.structuredContent.stopped).toBe('time');
+    expect(res.structuredContent.notIncluded).toEqual([{ scene: 'b', reason: expect.stringContaining('시간') }]);
+  });
+
+  test('마스크 범위: 칠한 곳(RGB 하나라도 0 아님)의 경계 상자와 비율, 없으면 null·0', () => {
+    const w = 4;
+    const h = 3;
+    const px = new Uint8ClampedArray(w * h * 4);
+    const paint = (x: number, y: number, rgb = [255, 255, 255]) => {
+      const i = (y * w + x) * 4;
+      px[i] = rgb[0];
+      px[i + 1] = rgb[1];
+      px[i + 2] = rgb[2];
+      px[i + 3] = 255;
+    };
+    expect(maskCoverage(px, w, h)).toEqual({ box: null, ratio: 0 });
+    paint(1, 0);
+    paint(2, 2, [0, 0, 1]);
+    expect(maskCoverage(px, w, h)).toEqual({ box: { x: 1, y: 0, w: 2, h: 3 }, ratio: 0.167 });
   });
 });

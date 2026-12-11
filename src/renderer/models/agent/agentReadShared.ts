@@ -7,6 +7,7 @@ import { ActionInputError } from './agentActions';
 import { toolError } from './agentEndpoint';
 import type { AgentToolResult } from './agentEndpoint';
 import { AGENT_RESULT_MAX_BYTES } from './agentToolDefs';
+import { cleanAttachedName } from '../attachedImageName';
 
 export const NO_PROJECT =
   '열린 프로젝트가 없습니다. SDStudio 창에서 프로젝트를 먼저 열어 달라고 사용자에게 알려 주세요. (No project is open in the SDStudio window.)';
@@ -56,6 +57,12 @@ export const REFERENCE_LIST_KEYS: ReadonlySet<string> = new Set(['vibes', 'chara
 /** 캐릭터 레퍼런스 목록 칸(공용 설정·변형 씬 프리셋·캐릭터 프리셋 — 칸 이름이 모두 이것) */
 export const CHARACTER_REFERENCE_LIST_KEY = 'characterReferences';
 
+/** 항목에 적힌 원래 이름(srcName) → 읽기의 source 칸. 저장 파일 경로는 여전히 내보내지 않는다 */
+function sourceOf(o: Record<string, unknown>): { source?: string } {
+  const name = cleanAttachedName(o.srcName);
+  return name ? { source: name } : {};
+}
+
 /** 캐릭터 레퍼런스 항목 하나의 읽기 모양 — 경로·이미지·info·fidelity·같은 옷은 내보내지 않는다 */
 export interface AgentReferenceView {
   /** 목록 안 번호(0부터) — image_attach 의 edit_references.index */
@@ -65,6 +72,8 @@ export interface AgentReferenceView {
   enabled: boolean;
   /** 캐릭터 프리셋 적용으로 실린 항목이면 그 프리셋 이름(공용 설정 — 화면에서 켬끔이 잠김) */
   fromPreset?: string;
+  /** 붙일 때 적어 둔 원래 이름(「씬 이름/파일 이름」 또는 PC 파일 이름 — 2026-12-11 부터 붙인 것만, 없으면 칸이 없다) */
+  source?: string;
 }
 
 /**
@@ -84,6 +93,7 @@ export function referenceViewsOf(list: readonly unknown[]): AgentReferenceView[]
       strength: typeof strength === 'number' && Number.isFinite(strength) ? strength : 0.6,
       enabled: o.enabled !== false,
       ...(typeof from === 'string' && from.length > 0 ? { fromPreset: from } : {}),
+      ...sourceOf(o),
     };
   });
 }
@@ -99,6 +109,8 @@ export interface AgentVibeView {
   strength: number;
   /** 캐릭터 프리셋 적용으로 실린 항목이면 그 프리셋 이름(공용 설정) */
   fromPreset?: string;
+  /** 붙일 때 적어 둔 원래 이름(레퍼런스의 source 와 같음) */
+  source?: string;
 }
 
 /**
@@ -115,6 +127,7 @@ export function vibeViewsOf(list: readonly unknown[]): AgentVibeView[] {
       info: num(o.info),
       strength: num(o.strength),
       ...(typeof from === 'string' && from.length > 0 ? { fromPreset: from } : {}),
+      ...sourceOf(o),
     };
   });
 }

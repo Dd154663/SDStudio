@@ -56,7 +56,7 @@ import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps } from '../agent/agentReadTools';
 import { callEndpointAction, endpointToolList } from '../agent/agentEndpoint';
 import { revisionOfScene } from '../agent/agentRevision';
-import { ratioRectToPixels } from '../agent/agentMaskRects';
+import { MASK_VIEW_HINT, ratioRectToPixels } from '../agent/agentMaskRects';
 import { resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
 import { editingSceneReason } from '../agent/agentGate';
 import { IMAGE_ATTACH_DEF, IMAGE_ATTACH_DESCRIPTION, IMAGE_ATTACH_VARIANT_MAX, RECHECK_AFTER_STORE_HEAD } from '../agent/agentImageAttach';
@@ -447,7 +447,8 @@ describe('image_attach variant — 마스크·Focused', () => {
     expect(focusPixelsOf({ x: 0.1, y: 0.1, w: 0.4, h: 0.3 }, 1000, 1500)).toEqual({ ok: true, rect: want, redraw, want: redraw });
     expect([inp.preset.focusEnabled, inp.preset.focusX, inp.preset.focusY, inp.preset.focusW, inp.preset.focusH]).toEqual([true, 48, 96, 504, 552]);
     expect(data(r).scenes[0].focus).toEqual({ enabled: true, rect: want, redraw, context: 48 });
-    expect(data(r).notes).toBeUndefined();
+    // 넣은 모양을 보는 길 한 줄만
+    expect(data(r).notes).toEqual([MASK_VIEW_HINT]);
     // 상한(768²) — 거부, 값·파일 그대로
     const big = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0, y: 0, w: 1, h: 1 } }] });
     expect(big.isError).toBe(true);
@@ -478,7 +479,7 @@ describe('image_attach variant — 마스크·Focused', () => {
     const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0, y: 0, w: 0.2, h: 0.2 } }] });
     expect(r.isError).toBeFalsy();
     expect(data(r).scenes[0].focus).toEqual({ enabled: true, rect: { x: 0, y: 0, w: 248, h: 352 }, redraw: { x: 48, y: 48, w: 152, h: 256 }, context: 48 });
-    expect(data(r).notes).toEqual([focusEdgeNote('P', 48, { x: 0, y: 0, w: 200, h: 304 }, { x: 48, y: 48, w: 152, h: 256 })]);
+    expect(data(r).notes).toEqual([focusEdgeNote('P', 48, { x: 0, y: 0, w: 200, h: 304 }, { x: 48, y: 48, w: 152, h: 256 }), MASK_VIEW_HINT]);
   });
 
   test('mask 가 Focused 안쪽과 하나도 겹치지 않으면 사실 한 줄(거부 아님), 겹치면 없음', async () => {
@@ -489,13 +490,13 @@ describe('image_attach variant — 마스크·Focused', () => {
       variant: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0, y: 0, w: 0.05, h: 0.05 }] }, focus: { x: 0.5, y: 0.5, w: 0.3, h: 0.2 } }],
     });
     expect(far.isError).toBeFalsy();
-    expect(data(far).notes).toEqual([expect.stringContaining('하나도 겹치지 않습니다')]);
+    expect(data(far).notes).toEqual([expect.stringContaining('하나도 겹치지 않습니다'), MASK_VIEW_HINT]);
     expect(data(far).notes[0]).toContain('48px');
     const near = await call(deps, {
       variant: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0.55, y: 0.55, w: 0.1, h: 0.05 }] } }],
     });
     expect(near.isError).toBeFalsy();
-    expect(data(near).notes).toBeUndefined();
+    expect(data(near).notes).toEqual([MASK_VIEW_HINT]);
   });
 });
 

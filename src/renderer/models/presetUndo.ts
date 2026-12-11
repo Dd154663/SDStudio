@@ -132,7 +132,7 @@ export function workflowOwnerName(kind: WorkflowFieldType, holders: WorkflowHold
 
 // ── 값 되살리기 ───────────────────────────────────────────────────────────
 
-const VIBE_KEYS = ['path', 'info', 'strength', 'fromPreset'] as const;
+const VIBE_KEYS = ['path', 'info', 'strength', 'fromPreset', 'srcName'] as const;
 const REFERENCE_KEYS = [
   'path',
   'info',
@@ -144,6 +144,7 @@ const REFERENCE_KEYS = [
   'preferSameOutfit',
   'srcWidth',
   'srcHeight',
+  'srcName',
 ] as const;
 
 /**

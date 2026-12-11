@@ -29,6 +29,7 @@ import {
 } from '../models';
 import { appState } from '../models/AppService';
 import { dataUriToBase64, deleteImageFiles } from '../models/ImageService';
+import { attachedNameOfOutput } from '../models/attachedImageName';
 import { attachOutputImagesToShared } from '../models/outputImageAttach';
 import type { OutputAttachKind } from '../models/outputImageAttach';
 import { setImageFavorites } from '../models/imageStateUndo';
@@ -858,13 +859,14 @@ export const AppContextMenu = observer(() => {
   };
   // 생성 이미지를 공용 설정의 캐릭터 레퍼런스·바이브에 추가(2026-12-11 — outputImageAttach, PC·모바일). 잠금·순차 생성 중이면
   // 붙이지 않고 사유를 알린다. 붙는 곳은 지금 열린 프로젝트(히스토리의 다른 프로젝트 이미지도 지금 프로젝트에 붙는다).
-  const attachImagesToShared = async (kind: OutputAttachKind, paths: (string | undefined)[]) => {
+  const attachImagesToShared = async (kind: OutputAttachKind, paths: (string | undefined)[], sceneName?: string) => {
     const session = appState.curSession;
     const out = await attachOutputImagesToShared(
       session,
       kind,
       paths.filter((p): p is string => !!p),
-      { isCurrent: (s) => appState.curSession === s },
+      // 항목에 원래 이름을 적는다(에이전트 읽기의 source) — 씬을 알면 「씬 이름/파일 이름」
+      { isCurrent: (s) => appState.curSession === s, nameOf: (p) => attachedNameOfOutput(sceneName, p) },
     );
     appState.pushMessage(out.message, out.ok ? undefined : 'error');
   };
@@ -902,9 +904,9 @@ export const AppContextMenu = observer(() => {
     } else if (id === 'image-settings') {
       openImageSettings(ctx2.path[0], ctx2.scene);
     } else if (id === 'attach-reference') {
-      attachImagesToShared('reference', ctx2.path);
+      attachImagesToShared('reference', ctx2.path, ctx2.scene?.name);
     } else if (id === 'attach-vibe') {
-      attachImagesToShared('vibe', ctx2.path);
+      attachImagesToShared('vibe', ctx2.path, ctx2.scene?.name);
     }
   };
   const handleImageItemClick2 = ({ id, props }: any) => {
@@ -938,9 +940,9 @@ export const AppContextMenu = observer(() => {
     } else if (id === 'image-settings') {
       if (props.ctx.path?.length === 1) openImageSettings(props.ctx.path[0], props.ctx.scene);
     } else if (id === 'attach-reference') {
-      attachImagesToShared('reference', props.ctx.path ?? []);
+      attachImagesToShared('reference', props.ctx.path ?? [], props.ctx.scene?.name);
     } else if (id === 'attach-vibe') {
-      attachImagesToShared('vibe', props.ctx.path ?? []);
+      attachImagesToShared('vibe', props.ctx.path ?? [], props.ctx.scene?.name);
     }
   };
   const exportStyle = async (ctx: StyleContextAlt) => {
@@ -1034,9 +1036,9 @@ export const AppContextMenu = observer(() => {
     } else if (id === 'image-settings') {
       historyImageSettings(ctx);
     } else if (id === 'attach-reference') {
-      attachImagesToShared('reference', [ctx.entry.path]);
+      attachImagesToShared('reference', [ctx.entry.path], ctx.entry.sceneName);
     } else if (id === 'attach-vibe') {
-      attachImagesToShared('vibe', [ctx.entry.path]);
+      attachImagesToShared('vibe', [ctx.entry.path], ctx.entry.sceneName);
     } else if (id === 'save-global') {
       // 그리드·이미지 메뉴와 같은 함수(appState.saveImageAsGlobalPreset 경유)
       saveImageAsGlobalPreset({ path: ctx.entry.path });

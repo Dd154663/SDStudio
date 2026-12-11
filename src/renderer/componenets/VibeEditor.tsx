@@ -5,6 +5,7 @@ import { v4 } from 'uuid';
 import { FaImages, FaTimes, FaTrash } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { FileUploadBase64 } from './UtilComponents';
+import { attachedNameOfFile } from '../models/attachedImageName';
 import Tooltip from './Tooltip';
 import { ReferenceItem, VibeItem } from '../models/types';
 import { imageService, isMobile } from '../models';
@@ -219,13 +220,14 @@ export const VibeEditor = observer(({ disabled }: VibeEditorProps) => {
     commitOnPointerRelease(
       beginWorkflowSlide(appState.curSession, holders, [[editVibe!.fieldType, editVibe!.field]], UNDO_TEXT.vibeValue),
     );
-  const vibeChange = async (vibe: string) => {
+  const vibeChange = async (vibe: string, fileName?: string) => {
     if (!vibe) return;
+    const srcName = attachedNameOfFile(fileName);
     // 사용자가 직접 올린 그림 — 올린 직후 썸네일이 바로 보이게 캐시에 넣는다(모바일 「NO IMAGE」)
     const path = await imageService.storeVibeImage(curSession!, vibe, false, true);
     editField(UNDO_TEXT.vibeAdd, () => {
       getField().push(
-        VibeItem.fromJSON({ path: path, ...VIBE_NEW_DEFAULTS }),
+        VibeItem.fromJSON({ path: path, ...VIBE_NEW_DEFAULTS, ...(srcName ? { srcName } : {}) }),
       );
     });
   };
@@ -295,7 +297,7 @@ export const VibeEditor = observer(({ disabled }: VibeEditorProps) => {
         reader.onload = async (event) => {
           const base64 = (event.target?.result as string)?.split(',')[1];
           if (base64) {
-            await vibeChange(base64);
+            await vibeChange(base64, file.name);
           }
         };
         reader.readAsDataURL(file);
