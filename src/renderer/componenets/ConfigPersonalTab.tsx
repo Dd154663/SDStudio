@@ -53,9 +53,6 @@ const PersonalTab = ({
             );
           })}
         </div>
-        <p className="text-xs text-muted mt-1">
-          앱 전체에 쓰이는 글꼴입니다. 저장하면 바로 적용됩니다.
-        </p>
       </SettingField>
       <SettingCheckRow
         id="cfgClassicScene"
@@ -79,7 +76,7 @@ const PersonalTab = ({
         onChange={setUiPillButtons}
         label="알약형 버튼"
         note={uiClassicFinish ? '클래식 마감에서는 항상 알약형' : undefined}
-        description="아이콘만 있는 작은 버튼도 둥근 사각형 대신 알약형으로 표시합니다. 클래식 마감에서는 항상 알약형입니다."
+        description="아이콘만 있는 작은 버튼도 둥근 사각형 대신 알약형으로 표시합니다."
       />
     </SettingGroup>
     <SettingGroup title="입력 동작">
@@ -104,28 +101,28 @@ const PersonalTab = ({
         checked={legacyProjectMode}
         onChange={setLegacyProjectMode}
         label="레거시 프로젝트 모드"
-        description="켜면 기존 프로젝트 선택 드롭다운을 유지합니다(드로어·드롭다운·그리드 공존). 끄면 드롭다운 대신 드로어 열기 버튼으로 표시됩니다."
+        description="프로젝트 드로어와 함께 예전 프로젝트 선택 드롭다운도 표시합니다."
       />
       <SettingCheckRow
         id="cfgLegacyScene"
         checked={legacySceneEditor}
         onChange={setLegacySceneEditor}
         label="레거시 씬 편집 모드"
-        description="켜면 씬 에디터 첫 탭(프롬프트 에디터)을 예전 프리셋 형태의 전체 폼으로 표시합니다. 끄면 중간 프롬프트와 씬 전용 네거티브 두 입력만 표시합니다. (조합 에디터·씬 캐릭터 프롬프트·미리보기 탭은 항상 표시)"
+        description="씬 에디터 첫 탭(프롬프트 에디터)을 예전 프리셋 형태의 전체 폼으로 표시합니다. 끄면 중간 프롬프트와 씬 전용 네거티브만 표시합니다."
       />
       <SettingCheckRow
         id="cfgLegacyWorkflow"
         checked={legacyWorkflowMode}
         onChange={setLegacyWorkflowMode}
         label="레거시 작업모드 활성화"
-        description='켜면 이지모드·이미지 수정 작업모드와 작업모드 선택 드롭다운을 다시 표시합니다. 끄면(기본) 작업모드가 "이미지 생성" 하나로 고정되고 드롭다운이 숨겨집니다. 기존 이지모드 사전설정 데이터는 삭제되지 않습니다.'
+        description="이지모드·이미지 수정 작업모드와 작업모드 선택 드롭다운을 다시 표시합니다. 꺼도 기존 이지모드 사전설정 데이터는 삭제되지 않습니다."
       />
       <SettingCheckRow
         id="cfgSceneToolbarText"
         checked={sceneToolbarLegacyText}
         onChange={setSceneToolbarLegacyText}
         label="씬 툴바 텍스트 버튼 사용 (레거시)"
-        description="켜면 PC 씬 툴바 버튼을 예전처럼 텍스트로 표시합니다. 끄면(기본) 아이콘으로 표시되고 이름은 마우스를 올리면 뜹니다. 모바일에는 영향이 없습니다."
+        description="PC 씬 툴바 버튼을 아이콘 대신 텍스트로 표시합니다. 모바일에는 영향이 없습니다."
       />
     </SettingGroup>
     <SettingGroup title="여러 창">
@@ -134,7 +131,7 @@ const PersonalTab = ({
         checked={allowDuplicateProjectOpen}
         onChange={setAllowDuplicateProjectOpen}
         label="같은 프로젝트 중복 열기 허용 (읽기 전용 미러)"
-        description="다른 창에서 열린 프로젝트를 읽기 전용 미러로 열 수 있습니다. 미러에서는 열람·비교·생성 예약·이미지 즐겨찾기·이미지 삭제만 가능하고 그 외 편집은 저장되지 않습니다."
+        description="다른 창에서 열린 프로젝트를 미러로 엽니다. 미러에서는 열람·비교·생성 예약·이미지 즐겨찾기·이미지 삭제만 되고, 그 외 편집은 저장되지 않습니다."
       />
     </SettingGroup>
   </div>

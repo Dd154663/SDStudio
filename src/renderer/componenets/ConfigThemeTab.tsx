@@ -323,8 +323,8 @@ const CustomizationTab = ({
           </button>
         </div>
         <p className="text-xs text-muted mb-2">
-          현재 색 구성과 기본 테마(다크/화이트)를 스냅샷으로 저장합니다. 칩을
-          누르면 저장 당시 구성이 그대로 적용되고, <b>저장</b>해야 앱에 반영됩니다.
+          현재 색 구성과 기본 테마(다크/라이트)를 프리셋으로 저장해 둡니다. 프리셋을
+          누르면 그때의 구성이 적용되고, <b>저장</b>해야 앱에 반영됩니다.
         </p>
         {presets.length === 0 ? (
           <div className="text-xs text-faint">
@@ -450,8 +450,8 @@ const CustomizationTab = ({
             onMobilePick={onMobilePick}
           />
           <p className="text-xs text-muted mt-1">
-            프로젝트 드로어처럼 색 강조(폴더 등)가 올라가는 바탕. 미설정 시 배경 색조를
-            따르지 않고 기본 테마로 고정돼, 폴더 색과 텍스트가 항상 잘 보입니다.
+            프로젝트 드로어처럼 강조색(폴더 색 등)이 놓이는 영역의 배경입니다. 비워 두면
+            배경 색조를 따르지 않고 기본 테마 색으로 고정되어 폴더 색과 글자가 잘 보입니다.
           </p>
         </div>
         <div>
@@ -463,8 +463,7 @@ const CustomizationTab = ({
             onMobilePick={onMobilePick}
           />
           <p className="text-xs text-muted mt-1">
-            입력창·패널·목록 사이의 얇은 선. 미설정 시 텍스트 패턴과 배경색에 맞춰
-            자동으로 옅게 파생됩니다.
+            비워 두면 글자 밝기와 배경색에 맞춰 자동으로 옅게 정해집니다.
           </p>
         </div>
         <div>
@@ -506,9 +505,7 @@ const CustomizationTab = ({
           onChange={(checked) => patch({ unifyButtons: checked })}
           label="버튼 색 통합 — 강조 / 일반 / 위험 3색으로 단순화"
           description={
-            unify
-              ? '여러 색으로 흩어진 버튼을 3가지 역할 색으로 합칩니다. (삭제는 위험색 유지)'
-              : '색별로 따로 지정합니다. 미설정 시 기본 테마 색을 씁니다.'
+            unify ? undefined : '색별로 따로 지정합니다. 비워 두면 기본 테마 색을 씁니다.'
           }
         />
 

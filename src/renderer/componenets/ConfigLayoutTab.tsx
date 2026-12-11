@@ -505,14 +505,6 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
       })}
     </SettingField>
 
-    {mobileMode && (
-      <SettingField>
-        <p className="text-xs text-muted">
-          모바일에서는 클래식과 모바일 V2 중에서 고를 수 있습니다. 모바일 V2는 선택 사항이며,
-          여기서 클래식을 다시 고르고 저장하면 언제든 이전 배치로 돌아갑니다.
-        </p>
-      </SettingField>
-    )}
     {/* 모바일 V2 일부 적용(2026-09-27): 부위별 켬/끔. 끈 부위는 클래식 배치. 저장 시 적용. */}
     {mobileMode && uiLayoutTemplate === 'mobile-v2' && (
       <div className="pt-2" data-cfg-v2-parts="">
@@ -527,7 +519,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
             description={p.desc}
           />
         ))}
-        <p className="text-xs text-muted mt-1 px-2.5">끈 부분은 클래식 배치로 표시됩니다. 저장 시 적용.</p>
+        <p className="text-xs text-muted mt-1 px-2.5">끈 부분은 클래식 배치로 표시됩니다.</p>
       </div>
     )}
    </SettingGroup>
@@ -640,7 +632,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
           checked={!!uiToolbar.classic}
           onChange={(checked) => setUiToolbar({ ...uiToolbar, classic: checked || undefined })}
           label="클래식 툴바 사용 (이전 배치로 되돌리기)"
-          description="켜면 모든 버튼을 예전처럼 툴바에 나란히 표시합니다(⋯ 메뉴·개별 배치 무시). 저장 시 반영됩니다."
+          description="⋯ 메뉴와 개별 배치를 무시하고 모든 버튼을 툴바에 나란히 표시합니다."
         />
         {/* PC 툴바 버튼 이름(2026-11-18) — 씬 툴바·이미지 그리드 머리줄 아이콘 아래 작은 이름. 기본 켬, 저장 시 반영. */}
         <SettingCheckRow
@@ -648,7 +640,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
           checked={!!uiToolbarButtonNames}
           onChange={setUiToolbarButtonNames}
           label="버튼 이름 표시"
-          description="씬 툴바와 이미지 목록 위 아이콘 버튼 아래에 짧은 이름을 보입니다. 창이 좁으면 이름이 먼저 숨겨집니다. 저장 시 반영됩니다."
+          description="씬 툴바와 이미지 목록 위의 아이콘 버튼 아래에 짧은 이름을 표시합니다. 창이 좁으면 이름부터 숨겨집니다."
         />
         {/* 시작 시 씬 단축키 도움말(2026-11-22, 기본 끔 — 사용자 결정). 도움말 패널이 PC 전용이라 이 블록(PC 전용) 안.
             설정은 「시작할 때 열지」만 정한다 — 실행 중 여닫음(H 키·버튼)은 저장하지 않는다(models/shortcutHelpStartup.ts). */}
@@ -657,7 +649,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
           checked={!!showShortcutHelpOnStartup}
           onChange={setShowShortcutHelpOnStartup}
           label="시작 시 단축키 도움말 표시"
-          description="다음 실행부터 적용됩니다. 꺼 두어도 씬 툴바의 「단축키 도움말」 버튼(기본 위치는 ⋯ 메뉴)이나 H 키로 언제든 열 수 있습니다."
+          description="꺼 두어도 H 키나 씬 툴바의 「단축키 도움말」 버튼으로 언제든 열 수 있습니다."
         />
         <SettingField className="pt-2">
           <button

@@ -528,7 +528,7 @@ const MOBILE_TEXTS: Record<string, string[]> = {
   로그인: ['API 토큰으로 로그인', '부스트 모드 켜기'],
   테마: ['테마 템플릿'],
   툴바: ['씬 툴바', '프로젝트 바', '퀵 메뉴 구성'],
-  레이아웃: ['화면 배치', '동반 버튼', '모바일에서는 클래식과 모바일 V2 중에서 고를 수 있습니다'],
+  레이아웃: ['화면 배치', '동반 버튼', '모바일 V2'],
   // (툴바 탭의 ToolbarLayoutEditor 에도 「클래식 툴바 사용」 문구가 있어 PC 레이아웃 전용 문구로는 쓰지 않는다)
   드라이브: ['드라이브 탭(모킹)'],
   시스템: ['저장소 불안정 시 자동 저장 보호 (권장)', '새로 생성되는 이미지를 WebP로 자동 변환'],
@@ -998,7 +998,7 @@ test('8-PC: 레이아웃 탭 「PC 화면과 툴바」에 체크 줄(기본 끔)
   expect(row.closest('[data-setting-group]')!.getAttribute('data-setting-group')).toBe('PC 화면과 툴바');
   const label = row.closest('label')!.textContent ?? '';
   expect(label).toContain('시작 시 단축키 도움말 표시');
-  expect(label).toContain('다음 실행부터 적용됩니다.');
+  expect(label).toContain('H 키나 씬 툴바의');
   expect(panel.contains(row)).toBe(true);
   await click(row);
   expect(dirty()).toBe(true);

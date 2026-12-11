@@ -528,7 +528,7 @@ export const BOOST_TEXT = {
   settingsTitle: '부스트 모드',
   settingsToggle: '부스트 모드 켜기',
   settingsDescription:
-    '저장된 여러 토큰(계정)으로 동시에 생성해 예약을 더 빨리 처리합니다. 설정은 「저장」을 눌러야 반영됩니다.',
+    '저장된 여러 토큰(계정)으로 동시에 생성해 예약을 더 빨리 처리합니다.',
   modeHeading: '방식',
   modeLabel: {
     replicate: 'A · 모든 계정이 같은 예약을 받아 계정 수만큼 생성',

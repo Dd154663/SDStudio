@@ -102,7 +102,7 @@ const ToolbarLayoutEditor = ({
           checked={!!value.classic}
           onChange={(checked) => onChange({ ...value, classic: checked || undefined })}
           label="클래식 툴바 사용 (이전 배치로 되돌리기)"
-          description="켜면 모든 버튼을 예전처럼 툴바에 나란히 표시합니다(⋯ 메뉴·아래 개별 설정 무시). 이 설정은 저장 시 반영됩니다."
+          description="⋯ 메뉴와 아래 개별 설정을 무시하고 모든 버튼을 툴바에 나란히 표시합니다."
         />
       </SettingGroup>
 

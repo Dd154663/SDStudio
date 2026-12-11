@@ -29,6 +29,6 @@ export function uiZoomPercentForSave(value: unknown): UiZoomPercent | undefined 
 
 export const UI_ZOOM_TEXT = {
   label: '화면 배율',
-  description: '글자와 버튼을 함께 줄입니다. 시험 기능입니다. 저장 시 반영됩니다.',
+  description: '글자와 버튼을 함께 줄입니다. 시험 기능입니다.',
   option: (p: UiZoomPercent) => (p === DEFAULT_UI_ZOOM_PERCENT ? `${p}% (기본)` : `${p}%`),
 };
