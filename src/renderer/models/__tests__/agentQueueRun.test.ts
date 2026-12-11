@@ -115,7 +115,7 @@ describe('정의', () => {
     expect(QUEUE_RUN_DEF.preview).toBeUndefined();
     expect(Object.keys((QUEUE_RUN_DEF.inputSchema as any).properties)).toEqual(['op']);
     expect(QUEUE_RUN_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['생성 맡기기', '「자동」', '도구로는 켤 수 없음', '사람이 넣은 예약과 함께', 'Anlas', '한도', '이 도구로 시작한 생성만', 'project_overview 의 queue']) {
+    for (const phrase of ['생성 맡기기', '「전체 허용」', '도구로는 켤 수 없음', '사람이 넣은 예약과 함께', 'Anlas', '한도', '이 도구로 시작한 생성만', 'project_overview 의 queue']) {
       expect(QUEUE_RUN_DESCRIPTION).toContain(phrase);
     }
     // 묶음 5 파트 1·2 — 그 뒤에 image_view·image_mark, 그 뒤 image_use 가 붙어 세 칸 앞

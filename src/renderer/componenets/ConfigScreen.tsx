@@ -410,8 +410,8 @@ const LoginTab = ({
       </SettingGroup>
       {/* 토큰 발급/로그인 가이드 — 안내문 상자라 묶음으로 감싸지 않는다 */}
       <div className="rounded-lg border line-color bg-gray-50 dark:bg-slate-700/40 p-4 text-sm text-body">
-        <p className="font-medium mb-1">토큰 발급 방법</p>
-        <ol className="list-decimal list-inside space-y-1 mb-3 leading-relaxed text-body">
+        <p className="font-medium mb-1">토큰 발급과 로그인 방법</p>
+        <ol className="list-decimal list-inside space-y-1 leading-relaxed text-body">
           <li>
             <a
               className="btn-link cursor-pointer underline"
@@ -426,9 +426,6 @@ const LoginTab = ({
           <li>"Get Persistent API Token" 버튼 클릭</li>
           <li>확인 창이 표시됨. 처음 생성해도 "overwrite" 메시지가 뜰 수 있으며 이는 정상</li>
           <li>복사 아이콘으로 토큰을 클립보드에 복사</li>
-        </ol>
-        <p className="font-medium mb-1">로그인 방법</p>
-        <ol className="list-decimal list-inside space-y-1 leading-relaxed text-body">
           <li>위 "API 토큰으로 로그인" 칸에 복사한 토큰을 붙여넣고 [토큰 로그인] 클릭</li>
         </ol>
       </div>
@@ -451,13 +448,12 @@ const LoginTab = ({
             </button>
           </div>
           <p className="text-xs text-muted mt-1">
-            토큰을 개별 저장하고 수동으로 전환하거나, V5 할당량에 따라 보수적으로
-            자동 순회할 수 있습니다.
+            토큰을 여러 개 저장해 두고 직접 전환하거나, V5 할당량에 따라 자동으로 순회할 수 있습니다.
           </p>
         </div>
         <div className="rounded-lg border line-color bg-[var(--c-zone)] p-3 text-xs text-body">
-          토큰은 현재 로그인 토큰과 같은 로컬 인증 영역에 저장됩니다. 토큰 값은 목록에
-          표시되지 않지만, 공용 기기에서는 저장하지 마세요.
+          토큰은 이 기기에만 저장되고 목록에는 값이 표시되지 않습니다. 공용 기기에서는
+          저장하지 마세요.
         </div>
         <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-3 space-y-3">
           {/* 체크 줄의 안쪽 여백만큼 당겨 하위 상자 안 다른 글자와 체크 상자의 왼쪽을 맞춘다 */}
@@ -476,8 +472,7 @@ const LoginTab = ({
                     </span>
                   )}
                   <span className="block">
-                    정상 Opus 토큰이 2개 이상 저장된 경우에만 동작합니다. 무료 할당량 대상
-                    V5 생성에서 한 장이 끝난 뒤 다음 장을 시작하기 전에 전환합니다.
+                    무료 할당량으로 생성하는 V5에서 장과 장 사이에 계정을 전환합니다(정상 Opus 토큰 2개 이상 필요).
                   </span>
                   <span className="block mt-1" data-opus-rotation-rule>
                     {OPUS_USAGE_TEXT.rotationRule}
@@ -535,7 +530,7 @@ const LoginTab = ({
                   disabled={!multiTokenAutoRotate}
                   onChange={setMultiTokenBalanceRotate}
                   label="여유 할당량 균형 순회"
-                  description="느리게 회복된 다른 계정의 무료 할당량이 현재 계정보다 5%p 이상 여유로울 때 전환합니다. 후보 조회와 계정 전환은 최대 30분에 한 번만 수행합니다."
+                  description="다른 계정의 무료 할당량이 현재 계정보다 5%p 이상 많으면 전환합니다. 후보 조회와 전환은 최대 30분에 한 번이며, 추가 충전분은 비교하지 않습니다."
                 />
               </div>
               <div className={multiTokenBalanceRotate ? '' : 'opacity-50'}>

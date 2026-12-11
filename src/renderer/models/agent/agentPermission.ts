@@ -51,29 +51,29 @@ export const AGENT_MODE_TABLE: Readonly<Record<AgentPermissionMode, Readonly<Rec
  * MCP 연결에서 뜻이 달라지는 모드는 AGENT_MODE_MCP_DESCRIPTIONS 에 따로 — 화면은 agentModeDescription(mode, connection) 으로 읽는다.
  */
 export const AGENT_MODE_INFO: Readonly<Record<AgentPermissionMode, { label: string; description: string }>> = {
-  plan: { label: '계획', description: '고치지 않고 무엇이 바뀔지(지울 씬·만들 프로젝트 포함)만 알려 줍니다. 생성은 하지 않습니다.' },
+  plan: { label: '계획', description: '아무것도 바꾸지 않고, 바뀔 내용(삭제·만들기 포함)만 미리 보여 줍니다.' },
   confirm: {
     label: '확인',
     description: `편집·삭제·생성 모두 SDStudio 창에서 먼저 묻습니다(「허용」을 눌러야 하고, ${Math.round(AGENT_CONFIRM_TIMEOUT_MS / 1000)}초 안에 답하지 않으면 거부됩니다).`,
   },
   // 만들기(프로젝트·씬 템플릿 — 행동 종류 create)는 편집과 같은 급(permissionKindOf). 「생성」은 이미지 생성(Anlas)을 뜻한다(묶음 3 파트 3-2).
   'edit-auto': {
-    label: '편집 자동',
+    label: '편집 허용',
     description:
-      '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 먼저 묻습니다. 생성 예약은 바로 넣습니다(생성 시작은 사용자가 합니다).',
+      '편집·만들기·생성 예약은 바로 실행하고, 삭제와 이미지 생성은 먼저 묻습니다.',
   },
   // 시작 도구 묶음(2026-12-06): 생성 시작·멈춤(queue_run)은 이 모드에서, 사용자가 「생성 맡기기」를 켜 둔 경우에만.
   auto: {
-    label: '자동',
+    label: '전체 허용',
     description:
-      '편집·만들기(프로젝트 만들기·복제)와 휴지통으로 보내는 삭제를 바로 합니다(지운 것은 휴지통에서 되살릴 수 있습니다). 생성 시작·멈춤은 아래 「생성 맡기기」를 켜 둔 경우에만 합니다.',
+      '편집·만들기·휴지통 삭제를 바로 실행합니다. 이미지 생성 시작은 아래 「생성 맡기기」를 켠 경우에만 합니다.',
   },
 };
 
 /** MCP 연결에서 표의 「묻기」가 거부로 읽혀 뜻이 달라지는 모드의 설명(덩어리 1 파트 1-3). */
 export const AGENT_MODE_MCP_DESCRIPTIONS: Readonly<Partial<Record<AgentPermissionMode, string>>> = {
   'edit-auto':
-    '편집과 만들기(프로젝트·씬 템플릿)는 바로 하고(한 뒤 알림이 뜨고, 편집은 되돌리기로 돌아갑니다), 삭제·이미지 생성은 하지 않습니다. 생성 예약은 바로 넣습니다(생성 시작은 사용자가 합니다).',
+    '편집·만들기·생성 예약은 바로 실행하고, 삭제와 이미지 생성 시작은 하지 않습니다.',
 };
 
 /** 그 연결에서 보일 모드 설명 — MCP 면 AGENT_MODE_MCP_DESCRIPTIONS 가 있을 때 그것, 아니면 AGENT_MODE_INFO 의 설명. */

@@ -300,7 +300,7 @@ describe('⑥ 탭별 묶음 구성(소스 검사)', () => {
     expect(login).not.toMatch(/<hr /);
     expect(login).toContain('onChange={(checked) => void toggleBoost(checked)}');
     // 토큰 발급 안내 상자는 묶음 밖(첫 묶음이 닫힌 뒤, 둘째 묶음 전)
-    const guide = login.indexOf('토큰 발급 방법</p>');
+    const guide = login.indexOf('토큰 발급과 로그인 방법</p>');
     expect(guide).toBeGreaterThan(login.indexOf('</SettingGroup>'));
     expect(guide).toBeLessThan(login.indexOf('<SettingGroup title="Opus 할당량 안내">'));
     // 할당량 상세 창에서도 같은 스위치 — 왼쪽 맞춤 감싸개

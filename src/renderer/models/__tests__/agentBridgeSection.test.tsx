@@ -466,7 +466,7 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
       expect(row.textContent).toContain(agentModeDescription(mode, 'mcp'));
     }
     // 편집 자동은 MCP 문구(삭제·이미지 생성은 하지 않음 — 묶음 3 파트 3-2 에서 「생성」을 「이미지 생성」으로) — 「먼저 묻습니다」는 보이지 않는다
-    expect(q('[data-agent-choice="edit-auto"]')!.textContent).toContain('삭제·이미지 생성은 하지 않습니다');
+    expect(q('[data-agent-choice="edit-auto"]')!.textContent).toContain('삭제와 이미지 생성 시작은 하지 않습니다');
     expect(container.textContent).not.toContain(AGENT_MODE_INFO['edit-auto'].description);
     // 「확인」은 고를 수 없다 — 건별 승인은 연결한 도구의 권한 설정이 맡는다(양쪽에서 두 번 묻지 않음)
     expect(q('[data-agent-choice="confirm"]')).toBeNull();

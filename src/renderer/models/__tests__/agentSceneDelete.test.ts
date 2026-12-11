@@ -340,7 +340,7 @@ describe('delete — 휴지통으로·되돌리기 한 번·기록', () => {
     const args = { list_revision: await listRev(deps), names: ['A'] };
     const mcp = await call(deps, 'delete', args, 'edit-auto');
     expect(mcp).toEqual({ content: [{ type: 'text', text: agentModeDenyReason('edit-auto', 'delete', 'mcp') }], isError: true });
-    expect(text(mcp)).toContain('「자동」(으)로 바꾸면 됩니다');
+    expect(text(mcp)).toContain('「전체 허용」(으)로 바꾸면 됩니다');
     const inApp = await call(deps, 'delete', args, 'edit-auto', {});
     expect(text(inApp)).toBe(CONFIRM_UNAVAILABLE);
     const aborted = new AbortController();

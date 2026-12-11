@@ -52,7 +52,7 @@ export const AGENT_SECTION_TEXT = {
   connectionSection: '연결',
   title: '에이전트 연결',
   description:
-    '외부 AI 도구(Claude Code 등)가 이 PC의 SDStudio에 접속해 지금 창에 열린 프로젝트를 읽고, 「권한」에서 고른 모드에 따라 씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있게 합니다. 편집은 SDStudio의 되돌리기로 되돌릴 수 있고, 지운 것은 휴지통으로 갑니다.',
+    '외부 AI 도구(Claude Code 등)를 이 PC의 SDStudio에 연결해 지금 창에 열린 프로젝트를 읽고 편집·관리할 수 있게 합니다. 할 수 있는 범위는 「권한」에서 정합니다. 편집은 되돌리기로 되돌릴 수 있고, 삭제한 것은 휴지통으로 갑니다.',
   switchLabel: '에이전트 연결 켜기',
   firstEnableConfirm:
     '연결한 도구가 이 창에 열린 프로젝트의 내용(씬 이름·프롬프트·축소된 이미지 등)을 읽어 그 도구의 AI 제공자에게 보냅니다.\n' +
@@ -97,7 +97,7 @@ export const AGENT_SECTION_TEXT = {
   copyToken: '토큰 복사',
   regenerate: '토큰 다시 만들기',
   regenerateNote:
-    '확장이나 위의 복사 설정으로 연결한 도구는 토큰을 다시 만들어도 다시 연결할 필요가 없습니다(Claude Code 명령으로 연결한 것만 끊깁니다).',
+    '토큰을 다시 만들면 Claude Code 명령으로 연결한 것만 끊깁니다. 확장이나 위의 설정 복사로 연결한 도구는 그대로 유지됩니다.',
   copiedToken: '접속 토큰을 복사했습니다.',
   copiedCommand: 'Claude Code 연결 명령을 복사했습니다.',
   copyFailed: '복사하지 못했습니다.',
@@ -105,39 +105,39 @@ export const AGENT_SECTION_TEXT = {
   permissionSection: '권한',
   promptSection: '프롬프트',
   permissionGroup: '권한 모드',
-  permissionHumanOnly: '모드는 여기서 사용자만 바꿀 수 있습니다. 연결된 도구(Claude 등)는 모드를 바꿀 수 없습니다.',
+  permissionHumanOnly: '권한 모드는 여기에서만 바꿀 수 있고, 연결된 도구는 바꿀 수 없습니다.',
   // 2026-11-30 사용자 결정: MCP 연결에서는 건별 승인을 연결한 도구가 맡는다(양쪽에서 두 번 묻지 않음). 「확인」 모드는 꺼 둔 것 —
   // 앱 안 API 연결이 생기면 그 연결에서만 고를 수 있게 다시 연다(shared/agentSettings.ts).
   permissionHostApproval:
-    '편집을 하나씩 허용·거부하려면 연결한 도구의 권한 설정을 쓰세요(예: Claude의 「수동」 모드 — 도구를 부르기 전에 그 앱에서 묻습니다). SDStudio는 같은 편집을 따로 한 번 더 묻지 않습니다.',
+    '편집을 하나씩 허용·거부하려면 연결한 AI 앱의 권한 설정(예: Claude의 「수동」 모드)을 쓰세요. SDStudio는 같은 편집을 다시 묻지 않습니다.',
   // 2026-12-08 사용자 결정(묶음 5 결정 3 가) — 안내만(스위치·설정값 없음)
   permissionImageViewNote:
-    '에이전트가 이미지를 보면 축소된 이미지가 연결한 AI 서비스로 전송되고, 그 프로그램의 대화 기록에 남을 수 있습니다.',
+    'MCP로 연결한 대화는 공식 앱을 통하기 때문에 대화 내역과 에이전트가 읽은 이미지는 저장 및 로깅될 수 있습니다.',
   promptGroup: '프롬프트 작성 방식',
   promptStyleNote:
-    '에이전트가 프롬프트를 고칠 때 새로 쓴 부분에만 적용되는 표기 검사입니다. 내용은 제한하지 않습니다.',
+    '에이전트가 새로 쓴 부분의 표기만 검사합니다. 프롬프트 내용은 제한하지 않습니다.',
   settingsFailed: '에이전트 설정을 바꾸지 못했습니다.',
   // ── 「권한」 구획의 「생성 맡기기」(시작 도구 묶음 파트 2, 2026-12-06 — 사용자가 본 초안 그대로) ──
   generationGroup: '생성 맡기기',
   generationStartLabel: '에이전트의 생성 시작 허용',
   generationStartDescription:
-    '에이전트가 넣은 예약을 에이전트가 직접 시작하고 멈출 수 있습니다. 꺼 두면 생성은 사용자가 시작합니다.',
-  generationAutoOnly: '자동 모드에서만 동작합니다.',
+    '에이전트가 넣은 예약을 직접 시작하고 멈출 수 있습니다.',
+  generationAutoOnly: '「전체 허용」 모드에서만 동작합니다.',
   generationStartConfirmButton: '위험을 이해하고 켜기',
   generationScopeTitle: '범위',
   generationScopeHint: {
-    free: '에이전트가 넣은 예약은 무료 할당량 안에서만 생성합니다. 바닥나면 멈춥니다.',
-    purchased: '추가 충전 할당량까지 씁니다. 그것도 바닥나면 멈춥니다.',
-    anlas: 'Anlas가 차감됩니다. 에이전트가 넣은 예약을 크기·스텝·할당량과 상관없이 생성합니다.',
+    free: '무료 할당량 안에서만 생성하고, 소진되면 멈춥니다.',
+    purchased: '추가 충전 할당량까지 쓰고, 모두 소진되면 멈춥니다.',
+    anlas: 'Anlas가 차감됩니다. 크기·스텝·할당량과 상관없이 생성합니다.',
   } as Readonly<Record<AgentGenerationScope, string>>,
   generationScopeNote:
-    '범위는 에이전트가 넣은 예약에만 적용됩니다. 사용자가 직접 넣었거나 승인한 예약은 직접 시작했을 때와 같습니다.',
+    '범위는 에이전트가 넣은 예약에만 적용됩니다. 사용자가 넣거나 승인한 예약은 범위와 상관없이 생성됩니다.',
   generationAnlasConfirm:
     '에이전트가 넣은 예약이 Anlas를 쓸 수 있게 됩니다. 한도는 장수만 세므로 Anlas 양은 막지 못합니다.',
   generationAnlasConfirmButton: 'Anlas 사용을 이해하고 바꾸기',
   generationLimitTitle: '한도',
   generationLimitUnit: '장',
-  generationLimitDescription: '에이전트가 시작한 생성에서 만들 수 있는 장수입니다(앱을 켠 동안 누적). 0은 한도 없음.',
+  generationLimitDescription: '에이전트가 시작한 생성에서 만들 수 있는 최대 장수입니다(앱 실행 중 누적, 0 = 한도 없음).',
   generationLimitConfirm: (next: number) =>
     `에이전트가 시작한 생성의 한도를 ${next === 0 ? '없앱니다' : `${next}장으로 늘립니다`}. NovelAI는 자동화된 반복 생성을 허용하지 않는다고 밝히고 있습니다.`,
   generationLimitConfirmButton: '위험을 이해하고 바꾸기',
@@ -156,7 +156,7 @@ export function agentGenerationStartWarningText(scope: AgentGenerationScope, lim
   const lines = [
     '에이전트가 생성을 직접 시작할 수 있게 합니다.',
     'NovelAI는 생성을 사람이 직접 시작할 것을 강하게 권고하며, 자동화된 반복 생성과 일괄 생성은 약관에 따라 허용하지 않는다고 밝히고 있습니다. 이 기능을 켜서 생기는 계정 조치의 책임은 사용자에게 있습니다.',
-    '· 권한 모드가 「자동」일 때만 동작합니다.',
+    '· 권한 모드가 「전체 허용」일 때만 동작합니다.',
     `· 에이전트가 넣은 예약은 「범위」에서 고른 데까지만 생성합니다(지금: ${BOOST_SCOPE_LABEL[scope]}).`,
     '· 사용자가 직접 넣은 예약은 직접 시작했을 때와 똑같이 생성됩니다.',
     limit === 0
@@ -840,7 +840,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
           <p className="text-xs text-muted" data-agent-host-approval="">
             {AGENT_SECTION_TEXT.permissionHostApproval}
           </p>
-          <p className="text-xs text-muted" data-agent-image-view-note="">
+          <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-image-view-note="">
             {AGENT_SECTION_TEXT.permissionImageViewNote}
           </p>
           {AGENT_STAGE_NOTES.editToolsPending && (

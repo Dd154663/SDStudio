@@ -242,7 +242,7 @@ function runStop(ctx: Ctx): AgentToolResult {
 // ── 행동 정의 ──
 
 export const QUEUE_RUN_DESCRIPTION =
-  '생성 큐를 시작하거나(op start) 멈춥니다(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」를 켜 두었고 권한 모드가 「자동」일 때만 됩니다 — 꺼져 있으면 사용자가 켜야 합니다(도구로는 켤 수 없음). 시작하면 큐 전체가 사람이 넣은 예약과 함께 넣은 순서대로 돕니다. 사용자가 승인하지 않은 에이전트 예약에 Anlas 가 들면 범위 설정에 따라 시작을 거절합니다. 앱을 켠 동안 에이전트가 시작한 생성의 장 수에 한도가 있어, 닿으면 멈춥니다. stop 은 이 도구로 시작한 생성만 멈춥니다. 시작한 뒤 진행은 project_overview 의 queue 로 확인하세요.';
+  '생성 큐를 시작하거나(op start) 멈춥니다(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」를 켜 두었고 권한 모드가 「전체 허용」일 때만 됩니다 — 꺼져 있으면 사용자가 켜야 합니다(도구로는 켤 수 없음). 시작하면 큐 전체가 사람이 넣은 예약과 함께 넣은 순서대로 돕니다. 사용자가 승인하지 않은 에이전트 예약에 Anlas 가 들면 범위 설정에 따라 시작을 거절합니다. 앱을 켠 동안 에이전트가 시작한 생성의 장 수에 한도가 있어, 닿으면 멈춥니다. stop 은 이 도구로 시작한 생성만 멈춥니다. 시작한 뒤 진행은 project_overview 의 queue 로 확인하세요.';
 
 export const QUEUE_RUN_DEF: ActionDef<QueueRunInput, AgentToolResult, AgentReadDeps> = {
   name: 'queue_run',

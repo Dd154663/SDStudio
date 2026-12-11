@@ -256,8 +256,8 @@ describe('권한 모드', () => {
     expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
     expect(AGENT_MODE_INFO.plan.label).toBe('계획');
     expect(AGENT_MODE_INFO.confirm.label).toBe('확인');
-    expect(AGENT_MODE_INFO['edit-auto'].label).toBe('편집 자동');
-    expect(AGENT_MODE_INFO.auto.label).toBe('자동');
+    expect(AGENT_MODE_INFO['edit-auto'].label).toBe('편집 허용');
+    expect(AGENT_MODE_INFO.auto.label).toBe('전체 허용');
     for (const m of AGENT_PERMISSION_MODES) expect(AGENT_MODE_INFO[m].description).toMatch(/[가-힣]/);
   });
 
@@ -691,7 +691,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     expect(Object.keys(all[18].annotations)).toEqual(['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint', 'title']);
     expect(all[15].annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false, title: '씬 삭제(휴지통으로)' });
     expect(all[16].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '씬 휴지통에서 되살리기' });
-    for (const phrase of ['씬 휴지통', 'trash_restore', '되돌리기 한 번', '「자동」에서만', '하나씩 차례로']) {
+    for (const phrase of ['씬 휴지통', 'trash_restore', '되돌리기 한 번', '「전체 허용」에서만', '하나씩 차례로']) {
       expect(all[15].description).toContain(phrase);
     }
     expect(all[16].description).toContain('scene_list 의 trash: true');
@@ -864,7 +864,7 @@ describe('연결 종류(덩어리 1 파트 1-3) — 판정표는 그대로, MCP 
     const def = fakeDef({ kind: 'delete', recovery: 'trash', humanConfirm: true });
     const v = judge(def, input, { ...ctxOf(), connection: 'mcp' }, 'edit-auto');
     const reason =
-      '지금 권한 모드(「편집 자동」)에서는 삭제 작업을 하지 않았습니다(아무것도 바뀌지 않음). 하려면 사용자가 SDStudio 에서 권한 모드를 「자동」(으)로 바꾸면 됩니다 — 도구로는 바꿀 수 없으니 사용자에게 알려 주세요.';
+      '지금 권한 모드(「편집 허용」)에서는 삭제 작업을 하지 않았습니다(아무것도 바뀌지 않음). 하려면 사용자가 SDStudio 에서 권한 모드를 「전체 허용」(으)로 바꾸면 됩니다 — 도구로는 바꿀 수 없으니 사용자에게 알려 주세요.';
     expect(v).toEqual({ verdict: 'forbidden', reason });
     expect(agentModeDenyReason('edit-auto', 'delete', 'mcp')).toBe(reason);
     // 생성(Anlas)도 같은 규칙(지금 도구는 없음)
@@ -906,17 +906,16 @@ describe('연결 종류(덩어리 1 파트 1-3) — 판정표는 그대로, MCP 
 
   test('모드 설명 — 「자동」은 지금 되는 일(편집·휴지통 삭제, 「생성 맡기기」를 켜 둔 경우의 생성 시작·멈춤), 편집 자동은 연결 종류에 따라', () => {
     expect(AGENT_MODE_INFO.auto.description).toBe(
-      '편집·만들기(프로젝트 만들기·복제)와 휴지통으로 보내는 삭제를 바로 합니다(지운 것은 휴지통에서 되살릴 수 있습니다). 생성 시작·멈춤은 아래 「생성 맡기기」를 켜 둔 경우에만 합니다.',
+      '편집·만들기·휴지통 삭제를 바로 실행합니다. 이미지 생성 시작은 아래 「생성 맡기기」를 켠 경우에만 합니다.',
     );
     // 편집 자동은 여전히 생성 시작을 하지 않는다(사용자가 시작)
-    expect(agentModeDescription('edit-auto', 'mcp')).toContain('생성 시작은 사용자가 합니다');
-    expect(AGENT_MODE_INFO.plan.description).toContain('만들 프로젝트');
-    expect(AGENT_MODE_INFO.plan.description).toContain('지울 씬·만들 프로젝트 포함');
+    expect(agentModeDescription('edit-auto', 'mcp')).toContain('이미지 생성 시작은 하지 않습니다');
+    expect(AGENT_MODE_INFO.plan.description).toContain('삭제·만들기 포함');
     expect(agentModeDescription('edit-auto', 'mcp')).toBe(AGENT_MODE_MCP_DESCRIPTIONS['edit-auto']);
     // 묶음 3 파트 3-2: 「생성」은 이미지 생성 — 만들기(프로젝트·씬 템플릿)는 편집과 같은 급
-    expect(agentModeDescription('edit-auto', 'mcp')).toContain('삭제·이미지 생성은 하지 않습니다');
-    expect(agentModeDescription('edit-auto', 'in-app')).toContain('삭제·이미지 생성은 먼저 묻습니다');
-    for (const c of ['mcp', 'in-app'] as const) expect(agentModeDescription('edit-auto', c)).toContain('편집과 만들기(프로젝트·씬 템플릿)는 바로 하고');
+    expect(agentModeDescription('edit-auto', 'mcp')).toContain('삭제와 이미지 생성 시작은 하지 않습니다');
+    expect(agentModeDescription('edit-auto', 'in-app')).toContain('삭제와 이미지 생성은 먼저 묻습니다');
+    for (const c of ['mcp', 'in-app'] as const) expect(agentModeDescription('edit-auto', c)).toContain('편집·만들기·생성 예약은 바로 실행하고');
     expect(agentModeDescription('edit-auto')).toBe(AGENT_MODE_INFO['edit-auto'].description);
     for (const m of ['plan', 'auto'] as const) expect(agentModeDescription(m, 'mcp')).toBe(AGENT_MODE_INFO[m].description);
   });
