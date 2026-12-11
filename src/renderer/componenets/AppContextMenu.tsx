@@ -10,6 +10,8 @@ import {
   FaExchangeAlt,
   FaExpand,
   FaFolderOpen,
+  FaImages,
+  FaPortrait,
   FaRedoAlt,
   FaSearchPlus,
   FaShareSquare,
@@ -27,6 +29,8 @@ import {
 } from '../models';
 import { appState } from '../models/AppService';
 import { dataUriToBase64, deleteImageFiles } from '../models/ImageService';
+import { attachOutputImagesToShared } from '../models/outputImageAttach';
+import type { OutputAttachKind } from '../models/outputImageAttach';
 import { setImageFavorites } from '../models/imageStateUndo';
 import { IMAGE_RETENTION_DAYS, SCENE_RETENTION_DAYS } from '../models/TrashService';
 import {
@@ -852,6 +856,18 @@ export const AppContextMenu = observer(() => {
     }
     appState.openExternalImage(dataUriToBase64(image), scene);
   };
+  // 생성 이미지를 공용 설정의 캐릭터 레퍼런스·바이브에 추가(2026-12-11 — outputImageAttach, PC·모바일). 잠금·순차 생성 중이면
+  // 붙이지 않고 사유를 알린다. 붙는 곳은 지금 열린 프로젝트(히스토리의 다른 프로젝트 이미지도 지금 프로젝트에 붙는다).
+  const attachImagesToShared = async (kind: OutputAttachKind, paths: (string | undefined)[]) => {
+    const session = appState.curSession;
+    const out = await attachOutputImagesToShared(
+      session,
+      kind,
+      paths.filter((p): p is string => !!p),
+      { isCurrent: (s) => appState.curSession === s },
+    );
+    appState.pushMessage(out.message, out.ok ? undefined : 'error');
+  };
   // 그리드에서 고른 이미지 메뉴(여러 장일 수 있음)는 한 장일 때만 이 두 항목을 보인다.
   const singleGalleryPath = ({ props }: any): boolean =>
     Array.isArray(props?.ctx?.path) && props.ctx.path.length === 1;
@@ -885,6 +901,10 @@ export const AppContextMenu = observer(() => {
       openImageInEditor(ctx2.path[0]);
     } else if (id === 'image-settings') {
       openImageSettings(ctx2.path[0], ctx2.scene);
+    } else if (id === 'attach-reference') {
+      attachImagesToShared('reference', ctx2.path);
+    } else if (id === 'attach-vibe') {
+      attachImagesToShared('vibe', ctx2.path);
     }
   };
   const handleImageItemClick2 = ({ id, props }: any) => {
@@ -917,6 +937,10 @@ export const AppContextMenu = observer(() => {
       if (props.ctx.path?.length === 1) openImageInEditor(props.ctx.path[0]);
     } else if (id === 'image-settings') {
       if (props.ctx.path?.length === 1) openImageSettings(props.ctx.path[0], props.ctx.scene);
+    } else if (id === 'attach-reference') {
+      attachImagesToShared('reference', props.ctx.path ?? []);
+    } else if (id === 'attach-vibe') {
+      attachImagesToShared('vibe', props.ctx.path ?? []);
     }
   };
   const exportStyle = async (ctx: StyleContextAlt) => {
@@ -1009,6 +1033,10 @@ export const AppContextMenu = observer(() => {
       openImageInEditor(ctx.entry.path);
     } else if (id === 'image-settings') {
       historyImageSettings(ctx);
+    } else if (id === 'attach-reference') {
+      attachImagesToShared('reference', [ctx.entry.path]);
+    } else if (id === 'attach-vibe') {
+      attachImagesToShared('vibe', [ctx.entry.path]);
     } else if (id === 'save-global') {
       // 그리드·이미지 메뉴와 같은 함수(appState.saveImageAsGlobalPreset 경유)
       saveImageAsGlobalPreset({ path: ctx.entry.path });
@@ -1199,6 +1227,13 @@ export const AppContextMenu = observer(() => {
         <Item id="image-settings" onClick={handleImageItemClick2} hidden={(p) => !singleGalleryPath(p)}>
           <MenuItemLabel icon={<ActionIcon id="gen-settings" size={I} />}>생성 설정 적용</MenuItemLabel>
         </Item>
+        {/* 공용 설정의 레퍼런스·바이브에 추가(2026-12-11) — 여러 장을 골랐으면 한 번에. 세 이미지 메뉴 공통·같은 자리 */}
+        <Item id="attach-reference" onClick={handleImageItemClick2}>
+          <MenuItemLabel icon={<FaPortrait size={I} />}>캐릭터 레퍼런스에 추가</MenuItemLabel>
+        </Item>
+        <Item id="attach-vibe" onClick={handleImageItemClick2}>
+          <MenuItemLabel icon={<FaImages size={I} />}>바이브에 추가</MenuItemLabel>
+        </Item>
         <Separator />
         <Item id="save-global" onClick={handleImageItemClick2}>
           <MenuItemLabel icon={<ActionIcon id="copy-to-global" size={I} />}>글로벌 프리셋으로 복사</MenuItemLabel>
@@ -1241,6 +1276,12 @@ export const AppContextMenu = observer(() => {
         <Item id="image-settings" onClick={handleImageItemClick}>
           <MenuItemLabel icon={<ActionIcon id="gen-settings" size={I} />}>생성 설정 적용</MenuItemLabel>
         </Item>
+        <Item id="attach-reference" onClick={handleImageItemClick}>
+          <MenuItemLabel icon={<FaPortrait size={I} />}>캐릭터 레퍼런스에 추가</MenuItemLabel>
+        </Item>
+        <Item id="attach-vibe" onClick={handleImageItemClick}>
+          <MenuItemLabel icon={<FaImages size={I} />}>바이브에 추가</MenuItemLabel>
+        </Item>
         <Separator />
         <Item id="save-global" onClick={handleImageItemClick}>
           <MenuItemLabel icon={<ActionIcon id="copy-to-global" size={I} />}>글로벌 프리셋으로 복사</MenuItemLabel>
@@ -1279,6 +1320,12 @@ export const AppContextMenu = observer(() => {
         )}
         <Item id="image-settings" onClick={handleHistoryItemClick}>
           <MenuItemLabel icon={<ActionIcon id="gen-settings" size={I} />}>생성 설정 적용</MenuItemLabel>
+        </Item>
+        <Item id="attach-reference" onClick={handleHistoryItemClick}>
+          <MenuItemLabel icon={<FaPortrait size={I} />}>캐릭터 레퍼런스에 추가</MenuItemLabel>
+        </Item>
+        <Item id="attach-vibe" onClick={handleHistoryItemClick}>
+          <MenuItemLabel icon={<FaImages size={I} />}>바이브에 추가</MenuItemLabel>
         </Item>
         <Separator />
         {/* 그리드·이미지 메뉴와 같은 항목·자리(「생성 설정 적용」 뒤 구분선 다음, 2026-11-22). PC·모바일 공통 */}

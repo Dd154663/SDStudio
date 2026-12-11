@@ -261,6 +261,8 @@ export const UNDO_TEXT = {
   vibeValue: '바이브 값 변경',
   vibeRemove: '바이브 이미지 삭제',
   referenceAdd: '캐릭터 레퍼런스 추가',
+  // 생성 이미지 여러 장을 한 번에 붙일 때(이미지 메뉴 「캐릭터 레퍼런스에 추가」·「바이브에 추가」 — outputImageAttach, 1장이면 위 이름표 그대로)
+  imagesAddedMany: (base: string, count: number) => `${base} ${count}장`,
   referenceValue: '캐릭터 레퍼런스 값 변경',
   referenceRemove: '캐릭터 레퍼런스 삭제',
   appliedPresetRemove: (names: readonly string[]) =>
@@ -381,6 +383,13 @@ export const UNDO_TEXT = {
   // image_attach 의 edit_references 만 있는 호출(붙이는 것 없이 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기)
   agentReferenceEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스 고치기: ${name}`,
   agentReferenceEdit: (count: number) => `에이전트: 레퍼런스 값 변경 ${count}개`,
+  // image_attach 의 바이브(2026-12-10 — add_vibes·edit_vibes). 캐릭터 프리셋에 붙이기는 위 agentImageAttachPreset 그대로
+  agentVibeAdd: (count: number) => `에이전트: 바이브 추가 ${count}장`,
+  agentImageAddShared: (refs: number, vibes: number) => `에이전트: 레퍼런스 ${refs}장·바이브 ${vibes}장 추가`,
+  agentVibeEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 바이브 고치기: ${name}`,
+  agentImageEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스·바이브 고치기: ${name}`,
+  agentVibeEdit: (count: number) => `에이전트: 바이브 값 변경 ${count}개`,
+  agentImageValueEdit: (count: number) => `에이전트: 레퍼런스·바이브 값 변경 ${count}개`,
   // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
   agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
   agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,
@@ -438,6 +447,15 @@ export const UNDO_TEXT = {
   // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값(image_mark — 한 호출 = 1항목, imageStateUndo.markImagesRecorded 의 묶음 이름표)
   agentImageMark: (sceneNames: readonly string[]) =>
     sceneNames.length === 1 ? `에이전트: 이미지 즐겨찾기·북마크: ${sceneNames[0]}` : `에이전트: 이미지 즐겨찾기·북마크 ${sceneNames.length}개 씬`,
+  // 이미지 복제·복사(image_use copy — 한 호출 = 1항목, copyImagesRecorded 의 copyLabel)
+  agentImageCopy: (kind: 'duplicate' | 'copy', count: number, sceneName: string) =>
+    kind === 'duplicate' ? `에이전트: 이미지 복제 ${count}장: ${sceneName}` : `에이전트: 이미지 ${count}장 복사: ${sceneName}`,
+  // 생성 이미지로 새 변형 씬(image_use new_variant — 한 호출 = 1항목, recordScenesCreated 의 이름표)
+  agentVariantSceneCreate: (names: readonly string[]) =>
+    names.length === 1 ? `에이전트: 변형 씬 생성: ${names[0]}` : `에이전트: 변형 씬 생성 ${names.length}개`,
+  // 변형 씬의 원본 이미지·마스크·Focused 영역 바꾸기(image_attach 의 variant — 한 호출 = 1항목, editVariantScenesFields 의 이름표)
+  agentVariantImageAttach: (names: readonly string[]) =>
+    names.length === 1 ? `에이전트: 변형 씬 이미지·영역: ${names[0]}` : `에이전트: 변형 씬 이미지·영역 ${names.length}개`,
   // 이미지를 이미지 휴지통으로(delete 의 target: image — 지운 이미지 전부 = 1항목, 바깥 묶음의 이름표. 안쪽은 화면과 같은 imageDelete)
   agentImageBinned: (count: number, sceneNames: readonly string[]) =>
     sceneNames.length === 1

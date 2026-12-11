@@ -1140,14 +1140,7 @@
   "coverageOutside": {
     "about": "agentCoverage.json 에서 later A5·A6 로 적힌 줄 중 위 표의 어느 행도 가리키지 않는 것 — 61건 밖인 이유.",
     "reasons": {
-      "menu:GallaryImage:copy": "다른 씬으로 이미지 복사 — 겹치지 않는 이름의 새 파일(없애거나 덮지 않음)",
-      "menu:Image:copy": "다른 씬으로 이미지 복사 — 겹치지 않는 이름의 새 파일(없애거나 덮지 않음)",
-      "recorded:copyImagesRecorded": "이미지 복사(기록) — 새 파일",
-      "menu:GallaryImage:duplicate": "이미지 복제 — 새 파일",
-      "menu:Image:duplicate": "이미지 복제 — 새 파일",
-      "menu:GallaryImage:transform": "결과 이미지로 변형 씬 만들기 — 새 씬·새 파일",
       "menu:Scene:variant-apply-mask": "마스크 적용 대량 흐름 — 새 파일 저장 + 경로 기록(옛 파일은 남김, 조사 A 5절)",
-      "menu:Scene:variant-attach-image": "이미지 첨부 대량 흐름 — 새 파일 저장 + 경로 기록(조사 A 5절)",
       "undo:recordImageOrder": "이미지 순서 — 되돌리기 기록되는 배열(파일을 없애지 않음)"
     }
   }

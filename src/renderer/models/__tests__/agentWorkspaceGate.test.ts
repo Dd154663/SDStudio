@@ -394,7 +394,8 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
   test('실제 등록부: scope 칸은 project_list·project_open·project_create(복제는 source 인자 — 통폐합 1군)·project_folder(묶음 3 — workspace)와 job_status·job_cancel(파트 3-6)·project_batch_create 만, annotations 칸은 project_open·job_cancel(읽기 전용 표시 끔)만, create 종류 정의는 만들기 둘(project_create·project_batch_create)만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
     // 시작 도구 묶음 — queue_run(큐 전체 — 열린 프로젝트와 무관)도 workspace
     const workspace = ['project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'queue_run'];
-    const creates = ['project_create', 'project_batch_create'];
+    // image_use(생성 이미지로 복제·복사·새 변형 씬 — 열린 프로젝트 범위의 만들기, 2026-12-10)
+    const creates = ['project_create', 'project_batch_create', 'image_use'];
     const readOnlyOff = ['project_open', 'job_cancel'];
     // 범위를 입력으로 정하는 정의(휴지통이 있는 삭제 묶음 2026-12-06) — 삭제·되살리기 둘뿐. target: project 만 workspace, 그 밖은 project.
     const byInput = ['delete', 'trash_restore'];

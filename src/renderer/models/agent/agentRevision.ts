@@ -16,7 +16,8 @@
 //     다만 캐릭터 레퍼런스(characterReferences)는 개수 + 항목별 종류·세기·켬끔·fromPreset(2026-12-05 — image_attach 의
 //     edit_references 가 고치는 값이라 읽은 뒤 사람이 바꾸면 번호가 달라져야 함). 재료 글 = `["<references:N>",[항목...]]`,
 //     항목 = agentReadShared.referenceViewsOf 의 { index, referenceType, strength, enabled, fromPreset? }(읽기의 items 와 같은 값).
-//     경로·info·fidelity·같은 옷은 넣지 않는다. 바이브(vibes)는 종전대로 `"<references:N>"`.
+//     경로·info·fidelity·같은 옷은 넣지 않는다. 바이브(vibes)는 2026-12-10(image_attach 의 edit_vibes)부터 개수 + 항목별
+//     정보 추출·세기·fromPreset(agentReadShared.vibeViewsOf — 읽기의 items 와 같은 값) — 재료 글 = `["<references:N>",[항목...]]`.
 
 import {
   CHARACTER_REFERENCE_LIST_KEY,
@@ -27,6 +28,8 @@ import {
   looksLikeBinary,
   plainOfWorkflowObject,
   referenceViewsOf,
+  VIBE_LIST_KEY,
+  vibeViewsOf,
 } from './agentReadShared';
 import { lastIssuedProjectPart, noteIssuedRevisions, wasRevisionIssued } from './agentRevisionMemory';
 
@@ -63,6 +66,7 @@ export function canonicalString(value: unknown, key = '', depth = 0): string {
     return present ? '"<image>"' : '"<no-image>"';
   }
   if (REFERENCE_LIST_KEYS.has(key) && Array.isArray(value)) {
+    if (key === VIBE_LIST_KEY) return `["<references:${value.length}>",${canonicalString(vibeViewsOf(value), '', depth + 1)}]`;
     if (key !== CHARACTER_REFERENCE_LIST_KEY) return `"<references:${value.length}>"`;
     return `["<references:${value.length}>",${canonicalString(referenceViewsOf(value), '', depth + 1)}]`;
   }
@@ -440,6 +444,7 @@ export interface RevisionCharacterPreset {
  * 파일이 바뀌어도 번호가 바뀌게(읽기 결과에는 내보내지 않음 — 해시 재료로만).
  * edit_references(2026-12-05 빈 곳 메우기 1차)부터 **레퍼런스 항목별 종류·세기·켬끔**(references = referenceViewsOf — 읽기의 references 와
  * 같은 값)도 재료에 넣는다 — 읽은 뒤 사람이 세기를 바꾸면 번호가 달라져 낡은 편집이 거부되게.
+ * add_vibes·edit_vibes(2026-12-10)부터 **바이브 파일 이름 목록과 항목별 정보 추출·세기**(vibeViewsOf)도 같은 까닭으로 넣는다.
  */
 export function characterPresetListRevision(
   project: RevisionProject,
@@ -464,6 +469,9 @@ export function characterPresetListRevision(
       ? p.characterReferences.map((r) => text((r as { path?: unknown } | null)?.path))
       : [],
     references: Array.isArray(p.characterReferences) ? referenceViewsOf(p.characterReferences) : [],
+    // 바이브(2026-12-10 — image_attach 의 add_vibes·edit_vibes): 파일 이름 목록과 항목별 정보 추출·세기(읽기의 vibeItems 와 같은 값)
+    vibeFiles: Array.isArray(p.vibes) ? p.vibes.map((v) => text((v as { path?: unknown } | null)?.path)) : [],
+    vibeItems: Array.isArray(p.vibes) ? vibeViewsOf(p.vibes) : [],
   }));
   return makeRevision(project, { kind: 'characterPresets', rows, workflow, applied: Array.from(applied) });
 }

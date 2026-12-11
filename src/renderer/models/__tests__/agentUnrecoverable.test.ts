@@ -361,7 +361,9 @@ describe('④ 분류표 연결 — later A5·A6 줄은 표의 행을 가리키�
   test('A5·A6 줄마다 행 또는 사유', () => {
     // 2026-12-06 휴지통이 있는 삭제 1단계 — 프로젝트 삭제·복원 다섯 줄이 later A5 에서 by(delete·trash_restore)로 옮겨 가 48 → 43
     // 2026-12-08 묶음 5 파트 2 — 이미지 삭제·이미지 휴지통 복원 아홉 줄(A5)이 delete·trash_restore 로, 이미지 즐겨찾기·북마크 열 줄(A6)이 image_mark 로 옮겨 가 43 → 24
-    expect(later.length).toBeGreaterThanOrEqual(24);
+    // 2026-12-10 image_use — 이미지 복제·복사 다섯 줄(A6)이 image_use 로, 1회 이미지 변형(transform) 한 줄은 생성 쪽(A7)으로 고쳐 24 → 18
+    // 2026-12-10 image_attach 의 variant — 변형 씬 이미지 첨부 한 줄(A6, 61건 밖 사유가 있던 줄)이 image_attach 로 옮겨 가 18 → 17
+    expect(later.length).toBeGreaterThanOrEqual(17);
     expect(later.filter((k) => !fromRows.has(k) && !(k in OUTSIDE)).map((k) => `${k}: 표의 행 coverage 에 넣거나 coverageOutside 에 61건 밖 사유를 적으세요`)).toEqual([]);
   });
 

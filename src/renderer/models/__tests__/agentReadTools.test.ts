@@ -129,6 +129,8 @@ describe('정의', () => {
       'image_view',
       // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
       'image_mark',
+      // 생성 이미지로 새것 만들기(맨 뒤)
+      'image_use',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -717,7 +719,8 @@ describe('다리 요청 처리', () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
     // 묶음 4 — queue_edit 를 더해 28, 시작 도구 묶음 — queue_run 을 더해 29, 묶음 5 파트 1 — image_view 를 더해 30
-    expect(list.ok && (list.result as any).tools).toHaveLength(31);
+    // image_use 를 더해 32
+    expect(list.ok && (list.result as any).tools).toHaveLength(32);
     const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);

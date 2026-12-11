@@ -81,6 +81,11 @@ export interface DeleteUndoOptions {
    * 이 기록의 「다시 실행」(다시 휴지통으로)도 같은 표시로 넣는다. 사람 호출은 넘기지 않는다(예전과 같은 호출).
    */
   origin?: TrashOrigin;
+  /**
+   * 이미지 복사 기록(copyImagesRecorded)의 이름표를 바꿀 때(2026-12-10 — 에이전트 image_use 의 copy 만 넘긴다, 머리 「에이전트: 」).
+   * 사람 호출은 넘기지 않는다(예전과 같은 이름표). 인자 = 만든 장 수, 대상 씬 이름.
+   */
+  copyLabel?: (count: number, sceneName: string) => string;
 }
 
 function imageOpsOf(opts: DeleteUndoOptions): ImageFileOps {
@@ -528,8 +533,9 @@ export async function copyImagesRecorded(
   if (r.created.length > 0 && service.canRecord(session) && sceneInSession(session, target)) {
     flushSceneFieldEdit();
     const n = r.created.length;
-    const label =
-      kind === 'duplicate'
+    const label = opts.copyLabel
+      ? opts.copyLabel(n, target.name)
+      : kind === 'duplicate'
         ? UNDO_TEXT.imageDuplicate(n, target.name)
         : kind === 'copy'
           ? UNDO_TEXT.imageCopyTo(n, target.name)

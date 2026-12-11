@@ -87,6 +87,37 @@ export function referenceViewsOf(list: readonly unknown[]): AgentReferenceView[]
     };
   });
 }
+/** 바이브 목록 칸(공용 설정·변형 씬 프리셋·캐릭터 프리셋 — 칸 이름이 모두 이것) */
+export const VIBE_LIST_KEY = 'vibes';
+
+/** 바이브 항목 하나의 읽기 모양(2026-12-10 — image_attach 의 edit_vibes 가 고칠 지금 값). 경로·이미지는 내보내지 않는다 */
+export interface AgentVibeView {
+  /** 목록 안 번호(0부터) — image_attach 의 edit_vibes.index */
+  index: number;
+  /** 정보 추출 */
+  info: number;
+  strength: number;
+  /** 캐릭터 프리셋 적용으로 실린 항목이면 그 프리셋 이름(공용 설정) */
+  fromPreset?: string;
+}
+
+/**
+ * 바이브 목록 → 항목별 읽기 모양(referenceViewsOf 의 바이브 판). 읽기(sanitizeForAgent·preset_detail 의 characterPresets)와 개정 번호
+ * 재료가 같은 함수. 값이 없거나 꼴이 틀리면 VibeItem 의 처음 값(0). 원본은 읽기만 한다.
+ */
+export function vibeViewsOf(list: readonly unknown[]): AgentVibeView[] {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return Array.from(list).map((r, index) => {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+    const from = o.fromPreset;
+    return {
+      index,
+      info: num(o.info),
+      strength: num(o.strength),
+      ...(typeof from === 'string' && from.length > 0 ? { fromPreset: from } : {}),
+    };
+  });
+}
 const MAX_PLAIN_STRING = 20_000;
 const MAX_DEPTH = 8;
 
@@ -136,6 +167,8 @@ export function sanitizeForAgent(value: unknown, key = '', depth = 0): unknown {
   if (REFERENCE_LIST_KEYS.has(key) && Array.isArray(value)) {
     // 캐릭터 레퍼런스는 항목별 종류·세기·켬끔도(image_attach 의 edit_references 가 고칠 지금 값) — 경로·이미지는 여전히 빼고
     if (key === CHARACTER_REFERENCE_LIST_KEY) return { omitted: 'references', count: value.length, items: referenceViewsOf(value) };
+    // 바이브도 항목별 정보 추출·세기(image_attach 의 edit_vibes, 2026-12-10)
+    if (key === VIBE_LIST_KEY) return { omitted: 'references', count: value.length, items: vibeViewsOf(value) };
     return { omitted: 'references', count: value.length };
   }
   if (typeof value === 'string') {

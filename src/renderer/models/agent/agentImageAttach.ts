@@ -3,13 +3,27 @@
 //
 // · 사용자 결정(2026-12-05): 바깥 파일 불러오기를 **이미지 파일에 한해** 연다(실제로 이미지로 열리는 파일만, 복사만, 원본 불변, 크기 상한).
 //   방식 = PC 의 절대 경로 인자. 자리 = 캐릭터 프리셋의 대표 이미지·레퍼런스, 공용 설정(지금 고른 작업 종류의 presetShareds)의 레퍼런스.
-//   바이브·변형 씬 원본/마스크·글로벌 프리셋은 범위 밖. 삭제는 없다(레퍼런스는 더하기만, 대표 이미지는 바꾸기만 — 옛 파일은 디스크에
+//   글로벌 프리셋은 범위 밖(변형 씬 원본·마스크·Focused 영역은 아래 ③ — variant). 삭제는 없다(레퍼런스·바이브는 더하기만, 대표 이미지는 바꾸기만 — 옛 파일은 디스크에
 //   남고 되돌리기로 돌아옴). 그래서 정의에 바깥 파일 가져오기 예외(external-import)를 달지 않는다(달면 관문이 닫음).
+// · 사용자 결정(2026-12-10): ① 출처에 「생성 이미지」를 더한다 — 경로를 받던 자리(representative_image·add_references·add_vibes) 모두에서
+//   { scene, name, type? }(그 씬의 지금 이미지 목록에 있는 맨 파일 이름 — 묶음 5 와 같은 부작용 없는 읽기 deps.getOutputs, 휴지통의 것은
+//   목록에 없음). 한 항목은 경로 아니면 생성 이미지 하나만. 경로는 앱 쪽이 경로 관문(projectPath)으로 만들고 프로젝트 데이터 읽기로 읽는다
+//   (main 의 read-external-image 길이 아님). 읽은 뒤의 검사·저장·대입은 바깥 파일과 같은 흐름(원본은 복사만).
+//   ② 바이브를 연다(add_vibes·edit_vibes — 레퍼런스와 같은 모양, 빼기는 없음). 대상 = 사람 화면이 바이브를 받는 곳 전부: 공용 설정
+//   (이미지생성 작업 종류의 vibeSet 칸)과 캐릭터 프리셋(편집기의 바이브 칸). 판정은 화면과 같이(vibeEditorSpec — 앱 쪽이 model.vibe 로
+//   넘김): 공용 설정은 바이브를 받지 않는 모델(V5 계열)이면 거부, V4.5 계열은 이 호출 뒤 보낼 캐릭터 레퍼런스가 있으면 거부(화면의 바이브
+//   버튼 잠금). 캐릭터 프리셋의 바이브 칸은 화면이 잠그지 않으므로 모델로 막지 않는다. 세기·정보 추출은 0~1·소수 둘째 자리(슬라이더).
+//   켬끔 칸·장 수 상한은 화면에 없다(한 호출 장 수 상한만). 바이브 인코딩 비용은 결과의 사실 한 줄(IMAGE_ATTACH_VIBE_NOTE)뿐 — 경고·
+//   확인·거절 사유로 쓰지 않는다.
+// · 사용자 결정(2026-12-10): ③ 변형 씬 대상(variant — 원본 이미지·마스크·Focused 영역)을 연다. 다른 칸과 섞지 않는 별도 입력이고
+//   (섞으면 입력 단계에서 거부 — parseImageAttachCall), 준비·실행·결과는 agentImageAttachVariant.ts(출처 읽기·검사는 이 파일의 readOne).
+//   사람 화면 「일괄 이미지 첨부」의 씬 대입 알맹이(i2iBatchFlow.assignAttachedImageToScene)를 앱 쪽이 같이 쓴다.
 // · 실행 순서(전부 아니면 전무, 한 호출 = 되돌리기 1항목 — executeAsyncWrite):
 //     1 준비(동기 — 파일을 읽기 전에 거를 것 전부): 개정 번호 / 대상 프리셋 / 사람 충돌(순차 생성 중이면 전부 거부, 프리셋 대상은 캐릭터
 //       프리셋 관리 창도) / 공용 설정 대상이면 지금 창의 프로젝트·고른 작업 종류에 공용 레퍼런스 칸(칸 정의에서 판정)·모델이 레퍼런스를
-//       받음(화면의 레퍼런스 버튼 잠금과 같은 판정 — 프리셋 안 레퍼런스는 화면이 잠그지 않으므로 모델로 막지 않는다).
-//     2 읽기·검사(기다림): 대표 이미지 → 레퍼런스 순서로 전부. 하나라도 실패하면 아무것도 저장하지 않고 칸별 사유.
+//       받음(화면의 레퍼런스 버튼 잠금과 같은 판정 — 프리셋 안 레퍼런스는 화면이 잠그지 않으므로 모델로 막지 않는다)·바이브 판정(위 ②)·
+//       생성 이미지 출처가 지금 목록에 있음(준비 때만 — 재확인에서는 보지 않음, 읽기가 실패하면 그때 사유).
+//     2 읽기·검사(기다림): 대표 이미지 → 레퍼런스 → 바이브 순서로 전부. 하나라도 실패하면 아무것도 저장하지 않고 칸별 사유.
 //     3 동기 재확인(1 전부 + 같은 프로젝트·미러·바쁨) — 틀은 기다린 뒤 재확인을 해 주지 않으므로 여기서(scene_rename 의 자리).
 //     4 저장(기다림, 사람 화면과 같은 저장 함수) → 5 동기 재확인 한 번 더(실패면 대입 없음 — 저장한 파일은 남음) → 6 대입(동기, 기록 하나).
 // · 계획 모드는 1 만(파일을 읽지 않는다).
@@ -23,8 +37,10 @@
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
-import { okResult, referenceViewsOf } from './agentReadShared';
-import type { AgentReferenceView } from './agentReadShared';
+import { okResult, referenceViewsOf, vibeViewsOf } from './agentReadShared';
+import type { AgentReferenceView, AgentVibeView } from './agentReadShared';
+import { IMAGE_NAME_MAX_LENGTH } from './agentImageView';
+import { SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   CHARACTER_PRESET_CYCLING,
   CHARACTER_PRESET_MANAGER_OPEN,
@@ -59,12 +75,23 @@ import type {
   AgentReferenceEdit,
   AgentReferenceModel,
   AgentReferenceType,
+  AgentVibeEdit,
   AgentWriteOps,
   AsyncWriteOutcome,
   Prepared,
   WriteProblem,
 } from './agentWriteShared';
-import type { AgentReadDeps, AgentSessionView } from './agentReadTools';
+import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+import { MASK_RECTS_MAX } from './agentMaskRects';
+import {
+  describeImageAttachVariant,
+  parseImageAttachVariant,
+  runImageAttachVariant,
+  VARIANT_MIXED,
+  variantTargetScenes,
+  variantWriterReady,
+} from './agentImageAttachVariant';
+import type { ImageAttachVariantInput } from './agentImageAttachVariant';
 
 // ── 상한 ──
 
@@ -74,8 +101,17 @@ export const IMAGE_ATTACH_MAX_BYTES = 20 * 1024 * 1024;
 export const IMAGE_ATTACH_REFERENCES_MAX = 8;
 /** 경로 글자 수 상한 */
 export const IMAGE_ATTACH_PATH_MAX_LENGTH = 1000;
-/** edit_references 한 호출의 항목 수 상한 */
+/** edit_references·edit_vibes 한 호출의 항목 수 상한 */
 export const IMAGE_ATTACH_EDITS_MAX = 50;
+/** add_vibes 한 호출의 장 수 상한(화면에는 장 수 상한이 없다 — 한 호출의 읽기 양만 묶음, add_references 와 같은 수) */
+export const IMAGE_ATTACH_VIBES_MAX = 8;
+/** 바이브 세기·정보 추출의 범위 — 화면 슬라이더(vibeEditorSpec.VIBE_VALUE_MIN·MAX)와 같은 값(테스트가 대조) */
+export const IMAGE_ATTACH_VIBE_VALUE_MIN = 0;
+export const IMAGE_ATTACH_VIBE_VALUE_MAX = 1;
+/** variant(변형 씬) 한 호출의 항목 수 상한 */
+export const IMAGE_ATTACH_VARIANT_MAX = 20;
+/** 생성 이미지 출처의 씬 종류 */
+export const IMAGE_ATTACH_OUTPUT_TYPES = ['scene', 'inpaint'] as const;
 
 // ── 문구 ──
 
@@ -87,6 +123,9 @@ export const IMAGE_ATTACH_PREVIEW_NOTE = '파일은 아직 읽지 않았습니�
 export const IMAGE_ATTACH_APPLIED_NOTE =
   '적용 중인 프리셋입니다 — 적용분에는 반영되지 않습니다. character_preset_write 의 apply 에 넣어 다시 부르세요';
 export const IMAGE_ATTACH_ANLAS_NOTE = '레퍼런스는 생성할 때 장마다 추가 Anlas 가 듭니다.';
+/** 바이브 비용의 사실 한 줄(2026-12-10 — 경고·확인·거절 사유로 쓰지 않는다). 인코딩 캐시 열쇠 = 파일 + 정보 추출 값(TaskHandlers) */
+export const IMAGE_ATTACH_VIBE_NOTE =
+  '바이브는 붙일 때가 아니라 그 바이브로 처음 생성할 때(정보 추출 값을 바꾸면 다시) 한 번 인코딩하며, 그때 Anlas 가 듭니다.';
 export const IMAGE_ATTACH_FILES_LEFT =
   '이미 저장한 이미지 파일은 프로젝트 폴더에 남습니다(어디에도 쓰이지 않음 — 사람이 화면에서 이미지를 고른 뒤 취소한 때와 같음).';
 export const IMAGE_ATTACH_UNDO_NOTE =
@@ -100,8 +139,10 @@ export const ASSIGN_FAILED_HEAD = '붙이지 못해 아무것도 바꾸지 않�
 
 const MB = (n: number) => `${(n / (1024 * 1024)).toFixed(1)}MB`;
 
-/** 읽기 실패 사유 → 문구 */
-export function imageReadReasonText(out: Extract<AgentImageReadOutcome, { ok: false }>): string {
+/** 읽기 실패 사유 → 문구. output = 생성 이미지 출처({ scene, name }) */
+export function imageReadReasonText(out: Extract<AgentImageReadOutcome, { ok: false }>, output = false): string {
+  if (output && out.reason === 'missing') return '그 씬의 이미지 폴더에 그 파일이 없습니다(그사이 지워졌을 수 있음). 이미지 목록을 다시 읽으세요.';
+  if (output && out.reason === 'not-image') return '내용이 PNG·JPEG·WebP 이미지가 아닙니다.';
   switch (out.reason) {
     case 'not-absolute':
       return 'PC 의 절대 경로가 아닙니다(예: C:\\Users\\이름\\Pictures\\a.png).';
@@ -145,7 +186,7 @@ export const IMAGE_ATTACH_OPTIONS_NO_MODEL =
 export const IMAGE_ATTACH_EDIT_NO_MODEL =
   '생성 모델을 확인하지 못해 종류·세기를 고칠 수 없습니다 — enabled 만 고치거나, 사용자에게 알린 뒤 다시 시도하세요.';
 export const IMAGE_ATTACH_ENABLE_NOTE = '켜진 레퍼런스는 생성 이미지 한 장마다 Anlas 를 더 씁니다.';
-export const IMAGE_ATTACH_NO_CHANGE = 'edit_references 의 값이 모두 지금 값과 같아 바뀐 것이 없습니다(되돌리기 기록 없음).';
+export const IMAGE_ATTACH_NO_CHANGE = 'edit_references·edit_vibes 의 값이 모두 지금 값과 같아 바뀐 것이 없습니다(되돌리기 기록 없음).';
 
 const costumeReason = (name: string) =>
   `지금 생성 모델(${name})은 의상(costume) 레퍼런스를 받지 않습니다 — SDStudio 화면에서도 이 모델에서는 종류에 「의상」이 없습니다. 다른 종류를 쓰세요.`;
@@ -242,13 +283,97 @@ export function referenceEditChanges(edits: readonly ImageAttachEdit[], current:
   });
 }
 
+// ── 바이브 판정(화면과 같은 판정 — vibeEditorSpec) ──
+
+export const IMAGE_ATTACH_VIBE_NO_MODEL =
+  '생성 모델이 바이브를 받는지 확인하지 못해 공용 설정의 바이브를 붙이거나 고치지 않았습니다. 캐릭터 프리셋의 바이브(character_preset)는 모델과 무관합니다.';
+
+/** 공용 설정의 바이브 버튼이 잠기는 사유(화면 VibeButton 의 잠금과 같음) */
+export function imageAttachVibeLockReason(kind: 'no-vibe' | 'references', name: string): string {
+  return kind === 'no-vibe'
+    ? `지금 생성 모델(${name})은 바이브를 받지 않습니다 — SDStudio 화면에서도 이 모델에서는 공용 설정의 바이브 버튼이 잠겨 있어 붙이거나 고치지 않았습니다. 캐릭터 프리셋의 바이브(character_preset)는 모델과 무관합니다.`
+    : `지금 생성 모델(${name})은 켜진 캐릭터 레퍼런스가 있으면 바이브를 쓰지 않습니다 — SDStudio 화면에서도 그때는 공용 설정의 바이브 버튼이 잠겨 있어 붙이거나 고치지 않았습니다(이 호출로 더하거나 고친 레퍼런스까지 셈). 공용 설정의 레퍼런스를 모두 끈 뒤 하거나, 캐릭터 프리셋(character_preset)에 붙이세요.`;
+}
+
+/**
+ * 이 호출 뒤 공용 설정에서 이 모델로 실제 보낼 캐릭터 레퍼런스 수(화면의 referencesForModel 과 같은 조건 — 모델이 레퍼런스를 받고, 켜져 있고,
+ * 의상은 의상을 받는 모델에서만). current = 더하기 전 목록, changes = 고칠 칸, added = 더할 항목(종류를 안 주면 기본 종류 — 의상이 아님).
+ */
+export function activeReferencesAfter(
+  current: readonly AgentReferenceView[],
+  changes: readonly AgentReferenceEdit[],
+  added: readonly ImageAttachReference[],
+  model: AgentReferenceModel,
+): number {
+  if (!model.supported) return 0;
+  const sendable = (type: string | undefined, enabled: boolean) => enabled && (type !== 'costume' || model.outfit);
+  const kept = current.filter((v) => {
+    const c = changes.find((x) => x.index === v.index);
+    return sendable(c?.referenceType ?? v.referenceType, c?.enabled ?? v.enabled);
+  }).length;
+  return kept + added.filter((r) => sendable(r.referenceType, true)).length;
+}
+
+/** edit_vibes 의 검사 — 번호가 목록 안인가(값의 범위는 입력 단계에서 봤다) */
+export function vibeEditProblems(edits: readonly ImageAttachVibeEdit[], current: readonly AgentVibeView[]): WriteProblem[] {
+  return edits.flatMap((e, i): WriteProblem[] =>
+    current[e.index]
+      ? []
+      : [
+          {
+            item: `edit_vibes[${i}].index`,
+            reason:
+              current.length === 0
+                ? `${e.index} 번 바이브가 없습니다 — 이 목록에는 바이브가 없습니다.`
+                : `${e.index} 번 바이브가 없습니다 — 지금 ${current.length}개(0~${current.length - 1}). 다시 읽어 번호를 확인하세요.`,
+          },
+        ],
+  );
+}
+
+/** 바이브 편집 중 지금 값과 다른 칸만 남긴 것(바뀌는 칸이 없는 항목은 빠짐) */
+export function vibeEditChanges(edits: readonly ImageAttachVibeEdit[], current: readonly AgentVibeView[]): AgentVibeEdit[] {
+  return edits.flatMap((e): AgentVibeEdit[] => {
+    const cur = current[e.index];
+    if (!cur) return [];
+    const change: AgentVibeEdit = {
+      index: e.index,
+      ...(e.strength !== undefined && e.strength !== cur.strength ? { strength: e.strength } : {}),
+      ...(e.info !== undefined && e.info !== cur.info ? { info: e.info } : {}),
+    };
+    return Object.keys(change).length > 1 ? [change] : [];
+  });
+}
+
 // ── 1. 입력 검증 ──
 
+/** 생성 이미지 출처 — 그 씬(type 의 목록)의 지금 이미지 목록에 있는 맨 파일 이름 */
+export interface ImageAttachOutput {
+  scene: string;
+  name: string;
+  type: (typeof IMAGE_ATTACH_OUTPUT_TYPES)[number];
+}
+
+/** 이미지 출처 — PC 파일 경로 아니면 생성 이미지, 둘 중 하나 */
+export type ImageAttachSource = { path: string; output?: undefined } | { output: ImageAttachOutput; path?: undefined };
+
 /** 더할 레퍼런스 하나 — 종류·세기를 주지 않으면 SDStudio 의 새 레퍼런스 기본값 */
-export interface ImageAttachReference {
-  path: string;
+export type ImageAttachReference = ImageAttachSource & {
   referenceType?: AgentReferenceType;
   strength?: number;
+};
+
+/** 더할 바이브 하나 — 세기·정보 추출을 주지 않으면 SDStudio 의 새 바이브 기본값 */
+export type ImageAttachVibe = ImageAttachSource & {
+  strength?: number;
+  info?: number;
+};
+
+/** 이미 붙은 바이브 하나 고치기 — index = 읽기의 번호(더하기 전 목록), 세기·정보 추출 중 하나 이상(화면에 켬끔 칸은 없다) */
+export interface ImageAttachVibeEdit {
+  index: number;
+  strength?: number;
+  info?: number;
 }
 
 /** 이미 붙은 레퍼런스 하나 고치기 — index = 읽기의 번호(더하기 전 목록), 나머지 칸은 하나 이상 */
@@ -262,14 +387,32 @@ export interface ImageAttachEdit {
 export interface ImageAttachInput {
   revision: string;
   characterPreset?: string;
-  representativeImage?: string;
+  representativeImage?: ImageAttachSource;
   addReferences: ImageAttachReference[];
   /** 고치기(없으면 칸 자체가 없음 — 옛 모양과 같은 값) */
   editReferences?: ImageAttachEdit[];
+  /** 바이브 더하기·고치기(2026-12-10 — 없으면 칸 자체가 없음) */
+  addVibes?: ImageAttachVibe[];
+  editVibes?: ImageAttachVibeEdit[];
 }
 
 /** 같은 경로 판정용 열쇠(Windows 는 대소문자·구분자를 가리지 않음) */
 const pathKey = (p: string) => p.replace(/\\/g, '/').toLowerCase();
+
+/** 같은 출처 판정용 열쇠(경로는 대소문자·구분자 무시, 생성 이미지는 종류·씬·파일 이름) */
+const sourceKey = (s: ImageAttachSource) =>
+  s.output ? `output\n${s.output.type}\n${s.output.scene}\n${s.output.name}` : `path\n${pathKey(s.path)}`;
+
+/** 결과·문구에 보일 출처(경로는 그대로, 생성 이미지는 { scene, name, type }) */
+export function sourceView(s: ImageAttachSource): string | ImageAttachOutput {
+  return s.output ? { ...s.output } : s.path;
+}
+
+/** 칸별 사유 앞에 붙일 출처 글 */
+export function sourceLabel(s: ImageAttachSource): string {
+  if (!s.output) return s.path;
+  return `${s.output.type === 'inpaint' ? '변형 씬' : '씬'} ${s.output.scene} / ${s.output.name}`;
+}
 
 function pathOf(value: unknown, where: string): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > IMAGE_ATTACH_PATH_MAX_LENGTH) {
@@ -278,26 +421,146 @@ function pathOf(value: unknown, where: string): string {
   return value;
 }
 
-const REFERENCE_KEYS: readonly string[] = ['path', 'referenceType', 'strength'];
+const SOURCE_KEYS: readonly string[] = ['path', 'scene', 'name', 'type'];
+const REFERENCE_KEYS: readonly string[] = SOURCE_KEYS.concat(['referenceType', 'strength']);
+const VIBE_KEYS: readonly string[] = SOURCE_KEYS.concat(['strength', 'info']);
 const REFERENCE_TYPE_LIST = AGENT_REFERENCE_TYPES.join('·');
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** 생성 이미지의 파일 이름 — 맨 이름만(경로 구분자·상위 폴더 거부). 목록에 있는가는 준비 단계에서 */
+function outputNameOf(value: unknown, where: string): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > IMAGE_NAME_MAX_LENGTH) {
+    throw new ActionInputError(`${where}.name 은 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
+  }
+  if (/[\\/]/.test(value) || value === '.' || value === '..') {
+    throw new ActionInputError(`${where}.name 은 파일 이름만 씁니다(경로 구분자·상위 폴더 없이 — scene_list 의 images 가 주는 이름).`);
+  }
+  return value;
+}
+
 /**
- * add_references 의 항목 하나. 스키마는 객체({ path, referenceType?, strength? })만 싣지만 경로 문자열도 받는다(처음 모양 — { path } 와 같음).
+ * 출처 꼴 — { path } 아니면 { scene, name, type? }, 둘 중 하나만. 문자열은 경로({ path } 와 같음 — 처음 모양).
+ * 모르는 칸은 부르는 쪽이 먼저 걸렀다.
+ */
+function sourceOf(o: Record<string, unknown>, where: string): ImageAttachSource {
+  const hasOutput = o.scene !== undefined || o.name !== undefined || o.type !== undefined;
+  if (o.path !== undefined) {
+    if (o.scene === undefined && o.name === undefined && o.type !== undefined) {
+      throw new ActionInputError(`${where}.type 은 생성 이미지(scene·name)의 씬 종류입니다 — 레퍼런스 종류는 referenceType 에 넣으세요.`);
+    }
+    if (hasOutput) {
+      throw new ActionInputError(`${where} 에는 path(PC 파일) 아니면 scene·name(생성 이미지) 중 하나만 넣으세요.`);
+    }
+    return { path: pathOf(o.path, `${where}.path`) };
+  }
+  if (!hasOutput) {
+    throw new ActionInputError(`${where}.path(PC 파일) 또는 ${where}.scene·name(생성 이미지)을 넣으세요.`);
+  }
+  const scene = o.scene;
+  if (typeof scene !== 'string' || scene.length === 0 || scene.length > SCENE_NAME_MAX_LENGTH) {
+    throw new ActionInputError(`${where}.scene 은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다(생성 이미지는 scene 과 name 을 함께).`);
+  }
+  const name = outputNameOf(o.name, where);
+  const type = o.type ?? 'scene';
+  if (typeof type !== 'string' || !(IMAGE_ATTACH_OUTPUT_TYPES as readonly string[]).includes(type)) {
+    throw new ActionInputError(`${where}.type 은 scene·inpaint 중 하나여야 합니다(생략 = scene).`);
+  }
+  return { output: { scene, name, type: type as ImageAttachOutput['type'] } };
+}
+
+/** 객체 항목의 공통 앞부분 — 객체인가·모르는 칸 */
+function itemObjectOf(value: unknown, where: string, keys: readonly string[], shape: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ActionInputError(`${where} 는 ${shape} 여야 합니다.`);
+  }
+  const o = value as Record<string, unknown>;
+  const extra = Object.keys(o).find((k) => !keys.includes(k));
+  if (extra !== undefined) {
+    throw new ActionInputError(`${where} 에 모르는 칸 「${extra}」가 있습니다 — 쓸 수 있는 칸은 ${keys.join('·')}.`);
+  }
+  return o;
+}
+
+/** 이미지 출처 칸 하나 — 경로 문자열 또는 출처 객체(representative_image·variant[].image 공용) */
+export function imageSourceArg(value: unknown, where: string): ImageAttachSource {
+  if (typeof value === 'string') return { path: pathOf(value, where) };
+  return sourceOf(itemObjectOf(value, where, SOURCE_KEYS, '경로 문자열이나 { path } 또는 { scene, name, type? }'), where);
+}
+
+/** representative_image — 경로 문자열 또는 출처 객체 */
+function representativeOf(value: unknown): ImageAttachSource {
+  return imageSourceArg(value, 'representative_image');
+}
+
+/**
+ * add_references 의 항목 하나. 스키마는 객체만 싣지만 경로 문자열도 받는다(처음 모양 — { path } 와 같음).
  * 여기서는 모양·값의 꼴만 본다 — 「의상」을 받는 모델인가·세기 상한은 모델을 아는 준비 단계에서.
  */
 function referenceOf(value: unknown, where: string): ImageAttachReference {
   if (typeof value === 'string') return { path: pathOf(value, where) };
+  const o = itemObjectOf(value, where, REFERENCE_KEYS, '{ path, referenceType?, strength? } 또는 { scene, name, type?, referenceType?, strength? }');
+  return { ...sourceOf(o, where), ...typeAndStrengthOf(o, where) };
+}
+
+/** 바이브 값 하나(세기·정보 추출) — 화면 슬라이더와 같이 0~1, 소수 둘째 자리까지 */
+function vibeValueOf(o: Record<string, unknown>, key: 'strength' | 'info', where: string): number | undefined {
+  const v = o[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < IMAGE_ATTACH_VIBE_VALUE_MIN || v > IMAGE_ATTACH_VIBE_VALUE_MAX) {
+    throw new ActionInputError(
+      `${where}.${key} 는 ${IMAGE_ATTACH_VIBE_VALUE_MIN}~${IMAGE_ATTACH_VIBE_VALUE_MAX} 의 수여야 합니다(SDStudio 화면의 바이브 슬라이더와 같은 범위).`,
+    );
+  }
+  return round2(v);
+}
+
+function vibeValuesOf(o: Record<string, unknown>, where: string): { strength?: number; info?: number } {
+  const strength = vibeValueOf(o, 'strength', where);
+  const info = vibeValueOf(o, 'info', where);
+  return { ...(strength !== undefined ? { strength } : {}), ...(info !== undefined ? { info } : {}) };
+}
+
+/** add_vibes 의 항목 하나(경로 문자열도 받음) */
+function vibeOf(value: unknown, where: string): ImageAttachVibe {
+  if (typeof value === 'string') return { path: pathOf(value, where) };
+  const o = itemObjectOf(value, where, VIBE_KEYS, '{ path, strength?, info? } 또는 { scene, name, type?, strength?, info? }');
+  return { ...sourceOf(o, where), ...vibeValuesOf(o, where) };
+}
+
+const VIBE_EDIT_KEYS: readonly string[] = ['index', 'strength', 'info'];
+
+/** edit_vibes 의 항목 하나(꼴만 — 번호가 목록 안인가는 준비 단계에서) */
+function vibeEditOf(value: unknown, where: string): ImageAttachVibeEdit {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new ActionInputError(`${where} 는 { path, referenceType?, strength? } 여야 합니다.`);
+    throw new ActionInputError(`${where} 는 { index, strength?, info? } 여야 합니다.`);
   }
   const o = value as Record<string, unknown>;
-  const extra = Object.keys(o).find((k) => !REFERENCE_KEYS.includes(k));
+  const extra = Object.keys(o).find((k) => !VIBE_EDIT_KEYS.includes(k));
   if (extra !== undefined) {
-    throw new ActionInputError(`${where} 에 모르는 칸 「${extra}」가 있습니다 — 쓸 수 있는 칸은 path·referenceType·strength.`);
+    throw new ActionInputError(`${where} 에 모르는 칸 「${extra}」가 있습니다 — 쓸 수 있는 칸은 index·strength·info(바이브에는 켬끔이 없고, 빼기·바꾸기는 없음).`);
   }
-  const path = pathOf(o.path, `${where}.path`);
-  return { path, ...typeAndStrengthOf(o, where) };
+  const index = o.index;
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
+    throw new ActionInputError(`${where}.index 는 0 이상의 정수여야 합니다(읽기의 바이브 번호).`);
+  }
+  const values = vibeValuesOf(o, where);
+  if (values.strength === undefined && values.info === undefined) {
+    throw new ActionInputError(`${where} 에 고칠 칸이 없습니다 — strength·info 중 하나 이상을 넣으세요.`);
+  }
+  return { index, ...values };
+}
+
+/** 배열 칸의 공통 꼴(1개 이상·상한) */
+function listOf(obj: Record<string, unknown>, key: string, max: number): unknown[] | undefined {
+  const list = obj[key];
+  if (list === undefined) return undefined;
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new ActionInputError(`${key} 는 항목 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).`);
+  }
+  if (list.length > max) {
+    throw new ActionInputError(`${key} 는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
+  }
+  return list;
 }
 
 /** 종류·세기 칸의 꼴(붙이기·고치기 공용) — 세기는 화면 슬라이더와 같이 소수 둘째 자리까지 */
@@ -343,48 +606,59 @@ function editOf(value: unknown, where: string): ImageAttachEdit {
 }
 
 export function parseImageAttach(args: unknown): ImageAttachInput {
-  const obj = readArgs(args, ['revision', 'character_preset', 'representative_image', 'add_references', 'edit_references']);
+  const obj = readArgs(args, [
+    'revision',
+    'character_preset',
+    'representative_image',
+    'add_references',
+    'edit_references',
+    'add_vibes',
+    'edit_vibes',
+  ]);
   const revision = itemString(obj, 'revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
   const characterPreset = itemString(obj, 'character_preset', '입력', CHARACTER_PRESET_NAME_MAX_LENGTH, { nonEmpty: true });
-  const representativeImage = obj.representative_image === undefined ? undefined : pathOf(obj.representative_image, 'representative_image');
-  let addReferences: ImageAttachReference[] = [];
-  if (obj.add_references !== undefined) {
-    const list = obj.add_references;
-    if (!Array.isArray(list) || list.length === 0) {
-      throw new ActionInputError('add_references 는 항목 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).');
-    }
-    if (list.length > IMAGE_ATTACH_REFERENCES_MAX) {
-      throw new ActionInputError(`add_references 는 한 번에 ${IMAGE_ATTACH_REFERENCES_MAX}개까지입니다. 나눠서 부르세요.`);
-    }
-    addReferences = list.map((p: unknown, i: number) => referenceOf(p, `add_references[${i}]`));
+  const representativeImage = obj.representative_image === undefined ? undefined : representativeOf(obj.representative_image);
+  const addReferences: ImageAttachReference[] = (listOf(obj, 'add_references', IMAGE_ATTACH_REFERENCES_MAX) ?? []).map((p, i) =>
+    referenceOf(p, `add_references[${i}]`),
+  );
+  const editReferences: ImageAttachEdit[] = (listOf(obj, 'edit_references', IMAGE_ATTACH_EDITS_MAX) ?? []).map((e, i) =>
+    editOf(e, `edit_references[${i}]`),
+  );
+  const twice = editReferences.find((e, i) => editReferences.findIndex((q) => q.index === e.index) !== i);
+  if (twice !== undefined) {
+    throw new ActionInputError(`edit_references 에 같은 index(${twice.index})를 두 번 넣었습니다 — 한 항목에 고칠 칸을 모아 주세요.`);
   }
-  let editReferences: ImageAttachEdit[] = [];
-  if (obj.edit_references !== undefined) {
-    const list = obj.edit_references;
-    if (!Array.isArray(list) || list.length === 0) {
-      throw new ActionInputError('edit_references 는 항목 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).');
-    }
-    if (list.length > IMAGE_ATTACH_EDITS_MAX) {
-      throw new ActionInputError(`edit_references 는 한 번에 ${IMAGE_ATTACH_EDITS_MAX}개까지입니다. 나눠서 부르세요.`);
-    }
-    editReferences = list.map((e: unknown, i: number) => editOf(e, `edit_references[${i}]`));
-    const twice = editReferences.find((e, i) => editReferences.findIndex((q) => q.index === e.index) !== i);
-    if (twice !== undefined) {
-      throw new ActionInputError(`edit_references 에 같은 index(${twice.index})를 두 번 넣었습니다 — 한 항목에 고칠 칸을 모아 주세요.`);
-    }
+  const addVibes: ImageAttachVibe[] = (listOf(obj, 'add_vibes', IMAGE_ATTACH_VIBES_MAX) ?? []).map((v, i) => vibeOf(v, `add_vibes[${i}]`));
+  const editVibes: ImageAttachVibeEdit[] = (listOf(obj, 'edit_vibes', IMAGE_ATTACH_EDITS_MAX) ?? []).map((e, i) =>
+    vibeEditOf(e, `edit_vibes[${i}]`),
+  );
+  const twiceVibe = editVibes.find((e, i) => editVibes.findIndex((q) => q.index === e.index) !== i);
+  if (twiceVibe !== undefined) {
+    throw new ActionInputError(`edit_vibes 에 같은 index(${twiceVibe.index})를 두 번 넣었습니다 — 한 항목에 고칠 칸을 모아 주세요.`);
   }
-  if (representativeImage === undefined && addReferences.length === 0 && editReferences.length === 0) {
-    throw new ActionInputError('representative_image·add_references·edit_references 중 하나 이상을 넣으세요.');
+  if (
+    representativeImage === undefined &&
+    addReferences.length === 0 &&
+    editReferences.length === 0 &&
+    addVibes.length === 0 &&
+    editVibes.length === 0
+  ) {
+    throw new ActionInputError('representative_image·add_references·edit_references·add_vibes·edit_vibes 중 하나 이상을 넣으세요.');
   }
   if (representativeImage !== undefined && characterPreset === undefined) {
     throw new ActionInputError('representative_image 는 character_preset 과 함께만 씁니다(공용 설정에는 대표 이미지가 없습니다).');
   }
-  // 같은 그림을 대표 이미지와 레퍼런스 둘 다에 쓰는 것은 받는다(화면의 「바이브/레퍼런스에서 선택」과 같은 쓰임). 레퍼런스끼리도 종류가
-  // 다르면 받는다(같은 그림을 캐릭터와 의상으로) — 같은 경로를 같은 종류로 두 번 넣은 것만 실수로 보고 거부한다.
-  const refKey = (r: ImageAttachReference) => `${pathKey(r.path)}\n${r.referenceType ?? ''}`;
+  // 같은 그림을 대표 이미지·레퍼런스·바이브에 함께 쓰는 것은 받는다(화면의 「바이브/레퍼런스에서 선택」과 같은 쓰임). 레퍼런스끼리도 종류가
+  // 다르면 받는다(같은 그림을 캐릭터와 의상으로) — 같은 출처를 같은 종류로 두 번 넣은 것, 바이브에 같은 출처를 두 번 넣은 것만 실수로 보고
+  // 거부한다.
+  const refKey = (r: ImageAttachReference) => `${sourceKey(r)}\n${r.referenceType ?? ''}`;
   const dup = addReferences.find((r, i) => addReferences.findIndex((q) => refKey(q) === refKey(r)) !== i);
   if (dup !== undefined) {
-    throw new ActionInputError(`add_references 에 같은 경로를 같은 종류로 두 번 넣었습니다: ${dup.path}`);
+    throw new ActionInputError(`add_references 에 같은 ${dup.output ? '이미지' : '경로'}를 같은 종류로 두 번 넣었습니다: ${sourceLabel(dup)}`);
+  }
+  const dupVibe = addVibes.find((v, i) => addVibes.findIndex((q) => sourceKey(q) === sourceKey(v)) !== i);
+  if (dupVibe !== undefined) {
+    throw new ActionInputError(`add_vibes 에 같은 ${dupVibe.output ? '이미지' : '경로'}를 두 번 넣었습니다: ${sourceLabel(dupVibe)}`);
   }
   return {
     revision,
@@ -392,14 +666,45 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
     ...(representativeImage !== undefined ? { representativeImage } : {}),
     addReferences,
     ...(editReferences.length > 0 ? { editReferences } : {}),
+    ...(addVibes.length > 0 ? { addVibes } : {}),
+    ...(editVibes.length > 0 ? { editVibes } : {}),
   };
 }
+
+/** image_attach 한 호출의 입력 — 프리셋·공용 설정 쪽(ImageAttachInput) 아니면 변형 씬 쪽(variant) */
+export type ImageAttachCall = ImageAttachInput | ImageAttachVariantInput;
+
+export const isVariantCall = (input: ImageAttachCall): input is ImageAttachVariantInput => 'variant' in input;
+
+const PRESET_SIDE_KEYS: readonly string[] = [
+  'revision',
+  'character_preset',
+  'representative_image',
+  'add_references',
+  'edit_references',
+  'add_vibes',
+  'edit_vibes',
+];
+
+/** 도구 입력 읽기 — variant 가 있으면 변형 씬 쪽(다른 칸과 섞으면 거부), 없으면 parseImageAttach */
+export function parseImageAttachCall(args: unknown): ImageAttachCall {
+  const obj = readArgs(args, PRESET_SIDE_KEYS.concat(['variant']));
+  if (obj.variant === undefined) return parseImageAttach(args);
+  const mixed = PRESET_SIDE_KEYS.filter((k) => obj[k] !== undefined);
+  if (mixed.length > 0) throw new ActionInputError(`${VARIANT_MIXED} 함께 온 칸: ${mixed.join('·')}.`);
+  return parseImageAttachVariant(obj.variant);
+}
+
+/** 이 호출이 바이브를 건드리는가 */
+const touchesVibes = (input: ImageAttachInput) => (input.addVibes?.length ?? 0) > 0 || (input.editVibes?.length ?? 0) > 0;
+/** 이 호출이 레퍼런스를 건드리는가 */
+const touchesReferences = (input: ImageAttachInput) => input.addReferences.length > 0 || (input.editReferences?.length ?? 0) > 0;
 
 // ── 2. 준비(동기 — 파일을 읽기 전에 거를 것 전부) ──
 
 export type ImageAttachTarget =
   | { kind: 'preset'; name: string }
-  | { kind: 'shared'; workflowType: string; title: string; field: string };
+  | { kind: 'shared'; workflowType: string; title: string; field: string; vibeField?: string };
 
 interface TargetCheck {
   target: ImageAttachTarget;
@@ -409,6 +714,8 @@ interface TargetCheck {
   applied: boolean;
   /** edit_references 가운데 지금 값과 다른 칸만(대입 요청의 edits) */
   changes: AgentReferenceEdit[];
+  /** edit_vibes 가운데 지금 값과 다른 칸만(대입 요청의 vibeEdits) */
+  vibeChanges: AgentVibeEdit[];
 }
 
 type TargetCheckResult = { ok: true; check: TargetCheck } | { ok: false; problems: WriteProblem[] };
@@ -452,9 +759,13 @@ export function checkImageAttachTarget(
     problems = problems.concat(referenceOptionProblems(input.addReferences, model, label));
     const views = snap.presets.find((p) => p.name === name)?.references ?? [];
     const edits = input.editReferences ?? [];
+    // 바이브(캐릭터 프리셋 편집기의 바이브 칸 — 화면이 모델로 잠그지 않으므로 모델 판정 없음, 번호만)
+    const vibeViews = snap.presets.find((p) => p.name === name)?.vibeItems ?? [];
+    const vibeEdits = input.editVibes ?? [];
     // 프리셋이 없으면 위에서 이미 알렸다 — 번호 판정은 프리셋이 있을 때만
-    if (edits.length > 0 && snap.presets.some((p) => p.name === name)) {
-      problems = problems.concat(referenceEditProblems(edits, views, false, model, label));
+    if (snap.presets.some((p) => p.name === name)) {
+      if (edits.length > 0) problems = problems.concat(referenceEditProblems(edits, views, false, model, label));
+      if (vibeEdits.length > 0) problems = problems.concat(vibeEditProblems(vibeEdits, vibeViews));
     }
     if (problems.length > 0) return { ok: false, problems };
     return {
@@ -464,6 +775,7 @@ export function checkImageAttachTarget(
         revision: current,
         applied: snap.applied.includes(name),
         changes: referenceEditChanges(edits, views),
+        vibeChanges: vibeEditChanges(vibeEdits, vibeViews),
       },
     };
   }
@@ -484,6 +796,12 @@ export function checkImageAttachTarget(
     );
     return { ok: false, problems };
   }
+  const vibes = touchesVibes(input);
+  const vibeField = vibes ? def.sharedVars.find((v) => v.type === 'vibeSet') : undefined;
+  if (vibes && !vibeField) {
+    add('공용 설정', `지금 고른 작업 종류(「${def.title}」)의 공용 설정에는 바이브 칸이 없습니다.`);
+    return { ok: false, problems };
+  }
   const resolved = resolvePresetTarget(session, deps, { workflow: undefined, name: undefined });
   if (!resolved.ok) {
     const first = resolved.error.content?.[0];
@@ -498,27 +816,92 @@ export function checkImageAttachTarget(
   }
   const views = Array.isArray(list) ? referenceViewsOf(list) : [];
   const edits = input.editReferences ?? [];
+  const changes = referenceEditChanges(edits, views);
+  const vibeList = vibeField && t.shared ? t.shared[vibeField.name] : undefined;
+  if (vibes && !Array.isArray(vibeList)) {
+    add('공용 설정', '공용 설정의 바이브 칸을 찾지 못했습니다. SDStudio 에서 사전 세팅 편집기를 한 번 연 뒤 다시 시도하세요.');
+  }
+  const vibeViews = Array.isArray(vibeList) ? vibeViewsOf(vibeList) : [];
+  const vibeEdits = input.editVibes ?? [];
   const current = presetRevisionOfTarget(session, t);
   const bad = revisionProblem(input.revision, current);
   if (bad) add('사전 세팅', bad);
   if (!model) add('모델', '생성 모델을 확인하지 못해 붙이지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.');
-  else if (!model.supported) add('모델', imageAttachModelReason(model, deps.modelLabel(model.version)));
-  // 모델을 못 읽었으면 위에서 이미 알렸다 — 종류·세기 판정은 모델이 있을 때만
+  // 모델을 못 읽었으면 위에서 이미 알렸다 — 아래 판정은 모델이 있을 때만
   else {
     const label = deps.modelLabel(model.version);
-    problems = problems.concat(referenceOptionProblems(input.addReferences, model, label));
-    if (edits.length > 0 && Array.isArray(list)) problems = problems.concat(referenceEditProblems(edits, views, true, model, label));
+    // 레퍼런스 판정은 레퍼런스를 건드리는 호출만(바이브만이면 레퍼런스를 받지 않는 V4 에서도 된다 — 화면과 같음)
+    if (touchesReferences(input)) {
+      if (!model.supported) add('모델', imageAttachModelReason(model, label));
+      else {
+        problems = problems.concat(referenceOptionProblems(input.addReferences, model, label));
+        if (edits.length > 0 && Array.isArray(list)) problems = problems.concat(referenceEditProblems(edits, views, true, model, label));
+      }
+    }
+    // 바이브 판정(화면의 바이브 버튼 잠금과 같음 — 이 호출 뒤의 레퍼런스로 셈)
+    if (vibes) {
+      const lock = !model.vibe
+        ? undefined
+        : !model.vibe.supported
+          ? 'no-vibe'
+          : model.vibe.exclusiveWithReferences && activeReferencesAfter(views, changes, input.addReferences, model) > 0
+            ? 'references'
+            : undefined;
+      if (!model.vibe) add('모델', IMAGE_ATTACH_VIBE_NO_MODEL);
+      else if (lock) add('모델', imageAttachVibeLockReason(lock, label ?? model.version));
+      else if (vibeEdits.length > 0 && Array.isArray(vibeList)) problems = problems.concat(vibeEditProblems(vibeEdits, vibeViews));
+    }
   }
   if (problems.length > 0) return { ok: false, problems };
   return {
     ok: true,
     check: {
-      target: { kind: 'shared', workflowType: t.type, title: t.def.title, field: field.name },
+      target: {
+        kind: 'shared',
+        workflowType: t.type,
+        title: t.def.title,
+        field: field.name,
+        ...(vibeField ? { vibeField: vibeField.name } : {}),
+      },
       revision: current,
       applied: false,
-      changes: referenceEditChanges(edits, views),
+      changes,
+      vibeChanges: vibeEditChanges(vibeEdits, vibeViews),
     },
   };
+}
+
+/**
+ * 생성 이미지 출처 확인(준비 때만 — 동기, 부작용 없는 읽기 deps.getOutputs). 씬이 그 종류 목록에 있고, 파일 이름이 그 씬의 지금 이미지 목록
+ * (사람 화면의 보이는 목록 — 휴지통의 것은 없음)에 있어야 한다. 실행기에 생성 이미지 읽기가 없으면 사유.
+ */
+export function outputSourceProblems(session: AgentSessionView, deps: AgentReadDeps, input: ImageAttachInput): WriteProblem[] {
+  const slots = slotsOf(input).filter((s) => s.source.output);
+  if (slots.length === 0) return [];
+  if (!deps.writer?.imageAttachReadOutput) return [{ item: '생성 이미지', reason: NO_WRITER }];
+  return slots.flatMap((slot): WriteProblem[] => {
+    const out = slot.source.output as ImageAttachOutput;
+    const scene = outputSceneOf(session, out);
+    const item = `${slot.where} 「${sourceLabel(slot.source)}」`;
+    if (!scene) {
+      return [{ item, reason: `${out.type === 'inpaint' ? '변형 씬(type inpaint)' : '씬(type scene)'} 목록에 「${out.scene}」 이(가) 없습니다.` }];
+    }
+    if (!deps.getOutputs(session, scene).includes(out.name)) {
+      return [
+        {
+          item,
+          reason: `씬 「${out.scene}」 의 지금 이미지 목록에 「${out.name}」 이(가) 없습니다(휴지통의 이미지는 쓰지 않음). scene_list 의 images 로 이름을 확인하세요.`,
+        },
+      ];
+    }
+    return [];
+  });
+}
+
+/** 생성 이미지 출처의 씬(없으면 undefined) */
+function outputSceneOf(session: AgentSessionView, out: ImageAttachOutput): AgentSceneView | undefined {
+  const map = out.type === 'scene' ? session.scenes : session.inpaints;
+  return map.get(out.scene) as AgentSceneView | undefined;
 }
 
 interface ImageAttachPlan extends TargetCheck {
@@ -543,7 +926,11 @@ export function prepareImageAttach(
 ): Prepared<ImageAttachPlan> {
   if (!writerReady(deps.writer)) return { ok: false, result: refusal(NO_WRITER, []) };
   const checked = checkImageAttachTarget(session, deps, input, model);
-  if (!checked.ok) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, checked.problems) };
+  // 생성 이미지 출처는 준비 때만 본다(재확인에서는 보지 않음 — 읽은 뒤 원본이 지워져도 이미 읽은 것으로 붙인다)
+  const sources = outputSourceProblems(session, deps, input);
+  if (!checked.ok || sources.length > 0) {
+    return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, (checked.ok ? [] : checked.problems).concat(sources)) };
+  }
   const fingerprint = fingerprintOf(checked.check);
   return {
     ok: true,
@@ -577,7 +964,8 @@ const targetsOf = (plan: ImageAttachPlan) => ({ scenes: [] as AgentSceneRef[], w
 // ── 3. 실행 ──
 
 interface AttachedImage {
-  source: string;
+  /** 경로 그대로, 생성 이미지는 { scene, name, type } */
+  source: string | ImageAttachOutput;
   width: number;
   height: number;
   bytes: number;
@@ -589,33 +977,40 @@ interface ImageAttachOutcome extends AsyncWriteOutcome {
   references?: (AttachedImage & { referenceType: string; strength: number })[];
   edited?: readonly { index: number; referenceType: string; strength: number; enabled: boolean }[];
   referenceCount?: number;
+  vibes?: (AttachedImage & { strength: number; info: number })[];
+  editedVibes?: readonly { index: number; strength: number; info: number }[];
+  vibeCount?: number;
 }
 
 /** 무엇인가 붙이는가(대표 이미지·더하기) — 아니면 고치기만 */
-const attaching = (input: ImageAttachInput) => input.representativeImage !== undefined || input.addReferences.length > 0;
-const planHasChanges = (plan: { input: ImageAttachInput; changes: readonly AgentReferenceEdit[] }) =>
-  attaching(plan.input) || plan.changes.length > 0;
+const attaching = (input: ImageAttachInput) =>
+  input.representativeImage !== undefined || input.addReferences.length > 0 || (input.addVibes?.length ?? 0) > 0;
+const planHasChanges = (plan: { input: ImageAttachInput; changes: readonly AgentReferenceEdit[]; vibeChanges: readonly AgentVibeEdit[] }) =>
+  attaching(plan.input) || plan.changes.length > 0 || plan.vibeChanges.length > 0;
 
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : '알 수 없는 오류');
 
 function labelOf(deps: AgentReadDeps, plan: ImageAttachPlan): string {
   const fn = deps.writer?.undoLabels.imageAttach;
   if (!fn) return '';
+  const adding = attaching(plan.input);
   return fn(
     plan.target.kind === 'preset' ? plan.target.name : null,
     plan.input.addReferences.length,
-    attaching(plan.input) ? 0 : plan.changes.length,
+    adding ? 0 : plan.changes.length,
+    plan.input.addVibes?.length ?? 0,
+    adding ? 0 : plan.vibeChanges.length,
   );
 }
 
 function assignReasonText(out: Extract<AgentImageAttachRunOutcome, { ok: false }>): string {
   switch (out.reason) {
     case 'gone':
-      return '붙일 대상(캐릭터 프리셋 또는 공용 설정의 레퍼런스 칸)이 그사이 없어졌습니다 — 다시 읽고 시도하세요.';
+      return '붙일 대상(캐릭터 프리셋 또는 공용 설정의 레퍼런스·바이브 칸)이 그사이 없어졌습니다 — 다시 읽고 시도하세요.';
     case 'not-current':
       return '대상 프로젝트가 지금 창의 프로젝트가 아닙니다 — 다시 읽고 시도하세요.';
     case 'shrank':
-      return '대입 중 있던 프리셋이나 레퍼런스 항목이 빠져 통째로 되돌렸습니다(이 도구는 아무것도 지우지 않습니다). SDStudio 의 문제이니 사용자에게 알려 주세요.';
+      return '대입 중 있던 프리셋이나 레퍼런스·바이브 항목이 빠져 통째로 되돌렸습니다(이 도구는 아무것도 지우지 않습니다). SDStudio 의 문제이니 사용자에게 알려 주세요.';
     default:
       return `대입 중 오류: ${out.detail ?? '알 수 없음'}`;
   }
@@ -623,26 +1018,35 @@ function assignReasonText(out: Extract<AgentImageAttachRunOutcome, { ok: false }
 
 interface ReadSlot {
   where: string;
-  path: string;
-  kind: 'representative' | 'reference';
+  source: ImageAttachSource;
+  kind: 'representative' | 'reference' | 'vibe';
   /** 레퍼런스 자리면 그 항목(종류·세기를 대입 요청에 싣는다) */
   ref?: ImageAttachReference;
+  /** 바이브 자리면 그 항목(세기·정보 추출을 대입 요청에 싣는다) */
+  vibe?: ImageAttachVibe;
 }
 
+/** 읽을 자리 — 대표 이미지 → 레퍼런스 → 바이브 순서 */
 function slotsOf(input: ImageAttachInput): ReadSlot[] {
   const head: ReadSlot[] =
     input.representativeImage !== undefined
-      ? [{ where: 'representative_image', path: input.representativeImage, kind: 'representative' }]
+      ? [{ where: 'representative_image', source: input.representativeImage, kind: 'representative' }]
       : [];
-  return head.concat(
-    input.addReferences.map((ref, i) => ({ where: `add_references[${i}]`, path: ref.path, kind: 'reference' as const, ref })),
-  );
+  return head
+    .concat(input.addReferences.map((ref, i) => ({ where: `add_references[${i}]`, source: ref, kind: 'reference' as const, ref })))
+    .concat((input.addVibes ?? []).map((vibe, i) => ({ where: `add_vibes[${i}]`, source: vibe, kind: 'vibe' as const, vibe })));
 }
 
-async function readOne(w: AgentWriteOps, path: string): Promise<AgentImageReadOutcome> {
+/** 출처 하나 읽기·검사(바깥 파일·생성 이미지 — variant 의 원본 이미지도 같은 길). 던지지 않는다. */
+export async function readOne(w: AgentWriteOps, session: AgentSessionView, source: ImageAttachSource): Promise<AgentImageReadOutcome> {
   try {
     // 첫 await 전에 읽기를 시작한다(executeAsyncWrite 규칙 1)
-    return await (w.imageAttachRead as NonNullable<AgentWriteOps['imageAttachRead']>)(path, IMAGE_ATTACH_MAX_BYTES);
+    if (!source.output) return await (w.imageAttachRead as NonNullable<AgentWriteOps['imageAttachRead']>)(source.path, IMAGE_ATTACH_MAX_BYTES);
+    const read = w.imageAttachReadOutput;
+    const scene = outputSceneOf(session, source.output);
+    if (!read) return { ok: false, reason: 'unsupported' };
+    if (!scene) return { ok: false, reason: 'missing' };
+    return await read(session, scene, source.output.name, IMAGE_ATTACH_MAX_BYTES);
   } catch {
     return { ok: false, reason: 'read-failed' };
   }
@@ -661,9 +1065,12 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
   let read: { slot: ReadSlot; out: Extract<AgentImageReadOutcome, { ok: true }> }[] = [];
   let problems: WriteProblem[] = [];
   for (const slot of slots) {
-    const out = await readOne(w, slot.path);
+    const out = await readOne(w, plan.session, slot.source);
     if (out.ok) read = read.concat([{ slot, out }]);
-    else problems = problems.concat([{ item: `${slot.where} 「${slot.path}」`, reason: imageReadReasonText(out) }]);
+    else
+      problems = problems.concat([
+        { item: `${slot.where} 「${sourceLabel(slot.source)}」`, reason: imageReadReasonText(out, !!slot.source.output) },
+      ]);
   }
   if (problems.length > 0) return fail(READ_FAILED_HEAD, problems, false);
   // 3. 동기 재확인
@@ -679,7 +1086,7 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
     } catch (e) {
       return fail(
         stored.length > 0 ? `${STORE_FAILED_HEAD} ${IMAGE_ATTACH_FILES_LEFT}` : STORE_FAILED_HEAD,
-        [{ item: `${r.slot.where} 「${r.slot.path}」`, reason: `저장 중 오류: ${errText(e)}` }],
+        [{ item: `${r.slot.where} 「${sourceLabel(r.slot.source)}」`, reason: `저장 중 오류: ${errText(e)}` }],
         stored.length > 0,
       );
     }
@@ -690,11 +1097,17 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
   // 6. 대입(동기, 기록 하나)
   const rep = stored.find((s) => s.slot.kind === 'representative');
   const refs = stored.filter((s) => s.slot.kind === 'reference');
+  const vibes = stored.filter((s) => s.slot.kind === 'vibe');
   const assign: AgentImageAttachAssign = {
     target:
       plan.target.kind === 'preset'
         ? { kind: 'preset', name: plan.target.name }
-        : { kind: 'shared', workflowType: plan.target.workflowType, field: plan.target.field },
+        : {
+            kind: 'shared',
+            workflowType: plan.target.workflowType,
+            field: plan.target.field,
+            ...(plan.target.vibeField !== undefined ? { vibeField: plan.target.vibeField } : {}),
+          },
     ...(rep ? { representativeImage: rep.path } : {}),
     references: refs.map((s) => ({
       path: s.path,
@@ -705,15 +1118,26 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
     })),
     modelVersion: plan.model?.version ?? '',
     ...(plan.changes.length > 0 ? { edits: plan.changes } : {}),
+    ...(vibes.length > 0
+      ? {
+          vibes: vibes.map((s) => ({
+            path: s.path,
+            ...(s.slot.vibe?.strength !== undefined ? { strength: s.slot.vibe.strength } : {}),
+            ...(s.slot.vibe?.info !== undefined ? { info: s.slot.vibe.info } : {}),
+          })),
+        }
+      : {}),
+    ...(plan.vibeChanges.length > 0 ? { vibeEdits: plan.vibeChanges } : {}),
   };
   const out = (w.imageAttachAssign as NonNullable<AgentWriteOps['imageAttachAssign']>)(plan.session, assign, labelOf(deps, plan));
   if (!out.ok) return fail(`${ASSIGN_FAILED_HEAD} ${IMAGE_ATTACH_FILES_LEFT}`, [{ item: '대입', reason: assignReasonText(out) }], true);
   const imageOf = (s: (typeof stored)[number]): AttachedImage => ({
-    source: s.slot.path,
+    source: sourceView(s.slot.source),
     width: s.out.width,
     height: s.out.height,
     bytes: s.out.bytes,
   });
+  const touchedVibes = vibes.length > 0 || plan.vibeChanges.length > 0;
   return {
     changed: true,
     ...(rep ? { representative: imageOf(rep) } : {}),
@@ -724,6 +1148,9 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
     })),
     ...(out.edited && out.edited.length > 0 ? { edited: out.edited } : {}),
     referenceCount: out.referenceCount,
+    vibes: vibes.map((s, i) => ({ ...imageOf(s), strength: out.addedVibes?.[i]?.strength ?? 0, info: out.addedVibes?.[i]?.info ?? 0 })),
+    ...(out.editedVibes && out.editedVibes.length > 0 ? { editedVibes: out.editedVibes } : {}),
+    ...(touchedVibes && out.vibeCount !== undefined ? { vibeCount: out.vibeCount } : {}),
   };
 }
 
@@ -741,6 +1168,8 @@ function notesOf(plan: ImageAttachPlan): string[] {
     ...(plan.input.addReferences.length > 0 ? [IMAGE_ATTACH_ANLAS_NOTE] : []),
     // 끈 레퍼런스를 켜는 편집(바뀐 칸만 남겨 있으므로 enabled true = false → true)
     ...(plan.changes.some((c) => c.enabled === true) ? [IMAGE_ATTACH_ENABLE_NOTE] : []),
+    // 바이브를 더하거나 정보 추출 값을 바꾸면(다시 인코딩) 사실 한 줄만
+    ...((plan.input.addVibes?.length ?? 0) > 0 || plan.vibeChanges.some((c) => c.info !== undefined) ? [IMAGE_ATTACH_VIBE_NOTE] : []),
   ];
 }
 
@@ -751,6 +1180,12 @@ function newRevisionOf(deps: AgentReadDeps, plan: ImageAttachPlan): string | nul
   return t.ok ? presetRevisionOfTarget(plan.session, t.target) : null;
 }
 
+/** 미리보기에 되돌려 보일 항목 — 입력과 같은 꼴(생성 이미지 출처는 scene·name·type 을 펼침) */
+function inputFormOf<T extends ImageAttachSource>(item: T): Record<string, unknown> {
+  const { output, ...rest } = item;
+  return output ? { ...output, ...rest } : rest;
+}
+
 function previewImageAttach(plan: ImageAttachPlan): AgentToolResult {
   return sizedPreview({
     ok: true,
@@ -758,10 +1193,12 @@ function previewImageAttach(plan: ImageAttachPlan): AgentToolResult {
     note: PREVIEW_NOTE,
     project: plan.session.name,
     target: targetView(plan),
-    ...(plan.input.representativeImage !== undefined ? { representativeImage: plan.input.representativeImage } : {}),
-    ...(plan.input.addReferences.length > 0 ? { addReferences: plan.input.addReferences } : {}),
+    ...(plan.input.representativeImage !== undefined ? { representativeImage: sourceView(plan.input.representativeImage) } : {}),
+    ...(plan.input.addReferences.length > 0 ? { addReferences: plan.input.addReferences.map(inputFormOf) } : {}),
     // 고치기는 지금 값과 다른 칸만(같은 값은 빠짐)
     ...(plan.input.editReferences ? { editReferences: plan.changes } : {}),
+    ...(plan.input.addVibes ? { addVibes: plan.input.addVibes.map(inputFormOf) } : {}),
+    ...(plan.input.editVibes ? { editVibes: plan.vibeChanges } : {}),
     revision: plan.revision,
     notes: (attaching(plan.input) ? [IMAGE_ATTACH_PREVIEW_NOTE] : [])
       .concat(planHasChanges(plan) ? [] : [IMAGE_ATTACH_NO_CHANGE])
@@ -799,6 +1236,9 @@ function reportImageAttach(
     ...(outcome.references && outcome.references.length > 0 ? { addedReferences: outcome.references } : {}),
     ...(outcome.edited && outcome.edited.length > 0 ? { editedReferences: outcome.edited } : {}),
     referenceCount: outcome.referenceCount ?? 0,
+    ...(outcome.vibes && outcome.vibes.length > 0 ? { addedVibes: outcome.vibes } : {}),
+    ...(outcome.editedVibes && outcome.editedVibes.length > 0 ? { editedVibes: outcome.editedVibes } : {}),
+    ...(outcome.vibeCount !== undefined ? { vibeCount: outcome.vibeCount } : {}),
     revision: newRevisionOf(ctx.deps, plan),
     undo: { label: labelOf(ctx.deps, plan), note: attaching(plan.input) ? IMAGE_ATTACH_UNDO_NOTE : UNDO_HINT },
     ...(notes.length > 0 ? { notes } : {}),
@@ -826,7 +1266,12 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageAttachInput, model
     activity: (plan: ImageAttachPlan) => ({
       tool: 'image_attach' as const,
       label: labelOf(ctx.deps, plan),
-      changedCount: (plan.input.representativeImage !== undefined ? 1 : 0) + plan.input.addReferences.length + plan.changes.length,
+      changedCount:
+        (plan.input.representativeImage !== undefined ? 1 : 0) +
+        plan.input.addReferences.length +
+        plan.changes.length +
+        (plan.input.addVibes?.length ?? 0) +
+        plan.vibeChanges.length,
       targets: [plan.target.kind === 'preset' ? plan.target.name : plan.target.title],
     }),
   };
@@ -849,17 +1294,30 @@ async function runOrPreview(input: ImageAttachInput, ctx: ActionContext<AgentRea
   return executeAsyncWrite(ctx, steps(ctx, input, model), previewOnly);
 }
 
+async function runVariantCall(input: ImageAttachVariantInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean): Promise<AgentToolResult> {
+  requireWriteSession(ctx.deps);
+  return runImageAttachVariant(input, ctx, previewOnly);
+}
+
 // ── 5. 행동 정의 ──
 
 export const IMAGE_ATTACH_DESCRIPTION =
-  'PC 의 이미지 파일(절대 경로, PNG·JPEG·WebP, 20MB 이하)을 프로젝트로 복사해 붙입니다(원본은 그대로). character_preset = 이 프로젝트의 캐릭터 프리셋: representative_image 는 대표 이미지를 바꾸고, add_references 는 레퍼런스 목록 뒤에 더합니다(같은 파일을 둘 다에 써도 됨). character_preset 을 생략하면 지금 고른 작업 종류의 공용 설정 레퍼런스 뒤에 더합니다. revision = character_preset 이 있으면 preset_detail(characterPresets: true)의 revision, 없으면 preset_detail 의 revision. edit_references 는 이미 붙은 레퍼런스의 종류·세기·켬끔만 고칩니다(index = 읽기의 번호, 파일 없이 고치기만 해도 됨). 빼지는 못하고, 바이브는 붙이지 못합니다.';
+  '이미지를 프로젝트로 복사해 붙입니다(원본은 그대로). 이미지 = {path}(PC 의 절대 경로, PNG·JPEG·WebP, 20MB 이하) 또는 {scene, name, type?}(생성 이미지 — 파일 이름은 scene_list 의 images) 중 하나. character_preset = 이 프로젝트의 캐릭터 프리셋(representative_image 는 대표 이미지를 바꿈), 생략 = 지금 고른 작업 종류의 공용 설정. add_references·add_vibes 는 목록 뒤에 더하고, edit_references(종류·세기·켬끔)·edit_vibes(세기·정보 추출)는 이미 붙은 것을 고칩니다(고치기만 해도 됨). revision = character_preset 이 있으면 preset_detail(characterPresets: true)의 revision, 없으면 preset_detail 의 revision. 빼지는 못합니다. variant = 변형 씬마다 원본 image·inpaint 의 mask·focus 바꾸기(다른 칸과 섞지 않음, revision 은 항목마다 그 씬의 것).';
 
 const PATH_PROP = () => ({ type: 'string', minLength: 1, maxLength: IMAGE_ATTACH_PATH_MAX_LENGTH });
-// 스키마에는 객체 꼴만 싣는다(파싱은 경로 문자열도 받음 — referenceOf)
+/** 출처 칸(경로 아니면 생성 이미지 — 「둘 중 하나」는 파싱이 본다, 스키마에 oneOf 를 싣지 않음) */
+const SOURCE_PROPS = () => ({
+  path: PATH_PROP(),
+  scene: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+  name: { type: 'string', minLength: 1, maxLength: IMAGE_NAME_MAX_LENGTH },
+  type: { type: 'string', enum: IMAGE_ATTACH_OUTPUT_TYPES.slice() },
+});
+const VIBE_VALUE_PROP = () => ({ type: 'number', minimum: IMAGE_ATTACH_VIBE_VALUE_MIN, maximum: IMAGE_ATTACH_VIBE_VALUE_MAX });
+// 스키마에는 객체 꼴만 싣는다(파싱은 경로 문자열도 받음 — representativeOf·referenceOf·vibeOf)
 const REFERENCE_PROP = () => ({
   type: 'object',
   properties: {
-    path: PATH_PROP(),
+    ...SOURCE_PROPS(),
     referenceType: {
       type: 'string',
       enum: AGENT_REFERENCE_TYPES.slice(),
@@ -867,11 +1325,17 @@ const REFERENCE_PROP = () => ({
     },
     strength: { type: 'number', minimum: 0, description: '세기. 생략 = SDStudio 의 기본값. 상한은 모델마다 다름.' },
   },
-  required: ['path'],
+  additionalProperties: false,
+});
+const VIBE_PROP = () => ({
+  type: 'object',
+  properties: { ...SOURCE_PROPS(), strength: VIBE_VALUE_PROP(), info: VIBE_VALUE_PROP() },
   additionalProperties: false,
 });
 
-export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachInput, AgentToolResult, AgentReadDeps> = {
+const UNIT_PROP = () => ({ type: 'number', minimum: 0, maximum: 1 });
+
+export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachCall, AgentToolResult, AgentReadDeps> = {
   name: 'image_attach',
   title: '이미지 붙이기',
   description: IMAGE_ATTACH_DESCRIPTION,
@@ -881,7 +1345,7 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachInput, AgentToolResult, Agen
     properties: {
       revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
       character_preset: { type: 'string', minLength: 1, maxLength: CHARACTER_PRESET_NAME_MAX_LENGTH },
-      representative_image: PATH_PROP(),
+      representative_image: { type: 'object', properties: SOURCE_PROPS(), additionalProperties: false },
       add_references: { type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_REFERENCES_MAX, items: REFERENCE_PROP() },
       edit_references: {
         type: 'array',
@@ -900,25 +1364,73 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachInput, AgentToolResult, Agen
           additionalProperties: false,
         },
       },
+      add_vibes: {
+        type: 'array',
+        minItems: 1,
+        maxItems: IMAGE_ATTACH_VIBES_MAX,
+        description: 'strength·info 0~1, 생략 = SDStudio 의 새 바이브 기본값.',
+        items: VIBE_PROP(),
+      },
+      edit_vibes: {
+        type: 'array',
+        minItems: 1,
+        maxItems: IMAGE_ATTACH_EDITS_MAX,
+        description: 'index = 읽기의 vibes.items·vibeItems 번호(더하기 전).',
+        items: {
+          type: 'object',
+          properties: { index: { type: 'integer', minimum: 0 }, strength: VIBE_VALUE_PROP(), info: VIBE_VALUE_PROP() },
+          required: ['index'],
+          additionalProperties: false,
+        },
+      },
+      variant: {
+        type: 'array',
+        minItems: 1,
+        maxItems: IMAGE_ATTACH_VARIANT_MAX,
+        items: {
+          type: 'object',
+          properties: {
+            scene: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
+            revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
+            image: { type: 'object', properties: SOURCE_PROPS(), additionalProperties: false },
+            mask: {
+              type: 'object',
+              description: 'inpaint 만. rects 각 {x,y,w,h} 0~1 비율 — 마스크를 통째로 바꿈.',
+              properties: { rects: { type: 'array', minItems: 1, maxItems: MASK_RECTS_MAX, items: { type: 'object' } } },
+              required: ['rects'],
+            },
+            focus: {
+              type: 'object',
+              description: 'Focused 로 다시 그릴 곳(비율, 주면 켬). 맥락 여백은 앱이 밖에 더함. 이 밖의 마스크는 생성 때 지워짐. {enabled:false} = 끔.',
+              properties: { x: UNIT_PROP(), y: UNIT_PROP(), w: UNIT_PROP(), h: UNIT_PROP(), enabled: { type: 'boolean' } },
+              additionalProperties: false,
+            },
+          },
+          required: ['scene', 'revision'],
+          additionalProperties: false,
+        },
+      },
     },
-    required: ['revision'],
     additionalProperties: false,
   },
-  parse: parseImageAttach,
+  parse: parseImageAttachCall,
   humanConfirm: false,
   recovery: 'undo',
-  // 씬을 건드리지 않는다 — 대상 씬 없음
-  targetScenes: (): readonly AgentSceneRef[] => [],
-  available: (ctx) => (writerReady(ctx.deps.writer) ? true : NO_WRITER),
+  // 프리셋·공용 설정 쪽은 씬을 건드리지 않는다 — 대상 씬 없음. variant 는 그 변형 씬들
+  targetScenes: (input): readonly AgentSceneRef[] => (isVariantCall(input) ? variantTargetScenes(input) : []),
+  available: (ctx) => (writerReady(ctx.deps.writer) || variantWriterReady(ctx.deps.writer) ? true : NO_WRITER),
   describe: (input) => {
+    if (isVariantCall(input)) return describeImageAttachVariant(input);
     const parts = [
       ...(input.representativeImage !== undefined ? ['대표 이미지'] : []),
       ...(input.addReferences.length > 0 ? [`레퍼런스 ${input.addReferences.length}장`] : []),
       ...(input.editReferences ? [`레퍼런스 고침 ${input.editReferences.length}개`] : []),
+      ...(input.addVibes ? [`바이브 ${input.addVibes.length}장`] : []),
+      ...(input.editVibes ? [`바이브 고침 ${input.editVibes.length}개`] : []),
     ];
     const where = input.characterPreset !== undefined ? `캐릭터 프리셋 「${input.characterPreset}」` : '공용 설정';
     return `이미지 붙이기(${where}: ${parts.join('·')})`;
   },
-  run: (input, ctx) => runOrPreview(input, ctx, false),
-  preview: (input, ctx) => runOrPreview(input, ctx, true),
+  run: (input, ctx) => (isVariantCall(input) ? runVariantCall(input, ctx, false) : runOrPreview(input, ctx, false)),
+  preview: (input, ctx) => (isVariantCall(input) ? runVariantCall(input, ctx, true) : runOrPreview(input, ctx, true)),
 };

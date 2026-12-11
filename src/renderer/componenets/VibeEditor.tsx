@@ -10,9 +10,8 @@ import { ReferenceItem, VibeItem } from '../models/types';
 import { imageService, isMobile } from '../models';
 import { appState } from '../models/AppService';
 import { WFIInlineInput, wfiElementKey } from '../models/workflows/WorkFlow';
-import { ModelVersion } from '../backends/imageGen';
-import { naiCapabilitiesOf } from '../backends/genVendors/naiModelCapabilities';
 import { referencesForModel } from '../backends/genVendors/naiReference';
+import { VIBE_NEW_DEFAULTS, vibeLockReason } from '../models/vibeEditorSpec';
 import { WFElementContext, PresetIconRowContext } from './wfElementContext';
 import { PresetIconRowLabelContext, StackedLabel, stackedButtonClass } from './PresetPanelLabel';
 import { presetIconRowLabelOf } from '../models/presetPanelLabels';
@@ -226,7 +225,7 @@ export const VibeEditor = observer(({ disabled }: VibeEditorProps) => {
     const path = await imageService.storeVibeImage(curSession!, vibe, false, true);
     editField(UNDO_TEXT.vibeAdd, () => {
       getField().push(
-        VibeItem.fromJSON({ path: path, info: 1.0, strength: 0.6 }),
+        VibeItem.fromJSON({ path: path, ...VIBE_NEW_DEFAULTS }),
       );
     });
   };
@@ -486,15 +485,16 @@ export const VibeButton = observer(({ input }: { input: WFIInlineInput }) => {
 
   // v4.5에서 캐릭터 레퍼런스에 이미지가 있으면 바이브 잠금
   // 실제로 보낼 레퍼런스 기준(작업 조립 TaskHandlers 와 같은 referencesForModel — 이 모델에 안 가는 의상 항목은 셈하지 않음).
-  const hasCharacterReferences = (() => {
+  const activeReferenceCount = (() => {
     const refs = shared?.characterReferences;
-    if (!refs || !Array.isArray(refs)) return false;
-    return referencesForModel(refs as ReferenceItem[], modelVersion).length > 0;
+    if (!refs || !Array.isArray(refs)) return 0;
+    return referencesForModel(refs as ReferenceItem[], modelVersion).length;
   })();
-  const isV4_5 = modelVersion === ModelVersion.V4_5 || modelVersion === ModelVersion.V4_5Curated;
-  // 바이브를 받지 않는 모델(V5 계열) — 능력표 기준.
-  const noVibe = !naiCapabilitiesOf(modelVersion).supportsVibeTransfer;
-  const locked = noVibe || (isV4_5 && hasCharacterReferences);
+  // 판정은 vibeEditorSpec 한 곳(에이전트 image_attach 의 바이브 붙이기·고치기와 같은 함수) — 바이브를 받지 않는 모델(V5 계열)이거나
+  // V4.5 계열 + 보낼 레퍼런스가 있음.
+  const lockReason = vibeLockReason(modelVersion, activeReferenceCount);
+  const noVibe = lockReason === 'no-vibe';
+  const locked = lockReason !== undefined;
   const lockedLabel = noVibe
     ? '바이브 이미지 설정 (V5 미지원)'
     : '바이브 이미지 설정 (캐릭터 레퍼런스 사용 중)';

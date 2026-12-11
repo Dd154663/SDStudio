@@ -77,6 +77,9 @@ async function readRaw(path: string): Promise<string | undefined> {
   return comma >= 0 ? uri.slice(comma + 1) : uri;
 }
 
+/** 원본 직접 읽기(위 readRaw) — image_attach 의 생성 이미지 출처도 같은 길로 읽는다(agentImageAttachApp, 2026-12-10) */
+export const readProjectImageRaw = readRaw;
+
 interface Decoded extends AgentImageDrawable {
   close(): void;
 }

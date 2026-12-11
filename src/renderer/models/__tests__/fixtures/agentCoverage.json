@@ -168,13 +168,21 @@
     "excluded": "by-design",
     "note": "되돌리기·다시 실행은 도구로 주지 않는다(사람이 하는 일 — 알림의 「되돌리기」 단추 포함)"
   },
+  "menu:GallaryImage:attach-reference": {
+    "by": "image_attach",
+    "note": "생성 이미지를 공용 설정의 캐릭터 레퍼런스로 붙이기(사람 화면 outputImageAttach, 2026-12-11) — 에이전트는 image_attach 의 add_references 에 {scene, name} 출처"
+  },
+  "menu:GallaryImage:attach-vibe": {
+    "by": "image_attach",
+    "note": "생성 이미지를 공용 설정의 바이브로 붙이기(사람 화면 outputImageAttach, 2026-12-11) — 에이전트는 image_attach 의 add_vibes 에 {scene, name} 출처"
+  },
   "menu:GallaryImage:clipboard": {
     "excluded": "export",
     "note": "클립보드로 이미지 복사"
   },
   "menu:GallaryImage:copy": {
-    "later": "A6",
-    "note": "다른 씬으로 이미지 복사"
+    "by": "image_use",
+    "note": "다른 씬으로 이미지 복사 — image_use 의 copy + to(같은 copyImagesRecorded, 생성·변형 씬 모두 — 화면 목록은 생성 씬만)"
   },
   "menu:GallaryImage:delete": {
     "by": "delete",
@@ -185,8 +193,8 @@
     "note": "이미지 내려받기"
   },
   "menu:GallaryImage:duplicate": {
-    "later": "A6",
-    "note": "이미지 복제"
+    "by": "image_use",
+    "note": "이미지 복제 — image_use 의 copy(to 생략, 같은 copyImagesRecorded)"
   },
   "menu:GallaryImage:fav": {
     "by": "image_mark",
@@ -217,12 +225,20 @@
     "note": "글로벌 프리셋으로 복사 — 전역 라이브러리"
   },
   "menu:GallaryImage:transform": {
-    "later": "A6",
-    "note": "결과 이미지로 변형 씬 만들기"
+    "later": "A7",
+    "note": "이미지 변형(1회) — 고른 oneTimeFlows 변형을 결과 이미지마다 생성 큐에 넣음(AppContextMenu transformImage — 변형 씬을 만들지 않음, 생성 = Anlas). 변형 씬 만들기는 이미지 상세 「인페인팅 씬 생성」·「이미지 변형 씬 생성」(image_use 의 new_variant)"
   },
   "menu:GallaryImage:upscale": {
     "later": "A7",
     "note": "업스케일(Anlas)"
+  },
+  "menu:HistoryImage:attach-reference": {
+    "by": "image_attach",
+    "note": "생성 이미지를 공용 설정의 캐릭터 레퍼런스로 붙이기(사람 화면 outputImageAttach, 2026-12-11) — 에이전트는 image_attach 의 add_references 에 {scene, name} 출처"
+  },
+  "menu:HistoryImage:attach-vibe": {
+    "by": "image_attach",
+    "note": "생성 이미지를 공용 설정의 바이브로 붙이기(사람 화면 outputImageAttach, 2026-12-11) — 에이전트는 image_attach 의 add_vibes 에 {scene, name} 출처"
   },
   "menu:HistoryImage:delete": {
     "by": "delete",
@@ -264,21 +280,29 @@
     "later": "A7",
     "note": "업스케일(Anlas)"
   },
+  "menu:Image:attach-reference": {
+    "by": "image_attach",
+    "note": "생성 이미지를 공용 설정의 캐릭터 레퍼런스로 붙이기(사람 화면 outputImageAttach, 2026-12-11) — 에이전트는 image_attach 의 add_references 에 {scene, name} 출처"
+  },
+  "menu:Image:attach-vibe": {
+    "by": "image_attach",
+    "note": "생성 이미지를 공용 설정의 바이브로 붙이기(사람 화면 outputImageAttach, 2026-12-11) — 에이전트는 image_attach 의 add_vibes 에 {scene, name} 출처"
+  },
   "menu:Image:clipboard": {
     "excluded": "export",
     "note": "클립보드로 이미지 복사"
   },
   "menu:Image:copy": {
-    "later": "A6",
-    "note": "다른 씬으로 이미지 복사"
+    "by": "image_use",
+    "note": "다른 씬으로 이미지 복사 — image_use 의 copy + to(같은 copyImagesRecorded, 생성·변형 씬 모두 — 화면 목록은 생성 씬만)"
   },
   "menu:Image:download": {
     "excluded": "export",
     "note": "이미지 내려받기"
   },
   "menu:Image:duplicate": {
-    "later": "A6",
-    "note": "이미지 복제"
+    "by": "image_use",
+    "note": "이미지 복제 — image_use 의 copy(to 생략, 같은 copyImagesRecorded)"
   },
   "menu:Image:fav": {
     "by": "image_mark",
@@ -374,11 +398,11 @@
   },
   "menu:Scene:variant-apply-mask": {
     "later": "A6",
-    "note": "인페인트 마스크"
+    "note": "인페인트 마스크 일괄 적용 — 한 씬의 마스크 파일을 다른 변형 씬들로 복사(크기가 다르면 맞춰 새 파일). 에이전트는 이 복사를 하지 않고, 씬마다 image_attach 의 variant mask(비율 사각형)로 영역을 준다"
   },
   "menu:Scene:variant-attach-image": {
-    "later": "A6",
-    "note": "변형 씬 이미지 첨부"
+    "by": "image_attach",
+    "note": "변형 씬 이미지 첨부 — image_attach 의 variant image(화면 「일괄 이미지 첨부」와 같은 대입 i2iBatchFlow.assignAttachedImageToScene, I2I·인페인트만, 씬마다 새 파일, 강도·노이즈는 건드리지 않음, 2026-12-10)"
   },
   "menu:Scene:variant-strength": {
     "by": "scene_write",
@@ -421,8 +445,8 @@
     "note": "이미지를 원본 씬으로 복사"
   },
   "recorded:copyImagesRecorded": {
-    "later": "A6",
-    "note": "이미지 복사"
+    "by": "image_use",
+    "note": "이미지 복제·복사 — image_use 의 copy 전용(앱 쪽 agentImageUseApp 에서만 부름, 되돌리기 1항목·이름표는 「에이전트: 이미지 복제 N장: A」 꼴 UNDO_TEXT.agentImageCopy)"
   },
   "recorded:createFolderRecorded": {
     "by": "project_folder",
@@ -618,7 +642,7 @@
   },
   "recorded:uploadVariantImageRecorded": {
     "later": "A6",
-    "note": "변형 씬 이미지 올리기"
+    "note": "변형 씬 편집 창 이미지 칸 올리기(바깥 파일 고르기 — 표 E28b). 에이전트가 변형 씬 원본을 바꾸는 것은 이 함수가 아니라 image_attach 의 variant image(일괄 이미지 첨부와 같은 대입, 2026-12-10)"
   },
   "shortcut:delete-image": {
     "by": "delete",
@@ -1091,7 +1115,7 @@
   "undo:recordScenesCreated": {
     "by": "scene_arrange",
     "partial": true,
-    "note": "빈 씬 추가·복제(scene_arrange). 이미지에서 재생성·변형 씬 생성·미러로 복제·변형 복사는 나중"
+    "note": "빈 씬 추가·복제(scene_arrange)·결과 이미지로 I2I·인페인트 변형 씬 생성(image_use 의 new_variant — 여럿이면 묶음 1항목). 미러 변형 씬 생성·이미지에서 재생성·미러로 복제·변형 복사는 나중"
   },
   "undo:setFavoritesInScenes": {
     "by": "image_mark",

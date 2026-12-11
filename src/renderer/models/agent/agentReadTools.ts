@@ -108,6 +108,7 @@ import type { AgentJobsPort } from './agentJobs';
 import { IMAGE_VIEW_DEF, parseSceneImageListFields, sceneImageList } from './agentImageView';
 import type { AgentImageViewPort, SceneImageListInput } from './agentImageView';
 import { IMAGE_MARK_DEF } from './agentImageMark';
+import { IMAGE_USE_DEF } from './agentImageUse';
 import { imageBinListRead, parseImageBinListFields } from './agentImageBin';
 import type { ImageBinListInput } from './agentImageBin';
 
@@ -1148,6 +1149,8 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   IMAGE_VIEW_DEF,
   // 묶음 5 파트 2 — 이미지 즐겨찾기·이미지 북마크(종류 edit — 절대값, 되돌리기 1항목), 맨 뒤에(같은 이유)
   IMAGE_MARK_DEF,
+  // 생성 이미지로 새것 만들기(종류 create — 복제·다른 씬으로 복사·새 변형 씬, 되돌리기 1항목), 맨 뒤에(같은 이유)
+  IMAGE_USE_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

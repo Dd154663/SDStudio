@@ -606,6 +606,8 @@ describe('관문·접속점', () => {
       'image_view',
       // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
       'image_mark',
+      // 생성 이미지로 새것 만들기(맨 뒤)
+      'image_use',
     ]);
     for (const t of tools.slice(5, 13)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tools[13].name).toBe('prompt_search');

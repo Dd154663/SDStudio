@@ -169,7 +169,8 @@ describe('preset_detail', () => {
     expect(d.values.preset.steps).toBe(23);
     expect(d.values.preset).not.toHaveProperty('frontPrompt');
     expect(d.values.preset).not.toHaveProperty('characterPrompts');
-    expect(d.values.shared.vibes).toEqual({ omitted: 'references', count: 0 });
+    // 바이브도 레퍼런스처럼 항목별 번호·정보 추출·세기(2026-12-10 — image_attach 의 edit_vibes)
+    expect(d.values.shared.vibes).toEqual({ omitted: 'references', count: 0, items: [] });
     expect(d.revision).toMatch(/^r1\./);
   });
 

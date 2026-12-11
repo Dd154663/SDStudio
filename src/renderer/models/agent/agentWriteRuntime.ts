@@ -64,7 +64,8 @@
 //   · 프로젝트 캐릭터 프리셋 쓰기(character_preset_write): 실제 호출(기록 함수·줄어듦 확인·통째 되돌림)은 models/agentCharacterPresetApp.ts.
 //     여기서는 넘기기만 한다(되돌리기 1항목을 잡는 marked 로 감쌈).
 //   · 이미지 붙이기(image_attach): 실제 호출(바깥 이미지 읽기·저장·기록 함수·줄어듦 확인)은 models/agentImageAttachApp.ts.
-//     여기서는 넘기기만 한다(대입만 marked 로 감쌈 — 읽기·저장은 프로젝트 상태를 바꾸지 않음).
+//     여기서는 넘기기만 한다(대입만 marked 로 감쌈 — 읽기·저장은 프로젝트 상태를 바꾸지 않음). 변형 씬 대상(variant — 원본 이미지·마스크·
+//     Focused 영역)은 models/agentImageAttachVariantApp.ts 에 같은 방식으로 넘긴다.
 //   · 순서 연산(빈 곳 메우기 1차): 조각 order = 같은 묶음의 editPieceLibrary 안에서 같은 조각 객체를 새 순서로 한 번 대입(화면 끌어 옮기기와 같은 자료),
 //     사전 세팅 order = editPresetList 안에서 화면 카드 끌어 옮기기와 같은 Session.movePreset 을 자리마다. 모두 바꾸기의 캐릭터 프리셋 칸 = 같은 바깥
 //     묶음 안에서 models/agentCharacterPresetApp.ts 의 replaceCharacterPresetTextsForAgent(editCharacterPresets 하위 칸 — 넘기기만).
@@ -150,9 +151,17 @@ import { beginImageBinForAgent, bringBackImagesForAgent, imageBookmarkBlockedFor
 import {
   assignAttachedImagesForAgent,
   readImageFileForAgent,
+  readOutputImageForAgent,
   referenceModelForAgent,
   storeImageForAgent,
 } from '../agentImageAttachApp';
+import { assignVariantsForAgent, imageCopiesForAgent, readVariantForAgent, storeVariantForAgent } from '../agentImageUseApp';
+import {
+  assignVariantAttachForAgent,
+  inspectVariantForAgent,
+  storeVariantImageForAgent,
+  storeVariantMaskForAgent,
+} from '../agentImageAttachVariantApp';
 
 export interface AgentWriteRuntimeOptions {
   /** 되돌리기 서비스(테스트용 — 기본은 앱의 것) */
@@ -767,10 +776,20 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     },
     imageAttachModel: () => referenceModelForAgent(),
     imageAttachRead: (path, maxBytes) => readImageFileForAgent(path, maxBytes),
+    imageAttachReadOutput: (session, scene, name, maxBytes) => readOutputImageForAgent(session, scene, name, maxBytes),
     imageAttachStore: (session, kind, base64) => storeImageForAgent(session as unknown as Session, kind, base64),
     imageAttachAssign(session, assign, label) {
       const s = session as unknown as Session;
       return marked(s, label, () => assignAttachedImagesForAgent(s, assign, label, { service }));
+    },
+    // image_attach 의 variant — 살피기·저장은 프로젝트 값을 바꾸지 않는다(새 첨부 파일만). 대입은 동기 한 번(editVariantScenesFields — 1항목)
+    variantAttachInspect: (session, scene, next, needSize) =>
+      inspectVariantForAgent(session as unknown as Session, scene as unknown as InpaintScene, next, needSize),
+    variantAttachStoreImage: (session, base64) => storeVariantImageForAgent(session as unknown as Session, base64),
+    variantAttachStoreMask: (session, width, height, rects) => storeVariantMaskForAgent(session as unknown as Session, width, height, rects),
+    variantAttachAssign(session, items, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => assignVariantAttachForAgent(s, items, label, { service }));
     },
     sceneCharacterPromptModeOf: (scene) => getSceneCharacterPromptMode(scene as unknown as Scene),
     editComboSlots(session, scene, ops, rule, label) {
@@ -1010,6 +1029,42 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return out;
     },
+    // image_use copy — 화면 「복제」·「다른 씬으로 복사」와 같은 기록 함수(앱 쪽 파일). 기록은 그 함수가 하고 이름표만 「에이전트: 」 머리로 넘긴다
+    async makeImageCopies(session, source, target, names, kind) {
+      const s = session as unknown as Session;
+      const dst = target as unknown as GenericScene;
+      lastEntry = undefined;
+      let before: number | undefined;
+      let known = true;
+      try {
+        before = topUndoEntryId(service, s);
+      } catch {
+        known = false;
+      }
+      // 첫 await 전에 서비스 호출이 시작된다(기록 함수의 몸이 바로 파일 복사를 부름)
+      const out = await imageCopiesForAgent(s, source as unknown as GenericScene, dst, names, kind, {
+        service,
+        copyLabel: (count, sceneName) => UNDO_TEXT.agentImageCopy(kind, count, sceneName),
+      });
+      if (out.created.length > 0) {
+        try {
+          const label = UNDO_TEXT.agentImageCopy(kind, out.created.length, dst.name);
+          const id = known ? newTopUndoEntryId(service, s, before, label) : undefined;
+          lastEntry = id !== undefined ? { session: s, id } : undefined;
+        } catch {
+          lastEntry = undefined;
+        }
+      }
+      return out;
+    },
+    // image_use new_variant — 읽기·저장은 프로젝트 값을 바꾸지 않는다(새 첨부 파일만). 등록은 동기 한 번(recordScenesCreated — 1항목)
+    variantRead: (session, source, imageName, workflow, layout) =>
+      readVariantForAgent(session as unknown as Session, source as unknown as GenericScene, imageName, workflow, layout),
+    variantStore: (session, draft, mask) => storeVariantForAgent(session as unknown as Session, draft, mask),
+    variantAssign(session, items, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => assignVariantsForAgent(s, items, label, { service }));
+    },
     async setSceneBookmark(session, value) {
       const s = session as unknown as Session;
       lastEntry = undefined;
@@ -1043,14 +1098,20 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
       characterPresetFromGlobal: (names) => UNDO_TEXT.agentCharacterPresetFromGlobal(names),
       stylePresetFromGlobal: (names) => UNDO_TEXT.agentStylePresetFromGlobal(names),
-      imageAttach: (preset, count, editCount = 0) =>
-        editCount > 0
-          ? preset === null
-            ? UNDO_TEXT.agentReferenceEdit(editCount)
-            : UNDO_TEXT.agentReferenceEditPreset(preset)
-          : preset === null
-            ? UNDO_TEXT.agentReferenceAdd(count)
-            : UNDO_TEXT.agentImageAttachPreset(preset),
+      imageAttach: (preset, count, editCount = 0, vibeCount = 0, vibeEditCount = 0) => {
+        // 고치기만(붙이는 것이 있으면 부르는 쪽이 고친 수를 0 으로 줌) — 레퍼런스만·바이브만·둘 다
+        if (editCount + vibeEditCount > 0) {
+          if (preset !== null) {
+            if (vibeEditCount === 0) return UNDO_TEXT.agentReferenceEditPreset(preset);
+            return editCount === 0 ? UNDO_TEXT.agentVibeEditPreset(preset) : UNDO_TEXT.agentImageEditPreset(preset);
+          }
+          if (vibeEditCount === 0) return UNDO_TEXT.agentReferenceEdit(editCount);
+          return editCount === 0 ? UNDO_TEXT.agentVibeEdit(vibeEditCount) : UNDO_TEXT.agentImageValueEdit(editCount + vibeEditCount);
+        }
+        if (preset !== null) return UNDO_TEXT.agentImageAttachPreset(preset);
+        if (vibeCount === 0) return UNDO_TEXT.agentReferenceAdd(count);
+        return count === 0 ? UNDO_TEXT.agentVibeAdd(vibeCount) : UNDO_TEXT.agentImageAddShared(count, vibeCount);
+      },
       // 실제로 바뀐 연산이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기 — 문구는 UNDO_TEXT 한 곳)
       sceneArrange: (kindWord, changed) => {
         const one = changed.length === 1 ? changed[0] : undefined;
@@ -1103,6 +1164,10 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       imageMark: (sceneNames) => UNDO_TEXT.agentImageMark(sceneNames),
       imageBin: (count, sceneNames) => UNDO_TEXT.agentImageBinned(count, sceneNames),
       imageBringBack: (count, sceneNames) => UNDO_TEXT.agentImageBroughtBack(count, sceneNames),
+      // 복제·복사는 화면과 같은 기록 함수가 화면과 같은 이름표로 쌓는다 — 그 이름표로 알림의 되돌리기 단추를 잇는다
+      imageCopy: (kind, count, targetScene) => UNDO_TEXT.agentImageCopy(kind, count, targetScene),
+      variantCreate: (names) => UNDO_TEXT.agentVariantSceneCreate(names),
+      variantAttach: (names) => UNDO_TEXT.agentVariantImageAttach(names),
     },
     isWindowHidden: () => typeof document !== 'undefined' && document.hidden === true,
     flushHiddenWindow: () => sessionService.flushAllNow(),

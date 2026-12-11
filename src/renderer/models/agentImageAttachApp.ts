@@ -19,6 +19,11 @@
 //       같은 기록 함수·같은 기본값(readReferenceDefaults(referenceDefaultsFamily(모델))). 있던 항목이 빠졌으면 같은 기록 안에서 되돌린다.
 //     고치기(req.edits — edit_references, 2026-12-05): 같은 기록 안에서 더하기 전에, 있던 항목을 그 자리에서 고친다(화면과 같이 종류를
 //       바꾸면 preferSameOutfit 을 지움). 번호 = 더하기 전 목록. path·이미지 파일은 건드리지 않는다. 번호가 목록 밖이면 gone.
+// · 2026-12-10: 생성 이미지 읽기(readOutputImageForAgent — 경로 관문 outputImagePath + 이미지 보기와 같은 원본 직접 읽기, 검사는 바깥 파일과
+//   같은 inspectImageForAgent)와 바이브(add_vibes·edit_vibes). 바이브 저장 = storeVibeImage(session, b, false, true)(VibeEditor·캐릭터
+//   프리셋 편집기와 같음), 새 항목 = VibeItem.fromJSON({ path, info, strength })(값이 없으면 vibeEditorSpec.VIBE_NEW_DEFAULTS), 고치기 =
+//   항목의 strength·info 대입(화면 setWorkflowItemValue 와 같은 자리 대입). 캐릭터 프리셋은 같은 editCharacterPresets 기록 안, 공용 설정은
+//   같은 editWorkflowFields 기록에 바이브 칸을 함께 넣는다(한 호출 = 1항목). 있던 바이브 항목이 빠졌으면 레퍼런스와 같이 통째로 되돌린다.
 import { runInAction } from 'mobx';
 import { backend, imageService } from '.';
 import { appState } from './AppService';
@@ -29,8 +34,11 @@ import { importImageMimeFromBase64 } from './imageFormats';
 import { editCharacterPresets, editWorkflowFields, restoreCharacterState, snapCharacterState } from './presetUndo';
 import { readReferenceDefaults, referenceDefaultsFamily, referenceDefaultsFor } from './referenceDefaults';
 import { referenceEditorSpec } from './referenceEditorSpec';
-import { ReferenceItem } from './types';
+import { VIBE_NEW_DEFAULTS, vibeEditorSpec } from './vibeEditorSpec';
+import { outputImagePath, readProjectImageRaw } from './agentImageViewApp';
+import { ReferenceItem, VibeItem } from './types';
 import type { Session } from './types';
+import type { AgentSceneView, AgentSessionView } from './agent/agentReadTools';
 import type { UndoService } from './undoService';
 import type { ExternalImageReadResult } from '../backend';
 import type {
@@ -38,6 +46,7 @@ import type {
   AgentImageAttachRunOutcome,
   AgentImageReadOutcome,
   AgentReferenceModel,
+  AgentVibeEdit,
 } from './agent/agentWriteShared';
 
 /** 지금 생성 모델과 레퍼런스를 받는가(사전 세팅 편집기와 같은 조회). 던지지 않는다. */
@@ -51,12 +60,14 @@ export async function referenceModelForAgent(
     version = ModelVersion.V4_5;
   }
   const spec = referenceEditorSpec(version);
+  const vibe = vibeEditorSpec(version);
   return {
     version,
     supported: spec.supported,
     ...(spec.blockReason ? { blockReason: spec.blockReason } : {}),
     outfit: spec.outfit,
     strengthMax: spec.strengthMax,
+    vibe: { supported: vibe.supported, exclusiveWithReferences: vibe.exclusiveWithReferences },
   };
 }
 
@@ -65,6 +76,8 @@ export interface ImageReadDeps {
   readFile?: (path: string, maxBytes: number) => Promise<ExternalImageReadResult>;
   /** data URI 를 디코드해 가로·세로를 돌려준다(못 열면 던짐) */
   decode?: (dataUri: string) => Promise<{ width: number; height: number }>;
+  /** 프로젝트 데이터 파일 하나를 접두사 없는 base64 로(없으면 undefined) — 생성 이미지 읽기 */
+  readData?: (path: string) => Promise<string | undefined>;
 }
 
 const decodeNow = async (dataUri: string) => {
@@ -87,25 +100,61 @@ export async function readImageFileForAgent(
     return { ok: false, reason: 'read-failed' };
   }
   if (!read.ok) return { ok: false, reason: read.reason, ...(typeof read.bytes === 'number' ? { bytes: read.bytes } : {}) };
-  const mime = importImageMimeFromBase64(read.base64);
-  if (!mime) return { ok: false, reason: 'not-image', bytes: read.bytes };
-  let size: { width: number; height: number };
-  try {
-    size = await (deps.decode ?? decodeNow)(`data:${mime};base64,${read.base64}`);
-  } catch {
-    return { ok: false, reason: 'decode-failed', bytes: read.bytes };
-  }
-  if (!(size.width >= 1 && size.height >= 1)) return { ok: false, reason: 'empty-size', bytes: read.bytes };
-  return { ok: true, base64: read.base64, bytes: read.bytes, width: size.width, height: size.height, format: FORMAT_OF[mime] };
+  return inspectImageForAgent(read.base64, read.bytes, deps);
 }
 
-/** 읽은 이미지를 프로젝트에 저장(사람 화면과 같은 함수 — 머리 주석). 대표 이미지는 원본 크기를 적지 않는다(0). */
+/** 읽은 바이트가 실제 이미지인가(시그니처 → 디코드 → 가로·세로 1 이상) — 바깥 파일·생성 이미지 공용. 던지지 않는다. */
+async function inspectImageForAgent(base64: string, bytes: number, deps: ImageReadDeps): Promise<AgentImageReadOutcome> {
+  const mime = importImageMimeFromBase64(base64);
+  if (!mime) return { ok: false, reason: 'not-image', bytes };
+  let size: { width: number; height: number };
+  try {
+    size = await (deps.decode ?? decodeNow)(`data:${mime};base64,${base64}`);
+  } catch {
+    return { ok: false, reason: 'decode-failed', bytes };
+  }
+  if (!(size.width >= 1 && size.height >= 1)) return { ok: false, reason: 'empty-size', bytes };
+  return { ok: true, base64, bytes, width: size.width, height: size.height, format: FORMAT_OF[mime] };
+}
+
+/** base64 글자 수 → 바이트 수 */
+function base64Bytes(base64: string): number {
+  const pad = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - pad);
+}
+
+/**
+ * 생성 이미지 한 장(그 씬의 결과 폴더 + 파일 이름 — 경로 관문 outputImagePath)을 읽고 실제로 이미지인지 본다. 읽기는 이미지 보기와 같은
+ * 프로젝트 데이터 읽기(backend.readDataFile — 이미지 목록 캐시·썸네일 파일을 만들지 않음). 이름이 맨 파일 이름이 아니면 읽지 않는다
+ * (준비 단계가 이미 거름 — 한 번 더). 원본은 건드리지 않는다. 던지지 않는다.
+ */
+export async function readOutputImageForAgent(
+  session: AgentSessionView,
+  scene: AgentSceneView,
+  name: string,
+  maxBytes: number,
+  deps: ImageReadDeps = {},
+): Promise<AgentImageReadOutcome> {
+  if (!name || /[\\/]/.test(name) || name === '.' || name === '..') return { ok: false, reason: 'missing' };
+  let base64: string | undefined;
+  try {
+    base64 = await (deps.readData ?? readProjectImageRaw)(outputImagePath(session, scene, name));
+  } catch {
+    return { ok: false, reason: 'read-failed' };
+  }
+  if (!base64) return { ok: false, reason: 'missing' };
+  const bytes = base64Bytes(base64);
+  if (bytes > maxBytes) return { ok: false, reason: 'too-large', bytes };
+  return inspectImageForAgent(base64, bytes, deps);
+}
+
+/** 읽은 이미지를 프로젝트에 저장(사람 화면과 같은 함수 — 머리 주석). 대표 이미지·바이브는 원본 크기를 적지 않는다(0). */
 export async function storeImageForAgent(
   session: Session,
-  kind: 'representative' | 'reference',
+  kind: 'representative' | 'reference' | 'vibe',
   base64: string,
 ): Promise<{ path: string; srcWidth: number; srcHeight: number }> {
-  if (kind === 'representative') {
+  if (kind === 'representative' || kind === 'vibe') {
     const path = await imageService.storeVibeImage(session, base64, false, true);
     return { path, srcWidth: 0, srcHeight: 0 };
   }
@@ -180,6 +229,56 @@ function applyEdits(list: readonly ReferenceItem[], edits: ReferenceEdits): void
   }
 }
 
+// ── 바이브(2026-12-10 — add_vibes·edit_vibes) ──
+
+/** 새 바이브 항목 — 화면 두 편집기와 같은 VibeItem.fromJSON, 값은 요청이 주면 그 값, 없으면 새 바이브 기본값(vibeEditorSpec) */
+function newVibeItems(vibes: NonNullable<AgentImageAttachAssign['vibes']>): VibeItem[] {
+  return vibes.map((v) =>
+    VibeItem.fromJSON({
+      path: v.path,
+      info: v.info ?? VIBE_NEW_DEFAULTS.info,
+      strength: v.strength ?? VIBE_NEW_DEFAULTS.strength,
+    } as any),
+  );
+}
+
+function vibesFit(list: readonly unknown[], edits: readonly AgentVibeEdit[]): boolean {
+  return edits.every((e) => Number.isInteger(e.index) && e.index >= 0 && e.index < list.length && !!list[e.index]);
+}
+
+function snapVibeValues(list: readonly VibeItem[], edits: readonly AgentVibeEdit[]) {
+  return edits.map((e) => {
+    const item = list[e.index];
+    return { item, strength: item.strength, info: item.info };
+  });
+}
+
+function restoreVibeValues(snap: ReturnType<typeof snapVibeValues>): void {
+  for (const s of snap) {
+    s.item.strength = s.strength;
+    s.item.info = s.info;
+  }
+}
+
+/** 이미 붙은 바이브를 그 자리에서 고친다(화면 VibeEditor 의 setWorkflowItemValue 와 같이 항목 값 대입). runInAction 안에서 부른다. */
+function applyVibeEdits(list: readonly VibeItem[], edits: readonly AgentVibeEdit[]): void {
+  for (const e of edits) {
+    const item = list[e.index];
+    if (e.strength !== undefined) item.strength = e.strength;
+    if (e.info !== undefined) item.info = e.info;
+  }
+}
+
+function vibeOutcomeOf(list: readonly VibeItem[], added: readonly VibeItem[], oldList: readonly VibeItem[], edits: readonly AgentVibeEdit[]) {
+  return {
+    vibeCount: list.length,
+    addedVibes: added.map((v) => ({ strength: Number(v.strength), info: Number(v.info) })),
+    ...(edits.length > 0
+      ? { editedVibes: edits.map((e) => ({ index: e.index, strength: Number(oldList[e.index].strength), info: Number(oldList[e.index].info) })) }
+      : {}),
+  };
+}
+
 function editedOf(list: readonly ReferenceItem[], edits: ReferenceEdits) {
   if (edits.length === 0) return {};
   return {
@@ -205,6 +304,12 @@ function assignToPreset(
   const oldRefs = Array.isArray(target.characterReferences) ? target.characterReferences.slice() : [];
   const edits = req.edits ?? [];
   if (!editsFit(oldRefs, edits)) return { ok: false, reason: 'gone' };
+  // 바이브(캐릭터 프리셋 편집기의 바이브 칸 — 대표 이미지·레퍼런스와 같은 기록)
+  const oldVibes: VibeItem[] = Array.isArray(target.vibes) ? target.vibes.slice() : [];
+  const vibeEdits = req.vibeEdits ?? [];
+  if (!vibesFit(oldVibes, vibeEdits)) return { ok: false, reason: 'gone' };
+  const vibeItems = newVibeItems(req.vibes ?? []);
+  const touchesVibes = vibeItems.length > 0 || vibeEdits.length > 0;
   let outcome: AgentImageAttachRunOutcome = { ok: false, reason: 'failed' };
   editCharacterPresets(
     session,
@@ -216,21 +321,30 @@ function assignToPreset(
           // 고치기 먼저(번호 = 더하기 전 목록) — 같은 기록 안(실패하면 restoreCharacterState 가 통째로 되돌림)
           applyEdits(oldRefs, edits);
           if (items.length > 0) target.characterReferences = oldRefs.concat(items);
+          applyVibeEdits(oldVibes, vibeEdits);
+          if (vibeItems.length > 0) target.vibes = oldVibes.concat(vibeItems);
         });
       } catch (e) {
         restoreCharacterState(session, before);
         outcome = { ok: false, reason: 'failed', detail: errText(e) };
         return;
       }
-      // 있던 프리셋 객체·그 프리셋의 있던 레퍼런스가 하나도 빠지지 않았는가 — 빠졌으면 통째로 되돌린다(이 도구는 지우지 않는다)
+      // 있던 프리셋 객체·그 프리셋의 있던 레퍼런스·바이브가 하나도 빠지지 않았는가 — 빠졌으면 통째로 되돌린다(이 도구는 지우지 않는다)
       const now = new Set(Array.from(session.characterPresets.values()));
       const nowRefs = new Set(target.characterReferences ?? []);
-      if (objects.some((p) => !now.has(p)) || oldRefs.some((r) => !nowRefs.has(r))) {
+      const nowVibes = new Set(target.vibes ?? []);
+      if (objects.some((p) => !now.has(p)) || oldRefs.some((r) => !nowRefs.has(r)) || oldVibes.some((v) => !nowVibes.has(v))) {
         restoreCharacterState(session, before);
         outcome = { ok: false, reason: 'shrank' };
         return;
       }
-      outcome = { ok: true, referenceCount: target.characterReferences.length, added: addedOf(items), ...editedOf(oldRefs, edits) };
+      outcome = {
+        ok: true,
+        referenceCount: target.characterReferences.length,
+        added: addedOf(items),
+        ...editedOf(oldRefs, edits),
+        ...(touchesVibes ? vibeOutcomeOf(target.vibes, vibeItems, oldVibes, vibeEdits) : {}),
+      };
     },
     opts.service ? { service: opts.service } : {},
   );
@@ -262,38 +376,66 @@ function assignToShared(
   if (!editsFit(oldItems, edits)) return { ok: false, reason: 'gone' };
   const editSnap = snapEditValues(oldItems, edits);
   const items = newReferenceItems(req.references, readReferenceDefaults(referenceDefaultsFamily(req.modelVersion)));
+  // 바이브 칸(바이브를 더하거나 고칠 때만 — 사람 화면 VibeEditor 와 같은 기록 함수, 같은 기록 안)
+  const vibeField = req.target.kind === 'shared' ? req.target.vibeField : undefined;
+  const vibeEdits = req.vibeEdits ?? [];
+  const vibeItems = newVibeItems(req.vibes ?? []);
+  const touchesVibes = vibeItems.length > 0 || vibeEdits.length > 0;
+  if (touchesVibes && (!vibeField || !Array.isArray(shared[vibeField]))) return { ok: false, reason: 'gone' };
+  const vibeList: VibeItem[] = touchesVibes ? (shared[vibeField as string] as VibeItem[]) : [];
+  const oldVibes = vibeList.slice();
+  if (!vibesFit(oldVibes, vibeEdits)) return { ok: false, reason: 'gone' };
+  const vibeSnap = snapVibeValues(oldVibes, vibeEdits);
+  const undoTargets: ['shared', string][] = touchesVibes ? [['shared', field], ['shared', vibeField as string]] : [['shared', field]];
+  const rollback = () =>
+    runInAction(() => {
+      restoreEditValues(editSnap);
+      list.splice(0, list.length, ...oldItems);
+      if (touchesVibes) {
+        restoreVibeValues(vibeSnap);
+        vibeList.splice(0, vibeList.length, ...oldVibes);
+      }
+    });
   let outcome: AgentImageAttachRunOutcome = { ok: false, reason: 'failed' };
   editWorkflowFields(
     session,
     { shared },
-    [['shared', field]],
+    undoTargets,
     label,
     () => {
       try {
-        // 사람 화면(CharacterReferenceEditor)과 같이 있던 항목은 그 자리에서 고치고(번호 = 더하기 전 목록), 새 항목은 살아 있는 배열 뒤에 더한다
+        // 사람 화면(CharacterReferenceEditor·VibeEditor)과 같이 있던 항목은 그 자리에서 고치고(번호 = 더하기 전 목록), 새 항목은 살아 있는
+        // 배열 뒤에 더한다
         runInAction(() => {
           applyEdits(oldItems, edits);
           for (const item of items) list.push(item);
+          applyVibeEdits(oldVibes, vibeEdits);
+          for (const item of vibeItems) vibeList.push(item);
         });
       } catch (e) {
-        runInAction(() => {
-          restoreEditValues(editSnap);
-          list.splice(0, list.length, ...oldItems);
-        });
+        rollback();
         outcome = { ok: false, reason: 'failed', detail: errText(e) };
         return;
       }
       const now = new Set(shared[field] ?? []);
-      if (shared[field] !== list || oldItems.some((r) => !now.has(r))) {
+      const nowVibes = new Set(touchesVibes ? (shared[vibeField as string] ?? []) : []);
+      const vibesShrank = touchesVibes && (shared[vibeField as string] !== vibeList || oldVibes.some((v) => !nowVibes.has(v)));
+      if (shared[field] !== list || oldItems.some((r) => !now.has(r)) || vibesShrank) {
         runInAction(() => {
           shared[field] = list;
-          restoreEditValues(editSnap);
-          list.splice(0, list.length, ...oldItems);
+          if (touchesVibes) shared[vibeField as string] = vibeList;
         });
+        rollback();
         outcome = { ok: false, reason: 'shrank' };
         return;
       }
-      outcome = { ok: true, referenceCount: list.length, added: addedOf(items), ...editedOf(oldItems, edits) };
+      outcome = {
+        ok: true,
+        referenceCount: list.length,
+        added: addedOf(items),
+        ...editedOf(oldItems, edits),
+        ...(touchesVibes ? vibeOutcomeOf(vibeList, vibeItems, oldVibes, vibeEdits) : {}),
+      };
     },
     opts.service ? { service: opts.service } : {},
   );

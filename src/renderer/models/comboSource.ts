@@ -290,6 +290,26 @@ export async function chooseNewVariantCombo(
   source: GenericScene,
   workflow: string,
 ): Promise<NewVariantCombo | undefined> {
+  const fixed = newVariantComboWithoutAsking(source, workflow);
+  if (fixed) return fixed;
+  const layout = await askVariantPromptLayout();
+  if (!layout) return undefined;
+  const choice = await newVariantComboFor(session, source, workflow, layout);
+  if (choice === 'noSetup') {
+    getAppState().pushMessage(COMBO_SOURCE_TEXT.noSetup, 'error');
+    return undefined;
+  }
+  return choice;
+}
+
+/**
+ * 묻지 않고 정해지는 구성 — 고를 수 없는 워크플로우(미러·그 밖)는 단일, 원본이 조합 모드 변형 씬이면 그 조합 승계.
+ * undefined = 3택을 물어야 함(chooseNewVariantCombo 의 창, 또는 에이전트가 넘긴 값으로 newVariantComboFor).
+ */
+export function newVariantComboWithoutAsking(
+  source: GenericScene,
+  workflow: string,
+): NewVariantCombo | undefined {
   if (!canChooseComboMode(workflow)) return { kind: 'single' };
   if (source.type === 'inpaint') {
     const inherited = comboPatchFromVariant(source as InpaintScene);
@@ -305,14 +325,22 @@ export async function chooseNewVariantCombo(
       };
     }
   }
-  const layout = await askVariantPromptLayout();
-  if (!layout) return undefined;
+  return undefined;
+}
+
+/**
+ * 3택에서 고른 값 → 새 씬에 적용할 것(창 없음). 'noSetup' = 현재 생성 설정(사전 세팅)이 없어 조합을 만들 수 없음
+ * (안내는 호출부 — 화면은 COMBO_SOURCE_TEXT.noSetup 토스트). 조합이면 원본 일반 씬의 조합, 원본이 변형 씬이면 「현재 프롬프트 → 중간」.
+ */
+export async function newVariantComboFor(
+  session: Session,
+  source: GenericScene,
+  workflow: string,
+  layout: VariantPromptLayout,
+): Promise<NewVariantCombo | 'noSetup'> {
   if (layout === 'single') return { kind: 'single' };
   const ctx = await prepareComboContext(session, layout);
-  if (!ctx) {
-    getAppState().pushMessage(COMBO_SOURCE_TEXT.noSetup, 'error');
-    return undefined;
-  }
+  if (!ctx) return 'noSetup';
   if (source.type === 'scene') {
     const combo = buildComboFromScene(source as Scene, workflow, layout, ctx);
     return {

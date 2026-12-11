@@ -24,6 +24,7 @@ import {
   showCostumeUnsupported,
 } from '../models/referenceEditorSpec';
 import { referenceDefaultsFor } from '../models/referenceDefaults';
+import { VIBE_NEW_DEFAULTS } from '../models/vibeEditorSpec';
 import { ReferenceTypeControl } from './ReferenceTypeControl';
 import { EditableSliderValue } from './VibeEditor';
 import { ReferenceStrengthSlider } from './ReferenceStrengthSlider';
@@ -118,7 +119,7 @@ export const CharacterPresetInnerEditor = observer(({
   const handleVibeChange = async (vibe: string) => {
     if (!vibe) return;
     const path = await imageBackend.storeVibe(vibe);
-    const newVibe = VibeItem.fromJSON({ path: path, info: 1.0, strength: 0.6 });
+    const newVibe = VibeItem.fromJSON({ path: path, ...VIBE_NEW_DEFAULTS });
     setVibes((prev) => [...prev, newVibe]);
   };
 

@@ -294,7 +294,7 @@ describe('입력 검사', () => {
     for (const phrase of ['씬 북마크(scene_arrange)', '프로젝트 즐겨찾기(project_folder)', '절대값', '되돌리기 한 번']) {
       expect(IMAGE_MARK_DEF.description).toContain(phrase);
     }
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-1)).toEqual(['image_mark']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-2)).toEqual(['image_mark', 'image_use']);
   });
 });
 

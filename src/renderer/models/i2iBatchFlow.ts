@@ -358,6 +358,51 @@ export function openImageAttachFlow(
   })();
 }
 
+/** 씬 하나에 새 첨부 이미지를 넣을 때의 값(일괄 이미지 첨부와 에이전트 image_attach 의 변형 씬 대상 공용). */
+export interface AttachedImageAssign {
+  /** 이미 저장한 새 첨부 파일 이름(씬마다 고유) */
+  path: string;
+  /** 저장할 때 본 워크플로우(호출하는 쪽이 지금 값과 같은지 먼저 확인한다) */
+  workflowType: string;
+  /** 강도·노이즈(undefined = 건드리지 않음) */
+  values: StrengthNoise | undefined;
+  resolution: ImageResolution;
+  /** 새 이미지 픽셀 크기(Focused 사각형 맞춤) */
+  width: number;
+  height: number;
+  /** 인페인트 기존 마스크 판정(attachMaskDecision) — 'reset' 이면 판정한 경로가 그대로일 때만 참조를 비운다 */
+  mask: 'none' | 'keep' | 'reset';
+  maskPath: string;
+}
+
+/**
+ * 「일괄 이미지 첨부」의 씬 한 개 대입 알맹이 — 첨부 경로·강도·노이즈·해상도, 인페인트면 크기가 다른 마스크 참조 비우기와
+ * Focused 사각형 맞춤(편집기의 이미지 크기 변경 U5 와 같은 규칙). runInAction 안에서, 씬·프리셋·워크플로우를 확인한 뒤 부른다.
+ * 반환 = 마스크 참조를 비웠는가.
+ */
+export function assignAttachedImageToScene(scene: InpaintScene, a: AttachedImageAssign): boolean {
+  const preset = scene.preset;
+  if (!preset) return false;
+  preset.image = a.path;
+  applyStrengthNoise(preset, a.values, workflowHasNoise(a.workflowType));
+  applyImageResolution(scene, a.resolution);
+  let cleared = false;
+  if (a.workflowType === INPAINT_WORKFLOW_TYPE) {
+    // 크기가 다른 마스크는 참조만 비운다(파일은 지우지 않음 — 다른 씬이 같은 파일을 쓸 수 있다)
+    if (a.mask === 'reset' && (preset.mask || '') === a.maskPath) {
+      preset.mask = '';
+      cleared = true;
+    }
+    // Focused 사각형은 편집기의 이미지 크기 변경(U5)과 같은 규칙으로 새 이미지에 맞춘다
+    if (presetSupportsFocus(preset)) {
+      const r = reconcileFocusRect(presetFocusRect(preset), a.width, a.height);
+      if (r.kind === 'set') Object.assign(preset, focusRectPresetPatch(r.rect));
+      else if (r.kind === 'clear') Object.assign(preset, focusRectPresetPatch(null));
+    }
+  }
+  return cleared;
+}
+
 async function attachImageToScenes(
   session: Session,
   targets: InpaintScene[],
@@ -409,22 +454,17 @@ async function attachImageToScenes(
             failed.push(scene.name);
             continue;
           }
-          scene.preset.image = path;
-          applyStrengthNoise(scene.preset, values, workflowHasNoise(workflowType));
-          applyImageResolution(scene, image.resolution);
-          if (workflowType === INPAINT_WORKFLOW_TYPE) {
-            // 크기가 다른 마스크는 참조만 비운다(파일은 지우지 않음 — 다른 씬이 같은 파일을 쓸 수 있다)
-            if (mask === 'reset' && (scene.preset.mask || '') === maskPath) {
-              scene.preset.mask = '';
-              maskReset++;
-            }
-            // Focused 사각형은 편집기의 이미지 크기 변경(U5)과 같은 규칙으로 새 이미지에 맞춘다
-            if (presetSupportsFocus(scene.preset)) {
-              const r = reconcileFocusRect(presetFocusRect(scene.preset), image.width, image.height);
-              if (r.kind === 'set') Object.assign(scene.preset, focusRectPresetPatch(r.rect));
-              else if (r.kind === 'clear') Object.assign(scene.preset, focusRectPresetPatch(null));
-            }
-          }
+          const cleared = assignAttachedImageToScene(scene, {
+            path,
+            workflowType,
+            values,
+            resolution: image.resolution,
+            width: image.width,
+            height: image.height,
+            mask,
+            maskPath,
+          });
+          if (cleared) maskReset++;
           applied++;
         }
       }),

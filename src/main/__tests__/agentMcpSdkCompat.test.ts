@@ -142,6 +142,8 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'image_view',
     // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
     'image_mark',
+    // 생성 이미지로 새것 만들기(맨 뒤)
+    'image_use',
   ]);
   // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_list 의 인자), 순번을 그에 맞춤
   expect(tools.slice(0, 5).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);

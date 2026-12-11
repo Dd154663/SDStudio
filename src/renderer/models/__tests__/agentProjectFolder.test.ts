@@ -245,7 +245,7 @@ describe('project_folder — 정의', () => {
     expect(JSON.stringify(d.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     // 그 뒤에 묶음 3 파트 3-6 의 긴 작업 도구 둘
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.slice(-11).map((x) => x.name)).toEqual(['project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark']);
+    expect(AGENT_ACTIONS.defs.slice(-12).map((x) => x.name)).toEqual(['project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_use']);
   });
 
   test('입력 검사: 모르는 op·칸, 빈 ops, 상한 초과', () => {

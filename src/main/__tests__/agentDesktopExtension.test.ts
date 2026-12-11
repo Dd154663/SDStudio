@@ -208,6 +208,8 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'image_view',
     // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
     'image_mark',
+    // 생성 이미지로 새것 만들기(맨 뒤)
+    'image_use',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);

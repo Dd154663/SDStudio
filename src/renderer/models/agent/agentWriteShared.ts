@@ -286,13 +286,19 @@ export interface AgentWriteOps {
    */
   imageAttachRead?(path: string, maxBytes: number): Promise<AgentImageReadOutcome>;
   /**
-   * 읽은 이미지를 프로젝트에 저장 — 사람 화면과 같은 함수: 대표 이미지 = storeVibeImage(session, base64, false, true)(vibes 폴더,
-   * 바이트 그대로), 레퍼런스 = storeReferenceImageWithSize(session, base64)(references 폴더, 원본 크기). 프로젝트 상태는 바꾸지 않는다
-   * (새 파일만). 실패는 던진다. 돌려줌 = 파일 이름과 원본 크기(레퍼런스가 크기를 못 재면 0).
+   * 생성 이미지 한 장 읽기·검사(2026-12-10 — 출처 { scene, name, type }). 경로는 경로 관문(projectPath — 그 씬의 결과 폴더 + 파일 이름),
+   * 읽기는 프로젝트 데이터 읽기(backend.readDataFile — 이미지 목록 캐시·썸네일 파일을 만들지 않음). 그 뒤 검사(크기 상한·시그니처·디코드·
+   * 가로세로)는 바깥 파일과 같다. 원본은 건드리지 않고 아무것도 쓰지 않는다. 던지지 않는다. **첫 await 전에 읽기를 시작한다.**
+   */
+  imageAttachReadOutput?(session: AgentSessionView, scene: AgentSceneView, name: string, maxBytes: number): Promise<AgentImageReadOutcome>;
+  /**
+   * 읽은 이미지를 프로젝트에 저장 — 사람 화면과 같은 함수: 대표 이미지·바이브 = storeVibeImage(session, base64, false, true)(vibes 폴더,
+   * 바이트 그대로 — 바이브 편집기·캐릭터 프리셋 편집기와 같음), 레퍼런스 = storeReferenceImageWithSize(session, base64)(references 폴더,
+   * 원본 크기). 프로젝트 상태는 바꾸지 않는다(새 파일만). 실패는 던진다. 돌려줌 = 파일 이름과 원본 크기(레퍼런스가 크기를 못 재면 0).
    */
   imageAttachStore?(
     session: AgentSessionView,
-    kind: 'representative' | 'reference',
+    kind: 'representative' | 'reference' | 'vibe',
     base64: string,
   ): Promise<{ path: string; srcWidth: number; srcHeight: number }>;
   /**
@@ -301,6 +307,28 @@ export interface AgentWriteOps {
    * editWorkflowFields(['shared', 칸]) 한 번(목록 뒤에 추가). 새 레퍼런스 항목의 값은 사람 화면과 같은 기본값. 던지지 않는다.
    */
   imageAttachAssign?(session: AgentSessionView, assign: AgentImageAttachAssign, label: string): AgentImageAttachRunOutcome;
+  // ── image_attach 의 variant(변형 씬의 원본 이미지·마스크·Focused 영역). 실제 호출은 앱 쪽 models/agentImageAttachVariantApp.ts ──
+  /**
+   * 변형 씬 하나의 지금 사정 — next(새 이미지)가 있으면 지금 원본과 같은 내용인가(variantImageSame)와 기존 마스크 판정(화면 「일괄 이미지
+   * 첨부」와 같은 attachMaskDecision — 마스크 파일 크기를 새 이미지 크기와 비교), needSize 면 지금 원본 이미지의 픽셀 크기(못 읽으면 없음).
+   * 아무것도 쓰지 않는다. 던지지 않는다. **첫 await 전에 읽기를 시작한다.**
+   */
+  variantAttachInspect?(
+    session: AgentSessionView,
+    scene: AgentSceneView,
+    next: { base64: string; width: number; height: number } | undefined,
+    needSize: boolean,
+  ): Promise<AgentVariantAttachInspect>;
+  /** 새 원본 이미지를 첨부 파일로 저장 — 화면 「일괄 이미지 첨부」와 같은 storeVibeImage(session, base64, true)(씬마다 새 파일). 실패는 던진다. */
+  variantAttachStoreImage?(session: AgentSessionView, base64: string): Promise<string>;
+  /** 마스크 사각형(원본 픽셀)을 화면 편집기와 같은 모양의 PNG(검은 바탕 + 흰 칸)로 새 파일에 저장 — storeVibeImage(session, png, true). 실패는 던진다. */
+  variantAttachStoreMask?(session: AgentSessionView, width: number, height: number, rects: readonly AgentPixelRect[]): Promise<string>;
+  /**
+   * 저장한 파일과 영역 값을 변형 씬들에 대입 — 동기, editVariantScenesFields 한 번 = 되돌리기 1항목(이름표 label). 이미지는 화면 「일괄 이미지
+   * 첨부」와 같은 i2iBatchFlow.assignAttachedImageToScene(경로·해상도·크기가 다른 마스크 참조 비우기·Focused 맞춤, 강도·노이즈는 건드리지
+   * 않음). 하나라도 씬·워크플로우·프리셋이 달라졌으면 아무것도 대입하지 않는다. 던지지 않는다.
+   */
+  variantAttachAssign?(session: AgentSessionView, items: readonly AgentVariantAttachAssign[], label: string): AgentVariantAttachOutcome;
   /**
    * 씬 하나의 이름 변경(A4 파트 3 scene_rename) — 생성 씬 renameScene, 변형 씬 renameInpaintScene(화면과 같은 서비스, 각자 다른 창 잠금·
    * withLock·폴더 이동). **첫 await 전에 서비스 호출을 시작한다.** 끝나면(기다림 뒤, 동기로) 화면과 같은 recordSceneRename 을 이름표
@@ -381,6 +409,41 @@ export interface AgentWriteOps {
    * 되돌리기 1항목, 같은 이름 파일이 있으면 덮지 않고 failed). **첫 await 전에 서비스 호출을 시작한다.** 실패(예외)는 던진다.
    */
   bringBackImages?(session: AgentSessionView, scene: AgentSceneView, files: readonly string[]): Promise<AgentImageBringBackOutcome>;
+  // ── image_use — 생성 이미지로 새것 만들기. 실제 호출은 앱 쪽 models/agentImageUseApp.ts ──
+  /**
+   * 이미지 복제·다른 씬으로 복사(op copy) — 화면 「복제」·「다른 씬으로 복사」와 같은 deleteUndo.copyImagesRecorded(새 이름, 덮어쓰기 없음,
+   * 되돌리기 1항목 — 이름표는 화면과 같음). **첫 await 전에 서비스 호출을 시작한다.** created = 새 파일 이름, failed = 복사 못 한 수.
+   */
+  makeImageCopies?(
+    session: AgentSessionView,
+    source: AgentSceneView,
+    target: AgentSceneView,
+    names: readonly string[],
+    kind: 'duplicate' | 'copy',
+  ): Promise<{ created: readonly string[]; failed: number }>;
+  /**
+   * 새 변형 씬 하나의 읽기(op new_variant) — 원본 이미지 읽기·크기·메타데이터 프리셋·프롬프트 구성(화면 3택과 같은 함수, 창 없음).
+   * 프로젝트 상태는 바꾸지 않는다. draft 는 저장·대입에 그대로 넘기는 값(이 폴더는 열어 보지 않음).
+   */
+  variantRead?(
+    session: AgentSessionView,
+    source: AgentSceneView,
+    imageName: string,
+    workflow: 'i2i' | 'inpaint',
+    layout: AgentVariantLayout,
+  ): Promise<AgentVariantReadOutcome>;
+  /** 읽은 원본 이미지(와 마스크 사각형 — 원본 픽셀)를 새 첨부 파일로 저장한다(화면과 같은 storeVibeImage, 새 파일만). 저장한 파일 이름들. */
+  variantStore?(
+    session: AgentSessionView,
+    draft: unknown,
+    mask: readonly AgentPixelRect[] | undefined,
+  ): Promise<readonly string[]>;
+  /** 저장한 draft 들로 새 변형 씬을 만들어 등록한다(동기, recordScenesCreated 한 번 = 되돌리기 1항목, 이름표 label). 하나라도 못 만들면 아무것도 등록하지 않음. */
+  variantAssign?(
+    session: AgentSessionView,
+    items: readonly { draft: unknown; name: string }[],
+    label: string,
+  ): { ok: true } | { ok: false; reason: string };
   /** batchInsert.ts 의 순수 함수(미리보기·검증 — 적용과 같은 규칙) */
   countBatchInsert(scenes: readonly AgentSceneView[], opts: AgentBatchInsertOptions): AgentBatchInsertCounts;
   batchInsertSummary(
@@ -407,9 +470,10 @@ export interface AgentWriteOps {
     /**
      * 이미지 붙이기 — 캐릭터 프리셋 = 「에이전트: 캐릭터 프리셋 이미지 붙이기: A」, 공용 설정(preset null) = 「에이전트: 레퍼런스 추가 N장」,
      * 붙이는 것 없이 고치기만(editCount > 0 — 붙이는 것이 있으면 부르는 쪽이 0 을 줌) = 「에이전트: 캐릭터 프리셋 레퍼런스 고치기: A」·
-     * 「에이전트: 레퍼런스 값 변경 N개」
+     * 「에이전트: 레퍼런스 값 변경 N개」. 바이브(2026-12-10): vibeCount = 더한 바이브 장 수, vibeEditCount = 고치기만일 때 고친 바이브 수
+     * (붙이는 것이 있으면 0) — 바이브만이면 「바이브 추가 N장」·「바이브 값 변경 N개」, 레퍼런스와 함께면 둘을 묶은 이름표.
      */
-    imageAttach?(preset: string | null, referenceCount: number, editCount?: number): string;
+    imageAttach?(preset: string | null, referenceCount: number, editCount?: number, vibeCount?: number, vibeEditCount?: number): string;
     /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
     sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
     sceneRename(from: string, to: string): string;
@@ -434,6 +498,12 @@ export interface AgentWriteOps {
     imageBin?(count: number, sceneNames: readonly string[]): string;
     /** 이미지 되살리기의 「에이전트가 한 일」 이름표(되돌리기 항목은 화면과 같은 이름표 — 씬마다 1항목) */
     imageBringBack?(count: number, sceneNames: readonly string[]): string;
+    /** 이미지 복제·복사(image_use copy — 한 호출 = 1항목) — 「에이전트: 이미지 복제 N장: A」·「에이전트: 이미지 N장 복사: A」 */
+    imageCopy?(kind: 'duplicate' | 'copy', count: number, targetScene: string): string;
+    /** 새 변형 씬(image_use new_variant — 한 호출 = 1항목) — 「에이전트: 변형 씬 생성: A」·「… N개」 */
+    variantCreate?(names: readonly string[]): string;
+    /** 변형 씬의 원본 이미지·마스크·Focused 영역(image_attach 의 variant — 한 호출 = 1항목) — 「에이전트: 변형 씬 이미지·영역: A」·「… N개」 */
+    variantAttach?(names: readonly string[]): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
   isWindowHidden(): boolean;
@@ -536,6 +606,81 @@ export interface AgentSceneTemplateMakeRequest {
   source?: string;
   name?: string;
 }
+
+/** image_use new_variant 의 프롬프트 구성(화면 3택과 같은 값 — comboSource.VariantPromptLayout) */
+export type AgentVariantLayout = 'single' | 'shared' | 'snapshot';
+
+/** 마스크 사각형(원본 이미지 픽셀 — 왼쪽 위 기준, 너비·높이 > 0) */
+export interface AgentPixelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** image_attach 의 variant — 변형 씬 하나의 지금 사정(variantAttachInspect) */
+export interface AgentVariantAttachInspect {
+  /** 지금 원본 이미지의 픽셀 크기(needSize 일 때만 — 원본이 없거나 못 읽으면 없음) */
+  current?: { width: number; height: number };
+  /** 새 이미지가 지금 원본 파일과 같은 내용인가(못 읽으면 false) */
+  sameImage: boolean;
+  /** 새 이미지로 바꿀 때 기존 마스크 판정(화면 「일괄 이미지 첨부」와 같음 — 인페인트가 아니거나 새 이미지가 없으면 'none') */
+  mask: 'none' | 'keep' | 'reset';
+  /** 판정한 마스크 경로(대입 때 그대로인지 본다) */
+  maskPath: string;
+}
+
+/** image_attach 의 variant — 씬 하나에 대입할 것(variantAttachAssign) */
+export interface AgentVariantAttachAssign {
+  scene: string;
+  /** 준비 때 본 워크플로우(대입 직전 같은지 본다) */
+  workflowType: string;
+  /** 새 원본 이미지(저장한 파일 이름·픽셀 크기·기존 마스크 판정 — 같은 항목에 새 마스크가 있으면 'none') */
+  image?: { path: string; width: number; height: number; mask: 'none' | 'keep' | 'reset'; maskPath: string };
+  /** 새 마스크 파일 이름(마스크 통째 교체) */
+  mask?: string;
+  /** Focused — rect 가 있으면 그 사각형(원본 픽셀, 규칙 통과한 값), enabled 는 켬끔 */
+  focus?: { rect?: AgentPixelRect; enabled: boolean };
+}
+
+/** image_attach 의 variant — 대입 결과 */
+export type AgentVariantAttachOutcome =
+  | {
+      ok: true;
+      scenes: readonly {
+        name: string;
+        /** 실제로 바뀐 칸이 있는가 */
+        changed: boolean;
+        /** 새 이미지와 크기가 달라 마스크 참조를 비웠는가 */
+        maskCleared: boolean;
+        /** 이미지로 맞춘 씬 해상도(요청 크기)와 1MP 초과 안내(화면과 같은 글) */
+        resolution?: { width: number; height: number };
+        paidNotice?: string;
+        /** 대입 뒤 Focused 값(Focused 키가 있는 프리셋만) */
+        focus?: { enabled: boolean; rect: AgentPixelRect | null };
+      }[];
+    }
+  | { ok: false; reason: 'gone' | 'failed'; detail?: string };
+
+/** 새 변형 씬 하나의 읽기 결과(variantRead) */
+export type AgentVariantReadOutcome =
+  | {
+      ok: true;
+      /** 저장·대입에 그대로 넘기는 값(열어 보지 않음) */
+      draft: unknown;
+      /** 원본 이미지 크기(픽셀) */
+      width: number;
+      height: number;
+      /** 새 씬 해상도(이미지 크기 기준 — 64 배수 올림). 모르면 없음(원본 씬 해상도를 물려줌) */
+      resolution?: { width: number; height: number };
+      /** 1MP 초과 안내(사실만) */
+      paidNotice?: string;
+      /** 실제로 쓰인 구성. inherited = 원본이 조합 모드 변형 씬이라 그 조합을 물려받음(넘긴 값 무시), fromCurrent = 「현재 프롬프트 → 중간」 */
+      layout: AgentVariantLayout;
+      inherited: boolean;
+      fromCurrent: boolean;
+    }
+  | { ok: false; reason: 'read-failed' | 'decode-failed' | 'no-setup'; detail?: string };
 
 /** image_mark 의 씬 하나(imageStateUndo.SceneImageMarkPlan 과 같은 모양 — 씬은 읽기 모양) */
 export interface AgentImageMarkPlan {
@@ -663,6 +808,11 @@ export interface AgentReferenceModel {
   outfit: boolean;
   /** 세기 상한(referenceEditorSpec.strengthMax — 화면 슬라이더의 상한) */
   strengthMax: number;
+  /**
+   * 바이브 사정(vibeEditorSpec — 공용 설정의 바이브 버튼 잠금과 같은 재료, 2026-12-10). supported = 바이브를 받는 모델,
+   * exclusiveWithReferences = 보낼 캐릭터 레퍼런스가 있으면 바이브를 쓰지 않는 모델(V4.5 계열). 없으면 모름(공용 설정 바이브는 거부).
+   */
+  vibe?: { supported: boolean; exclusiveWithReferences: boolean };
 }
 
 /** 레퍼런스 종류(ReferenceItem.referenceType 과 같은 글자 — 결과에 나오는 값과 입력이 같다) */
@@ -695,8 +845,11 @@ export type AgentImageReadOutcome =
 
 /** image_attach 의 대입 요청(저장을 마친 파일 이름들 — 준비 단계가 정한 대상) */
 export interface AgentImageAttachAssign {
-  /** preset = 그 이름의 캐릭터 프리셋, shared = 지금 고른 작업 종류의 공용 설정(field = 레퍼런스 칸 이름) */
-  target: { kind: 'preset'; name: string } | { kind: 'shared'; workflowType: string; field: string };
+  /**
+   * preset = 그 이름의 캐릭터 프리셋, shared = 지금 고른 작업 종류의 공용 설정(field = 레퍼런스 칸 이름, vibeField = 바이브 칸 이름 —
+   * 바이브를 더하거나 고칠 때만)
+   */
+  target: { kind: 'preset'; name: string } | { kind: 'shared'; workflowType: string; field: string; vibeField?: string };
   /** 새 대표 이미지 파일 이름(vibes 폴더) — 프리셋 대상만 */
   representativeImage?: string;
   /** 뒤에 더할 레퍼런스(references 폴더 파일 이름·원본 크기 — 0 이면 적지 않음). referenceType·strength 가 없으면 새 레퍼런스 기본값 */
@@ -714,6 +867,17 @@ export interface AgentImageAttachAssign {
    * 있으면 preferSameOutfit 을 지운다(화면과 같음). 더하기와 같은 기록 안에서 먼저 고친다. 없거나 빈 배열 = 고치지 않음.
    */
   edits?: readonly AgentReferenceEdit[];
+  /** 뒤에 더할 바이브(vibes 폴더 파일 이름). strength·info 가 없으면 새 바이브 기본값(vibeEditorSpec.VIBE_NEW_DEFAULTS) */
+  vibes?: readonly { path: string; strength?: number; info?: number }[];
+  /** 이미 붙은 바이브 고치기(edit_vibes — 지금 값과 다른 칸만). index = 더하기 전 목록의 번호. 더하기와 같은 기록 안에서 먼저 고친다 */
+  vibeEdits?: readonly AgentVibeEdit[];
+}
+
+/** 바이브 하나 고치기(바뀌는 칸만 — 화면에서 고칠 수 있는 세기·정보 추출) */
+export interface AgentVibeEdit {
+  index: number;
+  strength?: number;
+  info?: number;
 }
 
 /** 레퍼런스 하나 고치기(바뀌는 칸만) */
@@ -738,6 +902,10 @@ export type AgentImageAttachRunOutcome =
       added: readonly { referenceType: string; strength: number }[];
       /** 고친 항목의 고친 뒤 값(edits 순서) — edits 가 없으면 생략 */
       edited?: readonly { index: number; referenceType: string; strength: number; enabled: boolean }[];
+      /** 바이브를 더하거나 고쳤을 때 — 붙인 뒤 그 바이브 목록의 총수, 더한 항목의 값, 고친 항목의 고친 뒤 값 */
+      vibeCount?: number;
+      addedVibes?: readonly { strength: number; info: number }[];
+      editedVibes?: readonly { index: number; strength: number; info: number }[];
     }
   | { ok: false; reason: 'gone' | 'not-current' | 'shrank' | 'failed'; detail?: string };
 
@@ -948,7 +1116,9 @@ export interface AgentAppliedActivity {
     | 'image_attach'
     | 'queue_edit'
     // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값
-    | 'image_mark';
+    | 'image_mark'
+    // 생성 이미지로 새것 만들기(복제·다른 씬으로 복사·새 변형 씬)
+    | 'image_use';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;

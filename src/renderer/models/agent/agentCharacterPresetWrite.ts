@@ -29,8 +29,8 @@ import { validateName } from '../nameRules';
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
-import { okResult, referenceViewsOf, sanitizeForAgent } from './agentReadShared';
-import type { AgentReferenceView } from './agentReadShared';
+import { okResult, referenceViewsOf, sanitizeForAgent, vibeViewsOf } from './agentReadShared';
+import type { AgentReferenceView, AgentVibeView } from './agentReadShared';
 import { characterPresetListRevision } from './agentRevision';
 import { AGENT_RESULT_MAX_BYTES, PRESET_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
@@ -168,6 +168,10 @@ export interface CharacterPresetSnapItem {
   referenceFiles?: string[];
   /** 레퍼런스 항목별 종류·세기·켬끔(읽기 결과의 references·개정 번호 재료 — agentReadShared.referenceViewsOf) */
   references?: AgentReferenceView[];
+  /** 바이브 파일 이름 목록(개정 번호 재료만 — 읽기 결과에는 내보내지 않음, 2026-12-10) */
+  vibeFiles?: string[];
+  /** 바이브 항목별 정보 추출·세기(읽기 결과의 vibeItems·개정 번호 재료 — agentReadShared.vibeViewsOf, image_attach 의 edit_vibes 번호) */
+  vibeItems?: AgentVibeView[];
 }
 
 export interface CharacterPresetSnapshot {
@@ -199,6 +203,8 @@ export function characterPresetSnapshotOf(session: AgentSessionView): CharacterP
         ? p.characterReferences.map((r) => textOf((r as { path?: unknown } | null)?.path))
         : [],
       references: Array.isArray(p?.characterReferences) ? referenceViewsOf(p.characterReferences) : [],
+      vibeFiles: Array.isArray(p?.vibes) ? p.vibes.map((v) => textOf((v as { path?: unknown } | null)?.path)) : [],
+      vibeItems: Array.isArray(p?.vibes) ? vibeViewsOf(p.vibes) : [],
     })),
     workflow: session.selectedWorkflow?.workflowType ?? null,
     applied: appliedCharacterPresetNamesOf(session),
@@ -219,7 +225,8 @@ export function characterPresetRevisionOfSnapshot(session: AgentSessionView, sna
             backgroundPrompt: p.backgroundPrompt,
             filenamePrefix: p.filenamePrefix,
             filenameSuffix: p.filenameSuffix,
-            vibes: new Array(p.vibes).fill(0),
+            // 바이브도 파일 이름 + 항목별 정보 추출·세기(edit_vibes, 2026-12-10) — 없으면(옛 스냅숏 모양) 개수만
+            vibes: p.vibeFiles ? p.vibeFiles.map((path, i) => ({ ...(p.vibeItems?.[i] ?? {}), path })) : new Array(p.vibes).fill(0),
             // 레퍼런스 path·대표 이미지 파일 이름은 번호 재료로만(image_attach 가 갈아 끼움을 잡게) — 없으면(옛 스냅숏 모양) 개수·있음만.
             // 항목별 종류·세기·켬끔도 같이(edit_references — 읽은 뒤 사람이 세기를 바꾸면 번호가 달라지게)
             characterReferences: p.referenceFiles
@@ -249,6 +256,7 @@ function presetReadRow(p: CharacterPresetSnapItem, applied: readonly string[]) {
     ...(p.filenamePrefix ? { filenamePrefix: sanitizeForAgent(p.filenamePrefix) } : {}),
     ...(p.filenameSuffix ? { filenameSuffix: sanitizeForAgent(p.filenameSuffix) } : {}),
     vibes: p.vibes,
+    ...(p.vibeItems && p.vibeItems.length > 0 ? { vibeItems: p.vibeItems } : {}),
     characterReferences: p.characterReferences,
     ...(p.references && p.references.length > 0 ? { references: p.references } : {}),
     hasImage: p.hasImage,

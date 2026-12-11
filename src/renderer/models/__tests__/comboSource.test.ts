@@ -62,6 +62,8 @@ import {
   COMBO_SOURCE_TEXT,
   comboFromSinglePreset,
   emptyCombo,
+  newVariantComboFor,
+  newVariantComboWithoutAsking,
   prepareComboContext,
   turnOnComboMode,
 } from '../comboSource';
@@ -355,6 +357,23 @@ describe('생성 직전 3택 — chooseNewVariantCombo', () => {
     expect(scene.preset.prompt).toBe('META-FULL, a, x');
     expect(scene.slots[0][0].prompt).toBe('META-FULL, a, x');
   });
+
+  // 3택을 창 없이(에이전트 image_use 의 prompt_layout) — 창 부분과 「고른 값 → 적용할 것」 부분을 나눠도 화면 동작은 같다
+  test('창 없이: 묻지 않는 경우·고른 값 → 적용할 것·설정 없음은 안내 없이 noSetup', async () => {
+    const session = makeSession();
+    expect(newVariantComboWithoutAsking(sourceScene(), 'SDMirror')).toEqual({ kind: 'single' });
+    expect(newVariantComboWithoutAsking(sourceScene(), 'SDI2I')).toBeUndefined();
+    const inherited = metaVariant('SDI2I', 'V');
+    inherited.comboMode = 'shared';
+    expect(newVariantComboWithoutAsking(inherited, 'SDInpaint')).toMatchObject({ kind: 'combo', mode: 'shared', fromCurrent: false });
+    expect(await newVariantComboFor(session, sourceScene(), 'SDI2I', 'single')).toEqual({ kind: 'single' });
+    expect(await newVariantComboFor(session, sourceScene(), 'SDI2I', 'snapshot')).toMatchObject({ kind: 'combo', mode: 'snapshot', fromCurrent: false });
+    expect(await newVariantComboFor(session, metaVariant('SDI2I', 'W'), 'SDI2I', 'shared')).toMatchObject({ kind: 'combo', fromCurrent: true });
+    session.selectedWorkflow = undefined;
+    expect(await newVariantComboFor(session, sourceScene(), 'SDI2I', 'shared')).toBe('noSetup');
+    expect(pushed).toHaveLength(0);
+    expect(messages).toEqual([]);
+  });
 });
 
 describe('편집 창 「조합 모드 켜기」 — turnOnComboMode', () => {
@@ -458,13 +477,18 @@ describe('호출부 배선(소스 검사)', () => {
     expect(body).toContain('emptyCombo(menu, comboLayout, comboCtx)');
   });
 
-  test('createInpaintScene — 이미지를 읽고 저장하기 전에 정하고, 등록 전에 적용', () => {
+  test('createInpaintScene — 이미지를 읽고 저장하기 전에 정하고, 등록 전에 적용(본체는 variantSceneCreate)', () => {
     const src = read('../../componenets/SceneQueueControl.tsx');
     const body = src.slice(src.indexOf('const createInpaintScene = async'), src.indexOf('const replaceInpaintSceneImage'));
     const choose = body.indexOf('chooseNewVariantCombo(');
     expect(choose).toBeGreaterThan(0);
-    expect(choose).toBeLessThan(body.indexOf('imageService.fetchImage('));
-    expect(body.indexOf('comboChoice.apply(newScene)')).toBeLessThan(body.lastIndexOf('curSession!.addScene(newScene)'));
+    expect(choose).toBeLessThan(body.indexOf('createVariantSceneFromResult('));
+    expect(body).not.toContain('imageService.');
+    const model = read('../variantSceneCreate.ts');
+    const fn = model.slice(model.indexOf('export async function createVariantSceneFromResult'));
+    expect(fn.indexOf('readVariantSourceImage(path)')).toBeGreaterThan(0);
+    expect(fn.indexOf('readVariantSourceImage(path)')).toBeLessThan(fn.indexOf('imageService.storeVibeImage('));
+    expect(fn.indexOf('comboChoice.apply(newScene)')).toBeLessThan(fn.lastIndexOf('session.addScene(newScene)'));
   });
 
   test('InPaintEditor — 단일 계열 「프롬프트」 칸 머리(fieldHeaderEnds.prompt)에 켜기 버튼, 두 InnerPreSetEditor(모바일·PC) 모두', () => {

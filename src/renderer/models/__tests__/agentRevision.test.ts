@@ -59,7 +59,10 @@ describe('정규화 직렬화', () => {
   test('이미지 칸은 있음 여부만, 참조 이미지는 개수만, 이진처럼 보이는 글은 길이만', () => {
     expect(canonicalString({ image: 'vibes/a.png' })).toBe(canonicalString({ image: 'vibes/b.png' }));
     expect(canonicalString({ image: 'vibes/a.png' })).not.toBe(canonicalString({ image: '' }));
-    expect(canonicalString({ vibes: [{ path: 'a', strength: 0.5 }] })).toBe(canonicalString({ vibes: [{ path: 'b' }] }));
+    // 바이브는 경로를 넣지 않고 개수 + 항목별 정보 추출·세기(2026-12-10 — image_attach 의 edit_vibes 가 고치는 값)
+    expect(canonicalString({ vibes: [{ path: 'a', strength: 0.5, info: 1 }] })).toBe(canonicalString({ vibes: [{ path: 'b', strength: 0.5, info: 1 }] }));
+    expect(canonicalString({ vibes: [{ path: 'a', strength: 0.5, info: 1 }] })).not.toBe(canonicalString({ vibes: [{ path: 'a', strength: 0.6, info: 1 }] }));
+    expect(canonicalString({ vibes: [{ path: 'a', strength: 0.5, info: 1 }] })).not.toBe(canonicalString({ vibes: [{ path: 'a', strength: 0.5, info: 0.9 }] }));
     expect(canonicalString({ vibes: [1] })).not.toBe(canonicalString({ vibes: [1, 2] }));
     expect(canonicalString({ x: 'data:image/png;base64,AAAA' })).toBe(canonicalString({ x: 'data:image/png;base64,BBBB' }));
   });

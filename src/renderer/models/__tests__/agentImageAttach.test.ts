@@ -73,6 +73,7 @@ import type { AgentActivityRecord } from '../agentActivity';
 import { EXTERNAL_IMAGE_MAX_BYTES_CEILING } from '../../../main/externalImageRead';
 import { ModelVersion } from '../../backends/imageGen';
 import { referenceEditorSpec } from '../referenceEditorSpec';
+import { vibeEditorSpec } from '../vibeEditorSpec';
 
 const index = jest.requireMock('..');
 const appStateMock = jest.requireMock('../AppService').appState;
@@ -102,11 +103,25 @@ const data = (r: any) => r.structuredContent as any;
 const text = (r: any) => r.content?.[0]?.text as string;
 
 // 의상·세기 상한은 화면과 같은 판정(referenceEditorSpec)의 값 — V4.5 와 V5 는 수를 박아 고정한다
-const V45: AgentReferenceModel = { version: ModelVersion.V4_5, supported: true, outfit: false, strengthMax: 2 };
-const V5: AgentReferenceModel = { version: ModelVersion.V5, supported: true, outfit: true, strengthMax: 5 };
+// 바이브 사정(2026-12-10)도 화면과 같은 판정(vibeEditorSpec) — V4.5 는 수를 박아 고정한다
+const V45: AgentReferenceModel = {
+  version: ModelVersion.V4_5,
+  supported: true,
+  outfit: false,
+  strengthMax: 2,
+  vibe: { supported: true, exclusiveWithReferences: true },
+};
+const V5: AgentReferenceModel = {
+  version: ModelVersion.V5,
+  supported: true,
+  outfit: true,
+  strengthMax: 5,
+  vibe: { supported: false, exclusiveWithReferences: false },
+};
 const specPart = (version: string) => {
   const spec = referenceEditorSpec(version);
-  return { outfit: spec.outfit, strengthMax: spec.strengthMax };
+  const vibe = vibeEditorSpec(version);
+  return { outfit: spec.outfit, strengthMax: spec.strengthMax, vibe: { supported: vibe.supported, exclusiveWithReferences: vibe.exclusiveWithReferences } };
 };
 const V5M: AgentReferenceModel = { version: ModelVersion.V5Medium, supported: false, blockReason: 'v5-medium', ...specPart(ModelVersion.V5Medium) };
 const V4: AgentReferenceModel = { version: ModelVersion.V4, supported: false, blockReason: 'v4', ...specPart(ModelVersion.V4) };
@@ -152,7 +167,7 @@ function makeSession() {
 interface Fakes {
   model?: AgentReferenceModel;
   read?: (path: string, maxBytes: number) => Promise<AgentImageReadOutcome>;
-  store?: (session: unknown, kind: 'representative' | 'reference', base64: string) => Promise<{ path: string; srcWidth: number; srcHeight: number }>;
+  store?: (session: unknown, kind: 'representative' | 'reference' | 'vibe', base64: string) => Promise<{ path: string; srcWidth: number; srcHeight: number }>;
 }
 
 const okRead = (path: string): AgentImageReadOutcome => ({ ok: true, base64: `B64:${path}`, bytes: 1234, width: 640, height: 480, format: 'png' });
@@ -211,7 +226,9 @@ describe('image_attach — 입력 검증', () => {
     expect(() => parseImageAttach({ revision: 'r', add_references: [''] })).toThrow('1~1000자');
     expect(() => parseImageAttach({ revision: 'r', add_references: [3] })).toThrow('{ path, referenceType?, strength? }');
     expect(() => parseImageAttach({ revision: 'r', add_references: [{}] })).toThrow('add_references[0].path');
-    expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', type: 'style' }] })).toThrow('모르는 칸 「type」');
+    // type 은 생성 이미지의 씬 종류(2026-12-10) — 경로와 함께 주면 referenceType 으로 안내
+    expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', type: 'style' }] })).toThrow('referenceType 에 넣으세요');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', kind: 'style' }] })).toThrow('모르는 칸 「kind」');
     expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', referenceType: '의상' }] })).toThrow(
       'character·style·character&style·costume',
     );
@@ -237,7 +254,8 @@ describe('image_attach — 입력 검증', () => {
     expect(parseImageAttach({ revision: 'r', character_preset: 'A', representative_image: 'C:\\a.png' })).toEqual({
       revision: 'r',
       characterPreset: 'A',
-      representativeImage: 'C:\\a.png',
+      // 출처 객체(2026-12-10 — 경로 아니면 생성 이미지)
+      representativeImage: { path: 'C:\\a.png' },
       addReferences: [],
     });
     // 경로 문자열(처음 모양)도 받는다 — { path } 와 같다
@@ -264,11 +282,24 @@ describe('image_attach — 입력 검증', () => {
     expect(IMAGE_ATTACH_DEF).toMatchObject({ name: 'image_attach', title: '이미지 붙이기', kind: 'edit', humanConfirm: false, recovery: 'undo' });
     expect((IMAGE_ATTACH_DEF as any).exception).toBeUndefined();
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-5)).toEqual(['image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark']);
+    // 뒤에 도구가 더 붙어도(image_use 등) image_attach 바로 뒤는 queue_edit
+    const names = AGENT_ACTIONS.defs.map((d) => d.name);
+    expect(names[names.indexOf('image_attach') + 1]).toBe('queue_edit');
     const schema = IMAGE_ATTACH_DEF.inputSchema as any;
     expect(schema.additionalProperties).toBe(false);
-    expect(schema.required).toEqual(['revision']);
-    expect(Object.keys(schema.properties)).toEqual(['revision', 'character_preset', 'representative_image', 'add_references', 'edit_references']);
+    // revision 은 프리셋·공용 설정 쪽에서만 필수(2026-12-10 variant 는 항목마다) — 스키마 required 대신 파싱이 본다
+    expect(schema.required).toBeUndefined();
+    expect(() => IMAGE_ATTACH_DEF.parse({ add_references: ['C:\\a.png'] })).toThrow('revision');
+    expect(Object.keys(schema.properties)).toEqual([
+      'revision',
+      'character_preset',
+      'representative_image',
+      'add_references',
+      'edit_references',
+      'add_vibes',
+      'edit_vibes',
+      'variant',
+    ]);
     const edit = schema.properties.edit_references;
     expect(edit).toMatchObject({ type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_EDITS_MAX });
     expect(edit.description.length).toBeLessThanOrEqual(100);
@@ -277,10 +308,17 @@ describe('image_attach — 입력 검증', () => {
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
     const item = schema.properties.add_references.items;
-    expect(item).toMatchObject({ type: 'object', required: ['path'], additionalProperties: false });
-    expect(Object.keys(item.properties)).toEqual(['path', 'referenceType', 'strength']);
+    // 출처 = 경로 아니면 생성 이미지(2026-12-10) — 「둘 중 하나」는 파싱이 본다(스키마에 required·oneOf 없음)
+    expect(item).toMatchObject({ type: 'object', additionalProperties: false });
+    expect(item.required).toBeUndefined();
+    expect(Object.keys(item.properties)).toEqual(['path', 'scene', 'name', 'type', 'referenceType', 'strength']);
+    expect(item.properties.type.enum).toEqual(['scene', 'inpaint']);
+    expect(Object.keys(schema.properties.representative_image.properties)).toEqual(['path', 'scene', 'name', 'type']);
+    expect(Object.keys(schema.properties.add_vibes.items.properties)).toEqual(['path', 'scene', 'name', 'type', 'strength', 'info']);
+    expect(Object.keys(schema.properties.edit_vibes.items.properties)).toEqual(['index', 'strength', 'info']);
+    for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(item.properties.referenceType.enum).toEqual(['character', 'style', 'character&style', 'costume']);
-    for (const phrase of ['절대 경로', 'PNG·JPEG·WebP', '20MB', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더합니다', '바꾸고', '둘 다에 써도 됨', 'edit_references', '종류·세기·켬끔만 고칩니다', '빼지는 못하고', '바이브는 붙이지 못합니다']) {
+    for (const phrase of ['원본은 그대로', '절대 경로', 'PNG·JPEG·WebP', '20MB', '{scene, name, type?}', 'scene_list 의 images', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더하고', '대표 이미지를 바꿈', 'edit_references(종류·세기·켬끔)', 'edit_vibes(세기·정보 추출)', '빼지는 못합니다']) {
       expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     }
     expect(IMAGE_ATTACH_MAX_BYTES).toBe(EXTERNAL_IMAGE_MAX_BYTES_CEILING);
@@ -652,7 +690,7 @@ describe('image_attach — edit_references 입력', () => {
     expect(p([{ index: 0, referenceType: '의상' }])).toThrow('character·style·character&style·costume');
     expect(p([{ index: 1, enabled: true }, { index: 1, strength: 1 }])).toThrow('같은 index(1)를 두 번');
     // 셋 다 없으면 셋의 이름을 알린다
-    expect(() => parseImageAttach({ revision: 'r' })).toThrow('representative_image·add_references·edit_references 중 하나 이상');
+    expect(() => parseImageAttach({ revision: 'r' })).toThrow('representative_image·add_references·edit_references·add_vibes·edit_vibes 중 하나 이상');
   });
 
   test('통과: 파일 없이 고치기만, 세기는 소수 둘째 자리, 옛 모양 호출에는 칸이 생기지 않음', () => {

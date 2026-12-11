@@ -99,7 +99,6 @@ import {
 import { extractPromptDataFromBase64 } from '../models/util';
 import {
   applyImageResolution,
-  inpaintSceneResolutionFields,
   paidResolutionNotice,
   resolutionFromImage,
   workflowUsesImageResolution,
@@ -161,7 +160,6 @@ import { splitNameLines, validateNameLines } from '../models/nameInput';
 import { newGenerationSceneJSON, newSceneResolutionFields } from '../models/sceneArrange';
 import {
   createInpaintPreset,
-  prepareMirrorCanvas,
 } from '../models/workflows/SDWorkFlow';
 import { oneTimeFlowMap, oneTimeFlows } from '../models/workflows/OneTimeFlows';
 import {
@@ -180,7 +178,7 @@ import {
 import CompactCombinationPieces from './CompactCombinationPieces';
 import { backStackService } from '../models/BackStackService';
 import { recordSceneOrder } from '../models/sceneOrderUndo';
-import { mirrorImageHooks, recordScenesCreated, sceneInSession, toggleSceneBookmarkRecorded } from '../models/sceneStructureUndo';
+import { recordScenesCreated, sceneInSession, toggleSceneBookmarkRecorded } from '../models/sceneStructureUndo';
 import { editVariantFields, VARIANT_RESOLUTION_KEYS } from '../models/variantSceneUndo';
 import { currentImageMatches } from '../models/variantImageSame';
 import { UNDO_TEXT } from '../models/undoService';
@@ -196,6 +194,7 @@ import {
   prepareComboContext,
 } from '../models/comboSource';
 import type { ComboContext } from '../models/comboSource';
+import { createVariantSceneFromResult } from '../models/variantSceneCreate';
 
 // createMissingPiecesForSession / queueScene 는 models/sceneQueueActions.ts 로 이전
 // (AppContextMenu 우클릭 메뉴와 공유 — 중복 제거)
@@ -2215,100 +2214,11 @@ const QueueControl = observer(
       // I2I·인페인트만 대상: 원본이 조합 모드 변형 씬이면 묻지 않고 승계, 그 밖은 3택(단일 = 기존 동작 그대로).
       const comboChoice = await chooseNewVariantCombo(curSession!, scene, workflowType);
       if (!comboChoice) return;
-      const sourceImage = path.split('/').pop();
-      let image = await imageService.fetchImage(path);
-      image = dataUriToBase64(image!);
-      let cnt = 0;
-      const newName = () => scene.name + cnt.toString();
-      while (curSession!.inpaints.has(newName())) {
-        cnt++;
-      }
-      const name = newName();
-      const job = await extractPromptDataFromBase64(image);
-      const preset = job
-        ? workFlowService.createPreset(workflowType, job)
-        : workFlowService.buildPreset(workflowType);
-
-      if (workflowType === 'SDMirror') {
-        // 미러: 세션 레벨 이미지 저장 + 합성 캔버스 생성
-        const storedPath = await imageService.storeVibeImage(
-          curSession!,
-          image,
-        );
-        const prevMirrorImage = curSession!.mirrorImage;
-        curSession!.mirrorImage = storedPath;
-        const result = await prepareMirrorCanvas(
-          image,
-          curSession!.mirrorMode || 'blank',
-        );
-        preset.image = await imageService.storeVibeImage(
-          curSession!,
-          result.canvas,
-        );
-        preset.mask = await imageService.storeVibeImage(
-          curSession!,
-          result.mask,
-        );
-        const newScene = InpaintScene.fromJSON({
-          type: 'inpaint',
-          name,
-          workflowType,
-          preset,
-          resolution: 'custom',
-          resolutionWidth: result.width,
-          resolutionHeight: result.height,
-          mirrorCropX: result.cropX,
-          sceneRef: scene.type === 'scene' ? scene.name : undefined,
-          sourceImage: scene.type === 'scene' ? sourceImage : undefined,
-          imageMap: [],
-          mains: [],
-          round: undefined,
-          game: undefined,
-        });
-        if (newScene) {
-          curSession!.addScene(newScene);
-          // 되돌리기(U2a): 씬은 휴지통행, 세션 미러 원본은 이번 값 그대로일 때만 이전 값으로(새 이미지 파일은 남김)
-          recordScenesCreated(curSession, [newScene], UNDO_TEXT.variantSceneCreate(newScene.name), {
-            ...mirrorImageHooks(curSession!, prevMirrorImage, storedPath),
-          });
-          close();
-          setInpaintEditScene(newScene);
-        }
-      } else {
-        // 해상도 = 첨부 이미지 크기(R-res, SPEC §7-3). 이미 받은 이미지로 생성 전에 정해 씬 등록 1회로 끝낸다.
-        // 크기를 모르거나 대상 아닌 워크플로우면 원본 씬 해상도(커스텀 너비·높이 포함 — 예전엔 enum 만 복사).
-        const fromImage = workflowUsesImageResolution(workflowType)
-          ? await resolutionFromImage(image)
-          : undefined;
-        preset.image = await imageService.storeVibeImage(curSession!, image);
-        const newScene = InpaintScene.fromJSON({
-          type: 'inpaint',
-          name,
-          workflowType,
-          preset,
-          ...inpaintSceneResolutionFields(workflowType, scene, fromImage),
-          sceneRef: scene.type === 'scene' ? scene.name : undefined,
-          sourceImage: scene.type === 'scene' ? sourceImage : undefined,
-          imageMap: [],
-          mains: [],
-          round: undefined,
-          game: undefined,
-        });
-        // 조합 선택이면 프롬프트 계열 칸·slots·comboMode 만 바꾼다(이미지·해상도·강도·마스크는 위 기존 규칙 그대로) — 등록 전
-        if (newScene && comboChoice.kind === 'combo') comboChoice.apply(newScene);
-        if (newScene) {
-          curSession!.addScene(newScene);
-          if (comboChoice.kind === 'combo' && comboChoice.fromCurrent) {
-            appState.pushMessage(COMBO_SOURCE_TEXT.currentNotice, 'info');
-          }
-          // 되돌리기(U2a): 씬은 휴지통행(저장한 첨부 이미지 파일은 남김)
-          recordScenesCreated(curSession, [newScene], UNDO_TEXT.variantSceneCreate(newScene.name));
-          close();
-          setInpaintEditScene(newScene);
-          const notice = fromImage && paidResolutionNotice(fromImage);
-          if (notice) appState.pushMessage(notice, 'info');
-        }
-      }
+      const created = await createVariantSceneFromResult(curSession!, scene, workflowType, path, comboChoice);
+      if (!created) return;
+      close();
+      setInpaintEditScene(created.scene);
+      if (created.paidNotice) appState.pushMessage(created.paidNotice, 'info');
     };
 
     // 기존 변형 씬의 이미지를 결과 이미지로 바꾸고 씬 해상도를 그 크기로 맞춘다(R-res ⓒ·ⓓ).
