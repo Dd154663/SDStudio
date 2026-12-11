@@ -35,7 +35,7 @@ export function promptSyntaxHelpGroups(mobile: boolean): SyntaxHelpGroup[] {
   return [
     {
       id: 'weight',
-      title: '세기',
+      title: '가중치',
       rows: [
         {
           id: 'emphasis',
@@ -50,13 +50,13 @@ export function promptSyntaxHelpGroups(mobile: boolean): SyntaxHelpGroup[] {
         {
           id: 'explicit-weight',
           example: code({ text: '1.5::smile::', cls: 'syntax-weight-emphasis' }),
-          desc: '숫자로 세기 지정. 음수도 되고, 쉼표로 여러 태그를 묶을 수 있습니다',
+          desc: '숫자로 가중치 지정. 음수도 되고, 쉼표로 여러 태그를 묶을 수 있습니다',
         },
       ],
     },
     {
       id: 'insert',
-      title: '넣기',
+      title: '삽입',
       rows: [
         {
           id: 'piece',
@@ -78,7 +78,7 @@ export function promptSyntaxHelpGroups(mobile: boolean): SyntaxHelpGroup[] {
     },
     {
       id: 'note',
-      title: '적어 두기',
+      title: '주석·줄바꿈',
       rows: [
         {
           id: 'comment',
@@ -106,14 +106,14 @@ export function promptSyntaxHelpGroups(mobile: boolean): SyntaxHelpGroup[] {
               {
                 id: 'mobile-chips',
                 example: { kind: 'label', text: '키보드 칩' },
-                desc: '키보드 위 칩으로 세기 조절, # 칩으로 주석 감싸기와 풀기',
+                desc: '키보드 위 칩으로 가중치 조절, # 칩으로 주석 감싸기와 풀기',
               } as SyntaxHelpRow,
             ]
           : [
               {
                 id: 'weight-keys',
                 example: { kind: 'keys', keys: ['Ctrl', '↑', '↓'] },
-                desc: '커서가 있는 구획의 세기를 0.05씩',
+                desc: '커서가 있는 구획의 가중치를 0.05씩',
               } as SyntaxHelpRow,
               // 2026-11-22 — 편집기 안 Ctrl+3(PromptEditTextArea, promptTransforms.isPromptCommentToggleKey).
               {

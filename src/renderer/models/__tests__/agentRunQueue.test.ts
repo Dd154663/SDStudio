@@ -490,7 +490,7 @@ describe('승인 대기 목록·승인 표시', () => {
 describe('알림 문구·설치', () => {
   test('문구', () => {
     expect(agentRunNoticeText({ kind: 'limit', used: 500, limit: 500, scope: 'free' })).toBe(
-      '에이전트가 시작한 생성이 한도(500장)에 닿아 멈췄습니다. 남은 예약은 그대로 있습니다. 설정 → 에이전트 → 권한의 「다시 세기」로 다시 맡길 수 있습니다.',
+      '에이전트가 시작한 생성이 한도(500장)에 닿아 멈췄습니다. 남은 예약은 그대로 있습니다. 설정 → 에이전트 → 권한의 「누적 초기화」로 다시 맡길 수 있습니다.',
     );
     expect(agentRunNoticeText({ kind: 'scope', used: 1, limit: 500, scope: 'purchased', detail: 'V5 할당량 0%' })).toBe(
       '에이전트가 시작한 생성이 범위(추가 충전 할당까지)를 벗어나 멈췄습니다(V5 할당량 0%). 남은 예약은 그대로 있습니다.',

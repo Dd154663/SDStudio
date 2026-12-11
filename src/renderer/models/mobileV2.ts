@@ -21,10 +21,10 @@ export interface MobileV2Parts {
   detail: boolean;
 }
 export const V2_PART_OPTIONS: { key: V2Part; label: string; desc: string }[] = [
-  { key: 'main', label: '메인 화면', desc: '하단 프롬프트 시트와 손잡이, 생성 위주 하단 바, 메인 줄·더보기, 프로젝트 선반, 씬 편집 창 하단 탭' },
-  { key: 'editor', label: '인라인 편집기 집중 모드', desc: '키보드가 뜨면 편집 중인 칸만 남기고 머리줄(칸 이름·완료)을 둡니다. 클래식 프롬프트 창에도 적용' },
+  { key: 'main', label: '메인 화면', desc: '하단 프롬프트 시트, 생성 위주 하단 바, 주요 버튼 줄과 더보기, ⋯로 펼치는 프로젝트 도구 줄, 씬 편집 창 하단 탭' },
+  { key: 'editor', label: '인라인 편집기 집중 모드', desc: '키보드가 뜨면 편집 중인 칸만 남기고 상단 바(칸 이름·완료 버튼)를 둡니다. 클래식 프롬프트 창에도 적용' },
   { key: 'grid', label: '이미지 그리드', desc: '선택·삭제·즐겨찾기·북마크 줄을 아래로' },
-  { key: 'detail', label: '이미지 상세', desc: '버튼 6칸을 아래로, 자세한 정보는 손잡이로' },
+  { key: 'detail', label: '이미지 상세', desc: '버튼 6칸을 아래로, 자세한 정보는 이미지 아래 「자세한 정보」 바를 눌러 펼침' },
 ];
 export function normalizeV2Parts(raw: unknown): MobileV2Parts {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;

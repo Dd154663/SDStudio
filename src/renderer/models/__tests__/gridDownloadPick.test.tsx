@@ -1,4 +1,4 @@
-// 이미지 그리드 「번호로 골라서 다운로드」(2026-11-23 — 옛 DownloadDialog 의 번호 고르기 되살림):
+// 이미지 그리드 「번호로 선택해 다운로드」(2026-11-23 — 옛 DownloadDialog 의 번호 고르기 되살림):
 // 순수 규칙(models/gridDownloadPick)·창(componenets/GridDownloadPicker)·선택 창 연결(ResultViewer 소스 확인).
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -80,7 +80,7 @@ describe('고르기 규칙(gridDownloadPick)', () => {
   });
 
   test('문구', () => {
-    expect(GRID_PICK_TEXT.title('씬 A')).toBe('"씬 A" 이미지 골라서 다운로드');
+    expect(GRID_PICK_TEXT.title('씬 A')).toBe('"씬 A" 이미지 선택해 다운로드');
     expect(GRID_PICK_TEXT.count(3, 19)).toBe('3장 선택 / 전체 19장');
     expect(GRID_PICK_TEXT.download(3)).toBe('3장 다운로드');
     expect(GRID_PICK_TEXT.exportPicked).toBe('프리셋으로 내보내기…');
@@ -130,7 +130,7 @@ describe('번호 고르기 창(GridDownloadPicker)', () => {
 
   test('창 모양: 제목·m 등급·1…M 번호·처음 전부 켜짐·즐겨찾기 표시', () => {
     render();
-    expect(host.textContent).toContain('"씬 A" 이미지 골라서 다운로드');
+    expect(host.textContent).toContain('"씬 A" 이미지 선택해 다운로드');
     expect(host.querySelector('[data-modal-size="m"]')).not.toBeNull();
     expect(numbers().map((b) => b.textContent)).toEqual(['1', '2', '3', '4']);
     expect(numbers().every((b) => b.getAttribute('aria-pressed') === 'true' && b.className.includes('back-sky'))).toBe(true);

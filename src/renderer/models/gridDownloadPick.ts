@@ -4,7 +4,7 @@
 // 번호 = 그리드 보기 순서(viewPaths — 보기 순서 설정이 적용된 순서, 첫 칸이 1). 고른 상태는 경로 집합으로 들고 있는다.
 
 export const GRID_PICK_TEXT = {
-  title: (sceneName: string) => `"${sceneName}" 이미지 골라서 다운로드`,
+  title: (sceneName: string) => `"${sceneName}" 이미지 선택해 다운로드`,
   count: (picked: number, total: number) => `${picked}장 선택 / 전체 ${total}장`,
   selectAll: '전체 선택',
   clearAll: '전체 해제',

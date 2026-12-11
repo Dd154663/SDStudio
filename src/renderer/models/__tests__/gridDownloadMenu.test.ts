@@ -19,7 +19,7 @@ test('PC 전부 있을 때: 선택 → 전체 → 즐겨찾기 → 번호로 고
     { text: '선택한 이미지 (2장)', value: 'selected' },
     { text: '전체 이미지 (10장)', value: 'all' },
     { text: '즐겨찾기만 (3장)', value: 'favorites' },
-    { text: '번호로 골라서 다운로드…', value: 'pick' },
+    { text: '번호로 선택해 다운로드…', value: 'pick' },
     { text: '선택한 이미지만 프리셋으로 내보내기… (2장)', value: 'export-selected' },
     { text: '프리셋으로 내보내기…', value: 'export' },
     { text: '저장 폴더 바꾸기 (현재: D:\\Out)', value: 'change-folder' },
@@ -37,7 +37,7 @@ test('모바일은 저장 폴더 항목이 없다', () => {
   expect(menu.items.map((i) => i.value)).toEqual(['selected', 'all', 'favorites', 'pick', 'export-selected', 'export']);
 });
 
-test('번호로 골라서 다운로드는 이미지가 2장 이상일 때만(내보내기 여부와 무관), 대상 경로는 없다(창이 고름)', () => {
+test('번호로 선택해 다운로드는 이미지가 2장 이상일 때만(내보내기 여부와 무관), 대상 경로는 없다(창이 고름)', () => {
   expect(buildGridDownloadMenu({ ...base, allCount: 1 }).items.map((i) => i.value)).not.toContain('pick');
   expect(buildGridDownloadMenu({ ...base, allCount: 2 }).items.map((i) => i.value)).toContain('pick');
   expect(buildGridDownloadMenu({ ...base, allCount: 2, canExport: false, isMobile: true }).items.map((i) => i.value))

@@ -57,7 +57,7 @@ const localAI = Object.assign(new EventTarget(), {
   modelChanged: jest.fn(),
 });
 const session = { configChanged: jest.fn() };
-// 「할당량 경고 하지 않음」은 실제 OpusUsageService(setQuiet = 최신 config 를 읽어 합쳐 즉시 저장)를 가짜 backend 로 쓴다.
+// 「할당량 경고 끄기」은 실제 OpusUsageService(setQuiet = 최신 config 를 읽어 합쳐 즉시 저장)를 가짜 backend 로 쓴다.
 const { OpusUsageService } = jest.requireActual('../OpusUsageService');
 const usage = new OpusUsageService({ getOpusUsageStatus: async () => undefined, getConfig: backend.getConfig, setConfig: backend.setConfig });
 
@@ -558,7 +558,8 @@ test.each([
   } else {
     expect(container.textContent).not.toContain('저장소 진단(모킹)');
     expect(container.textContent).not.toContain('프로젝트 바');
-    expect(container.textContent).not.toContain('동반 버튼');
+    // 「동반 버튼」 묶음이 없음 — 묶음 안 설명으로 본다(레이아웃 설명문에도 「동반 버튼」이라는 말이 나오므로)
+    expect(container.textContent).not.toContain('행에 배치한 버튼은 툴바에서 그 위치로 이동합니다');
   }
 });
 
@@ -633,7 +634,7 @@ const PC_CASES: [string, Case][] = [
     '레이아웃 — 클래식 툴바',
     { tab: '레이아웃', change: () => click(input('cfgClassicToolbar')), expected: { uiToolbar: { classic: true } } },
   ],
-  ['저장경로 — 밖에서 고친 이미지 자동 반영', { tab: '저장·이미지', change: () => click(input('cfgRefresh')), expected: { refreshImage: true } }],
+  ['저장경로 — 이미지의 외부 편집 자동 반영', { tab: '저장·이미지', change: () => click(input('cfgRefresh')), expected: { refreshImage: true } }],
   [
     '저장경로 — 이미지 편집기',
     {
@@ -797,11 +798,11 @@ test.each(MOBILE_CASES)('4-모바일 %s: 배지 → 저장 인자', async (_n, c
 
 // ─── 5. 즉시 저장 필드는 「저장」이 덮어쓰지 않는다 ───
 
-test('5: 할당량 경고 하지 않음·부스트 다시 보지 않음·레이아웃 배치 초기화·저장 위치는 즉시 저장되고, 이어서 다른 값을 저장해도 유지된다', async () => {
+test('5: 할당량 경고 끄기·부스트 다시 보지 않음·레이아웃 배치 초기화·저장 위치는 즉시 저장되고, 이어서 다른 값을 저장해도 유지된다', async () => {
   backend.selectDir.mockResolvedValueOnce('/new-data');
   await open(false);
 
-  // ① Opus 「할당량 경고 하지 않음」(로그인 탭) — 즉시 저장, 미저장 배지 없음
+  // ① Opus 「할당량 경고 끄기」(로그인 탭) — 즉시 저장, 미저장 배지 없음
   await selectTab('로그인');
   const quiet = input('cfgOpusUsageQuiet');
   expect(quiet.disabled).toBe(false);

@@ -1,6 +1,6 @@
 /**
  * Opus 추가 충전(Usage Boost, purchasedPercent) 판정 단일 출처(2026-10-25) — 이용 가능량·과금 위험·저잔량·
- * 전환 안내·「할당량 경고 하지 않음」·다중 토큰 순회 후보 등급.
+ * 전환 안내·「할당량 경고 끄기」·다중 토큰 순회 후보 등급.
  */
 import type { OpusUsageStatus } from '../../backends/imageGen';
 import {
@@ -79,7 +79,7 @@ describe('과금 위험(Anlas 확인)', () => {
     expect(isOpusPaidRisk(s(0, 0))).toBe(true);
     expect(isOpusPaidRisk(s(0))).toBe(true);
   });
-  test('「할당량 경고 하지 않음」·세션 승인은 확인을 생략한다', () => {
+  test('「할당량 경고 끄기」·세션 승인은 확인을 생략한다', () => {
     expect(needsPaidRiskConfirm(s(0, 0, true), { quiet: false, approvedForSession: false })).toBe(true);
     expect(needsPaidRiskConfirm(s(0, 0, true), { quiet: true, approvedForSession: false })).toBe(false);
     expect(needsPaidRiskConfirm(s(0, 0, true), { quiet: false, approvedForSession: true })).toBe(false);

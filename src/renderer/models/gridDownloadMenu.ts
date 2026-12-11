@@ -36,7 +36,7 @@ export const GRID_DOWNLOAD_TEXT = {
   // 고른 이미지만 기존 내보내기 흐름(프리셋·직접 설정)으로(2026-11-22) — 선택 다운로드와 같은 조건에서만 보인다
   exportSelected: (n: number) => `선택한 이미지만 프리셋으로 내보내기… (${n}장)`,
   // 번호 버튼으로 골라서 다운로드(2026-11-23 — 옛 DownloadDialog 의 번호 고르기 되살림, 창 = GridDownloadPicker)
-  pick: '번호로 골라서 다운로드…',
+  pick: '번호로 선택해 다운로드…',
   changeFolder: (path?: string) => `저장 폴더 바꾸기 (현재: ${path || '미지정'})`,
   empty: '다운로드할 이미지가 없습니다.',
 };

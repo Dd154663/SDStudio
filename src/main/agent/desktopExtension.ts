@@ -152,7 +152,7 @@ export interface CreateDesktopExtensionDeps {
 
 export const DESKTOP_EXTENSION_TEXT = {
   noTools:
-    'SDStudio 창에서 도구 목록을 받지 못해 확장 파일을 만들지 않았습니다. 창이 부팅을 마쳤는지 확인하고 다시 시도하세요.',
+    'SDStudio 창에서 도구 목록을 받지 못해 확장 파일을 만들지 않았습니다. 앱이 완전히 열린 뒤 다시 시도하세요.',
   noRelay: '확장 파일에 넣을 중계 프로그램(assets/agent/mcpb-relay.js)을 찾지 못했습니다.',
   writeFailed: '확장 파일을 저장하지 못했습니다.',
 } as const;

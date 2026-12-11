@@ -55,8 +55,8 @@ export const AGENT_SECTION_TEXT = {
     '외부 AI 도구(Claude Code 등)가 이 PC의 SDStudio에 접속해 지금 창에 열린 프로젝트를 읽고, 「권한」에서 고른 모드에 따라 씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있게 합니다. 편집은 SDStudio의 되돌리기로 되돌릴 수 있고, 지운 것은 휴지통으로 갑니다.',
   switchLabel: '에이전트 연결 켜기',
   firstEnableConfirm:
-    '연결한 도구가 이 창에 열린 프로젝트의 내용(씬 이름·프롬프트 등)을 읽어 그 도구의 AI 제공자에게 보냅니다.\n' +
-    '이용 약관 위반의 결과는 그 도구의 계정에 돌아갑니다.\n' +
+    '연결한 도구가 이 창에 열린 프로젝트의 내용(씬 이름·프롬프트·축소된 이미지 등)을 읽어 그 도구의 AI 제공자에게 보냅니다.\n' +
+    '이용 약관을 위반하면 연결한 도구의 계정이 제재를 받을 수 있습니다.\n' +
     '연결한 도구는 「권한」에서 고른 모드에 따라 씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있습니다. 편집은 SDStudio의 되돌리기로 되돌릴 수 있고, 지운 것은 휴지통으로 갑니다. 켤까요?',
   firstEnableConfirmButton: '켜기',
   regenerateConfirm:
@@ -112,14 +112,14 @@ export const AGENT_SECTION_TEXT = {
     '편집을 하나씩 허용·거부하려면 연결한 도구의 권한 설정을 쓰세요(예: Claude의 「수동」 모드 — 도구를 부르기 전에 그 앱에서 묻습니다). SDStudio는 같은 편집을 따로 한 번 더 묻지 않습니다.',
   // 2026-12-08 사용자 결정(묶음 5 결정 3 가) — 안내만(스위치·설정값 없음)
   permissionImageViewNote:
-    '에이전트가 이미지를 보면 줄인 그림이 연결한 AI 서비스로 전송되고, 그 프로그램의 대화 기록에 남을 수 있습니다.',
+    '에이전트가 이미지를 보면 축소된 이미지가 연결한 AI 서비스로 전송되고, 그 프로그램의 대화 기록에 남을 수 있습니다.',
   promptGroup: '프롬프트 작성 방식',
   promptStyleNote:
     '에이전트가 프롬프트를 고칠 때 새로 쓴 부분에만 적용되는 표기 검사입니다. 내용은 제한하지 않습니다.',
   settingsFailed: '에이전트 설정을 바꾸지 못했습니다.',
   // ── 「권한」 구획의 「생성 맡기기」(시작 도구 묶음 파트 2, 2026-12-06 — 사용자가 본 초안 그대로) ──
   generationGroup: '생성 맡기기',
-  generationStartLabel: '에이전트가 생성을 시작할 수 있게 하기',
+  generationStartLabel: '에이전트의 생성 시작 허용',
   generationStartDescription:
     '에이전트가 넣은 예약을 에이전트가 직접 시작하고 멈출 수 있습니다. 꺼 두면 생성은 사용자가 시작합니다.',
   generationAutoOnly: '자동 모드에서만 동작합니다.',
@@ -139,13 +139,13 @@ export const AGENT_SECTION_TEXT = {
   generationLimitUnit: '장',
   generationLimitDescription: '에이전트가 시작한 생성에서 만들 수 있는 장수입니다(앱을 켠 동안 누적). 0은 한도 없음.',
   generationLimitConfirm: (next: number) =>
-    `에이전트가 시작한 생성의 한도를 ${next === 0 ? '없음' : String(next)}(으)로 늘립니다. NovelAI는 자동화된 반복 생성을 허용하지 않는다고 밝히고 있습니다.`,
+    `에이전트가 시작한 생성의 한도를 ${next === 0 ? '없앱니다' : `${next}장으로 늘립니다`}. NovelAI는 자동화된 반복 생성을 허용하지 않는다고 밝히고 있습니다.`,
   generationLimitConfirmButton: '위험을 이해하고 바꾸기',
-  generationUsedTitle: '쓴 장수',
+  generationUsedTitle: '누적 생성 수',
   generationUsed: (used: number, limit: number) =>
     `이번에 앱을 켠 뒤 ${used}장` + (limit > 0 ? ` / ${limit}장` : ''),
-  generationUsedReset: '다시 세기',
-  generationUsedPeer: '쓴 장수는 메인 창에서 볼 수 있습니다.',
+  generationUsedReset: '누적 초기화',
+  generationUsedPeer: '누적 생성 수는 메인 창에서 볼 수 있습니다.',
 } as const;
 
 /**

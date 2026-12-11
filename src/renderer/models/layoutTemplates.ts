@@ -91,7 +91,7 @@ export const layoutTemplates: LayoutTemplateMeta[] = [
     id: 'modern',
     name: '모던 사이드바',
     description:
-      '프로젝트 툴바를 없애고 좌측 얇은 스트립(클릭=프로젝트 목록)으로 진입합니다. 프로젝트 버튼은 동반 슬롯 기본 배치로 분산됩니다.',
+      '프로젝트 툴바를 없애고 좌측 얇은 스트립(클릭=프로젝트 목록)으로 진입합니다. 프로젝트 버튼은 동반 버튼 기본 위치로 나뉘어 배치됩니다.',
     // 릴리스 준비 ② A(2026-07-18): 프로젝트 툴바 완전 제거 — SessionSelect 를 어느 바에도
     // 렌더하지 않는다. 진입은 얇은 스트립+드로어, 버튼 7종은 동반 슬롯 기본 배치
     // (MODERN_COMPANION_DEFAULTS, companionSlots.ts)로 분산·add-session 은 드로어가 흡수.

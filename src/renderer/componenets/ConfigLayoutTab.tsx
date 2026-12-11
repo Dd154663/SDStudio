@@ -453,7 +453,7 @@ const LayoutTab = ({ uiLayoutTemplate, setUiLayoutTemplate, uiMobileV2Parts, set
                 appState.pushDialog({
                   type: 'confirm',
                   danger: true,
-                  text: '모던 사이드바를 적용하면 저장 시 프로젝트 툴바가 사라지고, 버튼 배치(툴바·동반 슬롯)가 초기화된 뒤 모던 기본 배치가 적용됩니다. 계속할까요?',
+                  text: '모던 사이드바를 적용하면 저장 시 프로젝트 툴바가 사라지고, 버튼 배치(툴바·동반 버튼)가 초기화된 뒤 모던 기본 배치가 적용됩니다. 계속할까요?',
                   callback: () => {
                     setModernExitReset(false);
                     setUiLayoutTemplate('modern');

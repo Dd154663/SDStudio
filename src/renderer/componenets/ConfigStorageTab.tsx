@@ -222,7 +222,7 @@ const StorageTab = ({
         id="cfgRefresh"
         checked={refreshImage}
         onChange={setRefreshImage}
-        label="밖에서 고친 이미지 자동 반영"
+        label="이미지의 외부 편집 자동 반영"
         description="탐색기나 외부 편집기로 이미 있는 이미지를 고쳐 저장하면 화면에 다시 반영합니다. 파일을 넣거나 지우거나 이름을 바꾼 것, 폴더를 옮긴 것은 감지하지 않습니다. 켜거나 끈 뒤 앱을 다시 시작해야 적용됩니다."
       />
     </SettingGroup>

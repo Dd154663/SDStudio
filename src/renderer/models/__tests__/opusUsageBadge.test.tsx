@@ -80,13 +80,13 @@ test('전환 실패는 팝업에서 안내하고 재시도할 수 있다', async
   expect(login.activeProfileId).toBe('one');
 });
 
-test('상세 창에 「할당량 경고 하지 않음」 토글이 있고 누르면 즉시 저장을 요청한다', async () => {
+test('상세 창에 「할당량 경고 끄기」 토글이 있고 누르면 즉시 저장을 요청한다', async () => {
   usage.quiet = false;
   await open();
   const toggle = document.querySelector<HTMLInputElement>('#opusUsageQuietOverlay');
   expect(toggle).not.toBeNull();
   expect(toggle!.checked).toBe(false);
-  expect(document.body.textContent).toContain('할당량 경고 하지 않음');
+  expect(document.body.textContent).toContain('할당량 경고 끄기');
   await act(async () => toggle!.click());
   expect(usage.setQuiet).toHaveBeenCalledWith(true);
 });

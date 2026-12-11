@@ -182,7 +182,7 @@ export const OPUS_USAGE_TEXT = {
   purchasedNotice: (status: OpusUsageStatus | undefined) =>
     `무료 할당량을 모두 썼습니다. 지금부터 추가 충전분(${purchasedPercentOf(status)}%)으로 생성합니다. ` +
     'Anlas는 소비되지 않으며, 이 안내는 앱을 다시 실행할 때까지 다시 표시하지 않습니다.',
-  quietLabel: '할당량 경고 하지 않음',
+  quietLabel: '할당량 경고 끄기',
   quietDescription:
     '켜면 저잔량 경고·추가 충전 전환 안내·모두 소진 시 Anlas 확인 창을 띄우지 않고, 할당량이 바닥나면 Anlas가 조용히 차감됩니다.',
   rotationRule:

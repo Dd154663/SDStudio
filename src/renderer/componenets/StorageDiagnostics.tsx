@@ -101,8 +101,8 @@ export const StorageDiagnosticsSection = observer(() => {
           label: '저장소 배치',
           status: markerVisible ? 'ok' : 'warn',
           detail: markerVisible
-            ? '통합 구조(workspace) · 마커 정상'
-            : '통합 구조인데 마커 파일이 보이지 않음 — 파일 숨김 의심',
+            ? '통합 구조(workspace) · 버전 파일(storage_version.json) 정상'
+            : '통합 구조인데 버전 파일(storage_version.json)이 보이지 않음 — 파일 숨김 의심',
         });
       } else {
         next.push({
@@ -115,7 +115,7 @@ export const StorageDiagnosticsSection = observer(() => {
       next.push({
         label: '저장소 배치',
         status: 'info',
-        detail: '마커 확인 실패',
+        detail: '버전 파일 확인 실패',
       });
     }
 

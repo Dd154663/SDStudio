@@ -63,10 +63,10 @@ afterEach(async () => {
 const render = (el: React.ReactElement) => act(async () => root.render(el));
 
 describe('① 문법 설명 데이터', () => {
-  test('묶음 넷(세기·넣기·적어 두기·입력 보조)과 줄 수 3·3·2·2(PC 는 Ctrl+3 주석 줄·돋보기 찾기 줄로 4)', () => {
+  test('묶음 넷(가중치·삽입·주석·줄바꿈·입력 보조)과 줄 수 3·3·2·2(PC 는 Ctrl+3 주석 줄·돋보기 찾기 줄로 4)', () => {
     for (const mobile of [false, true]) {
       const groups = promptSyntaxHelpGroups(mobile);
-      expect(groups.map((g) => g.title)).toEqual(['세기', '넣기', '적어 두기', '입력 보조']);
+      expect(groups.map((g) => g.title)).toEqual(['가중치', '삽입', '주석·줄바꿈', '입력 보조']);
       expect(groups.map((g) => g.rows.length)).toEqual([3, 3, 2, mobile ? 2 : 4]);
     }
   });
@@ -89,10 +89,10 @@ describe('① 문법 설명 데이터', () => {
   test('PC 는 Ctrl ↑ ↓ 키 줄, 모바일은 그 자리에 키보드 칩 줄', () => {
     const pcLast = promptSyntaxHelpGroups(false)[3].rows[1];
     expect(pcLast.example).toEqual({ kind: 'keys', keys: ['Ctrl', '↑', '↓'] });
-    expect(pcLast.desc).toBe('커서가 있는 구획의 세기를 0.05씩');
+    expect(pcLast.desc).toBe('커서가 있는 구획의 가중치를 0.05씩');
     const mLast = promptSyntaxHelpGroups(true)[3].rows[1];
     expect(mLast.id).toBe('mobile-chips');
-    expect(mLast.desc).toBe('키보드 위 칩으로 세기 조절, # 칩으로 주석 감싸기와 풀기');
+    expect(mLast.desc).toBe('키보드 위 칩으로 가중치 조절, # 칩으로 주석 감싸기와 풀기');
     expect(JSON.stringify(promptSyntaxHelpGroups(true))).not.toContain('Ctrl');
   });
   test('「.6 처럼 0 생략」 설명은 넣지 않는다(PC·모바일)', () => {

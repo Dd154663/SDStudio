@@ -148,7 +148,7 @@ describe('OpusUsageService', () => {
   });
 });
 
-describe('추가 충전(purchasedPercent)·할당량 경고 하지 않음(2026-10-25)', () => {
+describe('추가 충전(purchasedPercent)·할당량 경고 끄기(2026-10-25)', () => {
   const st = (percent: number, purchasedPercent: number, isNegative = false) => ({
     opusSubscribed: true, percent, purchasedPercent, isNegative, timeUntilNextPercent: 60,
   });

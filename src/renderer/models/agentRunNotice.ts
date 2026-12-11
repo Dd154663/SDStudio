@@ -12,7 +12,7 @@ import type { AgentRunScope } from './agentRunScope';
 export const AGENT_RUN_NOTICE_TEXT = {
   limit: (limit: number) =>
     `에이전트가 시작한 생성이 한도(${limit}장)에 닿아 멈췄습니다. 남은 예약은 그대로 있습니다. ` +
-    '설정 → 에이전트 → 권한의 「다시 세기」로 다시 맡길 수 있습니다.',
+    '설정 → 에이전트 → 권한의 「누적 초기화」로 다시 맡길 수 있습니다.',
   scope: (scope: AgentRunScope, detail: string) =>
     `에이전트가 시작한 생성이 범위(${BOOST_SCOPE_LABEL[scope]})를 벗어나 멈췄습니다(${detail}). ` +
     '남은 예약은 그대로 있습니다.',
