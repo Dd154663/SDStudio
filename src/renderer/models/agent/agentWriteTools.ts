@@ -1,5 +1,5 @@
-// AI 에이전트 A2 파트 4 — 쓰기 도구의 묶음(등록 순서 — A4 파트 2 에서 combo_edit 를 셋 뒤에, A4 파트 3 에서 scene_arrange·scene_rename 을
-// 그 뒤에, A4 파트 4 에서 preset_arrange 를, A4 파트 5 에서 piece_edit 를 맨 뒤에). agentReadTools.ts 의 등록부가 읽기 일곱 뒤에 붙인다.
+// AI 에이전트 A2 파트 4 — 쓰기 도구의 묶음(등록 순서 — A4 파트 2 에서 scene_slots_edit 를 셋 뒤에, A4 파트 3 에서 scene_manage·scene_rename 을
+// 그 뒤에, A4 파트 4 에서 preset_manage 를, A4 파트 5 에서 piece_edit 를 맨 뒤에). agentReadTools.ts 의 등록부가 읽기 일곱 뒤에 붙인다.
 // 종류는 모두 edit·되살릴 방법 undo·사람 확인 없음(사람이 같은 일을 할 때 확인 창이 없다 — 조사 요약 Q4).
 // 접속점에는 A3 파트 3(AGENT_ENDPOINT_KINDS 에 edit)부터 나온다 — tools/list 에서 읽기 일곱 뒤에 이 순서로.
 
@@ -15,13 +15,13 @@ import { SCENE_RENAME_DEF } from './agentSceneRename';
 import type { AgentReadDeps } from './agentReadTools';
 
 export const AGENT_WRITE_TOOL_NAMES = [
-  'scene_edit',
+  'scene_prompt_edit',
   'preset_edit',
-  'batch_insert',
-  'combo_edit',
-  'scene_arrange',
+  'prompt_insert',
+  'scene_slots_edit',
+  'scene_manage',
   'scene_rename',
-  'preset_arrange',
+  'preset_manage',
   'piece_edit',
 ] as const;
 

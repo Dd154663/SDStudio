@@ -1,5 +1,5 @@
-// AI 에이전트 A2 파트 2 — 새 읽기 도구 셋(preset_detail·piece_list·옛 prompt_preview)의 처리기. 앱 상태는 deps 로만 받는다.
-// 2026-12-04 통폐합 1군 — 프롬프트 미리보기는 scene_list 의 names 하나 + preview: true 로 부른다(처리기 promptPreview 는 그대로).
+// AI 에이전트 A2 파트 2 — 새 읽기 도구 셋(preset_read·piece_list·옛 prompt_preview)의 처리기. 앱 상태는 deps 로만 받는다.
+// 2026-12-04 통폐합 1군 — 프롬프트 미리보기는 scene_read 의 names 하나 + preview: true 로 부른다(처리기 promptPreview 는 그대로).
 //
 // 읽기 전용 보장(agentReadTools.ts 와 같은 규칙): deps 의 조회 함수만 부르고, 세션·씬·프리셋·조각 객체에서는 읽기만 한다.
 // 프롬프트 미리보기는 씬 편집 창 미리보기(SceneEditor runPreview)와 같은 함수(createPrompts·createCharacterPrompts)를 쓰되,
@@ -107,7 +107,7 @@ const PROMPT_VAR_TYPES = new Set(['prompt', 'characterPrompts']);
 export type PromptVarKind = 'text' | 'characters';
 
 /**
- * 프롬프트 칸 판정의 단일 출처(preset_detail·preset_edit·scene_edit 의 변형 씬 사전 세팅 칸이 함께 쓴다).
+ * 프롬프트 칸 판정의 단일 출처(preset_read·preset_edit·scene_prompt_edit 의 변형 씬 사전 세팅 칸이 함께 쓴다).
  * 그 작업 종류 정의에서 field 가 프롬프트 변수면 'text'(글 한 칸) 또는 'characters'(캐릭터 프롬프트 목록), 아니면 undefined.
  */
 export function promptVarKind(
@@ -205,7 +205,7 @@ export interface BaseCharacterSpot {
 /**
  * 기본 캐릭터의 화면 순서(0부터) — sceneCharacterPrompts.getOrderedBaseCharacterPrompts 와 같은 규칙: preset·shared 의 characterPrompts 를
  * preset 먼저 이어 붙인 뒤 order 오름차순(유한하지 않으면 뒤), 같으면 이어 붙인 차례. 그 작업 종류에서 캐릭터 목록 변수가 아닌 source 는 뺀다
- * (preset_detail·preset_edit 가 보이는 칸과 같게). 그 모듈은 앱 형식을 불러와 이 폴더에서 쓰지 못해 같은 규칙을 여기 두고, 테스트가 둘을 견준다.
+ * (preset_read·preset_edit 가 보이는 칸과 같게). 그 모듈은 앱 형식을 불러와 이 폴더에서 쓰지 못해 같은 규칙을 여기 두고, 테스트가 둘을 견준다.
  */
 export function baseCharacterOrderOf(def: AgentWorkflowDefView, preset: any, shared: any): BaseCharacterSpot[] {
   const listOf = (source: 'preset' | 'shared', holder: any): { spot: BaseCharacterSpot; order: number }[] => {
@@ -241,7 +241,7 @@ export function baseCharacterEditSource(def: AgentWorkflowDefView): 'preset' | '
 /** 캐릭터 위치 좌표 하나 — 수가 아니면 화면과 같이 가운데(0.5) */
 const unitOr = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0.5);
 
-/** preset_detail 의 prompts 목록(화면 순서) — preset_edit 가 고칠 수 있는 칸도 이것과 같다. */
+/** preset_read 의 prompts 목록(화면 순서) — preset_edit 가 고칠 수 있는 칸도 이것과 같다. */
 export function promptFieldsOf(
   def: AgentWorkflowDefView,
   preset: any,
@@ -352,7 +352,7 @@ function presetNamesOf(session: AgentSessionView, type: string): string[] {
   return list.map((p) => p?.name).filter((n): n is string => typeof n === 'string');
 }
 
-/** preset_detail·preset_edit 가 함께 쓰는 대상 사전 세팅(같은 규칙으로 고르고 같은 재료로 개정 번호를 만든다). */
+/** preset_read·preset_edit 가 함께 쓰는 대상 사전 세팅(같은 규칙으로 고르고 같은 재료로 개정 번호를 만든다). */
 export interface PresetTarget {
   type: string;
   def: AgentWorkflowDefView;
@@ -369,7 +369,7 @@ export interface PresetTarget {
 
 export type PresetTargetResult = { ok: true; target: PresetTarget } | { ok: false; error: AgentToolResult };
 
-/** workflow·name 생략 = 지금 고른 것(preset_detail 의 규칙). 변형 작업 종류는 사전 세팅이 씬마다 있어 거부. */
+/** workflow·name 생략 = 지금 고른 것(preset_read 의 규칙). 변형 작업 종류는 사전 세팅이 씬마다 있어 거부. */
 export function resolvePresetTarget(
   session: AgentSessionView,
   deps: AgentReadDeps,
@@ -385,7 +385,7 @@ export function resolvePresetTarget(
   if (!def) return fail(`「${type}」 은 알 수 없는 작업 종류입니다(있는 것: ${typeList}).`);
   if (def.i2i) {
     return fail(
-      `「${def.title}」 은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_list(type 'inpaint', names)로 그 씬의 preset 을 읽으세요.`,
+      `「${def.title}」 은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_read(type 'inpaint', names)로 그 씬의 preset 을 읽으세요.`,
     );
   }
   const names = presetNamesOf(session, type);
@@ -412,7 +412,7 @@ export function resolvePresetTarget(
   };
 }
 
-/** 사전 세팅 개정 번호(preset_detail 의 revision 과 같은 재료). */
+/** 사전 세팅 개정 번호(preset_read 의 revision 과 같은 재료). */
 export function presetRevisionOfTarget(session: AgentSessionView, t: PresetTarget): string {
   return presetRevision(
     { id: session.id, name: session.name },
@@ -495,7 +495,7 @@ function capped<T>(list: readonly T[]): { list: T[]; more: number } {
 /**
  * project_overview 에 싣는 목록 셋 — 이름과 「어느 도구로 읽는가」만(내용은 각 읽기 도구). 메모리에 있는 값만 읽는다
  * (전역 조각은 deps.globalPieceLibrary — 로드·저장 없음). 사전 세팅 이름 = presetNamesOf, 캐릭터 프리셋의 화면 순서·적용 중 판정 =
- * characterPresetSnapshotOf(preset_detail 의 characterPresets: true 와 같은 함수).
+ * characterPresetSnapshotOf(preset_read 의 characterPresets: true 와 같은 함수).
  */
 export function overviewCatalogFields(session: AgentSessionView, deps: AgentReadDeps) {
   const sel = session.selectedWorkflow;
@@ -521,14 +521,14 @@ export function overviewCatalogFields(session: AgentSessionView, deps: AgentRead
       selected: sel?.presetName ?? null,
       names: presetNames.list,
       ...(presetNames.more > 0 ? { more: presetNames.more } : {}),
-      readWith: 'preset_detail',
+      readWith: 'preset_read',
     },
     characterPresets: {
       names: cp.list,
       ...(cp.more > 0 ? { more: cp.more } : {}),
-      // 적용 중(preset_detail 의 characterPresets: true 의 applied 와 같은 판정 — 목록에 있는 이름만)
+      // 적용 중(preset_read 의 characterPresets: true 의 applied 와 같은 판정 — 목록에 있는 이름만)
       applied: cpNames.filter((n) => snap.applied.includes(n)),
-      readWith: 'preset_detail(characterPresets: true)',
+      readWith: 'preset_read(characterPresets: true)',
     },
     pieceGroups: {
       reference: '<그룹.조각>',
@@ -542,7 +542,7 @@ export function overviewCatalogFields(session: AgentSessionView, deps: AgentRead
   };
 }
 
-// ── 1-3. 답에 실린 글이 참조하는 조각의 실제 글(scene_list 상세·preset_detail 의 referencedPieces) ──
+// ── 1-3. 답에 실린 글이 참조하는 조각의 실제 글(scene_read 상세·preset_read 의 referencedPieces) ──
 
 /** 한 답에 싣는 참조 조각 수의 상한(넘으면 more) */
 export const REFERENCED_PIECES_MAX = 30;
@@ -806,7 +806,7 @@ export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Pro
 
 // ── 3. 프롬프트 미리보기 ──
 
-/** 입력 검증은 scene_list 의 parse(agentReadTools.ts — names 하나 + preview: true, limit 기본·상한은 PROMPT_PREVIEW_*)가 한다. */
+/** 입력 검증은 scene_read 의 parse(agentReadTools.ts — names 하나 + preview: true, limit 기본·상한은 PROMPT_PREVIEW_*)가 한다. */
 export interface PromptPreviewInput {
   type: 'scene' | 'inpaint';
   name: string;
@@ -814,7 +814,7 @@ export interface PromptPreviewInput {
 }
 
 export const PROMPT_PREVIEW_VARIANT_UNSUPPORTED =
-  '변형 씬(I2I·인페인트·미러)의 프롬프트 미리보기는 아직 지원하지 않습니다 — 변형 씬은 전송 때 다른 길(조합 전개·단일 프롬프트)로 프롬프트를 만듭니다. scene_list 의 names 로 읽은 preset 과 slots 를 보세요. (Not supported for variant scenes yet.)';
+  '변형 씬(I2I·인페인트·미러)의 프롬프트 미리보기는 아직 지원하지 않습니다 — 변형 씬은 전송 때 다른 길(조합 전개·단일 프롬프트)로 프롬프트를 만듭니다. scene_read 의 names 로 읽은 preset 과 slots 를 보세요. (Not supported for variant scenes yet.)';
 
 export const PROMPT_PREVIEW_NOTE =
   '품질 태그는 전송 직전에 설정(품질 태그·모델)에 따라 프롬프트 끝에, 네거티브 프리셋(UC 프리셋)은 네거티브 앞에 더 붙으며 여기에는 들어 있지 않습니다(V5 Medium 은 네거티브가 고정 프리셋 문구로 바뀝니다). 퍼리 모드면 프롬프트 앞에 fur dataset 이 붙고, 프롬프트가 비면 1girl 로 보냅니다. {a|b} 나 multi 조각 같은 무작위 요소는 부를 때마다 다시 고르는 표본입니다.';
@@ -889,7 +889,7 @@ export async function promptPreview(input: PromptPreviewInput, deps: AgentReadDe
   const scene = (type === 'scene' ? session.scenes : session.inpaints).get(name);
   if (!scene) {
     return toolError(
-      `「${name}」 ${type === 'scene' ? '생성' : '변형'} 씬이 이 프로젝트(${session.name})에 없습니다. scene_list 로 이름을 확인하세요. (Scene not found.)`,
+      `「${name}」 ${type === 'scene' ? '생성' : '변형'} 씬이 이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요. (Scene not found.)`,
     );
   }
   if (type === 'inpaint') return toolError(PROMPT_PREVIEW_VARIANT_UNSUPPORTED);
@@ -900,7 +900,7 @@ export async function promptPreview(input: PromptPreviewInput, deps: AgentReadDe
   if (!def || typeof def.createPrompt !== 'function') {
     return toolError(`지금 고른 작업 종류(${def?.title ?? workflow})는 프롬프트 미리보기를 지원하지 않습니다.`);
   }
-  if (!preset) return toolError('지금 고른 프리셋을 찾지 못해 미리보기를 만들 수 없습니다. preset_detail 로 확인하세요.');
+  if (!preset) return toolError('지금 고른 프리셋을 찾지 못해 미리보기를 만들 수 없습니다. preset_read 로 확인하세요.');
 
   const total = deps.combinationCount(scene);
   const combos = total === 0 ? [] : deps.enumerateCombinations(scene, limit);

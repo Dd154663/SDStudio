@@ -372,7 +372,7 @@ export const UNDO_TEXT = {
     names.length === 1
       ? `에이전트: 글로벌 캐릭터 프리셋을 프로젝트로 복사: ${names[0]}`
       : `에이전트: 글로벌 캐릭터 프리셋 ${names.length}개를 프로젝트로 복사`,
-  // preset_arrange 의 import_global — 글로벌 사전 세팅을 프로젝트로 복사(한 호출 = 1항목, 화면 presetFromGlobal 과 같은 뜻). names = 프로젝트 안 이름
+  // preset_manage 의 import_global — 글로벌 사전 세팅을 프로젝트로 복사(한 호출 = 1항목, 화면 presetFromGlobal 과 같은 뜻). names = 프로젝트 안 이름
   agentStylePresetFromGlobal: (names: readonly string[]) =>
     names.length === 1
       ? `에이전트: 글로벌 사전 세팅을 프로젝트로 복사: ${names[0]}`
@@ -407,22 +407,22 @@ export const UNDO_TEXT = {
   agentSceneDuplicate: (from: string, to: string) => `에이전트: 씬 복제: ${from} → ${to}`,
   agentSceneMove: (name: string) => `에이전트: 씬 이동: ${name}`,
   agentSceneSort: (kindWord: string) => `에이전트: 씬 이름순 정렬(${kindWord} 씬)`,
-  // scene_arrange 의 order(그 종류 씬 이름 전부를 새 순서로) 하나만 바뀐 호출
+  // scene_manage 의 order(그 종류 씬 이름 전부를 새 순서로) 하나만 바뀐 호출
   agentSceneOrder: (kindWord: string) => `에이전트: 씬 순서 바꾸기(${kindWord} 씬)`,
-  // 묶음 3 파트 3-8 — scene_arrange 의 add_from 하나만 바뀐 호출 중 원본이 씬 템플릿(그 생성 씬을 끝에)
+  // 묶음 3 파트 3-8 — scene_manage 의 add_from 하나만 바뀐 호출 중 원본이 씬 템플릿(그 생성 씬을 끝에)
   agentSceneTemplateImport: (template: string, count: number) => `에이전트: 씬 템플릿에서 씬 ${count}개 불러오기: ${template}`,
-  // 묶음 6 갈래 B — scene_arrange 의 add_from 하나만 바뀐 호출 중 원본이 일반 프로젝트(생성·변형 씬을 끝에)
+  // 묶음 6 갈래 B — scene_manage 의 add_from 하나만 바뀐 호출 중 원본이 일반 프로젝트(생성·변형 씬을 끝에)
   agentSceneImport: (project: string, count: number) => `에이전트: 다른 프로젝트에서 씬 ${count}개 가져오기: ${project}`,
-  // 빈 곳 메우기 1차 — scene_arrange 의 seed_group·seed_ungroup 하나만 바뀐 호출(count = 그룹이 바뀐 씬 수)
+  // 빈 곳 메우기 1차 — scene_manage 의 seed_group·seed_ungroup 하나만 바뀐 호출(count = 그룹이 바뀐 씬 수)
   agentSeedGroupSet: (count: number) => `에이전트: 시드 그룹 설정 ${count}개 씬`,
   agentSeedGroupRemove: (count: number) => `에이전트: 시드 그룹 해제 ${count}개 씬`,
-  // scene_arrange 의 seed_set·seed_clear 하나만 바뀐 호출(화면 seedGroupSeed 와 같은 뜻 — 비우기도 「시드 변경」). label null = 같은 호출에서 새로 묶은 그룹
+  // scene_manage 의 seed_set·seed_clear 하나만 바뀐 호출(화면 seedGroupSeed 와 같은 뜻 — 비우기도 「시드 변경」). label null = 같은 호출에서 새로 묶은 그룹
   agentSeedGroupSeed: (label: string | null) => (label ? `에이전트: 그룹 ${label} 시드 변경` : '에이전트: 그룹 시드 변경'),
   agentPresetAdd: (name: string) => `에이전트: 프리셋 추가: ${name}`,
   agentPresetDuplicate: (from: string, to: string) => `에이전트: 프리셋 복제: ${from} → ${to}`,
   agentPresetRename: (from: string, to: string) => `에이전트: 프리셋 이름 변경: ${from} → ${to}`,
   agentPresetSelect: (name: string) => `에이전트: 프리셋 고르기: ${name}`,
-  // preset_arrange 의 order(그 작업 종류 프리셋 이름 전부를 새 순서로) 하나만 바뀐 호출. title = 작업 종류 이름
+  // preset_manage 의 order(그 작업 종류 프리셋 이름 전부를 새 순서로) 하나만 바뀐 호출. title = 작업 종류 이름
   agentPresetOrder: (title: string) => `에이전트: 사전 세팅 순서 바꾸기(${title})`,
   // piece_edit 의 order(그 그룹 조각 이름 전부를 새 순서로) 하나만 바뀐 호출
   agentPieceOrder: (group: string) => `에이전트: 조각 순서 바꾸기: ${group}`,
@@ -454,13 +454,13 @@ export const UNDO_TEXT = {
   // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값(image_mark — 한 호출 = 1항목, imageStateUndo.markImagesRecorded 의 묶음 이름표)
   agentImageMark: (sceneNames: readonly string[]) =>
     sceneNames.length === 1 ? `에이전트: 이미지 즐겨찾기·북마크: ${sceneNames[0]}` : `에이전트: 이미지 즐겨찾기·북마크 ${sceneNames.length}개 씬`,
-  // 이미지 복제·복사(image_use copy — 한 호출 = 1항목, copyImagesRecorded 의 copyLabel)
+  // 이미지 복제·복사(image_derive copy — 한 호출 = 1항목, copyImagesRecorded 의 copyLabel)
   agentImageCopy: (kind: 'duplicate' | 'copy', count: number, sceneName: string) =>
     kind === 'duplicate' ? `에이전트: 이미지 복제 ${count}장: ${sceneName}` : `에이전트: 이미지 ${count}장 복사: ${sceneName}`,
-  // 생성 이미지로 새 변형 씬(image_use new_variant — 한 호출 = 1항목, recordScenesCreated 의 이름표)
+  // 생성 이미지로 새 변형 씬(image_derive new_variant — 한 호출 = 1항목, recordScenesCreated 의 이름표)
   agentVariantSceneCreate: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 변형 씬 생성: ${names[0]}` : `에이전트: 변형 씬 생성 ${names.length}개`,
-  // 변형 씬의 원본 이미지·마스크·Focused 영역 바꾸기(image_attach 의 variant — 한 호출 = 1항목, editVariantScenesFields 의 이름표)
+  // 변형 씬의 원본 이미지·마스크·Focused 영역 바꾸기(inpaint_image — 한 호출 = 1항목, editVariantScenesFields 의 이름표)
   agentVariantImageAttach: (names: readonly string[]) =>
     names.length === 1 ? `에이전트: 변형 씬 이미지·영역: ${names[0]}` : `에이전트: 변형 씬 이미지·영역 ${names.length}개`,
   // 이미지를 이미지 휴지통으로(delete 의 target: image — 지운 이미지 전부 = 1항목, 바깥 묶음의 이름표. 안쪽은 화면과 같은 imageDelete)

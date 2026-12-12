@@ -1,4 +1,4 @@
-// 에이전트 image_use 의 앱 쪽 창 — 사람 화면과 같은 함수만 부른다(넘기기만).
+// 에이전트 image_derive 의 앱 쪽 창 — 사람 화면과 같은 함수만 부른다(넘기기만).
 // · copy = deleteUndo.copyImagesRecorded(화면 「복제」·「다른 씬으로 복사」 — 새 이름, 덮어쓰기 없음, 되돌리기 1항목. 이름표만 copyLabel 로 「에이전트: 」 머리).
 // · new_variant = variantSceneCreate 의 읽기·프리셋·해상도·씬 만들기(화면 「인페인팅 씬 생성」·「이미지 변형 씬 생성」과 같은 함수)와
 //   comboSource 의 3택 적용(창 없이 고른 값으로), 마스크는 maskRectImage(편집기와 같은 형식) → imageService.storeVibeImage(새 파일만).

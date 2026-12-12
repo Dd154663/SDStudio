@@ -1,6 +1,6 @@
 // 사전 세팅(그림체 프리셋) 목록 구성 계산의 순수 부분 — 불러오는 것은 순수 모듈(copyName·nameRules)과 형식뿐.
 // 2026-11-30 AI 에이전트 A4 파트 4: 사전 세팅 편집기(PreSetEdtior.tsx)의 「추가」·「복제」·「이름 변경」 콜백 안에 있던 계산을 옮겼다.
-// 화면과 에이전트(agent/agentPresetArrange.ts preset_arrange)가 같은 함수를 부른다 — 규칙을 두 벌로 두지 않는다.
+// 화면과 에이전트(agent/agentPresetArrange.ts preset_manage)가 같은 함수를 부른다 — 규칙을 두 벌로 두지 않는다.
 //   · 새 프리셋 = 작업 종류의 처음 값(부르는 쪽이 넘기는 build — 화면·실행기 = workFlowService.buildPreset) + 이름. 넣는 자리는
 //     Session.addPreset(목록 맨 끝)이 정한다(여기서 다루지 않음).
 //   · 복제 = 원본 toJSON 의 재역직렬화(부르는 쪽이 넘기는 fromJSON — workFlowService.presetFromJSON) + 새 이름. 대표 이미지(profile)
@@ -37,7 +37,7 @@ export function presetNameRules(
   };
 }
 
-/** 새 프리셋 — 작업 종류의 처음 값(build)에 이름만. 화면 「새 사전 세팅」·「새 그림체 추가」와 preset_arrange 의 add 가 함께 쓴다. */
+/** 새 프리셋 — 작업 종류의 처음 값(build)에 이름만. 화면 「새 사전 세팅」·「새 그림체 추가」와 preset_manage 의 add 가 함께 쓴다. */
 export function newPresetNamed<P extends NamedPreset>(build: () => P, name: string): P {
   const preset = build();
   preset.name = name;
@@ -49,7 +49,7 @@ export function presetCopyName(sourceName: string, list: readonly NamedPreset[])
   return suggestFolderCopyName(sourceName, (n) => list.some((x) => x.name === n));
 }
 
-/** 복제본 — 원본 toJSON 의 재역직렬화(fromJSON) + 새 이름. 화면 「그림체 복제」와 preset_arrange 의 duplicate 가 함께 쓴다. */
+/** 복제본 — 원본 toJSON 의 재역직렬화(fromJSON) + 새 이름. 화면 「그림체 복제」와 preset_manage 의 duplicate 가 함께 쓴다. */
 export function duplicatePresetOf<P extends NamedPreset>(
   source: { toJSON(): unknown },
   newName: string,

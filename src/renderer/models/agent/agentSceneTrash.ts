@@ -1,8 +1,8 @@
-// AI 에이전트 덩어리 1 파트 1-3 — 씬 휴지통 읽기(scene_list 의 trash: true — 옛 trash_list)와 되살리기(trash_restore). 순수 TypeScript — 앱은 deps 로만.
+// AI 에이전트 덩어리 1 파트 1-3 — 씬 휴지통 읽기(scene_read 의 trash: true — 옛 trash_list)와 되살리기(trash_restore). 순수 TypeScript — 앱은 deps 로만.
 //
 // · 읽는 길 = deps.sceneBin(화면의 씬 휴지통 목록과 같은 조회 — 메모리에 읽어 둔 trash.json 기록을 읽기만, 폴더를 훑거나 파일을 쓰지 않는다).
 //   이미지 휴지통은 이번에 다루지 않는다(이미지 도구는 뒤 묶음).
-// · 휴지통 목록(읽기 — 2026-12-04 통폐합 1군에 scene_list 의 인자로 옮김, 처리기는 이 파일의 binListRead 그대로): 휴지통 안 이름(슬롯 — 되살리면 이 이름)·원래 이름·종류·넣은 실제 시각·에이전트 표시·기록 번호. 최근 것 먼저, 쪽 나누기·크기 상한은
+// · 휴지통 목록(읽기 — 2026-12-04 통폐합 1군에 scene_read 의 인자로 옮김, 처리기는 이 파일의 binListRead 그대로): 휴지통 안 이름(슬롯 — 되살리면 이 이름)·원래 이름·종류·넣은 실제 시각·에이전트 표시·기록 번호. 최근 것 먼저, 쪽 나누기·크기 상한은
 //   다른 읽기 도구와 같다(조용히 자르지 않음). 목록 번호(listRevision)도 싣는다(쪽을 넘기는 사이 바뀌었는지 볼 때).
 // · trash_restore(종류 edit·사람 확인 없음·되돌리기): 화면 「복원」과 같은 함수(실행기 bringBackScene → restoreSceneFromTrashRecorded).
 //   **대조 기준 = 기록 하나의 번호**(agentRevision.binnedSceneRevision — 슬롯·종류·원래 이름·넣은 시각·표시). 목록 번호로 대조하면 사람이 다른 씬을
@@ -100,7 +100,7 @@ function isoOf(ms: number): string | null {
 
 export const SCENE_BIN_KEEP_NOTE = SCENE_BIN_RETENTION_NOTE;
 
-// ── 씬 휴지통 목록(scene_list 의 trash: true — 2026-12-04 통폐합 1군 전에는 따로 있던 trash_list 도구) ──
+// ── 씬 휴지통 목록(scene_read 의 trash: true — 2026-12-04 통폐합 1군 전에는 따로 있던 trash_list 도구) ──
 
 export interface BinListInput {
   type: 'scene' | 'inpaint' | undefined;
@@ -108,7 +108,7 @@ export interface BinListInput {
   limit: number;
 }
 
-/** scene_list 의 trash: true 갈래의 칸(type·offset·limit) — obj 는 scene_list 의 parse 가 readArgs 로 이미 읽은 입력. */
+/** scene_read 의 trash: true 갈래의 칸(type·offset·limit) — obj 는 scene_read 의 parse 가 readArgs 로 이미 읽은 입력. */
 export function parseBinListFields(obj: Record<string, unknown>): BinListInput {
   const t = obj.type;
   if (t !== undefined && t !== 'scene' && t !== 'inpaint') throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
@@ -210,9 +210,9 @@ export const BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 시작하지 않았습니다(되살린 씬 없음). 항목별 사유:';
 export const BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
 export const BRING_BACK_GONE_REASON =
-  '지금 씬 휴지통에 그 이름이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_list 의 trash: true 로 다시 읽으세요.';
+  '지금 씬 휴지통에 그 이름이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_read 의 trash: true 로 다시 읽으세요.';
 export const BRING_BACK_CHANGED_REASON =
-  '휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름의 씬을 다시 지웠을 수 있음) — scene_list 의 trash: true 로 다시 읽고 새 revision 으로 정하세요.';
+  '휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름의 씬을 다시 지웠을 수 있음) — scene_read 의 trash: true 로 다시 읽고 새 revision 으로 정하세요.';
 export const BRING_BACK_BLOCKED_REASON =
   '다른 SDStudio 창이 이 프로젝트를 쓰고 있어(다른 창 잠금) 되살리지 못했습니다. 그 창을 닫거나 그 창에서 되살리게 하세요.';
 export const BRING_BACK_SKIPPED_REASON = '앞 항목이 실패해 시작하지 않았습니다(휴지통에 그대로).';
@@ -415,7 +415,7 @@ function bringBackSteps(ctx: ActionContext<AgentReadDeps>, input: BringBackInput
 
 export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, AgentReadDeps> = {
   name: 'trash_restore',
-  title: '씬 휴지통에서 되살리기',
+  title: '휴지통에서 복원',
   description: TRASH_RESTORE_DESCRIPTION,
   kind: 'edit',
   // 씬 = 열린 프로젝트 안, 프로젝트 = 작업 공간(열린 프로젝트가 없어도 됨)

@@ -136,11 +136,11 @@ function call(deps: AgentReadDeps, tool: string, args: unknown, mode: AgentPermi
 }
 
 async function detail(deps: AgentReadDeps, args: Record<string, unknown> = {}) {
-  return data(await runAgentTool('preset_detail', args, deps));
+  return data(await runAgentTool('preset_read', args, deps));
 }
 
 async function readItems(deps: AgentReadDeps, type: 'scene' | 'inpaint', names: string[]): Promise<any[]> {
-  return data(await runAgentTool('scene_list', { type, names }, deps)).items;
+  return data(await runAgentTool('scene_read', { type, names }, deps)).items;
 }
 
 beforeEach(() => {
@@ -173,7 +173,7 @@ describe('화면의 샘플링 칸 나열', () => {
 });
 
 describe('preset_edit — settings(샘플링 칸)', () => {
-  test('V4.5: 아홉 칸 전부 한 호출 = 1항목, preset_detail 의 values 로 보이고, 스텝 28 초과 note, 되돌리기 한 번에 처음과 같음', async () => {
+  test('V4.5: 아홉 칸 전부 한 호출 = 1항목, preset_read 의 values 로 보이고, 스텝 28 초과 note, 되돌리기 한 번에 처음과 같음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset, shared } = makeSession();

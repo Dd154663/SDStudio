@@ -27,29 +27,30 @@ export const AGENT_ACTIVITY_TARGETS_MAX = 5;
 export const AGENT_ACTIVITY_TARGET_LENGTH = 40;
 
 export type AgentActivityTool =
-  | 'scene_edit'
+  | 'scene_prompt_edit'
   | 'preset_edit'
-  | 'batch_insert'
-  | 'combo_edit'
-  | 'scene_arrange'
+  | 'prompt_insert'
+  | 'scene_slots_edit'
+  | 'scene_manage'
   | 'scene_rename'
-  | 'preset_arrange'
+  | 'preset_manage'
   | 'piece_edit'
   | 'prompt_replace'
   | 'delete'
   | 'trash_restore'
   | 'project_create'
-  | 'project_folder'
+  | 'project_manage'
   | 'project_batch_create'
   | 'scene_write'
   | 'character_preset_write'
   | 'image_attach'
+  | 'inpaint_image'
   | 'queue_edit'
   // 시작 도구 묶음 — 생성 시작·멈춤(되돌리기 없음 — 알림 문구 그대로)과 큐가 스스로 멈춘 것(한도·범위 — agentRunNotice)
   | 'queue_run'
   // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값(되돌리기 1항목)
   | 'image_mark'
-  | 'image_use';
+  | 'image_derive';
 
 export interface AgentActivityItem {
   readonly id: number;

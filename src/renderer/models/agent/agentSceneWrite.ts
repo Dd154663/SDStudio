@@ -1,6 +1,6 @@
 // AI 에이전트 — scene_write(생성 씬 여러 개의 내용 통째로 쓰기). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
-// · 원칙(사용자 결정): 준 칸만 바꾼다 / 읽는 모양 = 쓰는 모양(scene_list 의 names 가 준 items[] 를 고쳐 그대로 넣음) /
+// · 원칙(사용자 결정): 준 칸만 바꾼다 / 읽는 모양 = 쓰는 모양(scene_read 의 names 가 준 items[] 를 고쳐 그대로 넣음) /
 //   에이전트가 정할 수 없는 칸은 받지 않는다. 읽기가 내는 읽기 전용 칸(READ_ONLY_KEYS)은 와도 무시하고, 그 밖의 모르는 칸은 거부한다
 //   (오타 방지 — 사유에 받는 칸 목록). 그래서 입력 스키마의 scenes 항목에는 additionalProperties false 를 두지 않는다.
 // · 받는 칸: slots(열마다 조각 객체) · sceneUC · sceneCharacterUC · sceneCharacterPrompts · sceneCharacterPromptMode · sceneSeed(씬 전용 시드 —
@@ -17,9 +17,9 @@
 //   strength(강도가 있는 작업 종류 — 화면 일괄 강도와 같은 판정)·noise(I2I 만) 0~1·0.01 반올림, seed(시드 입력 줄이 있는 작업 종류 —
 //   agentPromptTools.hasSeedField, 정수 1~2^32−1 또는 null = 비움, 2026-12-06)). 변형 씬 항목의 sceneSeed 는 preset.seed 를 가리키며 거부.
 //   preset 의 그 밖의 칸은 읽기 모양에 있으면 무시,
-//   없으면 거부. 조합 씬의 preset.prompt 는 첫 조각과 이중 보관이라 무시하고(slots 로), 첫 조각과의 동기는 scene_edit 와 같은 규칙
+//   없으면 거부. 조합 씬의 preset.prompt 는 첫 조각과 이중 보관이라 무시하고(slots 로), 첫 조각과의 동기는 scene_prompt_edit 와 같은 규칙
 //   (sceneContentWrite.applyVariantContent). 기록 = 실행기 applyVariantContents 한 번 = editVariantScenesFields 1항목.
-// · 해상도(resolution — 묶음 4, 생성 씬·변형 씬 공용): scene_list 의 resolution 모양({preset, width, height}) 그대로 받는다. 이름 붙은 크기 =
+// · 해상도(resolution — 묶음 4, 생성 씬·변형 씬 공용): scene_read 의 resolution 모양({preset, width, height}) 그대로 받는다. 이름 붙은 크기 =
 //   화면 목록(small 계열 제외)의 이름, custom = 가로·세로(화면 직접 입력과 같은 parseCustomResolution — 64 배수로 올림 보정). 1MP
 //   (NAI_FREE_PIXEL_LIMIT)를 넘는 값은 화면에서도 확인 창이 뜨는 값이라 거부(사용자 결정). 지금 값과 같으면(읽은 그대로) 판정 없이 바뀐 것 없음.
 //   미러 씬은 예약 때마다 미러 캔버스 크기로 다시 맞춰져 거부. 저장 모양·기록은 화면의 해상도 고르기와 같음(같은 세 칸, 같은 1항목에).
@@ -175,7 +175,7 @@ export interface VariantWriteItem {
 
 // ── 해상도(scene_write 의 resolution·preset_edit 의 new_scene_resolution 공용) ──
 
-/** 해상도 입력 — scene_list 의 resolution 모양({preset, width, height}) 그대로 */
+/** 해상도 입력 — scene_read 의 resolution 모양({preset, width, height}) 그대로 */
 export interface ResolutionInput {
   preset: string;
   width?: number;
@@ -196,7 +196,7 @@ export function resolutionChoicesText(): string {
   return `고를 수 있는 값: ${named.join(', ')}, custom(width·height — 64 배수로 올림, 곱 ${NAI_FREE_PIXEL_LIMIT} 이하)`;
 }
 
-/** 저장 모양 → 읽기 모양({preset, width, height} — scene_list 의 resolution 과 같음) */
+/** 저장 모양 → 읽기 모양({preset, width, height} — scene_read 의 resolution 과 같음) */
 export function resolutionSpecView(r: SceneResolutionSpec): { preset: string; width?: number; height?: number } {
   const size = r.resolution === 'custom' ? { width: r.width, height: r.height } : NAMED_SIZES[r.resolution];
   return {
@@ -538,7 +538,7 @@ function prepareGenerationWrite(session: AgentSessionView, deps: AgentReadDeps, 
     if (!scene) {
       const reason = session.inpaints.has(it.name)
         ? `생성 씬 목록에 없습니다(같은 이름의 변형 씬은 있음). ${SCENE_WRITE_INPAINT_REASON}`
-        : `이 프로젝트(${session.name})의 생성 씬에 없습니다. scene_list 로 이름을 확인하세요.`;
+        : `이 프로젝트(${session.name})의 생성 씬에 없습니다. scene_read 로 이름을 확인하세요.`;
       problems = problems.concat([{ item: label, reason }]);
       continue;
     }
@@ -661,7 +661,7 @@ function prepareVariantWrite(session: AgentSessionView, deps: AgentReadDeps, inp
     if (!scene) {
       const reason = session.scenes.has(it.name)
         ? `변형 씬 목록에 없습니다(같은 이름의 생성 씬은 있음). ${SCENE_WRITE_SCENE_IN_VARIANT_REASON}`
-        : `이 프로젝트(${session.name})의 변형 씬에 없습니다. scene_list(type: inpaint)로 이름을 확인하세요.`;
+        : `이 프로젝트(${session.name})의 변형 씬에 없습니다. scene_read(type: inpaint)로 이름을 확인하세요.`;
       problems = problems.concat([{ item: label, reason }]);
       continue;
     }
@@ -855,7 +855,7 @@ const ID_PROP = () => ({ type: 'string', maxLength: ID_MAX_LENGTH });
 /** 해상도 칸 스키마(scene_write·preset_edit 공용) — 값 목록·1MP 판정은 길어서 실패 사유로 */
 export const RESOLUTION_PROP = () => ({
   type: 'object',
-  description: 'scene_list 의 resolution 모양 그대로. 1MP 이하만(넘으면 사유에 고를 수 있는 값).',
+  description: 'scene_read 의 resolution 모양 그대로. 1MP 이하만(넘으면 사유에 고를 수 있는 값).',
   properties: {
     preset: { type: 'string', maxLength: RESOLUTION_PRESET_MAX_LENGTH },
     width: { type: 'integer' },
@@ -884,7 +884,7 @@ export const CHARACTER_ITEM_PROP = () => ({
 });
 
 export const SCENE_WRITE_DESCRIPTION =
-  '씬 여러 개의 내용을 통째로 씁니다 — scene_list(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null=비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 두 type 공통 resolution. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_edit.';
+  '씬 여러 개의 내용을 통째로 씁니다 — scene_read(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null=비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 두 type 공통 resolution. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_prompt_edit.';
 
 export const SCENE_WRITE_DEF: ActionDef<SceneWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_write',

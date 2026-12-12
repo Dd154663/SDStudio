@@ -1,6 +1,6 @@
 // AI 에이전트 A0 — 읽기 도구 넷(정상·쪽 나누기·크기 상한·없는 씬·열린 프로젝트 없음·입력 검증)과 읽기 전용 보장.
 // A2 파트 2: 새 셋의 상세 검사는 agentPromptTools.test.ts·개정 번호는 agentRevision.test.ts.
-// 2026-12-04 통폐합 1군: 씬 상세·프롬프트 미리보기·씬 휴지통 목록은 scene_list 의 인자(names·preview·trash) — 조합 규칙은 아래 「scene_list — 부르는 법 조합」.
+// 2026-12-04 통폐합 1군: 씬 상세·프롬프트 미리보기·씬 휴지통 목록은 scene_read 의 인자(names·preview·trash) — 조합 규칙은 아래 「scene_read — 부르는 법 조합」.
 import {
   AgentReadDeps,
   AgentSceneView,
@@ -81,22 +81,22 @@ function sessionOf(scenes: AgentSceneView[], inpaints: AgentSceneView[] = []): A
 const data = (r: any) => r.structuredContent as any;
 
 describe('정의', () => {
-  test('읽기 다섯(2026-12-04 통폐합 1군 — 씬 상세·미리보기는 scene_list 의 인자), 평평한 스키마(additionalProperties false·$ref/oneOf/nullable 없음), 읽기 전용 표시', () => {
+  test('읽기 다섯(2026-12-04 통폐합 1군 — 씬 상세·미리보기는 scene_read 의 인자), 평평한 스키마(additionalProperties false·$ref/oneOf/nullable 없음), 읽기 전용 표시', () => {
     const { tools } = listAgentTools();
     // 접속점 목록 = 읽기 다섯 뒤에 쓰기 도구들(A3 파트 3 — 쓰기 도구의 정의·표시는 agentGate·agentWriteTools 테스트)
     expect(tools.map((t) => t.name)).toEqual([
       'project_overview',
-      'scene_list',
+      'scene_read',
       'tag_search',
-      'preset_detail',
+      'preset_read',
       'piece_list',
-      'scene_edit',
+      'scene_prompt_edit',
       'preset_edit',
-      'batch_insert',
-      'combo_edit',
-      'scene_arrange',
+      'prompt_insert',
+      'scene_slots_edit',
+      'scene_manage',
       'scene_rename',
-      'preset_arrange',
+      'preset_manage',
       'piece_edit',
       // A4 파트 6 — 읽기 도구지만 맨 뒤
       'prompt_search',
@@ -110,7 +110,7 @@ describe('정의', () => {
       'project_open',
       'project_create',
       // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
-      'project_folder',
+      'project_manage',
       // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
       'job_status',
       'job_cancel',
@@ -130,7 +130,9 @@ describe('정의', () => {
       // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
       'image_mark',
       // 생성 이미지로 새것 만들기(맨 뒤)
-      'image_use',
+      'image_derive',
+      // 변형 씬 이미지·마스크(image_attach 에서 분리, 맨 뒤)
+      'inpaint_image',
     ]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
@@ -168,8 +170,8 @@ describe('project_overview', () => {
       // 묶음 4 — 마지막 계정 값(예약 창이 없으면 null)
       account: null,
       // 목록 셋 — 비어 있으면 빈 목록(고른 작업 종류가 없으면 workflow null)
-      presets: { workflow: null, selected: null, names: [], readWith: 'preset_detail' },
-      characterPresets: { names: [], applied: [], readWith: 'preset_detail(characterPresets: true)' },
+      presets: { workflow: null, selected: null, names: [], readWith: 'preset_read' },
+      characterPresets: { names: [], applied: [], readWith: 'preset_read(characterPresets: true)' },
       pieceGroups: {
         reference: '<그룹.조각>',
         project: { groups: [] },
@@ -203,7 +205,7 @@ describe('project_overview', () => {
       globalPieceLibrary: () => global,
     });
     const d = data(await runAgentTool('project_overview', {}, deps));
-    expect(d.presets).toEqual({ workflow: 'SDImageGen', workflowTitle: '이미지 생성', selected: '둘', names: ['하나', '둘'], readWith: 'preset_detail' });
+    expect(d.presets).toEqual({ workflow: 'SDImageGen', workflowTitle: '이미지 생성', selected: '둘', names: ['하나', '둘'], readWith: 'preset_read' });
     expect(d.characterPresets.names).toHaveLength(30);
     expect(d.characterPresets.names.slice(0, 2)).toEqual(['밥', '앨리스']);
     expect(d.characterPresets.more).toBe(3);
@@ -239,10 +241,10 @@ describe('project_overview', () => {
     expect(data(r).sceneBookmark).toBeNull();
   });
 
-  test('빈 곳 메우기 1차 — scene_list 요약의 seedGroup(그룹에 든 씬만, 목록당 한 번 읽음)', async () => {
+  test('빈 곳 메우기 1차 — scene_read 요약의 seedGroup(그룹에 든 씬만, 목록당 한 번 읽음)', async () => {
     const read = jest.fn(() => [{ id: 'g1', label: 'A', names: ['b'], hasSeed: true }]);
     const { deps } = makeDeps(sessionOf([makeScene('a'), makeScene('b')]), { sceneSeedGroups: read });
-    const r = await runAgentTool('scene_list', {}, deps);
+    const r = await runAgentTool('scene_read', {}, deps);
     expect(r.isError).toBeFalsy();
     const items = data(r).items;
     expect(items.find((i: any) => i.name === 'a').seedGroup).toBeUndefined();
@@ -265,12 +267,12 @@ describe('project_overview', () => {
   });
 });
 
-describe('scene_list', () => {
+describe('scene_read', () => {
   const many = Array.from({ length: 45 }, (_, i) => makeScene(`씬${String(i).padStart(2, '0')}`));
 
   test('기본 쪽(30)·nextOffset·마지막 쪽 null', async () => {
     const { deps } = makeDeps(sessionOf(many));
-    const first = data(await runAgentTool('scene_list', {}, deps));
+    const first = data(await runAgentTool('scene_read', {}, deps));
     expect(first.total).toBe(45);
     expect(first.items).toHaveLength(30);
     expect(first.nextOffset).toBe(30);
@@ -283,7 +285,7 @@ describe('scene_list', () => {
       slotCount: 1,
       revision: expect.stringMatching(/^r1\.[0-9a-z]+\.[0-9a-z]+$/),
     });
-    const last = data(await runAgentTool('scene_list', { offset: 30, limit: 30 }, deps));
+    const last = data(await runAgentTool('scene_read', { offset: 30, limit: 30 }, deps));
     expect(last.items).toHaveLength(15);
     expect(last.nextOffset).toBeNull();
   });
@@ -291,9 +293,9 @@ describe('scene_list', () => {
   test('이름 검색·변형 씬 워크플로', async () => {
     const inp = makeScene('변형A', { type: 'inpaint', workflowType: 'SDInpaint', resolution: 'custom', resolutionWidth: 640, resolutionHeight: 480 });
     const { deps } = makeDeps(sessionOf(many, [inp]));
-    const q = data(await runAgentTool('scene_list', { query: '씬4' }, deps));
+    const q = data(await runAgentTool('scene_read', { query: '씬4' }, deps));
     expect(q.total).toBe(5);
-    const v = data(await runAgentTool('scene_list', { type: 'inpaint' }, deps));
+    const v = data(await runAgentTool('scene_read', { type: 'inpaint' }, deps));
     expect(v.items[0]).toMatchObject({
       type: 'inpaint',
       workflowType: 'SDInpaint',
@@ -305,12 +307,12 @@ describe('scene_list', () => {
   test('크기 상한을 넘으면 자르지 않고 limit 을 줄이라는 오류', async () => {
     const long = Array.from({ length: 100 }, (_, i) => makeScene(`${'긴이름'.repeat(60)}${i}`));
     const { deps } = makeDeps(sessionOf(long));
-    const r = await runAgentTool('scene_list', { limit: 100 }, deps);
+    const r = await runAgentTool('scene_read', { limit: 100 }, deps);
     expect(r.isError).toBe(true);
     expect(r.content[0].text).toMatch(/limit 을 \d+ 이하로 줄여/);
     expect(r.structuredContent).toBeUndefined();
     const m = /limit 을 (\d+) 이하로/.exec(r.content[0].text!)!;
-    const retry = await runAgentTool('scene_list', { limit: Number(m[1]) }, deps);
+    const retry = await runAgentTool('scene_read', { limit: Number(m[1]) }, deps);
     expect(retry.isError).toBeFalsy();
     expect(utf8ByteLength(retry.content[0].text!)).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES);
   });
@@ -327,15 +329,15 @@ describe('scene_list', () => {
       { query: 3 },
       { extra: true },
     ]) {
-      const r = await runAgentTool('scene_list', bad, deps);
+      const r = await runAgentTool('scene_read', bad, deps);
       expect(r.isError).toBe(true);
     }
-    expect((await runAgentTool('scene_list', [] as any, deps)).isError).toBe(true);
+    expect((await runAgentTool('scene_read', [] as any, deps)).isError).toBe(true);
   });
 });
 
-// 2026-12-04 통폐합 1군 — 옛 scene_detail(씬 상세)은 scene_list 의 names 로 부른다(씬 하나여도 items 모양)
-describe('scene_list — names(씬 상세)', () => {
+// 2026-12-04 통폐합 1군 — 옛 scene_detail(씬 상세)은 scene_read 의 names 로 부른다(씬 하나여도 items 모양)
+describe('scene_read — names(씬 상세)', () => {
   test('생성 씬 — 편집 값은 싣고 이미지 목록·큰 값은 빼고 개수만', async () => {
     const sc = makeScene('a', {
       mains: ['fav.png'],
@@ -349,7 +351,7 @@ describe('scene_list — names(씬 상세)', () => {
     (sc as any).game = [{ rank: 1, path: 'secret1.png' }];
     (sc as any).__outputs = ['secret1.png', 'secret2.png'];
     const { deps } = makeDeps(sessionOf([sc]));
-    const r = await runAgentTool('scene_list', { names: ['a'] }, deps);
+    const r = await runAgentTool('scene_read', { names: ['a'] }, deps);
     const d = data(r).items[0];
     expect(d).toMatchObject({
       name: 'a',
@@ -392,7 +394,7 @@ describe('scene_list — names(씬 상세)', () => {
       mains: [],
     });
     const { deps } = makeDeps(sessionOf([], [sc]));
-    const r = await runAgentTool('scene_list', { type: 'inpaint', names: ['v'] }, deps);
+    const r = await runAgentTool('scene_read', { type: 'inpaint', names: ['v'] }, deps);
     const d = data(r).items[0];
     expect(d.workflowTitle).toBe('인페인트');
     expect(d.hasSourceImage).toBe(true);
@@ -414,39 +416,39 @@ describe('scene_list — names(씬 상세)', () => {
 
   test('없는 씬(notFound — 씬 하나여도 여러 씬 모양)·빈 names·옛 name 인자·열린 프로젝트 없음', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
-    const missing = await runAgentTool('scene_list', { names: ['zzz'] }, deps);
+    const missing = await runAgentTool('scene_read', { names: ['zzz'] }, deps);
     expect(missing.isError).toBeFalsy();
     expect(data(missing)).toEqual({ project: '프로젝트', type: 'scene', items: [], notFound: ['zzz'], notIncluded: [] });
-    expect((await runAgentTool('scene_list', { names: [] }, deps)).isError).toBe(true);
+    expect((await runAgentTool('scene_read', { names: [] }, deps)).isError).toBe(true);
     // 단일 name 인자는 없앴다(모르는 입력)
-    const oldName = await runAgentTool('scene_list', { name: 'a' }, deps);
+    const oldName = await runAgentTool('scene_read', { name: 'a' }, deps);
     expect(oldName.isError).toBe(true);
     expect(oldName.content[0].text).toMatch(/알 수 없는 입력 「name」/);
-    expect(data(await runAgentTool('scene_list', { names: ['a'], type: 'inpaint' }, deps))).toMatchObject({ items: [], notFound: ['a'] });
+    expect(data(await runAgentTool('scene_read', { names: ['a'], type: 'inpaint' }, deps))).toMatchObject({ items: [], notFound: ['a'] });
     const none = makeDeps(undefined).deps;
-    expect((await runAgentTool('scene_list', { names: ['a'] }, none)).content[0].text).toMatch(/열린 프로젝트가 없습니다/);
+    expect((await runAgentTool('scene_read', { names: ['a'] }, none)).content[0].text).toMatch(/열린 프로젝트가 없습니다/);
   });
 
   test('A4 파트 7 — names: 준 순서대로 여러 씬, 없는 이름은 notFound, 항목은 names 하나로 읽은 것과 같은 모양', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a', { sceneUC: 'x' }), makeScene('b'), makeScene('c')]));
-    const single = await runAgentTool('scene_list', { names: ['b'] }, deps);
+    const single = await runAgentTool('scene_read', { names: ['b'] }, deps);
     // 씬 하나도 여러 씬 모양(통폐합 1군 — 단일 씬 결과 모양은 없앰)
     expect(Object.keys(data(single))).toEqual(['project', 'type', 'items', 'notFound', 'notIncluded']);
-    const r = await runAgentTool('scene_list', { names: ['b', 'zzz', 'a', 'b'] }, deps);
+    const r = await runAgentTool('scene_read', { names: ['b', 'zzz', 'a', 'b'] }, deps);
     expect(r.isError).toBeFalsy();
     const d = data(r);
     expect(Object.keys(d)).toEqual(['project', 'type', 'items', 'notFound', 'notIncluded']);
     expect(d.type).toBe('scene');
     expect(d.items.map((x: any) => x.name)).toEqual(['b', 'a']);
     expect(d.items[0]).toEqual(data(single).items[0]);
-    expect(d.items[1]).toEqual(data(await runAgentTool('scene_list', { names: ['a'] }, deps)).items[0]);
+    expect(d.items[1]).toEqual(data(await runAgentTool('scene_read', { names: ['a'] }, deps)).items[0]);
     expect(d.notFound).toEqual(['zzz']);
     expect(d.notIncluded).toEqual([]);
     // 변형 씬 종류로 찾으면 생성 씬 이름은 없는 이름
-    expect(data(await runAgentTool('scene_list', { type: 'inpaint', names: ['a'] }, deps))).toMatchObject({ items: [], notFound: ['a'] });
+    expect(data(await runAgentTool('scene_read', { type: 'inpaint', names: ['a'] }, deps))).toMatchObject({ items: [], notFound: ['a'] });
     // 입력 오류
     for (const bad of [{ name: 'a', names: ['b'] }, { names: [] }, { names: 'a' }, { names: [1] }, { names: [''] }, { names: Array.from({ length: 41 }, (_, i) => `s${i}`) }]) {
-      expect((await runAgentTool('scene_list', bad, deps)).isError).toBe(true);
+      expect((await runAgentTool('scene_read', bad, deps)).isError).toBe(true);
     }
   });
 
@@ -461,24 +463,24 @@ describe('scene_list — names(씬 상세)', () => {
         makeScene('huge', { slots: bigSlots(12) }),
       ]),
     );
-    const r = await runAgentTool('scene_list', { names: ['a', 'b', 'c', 'd'] }, deps);
+    const r = await runAgentTool('scene_read', { names: ['a', 'b', 'c', 'd'] }, deps);
     expect(r.isError).toBeFalsy();
     const d = data(r);
     expect(d.items.map((x: any) => x.name)).toEqual(['a', 'b']);
     expect(d.notIncluded).toEqual(['c', 'd']);
     expect(d.note).toContain('notIncluded');
-    expect(d.note).toContain('scene_list(names)');
+    expect(d.note).toContain('scene_read(names)');
     expect(r.content[0].text!.length).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES * 4);
     // 다시 부르면 나머지
-    expect(data(await runAgentTool('scene_list', { names: d.notIncluded }, deps)).items.map((x: any) => x.name)).toEqual(['c', 'd']);
+    expect(data(await runAgentTool('scene_read', { names: d.notIncluded }, deps)).items.map((x: any) => x.name)).toEqual(['c', 'd']);
     // 첫 씬이 혼자 상한을 넘으면 오류(씬 하나만 주든 뒤에 더 주든 같은 오류)
-    const one = await runAgentTool('scene_list', { names: ['huge'] }, deps);
-    const many = await runAgentTool('scene_list', { names: ['huge', 'a'] }, deps);
+    const one = await runAgentTool('scene_read', { names: ['huge'] }, deps);
+    const many = await runAgentTool('scene_read', { names: ['huge', 'a'] }, deps);
     expect(one.isError).toBe(true);
     expect(one.content[0].text).toMatch(/Scene detail too large/);
     expect(many).toEqual(one);
     // 뒤에 있는 큰 씬은 notIncluded 로(다시 부르면 그때 오류)
-    expect(data(await runAgentTool('scene_list', { names: ['d', 'huge'] }, deps))).toMatchObject({ notIncluded: ['huge'] });
+    expect(data(await runAgentTool('scene_read', { names: ['d', 'huge'] }, deps))).toMatchObject({ notIncluded: ['huge'] });
   });
 
   test('MobX 의 관찰 Map·Set·객체도 내부 관리 칸 없이 값만 나온다(2026-11-27 실기 — meta 에 observers_·hasMap_ 이 섞여 나옴)', async () => {
@@ -500,7 +502,7 @@ describe('scene_list — names(씬 상세)', () => {
     expect(nested).toEqual({ a: { k: 1 }, b: ['x', 'y'], c: { m: { deep: true } }, d: [1, 2] });
     // 씬 상세를 거쳐서도 같다
     const { deps } = makeDeps(sessionOf([makeScene('S', { meta: meta as any })]));
-    const r = await runAgentTool('scene_list', { names: ['S'] }, deps);
+    const r = await runAgentTool('scene_read', { names: ['S'] }, deps);
     expect(data(r).items[0].meta).toEqual({ AugmentGen: { emotion: 'neutral', level: 2 } });
     expect(JSON.stringify(r)).not.toContain('observers_');
   });
@@ -513,7 +515,7 @@ describe('scene_list — names(씬 상세)', () => {
   });
 });
 
-describe('scene_list — 부르는 법 조합(2026-12-04 통폐합 1군)', () => {
+describe('scene_read — 부르는 법 조합(2026-12-04 통폐합 1군)', () => {
   const errText = (r: any) => (r.isError ? String(r.content[0].text) : '');
 
   test('함께 못 쓰는 조합은 입력 오류(무엇과 무엇인지 한 문장)', async () => {
@@ -535,21 +537,21 @@ describe('scene_list — 부르는 법 조합(2026-12-04 통폐합 1군)', () =>
       [{ limit: 101 }, /limit 는 1~100 사이의 정수/],
     ];
     for (const [args, re] of cases) {
-      const r = await runAgentTool('scene_list', args, deps);
+      const r = await runAgentTool('scene_read', args, deps);
       expect({ args, error: errText(r) }).toEqual({ args, error: expect.stringMatching(re) });
     }
   });
 
   test('false 는 없는 것과 같다 — preview: false 면 상세, trash: false 면 목록', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
-    expect(Object.keys(data(await runAgentTool('scene_list', { names: ['a'], preview: false }, deps)))).toContain('items');
-    expect(data(await runAgentTool('scene_list', { names: ['a'], preview: false }, deps)).notFound).toEqual([]);
-    expect(data(await runAgentTool('scene_list', { trash: false, query: 'a' }, deps))).toMatchObject({ total: 1, listRevision: expect.any(String) });
+    expect(Object.keys(data(await runAgentTool('scene_read', { names: ['a'], preview: false }, deps)))).toContain('items');
+    expect(data(await runAgentTool('scene_read', { names: ['a'], preview: false }, deps)).notFound).toEqual([]);
+    expect(data(await runAgentTool('scene_read', { trash: false, query: 'a' }, deps))).toMatchObject({ total: 1, listRevision: expect.any(String) });
   });
 
   test('preview 의 limit 은 상한 10 까지 받는다(입력 검사 통과 — 뒤는 미리보기 처리기의 판단)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
-    const r = await runAgentTool('scene_list', { names: ['a'], preview: true, limit: 10 }, deps);
+    const r = await runAgentTool('scene_read', { names: ['a'], preview: true, limit: 10 }, deps);
     // 고른 사전 세팅이 없는 프로젝트라 미리보기 처리기가 거부한다(입력 오류가 아님)
     expect(errText(r)).toMatch(/고른 사전 세팅이 없어/);
     expect(errText(r)).not.toMatch(/limit/);
@@ -561,16 +563,16 @@ describe('scene_list — 부르는 법 조합(2026-12-04 통폐합 1군)', () =>
       { name: '나', type: 'inpaint' as const, deletedAt: 1000 },
     ];
     const { deps } = makeDeps(sessionOf([]), { sceneBin: () => bin });
-    const both = data(await runAgentTool('scene_list', { trash: true }, deps));
+    const both = data(await runAgentTool('scene_read', { trash: true }, deps));
     expect(both.total).toBe(2);
     expect(both).not.toHaveProperty('type');
     expect(both.items.map((x: any) => [x.name, x.type])).toEqual([
       ['가', 'scene'],
       ['나', 'inpaint'],
     ]);
-    const inp = data(await runAgentTool('scene_list', { trash: true, type: 'inpaint' }, deps));
+    const inp = data(await runAgentTool('scene_read', { trash: true, type: 'inpaint' }, deps));
     expect(inp).toMatchObject({ type: 'inpaint', total: 1 });
-    expect(data(await runAgentTool('scene_list', { trash: true, offset: 1, limit: 1 }, deps))).toMatchObject({ offset: 1, nextOffset: null, items: [{ name: '나' }] });
+    expect(data(await runAgentTool('scene_read', { trash: true, offset: 1, limit: 1 }, deps))).toMatchObject({ offset: 1, nextOffset: null, items: [{ name: '나' }] });
   });
 
   test('옛 이름(scene_detail·prompt_preview·trash_list)은 모르는 도구(별칭 없음)', async () => {
@@ -647,7 +649,7 @@ describe('referencedPieces — 답의 글이 참조하는 조각의 실제 글',
       globalPieceLibrary: () => global,
       findMissingPieces: () => [{ library: '없는', piece: '것' }],
     });
-    const d = data(await runAgentTool('scene_list', { names: ['a'] }, deps));
+    const d = data(await runAgentTool('scene_read', { names: ['a'] }, deps));
     const rp = d.referencedPieces;
     const byRef = Object.fromEntries(rp.items.map((i: any) => [i.reference, i]));
     expect(Object.keys(byRef)).toEqual(['<인물.앨리스>', '<배경.공용>', '<배경.숲>', '<인물.긴>', '<옷.교복>']);
@@ -676,16 +678,16 @@ describe('referencedPieces — 답의 글이 참조하는 조각의 실제 글',
     const b = makeScene('b', { slots: [[{ prompt: '<g.p1>' }]], sceneUC: many.map((p) => `<g.${p.name}>`).join(',') });
     const c = makeScene('c', { slots: [[{ prompt: 'plain' }]] });
     const { deps } = makeDeps({ ...sessionOf([a, b, c]), library: lib });
-    const two = data(await runAgentTool('scene_list', { names: ['a', 'c'] }, deps)).referencedPieces;
+    const two = data(await runAgentTool('scene_read', { names: ['a', 'c'] }, deps)).referencedPieces;
     expect(two.items.map((i: any) => i.reference)).toEqual(['<g.p0>', '<g.p1>']);
-    expect(data(await runAgentTool('scene_list', { names: ['c'] }, deps))).not.toHaveProperty('referencedPieces');
-    const all = data(await runAgentTool('scene_list', { names: ['a', 'b'] }, deps)).referencedPieces;
+    expect(data(await runAgentTool('scene_read', { names: ['c'] }, deps))).not.toHaveProperty('referencedPieces');
+    const all = data(await runAgentTool('scene_read', { names: ['a', 'b'] }, deps)).referencedPieces;
     expect(all.items).toHaveLength(30);
     expect(new Set(all.items.map((i: any) => i.reference)).size).toBe(30);
     expect(all.more).toBe(5);
   });
 
-  test('preset_detail — 프롬프트 칸의 참조, 없는 조각은 missing', async () => {
+  test('preset_read — 프롬프트 칸의 참조, 없는 조각은 missing', async () => {
     const preset = { name: '기본', toJSON: () => ({ name: '기본', frontPrompt: '<인물.앨리스>, <없는.것>' }) };
     const session: AgentSessionView = {
       ...sessionWith([]),
@@ -703,7 +705,7 @@ describe('referencedPieces — 답의 글이 참조하는 조각의 실제 글',
         }) as any,
       commonSetup: () => ({ type: 'SDImageGen', preset, shared: undefined }),
     });
-    const r = await runAgentTool('preset_detail', {}, deps);
+    const r = await runAgentTool('preset_read', {}, deps);
     expect(r.isError).toBeFalsy();
     const rp = data(r).referencedPieces;
     expect(rp.items.map((i: any) => [i.reference, i.depth])).toEqual([
@@ -719,9 +721,9 @@ describe('다리 요청 처리', () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const list = await handleAgentToolCall({ id: '1', method: 'tools/list' }, deps);
     // 묶음 4 — queue_edit 를 더해 28, 시작 도구 묶음 — queue_run 을 더해 29, 묶음 5 파트 1 — image_view 를 더해 30
-    // image_use 를 더해 32
-    expect(list.ok && (list.result as any).tools).toHaveLength(32);
-    const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_list', arguments: {} } }, deps);
+    // image_derive 를 더해 32
+    expect(list.ok && (list.result as any).tools).toHaveLength(33);
+    const call = await handleAgentToolCall({ id: '2', method: 'tools/call', params: { name: 'scene_read', arguments: {} } }, deps);
     expect(call.ok && (call.result as any).structuredContent.total).toBe(1);
     const unknown = await handleAgentToolCall({ id: '3', method: 'tools/call', params: { name: 'delete_all' } }, deps);
     expect(unknown).toEqual({ id: '3', ok: false, error: { code: -32602, message: 'Unknown tool: delete_all' } });
@@ -741,15 +743,15 @@ describe('읽기 전용', () => {
     const scenesClear = jest.spyOn(scenes, 'clear');
     const { deps } = makeDeps(session);
     await runAgentTool('project_overview', {}, deps);
-    await runAgentTool('scene_list', {}, deps);
-    await runAgentTool('scene_list', { type: 'inpaint' }, deps);
-    await runAgentTool('scene_list', { names: ['a'] }, deps);
-    await runAgentTool('scene_list', { type: 'inpaint', names: ['v'] }, deps);
+    await runAgentTool('scene_read', {}, deps);
+    await runAgentTool('scene_read', { type: 'inpaint' }, deps);
+    await runAgentTool('scene_read', { names: ['a'] }, deps);
+    await runAgentTool('scene_read', { type: 'inpaint', names: ['v'] }, deps);
     await runAgentTool('tag_search', { query: 'a' }, deps);
-    await runAgentTool('preset_detail', {}, deps);
+    await runAgentTool('preset_read', {}, deps);
     await runAgentTool('piece_list', {}, deps);
-    await runAgentTool('scene_list', { names: ['a'], preview: true }, deps);
-    await runAgentTool('scene_list', { type: 'inpaint', names: ['v'], preview: true }, deps);
+    await runAgentTool('scene_read', { names: ['a'], preview: true }, deps);
+    await runAgentTool('scene_read', { type: 'inpaint', names: ['v'], preview: true }, deps);
     // A4 파트 6 — prompt_search(읽기 도구지만 등록 순서는 맨 뒤라 AgentToolName 밖)
     const found = await runAgentTool('prompt_search' as any, { query: '1girl' }, deps);
     expect(found.isError).toBeFalsy();

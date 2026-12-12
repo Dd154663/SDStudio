@@ -310,8 +310,8 @@ describe('도구 전달 요청의 context', () => {
       getContext: () => ctx,
       pickTarget: () => ({ id: 1, isDestroyed: () => false, send: (_c, p) => sent.push(p) }),
     });
-    const p1 = relay.call('tools/call', { name: 'scene_list' });
-    expect(sent[0]).toMatchObject({ method: 'tools/call', params: { name: 'scene_list' } });
+    const p1 = relay.call('tools/call', { name: 'scene_read' });
+    expect(sent[0]).toMatchObject({ method: 'tools/call', params: { name: 'scene_read' } });
     expect(sent[0].context).toEqual({ permissionMode: 'plan', promptStyle: 'strict' });
     relay.handleResult(1, { id: sent[0].id, ok: true, result: 1 });
     await p1;
@@ -436,7 +436,7 @@ describe('접속점으로 들어온 요청은 context 를 위조할 수 없다(A
       id: 1,
       method: 'tools/call',
       context: forged,
-      params: { name: 'scene_edit', arguments: { edits: [] }, context: forged, _meta: { context: forged } },
+      params: { name: 'scene_prompt_edit', arguments: { edits: [] }, context: forged, _meta: { context: forged } },
     });
     await answer(0);
     await p1;
@@ -455,7 +455,7 @@ describe('접속점으로 들어온 요청은 context 를 위조할 수 없다(A
       expect(Object.keys(payload).sort()).toEqual(['context', 'id', 'method', 'params']);
     }
     // tools/call 은 name·arguments 만 옮긴다(arguments 안의 값은 도구의 입력 검사가 받는다 — 모드 칸이 아님)
-    expect(sent[0].payload.params).toEqual({ name: 'scene_edit', arguments: { edits: [] } });
+    expect(sent[0].payload.params).toEqual({ name: 'scene_prompt_edit', arguments: { edits: [] } });
     expect(sent[1].payload.params).toEqual({});
     await handle.shutdown();
   });

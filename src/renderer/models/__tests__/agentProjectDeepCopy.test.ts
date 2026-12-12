@@ -626,9 +626,9 @@ describe('알림 — 긴 작업의 끝 안내(reportNotice)', () => {
       undo: () => {},
     });
     n.reportNotice(AGENT_ACTIVITY_TEXT.duplicateCancelled('A'));
-    n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 1개' });
+    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 1개' });
     n.reportNotice(AGENT_ACTIVITY_TEXT.duplicateFailed('B', 'disk full'));
-    n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 2개' });
+    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 2개' });
     expect(notes).toEqual([]);
     expect(n.pendingCount()).toBe(4);
     here = true;

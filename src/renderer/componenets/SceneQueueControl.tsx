@@ -2108,7 +2108,7 @@ const QueueControl = observer(
           }
 
           // 새 씬 기본 해상도 (프리셋 패널 하단 컨트롤, 세션 저장값) — 미지정 시 portrait
-          // 처음 값의 계산은 models/sceneArrange(에이전트 scene_arrange 와 같은 함수)
+          // 처음 값의 계산은 models/sceneArrange(에이전트 scene_manage 와 같은 함수)
           const defResFields = newSceneResolutionFields(curSession.newSceneResolution);
           // 되돌리기(U2a): 이번에 등록한 씬들 = 1항목(되돌림 = 휴지통행, 다시 실행 = 휴지통 복원)
           const created: GenericScene[] = [];

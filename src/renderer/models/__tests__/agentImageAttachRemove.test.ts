@@ -164,8 +164,8 @@ function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'e
   return callEndpointAction(AGENT_ACTIONS, 'image_attach', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
-const listRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).revision as string;
-const presetRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', {}, deps)).revision as string;
+const listRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', { characterPresets: true }, deps)).revision as string;
+const presetRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', {}, deps)).revision as string;
 const json = (s: Session) =>
   JSON.stringify({ p: Array.from(s.characterPresets.entries()).map(([k, v]) => [k, v.toJSON()]), sh: s.presetShareds.get('SDImageGen') });
 const paths = (list: { path: string }[]) => list.map((x) => x.path);

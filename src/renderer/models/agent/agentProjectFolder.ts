@@ -1,4 +1,4 @@
-// AI 에이전트 덩어리 1 묶음 3 — 프로젝트 폴더 정리(project_folder). 순수 TypeScript.
+// AI 에이전트 덩어리 1 묶음 3 — 프로젝트 폴더 정리(project_manage). 순수 TypeScript.
 //
 // · 조작 = 폴더 만들기(create)·프로젝트를 폴더로(move)·폴더 색(color)·폴더 순서(order)·즐겨찾기(favorite).
 //   묶음 6(2026-12-12 사용자 결정): 이름 바꾸기(rename — 프로젝트·숨김 씬 템플릿·폴더의 마지막 마디)와 폴더 복제(duplicate — 이미지 없이,
@@ -418,7 +418,7 @@ export interface AgentFolderRunOutcome {
   results: AgentFolderOpResult[];
   /** 그 호출이 쌓은 전역 되돌리기 항목 id(잡지 못했으면 없음) */
   undoEntryId?: number;
-  /** 시작하지 않은 사유(다른 project_folder 호출이 진행 중) */
+  /** 시작하지 않은 사유(다른 project_manage 호출이 진행 중) */
   refused?: 'in-progress';
 }
 
@@ -443,7 +443,7 @@ export const PROJECT_FOLDER_SKIPPED_REASON = '앞 조작이 실패해 하지 않
 export const PROJECT_FOLDER_SIDECAR_UNKNOWN_NOTE =
   '즐겨찾기·폴더 색·폴더 순서 파일의 저장이 막혀 있는지 확인하지 못했습니다 — 바뀐 값이 앱을 다시 켜면 사라졌다면 사용자에게 알려 주세요.';
 export const PROJECT_FOLDER_IN_PROGRESS =
-  '다른 project_folder 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요. 아무것도 바꾸지 않았습니다.';
+  '다른 project_manage 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요. 아무것도 바꾸지 않았습니다.';
 export const PROJECT_FOLDER_DUPLICATE_NOTE =
   '폴더 복제는 되돌리기 기록이 없습니다 — 지우려면 delete 도구의 target: project 로 사본 프로젝트를 휴지통에 보내세요(빈 폴더는 남음). 이미지는 복사하지 않았고(이미지까지는 project_create 의 source·includeImages 로 하나씩), 폴더 색·순서·폴더 기본 템플릿·빈 하위 폴더도 복사하지 않습니다. 같은 이름의 프로젝트가 있으면 사본 이름 뒤에 「 (2)」 같은 번호가 붙습니다.';
 export const PROJECT_FOLDER_DUPLICATE_MISSING_NOTE =
@@ -1094,7 +1094,7 @@ function folderSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectFolderInpu
       toolError(`폴더 정리 중 오류가 났습니다(${errText(error)}). ${plan.duplicate ? PROJECT_FOLDER_DUPLICATE_PARTIAL_NOTE : PROJECT_FOLDER_PARTIAL_NOTE}`),
     mayHaveChangedOnFailure: () => true,
     activity: (plan: FolderPlan, outcome: AgentFolderRunOutcome) => ({
-      tool: 'project_folder' as const,
+      tool: 'project_manage' as const,
       label: plan.label,
       changedCount: outcome.results.filter((r) => r.status === 'applied' || (r.projects ?? []).some((p) => p.status === 'applied')).length,
       targets: targetsOf(plan),
@@ -1111,8 +1111,8 @@ const NAME_LIST = (maxItems: number) => ({
 });
 
 export const PROJECT_FOLDER_DEF: ActionDef<ProjectFolderInput, AgentToolResult, AgentReadDeps> = {
-  name: 'project_folder',
-  title: '프로젝트 폴더 정리',
+  name: 'project_manage',
+  title: '프로젝트·폴더 정리',
   description: PROJECT_FOLDER_DESCRIPTION,
   kind: 'edit',
   scope: 'workspace',

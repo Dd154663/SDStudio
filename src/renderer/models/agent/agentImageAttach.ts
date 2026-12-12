@@ -38,7 +38,7 @@
 // · 계획 모드는 1 만(파일을 읽지 않는다).
 // · edit_references(2026-12-05 빈 곳 메우기 1차): 같은 대상 목록의 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기(path·fidelity·같은 옷
 //   직접 지정·변형 씬 프리셋은 범위 밖). index = 읽기의 번호(더하기 전 목록 — 공용 설정 = sanitizeForAgent 의 items, 캐릭터 프리셋 =
-//   preset_detail(characterPresets) 의 references). 판정은 준비 단계(referenceEditProblems — 화면과 같이: 공용 설정의 fromPreset 항목은 켬끔
+//   preset_read(characterPresets) 의 references). 판정은 준비 단계(referenceEditProblems — 화면과 같이: 공용 설정의 fromPreset 항목은 켬끔
 //   잠금, 의상은 받는 모델이거나 이미 의상일 때만, 세기는 모델 상한까지). 지금 값과 같은 칸은 빼고(referenceEditChanges) 바뀐 것이 없으면
 //   실행기를 부르지 않는다(기록 없음). 파일 없이 고치기만 하는 호출도 같은 흐름(읽기·저장 단계가 비어 있음) — 붙이기와 같이 오면 한 기록.
 // · 배열·Map 변경 메서드를 쓰지 않는다(소스 검사).
@@ -95,9 +95,8 @@ import { MASK_RECTS_MAX } from './agentMaskRects';
 import { attachedNameOfFile, attachedNameOfOutput } from '../attachedImageName';
 import {
   describeImageAttachVariant,
-  parseImageAttachVariant,
+  parseInpaintImage,
   runImageAttachVariant,
-  VARIANT_MIXED,
   variantTargetScenes,
   variantWriterReady,
 } from './agentImageAttachVariant';
@@ -205,7 +204,7 @@ export const IMAGE_ATTACH_CLEAR_NOTE =
   '대표 이미지는 캐릭터 프리셋에서만 비웁니다 — 이미지 파일은 프로젝트 폴더에 남고, 되돌리기로 다시 붙습니다.';
 /** 비울 대표 이미지가 없을 때의 사유 */
 export const imageAttachNoRepresentative = (name: string): string =>
-  `캐릭터 프리셋 「${name}」 에는 대표 이미지가 이미 없습니다(preset_detail(characterPresets: true)의 hasImage 가 false) — clear_representative_image 를 빼세요.`;
+  `캐릭터 프리셋 「${name}」 에는 대표 이미지가 이미 없습니다(preset_read(characterPresets: true)의 hasImage 가 false) — clear_representative_image 를 빼세요.`;
 
 /**
  * remove_references·remove_vibes 의 검사(화면과 같은 판정). current = 대상 목록의 지금 값(더하기 전).
@@ -498,7 +497,7 @@ function outputNameOf(value: unknown, where: string): string {
     throw new ActionInputError(`${where}.name 은 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
   }
   if (/[\\/]/.test(value) || value === '.' || value === '..') {
-    throw new ActionInputError(`${where}.name 은 파일 이름만 씁니다(경로 구분자·상위 폴더 없이 — scene_list 의 images 가 주는 이름).`);
+    throw new ActionInputError(`${where}.name 은 파일 이름만 씁니다(경로 구분자·상위 폴더 없이 — scene_read 의 images 가 주는 이름).`);
   }
   return value;
 }
@@ -782,33 +781,6 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
   };
 }
 
-/** image_attach 한 호출의 입력 — 프리셋·공용 설정 쪽(ImageAttachInput) 아니면 변형 씬 쪽(variant) */
-export type ImageAttachCall = ImageAttachInput | ImageAttachVariantInput;
-
-export const isVariantCall = (input: ImageAttachCall): input is ImageAttachVariantInput => 'variant' in input;
-
-const PRESET_SIDE_KEYS: readonly string[] = [
-  'revision',
-  'character_preset',
-  'representative_image',
-  'clear_representative_image',
-  'add_references',
-  'edit_references',
-  'remove_references',
-  'add_vibes',
-  'edit_vibes',
-  'remove_vibes',
-];
-
-/** 도구 입력 읽기 — variant 가 있으면 변형 씬 쪽(다른 칸과 섞으면 거부), 없으면 parseImageAttach */
-export function parseImageAttachCall(args: unknown): ImageAttachCall {
-  const obj = readArgs(args, PRESET_SIDE_KEYS.concat(['variant']));
-  if (obj.variant === undefined) return parseImageAttach(args);
-  const mixed = PRESET_SIDE_KEYS.filter((k) => obj[k] !== undefined);
-  if (mixed.length > 0) throw new ActionInputError(`${VARIANT_MIXED} 함께 온 칸: ${mixed.join('·')}.`);
-  return parseImageAttachVariant(obj.variant);
-}
-
 /** 이 호출이 바이브를 건드리는가 */
 const touchesVibes = (input: ImageAttachInput) =>
   (input.addVibes?.length ?? 0) > 0 || (input.editVibes?.length ?? 0) > 0 || (input.removeVibes?.length ?? 0) > 0;
@@ -868,7 +840,7 @@ export function checkImageAttachTarget(
     if (!snap.presets.some((p) => p.name === name)) {
       add(
         `character_preset 「${name}」`,
-        `이 프로젝트(${session.name})의 캐릭터 프리셋 목록에 없습니다. preset_detail(characterPresets: true)로 이름을 확인하세요.`,
+        `이 프로젝트(${session.name})의 캐릭터 프리셋 목록에 없습니다. preset_read(characterPresets: true)로 이름을 확인하세요.`,
       );
     } else if (input.clearRepresentativeImage && !snap.presets.some((p) => p.name === name && p.hasImage)) {
       add('clear_representative_image', imageAttachNoRepresentative(name));
@@ -1016,7 +988,7 @@ export function outputSourceProblems(session: AgentSessionView, deps: AgentReadD
       return [
         {
           item,
-          reason: `씬 「${out.scene}」 의 지금 이미지 목록에 「${out.name}」 이(가) 없습니다(휴지통의 이미지는 쓰지 않음). scene_list 의 images 로 이름을 확인하세요.`,
+          reason: `씬 「${out.scene}」 의 지금 이미지 목록에 「${out.name}」 이(가) 없습니다(휴지통의 이미지는 쓰지 않음). scene_read 의 images 로 이름을 확인하세요.`,
         },
       ];
     }
@@ -1444,11 +1416,6 @@ async function runOrPreview(input: ImageAttachInput, ctx: ActionContext<AgentRea
   return executeAsyncWrite(ctx, steps(ctx, input, model), previewOnly);
 }
 
-async function runVariantCall(input: ImageAttachVariantInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean): Promise<AgentToolResult> {
-  requireWriteSession(ctx.deps);
-  return runImageAttachVariant(input, ctx, previewOnly);
-}
-
 /** 붙이는 항목에 적을 원래 이름(읽기의 source 로 나온다) — 생성 이미지 = 씬 이름/파일 이름, PC 파일 = 파일 이름만 */
 function sourceNameOf(source: ImageAttachSource): { srcName?: string } {
   const name = source.output ? attachedNameOfOutput(source.output.scene, source.output.name) : attachedNameOfFile(source.path);
@@ -1458,7 +1425,7 @@ function sourceNameOf(source: ImageAttachSource): { srcName?: string } {
 // ── 5. 행동 정의 ──
 
 export const IMAGE_ATTACH_DESCRIPTION =
-  '이미지를 프로젝트로 복사해 붙입니다(원본은 그대로). 이미지 = {path}(PC 의 절대 경로, PNG·JPEG·WebP, 20MB 이하) 또는 {scene, name, type?}(생성 이미지, 이름은 scene_list 의 images) 중 하나. character_preset = 이 프로젝트의 캐릭터 프리셋(representative_image 는 대표 이미지를 바꿈), 생략 = 고른 작업 종류의 공용 설정. add_references·add_vibes 는 뒤에 더하고, edit_references(종류·세기·켬끔)·edit_vibes(세기·정보 추출)는 고치고, remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음). 번호는 읽기의 것(고치기→빼기→더하기, 같은 번호를 고치고 빼면 거부). revision = character_preset 이 있으면 preset_detail(characterPresets: true)의, 없으면 preset_detail 의 것. variant = 변형 씬별 원본 image·inpaint 의 mask·focus 바꾸기(다른 칸과 섞지 않음, revision 은 항목마다 그 씬의 것).';
+  '이미지를 프로젝트로 복사해 붙입니다(원본은 그대로). 이미지 = {path}(PC 의 절대 경로, PNG·JPEG·WebP, 20MB 이하) 또는 {scene, name, type?}(생성 이미지, 이름은 scene_read 의 images) 중 하나. character_preset = 이 프로젝트의 캐릭터 프리셋(representative_image 는 대표 이미지를 바꿈), 생략 = 고른 작업 종류의 공용 설정. add_references·add_vibes 는 뒤에 더하고, edit_references(종류·세기·켬끔)·edit_vibes(세기·정보 추출)는 고치고, remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음). 번호는 읽기의 것(고치기→빼기→더하기, 같은 번호를 고치고 빼면 거부). revision = character_preset 이 있으면 preset_read(characterPresets: true)의, 없으면 preset_read 의 것. 변형 씬의 원본 이미지·마스크·Focused 영역은 inpaint_image.';
 
 const PATH_PROP = () => ({ type: 'string', minLength: 1, maxLength: IMAGE_ATTACH_PATH_MAX_LENGTH });
 /** 출처 칸(경로 아니면 생성 이미지 — 「둘 중 하나」는 파싱이 본다, 스키마에 oneOf 를 싣지 않음) */
@@ -1493,7 +1460,7 @@ const UNIT_PROP = () => ({ type: 'number', minimum: 0, maximum: 1 });
 /** remove_references·remove_vibes — 읽기의 번호(파싱은 { index } 꼴도 받음) */
 const REMOVE_PROP = () => ({ type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_EDITS_MAX, items: { type: 'integer', minimum: 0 } });
 
-export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachCall, AgentToolResult, AgentReadDeps> = {
+export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachInput, AgentToolResult, AgentReadDeps> = {
   name: 'image_attach',
   title: '이미지 붙이기',
   description: IMAGE_ATTACH_DESCRIPTION,
@@ -1547,7 +1514,50 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachCall, AgentToolResult, Agent
         },
       },
       remove_vibes: REMOVE_PROP(),
-      variant: {
+    },
+    // 변형 씬 갈래를 inpaint_image 로 떼어 낸 뒤(2026-12-12) 다시 최상위 필수 — 12-10 에 variant 때문에 뺐던 것
+    required: ['revision'],
+    additionalProperties: false,
+  },
+  parse: parseImageAttach,
+  humanConfirm: false,
+  recovery: 'undo',
+  // 씬을 건드리지 않는다 — 대상 씬 없음(변형 씬 쪽은 inpaint_image)
+  targetScenes: (): readonly AgentSceneRef[] => [],
+  available: (ctx) => (writerReady(ctx.deps.writer) ? true : NO_WRITER),
+  describe: (input) => {
+    const parts = [
+      ...(input.representativeImage !== undefined ? ['대표 이미지'] : []),
+      ...(input.clearRepresentativeImage ? ['대표 이미지 비우기'] : []),
+      ...(input.addReferences.length > 0 ? [`레퍼런스 ${input.addReferences.length}장`] : []),
+      ...(input.editReferences ? [`레퍼런스 고침 ${input.editReferences.length}개`] : []),
+      ...(input.addVibes ? [`바이브 ${input.addVibes.length}장`] : []),
+      ...(input.editVibes ? [`바이브 고침 ${input.editVibes.length}개`] : []),
+      ...(input.removeReferences ? [`레퍼런스 뺌 ${input.removeReferences.length}개`] : []),
+      ...(input.removeVibes ? [`바이브 뺌 ${input.removeVibes.length}개`] : []),
+    ];
+    const where = input.characterPreset !== undefined ? `캐릭터 프리셋 「${input.characterPreset}」` : '공용 설정';
+    return `이미지 붙이기(${where}: ${parts.join('·')})`;
+  },
+  run: (input, ctx) => runOrPreview(input, ctx, false),
+  preview: (input, ctx) => runOrPreview(input, ctx, true),
+};
+
+// ── 6. 변형 씬의 원본 이미지·마스크·Focused 영역(inpaint_image — 2026-12-12 에 image_attach 의 옛 variant 칸에서 도구째 분리) ──
+// 준비·실행·결과는 agentImageAttachVariant.ts 그대로(출처 읽기·검사는 이 파일의 readOne). 개정 번호는 씬마다 scene_read 의 것.
+
+export const INPAINT_IMAGE_DESCRIPTION =
+  '변형 씬(type: inpaint)의 원본 이미지·마스크·Focused 영역을 바꿉니다(되돌리기 한 번). scenes 항목 = {scene, revision, image?, mask?, focus?} — 하나 이상, revision 은 scene_read(type: inpaint, names)의 그 씬 것. image = {path}(PC 의 절대 경로, PNG·JPEG·WebP, 20MB 이하) 또는 {scene, name, type?}(생성 이미지, 이름은 scene_read 의 images) 중 하나 — 프로젝트로 복사해 원본을 바꿉니다(I2I·인페인트 씬). mask·focus 는 인페인트 씬만. 새 변형 씬 만들기는 image_derive, 프롬프트·강도는 scene_write.';
+
+export const INPAINT_IMAGE_DEF: ActionDef<ImageAttachVariantInput, AgentToolResult, AgentReadDeps> = {
+  name: 'inpaint_image',
+  title: '변형 씬 이미지·마스크',
+  description: INPAINT_IMAGE_DESCRIPTION,
+  kind: 'edit',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      scenes: {
         type: 'array',
         minItems: 1,
         maxItems: IMAGE_ATTACH_VARIANT_MAX,
@@ -1575,29 +1585,21 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachCall, AgentToolResult, Agent
         },
       },
     },
+    required: ['scenes'],
     additionalProperties: false,
   },
-  parse: parseImageAttachCall,
+  parse: parseInpaintImage,
   humanConfirm: false,
   recovery: 'undo',
-  // 프리셋·공용 설정 쪽은 씬을 건드리지 않는다 — 대상 씬 없음. variant 는 그 변형 씬들
-  targetScenes: (input): readonly AgentSceneRef[] => (isVariantCall(input) ? variantTargetScenes(input) : []),
-  available: (ctx) => (writerReady(ctx.deps.writer) || variantWriterReady(ctx.deps.writer) ? true : NO_WRITER),
-  describe: (input) => {
-    if (isVariantCall(input)) return describeImageAttachVariant(input);
-    const parts = [
-      ...(input.representativeImage !== undefined ? ['대표 이미지'] : []),
-      ...(input.clearRepresentativeImage ? ['대표 이미지 비우기'] : []),
-      ...(input.addReferences.length > 0 ? [`레퍼런스 ${input.addReferences.length}장`] : []),
-      ...(input.editReferences ? [`레퍼런스 고침 ${input.editReferences.length}개`] : []),
-      ...(input.addVibes ? [`바이브 ${input.addVibes.length}장`] : []),
-      ...(input.editVibes ? [`바이브 고침 ${input.editVibes.length}개`] : []),
-      ...(input.removeReferences ? [`레퍼런스 뺌 ${input.removeReferences.length}개`] : []),
-      ...(input.removeVibes ? [`바이브 뺌 ${input.removeVibes.length}개`] : []),
-    ];
-    const where = input.characterPreset !== undefined ? `캐릭터 프리셋 「${input.characterPreset}」` : '공용 설정';
-    return `이미지 붙이기(${where}: ${parts.join('·')})`;
+  targetScenes: (input): readonly AgentSceneRef[] => variantTargetScenes(input),
+  available: (ctx) => (variantWriterReady(ctx.deps.writer) ? true : NO_WRITER),
+  describe: (input) => describeImageAttachVariant(input),
+  run: (input, ctx) => {
+    requireWriteSession(ctx.deps);
+    return runImageAttachVariant(input, ctx, false);
   },
-  run: (input, ctx) => (isVariantCall(input) ? runVariantCall(input, ctx, false) : runOrPreview(input, ctx, false)),
-  preview: (input, ctx) => (isVariantCall(input) ? runVariantCall(input, ctx, true) : runOrPreview(input, ctx, true)),
+  preview: (input, ctx) => {
+    requireWriteSession(ctx.deps);
+    return runImageAttachVariant(input, ctx, true);
+  },
 };

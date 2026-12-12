@@ -316,8 +316,8 @@ describe('등록 검사', () => {
     ).toThrow(ActionRegistryError);
   });
 
-  test('실제 등록부 = 읽기 다섯(read·확인 없음·none-needed — 2026-12-04 통폐합 1군) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 그 뒤에 씬 삭제·되살리기(덩어리 1 파트 1-3 — 휴지통 읽기는 scene_list 의 trash), 그 뒤에 작업 공간 읽기 project_list·이 창의 프로젝트 바꾸기 project_open(묶음 3), 이름 순서 고정', () => {
-    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_use']);
+  test('실제 등록부 = 읽기 다섯(read·확인 없음·none-needed — 2026-12-04 통폐합 1군) 뒤에 쓰기 여덟(edit·확인 없음·undo), 그 뒤에 읽기 prompt_search(A4 파트 6)·쓰기 prompt_replace(A4 파트 7), 그 뒤에 씬 삭제·되살리기(덩어리 1 파트 1-3 — 휴지통 읽기는 scene_read 의 trash), 그 뒤에 작업 공간 읽기 project_list·이 창의 프로젝트 바꾸기 project_open(묶음 3), 이름 순서 고정', () => {
+    expect(AGENT_ACTIONS.defs.map((d) => d.name)).toEqual([...AGENT_TOOL_NAMES, 'scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
     const byName = (n: string) => AGENT_ACTIONS.find(n)!;
     const reads = AGENT_ACTIONS.defs.slice(0, AGENT_TOOL_NAMES.length).concat([byName('prompt_search'), byName('project_list'), byName('project_open'), byName('job_status'), byName('job_cancel')]);
     const writes = AGENT_ACTIONS.defs.slice(AGENT_TOOL_NAMES.length, AGENT_TOOL_NAMES.length + 8).concat([byName('prompt_replace'), byName('trash_restore')]);
@@ -408,7 +408,7 @@ describe('접속점 노출 규칙', () => {
 
   test('실제 등록부: 읽기 다섯 + 쓰기·작업 공간 도구를 이름으로 부를 수 있음, 통폐합 1군에서 없앤 이름은 모르는 이름(별칭 없음)', () => {
     for (const n of AGENT_TOOL_NAMES) expect(isAgentToolName(n)).toBe(true);
-    for (const n of ['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create']) expect(isAgentToolName(n)).toBe(true);
+    for (const n of ['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit', 'prompt_search', 'prompt_replace', 'delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create']) expect(isAgentToolName(n)).toBe(true);
     for (const n of ['fake_edit', 'delete_all', '', undefined, 3]) expect(isAgentToolName(n)).toBe(false);
     for (const n of ['scene_detail', 'prompt_preview', 'trash_list', 'project_duplicate']) expect(isAgentToolName(n)).toBe(false);
   });
@@ -434,7 +434,7 @@ describe('접속점 노출 규칙', () => {
 
   test('편집 표시의 멱등(idempotentHint) 근거: 등록부의 edit 정의는 모두 revision 을 필수로 받는다', () => {
     const edits = AGENT_ACTIONS.defs.filter((d) => d.kind === 'edit');
-    expect(edits.map((d) => d.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit', 'prompt_replace', 'trash_restore', 'project_folder', 'scene_write', 'character_preset_write', 'image_attach', 'image_mark']);
+    expect(edits.map((d) => d.name)).toEqual(['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit', 'prompt_replace', 'trash_restore', 'project_manage', 'scene_write', 'character_preset_write', 'image_attach', 'image_mark', 'inpaint_image']);
     for (const d of edits) {
       if (d.name === 'prompt_replace') {
         // A4 파트 7 — 개정 번호 대신 바꿀 곳의 수(expected_matches)를 대조한다(같은 입력을 다시 부르면 지금 수 0 과 달라 거부 — 멱등).
@@ -466,15 +466,6 @@ describe('접속점 노출 규칙', () => {
         expect(() => d.parse({ target: 'image', items: [{ scene: 'A', name: 'a.png', trashedAt: '2026-12-08T00:00:00.000Z' }] })).not.toThrow();
         continue;
       }
-      if (d.name === 'image_attach') {
-        // 2026-12-10 variant — 변형 씬 갈래는 항목마다 그 씬의 revision 이라 최상위 required 를 스키마에서 뺐다.
-        // 프리셋·공용 설정 갈래의 revision 은 parse 가 지키고, variant 항목은 스키마 items.required 와 parse 둘 다 revision 필수.
-        expect(() => d.parse({ add_references: ['C:\a.png'] })).toThrow('revision');
-        expect(() => d.parse({ variant: [{ scene: 'A', focus: { enabled: false } }] })).toThrow('revision');
-        expect((d.inputSchema as any).properties.variant.items.required).toContain('revision');
-        expect(() => d.parse({ variant: [{ scene: 'A', revision: 'r', focus: { enabled: false } }] })).not.toThrow();
-        continue;
-      }
       if (d.name === 'image_mark') {
         // 묶음 5 파트 2 — 즐겨찾기·이미지 북마크를 절대값(true·false)으로 정한다. 같은 입력을 다시 부르면 바뀌는 것이 없어 멱등이고,
         // 대상 검사는 번호 대신 지금 보이는 이미지 목록과 대조한다(목록에 없는 이름이 하나라도 있으면 전부 거부).
@@ -485,9 +476,9 @@ describe('접속점 노출 규칙', () => {
       }
       const schema = d.inputSchema as any;
       const required: string[] = schema.required ?? [];
-      // 목록 단위 번호(A4 파트 3 scene_arrange·scene_rename 의 list_revision)도 같은 근거 — 읽은 뒤 바뀌면 거부
+      // 목록 단위 번호(A4 파트 3 scene_manage·scene_rename 의 list_revision)도 같은 근거 — 읽은 뒤 바뀌면 거부
       const top = required.includes('revision') || required.includes('list_revision');
-      // 필수 배열 칸의 항목마다 revision 필수(scene_edit.edits·batch_insert.scenes)
+      // 필수 배열 칸의 항목마다 revision 필수(scene_prompt_edit.edits·prompt_insert.scenes)
       const inItems = Object.entries(schema.properties as Record<string, any>).some(
         ([k, p]) => required.includes(k) && p.type === 'array' && (p.items?.required ?? []).includes('revision'),
       );
@@ -669,15 +660,15 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     expect(JSON.stringify(readTools())).toBe(JSON.stringify(before()));
     const all = listAgentTools().tools;
     // 묶음 4 — queue_edit(종류 reserve), 시작 도구 묶음 — 맨 뒤에 queue_run(종류 generate — 열린 세계 표시)
-    expect(all).toHaveLength(32);
+    expect(all).toHaveLength(33);
     expect(all[27].name).toBe('queue_edit');
     expect(all[28].name).toBe('queue_run');
     expect(all[28].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true, title: '생성 시작·멈춤' });
     expect(all[27].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: '생성 예약 넣기·빼기' });
-    // 덩어리 1 파트 1-3 — 씬 삭제(파괴적)·되살리기(편집) 가 이 순서로(휴지통 읽기는 scene_list 의 trash — 통폐합 1군), 묶음 3 의 도구가 그 뒤
-    expect(all.slice(15).map((t) => t.name)).toEqual(['delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_use']);
+    // 덩어리 1 파트 1-3 — 씬 삭제(파괴적)·되살리기(편집) 가 이 순서로(휴지통 읽기는 scene_read 의 trash — 통폐합 1군), 묶음 3 의 도구가 그 뒤
+    expect(all.slice(15).map((t) => t.name)).toEqual(['delete', 'trash_restore', 'project_list', 'project_open', 'project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
     // 묶음 3 — 폴더 정리는 종류 edit 의 값 그대로(되살리기와 같은 표시)
-    expect(all[20].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 폴더 정리' });
+    expect(all[20].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트·폴더 정리' });
     // 묶음 3 파트 3-5a — 만들기(복제는 source 인자 — 통폐합 1군)는 종류 create 의 값 그대로(읽기 전용 아님·파괴적 아님·멱등 아님)
     expect(all[19].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false, title: '프로젝트 만들기' });
     expect(all[19].description).toContain('source');
@@ -689,14 +680,14 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     // 묶음 3 — 이 창의 프로젝트 바꾸기는 종류 read 지만 화면을 바꾸므로 읽기 전용 표시만 끈다(나머지는 read 의 값, 칸 순서 그대로)
     expect(all[18].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 열기' });
     expect(Object.keys(all[18].annotations)).toEqual(['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint', 'title']);
-    expect(all[15].annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false, title: '씬 삭제(휴지통으로)' });
-    expect(all[16].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '씬 휴지통에서 되살리기' });
+    expect(all[15].annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false, title: '휴지통으로 삭제' });
+    expect(all[16].annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '휴지통에서 복원' });
     for (const phrase of ['씬 휴지통', 'trash_restore', '되돌리기 한 번', '「전체 허용」에서만', '하나씩 차례로']) {
       expect(all[15].description).toContain(phrase);
     }
-    expect(all[16].description).toContain('scene_list 의 trash: true');
+    expect(all[16].description).toContain('scene_read 의 trash: true');
     expect(all[16].description).toContain('목록 맨 끝');
-    // 휴지통 목록은 scene_list(읽기 전용 표시)의 trash 인자
+    // 휴지통 목록은 scene_read(읽기 전용 표시)의 trash 인자
     expect(all[1].description).toContain('trash: true');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     // (거부 사유 — 대기 중인 예약 등 — 는 도구가 거부할 때 답하므로 설명에 나열하지 않는다)
@@ -728,7 +719,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     for (const phrase of ['dry_run', 'expected_matches', '전역 조각·글로벌 프리셋']) {
       expect(all[14].description).toContain(phrase);
     }
-    expect(all.slice(5, 13).map((t) => t.name)).toEqual(['scene_edit', 'preset_edit', 'batch_insert', 'combo_edit', 'scene_arrange', 'scene_rename', 'preset_arrange', 'piece_edit']);
+    expect(all.slice(5, 13).map((t) => t.name)).toEqual(['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit']);
     // A4 파트 6 — 읽기 도구 prompt_search 는 쓰기 도구들 뒤, 맨 끝(이미 나간 순서를 바꾸지 않음)
     expect(all[13].name).toBe('prompt_search');
     expect(Object.keys(all[13])).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
@@ -748,12 +739,12 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
       // 모델이 읽는 설명: 개정 번호를 어느 읽기 도구에서 받는가 + 그 도구가 하는 일. 형제 도구와의 차이만 적는다
       // (2026-12-05 설명 다시 보기 — 「먼저 … 읽어」 문장 대신 「revision = 읽기 도구」 꼴, 연산마다 쓰는 칸을 ops: 뒤에 적는다)
       expect(t.description).toMatch(/revision/i);
-      expect(t.description).toMatch(/scene_list|preset_detail|piece_list/);
-      if (t.name === 'combo_edit') {
+      expect(t.description).toMatch(/scene_read|preset_read|piece_list/);
+      if (t.name === 'scene_slots_edit') {
         expect(t.description).toContain('조합 구조(열·조각)');
-        expect(t.description).toContain('글·켬끔은 scene_edit');
+        expect(t.description).toContain('글·켬끔은 scene_prompt_edit');
         expect(t.description).toContain('ops: create_first_piece');
-      } else if (t.name === 'scene_arrange') {
+      } else if (t.name === 'scene_manage') {
         // A4 파트 3 — 씬 목록 구성(추가·복제·순서), 지우기는 delete
         expect(t.description).toContain('add(name, columns? — 생성 씬을 끝에;');
         expect(t.description).toContain('삭제·이름 변경은 delete·scene_rename');
@@ -761,7 +752,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         // A4 파트 3 — 하나씩 차례로·폴더 이동
         expect(t.description).toContain('하나씩 차례로');
         expect(t.description).toContain('이미지 폴더도 새 이름으로 옮겨집니다');
-      } else if (t.name === 'preset_arrange') {
+      } else if (t.name === 'preset_manage') {
         // A4 파트 4 — 사전 세팅 목록 구성(추가·복제·이름·고르기), 고르기는 생성에 쓰는 그림체를 바꿈, add·duplicate 는 선택 불변
         expect(t.description).toContain('duplicate(name, new_name? — 끝에, 고른 것은 그대로)');
         expect(t.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
@@ -775,7 +766,7 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         expect(t.description).toContain('이름 변경·전역 편집 못 함, 삭제는 delete');
         expect(t.description).toContain('import_global·to_global');
         expect(t.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
-      } else if (t.name === 'scene_edit') {
+      } else if (t.name === 'scene_prompt_edit') {
         expect(t.description).toContain('씬 프롬프트의 글(text)과 조각 켬끔');
       } else if (t.name === 'preset_edit') {
         // 묶음 4 파트 5 — 글자만 고치던 도구가 샘플링 칸·새 씬 해상도까지 받으므로, 계열 값 보존을 알리는 구절을 본다
@@ -796,9 +787,9 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     const { tools } = readTools();
     expect(tools.map((t) => t.name)).toEqual([
       'project_overview',
-      'scene_list',
+      'scene_read',
       'tag_search',
-      'preset_detail',
+      'preset_read',
       'piece_list',
     ]);
     for (const t of tools) {
@@ -813,18 +804,18 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     }
     expect(tools.map((t) => t.title)).toEqual([
       '프로젝트 개요',
-      '씬 목록',
+      '씬·이미지 조회',
       '태그 찾기',
-      '사전 세팅 상세',
+      '프리셋 조회',
       '프롬프트 조각 목록',
     ]);
-    // 2026-12-04 통폐합 1군 — scene_list 에 옛 scene_detail(names)·prompt_preview(preview)·trash_list(trash)를 인자로 합침(required 없음)
+    // 2026-12-04 통폐합 1군 — scene_read 에 옛 scene_detail(names)·prompt_preview(preview)·trash_list(trash)를 인자로 합침(required 없음)
     expect(tools.map((t) => Object.keys((t.inputSchema as any).properties))).toEqual([
       [],
       // 묶음 5 파트 1 — images(씬마다 이미지 파일 목록)를 trash 뒤에(스키마 정의 순서)
       ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'images', 'cost', 'preset'],
       ['query', 'category', 'limit'],
-      // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통 — preset_detail 에 trash 와 쪽 나누기(offset·limit)를 맨 끝에
+      // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통 — preset_read 에 trash 와 쪽 나누기(offset·limit)를 맨 끝에
       ['workflow', 'name', 'characterPresets', 'trash', 'offset', 'limit'],
       // 2026-12-08 조각 휴지통 — piece_list 에 trash(이 프로젝트의 조각 휴지통 목록)를 맨 끝에
       ['scope', 'group', 'query', 'offset', 'limit', 'trash'],

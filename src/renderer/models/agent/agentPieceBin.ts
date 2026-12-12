@@ -217,7 +217,7 @@ const USE_KEYS = { scenes: 'scenes', presets: 'presets', pieces: 'pieces', chara
 
 /**
  * 그 그룹의 조각들(names)의 <그룹.이름> 을 쓰는 곳의 수 — prompt_search(scope all)와 같은 범위·같은 칸(씬·사전 세팅·조각·캐릭터 프리셋),
- * 참조 찾기는 piece_list·scene_list 의 referencedPieces 와 같은 pieceRefsIn. 지워지는 이 프로젝트의 조각 자신(같은 그룹의 지울 조각)은 세지 않는다.
+ * 참조 찾기는 piece_list·scene_read 의 referencedPieces 와 같은 pieceRefsIn. 지워지는 이 프로젝트의 조각 자신(같은 그룹의 지울 조각)은 세지 않는다.
  * 세지 못하면(조회가 던짐) null.
  */
 export function pieceUsesOf(

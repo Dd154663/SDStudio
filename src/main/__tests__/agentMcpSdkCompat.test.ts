@@ -99,17 +99,17 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name)).toEqual([
     'project_overview',
-    'scene_list',
+    'scene_read',
     'tag_search',
-    'preset_detail',
+    'preset_read',
     'piece_list',
-    'scene_edit',
+    'scene_prompt_edit',
     'preset_edit',
-    'batch_insert',
-    'combo_edit',
-    'scene_arrange',
+    'prompt_insert',
+    'scene_slots_edit',
+    'scene_manage',
     'scene_rename',
-    'preset_arrange',
+    'preset_manage',
     'piece_edit',
     // A4 파트 6 — 읽기 도구지만 맨 뒤(이미 나간 순서를 바꾸지 않음)
     'prompt_search',
@@ -123,7 +123,7 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     'project_open',
     'project_create',
     // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
-    'project_folder',
+    'project_manage',
     // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
     'job_status',
     'job_cancel',
@@ -143,15 +143,17 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
     // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
     'image_mark',
     // 생성 이미지로 새것 만들기(맨 뒤)
-    'image_use',
+    'image_derive',
+    // 변형 씬 이미지·마스크(image_attach 에서 분리, 맨 뒤)
+    'inpaint_image',
   ]);
-  // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_list 의 인자), 순번을 그에 맞춤
+  // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_read 의 인자), 순번을 그에 맞춤
   expect(tools.slice(0, 5).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
   expect(tools[13].name).toBe('prompt_search');
   expect(tools[13].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   expect(tools[14].name).toBe('prompt_replace');
   expect(tools[14].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
-  // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 되살리기는 편집 표시(휴지통 읽기는 읽기 전용 scene_list 의 trash)
+  // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 되살리기는 편집 표시(휴지통 읽기는 읽기 전용 scene_read 의 trash)
   expect(tools[15].name).toBe('delete');
   expect(tools[15].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
   expect(tools[16].name).toBe('trash_restore');
@@ -168,11 +170,11 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   }
 
   // 쓰기 도구도 SDK 로 부를 수 있다(이 deps 에는 쓰기 실행기가 없어 「연결돼 있지 않음」 오류 결과)
-  const edit: any = await client.callTool({ name: 'batch_insert', arguments: { scenes: [{ name: 'a', revision: 'r1.x.y' }], text: 'smile' } });
+  const edit: any = await client.callTool({ name: 'prompt_insert', arguments: { scenes: [{ name: 'a', revision: 'r1.x.y' }], text: 'smile' } });
   expect(edit.isError).toBe(true);
   expect(edit.content[0].text).toContain('쓰기 실행기가 연결돼 있지 않아');
 
-  const list: any = await client.callTool({ name: 'scene_list', arguments: { limit: 2 } });
+  const list: any = await client.callTool({ name: 'scene_read', arguments: { limit: 2 } });
   expect(list.isError).toBeFalsy();
   expect(list.structuredContent.total).toBe(3);
   expect(list.structuredContent.nextOffset).toBe(2);
@@ -180,11 +182,11 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   const overview: any = await client.callTool({ name: 'project_overview', arguments: {} });
   expect(overview.structuredContent.scenes).toEqual({ count: 3, images: 2, favorites: 1 });
 
-  // 씬 상세(scene_list 의 names — 옛 scene_detail): 없는 이름은 notFound, 미리보기(preview)는 없는 씬이면 오류 결과
-  const missing: any = await client.callTool({ name: 'scene_list', arguments: { names: ['없음'] } });
+  // 씬 상세(scene_read 의 names — 옛 scene_detail): 없는 이름은 notFound, 미리보기(preview)는 없는 씬이면 오류 결과
+  const missing: any = await client.callTool({ name: 'scene_read', arguments: { names: ['없음'] } });
   expect(missing.isError).toBeFalsy();
   expect(missing.structuredContent.notFound).toEqual(['없음']);
-  const missingPreview: any = await client.callTool({ name: 'scene_list', arguments: { names: ['없음'], preview: true } });
+  const missingPreview: any = await client.callTool({ name: 'scene_read', arguments: { names: ['없음'], preview: true } });
   expect(missingPreview.isError).toBe(true);
 
   await expect(client.ping()).resolves.toBeDefined();

@@ -314,7 +314,7 @@ export function applySceneContent<P extends SlotPieceLike>(
 // ── 작성 방식 검사에 넣을 글 변경 ──
 
 /**
- * 바뀌는 칸의 글 변경(작성 방식 검사 대상). 이름표는 scene_edit 와 같은 말투(「씬:조각(열,행)」 등).
+ * 바뀌는 칸의 글 변경(작성 방식 검사 대상). 이름표는 scene_prompt_edit 와 같은 말투(「씬:조각(열,행)」 등).
  *   · 조각 글: 새 글이 그 씬의 옛 조각 글 가운데 하나와 글자까지 같으면 넣지 않는다(자리만 옮긴 것). 아니면 before = 같은 id 로 다시 쓰는
  *     조각의 옛 글 → 없으면 같은 자리(열·행)의 옛 글 → 없으면 ''. 조각의 캐릭터 덧붙임 칸도 같은 짝짓기로 칸 번호마다(옛 덧붙임 글과
  *     같으면 넣지 않음).
@@ -372,9 +372,9 @@ export function sceneContentTextEdits(
 // 규칙(새로 만들지 않고 이미 있는 것을 그대로):
 //   · 조합의 재료 = 개정 번호(agentRevision)와 같은 정규화 — 변형 씬의 빈 조합(`[]`)은 preset.prompt 한 조각
 //     (comboSlotOps.variantFirstSlots — 조합 에디터 탭이 빈 조합에 만드는 첫 조각과 같음).
-//   · 첫 조각(1열 1행)과 preset.prompt 의 이중 보관 = scene_edit 의 piece_prompt 와 같은 규칙: 지금 preset.prompt 가 지금 첫 조각 글과
+//   · 첫 조각(1열 1행)과 preset.prompt 의 이중 보관 = scene_prompt_edit 의 piece_prompt 와 같은 규칙: 지금 preset.prompt 가 지금 첫 조각 글과
 //     글자까지 같을 때만 새 첫 조각 글로 함께 바꾼다. 빈 조합이면 첫 조각이 preset.prompt 에서 만들어지므로 언제나 함께 바뀐다
-//     (scene_edit 가 빈 조합의 첫 조각 글을 preset.prompt 에 쓰는 것과 같은 결과).
+//     (scene_prompt_edit 가 빈 조합의 첫 조각 글을 preset.prompt 에 쓰는 것과 같은 결과).
 //   · 프롬프트 칸 글·캐릭터 항목·강도·노이즈는 준 것만, 준 값 전체로. 캐릭터 항목은 생성 씬 sceneCharacterPrompts 와 같은 짝짓기.
 //   · 바뀐 칸 이름: 'slots' · 'preset.<칸>'(preset.prompt·preset.characterPrompts·preset.strength·preset.noise·preset.seed 등).
 //   · 시드(preset.seed, 2026-12-06): null = 비움 → undefined 로 대입(화면 시드 입력과 같음). 지금 값이 숫자가 아니면(null·undefined) 빈 값으로 본다.

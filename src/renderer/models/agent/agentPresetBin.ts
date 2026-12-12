@@ -1,18 +1,18 @@
 // AI 에이전트 — 사전 세팅·로컬 캐릭터 프리셋 휴지통 갈래(2026-12-12 사용자 결정). 순수 TypeScript — 앱은 deps(presetBin·presetBinPlan)와
 // 실행기(binPresets·binCharacterPresets·bringBackPresets)로만.
 //
-// · delete 의 target: 'preset' — 한 작업 종류(workflow 생략 = 지금 고른 것, preset_detail 과 같은 resolvePresetTarget)의 사전 세팅 이름들을 휴지통으로.
-//   대조 번호 = preset_detail 의 listRevision(presetListRevisionOf — preset_arrange 와 같음, list_revision 칸). 그 작업 종류의 마지막 하나는 지우지
+// · delete 의 target: 'preset' — 한 작업 종류(workflow 생략 = 지금 고른 것, preset_read 과 같은 resolvePresetTarget)의 사전 세팅 이름들을 휴지통으로.
+//   대조 번호 = preset_read 의 listRevision(presetListRevisionOf — preset_manage 와 같음, list_revision 칸). 그 작업 종류의 마지막 하나는 지우지
 //   못한다. 지금 고른 것도 지울 수 있다 — 선택은 기록 함수가 남은 첫 사전 세팅으로 옮기고 결과의 selected 로 알린다.
 //   그림체 카드 화면 종류(presetPanelOf 'cards' — 동결 등급)는 거절하고 그 화면 이름은 거절 사유에만 쓴다.
-// · delete 의 target: 'character_preset' — 이 프로젝트의 캐릭터 프리셋 이름들을 휴지통으로. 대조 번호 = preset_detail(characterPresets: true)의
+// · delete 의 target: 'character_preset' — 이 프로젝트의 캐릭터 프리셋 이름들을 휴지통으로. 대조 번호 = preset_read(characterPresets: true)의
 //   revision(characterPresetRevisionOf — character_preset_write 와 같음, list_revision 칸). 적용 중이어도 지우고, 모든 작업 종류에서 푼 적용을
 //   결과의 released 로 알린다. 캐릭터 프리셋 관리 창이 열려 있거나 순차 생성 중이면 거절(character_preset_write 와 같은 판정).
 //   두 갈래 모두 준비 단계에서 전부 검사하고 하나라도 걸리면 아무것도 지우지 않는다(미리보기는 refused 로 함께). 한 호출 = 실행기 한 번 = 되돌리기 1항목.
 // · trash_restore 의 target: 'preset'·'character_preset' — 휴지통 항목 id 로 되살린다(revision 없음 — id 는 한 번만 되살아남). 같은 이름이 있으면
 //   기본은 거절 + 고를 수 있는 on_conflict(rename = 번호 붙인 새 이름, skip = 휴지통에 남김), 덮어쓰기는 없다. 되돌리기 기록이 없다(다시 지우려면 delete).
 //   캐릭터 프리셋은 적용이 풀린 채로 돌아온다(결과 알림에 character_preset_write 의 apply 안내).
-// · preset_detail 의 trash: true — 사전 세팅 휴지통(workflow 로 좁힘), characterPresets: true 와 함께면 캐릭터 프리셋 휴지통. 쪽 나누기·크기 상한은
+// · preset_read 의 trash: true — 사전 세팅 휴지통(workflow 로 좁힘), characterPresets: true 와 함께면 캐릭터 프리셋 휴지통. 쪽 나누기·크기 상한은
 //   다른 읽기 도구와 같다. 영구 삭제·비우기는 열지 않는다.
 
 import { presetPanelOf } from '../presetArrange';
@@ -84,7 +84,7 @@ export const PRESET_BIN_CARDS_REASON = (title: string) =>
   `「${title}」(이지 모드 화면)의 그림체는 이 도구로 지우거나 되살리지 않습니다 — 사용자가 SDStudio 화면에서 합니다.`;
 
 export const PRESET_BIN_LAST_REASON = (title: string) =>
-  `지우면 「${title}」 의 사전 세팅이 하나도 남지 않습니다 — 그 작업 종류의 마지막 하나는 지울 수 없습니다(필요하면 preset_arrange 의 add 로 하나를 만든 뒤 지우세요).`;
+  `지우면 「${title}」 의 사전 세팅이 하나도 남지 않습니다 — 그 작업 종류의 마지막 하나는 지울 수 없습니다(필요하면 preset_manage 의 add 로 하나를 만든 뒤 지우세요).`;
 
 export const PRESET_BIN_UNDO_NOTE = '이 호출 하나가 SDStudio 의 되돌리기 한 번입니다(선택·적용까지 함께 돌아옴).';
 
@@ -106,7 +106,7 @@ export interface PresetBinInput {
   target: PresetBinTarget;
   /** 사전 세팅만 — 생략 = 지금 고른 작업 종류 */
   workflow?: string;
-  /** 사전 세팅 = preset_detail 의 listRevision, 캐릭터 프리셋 = preset_detail(characterPresets: true)의 revision */
+  /** 사전 세팅 = preset_read 의 listRevision, 캐릭터 프리셋 = preset_read(characterPresets: true)의 revision */
   listRevision: string;
   names: string[];
 }
@@ -136,11 +136,11 @@ export const PRESET_BIN_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 지우지 않았습니다(휴지통으로 보낸 것 없음). 항목별 사유:';
 export const PRESET_BIN_TWICE_REASON = '같은 이름을 한 호출에 두 번 넣었습니다.';
 export const PRESET_BIN_MISSING = (title: string, name: string) =>
-  `「${title}」 에 「${name}」 사전 세팅이 없습니다. preset_detail 의 presetNames 로 이름을 확인하세요.`;
+  `「${title}」 에 「${name}」 사전 세팅이 없습니다. preset_read 의 presetNames 로 이름을 확인하세요.`;
 export const PRESET_BIN_DUPLICATE_NAME = (title: string, name: string) =>
-  `「${title}」 에 「${name}」 이름의 사전 세팅이 여럿 있어 이름으로 가릴 수 없습니다. 먼저 preset_arrange 의 rename 으로 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
+  `「${title}」 에 「${name}」 이름의 사전 세팅이 여럿 있어 이름으로 가릴 수 없습니다. 먼저 preset_manage 의 rename 으로 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
 export const CHARACTER_PRESET_BIN_MISSING = (name: string) =>
-  `「${name}」 캐릭터 프리셋이 이 프로젝트에 없습니다. preset_detail 의 characterPresets: true 로 이름을 확인하세요.`;
+  `「${name}」 캐릭터 프리셋이 이 프로젝트에 없습니다. preset_read 의 characterPresets: true 로 이름을 확인하세요.`;
 export const PRESET_BIN_NOT_MOVED_REASON = '그사이 없어져 휴지통으로 보내지 않았습니다. 다시 읽으세요.';
 
 interface PresetBinPlan {
@@ -205,7 +205,7 @@ export function preparePresetBin(
     };
   }
 
-  // 작업 종류 고르기 = preset_detail·preset_arrange 와 같은 함수(생략 = 지금 고른 것, 모르는 종류·변형 종류 거부 문구도 같음)
+  // 작업 종류 고르기 = preset_read·preset_manage 와 같은 함수(생략 = 지금 고른 것, 모르는 종류·변형 종류 거부 문구도 같음)
   const resolved = resolvePresetTarget(session, deps, { workflow: input.workflow, name: undefined });
   if (!resolved.ok) return { ok: false, result: resolved.error };
   const type = resolved.target.type;
@@ -389,7 +389,7 @@ export const PRESET_BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 되살리지 않았습니다. 항목별 사유:';
 export const PRESET_BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
 export const PRESET_BRING_BACK_GONE_REASON =
-  '지금 휴지통에 그 id 가 없습니다(이미 되살렸거나 사용자가 영구 삭제·비우기를 했을 수 있음). preset_detail 의 trash: true 로 다시 읽으세요.';
+  '지금 휴지통에 그 id 가 없습니다(이미 되살렸거나 사용자가 영구 삭제·비우기를 했을 수 있음). preset_read 의 trash: true 로 다시 읽으세요.';
 export const PRESET_BRING_BACK_KIND_REASON = (actual: PresetBinTarget) =>
   `그 id 는 ${word(actual)} 휴지통 항목입니다 — target: '${actual}' 로 부르세요.`;
 export const PRESET_BRING_BACK_UNKNOWN_WORKFLOW = (type: string) =>
@@ -592,7 +592,7 @@ export function runPresetBringBack(input: PresetBringBackInput, ctx: ActionConte
   );
 }
 
-// ── 3. preset_detail 의 trash: true ──
+// ── 3. preset_read 의 trash: true ──
 
 type PresetDetailInput = ReturnType<typeof parsePresetDetail>;
 
@@ -609,7 +609,7 @@ export const PRESET_TRASH_NO_NAME = 'trash: true 와 name 은 함께 쓰지 않�
 export const PRESET_TRASH_CHARACTER_NO_WORKFLOW = 'characterPresets: true 의 휴지통은 작업 종류가 없습니다 — workflow 를 빼세요.';
 export const PRESET_PAGE_TRASH_ONLY = 'offset·limit 은 trash: true 와 함께만 씁니다.';
 
-/** preset_detail 의 parse — trash: true 면 휴지통 갈래, 아니면 종전 상세(parsePresetDetail 그대로) */
+/** preset_read 의 parse — trash: true 면 휴지통 갈래, 아니면 종전 상세(parsePresetDetail 그대로) */
 export function parsePresetDetailRequest(args: unknown): PresetDetailRequest {
   const obj = readArgs(args, ['workflow', 'name', 'characterPresets', 'trash', 'offset', 'limit']);
   const trash = obj.trash;

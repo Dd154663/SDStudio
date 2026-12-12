@@ -1,4 +1,4 @@
-// AI 에이전트 — image_attach 의 variant(변형 씬의 원본 이미지·마스크·Focused 영역)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은
+// AI 에이전트 — inpaint_image(변형 씬의 원본 이미지·마스크·Focused 영역)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은
 // 파일·저장·기록 함수·앱 상태를 모른다).
 //
 // 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 variantAttachInspect·variantAttachStoreImage·variantAttachStoreMask·variantAttachAssign
@@ -7,7 +7,7 @@
 //   않는다, 「결과 이미지를 원본으로」와 같은 규칙), 기존 마스크 판정(화면 「일괄 이미지 첨부」와 같은 attachMaskDecision — 마스크 파일 크기와 새
 //   이미지 크기 비교), 지금 원본 크기(readVibeImageSize — 영역 비율을 픽셀로 바꿀 기준). 읽기만.
 // · 저장: 원본 이미지 = 화면 「일괄 이미지 첨부」와 같은 imageService.storeVibeImage(session, base64, true)(씬마다 새 파일 — 편집기가 씬 파일을
-//   제자리에서 덮어쓰므로 공유 금지), 마스크 = maskRectImage.maskPngFromRects(검은 바탕 + 흰 칸 — image_use 의 새 변형 씬 마스크와 같은 모양)를
+//   제자리에서 덮어쓰므로 공유 금지), 마스크 = maskRectImage.maskPngFromRects(검은 바탕 + 흰 칸 — image_derive 의 새 변형 씬 마스크와 같은 모양)를
 //   같은 storeVibeImage 로 새 파일에. 프로젝트 상태는 바꾸지 않는다.
 // · 대입(assignVariantAttachForAgent, 동기): editVariantScenesFields 한 번(키 = IMAGE_ATTACH_KEYS — 해상도 3필드 + image·strength·noise·mask·
 //   Focused 5필드, 화면 「일괄 이미지 첨부」와 같은 키) = 되돌리기 1항목. 이미지는 화면과 같은 i2iBatchFlow.assignAttachedImageToScene(강도·

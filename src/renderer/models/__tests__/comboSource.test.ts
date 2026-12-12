@@ -358,7 +358,7 @@ describe('생성 직전 3택 — chooseNewVariantCombo', () => {
     expect(scene.slots[0][0].prompt).toBe('META-FULL, a, x');
   });
 
-  // 3택을 창 없이(에이전트 image_use 의 prompt_layout) — 창 부분과 「고른 값 → 적용할 것」 부분을 나눠도 화면 동작은 같다
+  // 3택을 창 없이(에이전트 image_derive 의 prompt_layout) — 창 부분과 「고른 값 → 적용할 것」 부분을 나눠도 화면 동작은 같다
   test('창 없이: 묻지 않는 경우·고른 값 → 적용할 것·설정 없음은 안내 없이 noSetup', async () => {
     const session = makeSession();
     expect(newVariantComboWithoutAsking(sourceScene(), 'SDMirror')).toEqual({ kind: 'single' });

@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 5 파트 2 — 이미지 표시(image_mark)·이미지 휴지통(delete·trash_restore 의 target: image, scene_list 의 trash + names)을
+// AI 에이전트 묶음 5 파트 2 — 이미지 표시(image_mark)·이미지 휴지통(delete·trash_restore 의 target: image, scene_read 의 trash + names)을
 // 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스를 모른다). 부르는 쪽은 agent/agentRuntime.ts(읽기)·agent/agentWriteRuntime.ts(쓰기)뿐.
 //
 // · 휴지통 목록 = trashService.getTrashImages(화면 결과 보기 휴지통 탭과 같은 조회 — 읽기만, 시각은 실제 넣은 시각).

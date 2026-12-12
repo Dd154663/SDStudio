@@ -42,7 +42,7 @@ export function okResult(data: Record<string, unknown>): { result: AgentToolResu
   };
 }
 
-/** 쪽 결과가 상한을 넘었을 때 — 자르지 않고 limit 을 줄여 같은 offset 부터 다시 부르라는 오류(scene_list 와 같은 문구). */
+/** 쪽 결과가 상한을 넘었을 때 — 자르지 않고 limit 을 줄여 같은 offset 부터 다시 부르라는 오류(scene_read 와 같은 문구). */
 export function pageTooLarge(bytes: number, limit: number, offset: number): AgentToolResult {
   const suggested = Math.max(1, Math.floor((limit * AGENT_RESULT_MAX_BYTES) / bytes) - 1);
   return toolError(
@@ -77,7 +77,7 @@ export interface AgentReferenceView {
 }
 
 /**
- * 레퍼런스 목록 → 항목별 읽기 모양. 읽기(sanitizeForAgent·preset_detail 의 characterPresets)와 개정 번호 재료(agentRevision 의
+ * 레퍼런스 목록 → 항목별 읽기 모양. 읽기(sanitizeForAgent·preset_read 의 characterPresets)와 개정 번호 재료(agentRevision 의
  * canonicalString·characterPresetListRevision)가 같은 함수 — 사람이 읽기 뒤에 세기·종류·켬끔을 바꾸면 번호가 달라진다.
  * 값이 없거나 꼴이 틀리면 ReferenceItem.fromJSON 의 기본값(character·0.6·켜짐). 원본은 읽기만 한다.
  */
@@ -114,7 +114,7 @@ export interface AgentVibeView {
 }
 
 /**
- * 바이브 목록 → 항목별 읽기 모양(referenceViewsOf 의 바이브 판). 읽기(sanitizeForAgent·preset_detail 의 characterPresets)와 개정 번호
+ * 바이브 목록 → 항목별 읽기 모양(referenceViewsOf 의 바이브 판). 읽기(sanitizeForAgent·preset_read 의 characterPresets)와 개정 번호
  * 재료가 같은 함수. 값이 없거나 꼴이 틀리면 VibeItem 의 처음 값(0). 원본은 읽기만 한다.
  */
 export function vibeViewsOf(list: readonly unknown[]): AgentVibeView[] {

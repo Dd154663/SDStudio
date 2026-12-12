@@ -1,17 +1,17 @@
 {
   "drawer:folder:clone": {
-    "by": "project_folder",
+    "by": "project_manage",
     "partial": true,
     "note": "폴더 복제(묶음 6 duplicate — 「설정만 복사」와 같은 cloneFolder 이미지 없이만, 되돌리기 없음·호출에 혼자·되살릴 길 trash). 「이미지 포함 복사」는 열지 않음 — project_create 의 source·includeImages 로 하나씩"
   },
   "drawer:folder:color": {
-    "by": "project_folder",
-    "note": "폴더 색(묶음 3 project_folder — 소문자 #rrggbb 또는 지정 해제)"
+    "by": "project_manage",
+    "note": "폴더 색(묶음 3 project_manage — 소문자 #rrggbb 또는 지정 해제)"
   },
   "drawer:folder:delete": {
-    "by": "project_folder",
+    "by": "project_manage",
     "partial": true,
-    "note": "폴더 삭제 — 빈 폴더만 project_folder 의 delete(2026-12-12, 같은 기록 함수 deleteFolderRecorded — 안에 프로젝트(숨김 포함)·하위 폴더·폴더 기본 템플릿 지정이 없을 때, 고정 표 C14a). 프로젝트가 든 폴더의 「폴더만 삭제」(C14b)·「프로젝트도 삭제」(A2)는 열지 않음 — 프로젝트는 move 로 옮기거나 delete 의 target: project 로"
+    "note": "폴더 삭제 — 빈 폴더만 project_manage 의 delete(2026-12-12, 같은 기록 함수 deleteFolderRecorded — 안에 프로젝트(숨김 포함)·하위 폴더·폴더 기본 템플릿 지정이 없을 때, 고정 표 C14a). 프로젝트가 든 폴더의 「폴더만 삭제」(C14b)·「프로젝트도 삭제」(A2)는 열지 않음 — 프로젝트는 move 로 옮기거나 delete 의 target: project 로"
   },
   "drawer:folder:export-import": {
     "excluded": "exception",
@@ -27,15 +27,15 @@
     "note": "폴더에 새 프로젝트(묶음 3 파트 3-5a — folder 지정, 폴더 기본 템플릿 자동 적용. 만든 뒤 열지 않음)"
   },
   "drawer:folder:new-subfolder": {
-    "by": "project_folder",
-    "note": "서브폴더 — project_folder 의 create(상위/하위 경로)"
+    "by": "project_manage",
+    "note": "서브폴더 — project_manage 의 create(상위/하위 경로)"
   },
   "drawer:folder:queue-all": {
     "later": "A7",
     "note": "일괄 예약 = 생성 — 열린 프로젝트 밖이라 queue_edit(묶음 4)에 넣지 않음"
   },
   "drawer:folder:rename": {
-    "by": "project_folder",
+    "by": "project_manage",
     "note": "폴더 이름(묶음 6 rename + folder — 마지막 마디만, 같은 래퍼 renameFolderRecorded, 안의 프로젝트마다 다른 창 잠금 조회 먼저)"
   },
   "drawer:project:apply-template": {
@@ -79,7 +79,7 @@
     "note": "일괄 예약 = 생성 — 열린 프로젝트 밖이라 queue_edit(묶음 4)에 넣지 않음"
   },
   "drawer:project:rename": {
-    "by": "project_folder",
+    "by": "project_manage",
     "note": "프로젝트 이름 변경(묶음 6 rename + project — 화면과 같은 renameProjectRecorded, 다른 창 잠금 조회 먼저·예약 남음·이미지 포함 복제 작업 중 거절)"
   },
   "global:add-session": {
@@ -99,7 +99,7 @@
     "note": "프로젝트 불러오기(바깥 불러오기)"
   },
   "global:batch-insert": {
-    "by": "batch_insert"
+    "by": "prompt_insert"
   },
   "global:character-presets": {
     "by": "character_preset_write",
@@ -156,7 +156,7 @@
   "global:scene-template": {
     "by": "project_create",
     "partial": true,
-    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from(project = 씬 템플릿, 덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경 = project_folder 의 rename(묶음 6). 지정 해제는 나중"
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_manage add_from(project = 씬 템플릿, 덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경 = project_manage 의 rename(묶음 6). 지정 해제는 나중"
   },
   "global:scene-trash": {
     "excluded": "screen-only",
@@ -183,8 +183,8 @@
     "note": "클립보드로 이미지 복사"
   },
   "menu:GallaryImage:copy": {
-    "by": "image_use",
-    "note": "다른 씬으로 이미지 복사 — image_use 의 copy + to(같은 copyImagesRecorded, 생성·변형 씬 모두 — 화면 목록은 생성 씬만)"
+    "by": "image_derive",
+    "note": "다른 씬으로 이미지 복사 — image_derive 의 copy + to(같은 copyImagesRecorded, 생성·변형 씬 모두 — 화면 목록은 생성 씬만)"
   },
   "menu:GallaryImage:delete": {
     "by": "delete",
@@ -195,8 +195,8 @@
     "note": "이미지 내려받기"
   },
   "menu:GallaryImage:duplicate": {
-    "by": "image_use",
-    "note": "이미지 복제 — image_use 의 copy(to 생략, 같은 copyImagesRecorded)"
+    "by": "image_derive",
+    "note": "이미지 복제 — image_derive 의 copy(to 생략, 같은 copyImagesRecorded)"
   },
   "menu:GallaryImage:fav": {
     "by": "image_mark",
@@ -228,7 +228,7 @@
   },
   "menu:GallaryImage:transform": {
     "later": "A7",
-    "note": "이미지 변형(1회) — 고른 oneTimeFlows 변형을 결과 이미지마다 생성 큐에 넣음(AppContextMenu transformImage — 변형 씬을 만들지 않음, 생성 = Anlas). 변형 씬 만들기는 이미지 상세 「인페인팅 씬 생성」·「이미지 변형 씬 생성」(image_use 의 new_variant)"
+    "note": "이미지 변형(1회) — 고른 oneTimeFlows 변형을 결과 이미지마다 생성 큐에 넣음(AppContextMenu transformImage — 변형 씬을 만들지 않음, 생성 = Anlas). 변형 씬 만들기는 이미지 상세 「인페인팅 씬 생성」·「이미지 변형 씬 생성」(image_derive 의 new_variant)"
   },
   "menu:GallaryImage:upscale": {
     "later": "A7",
@@ -295,16 +295,16 @@
     "note": "클립보드로 이미지 복사"
   },
   "menu:Image:copy": {
-    "by": "image_use",
-    "note": "다른 씬으로 이미지 복사 — image_use 의 copy + to(같은 copyImagesRecorded, 생성·변형 씬 모두 — 화면 목록은 생성 씬만)"
+    "by": "image_derive",
+    "note": "다른 씬으로 이미지 복사 — image_derive 의 copy + to(같은 copyImagesRecorded, 생성·변형 씬 모두 — 화면 목록은 생성 씬만)"
   },
   "menu:Image:download": {
     "excluded": "export",
     "note": "이미지 내려받기"
   },
   "menu:Image:duplicate": {
-    "by": "image_use",
-    "note": "이미지 복제 — image_use 의 copy(to 생략, 같은 copyImagesRecorded)"
+    "by": "image_derive",
+    "note": "이미지 복제 — image_derive 의 copy(to 생략, 같은 copyImagesRecorded)"
   },
   "menu:Image:fav": {
     "by": "image_mark",
@@ -340,9 +340,9 @@
     "note": "씬 해상도(2026-12-06 묶음 4) — scene_write 의 resolution, 여러 씬 = 한 호출. 1MP 이하만(넘는 값은 화면에서), 미러 씬 제외"
   },
   "menu:Scene:copy-to-project": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "partial": true,
-    "note": "다른 프로젝트로 씬 복사 — 에이전트는 보내기 대신 대상 프로젝트를 열고 scene_arrange 의 add_from(project = 원본, 묶음 6 갈래 B)으로 가져온다. 「설정만 복사」와 같은 결과(결과 이미지 제외, 변형 씬 첨부는 같은 copySceneAttachments — 있는 파일은 건너뜀), 「이미지 포함 복사」는 없음. 화면과 달리 되돌리기 1항목·다른 창에 열린 원본 거절"
+    "note": "다른 프로젝트로 씬 복사 — 에이전트는 보내기 대신 대상 프로젝트를 열고 scene_manage 의 add_from(project = 원본, 묶음 6 갈래 B)으로 가져온다. 「설정만 복사」와 같은 결과(결과 이미지 제외, 변형 씬 첨부는 같은 copySceneAttachments — 있는 파일은 건너뜀), 「이미지 포함 복사」는 없음. 화면과 달리 되돌리기 1항목·다른 창에 열린 원본 거절"
   },
   "menu:Scene:delete": {
     "by": "delete",
@@ -358,24 +358,24 @@
     "note": "고른 씬의 즐겨찾기 아닌 이미지 전부 삭제 — delete 의 target: image 의 scenes(50개까지, 즐겨찾기가 없는 씬은 건너뜀)"
   },
   "menu:Scene:duplicate": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "note": "씬 복제(op duplicate — 화면과 같은 이름 규칙·toJSON 재역직렬화·맨 끝, 생성·변형 씬)"
   },
   "menu:Scene:edit-combination": {
-    "by": "combo_edit",
+    "by": "scene_slots_edit",
     "partial": true,
-    "note": "조합 에디터 — 열·조각 구조는 combo_edit(A4 파트 2), 조각 글·켬끔은 scene_edit. 창을 여는 것 자체는 화면 동작"
+    "note": "조합 에디터 — 열·조각 구조는 scene_slots_edit(A4 파트 2), 조각 글·켬끔은 scene_prompt_edit. 창을 여는 것 자체는 화면 동작"
   },
   "menu:Scene:edit-prompt": {
     "excluded": "screen-only",
     "note": "씬 편집 창 열기"
   },
   "menu:Scene:move-back": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "note": "씬 순서(op move to last)"
   },
   "menu:Scene:move-front": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "note": "씬 순서(op move to first)"
   },
   "menu:Scene:queue-add-all-or-selected": {
@@ -392,20 +392,20 @@
     "note": "이미지별 설정으로 다시 생성"
   },
   "menu:Scene:seed-group-remove": {
-    "by": "scene_arrange",
-    "note": "시드 그룹에서 빼기 — scene_arrange 의 seed_ungroup(화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05)"
+    "by": "scene_manage",
+    "note": "시드 그룹에서 빼기 — scene_manage 의 seed_ungroup(화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05)"
   },
   "menu:Scene:seed-group-set": {
-    "by": "scene_arrange",
-    "note": "시드 그룹에 넣기 — scene_arrange 의 seed_group(새 그룹·있는 그룹에 넣기, 화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05). 그룹 시드 값은 seed_set·seed_clear(2026-12-06)"
+    "by": "scene_manage",
+    "note": "시드 그룹에 넣기 — scene_manage 의 seed_group(새 그룹·있는 그룹에 넣기, 화면과 같은 함수, 빈 곳 메우기 1차 2026-12-05). 그룹 시드 값은 seed_set·seed_clear(2026-12-06)"
   },
   "menu:Scene:variant-apply-mask": {
     "later": "A6",
     "note": "인페인트 마스크 일괄 적용 — 한 씬의 마스크 파일을 다른 변형 씬들로 복사(크기가 다르면 맞춰 새 파일). 에이전트는 이 복사를 하지 않고, 씬마다 image_attach 의 variant mask(비율 사각형)로 영역을 준다"
   },
   "menu:Scene:variant-attach-image": {
-    "by": "image_attach",
-    "note": "변형 씬 이미지 첨부 — image_attach 의 variant image(화면 「일괄 이미지 첨부」와 같은 대입 i2iBatchFlow.assignAttachedImageToScene, I2I·인페인트만, 씬마다 새 파일, 강도·노이즈는 건드리지 않음, 2026-12-10)"
+    "by": "inpaint_image",
+    "note": "변형 씬 이미지 첨부 — inpaint_image 의 image(화면 「일괄 이미지 첨부」와 같은 대입 i2iBatchFlow.assignAttachedImageToScene, I2I·인페인트만, 씬마다 새 파일, 강도·노이즈는 건드리지 않음, 2026-12-10)"
   },
   "menu:Scene:variant-strength": {
     "by": "scene_write",
@@ -441,28 +441,28 @@
     "note": "캐릭터 프리셋 추가·복제 — character_preset_write 의 새 이름·copy_from(이름은 준 그대로, 겹치면 거부). 새로 만들 때 바이브·레퍼런스·대표 이미지를 넣는 것은 하지 않음(만든 뒤 image_attach 로 레퍼런스·대표 이미지를 붙일 수 있음)"
   },
   "recorded:applyBatchInsertRecorded": {
-    "by": "batch_insert"
+    "by": "prompt_insert"
   },
   "recorded:copyImageToOriginalRecorded": {
     "later": "A6",
     "note": "이미지를 원본 씬으로 복사"
   },
   "recorded:copyImagesRecorded": {
-    "by": "image_use",
-    "note": "이미지 복제·복사 — image_use 의 copy 전용(앱 쪽 agentImageUseApp 에서만 부름, 되돌리기 1항목·이름표는 「에이전트: 이미지 복제 N장: A」 꼴 UNDO_TEXT.agentImageCopy)"
+    "by": "image_derive",
+    "note": "이미지 복제·복사 — image_derive 의 copy 전용(앱 쪽 agentImageUseApp 에서만 부름, 되돌리기 1항목·이름표는 「에이전트: 이미지 복제 N장: A」 꼴 UNDO_TEXT.agentImageCopy)"
   },
   "recorded:createFolderRecorded": {
-    "by": "project_folder",
-    "note": "폴더 만들기(묶음 3 project_folder create — 같은 래퍼)"
+    "by": "project_manage",
+    "note": "폴더 만들기(묶음 3 project_manage create — 같은 래퍼)"
   },
   "recorded:createGlobalCharacterFolderRecorded": {
     "excluded": "other-scope",
     "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
   },
   "recorded:deleteFolderRecorded": {
-    "by": "project_folder",
+    "by": "project_manage",
     "partial": true,
-    "note": "폴더만 삭제 — 빈 폴더(프로젝트·하위 폴더·폴더 기본 템플릿 지정 없음)만 project_folder 의 delete 가 묶음 안에서 부름(2026-12-12, 고정 표 C14a). 프로젝트가 든 폴더(상위·미분류로 옮기며 지우기)는 닫힘(C14b)"
+    "note": "폴더만 삭제 — 빈 폴더(프로젝트·하위 폴더·폴더 기본 템플릿 지정 없음)만 project_manage 의 delete 가 묶음 안에서 부름(2026-12-12, 고정 표 C14a). 프로젝트가 든 폴더(상위·미분류로 옮기며 지우기)는 닫힘(C14b)"
   },
   "recorded:deleteFolderWithProjectsRecorded": {
     "later": "A5",
@@ -510,13 +510,13 @@
     "note": "이미지 즐겨찾기·북마크를 절대값으로 — image_mark 전용(앱 쪽 agentImageTrashApp 에서만 부름, 묶음 5 파트 2 2026-12-08)"
   },
   "recorded:moveProjectsToFolderRecorded": {
-    "by": "project_folder",
+    "by": "project_manage",
     "partial": true,
-    "note": "여러 프로젝트 일괄 이동 — project_folder move 가 프로젝트마다 moveToFolderRecorded 로(같은 결과, 일괄 래퍼 자체는 쓰지 않음 — 실패를 삼키지 않으려고)"
+    "note": "여러 프로젝트 일괄 이동 — project_manage move 가 프로젝트마다 moveToFolderRecorded 로(같은 결과, 일괄 래퍼 자체는 쓰지 않음 — 실패를 삼키지 않으려고)"
   },
   "recorded:moveToFolderRecorded": {
-    "by": "project_folder",
-    "note": "프로젝트 폴더 이동(묶음 3 project_folder move — 프로젝트마다 같은 래퍼, 잠금 조회 먼저)"
+    "by": "project_manage",
+    "note": "프로젝트 폴더 이동(묶음 3 project_manage move — 프로젝트마다 같은 래퍼, 잠금 조회 먼저)"
   },
   "recorded:removeArtistTagPresetRecorded": {
     "excluded": "other-scope",
@@ -531,12 +531,12 @@
     "note": "작가 라이브러리(전역 스택)"
   },
   "recorded:renameFolderRecorded": {
-    "by": "project_folder",
+    "by": "project_manage",
     "partial": true,
     "note": "폴더 이름 변경(묶음 6 rename + folder). 폴더 드래그 이동(move: true — 부모 바꾸기)은 열지 않음"
   },
   "recorded:renameProjectRecorded": {
-    "by": "project_folder",
+    "by": "project_manage",
     "note": "프로젝트(숨김 씬 템플릿 포함) 이름 변경 — 묶음 6 에서 새로 만든 기록 함수(전역 스택), 화면 드로어·씬 템플릿 관리 창과 같은 래퍼"
   },
   "recorded:renameGlobalCharacterFolderRecorded": {
@@ -556,7 +556,7 @@
     "note": "조각 이름 변경 — 결정 4(씬의 <그룹.조각> 참조를 고치지 않음, SPEC F8)"
   },
   "recorded:renamePresetRecorded": {
-    "by": "preset_arrange",
+    "by": "preset_manage",
     "note": "사전 세팅 이름(op rename — 고른 것이면 선택 이름도 따라감, 화면과 같은 함수)"
   },
   "recorded:renameTemplateRecorded": {
@@ -588,7 +588,7 @@
     "note": "내보내기 프리셋 저장(전역 설정)"
   },
   "recorded:selectWorkflowRecorded": {
-    "by": "preset_arrange",
+    "by": "preset_manage",
     "partial": true,
     "note": "사전 세팅 고르기(op select — 지금 고른 작업 종류 안에서만, 작업모드 바꾸기는 범위 밖). 바깥 묶음 안이라 1초 병합이 사람의 고르기와 합쳐지지 않음(테스트 고정)"
   },
@@ -605,12 +605,12 @@
     "note": "추가 프롬프트(extraPrompt 칸)"
   },
   "recorded:setFolderColorRecorded": {
-    "by": "project_folder",
-    "note": "폴더 색(묶음 3 project_folder color — 같은 래퍼)"
+    "by": "project_manage",
+    "note": "폴더 색(묶음 3 project_manage color — 같은 래퍼)"
   },
   "recorded:setFolderOrderRecorded": {
-    "by": "project_folder",
-    "note": "폴더 순서(묶음 3 project_folder order — 같은 래퍼)"
+    "by": "project_manage",
+    "note": "폴더 순서(묶음 3 project_manage order — 같은 래퍼)"
   },
   "recorded:setGlobalCharacterFolderRecorded": {
     "excluded": "other-scope",
@@ -634,8 +634,8 @@
     "note": "새 씬 해상도(2026-12-06 묶음 4) — preset_edit 의 new_scene_resolution(이 함수가 아니라 editWorkflowFields 한 기록에 묶음, 1MP 이하만). 읽기는 project_overview"
   },
   "recorded:setSceneBookmarkRecorded": {
-    "by": "scene_arrange",
-    "note": "씬 북마크를 절대값으로(프로젝트당 1개, 생략 = 풂) — scene_arrange 의 bookmark 전용(앱 쪽 agentSceneMarkApp 에서만 부름, 저장이 끝난 뒤 1항목, 빈 곳 메우기 1차 2026-12-05)"
+    "by": "scene_manage",
+    "note": "씬 북마크를 절대값으로(프로젝트당 1개, 생략 = 풂) — scene_manage 의 bookmark 전용(앱 쪽 agentSceneMarkApp 에서만 부름, 저장이 끝난 뒤 1항목, 빈 곳 메우기 1차 2026-12-05)"
   },
   "recorded:setTemplateBadgeColorRecorded": {
     "excluded": "other-scope",
@@ -646,20 +646,20 @@
     "note": "작가 라이브러리(전역 스택)"
   },
   "recorded:toggleFavoriteRecorded": {
-    "by": "project_folder",
-    "note": "프로젝트 즐겨찾기(묶음 3 project_folder favorite — 절대값, 지금 값이 다를 때만 같은 래퍼)"
+    "by": "project_manage",
+    "note": "프로젝트 즐겨찾기(묶음 3 project_manage favorite — 절대값, 지금 값이 다를 때만 같은 래퍼)"
   },
   "recorded:toggleImageBookmarkRecorded": {
     "by": "image_mark",
     "note": "이미지 북마크 — image_mark 의 bookmark(절대값 기록 recorded:markImagesRecorded 로 같은 결과, 이 토글 함수 자체는 부르지 않음)"
   },
   "recorded:toggleSceneBookmarkRecorded": {
-    "by": "scene_arrange",
-    "note": "씬 북마크 — scene_arrange 의 bookmark(절대값 기록 setSceneBookmarkRecorded 로 같은 결과, 이 토글 함수 자체는 부르지 않음, 빈 곳 메우기 1차 2026-12-05)"
+    "by": "scene_manage",
+    "note": "씬 북마크 — scene_manage 의 bookmark(절대값 기록 setSceneBookmarkRecorded 로 같은 결과, 이 토글 함수 자체는 부르지 않음, 빈 곳 메우기 1차 2026-12-05)"
   },
   "recorded:uploadVariantImageRecorded": {
     "later": "A6",
-    "note": "변형 씬 편집 창 이미지 칸 올리기(바깥 파일 고르기 — 표 E28b). 에이전트가 변형 씬 원본을 바꾸는 것은 이 함수가 아니라 image_attach 의 variant image(일괄 이미지 첨부와 같은 대입, 2026-12-10)"
+    "note": "변형 씬 편집 창 이미지 칸 올리기(바깥 파일 고르기 — 표 E28b). 에이전트가 변형 씬 원본을 바꾸는 것은 이 함수가 아니라 inpaint_image 의 image(일괄 이미지 첨부와 같은 대입, 2026-12-10 — 12-12 에 image_attach 에서 분리)"
   },
   "shortcut:delete-image": {
     "by": "delete",
@@ -816,7 +816,7 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:scene-toggle-bookmark": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "note": "씬 북마크 — recorded:toggleSceneBookmarkRecorded 와 같은 판단"
   },
   "shortcut:scene-toggle-select": {
@@ -852,15 +852,15 @@
     "note": "보기·탐색·창 열기·선택(화면 상태)"
   },
   "shortcut:toggle-project-favorite": {
-    "by": "project_folder",
-    "note": "프로젝트 즐겨찾기(묶음 3 project_folder favorite)"
+    "by": "project_manage",
+    "note": "프로젝트 즐겨찾기(묶음 3 project_manage favorite)"
   },
   "shortcut:undo": {
     "excluded": "by-design",
     "note": "되돌리기·다시 실행은 도구로 주지 않는다"
   },
   "toolbar:add-scene": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "partial": true,
     "note": "빈 씬 추가 — 생성 씬만(op add, 화면과 같은 처음 값·맨 끝). 변형 씬 새로 만들기는 나중"
   },
@@ -889,11 +889,11 @@
     "note": "프로젝트 불러오기(바깥 불러오기)"
   },
   "toolbar:batch-insert": {
-    "by": "batch_insert"
+    "by": "prompt_insert"
   },
   "toolbar:batch-process": {
     "excluded": "screen-only",
-    "note": "대량 작업 메뉴를 여는 단추 — 안의 항목(이름순 정렬 = scene_arrange 의 sort_by_name 등)은 이 수집기가 못 봄"
+    "note": "대량 작업 메뉴를 여는 단추 — 안의 항목(이름순 정렬 = scene_manage 의 sort_by_name 등)은 이 수집기가 못 봄"
   },
   "toolbar:bookmark-jump": {
     "excluded": "screen-only",
@@ -973,14 +973,14 @@
     "note": "씬 위치로 이동(탐색)"
   },
   "toolbar:scene-search": {
-    "by": "scene_list",
+    "by": "scene_read",
     "partial": true,
-    "note": "이름 검색 = scene_list 의 query"
+    "note": "이름 검색 = scene_read 의 query"
   },
   "toolbar:scene-template": {
     "by": "project_create",
     "partial": true,
-    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from(project = 씬 템플릿, 덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경 = project_folder 의 rename(묶음 6). 지정 해제는 나중"
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_manage add_from(project = 씬 템플릿, 덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경 = project_manage 의 rename(묶음 6). 지정 해제는 나중"
   },
   "toolbar:scene-trash": {
     "excluded": "screen-only",
@@ -1015,9 +1015,9 @@
     "note": "조각 순서 — piece_edit 의 order(그룹의 조각 이름 전부를 새 순서로, 빈 곳 메우기 1차 2026-12-05). 에이전트는 이 끌어 놓기 함수가 아니라 editPieceLibrary 로 같은 자료를 만듦"
   },
   "undo:beginPresetListRecord": {
-    "by": "preset_arrange",
+    "by": "preset_manage",
     "partial": true,
-    "note": "사전 세팅 추가·복제(editPresetList 가 감싸는 기록)와 글로벌 사전 세팅 → 프로젝트(preset_arrange 의 import_global, 2026-12-06 — 화면의 여러 개 「프로젝트로 복사」와 같이 이 입구를 직접 씀, 한 호출 = 1항목, 불러온 것을 고르지 않음). 이 입구를 직접 쓰는 파일 불러오기(PNG·JSON)는 범위 밖"
+    "note": "사전 세팅 추가·복제(editPresetList 가 감싸는 기록)와 글로벌 사전 세팅 → 프로젝트(preset_manage 의 import_global, 2026-12-06 — 화면의 여러 개 「프로젝트로 복사」와 같이 이 입구를 직접 씀, 한 호출 = 1항목, 불러온 것을 고르지 않음). 이 입구를 직접 쓰는 파일 불러오기(PNG·JSON)는 범위 밖"
   },
   "undo:beginSceneDelete": {
     "by": "delete",
@@ -1059,33 +1059,33 @@
     "note": "프로젝트 조각 추가·글·multi(op add_piece·edit_piece — 화면과 같은 함수). 조각 삭제는 이 기록이 아니라 deletePieceRecorded(delete 의 target: piece), 전역 조각은 범위 밖"
   },
   "undo:editPresetList": {
-    "by": "preset_arrange",
+    "by": "preset_manage",
     "partial": true,
     "note": "사전 세팅 추가·복제·순서(op add·duplicate·order — 화면과 같은 함수, 순서는 빈 곳 메우기 1차 2026-12-05). 삭제는 이 기록이 아니라 deletePresetsRecorded(delete 의 target: preset, 2026-12-12) — 이 기록으로 지우는 곳은 그림체 카드 메뉴뿐(menu:Style:delete, 닫힘)"
   },
   "undo:editSceneFields": {
-    "by": "scene_edit",
+    "by": "scene_prompt_edit",
     "partial": true,
-    "note": "프롬프트 글자만(조합의 열·조각 구조는 combo_edit — 화면 editSlots 와 같은 필드, 씬 전용 시드는 scene_write(2026-12-06), 해상도는 scene_write 의 resolution(1MP 이하, 2026-12-06 묶음 4))"
+    "note": "프롬프트 글자만(조합의 열·조각 구조는 scene_slots_edit — 화면 editSlots 와 같은 필드, 씬 전용 시드는 scene_write(2026-12-06), 해상도는 scene_write 의 resolution(1MP 이하, 2026-12-06 묶음 4))"
   },
   "undo:editScenesFields": {
-    "by": "scene_edit",
+    "by": "scene_prompt_edit",
     "partial": true,
-    "note": "프롬프트 글자(scene_edit)·조합 구조(combo_edit — 실행기가 이 함수 한 번)·생성 씬 내용 통째로 쓰기(scene_write — 조합·씬 네거티브·씬 캐릭터 프롬프트 칸의 추가·삭제·순서·켬끔·위치·방식, 씬 전용 시드 sceneSeed(2026-12-06), 해상도 resolution(1MP 이하, 2026-12-06 묶음 4), 여러 씬 = 이 함수 한 번)"
+    "note": "프롬프트 글자(scene_prompt_edit)·조합 구조(scene_slots_edit — 실행기가 이 함수 한 번)·생성 씬 내용 통째로 쓰기(scene_write — 조합·씬 네거티브·씬 캐릭터 프롬프트 칸의 추가·삭제·순서·켬끔·위치·방식, 씬 전용 시드 sceneSeed(2026-12-06), 해상도 resolution(1MP 이하, 2026-12-06 묶음 4), 여러 씬 = 이 함수 한 번)"
   },
   "undo:editSeedGroups": {
-    "by": "scene_arrange",
-    "note": "시드 그룹 넣기·빼기·그룹 시드 값 — scene_arrange 의 seed_group·seed_ungroup(빈 곳 메우기 1차 2026-12-05)과 seed_set·seed_clear(2026-12-06 실기 추가 — 화면과 같은 setSceneSeedGroupSeed)가 씬 구성 편집 묶음 안에서 이 기록으로(앱 쪽 agentSceneMarkApp, 한 호출 = 1항목)"
+    "by": "scene_manage",
+    "note": "시드 그룹 넣기·빼기·그룹 시드 값 — scene_manage 의 seed_group·seed_ungroup(빈 곳 메우기 1차 2026-12-05)과 seed_set·seed_clear(2026-12-06 실기 추가 — 화면과 같은 setSceneSeedGroupSeed)가 씬 구성 편집 묶음 안에서 이 기록으로(앱 쪽 agentSceneMarkApp, 한 호출 = 1항목)"
   },
   "undo:editVariantFields": {
-    "by": "scene_edit",
+    "by": "scene_prompt_edit",
     "partial": true,
-    "note": "변형 씬 프롬프트 글자만(scene_edit). 강도·노이즈와 통째로 쓰기는 scene_write(editVariantScenesFields)"
+    "note": "변형 씬 프롬프트 글자만(scene_prompt_edit). 강도·노이즈와 통째로 쓰기는 scene_write(editVariantScenesFields)"
   },
   "undo:editVariantScenesFields": {
-    "by": "scene_edit",
+    "by": "scene_prompt_edit",
     "partial": true,
-    "note": "변형 씬 프롬프트 글자(scene_edit)와 scene_write(type inpaint)의 통째로 쓰기 — 조합·프롬프트 칸·캐릭터·강도·노이즈(빈 곳 메우기 1차 2026-12-05)·사전 세팅 시드 preset.seed(2026-12-06)·해상도 resolution(1MP 이하, 2026-12-06 묶음 4). 이미지·마스크는 아님"
+    "note": "변형 씬 프롬프트 글자(scene_prompt_edit)와 scene_write(type inpaint)의 통째로 쓰기 — 조합·프롬프트 칸·캐릭터·강도·노이즈(빈 곳 메우기 1차 2026-12-05)·사전 세팅 시드 preset.seed(2026-12-06)·해상도 resolution(1MP 이하, 2026-12-06 묶음 4). 이미지·마스크는 아님"
   },
   "undo:editWorkflowFields": {
     "by": "preset_edit",
@@ -1093,8 +1093,8 @@
     "note": "프롬프트 칸과 샘플링 칸(preset_edit 의 settings — 지금 모델 계열의 값만, 2026-12-06 묶음 4)·새 씬 해상도(new_scene_resolution, 같은 기록). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기·종류·세기·켬끔 고치기를, 바이브 칸(vibes)에 더하기·고치기를, 두 칸의 빼기(remove_references·remove_vibes — 목록 항목만, 파일은 남음, 2026-12-12)를 같은 기록으로(agentImageAttachApp), preset_edit 의 character_order(기본 캐릭터 순서)도 이 기록(빈 곳 메우기 1차 2026-12-05), preset_edit 의 characters(기본 캐릭터 프롬프트의 추가·삭제·켬끔·위치·순서를 통째로 — 화면 캐릭터 프롬프트 편집기와 같은 조작, 적용된 캐릭터 프리셋 항목은 위치·순서만, 2026-12-12 묶음 6)도 이 기록, preset_edit 의 seed(그 작업 종류의 공용 시드 shared.seed, 2026-12-06)도 이 기록"
   },
   "undo:groupProjectFolderOps": {
-    "by": "project_folder",
-    "note": "프로젝트 폴더 작업 묶음 — project_folder 한 호출 = 묶음 하나(전역 되돌리기 1항목)"
+    "by": "project_manage",
+    "note": "프로젝트 폴더 작업 묶음 — project_manage 한 호출 = 묶음 하나(전역 되돌리기 1항목)"
   },
   "undo:movePieceInLibrary": {
     "by": "piece_edit",
@@ -1117,7 +1117,7 @@
     "note": "순위 라운드(검수)"
   },
   "undo:recordSceneOrder": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "note": "씬 순서(move·sort_by_name·order — 실행기가 바깥 묶음 안에서 이 함수 한 번)"
   },
   "undo:recordSceneRename": {
@@ -1125,14 +1125,14 @@
     "note": "씬 이름 변경(같은 이름·예약 걸린 씬 거부 — 결정 2, 이름 변경마다 이 함수 한 번)"
   },
   "undo:recordSceneTemplateImport": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "partial": true,
-    "note": "씬 템플릿에서 불러오기(묶음 3 파트 3-8, 묶음 6 갈래 B 에서 add_from 으로 이름을 바꾸고 일반 프로젝트까지 — 번호 붙이기·건너뛰기만, 「기존 씬 덮어쓰기」(표 A6)는 없음. 기록은 scene_arrange 의 recordScenesCreated 묶음)"
+    "note": "씬 템플릿에서 불러오기(묶음 3 파트 3-8, 묶음 6 갈래 B 에서 add_from 으로 이름을 바꾸고 일반 프로젝트까지 — 번호 붙이기·건너뛰기만, 「기존 씬 덮어쓰기」(표 A6)는 없음. 기록은 scene_manage 의 recordScenesCreated 묶음)"
   },
   "undo:recordScenesCreated": {
-    "by": "scene_arrange",
+    "by": "scene_manage",
     "partial": true,
-    "note": "빈 씬 추가·복제(scene_arrange)·결과 이미지로 I2I·인페인트 변형 씬 생성(image_use 의 new_variant — 여럿이면 묶음 1항목). 미러 변형 씬 생성·이미지에서 재생성·미러로 복제·변형 복사는 나중"
+    "note": "빈 씬 추가·복제(scene_manage)·결과 이미지로 I2I·인페인트 변형 씬 생성(image_derive 의 new_variant — 여럿이면 묶음 1항목). 미러 변형 씬 생성·이미지에서 재생성·미러로 복제·변형 복사는 나중"
   },
   "undo:setFavoritesInScenes": {
     "by": "image_mark",

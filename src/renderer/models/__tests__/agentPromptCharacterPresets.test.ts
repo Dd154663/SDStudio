@@ -1,6 +1,6 @@
 // AI 에이전트 빈 곳 메우기 1차 — prompt_search·prompt_replace 의 scope 'character_presets'(all 에도 포함)를 실제 객체(Session·CharacterPreset)·
 // 실제 배선(agentRuntimeDeps)·실제 쓰기 실행기(agentWriteOps → agentCharacterPresetApp)·실제 되돌리기 서비스로 확인한다.
-//   · 찾기: 세 칸(characterPrompt·characterUC·backgroundPrompt), 고치는 도구 character_preset_write, 번호 = preset_detail 의 캐릭터 프리셋 번호
+//   · 찾기: 세 칸(characterPrompt·characterUC·backgroundPrompt), 고치는 도구 character_preset_write, 번호 = preset_read 의 캐릭터 프리셋 번호
 //   · 바꾸기: 씬 + 캐릭터 프리셋에 걸친 호출 = 되돌리기 1항목, 되돌리기 한 번에 전부 원래대로, 적용된 사본은 그대로, 다시 적용 알림
 //   · 관리 창 열림·순차 생성 중 = 캐릭터 프리셋에 바꿀 곳이 있을 때만 거부(dry_run 은 conflicts 로), 없으면 통과
 
@@ -123,7 +123,7 @@ const call = (deps: AgentReadDeps, name: string, args: unknown, mode: 'edit-auto
   callEndpointAction(AGENT_ACTIONS, name, args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 
 const search = async (deps: AgentReadDeps, args: Record<string, unknown>) => data(await runAgentTool('prompt_search' as any, { limit: 100, ...args }, deps));
-const charRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).revision as string;
+const charRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', { characterPresets: true }, deps)).revision as string;
 const charJson = (s: Session) => JSON.stringify(Array.from(s.characterPresets.entries()).map(([k, v]) => [k, v.toJSON()]));
 
 beforeEach(() => {
@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe('prompt_search — scope character_presets', () => {
-  test('세 칸을 찾고 고치는 도구는 character_preset_write, 번호 = preset_detail 의 캐릭터 프리셋 번호, all 에도 들어감, 요약', async () => {
+  test('세 칸을 찾고 고치는 도구는 character_preset_write, 번호 = preset_read 의 캐릭터 프리셋 번호, all 에도 들어감, 요약', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const d = await search(deps, { query: 'smile', scope: 'character_presets' });

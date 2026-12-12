@@ -177,8 +177,8 @@ function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'e
   return callEndpointAction(AGENT_ACTIONS, 'image_attach', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
-const listRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).revision as string;
-const presetRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', {}, deps)).revision as string;
+const listRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', { characterPresets: true }, deps)).revision as string;
+const presetRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', {}, deps)).revision as string;
 const json = (s: Session) =>
   JSON.stringify({ p: Array.from(s.characterPresets.entries()).map(([k, v]) => [k, v.toJSON()]), sh: s.presetShareds.get('SDImageGen') });
 
@@ -263,7 +263,6 @@ describe('입력 — 바이브', () => {
 
   test('정의: 스키마는 평평하고 칸 설명 100자 이하, 설명 600자 이하', () => {
     const schema = IMAGE_ATTACH_DEF.inputSchema as any;
-    // 2026-12-10 변형 씬 대상(variant)이 맨 뒤에
     expect(Object.keys(schema.properties)).toEqual([
       'revision',
       'character_preset',
@@ -275,7 +274,6 @@ describe('입력 — 바이브', () => {
       'add_vibes',
       'edit_vibes',
       'remove_vibes',
-      'variant',
     ]);
     expect(Object.keys(schema.properties.representative_image.properties)).toEqual(['path', 'scene', 'name', 'type']);
     expect(Object.keys(schema.properties.add_references.items.properties)).toEqual(['path', 'scene', 'name', 'type', 'referenceType', 'strength']);
@@ -492,7 +490,7 @@ describe('바이브 — 공용 설정', () => {
     const { shared } = makeSession();
     shared.vibes = [VibeItem.fromJSON({ path: 'v0.png', info: 0.4, strength: 0.5 } as any)];
     const { deps } = depsWith(makeService());
-    const read = data(await runAgentTool('preset_detail', {}, deps));
+    const read = data(await runAgentTool('preset_read', {}, deps));
     expect(JSON.stringify(read)).toContain('"items":[{"index":0,"info":0.4,"strength":0.5}]');
     expect(JSON.stringify(read)).not.toContain('v0.png');
     const rev = read.revision;

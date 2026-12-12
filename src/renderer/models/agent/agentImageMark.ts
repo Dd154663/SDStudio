@@ -87,7 +87,7 @@ export function parseImageMark(args: unknown): ImageMarkInput {
 
 export const IMAGE_MARK_PREPARE_HEAD = '조건에 맞지 않는 항목이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무). 항목별 사유:';
 export const IMAGE_MARK_NOT_LISTED =
-  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_list 의 images: true 로 파일 이름을 확인하세요.';
+  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_read 의 images: true 로 파일 이름을 확인하세요.';
 export const IMAGE_MARK_TWICE = '같은 씬을 한 호출에 두 번 넣었습니다(한 항목에 모으세요).';
 export const IMAGE_MARK_BOOKMARK_BLOCKED =
   'SDStudio 가 시작할 때 북마크 파일(bookmarks.json)을 읽지 못해 저장이 막혀 있어 이미지 북마크를 바꾸지 않습니다(기존 파일 보호). 사용자에게 SDStudio 를 다시 시작해 달라고 하세요.';
@@ -98,7 +98,7 @@ export const IMAGE_MARK_SHARED_NOTE =
 export const IMAGE_MARK_UNDO_NOTE = '되돌리기 한 번으로 이 호출이 바꾼 즐겨찾기·이미지 북마크 전부가 돌아옵니다.';
 
 function notFoundReason(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_list 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
 }
 
 interface MarkTarget {
@@ -282,7 +282,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageMarkInput) {
 }
 
 export const IMAGE_MARK_DESCRIPTION =
-  '생성 이미지의 즐겨찾기와 이미지 북마크를 절대값으로 정합니다(뒤집기 아님, 씬 여러 개를 한 번에, 되돌리기 한 번). items: [{ scene, names(파일 이름 — scene_list 의 images: true 나 image_view 로 확인), favorite(true 지정·false 해제), bookmark(true = names 의 파일 하나를 그 씬의 이미지 북마크로, false = 풂 — names 생략 가능) }]. revision 대신 파일이 지금 그 씬의 이미지 목록에 있는지 대조합니다. 씬 북마크(scene_arrange)·프로젝트 즐겨찾기(project_folder)와는 다르고, 순위·이미지 순서는 바꾸지 않습니다.';
+  '생성 이미지의 즐겨찾기와 이미지 북마크를 절대값으로 정합니다(뒤집기 아님, 씬 여러 개를 한 번에, 되돌리기 한 번). items: [{ scene, names(파일 이름 — scene_read 의 images: true 나 image_view 로 확인), favorite(true 지정·false 해제), bookmark(true = names 의 파일 하나를 그 씬의 이미지 북마크로, false = 풂 — names 생략 가능) }]. revision 대신 파일이 지금 그 씬의 이미지 목록에 있는지 대조합니다. 씬 북마크(scene_manage)·프로젝트 즐겨찾기(project_manage)와는 다르고, 순위·이미지 순서는 바꾸지 않습니다.';
 
 export const IMAGE_MARK_DEF: ActionDef<ImageMarkInput, AgentToolResult, AgentReadDeps> = {
   name: 'image_mark',

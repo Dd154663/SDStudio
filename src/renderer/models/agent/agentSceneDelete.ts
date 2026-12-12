@@ -1,6 +1,6 @@
 // AI 에이전트 덩어리 1 파트 1-3 — delete(씬을 씬 휴지통으로 — 2026-12-06 까지의 이름은 scene_delete, 프로젝트 대상이 붙으며 바꿈. 옛 이름 별칭 없음). 종류 delete·사람 확인 있음·되살릴 길 trash. 순수 TypeScript — 앱은 deps(실행기)로만.
 //
-// · 한 호출 = 한 종류(생성 씬 또는 변형 씬)의 씬 여러 개(이름). 씬 목록 번호(scene_list 의 listRevision)를 대조한다.
+// · 한 호출 = 한 종류(생성 씬 또는 변형 씬)의 씬 여러 개(이름). 씬 목록 번호(scene_read 의 listRevision)를 대조한다.
 // · 준비 단계(동기)에서 **전부** 검사하고 하나라도 걸리면 아무것도 시작하지 않고 사유를 모두 답한다(scene_rename 과 같은 모양):
 //     없는 씬 / 같은 씬을 두 번 / 목록 번호가 바뀜 / 대기 중이거나 진행 중인 예약(scene_rename 과 같은 조회 queueRemainOf — 예약이 남은 채로
 //     지우면 그 예약이 옛 이미지 폴더를 다시 만들어 휴지통에서 되살리지 못할 수 있다, 조사 A 3절). 조회를 못 하면 거부.
@@ -150,7 +150,7 @@ export function sceneBinQueueReason(count: number): string {
 }
 
 function notFoundReason(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_list 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
 }
 
 // ── 3. 준비(전부 검사) ──
@@ -285,7 +285,7 @@ function applySceneBin(ctx: ActionContext<AgentReadDeps>, plan: BinPlan): Promis
 const errorText = (e: unknown): string =>
   e instanceof Error ? e.message || '휴지통으로 보내지 못했습니다.' : typeof e === 'string' && e ? e : '휴지통으로 보내지 못했습니다.';
 
-/** 지운 씬의 휴지통 기록(이름·번호) — 읽지 못하면 이름만(scene_list 의 trash 로 다시 읽으면 됨) */
+/** 지운 씬의 휴지통 기록(이름·번호) — 읽지 못하면 이름만(scene_read 의 trash 로 다시 읽으면 됨) */
 function binEntryOf(deps: AgentReadDeps, session: AgentSessionView, slot: string): { name: string; revision?: string } {
   try {
     const item = deps.sceneBin?.(session).find((x) => x.name === slot);
@@ -404,7 +404,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneBinInput, previewO
 
 export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, AgentReadDeps> = {
   name: 'delete',
-  title: '씬 삭제(휴지통으로)',
+  title: '휴지통으로 삭제',
   description: SCENE_DELETE_DESCRIPTION,
   kind: 'delete',
   // 씬 = 열린 프로젝트 안(열림·미러·잠금·편집 중인 씬까지 관문이 봄), 프로젝트 = 작업 공간(열린 프로젝트가 없어도 됨)

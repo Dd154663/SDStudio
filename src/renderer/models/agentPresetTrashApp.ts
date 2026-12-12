@@ -1,4 +1,4 @@
-// AI 에이전트 — 사전 세팅·로컬 캐릭터 프리셋 휴지통(delete·trash_restore 의 target: preset·character_preset, preset_detail 의 trash: true)을
+// AI 에이전트 — 사전 세팅·로컬 캐릭터 프리셋 휴지통(delete·trash_restore 의 target: preset·character_preset, preset_read 의 trash: true)을
 // 실제 앱에 잇는 곳(models/agent 의 순수 파일은 휴지통·기록 함수 이름을 모른다). 부르는 쪽은 agentRuntime.ts 의 deps(presetBin·presetBinPlan)와
 // agentWriteRuntime.ts 의 실행기(binPresets·binCharacterPresets·bringBackPresets)뿐.
 //

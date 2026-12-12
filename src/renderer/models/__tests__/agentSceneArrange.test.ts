@@ -1,4 +1,4 @@
-// AI 에이전트 A4 파트 3 — scene_arrange(씬 목록 구성 편집)를 실제 객체(Session·Scene·InpaintScene)·실제 되돌리기 서비스(UndoService)·
+// AI 에이전트 A4 파트 3 — scene_manage(씬 목록 구성 편집)를 실제 객체(Session·Scene·InpaintScene)·실제 되돌리기 서비스(UndoService)·
 // 실제 실행기 배선(agentWriteRuntime)으로 확인한다. 휴지통 이동·복원(씬 구조 서비스)만 가짜(메모리) — 실제 TrashService 를 거치는
 // 되돌림은 undoSceneStructure.test.ts 가 지킨다. 무거운 index.ts 는 mock(agentComboEdit.test.ts 와 같은 방식).
 //   · 연산 각각(add·duplicate·move·sort_by_name)·순서의 뜻·한 호출 = 되돌리기 1항목·되돌리기 한 번에 처음과 같음(새 씬은 휴지통행)
@@ -174,11 +174,11 @@ function depsWith(service: UndoService, structureOps: SceneStructureOps, recs?: 
 }
 
 function call(deps: AgentReadDeps, args: unknown, opts: { mode?: AgentPermissionMode } = {}) {
-  return callEndpointAction(AGENT_ACTIONS, 'scene_arrange', args, { platform: 'desktop', deps, write: okWrite }, opts.mode ?? 'edit-auto', KINDS);
+  return callEndpointAction(AGENT_ACTIONS, 'scene_manage', args, { platform: 'desktop', deps, write: okWrite }, opts.mode ?? 'edit-auto', KINDS);
 }
 
 async function listRev(deps: AgentReadDeps, type: 'scene' | 'inpaint' = 'scene'): Promise<string> {
-  return data(await runAgentTool('scene_list', { type, limit: 100 }, deps)).listRevision;
+  return data(await runAgentTool('scene_read', { type, limit: 100 }, deps)).listRevision;
 }
 
 const names = (s: Session, type: 'scene' | 'inpaint' = 'scene') => s.getScenes(type).map((x) => x.name);
@@ -193,7 +193,7 @@ afterEach(() => {
   resetEditingScenesForTest();
 });
 
-describe('scene_arrange — 연산 각각', () => {
+describe('scene_manage — 연산 각각', () => {
   test('add: 화면 「씬 추가」와 같은 처음 값(새 씬 기본 해상도·빈 조각 하나·켬)으로 맨 끝에', async () => {
     const s = makeSession();
     const { ops } = fakeStructure();
@@ -211,7 +211,7 @@ describe('scene_arrange — 연산 각각', () => {
     expect(added.slots[0][0].id).toMatch(/^[0-9a-f-]{36}$/);
     expect([added.imageMap, added.mains]).toEqual([[], []]);
     const d = data(r);
-    expect(d.created).toEqual([{ name: '새 씬', revision: data(await runAgentTool('scene_list', { names: ['새 씬'] }, deps)).items[0].revision }]);
+    expect(d.created).toEqual([{ name: '새 씬', revision: data(await runAgentTool('scene_read', { names: ['새 씬'] }, deps)).items[0].revision }]);
     expect(d.listRevision).toBe(await listRev(deps));
     expect(d.ops).toEqual([{ at: 0, op: 'add', name: '새 씬', index: 3, changed: true }]);
   });
@@ -271,7 +271,7 @@ describe('scene_arrange — 연산 각각', () => {
   });
 });
 
-describe('scene_arrange — add 의 처음 내용(columns, 묶음 3 파트 3-9)', () => {
+describe('scene_manage — add 의 처음 내용(columns, 묶음 3 파트 3-9)', () => {
   test('순수 계산: 씬의 나머지 값은 「씬 추가」와 같고 slots 만 열마다 조각 글로(켬·캐릭터 덧붙임 없음·조각마다 새 id)', () => {
     const res = newSceneResolutionFields({ resolution: 'custom', width: 640, height: 960 });
     let n = 0;
@@ -321,7 +321,7 @@ describe('scene_arrange — add 의 처음 내용(columns, 묶음 3 파트 3-9)'
       { at: 1, op: 'add', name: '빈 씬', index: 4, changed: true },
     ]);
     // 결과의 revision 으로 다시 읽지 않고 이어 고칠 수 있다
-    const detail = data(await runAgentTool('scene_list', { names: ['조합 씬'] }, deps)).items[0];
+    const detail = data(await runAgentTool('scene_read', { names: ['조합 씬'] }, deps)).items[0];
     expect(d.created[0]).toEqual({ name: '조합 씬', revision: detail.revision });
     // 글이 있는 조각 셋이 작성 방식 검사를 받았다 — checked 는 태그 수(1girl·standing·smile·angry), 빈 글 조각은 대상이 아님
     expect(d.styleCheck.checked).toBe(4);
@@ -364,7 +364,7 @@ describe('scene_arrange — add 의 처음 내용(columns, 묶음 3 파트 3-9)'
     const args = { list_revision: await listRev(deps), ops: [{ op: 'add', name: 'N', columns: [['made up tag']] }] };
     const strict = await callEndpointAction(
       AGENT_ACTIONS,
-      'scene_arrange',
+      'scene_manage',
       args,
       { platform: 'desktop', deps, write: okWrite, promptStyle: 'strict' },
       'edit-auto',
@@ -424,7 +424,7 @@ describe('scene_arrange — add 의 처음 내용(columns, 묶음 3 파트 3-9)'
   });
 });
 
-describe('scene_arrange — 되돌리기·전부 아니면 전무·목록 번호', () => {
+describe('scene_manage — 되돌리기·전부 아니면 전무·목록 번호', () => {
   test('한 호출 = 1항목(「에이전트: 씬 구성 편집 …」), 되돌리기 한 번에 처음과 같다(새 씬은 휴지통행), 다시 실행으로 돌아온다', async () => {
     const s = makeSession();
     const service = makeService();
@@ -532,7 +532,7 @@ describe('scene_arrange — 되돌리기·전부 아니면 전무·목록 번호
   });
 });
 
-describe('scene_arrange — 계획 모드·충돌·기록', () => {
+describe('scene_manage — 계획 모드·충돌·기록', () => {
   test('계획 모드: 바뀔 연산과 새 이름만, 값·기록 그대로(MobX spy 변경 0)', async () => {
     const s = makeSession();
     const service = makeService();
@@ -592,7 +592,7 @@ describe('scene_arrange — 계획 모드·충돌·기록', () => {
     expect({ ...recs[0], session: undefined }).toEqual({
       session: undefined,
       project: '프로젝트',
-      tool: 'scene_arrange',
+      tool: 'scene_manage',
       label: '에이전트: 씬 구성 편집 2건(생성 씬)',
       changedCount: 2,
       targets: ['N'],
@@ -602,7 +602,7 @@ describe('scene_arrange — 계획 모드·충돌·기록', () => {
 });
 
 describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도구 경로의 결과', () => {
-  test('씬 추가·복제·맨 앞·이름순을 화면 경로(같은 함수·같은 기록)와 scene_arrange 로 하면 목록·내용이 같다', async () => {
+  test('씬 추가·복제·맨 앞·이름순을 화면 경로(같은 함수·같은 기록)와 scene_manage 로 하면 목록·내용이 같다', async () => {
     const service = makeService();
     const { ops } = fakeStructure();
     // 화면 경로: 같은 시작 상태의 다른 세션
@@ -641,7 +641,7 @@ describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도�
 describe('확인 창 글·도구 정의', () => {
   test('연산을 사람이 읽는 줄로(5줄까지, 바뀌지 않는 연산은 뺀다)', () => {
     const t = buildAgentConfirmText({
-      tool: 'scene_arrange',
+      tool: 'scene_manage',
       summary: '생성 씬 목록 구성 편집 7개 연산',
       preview: {
         ops: [
@@ -667,11 +667,11 @@ describe('확인 창 글·도구 정의', () => {
   });
 
   test('설명: 읽기 → listRevision, 삭제·이름 변경은 다른 도구, 공통 규칙(순서·전부 아니면 전무)은 서버 안내문, 금지 낱말 없음', () => {
-    const def = AGENT_ACTIONS.find('scene_arrange')!;
+    const def = AGENT_ACTIONS.find('scene_manage')!;
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.description).toBe(SCENE_ARRANGE_DESCRIPTION);
-    expect(def.description).toContain('list_revision = scene_list 의 listRevision');
+    expect(def.description).toContain('list_revision = scene_read 의 listRevision');
     expect(def.description).toContain('삭제·이름 변경은 delete·scene_rename');
     expect(def.description).toContain('move(name, before = 그 씬 앞 또는 to 중 하나)');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
@@ -696,7 +696,7 @@ describe('확인 창 글·도구 정의', () => {
   });
 });
 
-describe('scene_arrange — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐 연산이 하나면 그 연산)', () => {
+describe('scene_manage — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐 연산이 하나면 그 연산)', () => {
   test('연산 하나짜리는 그 연산이 이름표·기록·알림에, 바뀌지 않은 연산은 세지 않음, 둘 이상이면 「… N건」', async () => {
     const cases: [unknown[], string][] = [
       [[{ op: 'add', name: 'N' }], '에이전트: 씬 추가: N'],
@@ -724,7 +724,7 @@ describe('scene_arrange — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐
     expect(UNDO_TEXT.agentSceneSort('변형')).toBe('에이전트: 씬 이름순 정렬(변형 씬)');
   });
 });
-describe('scene_arrange — order(그 종류 씬 이름 전부를 새 순서로)', () => {
+describe('scene_manage — order(그 종류 씬 이름 전부를 새 순서로)', () => {
   test('이름 전부를 새 순서로 → 그대로 그 순서, 1항목 「씬 순서 바꾸기」, 되돌리기 한 번에 처음 순서', async () => {
     const s = makeSession();
     const service = makeService();
@@ -770,7 +770,7 @@ describe('scene_arrange — order(그 종류 씬 이름 전부를 새 순서로)
       expect(r.isError).toBe(true);
       const reason = data(r).problems[0].reason as string;
       expect(reason).toMatch(pattern);
-      expect(reason).toMatch(/scene_list 의 순서를 고쳐서 넣으세요/);
+      expect(reason).toMatch(/scene_read 의 순서를 고쳐서 넣으세요/);
       expect(JSON.stringify(s.toJSON())).toBe(before);
     }
     // 셋이 한꺼번에 — 각각 실림, 10개 넘는 것은 「외 N개」
@@ -830,7 +830,7 @@ describe('scene_arrange — order(그 종류 씬 이름 전부를 새 순서로)
 const groupOf = (s: Session, name: string, type: 'scene' | 'inpaint' = 'scene') =>
   readSceneSeedGroup(s.getScene(type, name) as any)?.id;
 
-describe('scene_arrange — seed_group·seed_ungroup', () => {
+describe('scene_manage — seed_group·seed_ungroup', () => {
   test('새 그룹(2개 이상) → 같은 그룹 id, 결과 seedGroups, 1항목 「시드 그룹 설정」, 되돌리기 한 번에 처음과 같음', async () => {
     const s = makeSession();
     const service = makeService();
@@ -938,7 +938,7 @@ describe('scene_arrange — seed_group·seed_ungroup', () => {
     expect(r.isError).toBeFalsy();
     expect(groupOf(s, 'V', 'inpaint')).toBe(groupOf(s, 'W', 'inpaint'));
     // 요약에 이름표
-    const items = data(await runAgentTool('scene_list', { type: 'inpaint' }, deps)).items;
+    const items = data(await runAgentTool('scene_read', { type: 'inpaint' }, deps)).items;
     expect(items.map((i: any) => i.seedGroup)).toEqual(['A', 'A']);
   });
 });
@@ -948,8 +948,8 @@ describe('scene_arrange — seed_group·seed_ungroup', () => {
 const groupSeedOf = (s: Session, name: string, type: 'scene' | 'inpaint' = 'scene') =>
   readSceneSeedGroup(s.getScene(type, name) as any)?.seed;
 
-describe('scene_arrange — seed_set·seed_clear', () => {
-  test('seed_set: 그룹의 모든 씬에 같은 시드(화면 그룹 시드 입력과 같은 함수), 1항목, 결과·scene_list 에 seed, 되돌리기 한 번에 처음과 같음', async () => {
+describe('scene_manage — seed_set·seed_clear', () => {
+  test('seed_set: 그룹의 모든 씬에 같은 시드(화면 그룹 시드 입력과 같은 함수), 1항목, 결과·scene_read 에 seed, 되돌리기 한 번에 처음과 같음', async () => {
     const s = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
@@ -967,7 +967,7 @@ describe('scene_arrange — seed_set·seed_clear', () => {
     const label = UNDO_TEXT.agentSeedGroupSeed('A');
     expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
     expect(recs.map((x) => x.label)).toEqual([label]);
-    const items = data(await runAgentTool('scene_list', { type: 'scene' }, deps)).items;
+    const items = data(await runAgentTool('scene_read', { type: 'scene' }, deps)).items;
     expect(items.map((i: any) => [i.name, i.seedGroup, i.groupSeed])).toEqual([
       ['C', undefined, undefined],
       ['A', 'A', 4294967295],
@@ -1067,7 +1067,7 @@ describe('scene_arrange — seed_set·seed_clear', () => {
   });
 });
 
-describe('scene_arrange — bookmark', () => {
+describe('scene_manage — bookmark', () => {
   function bookmarkStructure() {
     const base = fakeStructure();
     let mark: { name: string; type: 'scene' | 'inpaint' } | undefined;

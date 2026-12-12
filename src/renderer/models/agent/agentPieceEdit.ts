@@ -116,7 +116,7 @@ const listedNames = (list: readonly string[]) => {
 
 /**
  * names 가 current 전부의 순열인가 — 아니면 겹친(두 번 넣은)·없는·빠진 이름을 각각 적은 한 줄, 맞으면 null.
- * piece_edit·preset_arrange·preset_edit(기본 캐릭터 순서)의 order 가 함께 쓴다(character_preset_write 의 순서 검사와 같은 말투).
+ * piece_edit·preset_manage·preset_edit(기본 캐릭터 순서)의 order 가 함께 쓴다(character_preset_write 의 순서 검사와 같은 말투).
  */
 export function orderListProblem(names: readonly string[], current: readonly string[]): string | null {
   const dup = Array.from(new Set(names.filter((n, i) => names.indexOf(n) !== i)));
@@ -392,7 +392,7 @@ export function piecesToAdd(
 }
 
 export const PIECE_TEXT_NOTE =
-  '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로입니다 — 결과는 scene_list 의 preview 로 확인할 수 있음).';
+  '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로입니다 — 결과는 scene_read 의 preview 로 확인할 수 있음).';
 
 /** 전역 조각 Map 에 그 그룹·조각이 있는가(piece_list 의 alsoInGlobal 과 같은 판정) */
 function globalHas(global: ReadonlyMap<string, AgentPieceLibraryView>, group: string, name?: string): boolean {

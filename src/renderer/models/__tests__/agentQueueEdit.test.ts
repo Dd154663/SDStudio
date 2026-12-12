@@ -1,4 +1,4 @@
-// 묶음 4 파트 4 — queue_edit(생성 예약 넣기·빼기)와 읽기 칸(scene_list 의 queued·cost, project_overview 의 agentRemaining·account).
+// 묶음 4 파트 4 — queue_edit(생성 예약 넣기·빼기)와 읽기 칸(scene_read 의 queued·cost, project_overview 의 agentRemaining·account).
 // 큐는 가짜 창(AgentQueuePort)을 끼워 본다 — 실제 서비스·NovelAI 없음.
 //   · 입력 오류(사유를 모두) · 씬마다 거르기(없는 조각·조합 0·미러·원본 없음·도는 중 Anlas)
 //   · 300장 보류(미승인 에이전트 몫 + 이번 합계 > 300 — 부스트 배수 포함·딱 300 은 넣음·승인된 몫은 세지 않음·계획 모드는 표시만)
@@ -575,24 +575,24 @@ describe('빼기 — 자기 몫만', () => {
 // ── 읽기 칸 ──
 
 describe('읽기 칸', () => {
-  test('scene_list — queued·queuedByAgent 는 0 이면 싣지 않는다', async () => {
+  test('scene_read — queued·queuedByAgent 는 0 이면 싣지 않는다', async () => {
     const { port } = fakePort({ agentOf: { a: 2 } });
     const { deps } = makeDeps(sessionOf([scene('a'), scene('b')]), port, {
       sceneQueueRemain: (_s, sc) => (sc.name === 'a' ? 5 : 0),
     });
-    const items = data(await runAgentTool('scene_list', {}, deps)).items;
+    const items = data(await runAgentTool('scene_read', {}, deps)).items;
     expect(items[0]).toMatchObject({ name: 'a', queued: 5, queuedByAgent: 2 });
     expect(items[1].queued).toBeUndefined();
     expect(items[1].queuedByAgent).toBeUndefined();
   });
 
-  test('scene_list cost — 넣기와 같은 판정(judgeSceneForQueue), 막힌 씬은 queueBlock', async () => {
+  test('scene_read cost — 넣기와 같은 판정(judgeSceneForQueue), 막힌 씬은 queueBlock', async () => {
     const s = sessionOf([scene('무료'), scene('비쌈'), scene('조각없음')]);
     const { port, calls } = fakePort({ cost: { 비쌈: { costClass: 'anlas', referenceAnlasPerImage: 10, usesAnlas: true } } });
     const { deps } = makeDeps(s, port, {
       findMissingPieces: (_s, sc) => (sc.name === '조각없음' ? [{ library: 'l', piece: 'q' }] : []),
     });
-    const d = data(await runAgentTool('scene_list', { cost: true }, deps));
+    const d = data(await runAgentTool('scene_read', { cost: true }, deps));
     expect(d.items.map((x: any) => [x.name, x.cost, x.queueBlock])).toEqual([
       ['무료', 'quota', undefined],
       ['비쌈', { class: 'anlas', referenceAnlasPerImage: 10 }, undefined],
@@ -609,9 +609,9 @@ describe('읽기 칸', () => {
       usesAnlas: true,
     });
     // cost 는 목록에서만, preset 은 cost 와 함께만, 없는 사전 세팅은 거부
-    expect((await runAgentTool('scene_list', { names: ['무료'], cost: true }, deps)).isError).toBe(true);
-    expect((await runAgentTool('scene_list', { preset: '기본' }, deps)).isError).toBe(true);
-    expect((await runAgentTool('scene_list', { cost: true, preset: '없음' }, deps)).isError).toBe(true);
+    expect((await runAgentTool('scene_read', { names: ['무료'], cost: true }, deps)).isError).toBe(true);
+    expect((await runAgentTool('scene_read', { preset: '기본' }, deps)).isError).toBe(true);
+    expect((await runAgentTool('scene_read', { cost: true, preset: '없음' }, deps)).isError).toBe(true);
   });
 
   test('project_overview — agentRemaining, account(없으면 null·있으면 표시용 안내)', async () => {
@@ -665,7 +665,7 @@ describe('알림(notice 칸)', () => {
     });
     const session = {};
     n.report({ session, project: 'P', tool: 'queue_edit', label: '에이전트: 예약 4장 넣기', changedCount: 1, targets: ['a'], notice: queueAddedNotice(4) });
-    n.report({ session, project: 'P', tool: 'scene_edit', label: '에이전트: 씬 편집', changedCount: 1, targets: ['a'] });
+    n.report({ session, project: 'P', tool: 'scene_prompt_edit', label: '에이전트: 씬 편집', changedCount: 1, targets: ['a'] });
     expect(notes).toEqual([{ text: '에이전트가 예약 4장을 넣었습니다' }, { text: AGENT_ACTIVITY_TEXT.singleNoButton('씬 편집') }]);
   });
 });

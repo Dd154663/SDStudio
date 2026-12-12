@@ -1,10 +1,10 @@
 // AI 에이전트 A4 파트 6 — prompt_search(프롬프트 찾기, 읽기 전용). 「어떤 말이 프로젝트의 어디에 쓰였는지」를 한 번에 찾는다.
 //
 // · 찾는 범위 = 에이전트의 쓰기 도구가 고칠 수 있는 프롬프트 칸과 같은 집합(규칙 한 벌 — 범위 표를 따로 적지 않는다):
-//     씬(생성·변형) = scene_edit 의 target 마다 후보 자리를 만들고, 그 자리를 scene_edit 와 같은 함수(sceneEditTextAt —
+//     씬(생성·변형) = scene_prompt_edit 의 target 마다 후보 자리를 만들고, 그 자리를 scene_prompt_edit 와 같은 함수(sceneEditTextAt —
 //       generationChange·variantChange)로 해석해 「고칠 수 있는 글」이 나오는 자리만 본다. 후보는 SCENE_EDIT_TARGETS 를 빠짐없이
 //       나누는 switch(새 target 이 생기면 컴파일이 멈춘다).
-//     프로젝트 사전 세팅 = preset_detail·preset_edit 와 같은 대상 고르기(resolvePresetTarget)·같은 칸 판정(promptFieldsOf).
+//     프로젝트 사전 세팅 = preset_read·preset_edit 와 같은 대상 고르기(resolvePresetTarget)·같은 칸 판정(promptFieldsOf).
 //     조각 = piece_list 와 같은 목록·가려짐 판정(pieceItems). 전역 조각은 읽기만(편집 도구 없음 — editable false).
 //     캐릭터 프리셋(빈 곳 메우기 1차 — scope 'character_presets', 'all' 에도 포함: 사람 화면의 찾기·바꾸기 전체 범위가 포함하므로) = 이 프로젝트
 //       캐릭터 프리셋의 characterPrompt·characterUC·backgroundPrompt(화면 FindReplaceDialog 와 같은 세 칸). 쓰기 도구 = character_preset_write,
@@ -213,7 +213,7 @@ interface Hit {
   group: 'scenes' | 'presets' | 'pieces' | 'character_presets';
   /** 범위별 「몇 개에서」를 세는 대상 열쇠 */
   owner: string;
-  tool: 'scene_edit' | 'preset_edit' | 'piece_edit' | 'character_preset_write' | null;
+  tool: 'scene_prompt_edit' | 'preset_edit' | 'piece_edit' | 'character_preset_write' | null;
   where: Where;
   revision: () => string;
   text: string;
@@ -247,7 +247,7 @@ type SpotPart = Omit<SceneEditSpot, 'type' | 'name' | 'target'>;
 
 const indexesOf = (list: unknown): number[] => (Array.isArray(list) ? list.map((_, i) => i) : []);
 
-/** scene_edit target 하나의 후보 자리(넉넉하게 — 고칠 수 있는지는 sceneEditTextAt 이 scene_edit 와 같은 판정으로 거른다). */
+/** scene_prompt_edit target 하나의 후보 자리(넉넉하게 — 고칠 수 있는지는 sceneEditTextAt 이 scene_prompt_edit 와 같은 판정으로 거른다). */
 function spotsFor(target: SceneEditTarget, scene: AgentSceneView, deps: AgentReadDeps): SpotPart[] {
   const slots = scene.slots ?? [];
   const pieces = slots.reduce<{ column: number; row: number }[]>(
@@ -256,7 +256,7 @@ function spotsFor(target: SceneEditTarget, scene: AgentSceneView, deps: AgentRea
   );
   switch (target) {
     case 'piece_prompt':
-      // 조각이 없는 조합 — 변형 씬은 preset.prompt 한 조각(열 0·행 0)으로 본다(scene_edit 와 같음, 생성 씬은 거기서 거부)
+      // 조각이 없는 조합 — 변형 씬은 preset.prompt 한 조각(열 0·행 0)으로 본다(scene_prompt_edit 와 같음, 생성 씬은 거기서 거부)
       return slots.length === 0 ? [{ column: 0, row: 0 }] : pieces;
     case 'piece_enabled':
       return []; // 켬끔 — 글이 아님
@@ -285,7 +285,7 @@ function spotsFor(target: SceneEditTarget, scene: AgentSceneView, deps: AgentRea
   }
 }
 
-/** 씬 하나의 「scene_edit 가 고칠 수 있는 글」 — 자리와 글(SCENE_EDIT_TARGETS 순서, 그 안에서 열·행·번호 순서). */
+/** 씬 하나의 「scene_prompt_edit 가 고칠 수 있는 글」 — 자리와 글(SCENE_EDIT_TARGETS 순서, 그 안에서 열·행·번호 순서). */
 export function sceneSearchFields(scene: AgentSceneView, deps: AgentReadDeps): { spot: SceneEditSpot; text: string }[] {
   const view = readOnlySceneView(scene);
   return SCENE_EDIT_TARGETS.reduce<{ spot: SceneEditSpot; text: string }[]>((acc, target) => {
@@ -312,7 +312,7 @@ function sceneHits(session: AgentSessionView, deps: AgentReadDeps, input: Prompt
           (x): Hit => ({
             group: 'scenes',
             owner: `${type}\u0000${scene.name}`,
-            tool: 'scene_edit',
+            tool: 'scene_prompt_edit',
             where: { kind: 'scene', ...x.spot },
             revision,
             text: x.text,
@@ -324,7 +324,7 @@ function sceneHits(session: AgentSessionView, deps: AgentReadDeps, input: Prompt
   }, []);
 }
 
-/** preset_detail 의 prompts 한 칸 → (자리 꼬리, 글) 목록. 캐릭터 목록은 캐릭터마다 prompt·uc 두 칸. */
+/** preset_read 의 prompts 한 칸 → (자리 꼬리, 글) 목록. 캐릭터 목록은 캐릭터마다 prompt·uc 두 칸. */
 function presetEntryTexts(entry: Record<string, any>): { index?: number; part?: 'prompt' | 'uc'; text: string }[] {
   if (entry.kind === 'characters') {
     const chars: any[] = Array.isArray(entry.characters) ? entry.characters : [];
@@ -343,7 +343,7 @@ function presetEntryTexts(entry: Record<string, any>): { index?: number; part?: 
 function presetHits(session: AgentSessionView, deps: AgentReadDeps, m: Matcher): Hit[] {
   const workflows = workflowsOf(session, deps).filter((w) => {
     const def = deps.workflowDef(w.type);
-    return !!def && !def.i2i; // 변형 작업 종류는 사전 세팅이 씬마다(scene_edit 쪽에서 찾음)
+    return !!def && !def.i2i; // 변형 작업 종류는 사전 세팅이 씬마다(scene_prompt_edit 쪽에서 찾음)
   });
   const sel = session.selectedWorkflow;
   // 추가 프롬프트(session)는 프로젝트에 하나 — 지금 고른 작업 종류에 그 칸이 있으면 거기, 없으면 칸이 있는 첫 작업 종류에 한 번만
@@ -501,7 +501,7 @@ function itemOf(h: Hit) {
 const distinct = (list: readonly string[]) => list.filter((x, i) => list.indexOf(x) === i).length;
 
 export const PROMPT_SEARCH_NOTE =
-  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name, character_preset_write = presets 항목의 name·그 칸). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_list(names)·preset_detail·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
+  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_prompt_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name, character_preset_write = presets 항목의 name·그 칸). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_read(names)·preset_read·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
 
 /** 찾는 범위(prompt_search 의 scope·type + prompt_replace 의 씬 이름 좁히기) */
 export interface PromptHitRange {

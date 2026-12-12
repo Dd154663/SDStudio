@@ -391,11 +391,11 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     for (const kind of ACTION_KINDS) expect(annotationsForDef({ kind })).toEqual(annotationsForKind(kind));
   });
 
-  test('실제 등록부: scope 칸은 project_list·project_open·project_create(복제는 source 인자 — 통폐합 1군)·project_folder(묶음 3 — workspace)와 job_status·job_cancel(파트 3-6)·project_batch_create 만, annotations 칸은 project_open·job_cancel(읽기 전용 표시 끔)만, create 종류 정의는 만들기 둘(project_create·project_batch_create)만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
+  test('실제 등록부: scope 칸은 project_list·project_open·project_create(복제는 source 인자 — 통폐합 1군)·project_manage(묶음 3 — workspace)와 job_status·job_cancel(파트 3-6)·project_batch_create 만, annotations 칸은 project_open·job_cancel(읽기 전용 표시 끔)만, create 종류 정의는 만들기 둘(project_create·project_batch_create)만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
     // 시작 도구 묶음 — queue_run(큐 전체 — 열린 프로젝트와 무관)도 workspace
-    const workspace = ['project_list', 'project_open', 'project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'queue_run'];
-    // image_use(생성 이미지로 복제·복사·새 변형 씬 — 열린 프로젝트 범위의 만들기, 2026-12-10)
-    const creates = ['project_create', 'project_batch_create', 'image_use'];
+    const workspace = ['project_list', 'project_open', 'project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'queue_run'];
+    // image_derive(생성 이미지로 복제·복사·새 변형 씬 — 열린 프로젝트 범위의 만들기, 2026-12-10)
+    const creates = ['project_create', 'project_batch_create', 'image_derive'];
     const readOnlyOff = ['project_open', 'job_cancel'];
     // 범위를 입력으로 정하는 정의(휴지통이 있는 삭제 묶음 2026-12-06) — 삭제·되살리기 둘뿐. target: project 만 workspace, 그 밖은 project.
     const byInput = ['delete', 'trash_restore'];
@@ -411,7 +411,7 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
         expect({ name: d.name, scope: d.scope, annotations: d.annotations }).toEqual({ name: d.name, scope, annotations });
       }
       expect({ name: d.name, create: d.kind === 'create' }).toEqual({ name: d.name, create: creates.includes(d.name) });
-      if (d.name === 'project_folder') expect(d.kind).toBe('edit');
+      if (d.name === 'project_manage') expect(d.kind).toBe('edit');
       if (readOnlyOff.includes(d.name)) {
         expect(d.kind).toBe('read');
         expect(annotationsForDef(d)).toEqual({ ...annotationsForKind('read'), readOnlyHint: false });
@@ -511,7 +511,7 @@ function wsSteps(
       h.log.push(`failure:${(error as Error).message}`);
       return { content: [{ type: 'text', text: 'failed' }], isError: true };
     },
-    activity: (_plan, outcome) => ({ tool: 'scene_arrange', label: `에이전트: ${outcome.value}`, project: '새 프로젝트' }),
+    activity: (_plan, outcome) => ({ tool: 'scene_manage', label: `에이전트: ${outcome.value}`, project: '새 프로젝트' }),
     ...over,
   };
 }
@@ -522,7 +522,7 @@ describe('executeWorkspaceWrite — 준비 → 다시 확인 → 실행 → 기�
     const r = await executeWorkspaceWrite(h.ctx, wsSteps(h, async () => ({ changed: true, value: 'made' })), false);
     expect(textOf(r)).toBe('done');
     expect(h.log).toEqual(['prepare', 'recheck', 'getSession', 'service:start', 'record', 'report:made:false']);
-    expect(h.recorded).toEqual([{ tool: 'scene_arrange', label: '에이전트: made', project: '새 프로젝트' }]);
+    expect(h.recorded).toEqual([{ tool: 'scene_manage', label: '에이전트: made', project: '새 프로젝트' }]);
   });
 
   test('계획 모드: 같은 준비와 다시 확인을 거친 미리보기, 서비스·기록 없음', async () => {
@@ -718,28 +718,28 @@ function notifierHarness() {
 
 describe('세션 없는 활동 기록·알림(작업 공간 범위)', () => {
   test('기록 줄의 모양 — 없는 칸은 빈 값(프로젝트 빈 칸·바뀐 수 1·대상 없음)', () => {
-    expect(workspaceActivityFields({ tool: 'scene_arrange', label: '에이전트: 만들기' })).toEqual({
+    expect(workspaceActivityFields({ tool: 'scene_manage', label: '에이전트: 만들기' })).toEqual({
       project: '',
-      tool: 'scene_arrange',
+      tool: 'scene_manage',
       label: '에이전트: 만들기',
       changedCount: 1,
       targets: [],
     });
     const log = new AgentActivityLog(5, () => 42);
-    const item = log.add(workspaceActivityFields({ tool: 'scene_arrange', label: 'x', project: 'P', targets: ['a'], changedCount: 3 }));
-    expect(item).toEqual({ id: 1, at: 42, project: 'P', tool: 'scene_arrange', label: 'x', changedCount: 3, targets: ['a'] });
+    const item = log.add(workspaceActivityFields({ tool: 'scene_manage', label: 'x', project: 'P', targets: ['a'], changedCount: 3 }));
+    expect(item).toEqual({ id: 1, at: 42, project: 'P', tool: 'scene_manage', label: 'x', changedCount: 3, targets: ['a'] });
   });
 
   test('되돌리기 항목 id 가 없으면 단추 없는 알림(문구 틀은 프로젝트 기록과 같음)', () => {
     const h = notifierHarness();
-    h.notifier.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 프로젝트 만들기: A' });
+    h.notifier.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 프로젝트 만들기: A' });
     expect(h.notes).toEqual([{ text: AGENT_ACTIVITY_TEXT.singleNoButton('프로젝트 만들기: A') }]);
   });
 
   test('전역 항목 id 가 있으면 단추 — 그 항목이 다음 차례면 열린 프로젝트가 없어도 보통 되돌리기 한 번', () => {
     const h = notifierHarness();
     h.global.past.push({ id: 7, seq: 10, label: 'L' });
-    h.notifier.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 폴더', undoEntryId: 7 });
+    h.notifier.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 폴더', undoEntryId: 7 });
     expect(h.notes[0].text).toBe(AGENT_ACTIVITY_TEXT.single('폴더'));
     expect(h.notes[0].action!.label).toBe(AGENT_ACTIVITY_TEXT.undoButton);
     h.notes[0].action!.run();
@@ -752,7 +752,7 @@ describe('세션 없는 활동 기록·알림(작업 공간 범위)', () => {
     const p = {};
     h.state.cur = p;
     h.global.past.push({ id: 7, seq: 10, label: 'L' });
-    h.notifier.reportWorkspace({ tool: 'scene_arrange', label: 'x', undoEntryId: 7 });
+    h.notifier.reportWorkspace({ tool: 'scene_manage', label: 'x', undoEntryId: 7 });
     h.state.cur = {};
     h.notes[0].action!.run();
     expect(h.undo).toHaveBeenCalledTimes(1);
@@ -782,8 +782,8 @@ describe('세션 없는 활동 기록·알림(작업 공간 범위)', () => {
   test('초점이 없으면 미뤘다가 — 프로젝트 기록과 섞여도 여러 건이면 합쳐 한 번(단추 없음)', () => {
     const h = notifierHarness();
     h.state.attended = false;
-    h.notifier.reportWorkspace({ tool: 'scene_arrange', label: 'w' });
-    h.notifier.report({ session: {}, project: 'P', tool: 'scene_edit', label: 'p', changedCount: 1, targets: [] });
+    h.notifier.reportWorkspace({ tool: 'scene_manage', label: 'w' });
+    h.notifier.report({ session: {}, project: 'P', tool: 'scene_prompt_edit', label: 'p', changedCount: 1, targets: [] });
     expect(h.notifier.pendingCount()).toBe(2);
     h.state.attended = true;
     h.state.attend!();

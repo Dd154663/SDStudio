@@ -583,7 +583,7 @@ describe('씬 북마크 — setSceneBookmark 절대값', () => {
 });
 
 
-describe('씬 북마크 — setSceneBookmarkRecorded(절대값 — 에이전트 scene_arrange 의 bookmark)', () => {
+describe('씬 북마크 — setSceneBookmarkRecorded(절대값 — 에이전트 scene_manage 의 bookmark)', () => {
   test('다른 씬으로·변형 씬으로·풂: 토글과 같은 이름표, 되돌림·다시 실행, 돌려줌 = 이름표', async () => {
     const { service } = makeService();
     const { ops, bookmarks } = await makeOps();

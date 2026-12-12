@@ -8,9 +8,9 @@
 // A2 파트 1: 도구마다 parse(입력 검증)와 run(결과 만들기)으로 나눠 행동 정의(agentActions.ts)로 등록하고,
 // 접속점 규칙·실행 순서(agentEndpoint.ts)와 관문(agentGate.ts)을 거친다. 바깥 동작(목록·결과·오류 문구)은 A0 와 같다.
 //
-// A2 파트 2: scene_list·옛 scene_detail 에 개정 번호(revision — agentRevision.ts)를, 씬 상세에 조합 정보·없는 조각을 더했고
-// (기존 칸의 이름·뜻은 그대로), 새 읽기 셋(preset_detail·piece_list·옛 prompt_preview)은 agentPromptTools.ts 에 있다.
-// 2026-12-04 통폐합 1군: 씬 상세(names)·프롬프트 미리보기(names 하나 + preview)·씬 휴지통 목록(trash)은 scene_list 의 인자다.
+// A2 파트 2: scene_read·옛 scene_detail 에 개정 번호(revision — agentRevision.ts)를, 씬 상세에 조합 정보·없는 조각을 더했고
+// (기존 칸의 이름·뜻은 그대로), 새 읽기 셋(preset_read·piece_list·옛 prompt_preview)은 agentPromptTools.ts 에 있다.
+// 2026-12-04 통폐합 1군: 씬 상세(names)·프롬프트 미리보기(names 하나 + preview)·씬 휴지통 목록(trash)은 scene_read 의 인자다.
 
 import type { WordTag } from '../Tags';
 import { isComboVariant } from '../comboMode';
@@ -89,7 +89,7 @@ import { JOB_CANCEL_DEF, JOB_STATUS_DEF } from './agentJobs';
 import { PROJECT_BATCH_CREATE_DEF } from './agentProjectBatch';
 import { SCENE_WRITE_DEF } from './agentSceneWrite';
 import { CHARACTER_PRESET_WRITE_DEF } from './agentCharacterPresetWrite';
-import { IMAGE_ATTACH_DEF } from './agentImageAttach';
+import { IMAGE_ATTACH_DEF, INPAINT_IMAGE_DEF } from './agentImageAttach';
 import {
   accountFields,
   agentRemainingOfQueue,
@@ -344,7 +344,7 @@ export interface AgentProjectListSnapshot {
   characterPresets?: readonly { id: string; name: string; folder?: string }[];
   /** 전역 캐릭터 프리셋 목록이 메모리에 있는가(false = 아직 읽지 않았거나 읽기 실패 — characterPresets 가 비어 있을 수 있음) */
   characterPresetsLoaded?: boolean;
-  /** 글로벌 사전 세팅(preset_arrange 의 import_global 입력) — id·이름만. 메모리에 읽어 둔 것만(읽기를 부르지 않음). listRevision 재료 아님 */
+  /** 글로벌 사전 세팅(preset_manage 의 import_global 입력) — id·이름만. 메모리에 읽어 둔 것만(읽기를 부르지 않음). listRevision 재료 아님 */
   stylePresets?: readonly { id: string; name: string }[];
   /** 글로벌 사전 세팅 목록이 메모리에 있는가(false = 아직 읽지 않았거나 읽기 실패 — stylePresets 가 비어 있을 수 있음) */
   stylePresetsLoaded?: boolean;
@@ -439,7 +439,7 @@ export interface AgentReadDeps {
   sceneQueueRemain?(session: AgentSessionView, scene: AgentSceneView): number;
   /**
    * 덩어리 1 파트 1-3 — 이 프로젝트의 씬 휴지통 기록(trashService.getDeletedScenes(프로젝트 이름) 그대로 — 메모리에 읽어 둔 trash.json 기록을
-   * 읽기만, 폴더를 훑거나 파일을 쓰지 않는다. 시각은 실제 넣은 시각). 휴지통을 읽지 못했으면 던진다. 없으면 scene_list 의 trash·trash_restore 는
+   * 읽기만, 폴더를 훑거나 파일을 쓰지 않는다. 시각은 실제 넣은 시각). 휴지통을 읽지 못했으면 던진다. 없으면 scene_read 의 trash·trash_restore 는
    * 실행하지 않는다.
    */
   sceneBin?(session: AgentSessionView): readonly AgentBinnedSceneView[];
@@ -467,7 +467,7 @@ export interface AgentReadDeps {
   pieceBinPlan?(session: AgentSessionView, ids: readonly string[]): AgentPieceBinPlan;
   /**
    * 이 프로젝트의 사전 세팅·캐릭터 프리셋 휴지통(앱 쪽 models/agentPresetTrashApp.ts — 화면 휴지통과 같은 목록, 최근 삭제 순, 읽기만). 2026-12-12.
-   * 없으면 preset_detail 의 trash·trash_restore 의 target: preset·character_preset 은 실행하지 않는다.
+   * 없으면 preset_read 의 trash·trash_restore 의 target: preset·character_preset 은 실행하지 않는다.
    */
   presetBin?(session: AgentSessionView): readonly AgentPresetBinEntry[];
   /** 복원 때 이름이 겹칠 항목(같은 앱 쪽 파일 — 아무것도 바꾸지 않음, ids 순서대로 앞 항목이 차지할 이름도 셈) */
@@ -479,12 +479,12 @@ export interface AgentReadDeps {
   openProject?(name: string, signal?: AbortSignal): Promise<AgentProjectOpenOutcome>;
   /**
    * 빈 곳 메우기 1차 — 그 종류의 시드 그룹(앱 쪽 models/agentSceneMarkApp.ts — 화면 메뉴와 같은 listSceneSeedGroups, 읽기만).
-   * 없으면 scene_list 요약에 seedGroup 을 싣지 않고 scene_arrange 의 seed_group·seed_ungroup 은 실행하지 않는다.
+   * 없으면 scene_read 요약에 seedGroup 을 싣지 않고 scene_manage 의 seed_group·seed_ungroup 은 실행하지 않는다.
    */
   sceneSeedGroups?(session: AgentSessionView, type: 'scene' | 'inpaint'): readonly AgentSeedGroupView[];
   /**
    * 빈 곳 메우기 1차 — 이 프로젝트의 씬 북마크(전역 bookmarks.json — 앱 쪽 models/agentSceneMarkApp.ts, 읽기만). 없으면 undefined.
-   * 없으면 project_overview 의 sceneBookmark 는 null, scene_arrange 의 bookmark 는 실행하지 않는다.
+   * 없으면 project_overview 의 sceneBookmark 는 null, scene_manage 의 bookmark 는 실행하지 않는다.
    */
   sceneBookmark?(session: AgentSessionView): AgentSceneBookmarkView | undefined;
   /** config.modelVersion(읽기만). 모르면 undefined. */
@@ -555,7 +555,7 @@ export interface AgentReadDeps {
   jobs?: AgentJobsPort;
   /**
    * 묶음 4 — 생성 예약 창(넣기·빼기·에이전트 몫 조회·비용 추정·마지막 계정 값 — models/agentQueueApp.ts). 실제 값은 agentRuntime.ts 가 넣는다.
-   * 없으면 queue_edit 은 실행하지 않고, scene_list 의 cost 는 거부, 읽기의 에이전트 몫은 0·계정 칸은 null.
+   * 없으면 queue_edit 은 실행하지 않고, scene_read 의 cost 는 거부, 읽기의 에이전트 몫은 0·계정 칸은 null.
    */
   queueOps?: AgentQueuePort;
   /**
@@ -565,12 +565,12 @@ export interface AgentReadDeps {
   queueRunOps?: AgentQueueRunPort;
   /**
    * 묶음 5 파트 1 — 생성 이미지 보기 창(이미지 폴더 경로·이미지 북마크·순위 읽기, 원본을 직접 읽어 캔버스로 줄인 JPEG·생성 정보 —
-   * models/agentImageViewApp.ts, 파일·캐시를 쓰지 않음). 없으면 image_view 는 실행하지 않고, scene_list 의 images 는 폴더·북마크·순위 없이.
+   * models/agentImageViewApp.ts, 파일·캐시를 쓰지 않음). 없으면 image_view 는 실행하지 않고, scene_read 의 images 는 폴더·북마크·순위 없이.
    */
   imageView?: AgentImageViewPort;
   /**
    * 묶음 5 파트 2 — 그 씬의 이미지 휴지통(앱 쪽 models/agentImageTrashApp.ts — 화면 휴지통 탭과 같은 getTrashImages, 읽기만. 시각은 실제 넣은 시각).
-   * 읽지 못했으면 던진다. 없으면 scene_list 의 trash + names·trash_restore 의 target: image 는 실행하지 않는다.
+   * 읽지 못했으면 던진다. 없으면 scene_read 의 trash + names·trash_restore 의 target: image 는 실행하지 않는다.
    */
   imageBin?(session: AgentSessionView, scene: AgentSceneView): Promise<readonly AgentBinnedImageView[]>;
 }
@@ -724,7 +724,7 @@ function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: Age
   const seedGroup = seedLabels?.get(scene.name);
   if (seedGroup !== undefined) {
     base.seedGroup = seedGroup.label;
-    // 그룹 시드 값(있을 때만 — scene_arrange 의 seed_set·seed_clear 로 바꾼다)
+    // 그룹 시드 값(있을 때만 — scene_manage 의 seed_set·seed_clear 로 바꾼다)
     if (seedGroup.seed !== undefined) base.groupSeed = seedGroup.seed;
   }
   // 묶음 4 — 그 씬에 남은 예약(queued)과 그중 에이전트 몫(queuedByAgent). 0 이면 싣지 않는다
@@ -775,7 +775,7 @@ interface SceneSummaryListInput {
 }
 
 /**
- * scene_list 의 네 가지 부르는 법(2026-12-04 통폐합 1군) — 요약 목록 / names = 상세(옛 scene_detail) / names 하나 + preview = 프롬프트
+ * scene_read 의 네 가지 부르는 법(2026-12-04 통폐합 1군) — 요약 목록 / names = 상세(옛 scene_detail) / names 하나 + preview = 프롬프트
  * 미리보기(옛 prompt_preview) / trash = 씬 휴지통 목록(옛 trash_list). 갈래마다 속 처리기는 종전 그대로다.
  */
 type SceneListInput =
@@ -970,10 +970,10 @@ function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: 
 const SCENE_TEXT_KEYS = ['slots', 'sceneUC', 'sceneCharacterPrompts', 'sceneCharacterUC', 'preset'] as const;
 
 export const SCENE_DETAIL_NOT_INCLUDED_NOTE =
-  '결과 크기 상한 때문에 notIncluded 의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_list(names)를 다시 부르세요.';
+  '결과 크기 상한 때문에 notIncluded 의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_read(names)를 다시 부르세요.';
 
 /**
- * 씬 상세(scene_list 의 names — 씬 하나여도 이 모양) — 준 순서대로 싣다가 크기 상한을 넘게 되면 멈추고 나머지 이름을 notIncluded 로
+ * 씬 상세(scene_read 의 names — 씬 하나여도 이 모양) — 준 순서대로 싣다가 크기 상한을 넘게 되면 멈추고 나머지 이름을 notIncluded 로
  * (조용히 자르지 않음).
  */
 function sceneDetailMany(
@@ -1134,15 +1134,15 @@ function readAction<I>(
 /**
  * 실제 등록부: 읽기(AGENT_TOOL_NAMES 순서) 뒤에 쓰기 도구들(agentWriteTools.ts), 그 뒤에 나중에 더한 도구를 더한 순서대로.
  * A4 파트 6 의 읽기 도구 prompt_search(agentPromptSearch.ts)는 쓰기 도구들 뒤에 둔다.
- * 2026-12-04 통폐합 1군 — 옛 scene_detail·prompt_preview·trash_list 는 scene_list 의 인자로, 옛 project_duplicate 는 project_create 의
+ * 2026-12-04 통폐합 1군 — 옛 scene_detail·prompt_preview·trash_list 는 scene_read 의 인자로, 옛 project_duplicate 는 project_create 의
  * 인자로 합쳐 등록부에서 뺐다(남은 도구의 상대 순서는 그대로, 옛 이름을 받는 별칭은 없다).
  */
 export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   // 시작 도구 묶음 — queue.agentRun 의 스위치 칸(enabled)은 호출 문맥(ctx.generation — main 이 채움)에서
   { ...readAction('project_overview', parseProjectOverview, projectOverview), run: (input, ctx) => projectOverview(input, ctx.deps, ctx.generation) },
-  readAction('scene_list', parseSceneList, sceneListRun),
+  readAction('scene_read', parseSceneList, sceneListRun),
   readAction('tag_search', parseTagSearch, tagSearch),
-  readAction('preset_detail', parsePresetDetailRequest, presetDetailRun),
+  readAction('preset_read', parsePresetDetailRequest, presetDetailRun),
   // 2026-12-08 — trash: true = 이 프로젝트의 조각 휴지통(agentPieceBin.ts), 아니면 종전 목록 그대로
   readAction('piece_list', parsePieceListRequest, pieceListRun),
   ...AGENT_WRITE_ACTIONS,
@@ -1150,7 +1150,7 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   PROMPT_SEARCH_DEF,
   // A4 파트 7 — 모두 바꾸기(쓰기 도구, 종류 edit)도 맨 뒤에 붙인다(같은 이유)
   PROMPT_REPLACE_DEF,
-  // 덩어리 1 파트 1-3 — 씬 삭제(종류 delete·휴지통행)·되살리기(edit), 맨 뒤에 이 순서로(같은 이유 — 휴지통 목록은 scene_list 의 trash)
+  // 덩어리 1 파트 1-3 — 씬 삭제(종류 delete·휴지통행)·되살리기(edit), 맨 뒤에 이 순서로(같은 이유 — 휴지통 목록은 scene_read 의 trash)
   SCENE_DELETE_DEF,
   TRASH_RESTORE_DEF,
   // 묶음 3 — 작업 공간 읽기(프로젝트·폴더 목록), 맨 뒤(같은 이유)
@@ -1182,6 +1182,8 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   IMAGE_MARK_DEF,
   // 생성 이미지로 새것 만들기(종류 create — 복제·다른 씬으로 복사·새 변형 씬, 되돌리기 1항목), 맨 뒤에(같은 이유)
   IMAGE_USE_DEF,
+  // 변형 씬의 원본 이미지·마스크·Focused 영역(종류 edit — image_attach 의 옛 variant 칸에서 분리, 2026-12-12), 맨 뒤에(같은 이유)
+  INPAINT_IMAGE_DEF,
 ]);
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */

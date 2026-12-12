@@ -2,7 +2,7 @@
 // 실제 객체(Session·워크플로 프리셋)·실제 되돌리기 서비스·실제 실행기 배선(agentWriteRuntime)으로 확인한다(agentPresetCharacterOrder.test.ts 와 같은 방식).
 //   · 정하기·비우기(null → undefined, 화면 NullIntInput 과 같음)·생략·같은 값(바뀐 것 없음), edits 와 함께 1항목, 되돌리기
 //   · 화면과 같은 검사(1~MAX_NAI_SEED 정수 — 0 이하는 받지 않음), 그림체 카드 화면 작업 종류·시드 칸 없는 종류 거부
-//   · preset_detail 의 values.shared.seed 로 보이고 개정 번호의 재료, 계획 모드 불변, 확인 창 글, 옛 모양 그대로
+//   · preset_read 의 values.shared.seed 로 보이고 개정 번호의 재료, 계획 모드 불변, 확인 창 글, 옛 모양 그대로
 
 const mockDict: Record<string, any> = {};
 jest.mock('..', () => ({
@@ -98,7 +98,7 @@ function call(deps: AgentReadDeps, args: unknown, opts: { mode?: AgentPermission
 }
 
 async function detail(deps: AgentReadDeps, args: Record<string, unknown> = {}) {
-  return data(await runAgentTool('preset_detail', args, deps));
+  return data(await runAgentTool('preset_read', args, deps));
 }
 
 beforeEach(() => {
@@ -110,7 +110,7 @@ afterEach(() => {
 });
 
 describe('preset_edit — seed(공용 설정의 시드)', () => {
-  test('정하기·같은 값·비우기(null → undefined)·이미 빈 것 비우기 — preset_detail 에 보이고, 되돌리기 한 번에 처음과 같음', async () => {
+  test('정하기·같은 값·비우기(null → undefined)·이미 빈 것 비우기 — preset_read 에 보이고, 되돌리기 한 번에 처음과 같음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, shared } = makeSession();

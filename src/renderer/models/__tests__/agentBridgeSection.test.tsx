@@ -494,7 +494,7 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     await act(async () => {
       agentActivityLog.add({
         project: '프로젝트',
-        tool: 'scene_edit',
+        tool: 'scene_prompt_edit',
         label: '에이전트: 씬 프롬프트 편집: A',
         changedCount: 2,
         targets: ['A'],
@@ -510,10 +510,10 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     expect(rows()[0].textContent).toMatch(/\d\d:\d\d/);
     expect(container.textContent).toContain(AGENT_ACTIVITY_TEXT.recentNote);
     await act(async () => {
-      agentActivityLog.add({ project: '프로젝트', tool: 'batch_insert', label: '에이전트: 일괄 삽입 3개 씬', changedCount: 3, targets: ['A', 'B', 'C'] });
+      agentActivityLog.add({ project: '프로젝트', tool: 'prompt_insert', label: '에이전트: 일괄 삽입 3개 씬', changedCount: 3, targets: ['A', 'B', 'C'] });
     });
     expect(rows()).toHaveLength(2);
-    expect(rows()[0].getAttribute('data-agent-activity')).toBe('batch_insert');
+    expect(rows()[0].getAttribute('data-agent-activity')).toBe('prompt_insert');
     const list = q('[data-agent-activity-list]')!;
     expect(list.querySelectorAll('button')).toHaveLength(0);
     expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
@@ -584,7 +584,7 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
       agentActivityLog.items = [];
     });
     await act(async () => {
-      agentActivityLog.add({ project: 'P', tool: 'scene_edit', label: '에이전트: x', changedCount: 1, targets: ['A'] });
+      agentActivityLog.add({ project: 'P', tool: 'scene_prompt_edit', label: '에이전트: x', changedCount: 1, targets: ['A'] });
     });
     await act(async () => root.render(<ConfigAgentTab />));
     await openSection(AGENT_SECTION_TEXT.permissionSection);

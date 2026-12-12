@@ -116,7 +116,7 @@ function steps(
       h.log.push(`failure:${(error as Error).message}`);
       return { content: [{ type: 'text', text: `실패 ${PARTIAL_CHANGE_NOTE}` }], isError: true };
     },
-    activity: (_plan, outcome) => ({ tool: 'scene_edit', label: `에이전트: ${outcome.value}`, changedCount: 1, targets: ['씬'] }),
+    activity: (_plan, outcome) => ({ tool: 'scene_prompt_edit', label: `에이전트: ${outcome.value}`, changedCount: 1, targets: ['씬'] }),
     ...over,
   };
 }
@@ -156,7 +156,7 @@ describe('executeAsyncWrite — 순서', () => {
     expect(textOf(r)).toBe('done');
     expect(h.log.slice(-4)).toEqual(['service:done', 'record', 'flushHidden', 'report:v:true']);
     expect(h.recorded).toEqual([
-      { tool: 'scene_edit', label: '에이전트: v', changedCount: 1, targets: ['씬'], session, project: '프로젝트' },
+      { tool: 'scene_prompt_edit', label: '에이전트: v', changedCount: 1, targets: ['씬'], session, project: '프로젝트' },
     ]);
   });
 
@@ -395,7 +395,7 @@ describe('동기 길(executeWrite)은 그대로 — 같은 확인 함수를 쓴�
       },
       hasChanges: () => true,
       targets: () => ({ scenes: [], workflow: false }),
-      activity: () => ({ tool: 'scene_edit', label: 'l', changedCount: 1, targets: [] }),
+      activity: () => ({ tool: 'scene_prompt_edit', label: 'l', changedCount: 1, targets: [] }),
     };
     await executeWrite(h.ctx, s, false);
     expect(h.log).toEqual([

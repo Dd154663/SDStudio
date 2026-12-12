@@ -451,9 +451,9 @@ describe('project_create — 정의', () => {
     // 그 뒤에 묶음 3 의 폴더 정리(복제는 source 인자 — 2026-12-04 통폐합 1군)
     // 그 뒤에 생성 씬 내용 통째로 쓰기(맨 뒤)
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(tools.slice(-13)).toEqual(['project_create', 'project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_use']);
-    // image_use 를 더해 32
-    expect(AGENT_ACTIONS.defs).toHaveLength(32);
+    expect(tools.slice(-14)).toEqual(['project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
+    // image_derive 를 더해 32
+    expect(AGENT_ACTIONS.defs).toHaveLength(33);
     // 만들기·복제 모두 받는 평평한 스키마 — name 은 만들기에서만 필수라 required 에 두지 않는다(parse 가 본다)
     expect(Object.keys((PROJECT_CREATE_DEF.inputSchema as any).properties)).toEqual(['name', 'folder', 'template', 'source', 'includeImages', 'sceneTemplate']);
     expect((PROJECT_CREATE_DEF.inputSchema as any).required).toBeUndefined();
@@ -621,7 +621,7 @@ describe('알림 — 만들기 기록은 새 문구, 되돌리기 단추 없음(
       undo: () => {},
     });
     n.reportWorkspace({ tool: 'project_create', label: projectCreateLabel('새 것'), createdProject: '새 것' });
-    n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 프로젝트 만들기: A' });
+    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 프로젝트 만들기: A' });
     expect(notes).toEqual([
       { text: '에이전트가 만들었습니다: 프로젝트 「새 것」' },
       { text: AGENT_ACTIVITY_TEXT.singleNoButton('프로젝트 만들기: A') },
@@ -646,9 +646,9 @@ describe('알림 — 만들기 기록은 새 문구, 되돌리기 단추 없음(
       undo: () => {},
     });
     n.reportWorkspace({ tool: 'project_create', label: projectCreateLabel('가'), createdProject: '가' });
-    n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 1개' });
+    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 1개' });
     n.reportWorkspace({ tool: 'project_create', label: projectDuplicateLabel('A', '나'), createdProject: '나' });
-    n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 2개' });
+    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 2개' });
     expect(notes).toEqual([]);
     here = true;
     wake?.();

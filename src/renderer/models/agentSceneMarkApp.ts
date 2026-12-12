@@ -1,4 +1,4 @@
-// AI 에이전트 — scene_arrange 의 시드 그룹(seed_group·seed_ungroup)·씬 북마크(bookmark)와 그 읽기를 실제 앱에 잇는 곳
+// AI 에이전트 — scene_manage 의 시드 그룹(seed_group·seed_ungroup)·씬 북마크(bookmark)와 그 읽기를 실제 앱에 잇는 곳
 // (models/agent 의 순수 파일은 씬 meta·전역 북마크 파일·기록 함수를 모른다).
 //
 // 부르는 쪽: 실행기(agent/agentWriteRuntime.ts — 쓰기)와 읽기 배선(agent/agentRuntime.ts — 읽기)뿐.

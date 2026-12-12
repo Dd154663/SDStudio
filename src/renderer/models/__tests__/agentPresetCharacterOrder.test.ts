@@ -1,4 +1,4 @@
-// AI 에이전트 빈 곳 메우기 1차 — preset_detail 의 기본 캐릭터 order(화면 순서)·preset_edit 의 character_order(기본 캐릭터 순서 바꾸기)를
+// AI 에이전트 빈 곳 메우기 1차 — preset_read 의 기본 캐릭터 order(화면 순서)·preset_edit 의 character_order(기본 캐릭터 순서 바꾸기)를
 // 실제 객체(Session·워크플로 프리셋)·실제 되돌리기 서비스·실제 실행기 배선(agentWriteRuntime)으로 확인한다(agentWriteTools.test.ts 와 같은 방식).
 //   · 읽기의 order 가 화면 순서(getOrderedBaseCharacterPrompts — 그림체 → 공용, order 우선)와 같음
 //   · 순서 바꾸기 = 화면의 reorderBaseCharacterPrompts 와 같은 값(항목마다 {...item, order} 새 객체), 한 호출 = 1항목, 되돌리기
@@ -111,7 +111,7 @@ function call(deps: AgentReadDeps, args: unknown, opts: { mode?: AgentPermission
 }
 
 async function detail(deps: AgentReadDeps, args: Record<string, unknown> = {}) {
-  return data(await runAgentTool('preset_detail', args, deps));
+  return data(await runAgentTool('preset_read', args, deps));
 }
 
 /** 읽기의 characters 를 order 순으로 [source, index, prompt] */
@@ -133,7 +133,7 @@ afterEach(() => {
   flushSceneFieldEdit();
 });
 
-describe('preset_detail — 기본 캐릭터 order', () => {
+describe('preset_read — 기본 캐릭터 order', () => {
   test('order 가 없는 옛 프로젝트 = 그림체 → 공용 순서, order 가 있으면 그 순서(화면의 getOrderedBaseCharacterPrompts 와 같음)', async () => {
     const deps = depsWith(makeService());
     const { preset, shared } = makeSession();

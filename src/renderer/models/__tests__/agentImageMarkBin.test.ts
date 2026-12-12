@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 5 파트 2 — image_mark·delete 의 target: 'image'·trash_restore 의 target: 'image'·scene_list 의 trash + names 를
+// AI 에이전트 묶음 5 파트 2 — image_mark·delete 의 target: 'image'·trash_restore 의 target: 'image'·scene_read 의 trash + names 를
 // 실제 객체(Session·Scene)·실제 되돌리기 서비스·실제 실행기 배선(agentWriteRuntime)으로 확인한다. 앱 쪽 파일(agentImageTrashApp)만 가짜로 바꾼다
 // (파일 이동 대신 imageMap·휴지통 목록을 메모리에서 옮기고, 표시는 실제 markImagesRecorded 에 가짜 ops 를 넘긴다).
 //   · 입력 검사(갈래마다 칸·옛 갈래의 글 그대로)·권한 모드(지우기는 자동에서만, 표시·되살리기는 편집 자동부터, 계획은 미리보기만)
@@ -292,10 +292,10 @@ describe('입력 검사', () => {
     expect({ kind: IMAGE_MARK_DEF.kind, hc: IMAGE_MARK_DEF.humanConfirm, rec: IMAGE_MARK_DEF.recovery }).toEqual({ kind: 'edit', hc: false, rec: 'undo' });
     expect(IMAGE_MARK_DEF.description.length).toBeLessThanOrEqual(600);
     for (const d of [IMAGE_MARK_DEF, SCENE_DELETE_DEF, TRASH_RESTORE_DEF]) expect(d.description.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['씬 북마크(scene_arrange)', '프로젝트 즐겨찾기(project_folder)', '절대값', '되돌리기 한 번']) {
+    for (const phrase of ['씬 북마크(scene_manage)', '프로젝트 즐겨찾기(project_manage)', '절대값', '되돌리기 한 번']) {
       expect(IMAGE_MARK_DEF.description).toContain(phrase);
     }
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-2)).toEqual(['image_mark', 'image_use']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-3)).toEqual(['image_mark', 'image_derive', 'inpaint_image']);
   });
 });
 
@@ -499,11 +499,11 @@ describe('delete 의 target: image', () => {
 describe('trash_restore 의 target: image 와 휴지통 목록', () => {
   async function binned(deps: AgentReadDeps) {
     await call(deps, 'delete', { target: 'image', scenes: ['A', 'C'] });
-    const list = data(await runAgentTool('scene_list', { trash: true, names: ['A', 'C', 'Q'] }, deps));
+    const list = data(await runAgentTool('scene_read', { trash: true, names: ['A', 'C', 'Q'] }, deps));
     return list;
   }
 
-  test('scene_list 의 trash + names: 씬마다 최근 먼저·trashedAt·byAgent·쪽 나누기·없는 씬', async () => {
+  test('scene_read 의 trash + names: 씬마다 최근 먼저·trashedAt·byAgent·쪽 나누기·없는 씬', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const list = await binned(deps);
@@ -514,7 +514,7 @@ describe('trash_restore 의 target: image 와 휴지통 목록', () => {
     ]);
     expect(list.items[0].images[0]).toEqual({ name: 'a4.png', trashedAt: iso(mockApp.bins.get('A')!.find((x) => x.filename === 'a4.png')!.deletedAt), byAgent: true });
     expect(list.notFound.map((x: any) => x.name)).toEqual(['Q']);
-    const page = data(await runAgentTool('scene_list', { trash: true, names: ['A'], offset: 1, limit: 1 }, deps));
+    const page = data(await runAgentTool('scene_read', { trash: true, names: ['A'], offset: 1, limit: 1 }, deps));
     expect(page.items[0]).toMatchObject({ offset: 1, nextOffset: 2, images: [{ name: 'a3.png' }] });
   });
 

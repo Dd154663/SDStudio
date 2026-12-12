@@ -1,4 +1,4 @@
-// AI 에이전트 A4 파트 2 — combo_edit(조합 구조 편집)를 실제 객체(Session·Scene·InpaintScene·PromptPiece)·실제 되돌리기
+// AI 에이전트 A4 파트 2 — scene_slots_edit(조합 구조 편집)를 실제 객체(Session·Scene·InpaintScene·PromptPiece)·실제 되돌리기
 // 서비스(UndoService)·실제 실행기 배선(agentWriteRuntime)으로 확인한다. 무거운 index.ts 는 mock(agentWriteTools.test.ts 와 같은 방식).
 //   · 연산 각각·순서의 뜻·한 호출 = 되돌리기 1항목·전부 아니면 전무·개정 번호·빈 조합의 첫 조각·첫 조각 삭제 거부·열 사라짐
 //   · 계획 모드(MobX spy 변경 0)·편집 창/입력 중 거부·작성 방식(엄격)·변형 씬·slots 말고는 안 바뀜
@@ -198,7 +198,7 @@ function call(
 ) {
   return callEndpointAction(
     AGENT_ACTIONS,
-    opts.name ?? 'combo_edit',
+    opts.name ?? 'scene_slots_edit',
     args,
     { platform: 'desktop', deps, write: okWrite, ...(opts.promptStyle ? { promptStyle: opts.promptStyle } : {}) },
     opts.mode ?? 'edit-auto',
@@ -207,7 +207,7 @@ function call(
 }
 
 async function revOf(deps: AgentReadDeps, type: 'scene' | 'inpaint', name: string): Promise<string> {
-  return data(await runAgentTool('scene_list', { type, names: [name] }, deps)).items[0].revision;
+  return data(await runAgentTool('scene_read', { type, names: [name] }, deps)).items[0].revision;
 }
 
 const prompts = (sc: { slots: PromptPiece[][] }) => sc.slots.map((c) => c.map((p) => p.prompt));
@@ -233,7 +233,7 @@ afterEach(() => {
   resetEditingScenesForTest();
 });
 
-describe('combo_edit — 연산 각각', () => {
+describe('scene_slots_edit — 연산 각각', () => {
   test('열 추가·조각 추가(text)·복제·이름·캐릭터 칸 추가/삭제', async () => {
     const { service } = harness();
     const { a } = makeSession();
@@ -313,7 +313,7 @@ describe('combo_edit — 연산 각각', () => {
   });
 });
 
-describe('combo_edit — 되돌리기·전부 아니면 전무·개정 번호', () => {
+describe('scene_slots_edit — 되돌리기·전부 아니면 전무·개정 번호', () => {
   test('한 호출 = 되돌리기 1항목(「에이전트: 조합 편집: A」), 한 번에 toJSON 이 처음과 같다, 새 번호 = 읽기 도구의 번호', async () => {
     const { service } = harness();
     const { s } = makeSession();
@@ -412,7 +412,7 @@ describe('combo_edit — 되돌리기·전부 아니면 전무·개정 번호', 
   });
 });
 
-describe('combo_edit — 빈 조합·첫 조각', () => {
+describe('scene_slots_edit — 빈 조합·첫 조각', () => {
   test('생성 씬 [] · [[]] → 편집 창과 같은 빈 첫 조각을 먼저 만든다(첫 조각 만들기만 / 그 뒤 연산)', async () => {
     const { service } = harness();
     const { s, empty, emptyCol } = makeSession();
@@ -431,12 +431,12 @@ describe('combo_edit — 빈 조합·첫 조각', () => {
     expect(prompts(emptyCol)).toEqual([[''], ['smile']]);
     await service.undo(s);
     expect(emptyCol.slots.map((c) => c.length)).toEqual([0]);
-    // 조각이 생긴 뒤에는 scene_edit 로 첫 조각의 글을 고친다(빈 조합 거부 문구가 combo_edit 를 가리킴)
-    expect(EMPTY_COMBO_REASON).toContain("combo_edit 의 op 'create_first_piece'");
+    // 조각이 생긴 뒤에는 scene_prompt_edit 로 첫 조각의 글을 고친다(빈 조합 거부 문구가 scene_slots_edit 를 가리킴)
+    expect(EMPTY_COMBO_REASON).toContain("scene_slots_edit 의 op 'create_first_piece'");
     const r3 = await call(
       deps,
       { edits: [{ name: 'E', revision: await revOf(deps, 'scene', 'E'), target: 'piece_prompt', column: 0, row: 0, text: 'grin' }] },
-      { name: 'scene_edit' },
+      { name: 'scene_prompt_edit' },
     );
     expect(r3.isError).toBeFalsy();
     expect(prompts(empty)).toEqual([['grin']]);
@@ -485,7 +485,7 @@ describe('combo_edit — 빈 조합·첫 조각', () => {
   });
 });
 
-describe('combo_edit — 계획 모드·충돌·작성 방식', () => {
+describe('scene_slots_edit — 계획 모드·충돌·작성 방식', () => {
   test('계획 모드: 바뀔 연산과 조합 요약만, 값·기록 그대로(MobX spy 변경 0)', async () => {
     const { service } = harness();
     const { s } = makeSession();
@@ -575,7 +575,7 @@ describe('combo_edit — 계획 모드·충돌·작성 방식', () => {
     expect({ ...recs[0], session: undefined }).toEqual({
       session: undefined,
       project: '프로젝트',
-      tool: 'combo_edit',
+      tool: 'scene_slots_edit',
       label: '에이전트: 조합 편집: A',
       changedCount: 2,
       targets: ['A'],
@@ -588,7 +588,7 @@ describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도�
   /** SceneEditor 가 하는 대로: editSlots(= editSceneFields(['slots'])) 안에서 comboSlotOps 함수를 부른다 */
   const makeSlotPiece = (init: SlotPieceInit) => PromptPiece.fromJSON({ ...init, id: uuidv4() });
 
-  test('같은 일을 화면 경로(되돌리기 1항목씩)와 combo_edit(1항목)로 하면 slots 가 같다', async () => {
+  test('같은 일을 화면 경로(되돌리기 1항목씩)와 scene_slots_edit(1항목)로 하면 slots 가 같다', async () => {
     const { service } = harness();
     const { s } = makeSession();
     const deps = depsWith(service);
@@ -631,7 +631,7 @@ describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도�
 describe('확인 창 글·도구 정의', () => {
   test('연산을 사람이 읽는 줄로(5줄까지, 나머지는 「외 N건」), 바뀌지 않는 연산은 뺀다', () => {
     const t = buildAgentConfirmText({
-      tool: 'combo_edit',
+      tool: 'scene_slots_edit',
       summary: '「A」 씬의 조합 구조 편집 7개 연산',
       preview: {
         firstPieceCreated: false,
@@ -662,7 +662,7 @@ describe('확인 창 글·도구 정의', () => {
         '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
       ].join('\n\n'),
     );
-    const first = buildAgentConfirmText({ tool: 'combo_edit', summary: 's', preview: { firstPieceCreated: true, ops: [] }, seconds: 45 });
+    const first = buildAgentConfirmText({ tool: 'scene_slots_edit', summary: 's', preview: { firstPieceCreated: true, ops: [] }, seconds: 45 });
     expect(first).toContain('· 빈 조합에 첫 조각 만들기');
   });
 
@@ -673,7 +673,7 @@ describe('확인 창 글·도구 정의', () => {
     const requests: AgentConfirmRequest[] = [];
     const r = await callEndpointAction(
       AGENT_ACTIONS,
-      'combo_edit',
+      'scene_slots_edit',
       { name: 'A', revision: await revOf(deps, 'scene', 'A'), ops: [{ op: 'remove_piece', column: 0, row: 1 }] },
       {
         platform: 'desktop',
@@ -694,15 +694,15 @@ describe('확인 창 글·도구 정의', () => {
     expect(service.entries(s).past).toHaveLength(1);
   });
 
-  test('설명: 읽기 → revision, 순서 규칙, scene_edit 안내, 공통 규칙은 서버 안내문, 스키마 금지 낱말 없음', () => {
-    const def = AGENT_ACTIONS.find('combo_edit')!;
+  test('설명: 읽기 → revision, 순서 규칙, scene_prompt_edit 안내, 공통 규칙은 서버 안내문, 스키마 금지 낱말 없음', () => {
+    const def = AGENT_ACTIONS.find('scene_slots_edit')!;
     expect(def.kind).toBe('edit');
     expect(def.description).toBe(COMBO_EDIT_DESCRIPTION);
     // 2026-12-05 설명 다시 보기 — 개정 번호의 출처, 연산마다 쓰는 칸, 열이 사라지는 조건(앞 연산 뒤 기준은 서버 안내문의 공통 규칙)
-    expect(def.description).toContain('revision = scene_list 의 names');
+    expect(def.description).toContain('revision = scene_read 의 names');
     expect(def.description).toContain('add_piece(column, text?)');
     expect(def.description).toContain('열의 마지막 조각을 지우면 열도 사라집니다');
-    expect(def.description).toContain('글·켬끔은 scene_edit');
+    expect(def.description).toContain('글·켬끔은 scene_prompt_edit');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');

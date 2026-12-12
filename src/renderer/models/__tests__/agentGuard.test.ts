@@ -226,13 +226,13 @@ const AGENT_FILES = [
   'agentBatchInsertTool.ts',
   'agentBridge.ts',
   'agentCharacterPresetWrite.ts', // 프로젝트 캐릭터 프리셋 읽기·쓰기 character_preset_write(순수 — 대입은 실행기 applyCharacterPresetWrite 로만)
-  'agentImageView.ts', // 묶음 5 파트 1 — 생성 이미지 보기 image_view·scene_list 의 images(순수 — 고르기·시트 나누기·격자·상한 셈, 읽기·그리기는 deps.imageView → 폴더 밖 models/agentImageViewApp.ts)
-  'agentImageBin.ts', // 묶음 5 파트 2 — 이미지 휴지통 delete·trash_restore 의 target: image, scene_list 의 trash + names(순수 — 옮기기·되살리기는 실행기 openImageBin·bringBackImages, 목록은 deps.imageBin → 폴더 밖 models/agentImageTrashApp.ts)
+  'agentImageView.ts', // 묶음 5 파트 1 — 생성 이미지 보기 image_view·scene_read 의 images(순수 — 고르기·시트 나누기·격자·상한 셈, 읽기·그리기는 deps.imageView → 폴더 밖 models/agentImageViewApp.ts)
+  'agentImageBin.ts', // 묶음 5 파트 2 — 이미지 휴지통 delete·trash_restore 의 target: image, scene_read 의 trash + names(순수 — 옮기기·되살리기는 실행기 openImageBin·bringBackImages, 목록은 deps.imageBin → 폴더 밖 models/agentImageTrashApp.ts)
   'agentImageMark.ts', // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 image_mark(순수 — 절대값 대입은 실행기 markImages 로만)
-  'agentImageUse.ts', // 생성 이미지로 새것 만들기 image_use(순수 — 복사·읽기·저장·등록은 실행기 makeImageCopies·variantRead·variantStore·variantAssign 로만)
+  'agentImageUse.ts', // 생성 이미지로 새것 만들기 image_derive(순수 — 복사·읽기·저장·등록은 실행기 makeImageCopies·variantRead·variantStore·variantAssign 로만)
   'agentMaskRects.ts', // 마스크 사각형 비율 → 원본 픽셀(순수 — 그리기는 폴더 밖 models/maskRectImage.ts)
   'agentImageAttach.ts', // 이미지 붙이기 image_attach(순수 — 읽기·저장·대입은 실행기 imageAttachRead·imageAttachStore·imageAttachAssign 로만)
-  'agentImageAttachVariant.ts', // image_attach 의 variant — 변형 씬의 원본 이미지·마스크·Focused 영역(순수 — 살피기·저장·대입은 실행기 variantAttachInspect·variantAttachStoreImage·variantAttachStoreMask·variantAttachAssign 로만)
+  'agentImageAttachVariant.ts', // inpaint_image — 변형 씬의 원본 이미지·마스크·Focused 영역(순수 — 살피기·저장·대입은 실행기 variantAttachInspect·variantAttachStoreImage·variantAttachStoreMask·variantAttachAssign 로만)
   'agentComboEdit.ts',
   'agentConfirm.ts',
   'agentEndpoint.ts',
@@ -241,7 +241,7 @@ const AGENT_FILES = [
   'agentPieceEdit.ts',
   'agentPieceBin.ts', // 조각 휴지통 — delete·trash_restore 의 target: piece 갈래와 piece_list 의 trash(순수 — 보내기·되살리기는 실행기 binPiece·bringBackPieces, 읽기는 deps.pieceBin 으로만)
   'agentPresetArrange.ts',
-  'agentPresetBin.ts', // 사전 세팅·캐릭터 프리셋 휴지통 — delete·trash_restore 의 target: preset·character_preset 갈래와 preset_detail 의 trash(순수 — 보내기·되살리기는 실행기 binPresets·binCharacterPresets·bringBackPresets, 읽기는 deps.presetBin 으로만)
+  'agentPresetBin.ts', // 사전 세팅·캐릭터 프리셋 휴지통 — delete·trash_restore 의 target: preset·character_preset 갈래와 preset_read 의 trash(순수 — 보내기·되살리기는 실행기 binPresets·binCharacterPresets·bringBackPresets, 읽기는 deps.presetBin 으로만)
   'agentPresetEdit.ts',
   'agentProjectList.ts', // 묶음 3 — 작업 공간 읽기 project_list(순수 — 스냅숏은 deps.projectList, 잠금은 deps.projectOpenElsewhere 로만)
   'agentProjectOpen.ts', // 묶음 3 — 이 창의 프로젝트 바꾸기 project_open(순수 — 전환은 deps.openProject 로만)
@@ -316,12 +316,12 @@ const PURE_MODULES = [
   'renderer/models/artistTags.ts', // 작가 태그 글자 규칙
   'renderer/models/batchCreatePlan.ts', // 일괄 생성의 조합·이름 규칙(묶음 3 파트 3-7 — 사람의 일괄 생성 탭과 project_batch_create 가 함께 쓰는 단일 출처, 불러오는 것 없음)
   'renderer/models/comboMode.ts', // 조합 모드 판정(불러오는 것 없음)
-  'renderer/models/comboSlotOps.ts', // 조합 구조 계산(A4 파트 2 — 화면의 조합 에디터와 combo_edit 가 함께 쓰는 단일 출처)
+  'renderer/models/comboSlotOps.ts', // 조합 구조 계산(A4 파트 2 — 화면의 조합 에디터와 scene_slots_edit 가 함께 쓰는 단일 출처)
   'renderer/models/comboPieceDuplicate.ts', // 조각 복제 계획(comboSlotOps 가 불러옴)
-  'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate·scene_arrange 의 복제 — nameInput 에서 옮김)
+  'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate·scene_manage 의 복제 — nameInput 에서 옮김)
   'renderer/models/nameRules.ts', // 이름 검사 validateName(A4 파트 3 — 화면과 같은 함수, nameInput 에서 옮김)
   'renderer/models/pieceLibraryOps.ts', // 조각 그룹·조각 추가의 처음 값·자리·이름 규칙(A4 파트 5 — 화면의 조각 편집 창과 piece_edit 가 함께 쓰는 단일 출처)
-  'renderer/models/presetArrange.ts', // 사전 세팅 추가·복제·이름 규칙(A4 파트 4 — 화면의 사전 세팅 편집기와 preset_arrange 가 함께 쓰는 단일 출처)
+  'renderer/models/presetArrange.ts', // 사전 세팅 추가·복제·이름 규칙(A4 파트 4 — 화면의 사전 세팅 편집기와 preset_manage 가 함께 쓰는 단일 출처)
   'renderer/models/promptAutocomplete.ts', // 자동완성 낱말 다듬기
   'renderer/models/promptCommentSyntax.ts', // 주석 문법
   'renderer/models/promptFind.ts', // 찾기 일치(A4 파트 6 prompt_search 의 text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수, 불러오는 것 = promptTagMatch)
@@ -330,7 +330,7 @@ const PURE_MODULES = [
   'renderer/models/sceneContentWrite.ts', // 생성 씬 내용 통째로 쓰기의 바뀌는가 판정·대입·작성 방식 검사 목록(scene_write 의 준비 단계와 실행기가 함께 쓰는 단일 출처, 불러오는 것 = comboSlotOps)
   'renderer/models/sampleCount.ts', // 생성 개수 범위 1~99(묶음 4 queue_edit 의 count — 화면 생성 개수 입력과 같은 상수, 형식 import 뿐)
   'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
-  'renderer/models/focusedInpaint.ts', // Focused 영역 규칙(클램프·안쪽 사각형·맥락 여백 — image_attach 의 variant focus 가 화면 편집기와 같은 clampFocusRect·innerContextRect 로, 불러오는 것 없음)
+  'renderer/models/focusedInpaint.ts', // Focused 영역 규칙(클램프·안쪽 사각형·맥락 여백 — inpaint_image focus 가 화면 편집기와 같은 clampFocusRect·innerContextRect 로, 불러오는 것 없음)
   'renderer/models/focusedInpaintEditor.ts', // Focused 키가 있는 프리셋인가·지금 사각형(presetSupportsFocus·presetFocusRect — 화면 편집기와 같은 판정, 불러오는 것 = focusedInpaint)
   'renderer/models/attachedImageName.ts', // 붙인 이미지의 원래 이름(srcName — 읽기의 source·image_attach 가 적는 값, import 없음)
   'renderer/models/imageOrderSort.ts', // 결과 파일 이름의 생성 시각·최신순(묶음 5 파트 1 image_view 의 pick — 화면 「보기 순서」와 같은 규칙, 불러오는 것 없음)
@@ -674,11 +674,27 @@ describe('검사 장치 자체(대조)', () => {
 });
 
 // ── 통폐합으로 없앤 도구 이름(2026-12-04 통폐합 1군) ──
-// scene_detail·prompt_preview·trash_list 는 scene_list 의 인자로, project_duplicate 는 project_create 의 인자로 합쳤다(별칭 없음).
+// scene_detail·prompt_preview·trash_list 는 scene_read 의 인자로, project_duplicate 는 project_create 의 인자로 합쳤다(별칭 없음).
 // 옛 이름이 도구 목록·서버 안내문·에이전트 코드의 글자(문구·결과·기록 값)에 남으면 호스트 모델이 없는 도구를 부르게 된다.
 // 주석에는 이력으로 남아도 된다(stripComments 로 뺀 뒤 본다). 식별자(sceneDetailMany·SCENE_DETAIL_NAMES_MAX 등)는 걸리지 않게 밑줄 이름 그대로만 잡는다.
 
-const REMOVED_TOOL_NAMES = ['scene_detail', 'prompt_preview', 'trash_list', 'project_duplicate'] as const;
+// 2026-12-12 이름 정리 — 옛 이름 아홉(project_manage·scene_read·preset_read·prompt_insert·scene_prompt_edit·scene_manage·preset_manage·scene_slots_edit·image_derive 의 앞 이름)도 남기지 않는다.
+// 이 파일이 일괄 치환에 다시 걸리지 않게 두 조각으로 적는다.
+const REMOVED_TOOL_NAMES = [
+  'scene_detail',
+  'prompt_preview',
+  'trash_list',
+  'project_duplicate',
+  'project_' + 'folder',
+  'scene_' + 'list',
+  'preset_' + 'detail',
+  'batch_' + 'insert',
+  'scene_' + 'edit',
+  'scene_' + 'arrange',
+  'preset_' + 'arrange',
+  'combo_' + 'edit',
+  'image_' + 'use',
+] as const;
 const REMOVED_TOOL_PATTERN = new RegExp(`\\b(${REMOVED_TOOL_NAMES.join('|')})\\b`, 'g');
 const removedNameHits = (code: string) => Array.from(new Set(Array.from(code.matchAll(REMOVED_TOOL_PATTERN)).map((m) => m[1])));
 
@@ -698,8 +714,8 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
     const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
     expect(removedNameHits(json)).toEqual([]);
     // 묶음 4 에서 queue_edit 하나를 더해 28, 시작 도구 묶음에서 queue_run 하나를 더해 29
-    // image_use(생성 이미지로 새것 만들기)를 더해 32
-    expect(AGENT_ACTIONS.defs).toHaveLength(32);
+    // image_derive(생성 이미지로 새것 만들기)를 더해 32
+    expect(AGENT_ACTIONS.defs).toHaveLength(33);
   });
 
   test('서버 안내문에 없다', () => {

@@ -1,4 +1,4 @@
-// AI 에이전트 덩어리 1 파트 1-3 — delete(씬 휴지통으로)·씬 휴지통 읽기(scene_list 의 trash: true — 옛 trash_list)·trash_restore(되살리기).
+// AI 에이전트 덩어리 1 파트 1-3 — delete(씬 휴지통으로)·씬 휴지통 읽기(scene_read 의 trash: true — 옛 trash_list)·trash_restore(되살리기).
 // 실제 Session·Scene·UndoService·실행기 배선·deleteUndo 기록기, 씬 구조 서비스(휴지통 이동·복원)만 메모리 가짜.
 //   · 성공: 에이전트 출처로 기록기를 부름, 지운 씬 전부 = 되돌리기 1항목(되돌리면 모두 돌아옴), 대상별 결과·휴지통 이름·기록 번호·새 목록 번호
 //   · 준비 단계의 거부(예약·없는 씬·두 번·편집 창·목록 번호) — 서비스 호출 0 / 일부 실패(앞의 것은 휴지통에 그대로, 뒤는 건너뜀)
@@ -178,7 +178,7 @@ function call(
 }
 
 async function listRev(deps: AgentReadDeps) {
-  return data(await runAgentTool('scene_list', { limit: 100 }, deps)).listRevision as string;
+  return data(await runAgentTool('scene_read', { limit: 100 }, deps)).listRevision as string;
 }
 
 const names = (s: Session) => s.getScenes('scene').map((x) => x.name);
@@ -208,7 +208,7 @@ describe('delete — 휴지통으로·되돌리기 한 번·기록', () => {
     expect(ops.moveSceneToTrash).toHaveBeenCalledTimes(2);
     for (const c of (ops.moveSceneToTrash as jest.Mock).mock.calls) expect(c[2]).toEqual({ by: 'agent', tool: 'delete' });
     const d = data(r);
-    const trashList = data(await runAgentTool('scene_list', { trash: true }, deps));
+    const trashList = data(await runAgentTool('scene_read', { trash: true }, deps));
     const revOf = (n: string) => trashList.items.find((x: any) => x.name === n).revision;
     expect(d.results).toEqual([
       { name: 'A', status: 'trashed', trash: { name: 'A', revision: revOf('A') } },
@@ -370,27 +370,27 @@ describe('delete — 휴지통으로·되돌리기 한 번·기록', () => {
   });
 });
 
-describe('씬 휴지통 목록(scene_list 의 trash: true — 옛 trash_list)', () => {
+describe('씬 휴지통 목록(scene_read 의 trash: true — 옛 trash_list)', () => {
   test('최근 것 먼저·쪽 나누기·종류 거르기·에이전트 표시·원래 이름, 읽지 못하면 오류', async () => {
     makeSession();
     const deps = depsWith(makeService(), fakeStructure().ops);
     mockBin.set('old', { name: 'old', type: 'scene', deletedAt: 1000 });
     mockBin.set('V', { name: 'V', type: 'inpaint', deletedAt: 3000, byAgent: true });
     mockBin.set('A (2)', { name: 'A (2)', type: 'scene', deletedAt: 2000, originalName: 'A' });
-    const first = data(await runAgentTool('scene_list', { trash: true, limit: 2 }, deps));
+    const first = data(await runAgentTool('scene_read', { trash: true, limit: 2 }, deps));
     expect(first.total).toBe(3);
     expect(first.items.map((x: any) => x.name)).toEqual(['V', 'A (2)']);
     expect(first.items[0]).toMatchObject({ type: 'inpaint', byAgent: true, originalName: 'V', trashedAt: new Date(3000).toISOString() });
     expect(first.items[1]).toMatchObject({ originalName: 'A', byAgent: false });
     expect(first.nextOffset).toBe(2);
-    const second = data(await runAgentTool('scene_list', { trash: true, limit: 2, offset: 2 }, deps));
+    const second = data(await runAgentTool('scene_read', { trash: true, limit: 2, offset: 2 }, deps));
     expect(second.items.map((x: any) => x.name)).toEqual(['old']);
     expect(second.nextOffset).toBeNull();
     expect(second.listRevision).toBe(first.listRevision);
-    const scenesOnly = data(await runAgentTool('scene_list', { trash: true, type: 'scene' }, deps));
+    const scenesOnly = data(await runAgentTool('scene_read', { trash: true, type: 'scene' }, deps));
     expect(scenesOnly.items.map((x: any) => x.name)).toEqual(['A (2)', 'old']);
     mockBinFails = true;
-    const failed = await runAgentTool('scene_list', { trash: true }, deps);
+    const failed = await runAgentTool('scene_read', { trash: true }, deps);
     expect(failed.isError).toBe(true);
     expect(text(failed)).toContain('씬 휴지통을 읽지 못해');
   });
@@ -409,7 +409,7 @@ describe('trash_restore', () => {
     expect(names(s)).toEqual(['B', 'C', 'D', 'A']);
     const row = data(r).results[0];
     expect(row).toMatchObject({ name: 'A', status: 'restored', restoredAs: 'A', place: { at: 'end', index: 3, count: 4 } });
-    expect(row.revision).toBe(data(await runAgentTool('scene_list', { names: ['A'] }, deps)).items[0].revision);
+    expect(row.revision).toBe(data(await runAgentTool('scene_read', { names: ['A'] }, deps)).items[0].revision);
     expect(data(r).listRevisions).toEqual({ scene: await listRev(deps) });
     const past = service.entries(s).past;
     expect(past.map((e) => e.label)).toEqual(['에이전트: 씬 삭제: A', UNDO_TEXT.sceneTrashRestore('A')]);

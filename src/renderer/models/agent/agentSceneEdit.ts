@@ -1,9 +1,9 @@
-// AI 에이전트 A2 파트 4 — scene_edit(씬의 프롬프트 글자 편집, 여러 씬). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
+// AI 에이전트 A2 파트 4 — scene_prompt_edit(씬의 프롬프트 글자 편집, 여러 씬). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
 // · 고치는 것은 프롬프트 글자뿐: 조합 조각의 글·켬끔·캐릭터 덧붙임, 씬 네거티브, 씬 캐릭터 프롬프트의 글·네거티브,
 //   씬 캐릭터 공통 네거티브, 변형 씬 사전 세팅의 프롬프트 칸(작업 종류 정의에서 프롬프트 변수로 판정되는 것 — promptVarKind).
 // · 조각은 자리(열·행)로 가리킨다(조각 id 는 화면이 뒤늦게 채우는 값이라 개정 번호에서도 뺐다).
-// · 빈 조합(생성 씬 slots `[]`·`[[]]`)에 쓰라는 요청은 거부 — 첫 조각은 combo_edit(create_first_piece — A4 파트 2)로 만든다.
+// · 빈 조합(생성 씬 slots `[]`·`[[]]`)에 쓰라는 요청은 거부 — 첫 조각은 scene_slots_edit(create_first_piece — A4 파트 2)로 만든다.
 // · 변형 씬: 조합 모드(미러·조합 모드 I2I·인페인트)의 조각과 씬 고유 사전 세팅의 프롬프트 칸. 조합 변형의 첫 조각(열 0·행 0)은
 //   preset.prompt 와 이중 보관이라 값이 같으면 함께 고친다(batchInsert.insertIntoPiece 와 같은 규칙), 빈 조합이면 preset.prompt 한
 //   조각으로 본다(variantCombo 전개·개정 번호 정규화와 같음). 조합 변형의 preset.prompt 를 preset_field 로 직접 고치는 것은 거부.
@@ -173,7 +173,7 @@ interface ScenePlan {
 }
 
 export const EMPTY_COMBO_REASON =
-  '이 씬의 조합에 조각이 없습니다 — 조각을 새로 만드는 것은 이 도구가 하지 않습니다. combo_edit 의 op \'create_first_piece\' 로 첫 조각(열 0·행 0)을 만든 뒤 그 결과의 revision 으로 다시 고치세요.';
+  '이 씬의 조합에 조각이 없습니다 — 조각을 새로 만드는 것은 이 도구가 하지 않습니다. scene_slots_edit 의 op \'create_first_piece\' 로 첫 조각(열 0·행 0)을 만든 뒤 그 결과의 revision 으로 다시 고치세요.';
 export const NOT_COMBO_VARIANT_REASON =
   '이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — target \'preset_field\', field \'prompt\' 로 프롬프트를 고치세요.';
 export const COMBO_MIDDLE_REASON =
@@ -373,7 +373,7 @@ export function prepareSceneEdit(
     const label = `「${it.name}」(${sceneKindWord(it.type)} 씬)`;
     if (!scene) {
       sceneByKey[key] = null;
-      addProblem(label, `이 프로젝트(${session.name})에 없습니다. scene_list 로 이름을 확인하세요.`);
+      addProblem(label, `이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요.`);
       continue;
     }
     const current = revisionOfScene(session, scene);
@@ -438,7 +438,7 @@ function changeView(c: SceneChange, withText: boolean) {
 }
 
 /**
- * 바뀌는 변경들 → 실행기 editScenePrompts 의 묶음(생성 씬·변형 씬으로 나눠 담을 키와 대입). scene_edit 와 prompt_replace(A4 파트 7)가
+ * 바뀌는 변경들 → 실행기 editScenePrompts 의 묶음(생성 씬·변형 씬으로 나눠 담을 키와 대입). scene_prompt_edit 와 prompt_replace(A4 파트 7)가
  * 같은 함수로 만든다(담을 키·대입 규칙 한 벌).
  */
 export function scenePromptEditOf(live: readonly SceneChange[]): AgentScenePromptEdit {
@@ -526,7 +526,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneEditInput) {
       const live = plan.changes.filter(changed);
       const names = uniqueScenes(live).map((s) => s.name);
       return {
-        tool: 'scene_edit' as const,
+        tool: 'scene_prompt_edit' as const,
         label: ctx.deps.writer ? ctx.deps.writer.undoLabels.sceneEdit(names) : '',
         changedCount: live.length,
         targets: names,
@@ -537,12 +537,12 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneEditInput) {
 
 // ── 찾기(prompt_search — A4 파트 6)가 쓰는 읽기 전용 조회 ──
 
-/** scene_edit 항목에서 「자리」만(고칠 값·revision 제외) — prompt_search 결과의 where 와 같은 말. */
+/** scene_prompt_edit 항목에서 「자리」만(고칠 값·revision 제외) — prompt_search 결과의 where 와 같은 말. */
 export type SceneEditSpot = Pick<SceneEditItem, 'type' | 'name' | 'target' | 'column' | 'row' | 'index' | 'field'>;
 
 /**
- * 그 자리를 scene_edit 가 고칠 수 있으면 지금 글(고치기 전 값), 고칠 수 없는 자리거나 글이 아닌 칸(켬끔)이면 undefined.
- * 자리 해석·거부 판정은 scene_edit 의 준비 단계와 같은 함수(generationChange·variantChange) — 찾는 범위와 고치는 범위가 한 벌이다.
+ * 그 자리를 scene_prompt_edit 가 고칠 수 있으면 지금 글(고치기 전 값), 고칠 수 없는 자리거나 글이 아닌 칸(켬끔)이면 undefined.
+ * 자리 해석·거부 판정은 scene_prompt_edit 의 준비 단계와 같은 함수(generationChange·variantChange) — 찾는 범위와 고치는 범위가 한 벌이다.
  * 만든 변경의 apply 는 부르지 않는다(읽기만). 부르는 쪽(prompt_search)은 쓰기를 막은 씬 보기를 넘긴다.
  */
 export function sceneEditTextAt(scene: AgentSceneView, spot: SceneEditSpot, deps: AgentReadDeps): string | undefined {
@@ -554,7 +554,7 @@ export function sceneEditTextAt(scene: AgentSceneView, spot: SceneEditSpot, deps
 }
 
 /**
- * 그 자리의 글을 text 로 바꾸는 변경(prompt_replace — A4 파트 7). scene_edit 의 준비와 같은 함수(generationChange·variantChange)라
+ * 그 자리의 글을 text 로 바꾸는 변경(prompt_replace — A4 파트 7). scene_prompt_edit 의 준비와 같은 함수(generationChange·variantChange)라
  * 자리 해석·거부 판정·대입 규칙(변형 씬 첫 조각과 preset.prompt 의 이중 보관 등)이 한 벌이다. 고칠 수 없으면 사유 글.
  * 대입은 돌려준 변경의 apply 로만(실행기 editScenePrompts 안에서).
  */
@@ -577,10 +577,10 @@ const SCENE_TYPE_PROP = {
 };
 
 export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentReadDeps> = {
-  name: 'scene_edit',
+  name: 'scene_prompt_edit',
   title: '씬 프롬프트 편집',
   description:
-    '씬 프롬프트의 글(text)과 조각 켬끔(piece_enabled 의 enabled)을 고칩니다(revision 과 자리는 scene_list 의 names 에서). text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). 조합을 쓰지 않는 변형 씬의 프롬프트·네거티브는 preset_field(field = prompt·uc). 열·조각 구조는 combo_edit, 여러 씬에 같은 말 넣기는 batch_insert.',
+    '씬 프롬프트의 글(text)과 조각 켬끔(piece_enabled 의 enabled)을 고칩니다(revision 과 자리는 scene_read 의 names 에서). text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). 조합을 쓰지 않는 변형 씬의 프롬프트·네거티브는 preset_field(field = prompt·uc). 열·조각 구조는 scene_slots_edit, 여러 씬에 같은 말 넣기는 prompt_insert.',
   kind: 'edit',
   inputSchema: {
     type: 'object',

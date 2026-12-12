@@ -225,10 +225,10 @@ describe('JSON-RPC 흐름', () => {
 
   test('tools/call 성공·도구 오류(isError)·모르는 도구(-32602)·창 없음(isError)', async () => {
     const ok = JSON.parse(
-      (await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'scene_list', arguments: { limit: 2 } } })).body,
+      (await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'scene_read', arguments: { limit: 2 } } })).body,
     );
     expect(ok.result.content[0].text).toBe('ok');
-    expect(relay).toHaveBeenLastCalledWith('tools/call', { name: 'scene_list', arguments: { limit: 2 } }, expect.any(AbortSignal));
+    expect(relay).toHaveBeenLastCalledWith('tools/call', { name: 'scene_read', arguments: { limit: 2 } }, expect.any(AbortSignal));
 
     const bad = JSON.parse((await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'boom' } })).body);
     expect(bad.result.isError).toBe(true);

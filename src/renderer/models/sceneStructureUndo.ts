@@ -389,7 +389,7 @@ export function toggleSceneBookmarkRecorded(
 }
 
 /**
- * 씬 북마크를 절대값으로(프로젝트당 1개 — 에이전트 scene_arrange 의 bookmark). value = {이름, 종류}, undefined = 풂.
+ * 씬 북마크를 절대값으로(프로젝트당 1개 — 에이전트 scene_manage 의 bookmark). value = {이름, 종류}, undefined = 풂.
  * 토글(위)과 같은 service.run·같은 이름표(sceneBookmarkOn/Off)이고, 종류까지 같으면(이름만 같은 다른 종류 씬과 구분) 아무것도 하지
  * 않는다(기록 없음). 저장이 끝난 뒤 기록된다. 돌려줌 = 기록한 이름표, 바뀌지 않았으면 undefined.
  */

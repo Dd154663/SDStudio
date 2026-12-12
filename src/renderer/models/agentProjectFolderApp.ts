@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 — project_folder(프로젝트 폴더 정리)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스 이름을 모른다).
+// AI 에이전트 묶음 3 — project_manage(프로젝트 폴더 정리)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스 이름을 모른다).
 // 부르는 쪽은 agentWriteRuntime.ts 의 실행기 하나.
 //
 // 사람 화면과 같은 기록 래퍼(projectFolderUndo 의 …Recorded)만 쓴다 — 폴더 만들기 createFolderRecorded(folderFlow 와 같음)·옮기기
@@ -187,7 +187,7 @@ function defaultEnv(): AgentFolderAppEnv {
   };
 }
 
-/** 폴더 기본 템플릿 지정이 있는가(project_folder 의 delete 준비 — 사람 흐름과 같은 조회, 읽기만). 지정 저장소를 못 읽었으면 던진다(모름). */
+/** 폴더 기본 템플릿 지정이 있는가(project_manage 의 delete 준비 — 사람 흐름과 같은 조회, 읽기만). 지정 저장소를 못 읽었으면 던진다(모름). */
 export async function folderTemplateAssignedForAgent(folder: string): Promise<boolean> {
   if (templateService?.loadFailed) throw new Error('템플릿 지정 목록을 읽지 못했습니다');
   const assigned = await folderTemplateAssigned(folder);

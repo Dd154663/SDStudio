@@ -56,7 +56,7 @@ import {
 import { toPARR } from '../models/PromptService';
 import { appState } from '../models/AppService';
 import { promptName, validateName } from '../models/nameInput';
-// 추가·복제·이름 규칙의 계산(2026-11-30 A4 파트 4 — 에이전트 preset_arrange 와 같은 함수)
+// 추가·복제·이름 규칙의 계산(2026-11-30 A4 파트 4 — 에이전트 preset_manage 와 같은 함수)
 import { duplicatePresetOf, newPresetNamed, presetCopyName, presetNameRules } from '../models/presetArrange';
 import { confirmPresetDelete } from '../models/presetDeleteConfirm';
 import { deletePresetsRecorded } from '../models/presetTrashUndo';

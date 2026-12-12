@@ -12,7 +12,7 @@
 //   읽기(휴지통 목록)는 기다림이라 실행 전에 한 번 읽고 준비 단계가 그것과 대조, 씬마다 서비스 호출 직전에 다시 읽고 동기로 다시 본다.
 //   같은 이름 파일이 이미 있으면 되살리지 않는다(덮지 않음 — 서비스도 같은 판정). 씬이 씬 휴지통에 있으면 「씬을 먼저 되살리라」.
 //   되살리기 = 화면 「복원」과 같은 restoreTrashImagesRecorded(씬마다 되돌리기 1항목).
-// · scene_list 의 trash: true + names — 그 씬들의 이미지 휴지통(파일 이름·넣은 시각·에이전트 표시, 씬마다 쪽 나누기).
+// · scene_read 의 trash: true + names — 그 씬들의 이미지 휴지통(파일 이름·넣은 시각·에이전트 표시, 씬마다 쪽 나누기).
 
 import { ActionInputError, optInt, readArgs } from './agentActions';
 import type { ActionContext } from './agentActions';
@@ -75,7 +75,7 @@ export const IMAGE_BIN_RETENTION_DAYS = 3;
 export const IMAGE_BIN_RETENTION_NOTE = `이미지 휴지통의 이미지는 넣은 지 ${IMAGE_BIN_RETENTION_DAYS}일이 지나면 SDStudio 가 자동으로 영구 삭제합니다(사람이 넣은 것과 같음). 그 전에는 trash_restore 로 되살릴 수 있습니다.`;
 
 export const IMAGE_BIN_RESTORE_HINT =
-  "되살리려면 trash_restore 에 target: 'image' 와 items: [{ scene, name, trashedAt }](결과의 trashed 그대로 — trashedAt 이 null 이면 scene_list 의 trash: true + names 로 다시 읽기)를 넣거나, SDStudio 의 되돌리기 한 번(이 호출이 지운 이미지 전부가 돌아옴)을 쓰세요.";
+  "되살리려면 trash_restore 에 target: 'image' 와 items: [{ scene, name, trashedAt }](결과의 trashed 그대로 — trashedAt 이 null 이면 scene_read 의 trash: true + names 로 다시 읽기)를 넣거나, SDStudio 의 되돌리기 한 번(이 호출이 지운 이미지 전부가 돌아옴)을 쓰세요.";
 
 function sceneMissingReason(deps: AgentReadDeps, session: AgentSessionView, type: 'scene' | 'inpaint', name: string): string {
   let binned = false;
@@ -85,7 +85,7 @@ function sceneMissingReason(deps: AgentReadDeps, session: AgentSessionView, type
     binned = false;
   }
   if (binned) return IMAGE_SCENE_IN_BIN_REASON;
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_list 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
 }
 
 function outputsOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView): readonly string[] {
@@ -168,7 +168,7 @@ export function parseImageBinRequest(args: unknown): ImageBinInput {
 export const IMAGE_BIN_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 지우지 않았습니다(휴지통으로 보낸 이미지 없음). 항목별 사유:';
 export const IMAGE_NOT_LISTED_REASON =
-  '지금 그 씬의 이미지 목록에 없습니다(이미 지웠거나 이름이 다름). scene_list 의 images: true 로 파일 이름을 확인하세요.';
+  '지금 그 씬의 이미지 목록에 없습니다(이미 지웠거나 이름이 다름). scene_read 의 images: true 로 파일 이름을 확인하세요.';
 export const IMAGE_BIN_TWICE_REASON = '같은 씬을 한 호출에 두 번 넣었습니다.';
 export const IMAGE_BIN_NO_FAVORITES_REASON =
   '즐겨찾기가 하나도 없어 건너뛰었습니다(「즐겨찾기 빼고 전부」가 전부 삭제가 되지 않게). 지우려면 scene + names 로 파일을 적으세요.';
@@ -414,12 +414,12 @@ function reportImageBin(ctx: ActionContext<AgentReadDeps>, plan: ImageBinPlan, e
   };
   const r = sizedResult(data, () => ({
     ...data,
-    // 상한을 넘으면 파일별 칸을 수로 줄인다(이미 지운 뒤라 거부할 수 없어서) — 이름·시각은 scene_list 의 trash: true + names 로
+    // 상한을 넘으면 파일별 칸을 수로 줄인다(이미 지운 뒤라 거부할 수 없어서) — 이름·시각은 scene_read 의 trash: true + names 로
     results: rows.map((x) => {
       const t = (x as { trashed?: unknown[] }).trashed;
       return t ? { scene: x.scene, status: x.status, trashedCount: t.length } : x;
     }),
-    listHint: '지운 파일 이름과 trashedAt 은 scene_list 의 trash: true + names 로 읽으세요.',
+    listHint: '지운 파일 이름과 trashedAt 은 scene_read 의 trash: true + names 로 읽으세요.',
   }));
   if (failed > 0) {
     const lines = [`씬 ${rows.length}개 중 ${failed}개에서 실패했습니다(씬별 결과 — 전부 아니면 전무가 아님). 휴지통으로 보낸 이미지 ${trashedCount}장.`].concat(
@@ -529,9 +529,9 @@ export const IMAGE_BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 되살리지 않았습니다(되살린 이미지 없음). 항목별 사유:';
 export const IMAGE_BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
 export const IMAGE_BRING_BACK_GONE_REASON =
-  '지금 그 씬의 이미지 휴지통에 그 파일이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_list 의 trash: true + names 로 다시 읽으세요.';
+  '지금 그 씬의 이미지 휴지통에 그 파일이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_read 의 trash: true + names 로 다시 읽으세요.';
 export const IMAGE_BRING_BACK_CHANGED_REASON =
-  '휴지통의 그 파일이 읽은 뒤 다른 기록이 됐습니다(trashedAt 이 다름 — 되살린 뒤 같은 이름을 다시 지웠을 수 있음). scene_list 의 trash: true + names 로 다시 읽고 새 trashedAt 으로 정하세요.';
+  '휴지통의 그 파일이 읽은 뒤 다른 기록이 됐습니다(trashedAt 이 다름 — 되살린 뒤 같은 이름을 다시 지웠을 수 있음). scene_read 의 trash: true + names 로 다시 읽고 새 trashedAt 으로 정하세요.';
 export const IMAGE_BRING_BACK_TAKEN_REASON =
   '그 씬에 같은 이름의 이미지가 이미 있어 되살리지 않습니다(덮어쓰지 않음). 사용자에게 알리세요.';
 export const IMAGE_BRING_BACK_NOT_MOVED_REASON =
@@ -746,7 +746,7 @@ export async function runImageBringBack(input: ImageBringBackInput, ctx: ActionC
   );
 }
 
-// ── 3. scene_list 의 trash: true + names — 이미지 휴지통 목록 ──
+// ── 3. scene_read 의 trash: true + names — 이미지 휴지통 목록 ──
 
 export interface ImageBinListInput {
   type: 'scene' | 'inpaint';
@@ -755,7 +755,7 @@ export interface ImageBinListInput {
   limit: number;
 }
 
-/** scene_list 의 trash + names 갈래의 칸(names 는 이미 검사한 씬 이름) */
+/** scene_read 의 trash + names 갈래의 칸(names 는 이미 검사한 씬 이름) */
 export function parseImageBinListFields(obj: Record<string, unknown>, names: readonly string[]): ImageBinListInput {
   return {
     type: sceneTypeOf(obj),

@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate: true)와 앱 쪽 씬 가져오기(scene_arrange 의 add_from 재료).
+// AI 에이전트 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate: true)와 앱 쪽 씬 가져오기(scene_manage 의 add_from 재료).
 //   · 앱 쪽(models/agentSceneTemplateApp.ts): 서비스 모킹으로 쓰기 가능 확인 → (원본 확인·잠금·얕은 내보내기) → 재스캔 → 동기 검사 → 서비스 시작
 //     → 화면 없는 지정 순서, 쓰기 불가·이름 충돌(대소문자)·원본 거부 때 서비스를 부르지 않음, 지정 실패를 결과에, 열지 않음
 //   · 가져오기(loadSceneImportForAgent): 씬 템플릿·보이는 일반 프로젝트, 없는 이름·내부용 숨김·씬 템플릿의 변형 씬·열린 프로젝트 자신 거부·목록 못 읽음·

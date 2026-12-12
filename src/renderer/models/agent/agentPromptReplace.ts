@@ -5,7 +5,7 @@
 //   방식으로 찾는다. 그중 쓰기 도구가 고칠 수 있는 칸(결과의 tool 이 있는 것)만 바꾼다 — 씬(생성·변형) 프롬프트 칸, 프로젝트 사전 세팅의
 //   프롬프트 칸, 이 프로젝트의 가려지지 않은 조각, 이 프로젝트 캐릭터 프리셋의 세 글 칸(빈 곳 메우기 1차). 전역 조각·가려진 조각은 세기만 하고
 //   바꾸지 않는다(notReplaced). 글로벌 프리셋·글로벌 캐릭터 프리셋·씬 이름·프로젝트 이름은 찾는 범위에도 없다(화면의 「모두 변환」보다 좁음 —
-//   그래서 사람 확인 창 없이 scene_edit 여러 건과 같은 위험).
+//   그래서 사람 확인 창 없이 scene_prompt_edit 여러 건과 같은 위험).
 // · 캐릭터 프리셋: 화면의 「모두 변환」과 같이 프리셋의 글 칸만 바꾸고 적용된 사본(공용 설정)은 건드리지 않는다(다시 적용은 character_preset_write
 //   의 apply). 바꿀 곳이 캐릭터 프리셋에 있을 때만 character_preset_write 와 같은 차단(관리 창 열림·순차 생성 중 — characterPresetBlockNow,
 //   같은 사유 글)을 건다 — 실제 호출이면 거부, 미리보기면 conflicts 로 알림. 실행은 같은 바깥 묶음 안의 앱 쪽 editCharacterPresets 하위 칸.
@@ -19,7 +19,7 @@
 //   A4 파트 8(2026-11-30): tag 방식의 칸 단위 계산(구획·알맹이 자리·치환·거부 모양)은 화면의 「정확 일치」와 같은 순수 모듈
 //   models/promptTagMatch.ts(replacePromptTagIn)로 옮겼다(뜻은 그대로). 선택 입력 comments = 화면의 「주석도 검색」과 같은 스위치.
 //   칸마다 바꾼 수가 찾기의 수와 다르면 그 칸도 거부(건수가 어긋나지 않게 — 안전장치).
-// · 고치는 길은 기존 쓰기 도구와 같은 함수: 씬 = agentSceneEdit.sceneChangeAt(scene_edit 의 준비 — 변형 씬 첫 조각과 preset.prompt 이중 보관 등),
+// · 고치는 길은 기존 쓰기 도구와 같은 함수: 씬 = agentSceneEdit.sceneChangeAt(scene_prompt_edit 의 준비 — 변형 씬 첫 조각과 preset.prompt 이중 보관 등),
 //   사전 세팅 = agentPresetEdit.presetChangeOf(preset_edit 의 준비), 조각 = piece_edit 의 edit_piece 단계. 실행기 replaceAcross 한 번 = 바깥 묶음
 //   하나 = 되돌리기 1항목(프로젝트 스택).
 // · 두 단계: dry_run → 고치지 않고 몇 곳·표본 / 실제 호출은 expected_matches(바꿀 곳 수)가 지금 센 수와 같을 때만(개정 번호 대조를 대신함).
@@ -154,7 +154,7 @@ export function parsePromptReplace(args: unknown): PromptReplaceInput {
     throw new ActionInputError(`replacement(바꿀 말)는 1~${PROMPT_REPLACE_TEXT_MAX_LENGTH}자의 문자열이어야 합니다.`);
   }
   if (!replacement.trim()) {
-    throw new ActionInputError('replacement 는 비울 수 없습니다 — 지우기는 이 도구의 일이 아닙니다(쉼표 구조가 바뀜). 지우려면 scene_edit 등으로 칸의 새 글을 쓰세요.');
+    throw new ActionInputError('replacement 는 비울 수 없습니다 — 지우기는 이 도구의 일이 아닙니다(쉼표 구조가 바뀜). 지우려면 scene_prompt_edit 등으로 칸의 새 글을 쓰세요.');
   }
   if (found.match === 'tag') {
     const problem = tagReplacementProblem(replacement);
@@ -329,7 +329,7 @@ export const CHARACTER_PRESET_NO_WRITER =
   '이 SDStudio 에서는 캐릭터 프리셋을 바꿀 수 없습니다 — scope 를 좁혀(캐릭터 프리셋 제외) 다시 부르세요.';
 
 export const NOT_FOUND_SCENES = (names: readonly string[], type: string | undefined) =>
-  `이 프로젝트에 없는 씬: ${names.map((n) => `「${n}」`).join(', ')}${type ? `(${type === 'scene' ? '생성' : '변형'} 씬에서 찾음)` : ''}. scene_list 로 이름을 확인하세요.`;
+  `이 프로젝트에 없는 씬: ${names.map((n) => `「${n}」`).join(', ')}${type ? `(${type === 'scene' ? '생성' : '변형'} 씬에서 찾음)` : ''}. scene_read 로 이름을 확인하세요.`;
 export const TOO_MANY_FIELDS = (n: number) =>
   `바꿀 칸이 ${n}개로 한 호출의 상한(${PROMPT_REPLACE_FIELDS_MAX}칸)을 넘습니다 — scope·type·scenes 로 범위를 좁혀 나눠 부르세요. 아무것도 바꾸지 않았습니다.`;
 export const EXPECTED_MISMATCH_HEAD =
@@ -561,7 +561,7 @@ function duplicatesView(plan: ReplacePlan, max: number) {
   return {
     duplicates: all.slice(0, max),
     ...(all.length > max ? { duplicatesMore: all.length - max } : {}),
-    duplicatesNote: '바꾼 뒤 같은 태그가 한 칸에 둘 이상 있습니다(자동으로 지우지 않았습니다). 하나만 남기려면 그 칸을 scene_edit 등으로 고치세요.',
+    duplicatesNote: '바꾼 뒤 같은 태그가 한 칸에 둘 이상 있습니다(자동으로 지우지 않았습니다). 하나만 남기려면 그 칸을 scene_prompt_edit 등으로 고치세요.',
   };
 }
 
@@ -794,7 +794,7 @@ export const PROMPT_REPLACE_DEF: ActionDef<PromptReplaceInput, AgentToolResult, 
     additionalProperties: false,
   },
   parse: parsePromptReplace,
-  // 화면의 「모두 변환」(글로벌 프리셋·씬 이름까지 — 위험 확인 창)과 달리 범위가 쓰기 도구가 고칠 수 있는 칸뿐이라 scene_edit 여러 건과 같은 위험
+  // 화면의 「모두 변환」(글로벌 프리셋·씬 이름까지 — 위험 확인 창)과 달리 범위가 쓰기 도구가 고칠 수 있는 칸뿐이라 scene_prompt_edit 여러 건과 같은 위험
   humanConfirm: false,
   recovery: 'undo',
   // 편집 창에 열린 씬은 준비 단계에서 대상 전부를 보고 모두 답한다(관문은 하나만 답함) — 입력만으로는 대상 씬을 알 수 없다

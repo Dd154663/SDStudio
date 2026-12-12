@@ -26,7 +26,7 @@ import { AGENT_SERVER_INSTRUCTIONS } from '../agent/mcpProtocol';
 const ROOT = path.join(__dirname, '..', '..', '..');
 const RELAY = path.join(ROOT, 'assets', 'agent', 'mcpb-relay.js');
 const TOKEN = '7c'.repeat(32);
-const TOOLS = [{ name: 'scene_list', description: 'List', inputSchema: { type: 'object' } }];
+const TOOLS = [{ name: 'scene_read', description: 'List', inputSchema: { type: 'object' } }];
 const WIN_EXE = 'C:\\Program Files\\SD 스튜디오\\SDStudio.exe';
 const WIN_RELAY = 'C:\\Program Files\\SD 스튜디오\\resources\\assets\\agent\\mcpb-relay.js';
 const WIN_CFG = 'C:\\Users\\홍 길동\\AppData\\Roaming\\SDStudio\\agent-relay\\config.json';

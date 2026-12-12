@@ -1,15 +1,15 @@
 // AI 에이전트 A0 — 읽기 도구의 정의(MCP tools/list 에 그대로 실린다). 순수 데이터.
 // A0 의 넷(이름·제목·설명·스키마·순서 불변) 뒤에 A2 파트 2 의 셋(사전 세팅·조각·프롬프트 미리보기)을 이 순서로 더했다.
-// 2026-12-04 통폐합 1군 — 옛 scene_detail·prompt_preview(와 trash_list)는 scene_list 의 인자(names·preview·trash)로 합쳤다.
+// 2026-12-04 통폐합 1군 — 옛 scene_detail·prompt_preview(와 trash_list)는 scene_read 의 인자(names·preview·trash)로 합쳤다.
 //
 // 호환(까다로운 호스트 대비): 입력 스키마는 평평하게 — $ref·oneOf·nullable 조합 없음, additionalProperties: false.
 // 이름은 영문(MCP 권장 문자 집합), title·description 은 한국어. 모두 읽기 전용 표시(readOnlyHint — 호스트가 승인을 줄일 수 있게).
 
 export const AGENT_TOOL_NAMES = [
   'project_overview',
-  'scene_list',
+  'scene_read',
   'tag_search',
-  'preset_detail',
+  'preset_read',
   'piece_list',
 ] as const;
 export type AgentToolName = (typeof AGENT_TOOL_NAMES)[number];
@@ -35,20 +35,20 @@ export const PIECE_WHEN_TO_CREATE =
 
 /** 조각 이름 글자 수 상한(A4 파트 5 piece_edit — 그룹 이름과 같은 값) */
 export const PIECE_NAME_MAX_LENGTH = 300;
-/** scene_list 의 names(씬 상세 — 옛 scene_detail 의 names, A4 파트 7) 개수 상한 */
+/** scene_read 의 names(씬 상세 — 옛 scene_detail 의 names, A4 파트 7) 개수 상한 */
 export const SCENE_DETAIL_NAMES_MAX = 40;
-/** scene_list 의 preview(names 하나 + preview: true — 옛 prompt_preview)에서 limit = 만들 조합 수 */
+/** scene_read 의 preview(names 하나 + preview: true — 옛 prompt_preview)에서 limit = 만들 조합 수 */
 export const PROMPT_PREVIEW_DEFAULT_LIMIT = 3;
 export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 
-/** scene_list 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군), 이미지 목록(images — 묶음 5 파트 1), 이미지 휴지통(trash + names — 묶음 5 파트 2) */
+/** scene_read 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군), 이미지 목록(images — 묶음 5 파트 1), 이미지 휴지통(trash + names — 묶음 5 파트 2) */
 export const SCENE_LIST_DESCRIPTION =
   `씬을 읽습니다(다섯 방식 중 하나). ① 목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision(query = 이름 부분 일치, offset·limit). ② 상세: names = 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅(참조한 조각의 글은 referencedPieces). ③ 미리보기: names 하나 + preview: true = 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT}). ④ 휴지통: trash: true = 씬 휴지통(type 생략 = 두 종류), names 를 더하면 그 씬들의 이미지 휴지통(파일 이름·trashedAt, offset·limit). ⑤ 이미지: names + images: true = 씬마다 이미지 파일(즐겨찾기·순위·이미지 북마크, offset·limit)과 폴더 경로(읽기만 — 그림은 image_view). 목록에 cost: true = 씬별 예약 비용(queue_edit 과 같은 판정, preset = 쓸 사전 세팅).`;
 
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
 
-// ── 씬 휴지통 도구(덩어리 1 파트 1-3 — delete·trash_restore, 휴지통 목록은 scene_list 의 trash: true — 옛 trash_list).
+// ── 씬 휴지통 도구(덩어리 1 파트 1-3 — delete·trash_restore, 휴지통 목록은 scene_read 의 trash: true — 옛 trash_list).
 // 정의는 agentSceneDelete.ts·agentSceneTrash.ts, 호스트 모델이 읽는 설명만 여기에 모은다(다른 도구와 같이 한국어). 상한도 여기에.
 
 /** delete 한 호출의 씬 수 상한(scene_rename 과 같은 수준) */
@@ -64,10 +64,10 @@ export const TRASH_LIST_MAX_LIMIT = 100;
 // 2026-12-08 묶음 5 파트 2: 두 도구에 target: image(생성 이미지 — 이미지 휴지통, 되살리기는 scene·name·trashedAt)를 더했다.
 // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통: 두 도구에 target: preset·character_preset 을 더했다(자리를 내려고 list_revision 출처를 한 문장으로 모음).
 export const SCENE_DELETE_DESCRIPTION =
-  '휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로), project = 프로젝트·씬 템플릿, piece = 이 프로젝트 조각(group·names — 생략 = 그룹 통째), image = 이미지(scene·names, 즐겨찾기는 include_favorites: true 일 때만 / scenes = 그 씬들의 즐겨찾기 아닌 이미지 전부, 즐겨찾기가 없는 씬은 건너뜀), preset = 사전 세팅(workflow·names, 마지막 하나는 못 지움), character_preset = 캐릭터 프리셋(names, 적용은 풀림). list_revision = 씬·프로젝트는 scene_list·project_list 의 listRevision, 조각은 piece_list 의 groups[].revision, 사전 세팅은 preset_detail 의 listRevision, 캐릭터 프리셋은 characterPresets: true 의 revision, 이미지는 없음. 결과의 이름·revision·id·trashedAt 으로 trash_restore, 또는 되돌리기 한 번. 실제 삭제는 「전체 허용」에서만.';
+  '휴지통으로 보냅니다(한 호출 한 종류, 하나씩 차례로). target 생략 = 씬(이미지와 함께 씬 휴지통으로), project = 프로젝트·씬 템플릿, piece = 이 프로젝트 조각(group·names — 생략 = 그룹 통째), image = 이미지(scene·names, 즐겨찾기는 include_favorites: true 일 때만 / scenes = 그 씬들의 즐겨찾기 아닌 이미지 전부, 즐겨찾기가 없는 씬은 건너뜀), preset = 사전 세팅(workflow·names, 마지막 하나는 못 지움), character_preset = 캐릭터 프리셋(names, 적용은 풀림). list_revision = 씬·프로젝트는 scene_read·project_list 의 listRevision, 조각은 piece_list 의 groups[].revision, 사전 세팅은 preset_read 의 listRevision, 캐릭터 프리셋은 characterPresets: true 의 revision, 이미지는 없음. 결과의 이름·revision·id·trashedAt 으로 trash_restore, 또는 되돌리기 한 번. 실제 삭제는 「전체 허용」에서만.';
 
 export const TRASH_RESTORE_DESCRIPTION =
-  '휴지통에서 되살립니다(하나씩 차례로). 씬 = 이미지와 함께, 휴지통 안 이름으로 그 종류 목록 맨 끝에(name·revision = scene_list 의 trash: true 나 delete 결과, 같은 이름의 씬이 있으면 그 씬 이름을 먼저 바꾸세요). target: project = 프로젝트(열지 않음, name·revision = project_list 의 trash: true 나 삭제 결과, 같은 이름이 있으면 newName). piece·preset·character_preset = 조각·사전 세팅·캐릭터 프리셋(id = piece_list·preset_detail 의 trash: true 나 delete 결과). image = 이미지(items 마다 scene·name·trashedAt = scene_list 의 trash: true + names 나 delete 결과, type, 같은 이름 파일이 있으면 되살리지 않음, 씬마다 되돌리기 한 번). 조각·프리셋은 되돌리기가 없고(다시 지우려면 delete) 같은 이름이 있으면 on_conflict(조각은 글이 든 것), 캐릭터 프리셋은 적용이 풀린 채로.';
+  '휴지통에서 되살립니다(하나씩 차례로). 씬 = 이미지와 함께, 휴지통 안 이름으로 그 종류 목록 맨 끝에(name·revision = scene_read 의 trash: true 나 delete 결과, 같은 이름의 씬이 있으면 그 씬 이름을 먼저 바꾸세요). target: project = 프로젝트(열지 않음, name·revision = project_list 의 trash: true 나 삭제 결과, 같은 이름이 있으면 newName). piece·preset·character_preset = 조각·사전 세팅·캐릭터 프리셋(id = piece_list·preset_read 의 trash: true 나 delete 결과). image = 이미지(items 마다 scene·name·trashedAt = scene_read 의 trash: true + names 나 delete 결과, type, 같은 이름 파일이 있으면 되살리지 않음, 씬마다 되돌리기 한 번). 조각·프리셋은 되돌리기가 없고(다시 지우려면 delete) 같은 이름이 있으면 on_conflict(조각은 글이 든 것), 캐릭터 프리셋은 적용이 풀린 채로.';
 
 // ── 작업 공간 읽기(묶음 3 — project_list). 정의는 agentProjectList.ts, 설명·상한만 여기에. ──
 
@@ -87,7 +87,7 @@ export const PROJECT_NAME_MAX_LENGTH = 300;
 export const PROJECT_OPEN_DESCRIPTION =
   '이 창에 열린 프로젝트를 다른 프로젝트로 바꿉니다(데이터는 바꾸지 않음). 사용자가 SDStudio 에서 작업 중이거나 그 프로젝트가 다른 창에 열려 있으면 거부합니다. 연 뒤에는 모든 도구가 새 프로젝트에 작용하니 다시 읽으세요.';
 
-// ── 프로젝트 폴더 정리(묶음 3 — project_folder). 정의는 agentProjectFolder.ts, 설명·상한만 여기에. ──
+// ── 프로젝트 폴더 정리(묶음 3 — project_manage). 정의는 agentProjectFolder.ts, 설명·상한만 여기에. ──
 
 /** 한 호출의 조작 수 상한 */
 export const PROJECT_FOLDER_OPS_MAX = 20;
@@ -179,12 +179,12 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'project_overview',
     '프로젝트 개요',
-    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태와 에이전트 몫, 고른 모델, 마지막으로 받아 둔 할당량·Anlas(표시용). 사전 세팅·캐릭터 프리셋·프롬프트 조각 그룹의 이름 목록도 줍니다(내용은 preset_detail·piece_list).',
+    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태와 에이전트 몫, 고른 모델, 마지막으로 받아 둔 할당량·Anlas(표시용). 사전 세팅·캐릭터 프리셋·프롬프트 조각 그룹의 이름 목록도 줍니다(내용은 preset_read·piece_list).',
     {},
   ),
   def(
-    'scene_list',
-    '씬 목록',
+    'scene_read',
+    '씬·이미지 조회',
     SCENE_LIST_DESCRIPTION,
     {
       type: SCENE_TYPE_PROP,
@@ -238,9 +238,9 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
     ['query'],
   ),
   def(
-    'preset_detail',
-    '사전 세팅 상세',
-    '열린 프로젝트의 사전 세팅 하나(workflow·name 생략 = 지금 고른 것, 목록도 줌): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision, 참조한 조각의 글은 referencedPieces. 변형 씬의 사전 세팅은 scene_list 의 names 로 읽습니다. characterPresets: true(workflow·name 없이) = 캐릭터 프리셋 목록(character_preset_write 의 revision). trash: true = 사전 세팅 휴지통(workflow 로 좁힘, characterPresets: true 와 함께면 캐릭터 프리셋 휴지통).',
+    'preset_read',
+    '프리셋 조회',
+    '열린 프로젝트의 사전 세팅 하나(workflow·name 생략 = 지금 고른 것, 목록도 줌): prompts(프롬프트 칸 — preset_edit 대상)·values(샘플링 등)·revision·listRevision, 참조한 조각의 글은 referencedPieces. 변형 씬의 사전 세팅은 scene_read 의 names 로 읽습니다. characterPresets: true(workflow·name 없이) = 캐릭터 프리셋 목록(character_preset_write 의 revision). trash: true = 사전 세팅 휴지통(workflow 로 좁힘, characterPresets: true 와 함께면 캐릭터 프리셋 휴지통).',
     {
       workflow: {
         type: 'string',

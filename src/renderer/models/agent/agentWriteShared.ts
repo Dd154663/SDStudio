@@ -1,4 +1,4 @@
-// AI 에이전트 A2 파트 4 — 쓰기 도구 셋(scene_edit·preset_edit·batch_insert)의 공용 조각. 순수 TypeScript.
+// AI 에이전트 A2 파트 4 — 쓰기 도구 셋(scene_prompt_edit·preset_edit·prompt_insert)의 공용 조각. 순수 TypeScript.
 //
 // · 실제 앱을 고치는 함수는 AgentWriteOps(실행기)로만 받는다 — 채우는 곳은 agentWriteRuntime.ts 한 곳뿐이고,
 //   이 폴더의 다른 파일은 묶음 편집 함수·저장·잠금 조회를 직접 부르지 않는다(agentGuard.test.ts 의 소스 검사).
@@ -58,13 +58,13 @@ import type {
 
 // ── 입력 상한 ──
 
-/** 한 호출의 편집 항목 수 상한(scene_edit·preset_edit) */
+/** 한 호출의 편집 항목 수 상한(scene_prompt_edit·preset_edit) */
 export const WRITE_EDITS_MAX = 50;
 /** 편집 항목 하나의 글자 수 상한 */
 export const WRITE_TEXT_MAX_LENGTH = 8000;
-/** batch_insert 의 씬 수 상한 */
+/** prompt_insert 의 씬 수 상한 */
 export const BATCH_SCENES_MAX = 100;
-/** batch_insert 의 넣을 말 글자 수 상한 */
+/** prompt_insert 의 넣을 말 글자 수 상한 */
 export const BATCH_TEXT_MAX_LENGTH = 1000;
 /** 개정 번호 글자 수 상한(r1.<프로젝트>.<값>) */
 export const REVISION_MAX_LENGTH = 64;
@@ -158,7 +158,7 @@ export interface AgentWriteOps {
     label: string,
   ): AgentBatchInsertCounts;
   /**
-   * 조합 구조 편집(A4 파트 2 combo_edit) = editScenesFields(session, [scene], ['slots'], …) 1항목. 그 안에서 진짜 scene.slots 에
+   * 조합 구조 편집(A4 파트 2 scene_slots_edit) = editScenesFields(session, [scene], ['slots'], …) 1항목. 그 안에서 진짜 scene.slots 에
    * comboSlotOps.applyComboSlotOps(미리 계산과 같은 함수)를 돌린다. 생성 씬·조합 변형 공용(화면의 조합 에디터와 같은 길 — slots 만).
    */
   editComboSlots(
@@ -169,7 +169,7 @@ export interface AgentWriteOps {
     label: string,
   ): void;
   /**
-   * 씬 구성 편집(A4 파트 3 scene_arrange) — 한 종류의 씬 목록에 steps 를 적힌 순서대로 적용한다. 화면과 같은 길:
+   * 씬 구성 편집(A4 파트 3 scene_manage) — 한 종류의 씬 목록에 steps 를 적힌 순서대로 적용한다. 화면과 같은 길:
    * 새 씬 = sceneArrange.newGenerationSceneJSON + Scene.fromJSON + Session.addScene(맨 끝), 복제 = toJSON 재역직렬화 + 이름 + addScene,
    * 이동 = Session.moveScene, 이름순 = sceneArrange.nameSortMoves 의 이동을 moveScene 으로. 되돌리기 1항목(바깥 묶음 하나 안에
    * recordSceneOrder 와 recordScenesCreated — 되돌림 = 새 씬은 휴지통으로, 순서는 처음으로). 돌려줌 = 새로 생긴 씬(적힌 순서).
@@ -220,7 +220,7 @@ export interface AgentWriteOps {
     height: number,
   ): { ok: true; width: number; height: number; adjusted: boolean } | { ok: false; message: string };
   /**
-   * 씬 북마크를 절대값으로(scene_arrange 의 bookmark — 앱 쪽 models/agentSceneMarkApp.ts 의 sceneStructureUndo.setSceneBookmarkRecorded).
+   * 씬 북마크를 절대값으로(scene_manage 의 bookmark — 앱 쪽 models/agentSceneMarkApp.ts 의 sceneStructureUndo.setSceneBookmarkRecorded).
    * value 없음 = 풂. **첫 await 전에 저장이 시작된다.** 저장이 끝난 뒤 기록된다(되돌리기 1항목). 지금 값과 같으면 아무것도 하지 않는다
    * (changed false, label null). 저장 실패는 던진다.
    */
@@ -258,7 +258,7 @@ export interface AgentWriteOps {
     recheck: () => string | null,
   ): Promise<AgentGlobalImportOutcome>;
   /**
-   * 글로벌 사전 세팅(그림체 프리셋) 목록(preset_arrange 의 import_global — 앱 쪽 models/agentPresetImportApp.ts). 아직 안 읽혔으면 읽는다.
+   * 글로벌 사전 세팅(그림체 프리셋) 목록(preset_manage 의 import_global — 앱 쪽 models/agentPresetImportApp.ts). 아직 안 읽혔으면 읽는다.
    * 아무것도 쓰지 않는다. loaded false = 읽기 실패. targetTypes = 서비스가 받는 작업 종류, frozenTypes = 새 기능을 넣지 않는 작업 종류.
    */
   stylePresetGlobals?(): Promise<AgentGlobalStylePresetList>;
@@ -309,7 +309,7 @@ export interface AgentWriteOps {
    * editWorkflowFields(['shared', 칸]) 한 번(목록 뒤에 추가). 새 레퍼런스 항목의 값은 사람 화면과 같은 기본값. 던지지 않는다.
    */
   imageAttachAssign?(session: AgentSessionView, assign: AgentImageAttachAssign, label: string): AgentImageAttachRunOutcome;
-  // ── image_attach 의 variant(변형 씬의 원본 이미지·마스크·Focused 영역). 실제 호출은 앱 쪽 models/agentImageAttachVariantApp.ts ──
+  // ── inpaint_image(변형 씬의 원본 이미지·마스크·Focused 영역). 실제 호출은 앱 쪽 models/agentImageAttachVariantApp.ts ──
   /**
    * 변형 씬 하나의 지금 사정 — next(새 이미지)가 있으면 지금 원본과 같은 내용인가(variantImageSame)와 기존 마스크 판정(화면 「일괄 이미지
    * 첨부」와 같은 attachMaskDecision — 마스크 파일 크기를 새 이미지 크기와 비교), needSize 면 지금 원본 이미지의 픽셀 크기(못 읽으면 없음).
@@ -338,7 +338,7 @@ export interface AgentWriteOps {
    */
   renameOneScene(session: AgentSessionView, scene: AgentSceneView, newName: string, label: string): Promise<boolean>;
   /**
-   * 사전 세팅 구성 편집(A4 파트 4 preset_arrange) — 한 작업 종류의 그림체 프리셋 목록에 steps 를 적힌 순서대로 적용한다. 화면과 같은 길:
+   * 사전 세팅 구성 편집(A4 파트 4 preset_manage) — 한 작업 종류의 그림체 프리셋 목록에 steps 를 적힌 순서대로 적용한다. 화면과 같은 길:
    * 새 프리셋 = presetArrange.newPresetNamed(workFlowService.buildPreset) + Session.addPreset(맨 끝)을 editPresetList 로, 복제 =
    * presetArrange.duplicatePresetOf(workFlowService.presetFromJSON) + addPreset 을 editPresetList 로, 이름 = renamePresetRecorded(고른 것이면
    * 선택 이름도), 고르기 = selectWorkflowRecorded. **추가·복제는 선택을 바꾸지 않는다**(화면의 「새 사전 세팅」과 다름 — 고르기는 select 단계).
@@ -427,7 +427,7 @@ export interface AgentWriteOps {
    * 되돌리기 1항목, 같은 이름 파일이 있으면 덮지 않고 failed). **첫 await 전에 서비스 호출을 시작한다.** 실패(예외)는 던진다.
    */
   bringBackImages?(session: AgentSessionView, scene: AgentSceneView, files: readonly string[]): Promise<AgentImageBringBackOutcome>;
-  // ── image_use — 생성 이미지로 새것 만들기. 실제 호출은 앱 쪽 models/agentImageUseApp.ts ──
+  // ── image_derive — 생성 이미지로 새것 만들기. 실제 호출은 앱 쪽 models/agentImageUseApp.ts ──
   /**
    * 이미지 복제·다른 씬으로 복사(op copy) — 화면 「복제」·「다른 씬으로 복사」와 같은 deleteUndo.copyImagesRecorded(새 이름, 덮어쓰기 없음,
    * 되돌리기 1항목 — 이름표는 화면과 같음). **첫 await 전에 서비스 호출을 시작한다.** created = 새 파일 이름, failed = 복사 못 한 수.
@@ -531,11 +531,11 @@ export interface AgentWriteOps {
     imageBin?(count: number, sceneNames: readonly string[]): string;
     /** 이미지 되살리기의 「에이전트가 한 일」 이름표(되돌리기 항목은 화면과 같은 이름표 — 씬마다 1항목) */
     imageBringBack?(count: number, sceneNames: readonly string[]): string;
-    /** 이미지 복제·복사(image_use copy — 한 호출 = 1항목) — 「에이전트: 이미지 복제 N장: A」·「에이전트: 이미지 N장 복사: A」 */
+    /** 이미지 복제·복사(image_derive copy — 한 호출 = 1항목) — 「에이전트: 이미지 복제 N장: A」·「에이전트: 이미지 N장 복사: A」 */
     imageCopy?(kind: 'duplicate' | 'copy', count: number, targetScene: string): string;
-    /** 새 변형 씬(image_use new_variant — 한 호출 = 1항목) — 「에이전트: 변형 씬 생성: A」·「… N개」 */
+    /** 새 변형 씬(image_derive new_variant — 한 호출 = 1항목) — 「에이전트: 변형 씬 생성: A」·「… N개」 */
     variantCreate?(names: readonly string[]): string;
-    /** 변형 씬의 원본 이미지·마스크·Focused 영역(image_attach 의 variant — 한 호출 = 1항목) — 「에이전트: 변형 씬 이미지·영역: A」·「… N개」 */
+    /** 변형 씬의 원본 이미지·마스크·Focused 영역(inpaint_image — 한 호출 = 1항목) — 「에이전트: 변형 씬 이미지·영역: A」·「… N개」 */
     variantAttach?(names: readonly string[]): string;
   };
   /** 창이 숨겨져 있는가(document.hidden — 저장 루프가 건너뛰는 조건) */
@@ -576,7 +576,7 @@ export interface AgentWriteOps {
    * 기록·알림·작업 기록의 결과)은 복사가 끝난 뒤 앱 쪽이 한다. 던지지 않는다. 만들기·복제와 같은 진행 중 표시를 복사가 끝날 때까지 쥔다.
    */
   duplicateProjectDeep?(req: AgentProjectDeepDuplicateRequest, signal?: AbortSignal): Promise<AgentProjectDeepStartOutcome>;
-  // ── 묶음 3 — 프로젝트 폴더 정리(project_folder). 실제 호출은 앱 쪽 models/agentProjectFolderApp.ts ──
+  // ── 묶음 3 — 프로젝트 폴더 정리(project_manage). 실제 호출은 앱 쪽 models/agentProjectFolderApp.ts ──
   /** 즐겨찾기·폴더 색·폴더 순서 파일의 저장이 막혀 있는가(true = 막힘). 알 수 없으면 null. 동기, 읽기만. */
   projectFolderSidecar?(): AgentFolderSidecarState | null;
   /**
@@ -586,7 +586,7 @@ export interface AgentWriteOps {
    */
   applyProjectFolder?(req: AgentFolderRunRequest, signal?: AbortSignal): Promise<AgentFolderRunOutcome>;
   /**
-   * 그 폴더(그 경로 키 하나)에 폴더 기본 템플릿 지정이 있는가 — 빈 폴더 지우기(project_folder 의 delete)의 준비. 사람 흐름과 같은 조회
+   * 그 폴더(그 경로 키 하나)에 폴더 기본 템플릿 지정이 있는가 — 빈 폴더 지우기(project_manage 의 delete)의 준비. 사람 흐름과 같은 조회
    * (지정 저장소 지연 로드 뒤). 읽기만. 못 읽으면 던지거나 false(지정 저장소가 막혔으면 서비스의 지우기도 지정을 건드리지 않음).
    */
   folderHasTemplate?(folder: string): Promise<boolean>;
@@ -603,7 +603,7 @@ export interface AgentWriteOps {
    * 만들기·복제와 같은 진행 중 표시를 쥔다(두 번째 = in-progress).
    */
   batchCreateProjects?(req: AgentBatchCreateRequest, signal?: AbortSignal): Promise<AgentBatchCreateOutcome>;
-  // ── 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate)·씬 가져오기(scene_arrange 의 add_from). 실제 호출은 앱 쪽
+  // ── 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate)·씬 가져오기(scene_manage 의 add_from). 실제 호출은 앱 쪽
   //    models/agentSceneTemplateApp.ts ──
   /**
    * 씬 템플릿 만들기 — 조용한 쓰기 가능 판정 → 사람과 같은 쓰기 가능 확인(마지막 방어선) → (원본이면 원본 확인·잠금·Session 확보·얕은 내보내기)
@@ -612,7 +612,7 @@ export interface AgentWriteOps {
    */
   makeSceneTemplate?(req: AgentSceneTemplateMakeRequest, signal?: AbortSignal): Promise<AgentProjectMakeOutcome>;
   /**
-   * scene_arrange 의 add_from(묶음 6 갈래 B) — 원본 프로젝트(숨김 씬 템플릿 또는 보이는 일반 프로젝트)의 그 종류 씬(원본 순서)과 사본 만들기.
+   * scene_manage 의 add_from(묶음 6 갈래 B) — 원본 프로젝트(숨김 씬 템플릿 또는 보이는 일반 프로젝트)의 그 종류 씬(원본 순서)과 사본 만들기.
    * 확인: 열린 프로젝트 자신·없는 이름·앱 내부용 숨김·씬 템플릿의 변형 씬·다른 창에 열림을 거부. 불러오기는 사람과 같은 sessionService.get.
    * 아무것도 쓰지 않는다(불러오기의 부수 효과는 사람 경로와 같음) — 변형 씬의 첨부 파일 복사는 돌려준 copyAttachments 를 부를 때만. 던지지 않는다.
    */
@@ -646,7 +646,7 @@ export interface AgentSceneTemplateMakeRequest {
   name?: string;
 }
 
-/** image_use new_variant 의 프롬프트 구성(화면 3택과 같은 값 — comboSource.VariantPromptLayout) */
+/** image_derive new_variant 의 프롬프트 구성(화면 3택과 같은 값 — comboSource.VariantPromptLayout) */
 export type AgentVariantLayout = 'single' | 'shared' | 'snapshot';
 
 /** 마스크 사각형(원본 이미지 픽셀 — 왼쪽 위 기준, 너비·높이 > 0) */
@@ -657,7 +657,7 @@ export interface AgentPixelRect {
   h: number;
 }
 
-/** image_attach 의 variant — 변형 씬 하나의 지금 사정(variantAttachInspect) */
+/** inpaint_image — 변형 씬 하나의 지금 사정(variantAttachInspect) */
 export interface AgentVariantAttachInspect {
   /** 지금 원본 이미지의 픽셀 크기(needSize 일 때만 — 원본이 없거나 못 읽으면 없음) */
   current?: { width: number; height: number };
@@ -669,7 +669,7 @@ export interface AgentVariantAttachInspect {
   maskPath: string;
 }
 
-/** image_attach 의 variant — 씬 하나에 대입할 것(variantAttachAssign) */
+/** inpaint_image — 씬 하나에 대입할 것(variantAttachAssign) */
 export interface AgentVariantAttachAssign {
   scene: string;
   /** 준비 때 본 워크플로우(대입 직전 같은지 본다) */
@@ -682,7 +682,7 @@ export interface AgentVariantAttachAssign {
   focus?: { rect?: AgentPixelRect; enabled: boolean };
 }
 
-/** image_attach 의 variant — 대입 결과 */
+/** inpaint_image — 대입 결과 */
 export type AgentVariantAttachOutcome =
   | {
       ok: true;
@@ -1009,7 +1009,7 @@ export interface AgentStylePresetImportOutcome {
   changed: boolean;
 }
 
-/** scene_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
+/** scene_manage 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
 export type AgentArrangeStep =
   /** columns(묶음 3 파트 3-9) = 처음 내용 — 열마다 조각 글 목록. 없으면 화면 「씬 추가」와 같은 빈 조각 하나. */
   | { kind: 'add'; name: string; columns?: readonly (readonly string[])[] }
@@ -1084,7 +1084,7 @@ export type AgentSceneImportScenes =
     }
   | { ok: false; refusal: AgentSceneImportRefusal; detail?: string };
 
-/** preset_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 작업 종류 목록의 이름) */
+/** preset_manage 의 실행 단계(준비에서 정한 그대로 — 이름은 그 작업 종류 목록의 이름) */
 export type AgentPresetStep =
   | { kind: 'add'; name: string }
   | { kind: 'duplicate'; from: string; name: string }
@@ -1202,28 +1202,29 @@ export interface AgentPresetBringBackOutcome {
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */
 export interface AgentAppliedActivity {
   tool:
-    | 'scene_edit'
+    | 'scene_prompt_edit'
     | 'preset_edit'
-    | 'batch_insert'
-    | 'combo_edit'
-    | 'scene_arrange'
+    | 'prompt_insert'
+    | 'scene_slots_edit'
+    | 'scene_manage'
     | 'scene_rename'
-    | 'preset_arrange'
+    | 'preset_manage'
     | 'piece_edit'
     | 'prompt_replace'
     | 'delete'
     | 'trash_restore'
     | 'project_create'
-    | 'project_folder'
+    | 'project_manage'
     | 'project_batch_create'
     | 'scene_write'
     | 'character_preset_write'
     | 'image_attach'
+    | 'inpaint_image'
     | 'queue_edit'
     // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 절대값
     | 'image_mark'
     // 생성 이미지로 새것 만들기(복제·다른 씬으로 복사·새 변형 씬)
-    | 'image_use';
+    | 'image_derive';
   /** 되돌리기 이름표 그대로 */
   label: string;
   changedCount: number;
@@ -1440,7 +1441,7 @@ export function findScene(
 // ── 개정 번호 대조 ──
 
 export const REVISION_OTHER_PROJECT =
-  '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_list·preset_detail) 고칠 내용을 정하세요.';
+  '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_read·preset_read) 고칠 내용을 정하세요.';
 export const REVISION_CHANGED =
   '읽은 뒤 바뀌었습니다(사용자가 고쳤거나 다른 편집이 있었음) — 다시 읽고 새 revision 으로 고칠 내용을 다시 정하세요.';
 export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — "last_read" 를 넣거나 읽기 도구가 준 revision 을 그대로 넣으세요.';
@@ -1452,7 +1453,7 @@ export const REVISION_UNREAD = '이 대상을 아직 읽지 않았거나 읽은 
  * 바뀌었을 때. 항목 번호의 문구(REVISION_CHANGED)와 구분된다.
  */
 export const REVISION_LIST_CHANGED =
-  '목록이 읽은 뒤 바뀌었습니다(사용자가 항목을 더하거나 지우거나 순서·이름·고른 것을 바꿨을 수 있음) — 목록을 다시 읽고(scene_list·preset_detail·piece_list) 새 listRevision(조각 그룹은 groups 의 revision·libraryRevision)으로 고칠 내용을 다시 정하세요.';
+  '목록이 읽은 뒤 바뀌었습니다(사용자가 항목을 더하거나 지우거나 순서·이름·고른 것을 바꿨을 수 있음) — 목록을 다시 읽고(scene_read·preset_read·piece_list) 새 listRevision(조각 그룹은 groups 의 revision·libraryRevision)으로 고칠 내용을 다시 정하세요.';
 export const REVISION_LIST_MALFORMED =
   '목록 번호의 모양이 다릅니다 — "last_read" 를 넣거나 읽기 도구가 준 listRevision(조각 그룹은 groups 의 revision·libraryRevision)을 그대로 넣으세요.';
 /** "last_read" 인데 지금 목록 번호를 내준 적이 없을 때(목록 단위 번호 — compareRevision 의 unread) */
@@ -1785,7 +1786,7 @@ export interface AsyncWriteSteps<P, R extends AsyncWriteOutcome> {
 
 /** 서비스가 실패했는데 일부가 바뀌었을 수 있을 때 답에 붙이는 문장 */
 export const PARTIAL_CHANGE_NOTE =
-  '처리 도중 실패해 일부만 바뀌었을 수 있습니다 — 다시 읽어(scene_list 등) 지금 상태를 확인한 뒤 이어서 정하세요.';
+  '처리 도중 실패해 일부만 바뀌었을 수 있습니다 — 다시 읽어(scene_read 등) 지금 상태를 확인한 뒤 이어서 정하세요.';
 
 /** 여러 대상을 차례로 처리하는 도구의 설명에 붙이는 문장(전부 아니면 전무가 아님) */
 export const WRITE_EACH_TARGET_NOTE =

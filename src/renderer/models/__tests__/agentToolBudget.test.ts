@@ -24,7 +24,7 @@ const PROPERTY_DESCRIPTION_MAX = 100;
  * 2026-12-06 에 32,000 으로(사용자 결정 — 묶음 4 앞, 25,995 로 포화. 도구 하나 평균 960자쯤 = 여섯 개 분량),
  * 2026-12-08 에 36,000 으로(사용자 결정 — 묶음 5 의 이미지 보기·표시·휴지통이 32,000 을 넘김. 도구 추가가 안정되면
  * 교차 검토로 도구를 조정한 뒤 상한을 고정한다는 방침),
- * 2026-12-10 에 40,000 으로(사용자 결정 — 묶음 5 후속의 image_use·image_attach 넓히기가 36,000 을 넘김). 전체 상한은 사용자 결정으로만 올린다.
+ * 2026-12-10 에 40,000 으로(사용자 결정 — 묶음 5 후속의 image_derive·image_attach 넓히기가 36,000 을 넘김). 전체 상한은 사용자 결정으로만 올린다.
  */
 const TOOLS_LIST_MAX = 40_000;
 /** 서버 안내문(이어 붙인 길이)의 상한 — Claude Code 가 4,096자에서 자르므로 그 아래. */
@@ -143,7 +143,7 @@ describe('tools/list 에 싣는 입력 스키마(길이·범위 값을 골라 �
     const before = JSON.stringify(schema);
     slimInputSchema(schema);
     expect(JSON.stringify(schema)).toBe(before);
-    const def = AGENT_ACTIONS.defs.find((d) => d.name === 'scene_list')!;
+    const def = AGENT_ACTIONS.defs.find((d) => d.name === 'scene_read')!;
     expect((def.inputSchema as any).properties.limit.minimum).toBeDefined();
   });
 

@@ -10,7 +10,7 @@
 //   맡긴다. 보류는 한 번에 한 건 — 같은 요청(준비 지문이 같음)은 같은 보류로, 다른 초과 요청은 사유로 거절. 사람이 SDStudio 에서
 //   「예약에 넣기」를 누르면 그때 상태로 다시 준비해 넣는다(applyHeldQueueAdd — 사라진 씬만 빼고). 계획 모드는 미리보기에 표시만.
 // · 「Anlas 가 드는 예약」의 정의는 비용 판정 모듈(generationCost.classifyGenerationCost)의 usesAnlas 하나 — 앱 쪽 추정기가 그것을
-//   돌려준다. scene_list 의 cost 미리보기도 같은 판정 함수(judgeSceneForQueue)를 지난다. 캐릭터 레퍼런스의 소모는 usesAnlas 에
+//   돌려준다. scene_read 의 cost 미리보기도 같은 판정 함수(judgeSceneForQueue)를 지난다. 캐릭터 레퍼런스의 소모는 usesAnlas 에
 //   들지 않는다(사용자 결정 — 경고·거절 사유로 삼지 않고 cost 칸의 referenceAnlasPerImage 로 알리기만 한다).
 // · 되돌리기 기록을 남기지 않는다(예약은 씬·파일을 바꾸지 않고, 사람은 예약 취소로 뺀다). 알림은 문구 그대로 단추 없이(notice).
 // · 큐가 도는 중의 넣기는 받는다(앞선 예약 뒤에 이어서 — FIFO). 다만 Anlas 가 드는 씬은 멈춘 뒤에만(2026-12-06 사용자 결정).
@@ -267,7 +267,7 @@ export function parseQueueEdit(args: unknown): QueueEditInput {
   };
 }
 
-// ── 2. 씬 하나의 판정(넣기·scene_list 의 cost 가 같은 함수) ──
+// ── 2. 씬 하나의 판정(넣기·scene_read 의 cost 가 같은 함수) ──
 
 export type QueueBlockCode = 'missing-pieces' | 'no-combination' | 'mirror' | 'no-source-image' | 'cost-unknown' | 'anlas-while-running';
 
@@ -350,7 +350,7 @@ function scenesOfType(session: AgentSessionView, type: 'scene' | 'inpaint'): Age
 }
 
 function notFoundReason(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_list 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
 }
 
 /** 이름(또는 all)으로 씬을 고른다 — 없는 이름은 문제로. */
@@ -380,7 +380,7 @@ function presetFor(session: AgentSessionView, input: QueueAddInput): { name: str
     return {
       problem:
         input.preset !== undefined
-          ? `사전 세팅 「${name}」이(가) 지금 고른 작업 종류에 없습니다. preset_detail 로 이름을 확인하세요.`
+          ? `사전 세팅 「${name}」이(가) 지금 고른 작업 종류에 없습니다. preset_read 로 이름을 확인하세요.`
           : `지금 고른 사전 세팅 「${name}」을(를) 찾지 못했습니다. preset 으로 이름을 주세요.`,
     };
   }
@@ -896,7 +896,7 @@ export const QUEUE_EDIT_DEF: ActionDef<QueueEditInput, AgentToolResult, AgentRea
 
 // ── 8. 읽기 도구에 더하는 칸(agentReadTools 가 부른다) ──
 
-/** scene_list 의 cost 미리보기 — 씬마다 같은 판정(judgeSceneForQueue, running false·count 1)으로 등급·장당 레퍼런스 Anlas. */
+/** scene_read 의 cost 미리보기 — 씬마다 같은 판정(judgeSceneForQueue, running false·count 1)으로 등급·장당 레퍼런스 Anlas. */
 export function sceneCostFields(
   deps: AgentReadDeps,
   est: AgentQueueEstimator,
@@ -912,7 +912,7 @@ export function sceneCostFields(
 export const QUEUE_BLOCK_LEGEND =
   "queueBlock: 예약할 수 없는 사유 — 'missing-pieces' 없는 조각, 'no-combination' 조합 0, 'mirror' 미러 씬, 'no-source-image' 원본 없음, 'cost-unknown' 비용 판정 불가.";
 
-/** scene_list 의 preset(생성 씬 비용 미리보기용) 확인 — 없으면 { problem }. */
+/** scene_read 의 preset(생성 씬 비용 미리보기용) 확인 — 없으면 { problem }. */
 export function costPresetFor(
   session: AgentSessionView,
   type: 'scene' | 'inpaint',
@@ -1032,7 +1032,7 @@ export function accountFields(deps: AgentReadDeps): Record<string, unknown> | nu
   };
 }
 
-/** scene_list 요약의 예약 칸(0 이면 싣지 않음) — queued = 그 씬에 남은 예약 전체, queuedByAgent = 그중 에이전트 몫. */
+/** scene_read 요약의 예약 칸(0 이면 싣지 않음) — queued = 그 씬에 남은 예약 전체, queuedByAgent = 그중 에이전트 몫. */
 export function sceneQueueFields(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView): Record<string, number> {
   let queued = 0;
   let mine = 0;

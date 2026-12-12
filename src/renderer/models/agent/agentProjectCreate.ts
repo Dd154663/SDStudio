@@ -674,7 +674,7 @@ function duplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplica
 export const SCENE_TEMPLATE_SCOPE_NOTE =
   '씬 템플릿은 이미지 없는 숨김 프로젝트입니다 — 생성 씬·사전 세팅·조각 같은 설정만 옮기고 변형 씬·생성 이미지·바이브 같은 첨부 파일은 옮기지 않습니다(사람의 「씬 템플릿으로 만들기」와 같은 범위). 사람의 프로젝트 목록에는 보이지 않고 씬 템플릿 관리 창에 나옵니다.';
 export const SCENE_TEMPLATE_EMPTY_NOTE =
-  '빈 씬 템플릿입니다(씬 없음) — 씬을 채우려면 project_open 으로 연 뒤 scene_arrange 등으로 고치세요.';
+  '빈 씬 템플릿입니다(씬 없음) — 씬을 채우려면 project_open 으로 연 뒤 scene_manage 등으로 고치세요.';
 export const SCENE_TEMPLATE_NOT_DESIGNATED_NOTE =
   '프로젝트는 만들었지만 씬 템플릿 지정 목록을 저장하지 못해 일반 프로젝트로 보입니다(사람이 만들 때와 같은 드문 경우 — 다른 창과의 쓰기 충돌 등). 사용자에게 알려 주세요.';
 

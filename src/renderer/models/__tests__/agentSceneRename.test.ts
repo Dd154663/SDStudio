@@ -187,7 +187,7 @@ function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'e
 }
 
 async function read(deps: AgentReadDeps, type: 'scene' | 'inpaint' = 'scene') {
-  const d = data(await runAgentTool('scene_list', { type, limit: 100 }, deps));
+  const d = data(await runAgentTool('scene_read', { type, limit: 100 }, deps));
   const rev: Record<string, string> = {};
   for (const it of d.items) rev[it.name] = it.revision;
   return { list: d.listRevision as string, rev };
@@ -225,7 +225,7 @@ describe('scene_rename — 바꾸기·되돌리기·기록', () => {
     expect(JSON.stringify({ ...(a.toJSON() as any), name: undefined })).toBe(contentBefore);
     const d = data(r);
     expect(d.results).toEqual([
-      { name: 'A', new_name: '첫 씬', status: 'renamed', revision: data(await runAgentTool('scene_list', { names: ['첫 씬'] }, deps)).items[0].revision },
+      { name: 'A', new_name: '첫 씬', status: 'renamed', revision: data(await runAgentTool('scene_read', { names: ['첫 씬'] }, deps)).items[0].revision },
     ]);
     expect(d.listRevision).toBe((await read(deps)).list);
     expect(d.listRevision).not.toBe(list);
@@ -629,7 +629,7 @@ describe('확인 창 글·도구 정의', () => {
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.description).toBe(SCENE_RENAME_DESCRIPTION);
-    expect(def.description).toMatch(/먼저 scene_list 로 .*읽어 listRevision 과 씬별 revision/);
+    expect(def.description).toMatch(/먼저 scene_read 로 .*읽어 listRevision 과 씬별 revision/);
     expect(def.description).toContain('이미지 폴더도 새 이름으로 옮겨집니다');
     expect(def.description).toContain('하나씩 차례로');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다

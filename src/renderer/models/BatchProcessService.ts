@@ -480,7 +480,7 @@ export class BatchProcessService {
         appState.pushMessage(`${selected.length}개 씬 이름을 내보냈습니다.`);
       } else if (value === 'sortScenes') {
         const allScenes = appState.curSession!.getScenes(type);
-        // 이동 목록 계산은 models/sceneArrange(에이전트 scene_arrange 의 sort_by_name 과 같은 함수)
+        // 이동 목록 계산은 models/sceneArrange(에이전트 scene_manage 의 sort_by_name 과 같은 함수)
         const moves = nameSortMoves(allScenes, selected);
         const sortSession = appState.curSession!;
         // 되돌리기 계측(U1): 정렬 전체가 1항목(순서가 그대로면 기록 없음)

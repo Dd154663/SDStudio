@@ -1,4 +1,4 @@
-// AI 에이전트 — 프로젝트 캐릭터 프리셋 읽기(preset_detail 의 characterPresets: true)와 쓰기(character_preset_write).
+// AI 에이전트 — 프로젝트 캐릭터 프리셋 읽기(preset_read 의 characterPresets: true)와 쓰기(character_preset_write).
 //   · 순수 준비 단계(planCharacterPresetWrite): 정상 경로 전부와 거부 사유 전부
 //   · 실제 Session·UndoService·실행기 배선(agentWriteRuntime → models/agentCharacterPresetApp): 되돌리기 1항목, 되돌리기 한 번에 처음과 같음,
 //     목록에 없는 프리셋 그대로, 복제는 같은 바이브·레퍼런스 파일·글로벌 링크 끊음, 이름 변경에 적용 태그가 따라감, notes,
@@ -157,7 +157,7 @@ function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'e
   return callEndpointAction(AGENT_ACTIONS, 'character_preset_write', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
-const read = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', { characterPresets: true }, deps));
+const read = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', { characterPresets: true }, deps));
 const revOf = async (deps: AgentReadDeps) => (await read(deps)).revision as string;
 const names = (s: Session) => Array.from(s.characterPresets.keys());
 const json = (s: Session) => JSON.stringify({ p: Array.from(s.characterPresets.entries()).map(([k, v]) => [k, v.toJSON()]), sh: s.presetShareds.get('SDImageGen') });
@@ -536,7 +536,7 @@ describe('character_preset_write — 실제 Session·되돌리기', () => {
 
 // ── 3. 읽기 ──
 
-describe('preset_detail characterPresets: true', () => {
+describe('preset_read characterPresets: true', () => {
   test('모양·applied·이미지 칸은 개수·있음만, 개정 번호는 바뀌면 바뀐다', async () => {
     const { s, a } = makeSession();
     const deps = depsWith(makeService());
@@ -577,7 +577,7 @@ describe('preset_detail characterPresets: true', () => {
   test('characterPresets 와 workflow·name 을 함께 주면 거부, 정의에 입력이 실림', async () => {
     makeSession();
     const deps = depsWith(makeService());
-    const r = await runAgentTool('preset_detail', { characterPresets: true, workflow: 'SDImageGen' }, deps);
+    const r = await runAgentTool('preset_read', { characterPresets: true, workflow: 'SDImageGen' }, deps);
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/함께 쓰지 않습니다/);
   });
@@ -594,6 +594,6 @@ describe('정의', () => {
     expect(schema.properties.presets.items.additionalProperties).toBe(false);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|nullable/);
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-7)).toEqual(['character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_use']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-8)).toEqual(['character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
   });
 });

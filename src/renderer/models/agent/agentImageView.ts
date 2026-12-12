@@ -1,6 +1,6 @@
 // AI 에이전트 묶음 5 파트 1 — 생성 이미지 읽기와 보기(순수 TypeScript).
 //
-// · scene_list 의 images: true(씬마다 이미지 파일 목록·즐겨찾기·순위·이미지 북마크·이미지 폴더의 절대 경로) — sceneImageList.
+// · scene_read 의 images: true(씬마다 이미지 파일 목록·즐겨찾기·순위·이미지 북마크·이미지 폴더의 절대 경로) — sceneImageList.
 // · 새 읽기 도구 image_view — 시트(번호 붙은 칸에 여러 장을 모은 JPEG) / 한 장씩 / 정보만(생성 설정, 그림 없음) /
 //   원본(source — 변형 씬의 원본 이미지에 마스크·Focused 를 겹친 그림, 2026-12-11 사용자 결정: 겹친 그림 한 가지만).
 // 이 파일은 고르기·정렬·시트 나누기·격자·상한 셈·정보 고르기와 결과 모양만 한다. 원본 읽기·디코드·캔버스·경로·북마크·순위는
@@ -427,7 +427,7 @@ export function sourceRedrawRect(rect: AgentCellRect, context: number): AgentCel
   return { x: rect.x + inner.x, y: rect.y + inner.y, w: inner.w, h: inner.h };
 }
 
-// ── 4. scene_list 의 images: true ──
+// ── 4. scene_read 의 images: true ──
 
 export interface SceneImageListInput {
   type: 'scene' | 'inpaint';
@@ -516,7 +516,7 @@ export async function sceneImageList(input: SceneImageListInput, deps: AgentRead
   return result;
 }
 
-/** scene_list 의 images 갈래 입력(parseSceneList 가 부른다 — names 는 이미 검사한 씬 이름) */
+/** scene_read 의 images 갈래 입력(parseSceneList 가 부른다 — names 는 이미 검사한 씬 이름) */
 export function parseSceneImageListFields(
   obj: Record<string, unknown>,
   names: readonly string[],
@@ -541,7 +541,7 @@ export type ImageViewAttachedKind = (typeof IMAGE_VIEW_ATTACHED_KINDS)[number];
 export type ImageViewReferenceInput =
   | { scene: string; name: string }
   | { character_preset: string }
-  /** 지금 고른 작업 종류의 공용 설정에 붙은 것 — index = preset_detail 이 보여 주는 목록 안 번호(0부터, 기본 0) */
+  /** 지금 고른 작업 종류의 공용 설정에 붙은 것 — index = preset_read 이 보여 주는 목록 안 번호(0부터, 기본 0) */
   | { attached: ImageViewAttachedKind; index: number };
 
 export type ImageViewInput =
@@ -624,7 +624,7 @@ const ATTACHED_LABEL: Record<ImageViewAttachedKind, string> = { reference: '캐�
 const ATTACHED_VAR_TYPE: Record<ImageViewAttachedKind, string> = { reference: 'characterReferences', vibe: 'vibeSet' };
 
 /**
- * 지금 고른 작업 종류의 공용 설정에 붙은 캐릭터 레퍼런스·바이브 목록(읽기만 — image_attach·preset_detail 과 같은 목록, 같은 번호).
+ * 지금 고른 작업 종류의 공용 설정에 붙은 캐릭터 레퍼런스·바이브 목록(읽기만 — image_attach·preset_read 과 같은 목록, 같은 번호).
  * 변형 작업 종류는 공용 설정이 없어 범위 밖(image_attach 와 같음). 목록을 못 찾으면 빈 목록.
  */
 export function attachedImagesOf(deps: AgentReadDeps, session: AgentSessionView, kind: ImageViewAttachedKind): readonly unknown[] {
@@ -978,7 +978,7 @@ export function sourcePlanOf(deps: AgentReadDeps, session: AgentSessionView, nam
       ok: false,
       reason: session.scenes.has(name)
         ? '변형 씬 목록에 없습니다(같은 이름의 생성 씬은 있음 — mode source 는 변형 씬만 봅니다).'
-        : '이 프로젝트의 변형 씬에 없습니다. scene_list(type: inpaint)로 이름을 확인하세요.',
+        : '이 프로젝트의 변형 씬에 없습니다. scene_read(type: inpaint)로 이름을 확인하세요.',
     };
   }
   const preset = presetBagOf(scene);

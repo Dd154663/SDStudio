@@ -840,8 +840,8 @@ describe('알림 — 여러 개 만들기는 한 건, 되돌리기 단추 없음
       (fn) => (wake = fn),
     );
     n.reportWorkspace({ tool: 'project_batch_create', label: projectBatchLabel(5), createdBatch: { projects: 5, folders: [] } });
-    n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 1개' });
-    n.reportWorkspace({ tool: 'scene_arrange', label: '에이전트: 씬 추가: 2개' });
+    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 1개' });
+    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 2개' });
     expect(notes).toEqual([]);
     here = true;
     wake?.();

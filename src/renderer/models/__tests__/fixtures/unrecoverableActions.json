@@ -234,13 +234,13 @@
     {
       "id": "A13",
       "grade": "A",
-      "title": "에이전트 폴더 복제 — 이미지 미포함(project_folder 의 duplicate)",
+      "title": "에이전트 폴더 복제 — 이미지 미포함(project_manage 의 duplicate)",
       "entry": ["renderer/models/agentProjectFolderApp.ts#applyProjectFolderForAgent", "renderer/models/SessionService.ts#cloneFolder"],
       "kind": "edit",
       "humanConfirm": false,
       "recovery": { "desktop": "trash", "android": "trash" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "project_folder",
+      "tool": "project_manage",
       "toolArgs": { "revision": "r", "ops": [{ "op": "duplicate", "folder": "F" }] },
       "coverage": ["drawer:folder:clone"],
       "note": "사람의 폴더 복제 「설정만 복사」와 같은 cloneFolder(이미지 없이). 사람 쪽도 되돌리기 기록 없음 — 사본 프로젝트를 프로젝트 휴지통으로(30일), 만든 폴더는 빈 채로 남음. 기록이 없어 호출에 혼자만(다른 조작과 섞으면 입력 오류), 그래서 이 도구의 recovery 는 입력으로 정한다(duplicate = trash, 그 밖 = undo). 서비스가 프로젝트 하나의 실패를 삼키므로 전후 목록을 견주어 만든 사본·빠진 원본을 결과에 적고, 도중 실패해도 만든 것을 지우지 않음",
@@ -348,7 +348,7 @@
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
       "coverage": ["menu:Style:delete"],
-      "note": "2026-12-12 C4 를 둘로 — 이 메뉴는 휴지통을 타지 않고 종전처럼 editPresetList 기록 + removePreset(되돌리기뿐). editPresetList 는 preset_arrange 가 추가·복제에 쓰는 열린 함수라 entry 에 넣지 않고 알맹이 removePreset 을 이름 검사에 건다. 에이전트는 이 화면 종류를 지우지 않는다(동결 등급)"
+      "note": "2026-12-12 C4 를 둘로 — 이 메뉴는 휴지통을 타지 않고 종전처럼 editPresetList 기록 + removePreset(되돌리기뿐). editPresetList 는 preset_manage 가 추가·복제에 쓰는 열린 함수라 entry 에 넣지 않고 알맹이 removePreset 을 이름 검사에 건다. 에이전트는 이 화면 종류를 지우지 않는다(동결 등급)"
     },
     {
       "id": "C5",
@@ -475,9 +475,9 @@
       "humanConfirm": false,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "combo_edit",
+      "tool": "scene_slots_edit",
       "coverage": ["menu:Scene:edit-combination"],
-      "note": "combo_edit 의 remove_piece·remove_character_slot(A4 파트 2)"
+      "note": "scene_slots_edit 의 remove_piece·remove_character_slot(A4 파트 2)"
     },
     {
       "id": "C10b",
@@ -488,7 +488,7 @@
       "humanConfirm": false,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "scene_edit",
+      "tool": "scene_prompt_edit",
       "coverage": ["undo:editScenesFields", "undo:editSceneFields"]
     },
     {
@@ -500,9 +500,9 @@
       "humanConfirm": false,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "scene_arrange",
+      "tool": "scene_manage",
       "coverage": ["menu:Scene:seed-group-remove", "undo:editSeedGroups"],
-      "note": "scene_arrange 의 seed_ungroup(빈 곳 메우기 1차 2026-12-05 — 화면과 같은 함수). 2026-12-12 낡은 기록 정정(종전 note 「아직 도구 없음」)"
+      "note": "scene_manage 의 seed_ungroup(빈 곳 메우기 1차 2026-12-05 — 화면과 같은 함수). 2026-12-12 낡은 기록 정정(종전 note 「아직 도구 없음」)"
     },
     {
       "id": "C11",
@@ -542,16 +542,16 @@
     {
       "id": "C14a",
       "grade": "C",
-      "title": "빈 폴더 삭제 — 프로젝트(숨김 포함)·하위 폴더·폴더 기본 템플릿 지정이 없는 폴더(project_folder 의 delete)",
+      "title": "빈 폴더 삭제 — 프로젝트(숨김 포함)·하위 폴더·폴더 기본 템플릿 지정이 없는 폴더(project_manage 의 delete)",
       "entry": ["renderer/models/agentProjectFolderApp.ts#applyProjectFolderForAgent", "renderer/models/projectDeleteUndo.ts#deleteFolderRecorded"],
       "kind": "edit",
       "humanConfirm": false,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "open", "android": "open" },
-      "tool": "project_folder",
+      "tool": "project_manage",
       "toolArgs": { "revision": "r", "ops": [{ "op": "delete", "folder": "F" }] },
       "coverage": ["drawer:folder:delete", "recorded:deleteFolderRecorded"],
-      "note": "2026-12-12 사용자 결정으로 C14 를 나눔(한 행에 동작 둘). 사람 화면 「폴더 삭제」와 같은 기록 함수(deleteFolderRecorded)를 project_folder 의 묶음 안에서 — 잃는 것이 폴더 이름·색·순서뿐이고 되돌리면 같은 순서·색으로 다시 생겨 종류 edit·확인 없음(사람 화면에는 확인 창이 뜨지만 정의 값으로 적음 — 묶음 6 의 「붙인 것 빼기 = edit」과 같은 판단). 안에 프로젝트(숨김·씬 템플릿 포함)·하위 폴더·폴더 기본 템플릿 지정이 하나라도 있으면 준비·실행 직전에 거절(지정된 폴더를 지우면 폴더 전용 템플릿이 휴지통 없이 사라짐 — C14b). 같은 호출의 앞 op 인 move 로 비운 폴더는 됨. recovery 는 이 도구가 입력으로 정한다(duplicate 가 없으면 undo)"
+      "note": "2026-12-12 사용자 결정으로 C14 를 나눔(한 행에 동작 둘). 사람 화면 「폴더 삭제」와 같은 기록 함수(deleteFolderRecorded)를 project_manage 의 묶음 안에서 — 잃는 것이 폴더 이름·색·순서뿐이고 되돌리면 같은 순서·색으로 다시 생겨 종류 edit·확인 없음(사람 화면에는 확인 창이 뜨지만 정의 값으로 적음 — 묶음 6 의 「붙인 것 빼기 = edit」과 같은 판단). 안에 프로젝트(숨김·씬 템플릿 포함)·하위 폴더·폴더 기본 템플릿 지정이 하나라도 있으면 준비·실행 직전에 거절(지정된 폴더를 지우면 폴더 전용 템플릿이 휴지통 없이 사라짐 — C14b). 같은 호출의 앞 op 인 move 로 비운 폴더는 됨. recovery 는 이 도구가 입력으로 정한다(duplicate 가 없으면 undo)"
     },
     {
       "id": "C14b",
@@ -563,7 +563,7 @@
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
       "coverage": ["drawer:folder:delete", "recorded:deleteFolderRecorded"],
-      "note": "2026-12-12 C14 를 나눈 나머지(종전 C14 그대로 닫힘). 에이전트의 project_folder delete 는 이 경우를 거절한다 — 프로젝트는 move 로 먼저 옮기면 C14a 가 됨, 폴더 기본 템플릿 지정이 있으면 폴더 전용 템플릿이 휴지통 없이 지워져 열지 않음"
+      "note": "2026-12-12 C14 를 나눈 나머지(종전 C14 그대로 닫힘). 에이전트의 project_manage delete 는 이 경우를 거절한다 — 프로젝트는 move 로 먼저 옮기면 C14a 가 됨, 폴더 기본 템플릿 지정이 있으면 폴더 전용 템플릿이 휴지통 없이 지워져 열지 않음"
     },
     {
       "id": "C15",

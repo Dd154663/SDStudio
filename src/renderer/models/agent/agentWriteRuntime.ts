@@ -19,16 +19,16 @@
 //   · 창이 숨겨져 있을 때: 창을 숨길 때 ResourceSyncService 가 부르는 바로 그 즉시 저장(flushAllNow)을 한 번.
 //     그 함수는 잠금(withLock)을 잡지 않고, 리소스마다 writeResource(직렬화 → guardResourceWrite → 상태 재확인 → persist 큐)를
 //     거친다 — 저장 가드·persist 순서는 그대로이고, 주기 저장·가시성 저장과 겹쳐도 persist 큐가 순서·최신본 병합을 맡는다.
-//   · 조합 구조 편집(A4 파트 2 combo_edit): editScenesFields(session, [scene], ['slots'], …) 한 번 = 1항목(화면의 조합 에디터
+//   · 조합 구조 편집(A4 파트 2 scene_slots_edit): editScenesFields(session, [scene], ['slots'], …) 한 번 = 1항목(화면의 조합 에디터
 //     editSlots 와 같은 길 — 생성 씬·조합 변형 모두 slots 만). 그 안에서 comboSlotOps.applyComboSlotOps(미리 계산과 같은 함수)를
 //     진짜 scene.slots 에 돌리고, 새 조각은 화면과 같이 PromptPiece.fromJSON + uuid 로 만든다.
-//   · 씬 구성 편집(A4 파트 3 scene_arrange): 바깥 묶음 하나 안에 recordSceneOrder(모든 단계를 감쌈)·recordScenesCreated — 화면의
+//   · 씬 구성 편집(A4 파트 3 scene_manage): 바깥 묶음 하나 안에 recordSceneOrder(모든 단계를 감쌈)·recordScenesCreated — 화면의
 //     씬 추가(sceneArrange.newGenerationSceneJSON + Scene.fromJSON)·복제(toJSON 재역직렬화)·맨 앞/뒤(Session.moveScene)·이름순
 //     (sceneArrange.nameSortMoves)과 같은 함수. 추가·복제한 씬의 되돌림 = 휴지통행(기존 기록 그대로).
 //   · 씬 이름 변경(A4 파트 3 scene_rename): models/index 의 sceneStructureOps(되돌리기 기록과 같은 배선 = SessionService.renameScene·
 //     renameInpaintScene — 다른 창 잠금·withLock·폴더 이동은 서비스가 지킨다)를 첫 await 전에 부르고, 끝나면 화면과 같은
 //     recordSceneRename 을 「에이전트: …」 묶음 하나로(기다림 뒤 동기로 — 묶음을 기다림 너머로 열어 두지 않는다).
-//   · 사전 세팅 구성 편집(A4 파트 4 preset_arrange): 바깥 묶음 하나 안에 화면과 같은 기록 함수 — 추가·복제 = editPresetList(+ Session.addPreset,
+//   · 사전 세팅 구성 편집(A4 파트 4 preset_manage): 바깥 묶음 하나 안에 화면과 같은 기록 함수 — 추가·복제 = editPresetList(+ Session.addPreset,
 //     새 프리셋·복제본은 presetArrange 의 newPresetNamed·duplicatePresetOf 에 workFlowService.buildPreset·presetFromJSON 을 넘겨),
 //     이름 = renamePresetRecorded, 고르기 = selectWorkflowRecorded. 추가·복제는 선택을 바꾸지 않는다(화면 「새 사전 세팅」과 다른 점).
 //   · 프로젝트 조각 편집(A4 파트 5 piece_edit): 바깥 묶음 하나 안에 화면과 같은 기록 함수 — 그룹 추가 = editPieceGroups(session.library),
@@ -50,14 +50,14 @@
 //     (재스캔 → 같은 동기 구간의 이름·물리 폴더 확인 → 서비스 시작). 여기서는 넘기기만 한다. 바쁨 조회는 위 resourceBusyOf 그대로.
 //   · 이미지 포함 복제(묶음 3 파트 3-6 project_create 의 source + includeImages): 세기(읽기만)·시작(검사 → 진행 창 → 서비스의 복사 시작, 기다리지 않음)·
 //     끝맺음은 models/agentProjectDeepCopyApp.ts. 여기서는 넘기기만 한다.
-//   · 프로젝트 폴더 정리(묶음 3 project_folder): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
+//   · 프로젝트 폴더 정리(묶음 3 project_manage): 실제 호출은 models/agentProjectFolderApp.ts(사람 화면과 같은 기록 래퍼를 묶음 하나로).
 //   · 프로젝트 휴지통 보내기·되살리기(휴지통이 있는 삭제 1단계 — delete·trash_restore 의 target: project): 실제 호출은
 //     models/agentProjectTrashApp.ts(사람 화면과 같은 deleteProjectRecorded·restoreProjectRecorded 를 전역 되돌리기 묶음 하나로).
 //     여기서는 넘기기만 한다.
-//   · 씬 템플릿 만들기·씬 가져오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_arrange 의 add_from — 묶음 6 갈래 B 에서 일반 프로젝트·변형 씬까지): 실제 호출은
-//     models/agentSceneTemplateApp.ts. 불러온 씬을 넣는 일은 위 scene_arrange 와 같은 묶음 안의 import 단계(앱 쪽이 준 사본 만들기 make →
+//   · 씬 템플릿 만들기·씬 가져오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_manage 의 add_from — 묶음 6 갈래 B 에서 일반 프로젝트·변형 씬까지): 실제 호출은
+//     models/agentSceneTemplateApp.ts. 불러온 씬을 넣는 일은 위 scene_manage 와 같은 묶음 안의 import 단계(앱 쪽이 준 사본 만들기 make →
 //     Session.addScene 맨 끝 — 화면 「프로젝트로 복사」와 같은 사본, 이름은 준비 단계가 정함). 되돌림 = 휴지통행(recordScenesCreated 그대로).
-//   · 씬 순서 통째(scene_arrange 의 order): 같은 묶음의 recordSceneOrder 안에서 Session.reorderScenes 한 번(순서 변경의 단일 지점 — moveScene 도 이것을 부름).
+//   · 씬 순서 통째(scene_manage 의 order): 같은 묶음의 recordSceneOrder 안에서 Session.reorderScenes 한 번(순서 변경의 단일 지점 — moveScene 도 이것을 부름).
 //   · 생성 씬 내용 통째로 쓰기(scene_write): editScenesFields(바뀌는 씬들, 바뀌는 칸의 합집합) 한 번 = 1항목. 그 안에서 준비 단계와 같은
 //     sceneContentWrite.applySceneContent — 새 조각은 PromptPiece.fromJSON + uuid, 새 씬 캐릭터 id 는 uuid, 캐릭터 방식은
 //     sceneCharacterPrompts.setSceneCharacterPromptMode(방식과 useSceneCharacterPrompts 를 함께 — 단일 출처). 새 기록 함수·저장 경로 없음.
@@ -342,7 +342,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
   /** 같은 것을 deleteUndo 의 이름(sceneOps)으로(테스트가 줬을 때만 — 없으면 models/index 의 configureDeleteUndo 배선) */
   const sceneOpsOpt = options.structureOps ? { sceneOps: options.structureOps } : {};
   /**
-   * 씬 구성 편집(A4 파트 3 scene_arrange) — 바깥 묶음 하나(이름표 label) 안에 순서 기록(recordSceneOrder — 모든 단계를 감쌈)과
+   * 씬 구성 편집(A4 파트 3 scene_manage) — 바깥 묶음 하나(이름표 label) 안에 순서 기록(recordSceneOrder — 모든 단계를 감쌈)과
    * 새 씬 기록(recordScenesCreated — 화면의 씬 추가·복제와 같은 기록, 되돌림 = 휴지통행). 묶음을 열기 전에 열린 편집 세션을 확정한다.
    * 단계는 화면과 같은 함수로: 새 씬 = newGenerationSceneJSON(SceneQueueControl.addScene 과 같은 처음 값) + Scene.fromJSON,
    * 복제 = AppContextMenu.duplicateScene 과 같은 toJSON 재역직렬화(이름은 준비 단계가 suggestFolderCopyName 으로 정함),
@@ -426,7 +426,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     return created;
   };
   /**
-   * 사전 세팅 구성 편집(A4 파트 4 preset_arrange) — 바깥 묶음 하나(이름표 label) 안에서 단계마다 화면과 같은 기록 함수를 부른다:
+   * 사전 세팅 구성 편집(A4 파트 4 preset_manage) — 바깥 묶음 하나(이름표 label) 안에서 단계마다 화면과 같은 기록 함수를 부른다:
    * 추가 = presetArrange.newPresetNamed(workFlowService.buildPreset — 화면 「새 사전 세팅」·「새 그림체 추가」와 같은 처음 값) +
    * Session.addPreset(맨 끝)을 editPresetList 로 / 복제 = presetArrange.duplicatePresetOf(workFlowService.presetFromJSON — 화면 「그림체 복제」와
    * 같은 toJSON 재역직렬화, 대표 이미지 파일 이름은 원본과 같음) + addPreset 을 editPresetList 로 / 이름 = renamePresetRecorded(고른 것이면
@@ -749,7 +749,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return out;
     },
-    // preset_arrange 의 import_global — 폴더 밖 앱 파일(화면의 여러 개 「프로젝트로 복사」와 같은 기록 함수·서비스)
+    // preset_manage 의 import_global — 폴더 밖 앱 파일(화면의 여러 개 「프로젝트로 복사」와 같은 기록 함수·서비스)
     stylePresetGlobals: () => stylePresetGlobalsForAgent(),
     stylePresetGlobalsNow: () => stylePresetGlobalsNowForAgent(),
     async instantiateGlobalStylePresets(session, ids, workflowType, recheck) {
@@ -783,7 +783,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const s = session as unknown as Session;
       return marked(s, label, () => assignAttachedImagesForAgent(s, assign, label, { service }));
     },
-    // image_attach 의 variant — 살피기·저장은 프로젝트 값을 바꾸지 않는다(새 첨부 파일만). 대입은 동기 한 번(editVariantScenesFields — 1항목)
+    // inpaint_image — 살피기·저장은 프로젝트 값을 바꾸지 않는다(새 첨부 파일만). 대입은 동기 한 번(editVariantScenesFields — 1항목)
     variantAttachInspect: (session, scene, next, needSize) =>
       inspectVariantForAgent(session as unknown as Session, scene as unknown as InpaintScene, next, needSize),
     variantAttachStoreImage: (session, base64) => storeVariantImageForAgent(session as unknown as Session, base64),
@@ -1063,7 +1063,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return out;
     },
-    // image_use copy — 화면 「복제」·「다른 씬으로 복사」와 같은 기록 함수(앱 쪽 파일). 기록은 그 함수가 하고 이름표만 「에이전트: 」 머리로 넘긴다
+    // image_derive copy — 화면 「복제」·「다른 씬으로 복사」와 같은 기록 함수(앱 쪽 파일). 기록은 그 함수가 하고 이름표만 「에이전트: 」 머리로 넘긴다
     async makeImageCopies(session, source, target, names, kind) {
       const s = session as unknown as Session;
       const dst = target as unknown as GenericScene;
@@ -1091,7 +1091,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return out;
     },
-    // image_use new_variant — 읽기·저장은 프로젝트 값을 바꾸지 않는다(새 첨부 파일만). 등록은 동기 한 번(recordScenesCreated — 1항목)
+    // image_derive new_variant — 읽기·저장은 프로젝트 값을 바꾸지 않는다(새 첨부 파일만). 등록은 동기 한 번(recordScenesCreated — 1항목)
     variantRead: (session, source, imageName, workflow, layout) =>
       readVariantForAgent(session as unknown as Session, source as unknown as GenericScene, imageName, workflow, layout),
     variantStore: (session, draft, mask) => storeVariantForAgent(session as unknown as Session, draft, mask),

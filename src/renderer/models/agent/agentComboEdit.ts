@@ -1,4 +1,4 @@
-// AI 에이전트 A4 파트 2 — combo_edit(씬 하나의 조합 구조 편집). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
+// AI 에이전트 A4 파트 2 — scene_slots_edit(씬 하나의 조합 구조 편집). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
 // · 조합을 바꾸는 계산은 models/comboSlotOps.ts 한 곳(씬 편집 창의 조합 에디터가 부르는 것과 같은 함수). 이 파일은
 //   ① 일반 객체 사본에 그 함수를 돌려 전부 되는지 미리 보고 ② 실행기(editComboSlots)가 진짜 scene.slots 에 같은 함수를 돌린다.
@@ -223,7 +223,7 @@ interface ComboPlan {
 }
 
 export const NOT_COMBO_VARIANT_COMBO_REASON =
-  "이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — 고칠 조합 구조가 없습니다. 프롬프트는 scene_edit 의 target 'preset_field'(field 'prompt')로 고치세요.";
+  "이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — 고칠 조합 구조가 없습니다. 프롬프트는 scene_prompt_edit 의 target 'preset_field'(field 'prompt')로 고치세요.";
 
 export function comboProblemText(p: ComboSlotOpProblem): string {
   switch (p.code) {
@@ -267,7 +267,7 @@ export function prepareComboEdit(
     return {
       ok: false,
       result: refusal(ALL_OR_NOTHING_HEAD, [
-        { item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_list 로 이름을 확인하세요.` },
+        { item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요.` },
       ]),
     };
   }
@@ -347,7 +347,7 @@ function changedCountOf(plan: ComboPlan): number {
   return n + (plan.firstPieceCreated && !createCounted ? 1 : 0);
 }
 
-/** 조합 요약 — 열마다 조각 수·켜진 수, 전체 조합 수(scene_list 의 names 로 읽는 씬 상세 combination 과 같은 판정) */
+/** 조합 요약 — 열마다 조각 수·켜진 수, 전체 조합 수(scene_read 의 names 로 읽는 씬 상세 combination 과 같은 판정) */
 function combinationSummary(deps: AgentReadDeps, scene: AgentSceneView, slots: readonly (readonly AgentPieceView[])[]) {
   const view = { type: scene.type, name: scene.name, slots } as unknown as AgentSceneView;
   return {
@@ -428,7 +428,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ComboEditInput) {
       workflow: false,
     }),
     activity: (plan: ComboPlan) => ({
-      tool: 'combo_edit' as const,
+      tool: 'scene_slots_edit' as const,
       label: ctx.deps.writer ? ctx.deps.writer.undoLabels.comboEdit(plan.scene.name) : '',
       changedCount: changedCountOf(plan),
       targets: [plan.scene.name],
@@ -441,10 +441,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ComboEditInput) {
 const INDEX_PROP = () => ({ type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX });
 
 export const COMBO_EDIT_DESCRIPTION =
-  '씬 하나의 조합 구조(열·조각)를 순서대로 고칩니다(revision = scene_list 의 names; 글·켬끔은 scene_edit). ops: create_first_piece / add_column(text?) / add_piece(column, text?) / 그 밖은 column·row + move_piece: to_column·to_row(조각이 있는 자리에 끼움), rename_piece: piece_name, remove_character_slot: index. 열의 마지막 조각을 지우면 열도 사라집니다.';
+  '씬 하나의 조합 구조(열·조각)를 순서대로 고칩니다(revision = scene_read 의 names; 글·켬끔은 scene_prompt_edit). ops: create_first_piece / add_column(text?) / add_piece(column, text?) / 그 밖은 column·row + move_piece: to_column·to_row(조각이 있는 자리에 끼움), rename_piece: piece_name, remove_character_slot: index. 열의 마지막 조각을 지우면 열도 사라집니다.';
 
 export const COMBO_EDIT_DEF: ActionDef<ComboEditInput, AgentToolResult, AgentReadDeps> = {
-  name: 'combo_edit',
+  name: 'scene_slots_edit',
   title: '조합 구조 편집',
   description: COMBO_EDIT_DESCRIPTION,
   kind: 'edit',

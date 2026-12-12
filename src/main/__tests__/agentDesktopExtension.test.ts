@@ -26,7 +26,7 @@ const ICON = path.join(ROOT, 'assets', 'icon.png');
 const TOKEN = '5e'.repeat(32);
 const TOOLS = [
   { name: 'project_overview', description: 'Overview', inputSchema: { type: 'object' } },
-  { name: 'scene_list', description: 'List', inputSchema: { type: 'object' } },
+  { name: 'scene_read', description: 'List', inputSchema: { type: 'object' } },
 ];
 
 let dir: string;
@@ -91,7 +91,7 @@ test('manifest — MCPB 0.3 의 문서화된 칸만', () => {
     },
     tools: [
       { name: 'project_overview', description: 'Overview' },
-      { name: 'scene_list', description: 'List' },
+      { name: 'scene_read', description: 'List' },
     ],
     compatibility: { platforms: ['win32', 'darwin', 'linux'], runtimes: { node: '>=16.0.0' } },
   });
@@ -141,7 +141,7 @@ test('만들기 성공 — zip 왕복, server/index.js 는 자산과 바이트 �
   const icon = await zip.file('icon.png')!.async('uint8array');
   expect(Buffer.from(icon).toString('base64')).toBe((await fs.readFile(ICON)).toString('base64'));
   const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
-  expect(manifest.tools.map((t: any) => t.name)).toEqual(['project_overview', 'scene_list']);
+  expect(manifest.tools.map((t: any) => t.name)).toEqual(['project_overview', 'scene_read']);
   const config = JSON.parse(await zip.file('server/config.json')!.async('string'));
   expect(config).toMatchObject({ url: 'http://127.0.0.1:39217/mcp', stateFile, tools: TOOLS });
 
@@ -167,17 +167,17 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
   const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
   const names = [
     'project_overview',
-    'scene_list',
+    'scene_read',
     'tag_search',
-    'preset_detail',
+    'preset_read',
     'piece_list',
-    'scene_edit',
+    'scene_prompt_edit',
     'preset_edit',
-    'batch_insert',
-    'combo_edit',
-    'scene_arrange',
+    'prompt_insert',
+    'scene_slots_edit',
+    'scene_manage',
     'scene_rename',
-    'preset_arrange',
+    'preset_manage',
     'piece_edit',
     'prompt_search',
     'prompt_replace',
@@ -189,7 +189,7 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     'project_open',
     'project_create',
     // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
-    'project_folder',
+    'project_manage',
     // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
     'job_status',
     'job_cancel',
@@ -209,7 +209,9 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
     // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
     'image_mark',
     // 생성 이미지로 새것 만들기(맨 뒤)
-    'image_use',
+    'image_derive',
+    // 변형 씬 이미지·마스크(image_attach 에서 분리, 맨 뒤)
+    'inpaint_image',
   ];
   expect(config.instructions).toBe(AGENT_SERVER_INSTRUCTIONS);
   expect(config.instructions).not.toMatch(/read-only|Nothing can be changed/);
@@ -223,7 +225,7 @@ test('A3 파트 3: 새로 만든 확장의 사본 = 새 지침 + 실제 등록�
   expect(config.tools[14].name).toBe('prompt_replace');
   expect(config.tools[14].annotations.readOnlyHint).toBe(false);
   expect(manifest.tools.map((t: any) => t.name)).toEqual(names);
-  expect(manifest.tools[5].name).toBe('scene_edit');
+  expect(manifest.tools[5].name).toBe('scene_prompt_edit');
   expect(manifest.tools[5].description).toContain('revision');
   expect(manifest.description).toBe(DESKTOP_EXTENSION_DESCRIPTION);
 });

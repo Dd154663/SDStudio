@@ -1,4 +1,4 @@
-// AI 에이전트 A2 파트 4 — batch_insert(여러 씬에 일괄 삽입). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
+// AI 에이전트 A2 파트 4 — prompt_insert(여러 씬에 일괄 삽입). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
 // · 규칙은 batchInsert.ts 그대로(실행기가 그 함수들을 넘긴다): 대상 종류 insertTargetKind, 바뀔 수 countBatchInsert,
 //   문구 batchInsertSummary, 적용 applyBatchInsertRecorded. 계산 규칙을 여기서 다시 쓰지 않는다.
@@ -112,7 +112,7 @@ export function prepareBatchInsert(
     const label = `「${it.name}」(${sceneKindWord(it.type)} 씬)`;
     const scene = findScene(session, it.type, it.name);
     if (!scene) {
-      problems = problems.concat([{ item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_list 로 이름을 확인하세요.` }]);
+      problems = problems.concat([{ item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요.` }]);
       continue;
     }
     const current = revisionOfScene(session, scene);
@@ -139,7 +139,7 @@ export function prepareBatchInsert(
           item: '대상',
           reason:
             input.slot === 'column'
-              ? `열 ${input.column} 이 있는 씬이 없습니다(scene_list 의 names 로 읽은 slots 로 열 수를 확인하세요).`
+              ? `열 ${input.column} 이 있는 씬이 없습니다(scene_read 의 names 로 읽은 slots 로 열 수를 확인하세요).`
               : '고른 씬에 조각이 없습니다 — slot \'new-column\' 으로 새 열을 만들 수 있습니다.',
         },
       ]),
@@ -214,7 +214,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: BatchInsertInput) {
       workflow: false,
     }),
     activity: (plan: BatchPlan) => ({
-      tool: 'batch_insert' as const,
+      tool: 'prompt_insert' as const,
       label: deps.writer ? deps.writer.undoLabels.batchInsert(plan.scenes.length) : '',
       changedCount: totalOf(applied ?? plan.counts),
       targets: plan.scenes.map((s) => s.name),
@@ -225,10 +225,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: BatchInsertInput) {
 // ── 4. 행동 정의 ──
 
 export const BATCH_INSERT_DEF: ActionDef<BatchInsertInput, AgentToolResult, AgentReadDeps> = {
-  name: 'batch_insert',
+  name: 'prompt_insert',
   title: '일괄 삽입',
   description:
-    '여러 씬의 프롬프트 앞(position: prepend)이나 뒤(append, 기본)에 같은 말을 쉼표로 이어 넣습니다(씬마다 scene_list 의 revision). slot: all(기본) = 모든 조각, column = 그 열만(column 에 번호), new-column = 새 열을 끝에. 조합을 쓰지 않는 변형 씬은 프롬프트에 바로.',
+    '여러 씬의 프롬프트 앞(position: prepend)이나 뒤(append, 기본)에 같은 말을 쉼표로 이어 넣습니다(씬마다 scene_read 의 revision). slot: all(기본) = 모든 조각, column = 그 열만(column 에 번호), new-column = 새 열을 끝에. 조합을 쓰지 않는 변형 씬은 프롬프트에 바로.',
   kind: 'edit',
   inputSchema: {
     type: 'object',

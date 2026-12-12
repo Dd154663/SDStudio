@@ -42,7 +42,7 @@ export const CONFIRM_TEXT = {
   renameEach: '· 이름은 하나씩 차례로 바뀌고(이미지 폴더도 옮겨짐), 되돌리기도 이름 변경마다 한 번씩입니다.',
 } as const;
 
-/** 바뀔 내용 줄 수 상한(scene_edit·preset_edit·combo_edit) — 넘으면 「외 N건」 */
+/** 바뀔 내용 줄 수 상한(scene_prompt_edit·preset_edit·scene_slots_edit) — 넘으면 「외 N건」 */
 export const CONFIRM_LINES_MAX = 5;
 /** 한 줄의 전·후 글 각각의 글자 수 상한 — 넘으면 말줄임 */
 export const CONFIRM_VALUE_MAX = 28;
@@ -50,7 +50,7 @@ export const CONFIRM_VALUE_MAX = 28;
 export const CONFIRM_SEGMENTS_MAX = 4;
 /** 바뀐 곳 앞뒤로 보여 줄 문맥 글자 수 */
 export const CONFIRM_CONTEXT_CHARS = 10;
-/** 넣을 말(batch_insert)·대상 이름의 글자 수 상한 */
+/** 넣을 말(prompt_insert)·대상 이름의 글자 수 상한 */
 export const CONFIRM_NAME_MAX = 40;
 
 /** 줄바꿈·연속 공백을 한 칸으로, 길면 끝을 말줄임(…). 글자 그대로(이스케이프·해석 없음). */
@@ -150,7 +150,7 @@ function changeOf(before: unknown, after: unknown): string {
   return `${valueOf(before)} → ${valueOf(after)}`;
 }
 
-/** scene_edit 미리보기의 changes[] 한 항목 → 「대상」 */
+/** scene_prompt_edit 미리보기의 changes[] 한 항목 → 「대상」 */
 function sceneTargetOf(c: any): string {
   const scene = `「${clipText(String(c?.name ?? ''), CONFIRM_NAME_MAX)}」${c?.type === 'inpaint' ? '(변형)' : ''}`;
   const pieceAt = `${num(c?.column)}번째 열 ${num(c?.row)}번째 조각`;
@@ -236,7 +236,7 @@ function batchLines(p: any): string[] {
   return typeof p?.summary === 'string' && p.summary ? lines.concat([`· ${p.summary}`]) : lines;
 }
 
-/** combo_edit 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(번호는 1부터, 연산 직전의 자리) */
+/** scene_slots_edit 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(번호는 1부터, 연산 직전의 자리) */
 function comboOpLine(v: any): string {
   const at = `${num(v?.column)}번째 열 ${num(v?.row)}번째 조각`;
   const pieceText = typeof v?.piece === 'string' ? `(${valueOf(v.piece)})` : '';
@@ -395,7 +395,7 @@ function pieceBinLines(tool: string, p: any): string[] {
   );
 }
 
-/** scene_arrange 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 3) */
+/** scene_manage 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 3) */
 function arrangeOpLine(v: any): string {
   switch (v?.op) {
     case 'add':
@@ -426,7 +426,7 @@ function renameLines(p: any): string[] {
   return list.length > 1 ? lines.concat([CONFIRM_TEXT.renameEach]) : lines;
 }
 
-/** preset_arrange 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 4) */
+/** preset_manage 미리보기의 ops[] 한 항목 → 사람이 읽는 줄(A4 파트 4) */
 function presetArrangeOpLine(v: any): string {
   switch (v?.op) {
     case 'add':
@@ -545,13 +545,13 @@ export function buildAgentConfirmText(input: {
   const seconds = input.seconds ?? AGENT_CONFIRM_TIMEOUT_SEC;
   const p: any = input.preview && typeof input.preview === 'object' ? input.preview : {};
   let lines: string[] = [];
-  if (input.tool === 'scene_edit') lines = changeLines(p.changes, sceneTargetOf);
+  if (input.tool === 'scene_prompt_edit') lines = changeLines(p.changes, sceneTargetOf);
   else if (input.tool === 'preset_edit') lines = presetEditLines(p);
-  else if (input.tool === 'batch_insert') lines = batchLines(p);
-  else if (input.tool === 'combo_edit') lines = comboLines(p);
-  else if (input.tool === 'scene_arrange') lines = arrangeLines(p);
+  else if (input.tool === 'prompt_insert') lines = batchLines(p);
+  else if (input.tool === 'scene_slots_edit') lines = comboLines(p);
+  else if (input.tool === 'scene_manage') lines = arrangeLines(p);
   else if (input.tool === 'scene_rename') lines = renameLines(p);
-  else if (input.tool === 'preset_arrange') lines = presetArrangeLines(p);
+  else if (input.tool === 'preset_manage') lines = presetArrangeLines(p);
   else if (input.tool === 'piece_edit') lines = pieceEditLines(p);
   else if (input.tool === 'prompt_replace') lines = replaceLines(p);
   else if (input.tool === 'delete' || input.tool === 'trash_restore') lines = projectBinLines(input.tool, p);

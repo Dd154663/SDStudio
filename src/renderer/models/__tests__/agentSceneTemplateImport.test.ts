@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 파트 3-8 — scene_arrange 의 add_from(원본이 씬 템플릿 — 그 생성 씬을 끝에)을 실제 객체(Session·Scene)·실제 되돌리기 서비스·
+// AI 에이전트 묶음 3 파트 3-8 — scene_manage 의 add_from(원본이 씬 템플릿 — 그 생성 씬을 끝에)을 실제 객체(Session·Scene)·실제 되돌리기 서비스·
 // 실제 실행기 배선(agentWriteRuntime)으로 확인한다. 원본 불러오기(앱 쪽 sceneImportScenes)만 가짜 — 진짜 템플릿 Session 에서 사람 경로와 같은
 // 씬 복사(sceneCopyForTemplateImport)로 사본 만들기 함수를 만든다. 휴지통 이동은 메모리 가짜(agentSceneArrange.test.ts 와 같은 방식).
 //   · 번호(같은 호출의 앞 연산 뒤 목록 기준)·건너뛰기·대소문자만 다른 이름·이미지 없는 사본·템플릿 씬 그대로
@@ -149,11 +149,11 @@ function depsWith(service: UndoService, structureOps: SceneStructureOps, loader:
 }
 
 function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'edit-auto') {
-  return callEndpointAction(AGENT_ACTIONS, 'scene_arrange', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
+  return callEndpointAction(AGENT_ACTIONS, 'scene_manage', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
 async function listRev(deps: AgentReadDeps): Promise<string> {
-  return data(await runAgentTool('scene_list', { type: 'scene', limit: 100 }, deps)).listRevision;
+  return data(await runAgentTool('scene_read', { type: 'scene', limit: 100 }, deps)).listRevision;
 }
 
 const names = (s: Session) => s.getScenes('scene').map((x) => x.name);
@@ -163,10 +163,10 @@ beforeEach(() => {
 });
 afterEach(() => flushSceneFieldEdit());
 
-describe('scene_arrange 의 add_from — 원본이 씬 템플릿', () => {
+describe('scene_manage 의 add_from — 원본이 씬 템플릿', () => {
   test('설명 ≤ 600자(예산 테스트와 같은 상한), 스키마에 project·names·on_conflict(옛 op·template 없음)', () => {
     expect(SCENE_ARRANGE_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    const def = AGENT_ACTIONS.find('scene_arrange')!;
+    const def = AGENT_ACTIONS.find('scene_manage')!;
     const item = (def.inputSchema as any).properties.ops.items.properties;
     expect(item.op.enum).toContain('add_from');
     expect(item.op.enum).not.toContain('add_from_template');
@@ -365,10 +365,10 @@ function projectLoader(projects: Record<string, Session>, copyCalls: string[][])
 }
 
 async function listRevOf(deps: AgentReadDeps, type: 'scene' | 'inpaint'): Promise<string> {
-  return data(await runAgentTool('scene_list', { type, limit: 100 }, deps)).listRevision;
+  return data(await runAgentTool('scene_read', { type, limit: 100 }, deps)).listRevision;
 }
 
-describe('scene_arrange 의 add_from — 원본이 일반 프로젝트(묶음 6 갈래 B)', () => {
+describe('scene_manage 의 add_from — 원본이 일반 프로젝트(묶음 6 갈래 B)', () => {
   test('생성 씬: names 로 고른 씬만 원본 순서로 끝에, 겹침은 번호, 결과 이미지 제외, 되돌리기 1항목(다른 프로젝트 이름표)', async () => {
     const s = makeSession('A');
     const src = makeProject('원본', ['X', 'A', 'Y']);

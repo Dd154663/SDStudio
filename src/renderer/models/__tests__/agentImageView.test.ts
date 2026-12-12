@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 5 파트 1 — image_view·scene_list 의 images(순수 계산 + 가짜 그리기 창).
+// AI 에이전트 묶음 5 파트 1 — image_view·scene_read 의 images(순수 계산 + 가짜 그리기 창).
 // 고르기 세 규칙, 시트 고르게 나누기, 격자, 4장 넘김의 nextOffset, 4MB 멈춤, 여러 씬의 칸 씬 이름, info 의 base64 빼기, 없는 이름.
 import {
   IMAGE_SHEET,
@@ -342,14 +342,14 @@ describe('입력 검사', () => {
   });
 });
 
-describe('scene_list images', () => {
+describe('scene_read images', () => {
   test('씬마다 파일·즐겨찾기·순위·북마크·폴더, 거짓 칸 생략, 씬마다 페이지', async () => {
     const { deps } = makeDeps(
       { a: [T(3), T(2), T(1)], b: [] },
       { a: [T(2)] },
       { imageBookmark: (_s, sc) => (sc.name === 'a' ? T(1) : undefined), rankOf: (_sc, n) => (n === T(3) ? 1 : undefined) },
     );
-    const res: any = await runAgentTool('scene_list', { names: ['a', 'b', '없음'], images: true, limit: 2 }, deps);
+    const res: any = await runAgentTool('scene_read', { names: ['a', 'b', '없음'], images: true, limit: 2 }, deps);
     expect(res.isError).toBeFalsy();
     const s = res.structuredContent;
     expect(s.items[0]).toEqual({
@@ -364,15 +364,15 @@ describe('scene_list images', () => {
     expect(s.items[1]).toMatchObject({ name: 'b', total: 0, images: [], nextOffset: null });
     expect(s.notFound).toEqual(['없음']);
     expect(s.folderNote).toMatch(/read/i);
-    const page2: any = await runAgentTool('scene_list', { names: ['a'], images: true, limit: 2, offset: 2 }, deps);
+    const page2: any = await runAgentTool('scene_read', { names: ['a'], images: true, limit: 2, offset: 2 }, deps);
     expect(page2.structuredContent.items[0].images).toEqual([{ name: T(1), bookmark: true }]);
   });
 
   test('images 는 names 가 필요하고 다른 갈래와 함께 쓰지 않음', async () => {
     const { deps } = makeDeps({ a: [T(1)] });
-    expect(((await runAgentTool('scene_list', { images: true }, deps)) as any).isError).toBe(true);
-    expect(((await runAgentTool('scene_list', { names: ['a'], images: true, preview: true }, deps)) as any).isError).toBe(true);
-    expect(((await runAgentTool('scene_list', { names: ['a'], images: true, trash: true }, deps)) as any).isError).toBe(true);
+    expect(((await runAgentTool('scene_read', { images: true }, deps)) as any).isError).toBe(true);
+    expect(((await runAgentTool('scene_read', { names: ['a'], images: true, preview: true }, deps)) as any).isError).toBe(true);
+    expect(((await runAgentTool('scene_read', { names: ['a'], images: true, trash: true }, deps)) as any).isError).toBe(true);
   });
 });
 
@@ -442,7 +442,7 @@ describe('image_view source(변형 씬 원본 + 마스크·Focused 겹침)', () 
     expect(sourcePlanOf(deps, session, 'empty')).toEqual({ ok: false, reason: SOURCE_NO_IMAGE });
     expect(sourcePlanOf(deps, session, 'nopreset')).toEqual({ ok: false, reason: SOURCE_NO_PRESET });
     expect((sourcePlanOf(deps, session, 'gen') as any).reason).toContain('생성 씬');
-    expect((sourcePlanOf(deps, session, '없음') as any).reason).toContain('scene_list');
+    expect((sourcePlanOf(deps, session, '없음') as any).reason).toContain('scene_read');
   });
 
   test('Focused 가 꺼져 있으면 요약에만(사각형은 그리지 않음), 사각형이 없으면 rect: null', () => {
@@ -500,7 +500,7 @@ describe('image_view source(변형 씬 원본 + 마스크·Focused 겹침)', () 
     ]);
     expect(s.notIncluded).toEqual([
       { scene: 'broken', reason: SOURCE_UNREADABLE },
-      { scene: '없음', reason: expect.stringContaining('scene_list') },
+      { scene: '없음', reason: expect.stringContaining('scene_read') },
     ]);
     expect(res.content.filter((c: any) => c.type === 'image')).toHaveLength(4);
     expect(requests.map((r) => r.imagePath)).toEqual(['img-a.png', 'img-b.png', 'img-a.png', 'img-a.png', 'gone.png']);

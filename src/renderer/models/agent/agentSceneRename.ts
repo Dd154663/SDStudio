@@ -218,7 +218,7 @@ export function prepareSceneRename(session: AgentSessionView, deps: AgentReadDep
     const label = `items[${at}] 「${it.name}」`;
     const scene = findScene(session, type, it.name);
     if (!scene) {
-      add(label, `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_list 로 이름을 확인하세요.`);
+      add(label, `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`);
       return;
     }
     if (seen.includes(it.name)) {
@@ -441,7 +441,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneRenameInput) {
 // ── 4. 행동 정의 ──
 
 export const SCENE_RENAME_DESCRIPTION =
-  '씬 이름을 바꿉니다(한 종류, 하나씩 차례로). 그 씬의 이미지 폴더도 새 이름으로 옮겨집니다. 먼저 scene_list 로 읽어 listRevision 과 씬별 revision 을 받으세요.';
+  '씬 이름을 바꿉니다(한 종류, 하나씩 차례로). 그 씬의 이미지 폴더도 새 이름으로 옮겨집니다. 먼저 scene_read 로 읽어 listRevision 과 씬별 revision 을 받으세요.';
 
 export const SCENE_RENAME_DEF: ActionDef<SceneRenameInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_rename',

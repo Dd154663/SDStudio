@@ -1,5 +1,5 @@
 // 씬 목록 구조(추가·순서·이름)의 계산 — 순수 모듈(형식 전용 import 와 순수 모듈 trashList·comboSlotOps 만 불러온다).
-// 2026-11-30 AI 에이전트 A4 파트 3: 화면 안에 있던 계산을 글자 그대로 옮겼다. 화면과 에이전트(scene_arrange·scene_rename)가
+// 2026-11-30 AI 에이전트 A4 파트 3: 화면 안에 있던 계산을 글자 그대로 옮겼다. 화면과 에이전트(scene_manage·scene_rename)가
 // 같은 함수를 부른다 — 규칙을 두 벌로 만들지 않는다(조합 구조의 comboSlotOps.ts 와 같은 방식).
 //   · 새 생성 씬의 처음 값(SceneQueueControl.addScene) — 기본 해상도 = 세션의 newSceneResolution(없으면 portrait), 빈 조각 하나
 //   · 이름순 정렬의 이동 목록(BatchProcessService 대량 작업 「씬 이름순 정렬」) — 비교 = String.localeCompare(기본 로캘)
@@ -59,7 +59,7 @@ export function newGenerationSceneJSON(name: string, res: NewSceneResolutionFiel
 }
 
 /**
- * 처음 내용이 있는 새 생성 씬의 JSON(에이전트 scene_arrange 의 add — columns). columns = 열마다 조각 글 목록.
+ * 처음 내용이 있는 새 생성 씬의 JSON(에이전트 scene_manage 의 add — columns). columns = 열마다 조각 글 목록.
  * 씬의 나머지 값은 「씬 추가」(newGenerationSceneJSON)와 같고, 조각의 처음 값은 조합 에디터의 열 추가·조각 추가와 같다
  * (comboSlotOps.newSlotPieceInit — 켬, 캐릭터 덧붙임 없음). 조각 id 는 newPieceId 가 조각마다 준다.
  */
@@ -112,7 +112,7 @@ export function sameSceneFolderName(a: string, b: string): boolean {
 
 /**
  * 씬 템플릿에서 씬 불러오기의 「번호 붙이기」 새 이름 — `${base}_1`, 겹치면 `_2`·`_3`… 중 빈 첫 이름(TemplateService.importSceneTemplate 에서
- * 글자 그대로 옮김, 2026-12-05 AI 에이전트 묶음 3 파트 3-8 — 사람 경로와 scene_arrange 의 add_from 이 함께 쓴다).
+ * 글자 그대로 옮김, 2026-12-05 AI 에이전트 묶음 3 파트 3-8 — 사람 경로와 scene_manage 의 add_from 이 함께 쓴다).
  * taken = 그 이름이 이미 있는가(사람 경로는 같은 종류의 씬 이름 그대로 비교).
  */
 export function numberedSceneName(base: string, taken: (name: string) => boolean): string {

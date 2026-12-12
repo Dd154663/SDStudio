@@ -35,7 +35,7 @@ let root: Root;
 let container: HTMLDivElement;
 
 const req = (text = '연결된 도구(에이전트)가 다음을 하려고 합니다.', signal?: AbortSignal): AgentConfirmRequest => ({
-  tool: 'scene_edit',
+  tool: 'scene_prompt_edit',
   title: '씬 프롬프트 편집',
   summary: '씬 1개의 프롬프트 1곳 편집',
   text,

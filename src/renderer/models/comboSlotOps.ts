@@ -2,7 +2,7 @@
 //
 // 씬 편집 창의 조합 에디터(SceneEditor 의 SlotEditor·SlotPiece — 생성 씬·변형 씬 공용, PC·모바일 같은 컴포넌트)가 하던 계산을
 // 규칙 그대로 옮겼다. 화면은 이 함수들을 부르고(되돌리기 감싸개 editSlots·이름표·확인 메시지는 화면에 그대로), 에이전트의
-// combo_edit 는 같은 함수를 ① 미리 계산 = 일반 객체 사본 ② 실제 대입 = 진짜 scene.slots(실행기)에 돌린다 — 규칙은 한 벌.
+// scene_slots_edit 는 같은 함수를 ① 미리 계산 = 일반 객체 사본 ② 실제 대입 = 진짜 scene.slots(실행기)에 돌린다 — 규칙은 한 벌.
 //
 // 새 조각을 만드는 일(PromptPiece.fromJSON·uuid)은 부르는 쪽이 「조각 만드는 함수」(MakeSlotPiece)로 넘긴다. 이 모듈은
 // 새 조각의 처음 값(SlotPieceInit — id 없음)만 정한다.
@@ -155,7 +155,7 @@ export function removePieceCharacterSlot(piece: SlotPieceLike, index: number): b
   return true;
 }
 
-// ── 연산 목록(에이전트 combo_edit — 사본과 실제에 같은 함수) ──
+// ── 연산 목록(에이전트 scene_slots_edit — 사본과 실제에 같은 함수) ──
 
 export const COMBO_SLOT_OP_NAMES = [
   'create_first_piece',

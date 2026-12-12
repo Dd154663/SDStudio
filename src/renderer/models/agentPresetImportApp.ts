@@ -1,4 +1,4 @@
-// AI 에이전트 — preset_arrange 의 import_global(글로벌 사전 세팅을 지금 프로젝트로 복사)을 실제 앱에 잇는 곳(models/agent 의 순수 파일은
+// AI 에이전트 — preset_manage 의 import_global(글로벌 사전 세팅을 지금 프로젝트로 복사)을 실제 앱에 잇는 곳(models/agent 의 순수 파일은
 // 서비스 이름을 모른다).
 //
 // 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 stylePresetGlobals·instantiateGlobalStylePresets 뿐. 숨김 스위치가 없으면 접속점이 없어

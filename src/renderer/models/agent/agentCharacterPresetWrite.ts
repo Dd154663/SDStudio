@@ -1,4 +1,4 @@
-// AI 에이전트 — 프로젝트 캐릭터 프리셋 읽기(preset_detail 의 characterPresets: true)와 쓰기 character_preset_write(만들기·복제·글 고침·이름·순서·
+// AI 에이전트 — 프로젝트 캐릭터 프리셋 읽기(preset_read 의 characterPresets: true)와 쓰기 character_preset_write(만들기·복제·글 고침·이름·순서·
 // 적용·해제). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
 // · 사용자 결정(2026-12-05): 적용·해제를 함께 넣는다 / 이지 모드 적용은 넣지 않는다(「캐릭터 프롬프트로 적용」만) / 적용 중인 프리셋의 글을 고쳐도
@@ -127,7 +127,7 @@ export function characterPresetOrderProblem(names: readonly string[], current: r
     ...(unknown.length > 0 ? [`없는 이름: ${listed(unknown)}`] : []),
     ...(missing.length > 0 ? [`빠진 이름: ${listed(missing)}`] : []),
   ];
-  return `order 는 캐릭터 프리셋 이름 전부(같은 호출에서 만들거나 바꾼 이름 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. preset_detail(characterPresets: true)의 순서를 고쳐서 넣으세요.`;
+  return `order 는 캐릭터 프리셋 이름 전부(같은 호출에서 만들거나 바꾼 이름 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. preset_read(characterPresets: true)의 순서를 고쳐서 넣으세요.`;
 }
 
 /** 새 이름 검사(만들기·이름 변경). self = 이름을 바꾸는 그 프리셋(자기 자신과는 겹침으로 보지 않음). 통과면 null. */
@@ -266,8 +266,8 @@ function presetReadRow(p: CharacterPresetSnapItem, applied: readonly string[]) {
 }
 
 /**
- * preset_detail 의 characterPresets: true — 이 프로젝트의 캐릭터 프리셋 목록(화면 순서)·지금 고른 작업 종류·개정 번호. 상한
- * (AGENT_RESULT_MAX_BYTES * 4 — preset_detail 과 같은 값)을 넘게 되면 거기서 멈추고 나머지 이름을 notIncluded 로(조용히 자르지 않음).
+ * preset_read 의 characterPresets: true — 이 프로젝트의 캐릭터 프리셋 목록(화면 순서)·지금 고른 작업 종류·개정 번호. 상한
+ * (AGENT_RESULT_MAX_BYTES * 4 — preset_read 과 같은 값)을 넘게 되면 거기서 멈추고 나머지 이름을 notIncluded 로(조용히 자르지 않음).
  */
 export function characterPresetsDetail(session: AgentSessionView): AgentToolResult {
   const snap = characterPresetSnapshotOf(session);
@@ -582,7 +582,7 @@ export function planCharacterPresetWrite(
           `copy_from 「${it.copyFrom}」 프리셋이 (그 항목 직전의) 목록에 없습니다. ` +
             (global
               ? `글로벌 캐릭터 프리셋 「${global.name}」(id ${global.id})과 맞습니다 — 글로벌 프리셋은 import_global 에 id 를 넣어 먼저 프로젝트로 불러오세요.`
-              : 'preset_detail(characterPresets: true)로 이름을 확인하세요.'),
+              : 'preset_read(characterPresets: true)로 이름을 확인하세요.'),
         );
         continue;
       }
@@ -1006,7 +1006,7 @@ const NAMES_PROP = (max: number, description?: string) =>
 const TEXT_PROP = (max: number, description?: string) => withDescription({ type: 'string', maxLength: max }, description);
 
 export const CHARACTER_PRESET_WRITE_DESCRIPTION =
-  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). presets 에 없는 프리셋은 그대로 둡니다(삭제는 delete). 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 레퍼런스·바이브·대표 이미지는 image_attach 로 다룹니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
+  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_read 의 characterPresets: true). presets 에 없는 프리셋은 그대로 둡니다(삭제는 delete). 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 레퍼런스·바이브·대표 이미지는 image_attach 로 다룹니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
 
 export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'character_preset_write',

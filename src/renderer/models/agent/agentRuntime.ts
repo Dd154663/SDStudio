@@ -159,9 +159,9 @@ export function agentRuntimeDeps(): AgentReadDeps {
     queueOps: agentQueuePort,
     // 시작 도구 묶음 — 생성 큐 시작·멈춤 창(queue_run·읽기의 agentRun 칸). 큐·계정·순환 생성을 만지는 일은 이 폴더 밖(models/agentQueueRunApp.ts)에만 있다.
     queueRunOps: agentQueueRunPort,
-    // 묶음 5 파트 1 — 생성 이미지 보기 창(image_view·scene_list 의 images). 원본 읽기·디코드·캔버스는 이 폴더 밖(models/agentImageViewApp.ts)에만 있다.
+    // 묶음 5 파트 1 — 생성 이미지 보기 창(image_view·scene_read 의 images). 원본 읽기·디코드·캔버스는 이 폴더 밖(models/agentImageViewApp.ts)에만 있다.
     imageView: agentImageViewPort,
-    // 묶음 5 파트 2 — 그 씬의 이미지 휴지통(scene_list 의 trash + names·trash_restore 의 target: image). 휴지통 서비스는 이 폴더 밖(models/agentImageTrashApp.ts)에만.
+    // 묶음 5 파트 2 — 그 씬의 이미지 휴지통(scene_read 의 trash + names·trash_restore 의 target: image). 휴지통 서비스는 이 폴더 밖(models/agentImageTrashApp.ts)에만.
     imageBin: (session, scene) => readImageBinForAgent(session as unknown as Session, scene as unknown as GenericScene),
   };
 }

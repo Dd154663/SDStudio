@@ -1,4 +1,4 @@
-// AI 에이전트 — image_attach 의 variant(변형 씬의 원본 이미지·마스크·Focused 영역 바꾸기). 순수 TypeScript — 읽기·저장·대입은
+// AI 에이전트 — inpaint_image(변형 씬의 원본 이미지·마스크·Focused 영역 바꾸기). 순수 TypeScript — 읽기·저장·대입은
 // 실행기(deps.writer)로만, 실제 호출은 폴더 밖 models/agentImageAttachVariantApp.ts.
 //
 // · 입력: variant = [{ scene, revision, image?, mask?, focus? }] 1~20개(항목마다 셋 중 하나 이상). revision = 그 변형 씬의 번호(scene_write 의
@@ -26,7 +26,7 @@
 // · 다른 모듈(agentImageAttach)과 서로 불러온다 — 서로의 값을 파일 맨 위에서 쓰지 않고 함수 안에서만 쓴다(불러오는 순서와 무관하게).
 // · 배열·Map 변경 메서드를 쓰지 않는다(소스 검사).
 
-import { ActionInputError } from './agentActions';
+import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { okResult } from './agentReadShared';
@@ -85,8 +85,6 @@ import { presetFocusRect, presetSupportsFocus, sameRect } from '../focusedInpain
 
 // ── 문구 ──
 
-export const VARIANT_MIXED =
-  'variant 는 다른 칸(revision·character_preset·representative_image·add_*·edit_*)과 함께 쓰지 않습니다 — 변형 씬은 variant 만 넣어 따로 부르세요(revision 은 항목마다 그 씬의 것).';
 /** 원본 이미지를 받는 변형 씬 워크플로우(화면 「일괄 이미지 첨부」의 대상 — i2iBatch.splitAttachTargets 와 같음, 테스트가 대조) */
 export const VARIANT_IMAGE_WORKFLOWS: readonly string[] = [I2I_COMBO_WORKFLOW, INPAINT_COMBO_WORKFLOW];
 export const VARIANT_NO_PRESET = '사전 세팅이 없는 변형 씬이라 바꾸지 않았습니다.';
@@ -158,13 +156,13 @@ function focusOf(raw: unknown, where: string): VariantAttachFocus {
   return { rect: { x: o.x, y: o.y, w: o.w, h: o.h }, enabled: o.enabled === undefined ? true : (o.enabled as boolean) };
 }
 
-/** variant 칸 읽기(섞임 검사는 부르는 쪽 — agentImageAttach.parseImageAttachCall) */
+/** scenes 칸 읽기(inpaint_image 의 입력 — 2026-12-12 에 image_attach 의 옛 variant 칸에서 도구째 분리) */
 export function parseImageAttachVariant(raw: unknown): ImageAttachVariantInput {
   const max = IMAGE_ATTACH_VARIANT_MAX;
-  if (!Array.isArray(raw) || raw.length === 0) throw new ActionInputError(`variant 는 항목 1~${max}개의 배열이어야 합니다.`);
-  if (raw.length > max) throw new ActionInputError(`variant 는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
+  if (!Array.isArray(raw) || raw.length === 0) throw new ActionInputError(`scenes 는 항목 1~${max}개의 배열이어야 합니다.`);
+  if (raw.length > max) throw new ActionInputError(`scenes 는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
   const variant = raw.map((r, i): VariantAttachItem => {
-    const where = `variant[${i}]`;
+    const where = `scenes[${i}]`;
     const o = readItemArgs(r, where, ITEM_KEYS);
     const scene = itemString(o, 'scene', where, SCENE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const revision = itemString(o, 'revision', where, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
@@ -175,7 +173,7 @@ export function parseImageAttachVariant(raw: unknown): ImageAttachVariantInput {
     return { at: i, scene, revision, ...(image ? { image } : {}), ...(mask ? { mask } : {}), ...(focus ? { focus } : {}) };
   });
   const twice = variant.find((v, i) => variant.findIndex((q) => q.scene === v.scene) !== i);
-  if (twice) throw new ActionInputError(`variant 에 같은 씬 「${twice.scene}」 을 두 번 넣었습니다 — 한 항목에 모아 주세요.`);
+  if (twice) throw new ActionInputError(`scenes 에 같은 씬 「${twice.scene}」 을 두 번 넣었습니다 — 한 항목에 모아 주세요.`);
   return { variant };
 }
 
@@ -200,7 +198,7 @@ interface VariantPlan {
   fingerprint: string;
 }
 
-const itemLabel = (it: VariantAttachItem) => `variant[${it.at}] 「${it.scene}」`;
+const itemLabel = (it: VariantAttachItem) => `scenes[${it.at}] 「${it.scene}」`;
 
 function workflowLabel(deps: AgentReadDeps, type: string): string {
   const title = deps.workflowDef(type)?.title;
@@ -225,7 +223,7 @@ export function checkVariantEntries(
       add(
         session.scenes.has(it.scene)
           ? '변형 씬 목록에 없습니다(같은 이름의 생성 씬은 있음 — 이 칸은 변형 씬만 받습니다).'
-          : `이 프로젝트(${session.name})의 변형 씬에 없습니다. scene_list(type: inpaint)로 이름을 확인하세요.`,
+          : `이 프로젝트(${session.name})의 변형 씬에 없습니다. scene_read(type: inpaint)로 이름을 확인하세요.`,
       );
       continue;
     }
@@ -560,7 +558,7 @@ function previewVariant(plan: VariantPlan): AgentToolResult {
     note: PREVIEW_NOTE,
     project: plan.session.name,
     target: { kind: 'variant' },
-    variant: plan.entries.map((e) => ({
+    scenes: plan.entries.map((e) => ({
       scene: e.item.scene,
       revision: e.revision,
       workflowType: e.workflowType,
@@ -635,12 +633,18 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageAttachVariantInput
     mayHaveChangedOnFailure: () => false,
     activity: (plan: VariantPlan, outcome: VariantOutcome) => {
       const names = (outcome.scenes ?? []).filter((s) => s.changed).map((s) => s.name);
-      return { tool: 'image_attach' as const, label: labelOf(ctx.deps, plan), changedCount: names.length, targets: names };
+      return { tool: 'inpaint_image' as const, label: labelOf(ctx.deps, plan), changedCount: names.length, targets: names };
     },
   };
 }
 
-/** variant 입력의 실행·미리보기(계획 모드 = 준비만, 파일을 읽지 않음) */
+/** inpaint_image 의 도구 입력 읽기 — 받는 칸은 scenes 하나 */
+export function parseInpaintImage(args: unknown): ImageAttachVariantInput {
+  const obj = readArgs(args, ['scenes']);
+  return parseImageAttachVariant(obj.scenes);
+}
+
+/** inpaint_image 의 실행·미리보기(계획 모드 = 준비만, 파일을 읽지 않음) */
 export function runImageAttachVariant(input: ImageAttachVariantInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean): Promise<AgentToolResult> {
   return executeAsyncWrite(ctx, steps(ctx, input), previewOnly);
 }

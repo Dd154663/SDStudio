@@ -122,7 +122,7 @@ function call(deps: AgentReadDeps, args: unknown, opts: { mode?: AgentPermission
 }
 
 async function detail(deps: AgentReadDeps, args: Record<string, unknown> = {}) {
-  return data(await runAgentTool('preset_detail', args, deps));
+  return data(await runAgentTool('preset_read', args, deps));
 }
 
 /** 읽기의 기본 캐릭터 전부를 화면 순서(order)로 — characters 에 그대로 넣을 수 있는 모양 */
@@ -144,7 +144,7 @@ afterEach(() => {
   flushSceneFieldEdit();
 });
 
-describe('preset_detail — 캐릭터 id·position', () => {
+describe('preset_read — 캐릭터 id·position', () => {
   test('characters 에 id·position 이 실리고, 읽은 그대로 돌려주면 바뀐 것 없음(기록 없음)', async () => {
     const service = makeService();
     const deps = depsWith(service);
@@ -357,6 +357,7 @@ describe('preset_edit — characters', () => {
     const desc = AGENT_ACTIONS.find('preset_edit')!.description;
     expect(desc).toContain('characters = 기본 캐릭터 전부를 새 화면 순서로 통째로');
     expect(desc).toContain('글로벌 프리셋은 못 고치고');
-    expect(desc.length).toBeLessThanOrEqual(470);
+    // 2026-12-12 도구 이름 변경(scene_edit → scene_prompt_edit 등)으로 가리키는 이름이 길어짐 — 뜻은 그대로
+    expect(desc.length).toBeLessThanOrEqual(472);
   });
 });

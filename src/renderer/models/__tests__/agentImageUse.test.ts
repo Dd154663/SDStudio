@@ -1,4 +1,4 @@
-// image_use(생성 이미지로 새것 만들기)를 실제 객체(Session·Scene)·실제 되돌리기 서비스·실제 실행기 배선(agentWriteRuntime)으로 확인한다.
+// image_derive(생성 이미지로 새것 만들기)를 실제 객체(Session·Scene)·실제 되돌리기 서비스·실제 실행기 배선(agentWriteRuntime)으로 확인한다.
 // 앱 쪽 파일(agentImageUseApp)만 가짜로 바꾼다(파일 복사·이미지 읽기·저장 대신 메모리에서).
 //   · copy: 복제(같은 씬)·다른 종류 씬으로 복사·없는 이름(전부 알림, 아무것도 안 함)·경로 구분자·되돌리기 1항목·계획 모드
 //   · new_variant: 두 워크플로우·미러 거부·구성 세 값·조합 승계·변형 씬 결과에서·이름 자동(호출 안에서 겹치지 않음)·여러 항목 1항목·
@@ -188,7 +188,7 @@ function call(deps: AgentReadDeps, tool: string, args: unknown, mode: AgentPermi
 const labels = (service: UndoService, s: Session) => service.entries(s).past.map((e) => e.label);
 
 async function variantRevision(deps: AgentReadDeps): Promise<string> {
-  return data(await call(deps, 'scene_list', { type: 'inpaint' })).listRevision;
+  return data(await call(deps, 'scene_read', { type: 'inpaint' })).listRevision;
 }
 
 beforeEach(() => {
@@ -208,9 +208,9 @@ describe('정의·입력 검사', () => {
     expect(IMAGE_USE_DEF.description.length).toBeLessThanOrEqual(600);
     expect(JSON.stringify(IMAGE_USE_DEF.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const listed = endpointToolList(AGENT_ACTIONS, 'desktop');
-    const mine = (listed.tools as { name: string }[]).find((t) => t.name === 'image_use');
+    const mine = (listed.tools as { name: string }[]).find((t) => t.name === 'image_derive');
     expect(JSON.stringify(mine).length).toBeLessThanOrEqual(1500);
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-1)).toEqual(['image_use']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-2)).toEqual(['image_derive', 'inpaint_image']);
   });
 
   test('copy: 이름은 경로가 아닌 파일 이름만, op 마다 받는 칸', () => {
@@ -268,20 +268,20 @@ describe('copy', () => {
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
     const deps = depsWith(service, recs);
-    const r = await call(deps, 'image_use', { op: 'copy', scene: 'A', names: ['a1.png', 'a2.png'] });
+    const r = await call(deps, 'image_derive', { op: 'copy', scene: 'A', names: ['a1.png', 'a2.png'] });
     expect(data(r)).toMatchObject({ ok: true, op: 'copy', created: ['c_a1.png', 'c_a2.png'], to: { type: 'scene', scene: 'A' } });
     expect(mockUse.copies).toEqual([{ from: 'A', to: 'A', names: ['a1.png', 'a2.png'], kind: 'duplicate' }]);
     expect(a.imageMap).toContain('c_a2.png');
     expect(labels(service, s)).toEqual([UNDO_TEXT.agentImageCopy('duplicate', 2, 'A')]);
     expect(recs.map((x) => ({ tool: x.tool, label: x.label }))).toEqual([
-      { tool: 'image_use', label: UNDO_TEXT.agentImageCopy('duplicate', 2, 'A') },
+      { tool: 'image_derive', label: UNDO_TEXT.agentImageCopy('duplicate', 2, 'A') },
     ]);
   });
 
   test('생성 씬 → 변형 씬으로 복사(다른 종류)', async () => {
     const { s, v } = makeSession();
     const service = makeService();
-    const r = await call(depsWith(service), 'image_use', { op: 'copy', scene: 'A', names: ['a3.png'], to: 'V', to_type: 'inpaint' });
+    const r = await call(depsWith(service), 'image_derive', { op: 'copy', scene: 'A', names: ['a3.png'], to: 'V', to_type: 'inpaint' });
     expect(data(r)).toMatchObject({ ok: true, from: { type: 'scene', scene: 'A' }, to: { type: 'inpaint', scene: 'V' } });
     expect(mockUse.copies[0].kind).toBe('copy');
     expect(v.imageMap).toEqual(['v1.png', 'c_a3.png']);
@@ -290,7 +290,7 @@ describe('copy', () => {
 
   test('없는 이름이 하나라도 있으면 아무것도 하지 않고 모두 알림', async () => {
     makeSession();
-    const r = await call(depsWith(makeService()), 'image_use', { op: 'copy', scene: 'A', names: ['a1.png', 'x.png', 'y.png'], to: 'B' });
+    const r = await call(depsWith(makeService()), 'image_derive', { op: 'copy', scene: 'A', names: ['a1.png', 'x.png', 'y.png'], to: 'B' });
     expect(text(r)).toContain('「x.png」');
     expect(text(r)).toContain('「y.png」');
     expect(text(r)).toContain(IMAGE_USE_NOT_LISTED);
@@ -300,7 +300,7 @@ describe('copy', () => {
   test('계획 모드 = 미리보기만', async () => {
     const { s } = makeSession();
     const service = makeService();
-    const r = await call(depsWith(service), 'image_use', { op: 'copy', scene: 'A', names: ['a1.png'], to: 'B' }, 'plan');
+    const r = await call(depsWith(service), 'image_derive', { op: 'copy', scene: 'A', names: ['a1.png'], to: 'B' }, 'plan');
     expect(data(r)).toMatchObject({ preview: true, kind: 'copy', names: ['a1.png'] });
     expect(mockUse.copies).toEqual([]);
     expect(labels(service, s)).toEqual([]);
@@ -314,7 +314,7 @@ describe('new_variant', () => {
     const service = makeService();
     const deps = depsWith(service);
     const rev = await variantRevision(deps);
-    const r = await call(deps, 'image_use', {
+    const r = await call(deps, 'image_derive', {
       op: 'new_variant',
       list_revision: rev,
       workflow: 'i2i',
@@ -337,7 +337,7 @@ describe('new_variant', () => {
     makeSession();
     const deps = depsWith(makeService());
     const rev = await variantRevision(deps);
-    const r = await call(deps, 'image_use', {
+    const r = await call(deps, 'image_derive', {
       op: 'new_variant',
       list_revision: rev,
       workflow: 'inpaint',
@@ -354,7 +354,7 @@ describe('new_variant', () => {
     const { s } = makeSession();
     const deps = depsWith(makeService());
     const rev = await variantRevision(deps);
-    const r = await call(deps, 'image_use', {
+    const r = await call(deps, 'image_derive', {
       op: 'new_variant',
       list_revision: rev,
       workflow: 'inpaint',
@@ -370,11 +370,11 @@ describe('new_variant', () => {
     (v as any).comboMode = 'snapshot';
     const deps = depsWith(makeService());
     for (const layout of ['single', 'shared', 'snapshot']) {
-      await call(deps, 'image_use', { op: 'new_variant', list_revision: await variantRevision(deps), workflow: 'i2i', prompt_layout: layout, items: [{ scene: 'A', name: 'a1.png' }] });
+      await call(deps, 'image_derive', { op: 'new_variant', list_revision: await variantRevision(deps), workflow: 'i2i', prompt_layout: layout, items: [{ scene: 'A', name: 'a1.png' }] });
     }
     expect(mockUse.reads.map((x) => x.layout)).toEqual(['single', 'shared', 'snapshot']);
     // 변형 씬 결과에서(원본 type inpaint)
-    const r = await call(deps, 'image_use', {
+    const r = await call(deps, 'image_derive', {
       op: 'new_variant',
       list_revision: await variantRevision(deps),
       type: 'inpaint',
@@ -390,7 +390,7 @@ describe('new_variant', () => {
 
   test('목록 번호가 다르면 아무것도 읽지 않음', async () => {
     makeSession();
-    const r = await call(depsWith(makeService()), 'image_use', { op: 'new_variant', list_revision: 'r1.x.y', workflow: 'i2i', items: [{ scene: 'A', name: 'a1.png' }] });
+    const r = await call(depsWith(makeService()), 'image_derive', { op: 'new_variant', list_revision: 'r1.x.y', workflow: 'i2i', items: [{ scene: 'A', name: 'a1.png' }] });
     expect(text(r)).toContain('list_revision');
     expect(mockUse.reads).toEqual([]);
   });
@@ -403,7 +403,7 @@ describe('new_variant', () => {
     mockUse.storeHook = () => {
       if (!s.inpaints.has('X')) addScene(s, 'X', [], true);
     };
-    const r = await call(deps, 'image_use', { op: 'new_variant', list_revision: rev, workflow: 'i2i', items: [{ scene: 'A', name: 'a1.png' }] });
+    const r = await call(deps, 'image_derive', { op: 'new_variant', list_revision: rev, workflow: 'i2i', items: [{ scene: 'A', name: 'a1.png' }] });
     expect(text(r)).toContain(IMAGE_USE_FILES_LEFT);
     expect(data(r)?.ok).not.toBe(true);
     expect(s.inpaints.has('A0')).toBe(false);
@@ -415,7 +415,7 @@ describe('new_variant', () => {
     const deps = depsWith(makeService());
     mockUse.failRead.add('a1.png');
     mockUse.noSetup = true;
-    const r = await call(deps, 'image_use', {
+    const r = await call(deps, 'image_derive', {
       op: 'new_variant',
       list_revision: await variantRevision(deps),
       workflow: 'i2i',
@@ -424,7 +424,7 @@ describe('new_variant', () => {
     });
     expect(text(r)).toContain(IMAGE_USE_NO_SETUP);
     mockUse.noSetup = false;
-    const r2 = await call(deps, 'image_use', { op: 'new_variant', list_revision: await variantRevision(deps), workflow: 'i2i', items: [{ scene: 'A', name: 'a1.png' }] });
+    const r2 = await call(deps, 'image_derive', { op: 'new_variant', list_revision: await variantRevision(deps), workflow: 'i2i', items: [{ scene: 'A', name: 'a1.png' }] });
     expect(text(r2)).toContain('읽지 못했습니다');
     expect(mockUse.stores).toEqual([]);
   });
@@ -434,7 +434,7 @@ describe('new_variant', () => {
     const deps = depsWith(makeService());
     const r = await call(
       deps,
-      'image_use',
+      'image_derive',
       { op: 'new_variant', list_revision: await variantRevision(deps), workflow: 'inpaint', items: [{ scene: 'A', name: 'a1.png', mask: { rects: [{ x: 0, y: 0, w: 1, h: 1 }] } }] },
       'plan',
     );

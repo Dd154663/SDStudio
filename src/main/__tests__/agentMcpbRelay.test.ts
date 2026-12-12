@@ -150,7 +150,7 @@ function startRelay(script: string, extraArgs: string[] = []): Relay {
   };
 }
 
-const call = (id: number, name = 'scene_list') => ({
+const call = (id: number, name = 'scene_read') => ({
   jsonrpc: '2.0',
   id,
   method: 'tools/call',
@@ -222,7 +222,7 @@ test('켜져 있으면 tools/list·tools/call 을 그대로 전달, 토큰을 �
   // 토큰 재생성(파일·서버 동시) → 같은 중계기로 계속
   serverToken = TOKEN_B;
   await writeState(true, TOKEN_B);
-  expect((await r.request(call(8))).result.content[0].text).toBe('called scene_list');
+  expect((await r.request(call(8))).result.content[0].text).toBe('called scene_read');
 
   // 파일의 토큰이 서버와 다름 → 401 사유
   await writeState(true, TOKEN_A);

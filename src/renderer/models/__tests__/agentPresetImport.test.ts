@@ -1,4 +1,4 @@
-// AI 에이전트 — preset_arrange 의 import_global(글로벌 사전 세팅을 지금 프로젝트로 불러오기, 2026-12-06 — character_preset_write 의 import_global 의 짝).
+// AI 에이전트 — preset_manage 의 import_global(글로벌 사전 세팅을 지금 프로젝트로 불러오기, 2026-12-06 — character_preset_write 의 import_global 의 짝).
 //   · 실제 Session·UndoService·실행기 배선(agentWriteRuntime → models/agentPresetImportApp → 실제 beginPresetListRecord).
 //   · 글로벌 서비스는 가짜(메모리) — instantiateIntoSession 의 뜻(새 사본·Session.addPreset 의 숫자 접미·이미지 복사 기다림)만 흉내 낸다.
 //   · 입력 검증·ops 와 함께·없는 id·같은 id·동결/받지 않는 종류·미리보기·적용(숫자 접미, 두 번 = 둘)·선택 불변·일부/전부 실패·
@@ -142,11 +142,11 @@ function depsWith(service: UndoService, recs?: AgentActivityRecord[]): AgentRead
 }
 
 function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'edit-auto') {
-  return callEndpointAction(AGENT_ACTIONS, 'preset_arrange', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
+  return callEndpointAction(AGENT_ACTIONS, 'preset_manage', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
 const listRev = async (deps: AgentReadDeps, workflow?: string) =>
-  data(await runAgentTool('preset_detail', workflow ? { workflow } : {}, deps)).listRevision as string;
+  data(await runAgentTool('preset_read', workflow ? { workflow } : {}, deps)).listRevision as string;
 const names = (s: Session, type = GEN) => (s.presets.get(type) ?? []).map((p) => p.name);
 const snap = (s: Session) => JSON.stringify(Array.from(s.presets.entries()).map(([k, v]) => [k, v.map((p: any) => p.toJSON())]));
 const G = (id: string, name: string, front = `${name} front`): GEntry => ({ id, name, front });
@@ -178,14 +178,14 @@ describe('import_global — 입력 검증', () => {
       ops: [{ op: 'select', name: 'A' }],
     });
     expect(PRESET_ARRANGE_DESCRIPTION).toContain('import_global');
-    const schema: any = AGENT_ACTIONS.defs.find((d) => d.name === 'preset_arrange')!.inputSchema;
+    const schema: any = AGENT_ACTIONS.defs.find((d) => d.name === 'preset_manage')!.inputSchema;
     expect(schema.required).toEqual(['list_revision']);
     expect(schema.properties.import_global.type).toBe('array');
   });
 });
 
 describe('import_global — 실행', () => {
-  test('적용: 이름이 겹치면 뒤에 숫자, 결과 imported·새 listRevision, 선택 불변, 되돌리기 1항목, 이름 그대로 preset_detail·ops 에', async () => {
+  test('적용: 이름이 겹치면 뒤에 숫자, 결과 imported·새 listRevision, 선택 불변, 되돌리기 1항목, 이름 그대로 preset_read·ops 에', async () => {
     const s = makeSession();
     setGlobals([G('g1', '수채화'), G('g2', '유화')]);
     const service = makeService();
@@ -213,8 +213,8 @@ describe('import_global — 실행', () => {
     expect(data(r).undo.label).toBe(label);
     expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
     expect(recs.map((x) => x.label)).toEqual([label]);
-    // 결과의 이름을 그대로 preset_detail·ops 에
-    const detail = data(await runAgentTool('preset_detail', { name: '수채화1' }, deps));
+    // 결과의 이름을 그대로 preset_read·ops 에
+    const detail = data(await runAgentTool('preset_read', { name: '수채화1' }, deps));
     expect(detail.revision).toEqual(expect.any(String));
     const sel = await call(deps, { list_revision: data(r).listRevision, ops: [{ op: 'select', name: '유화' }] });
     expect(sel.isError).toBeFalsy();
@@ -255,7 +255,7 @@ describe('import_global — 실행', () => {
     expect(mockGlobal.instantiateIntoSession).not.toHaveBeenCalled();
     expect(snap(s)).toBe(before);
     expect(service.entries(s).past).toHaveLength(0);
-    const confirm = buildAgentConfirmText({ tool: 'preset_arrange', summary: '글로벌 사전 세팅 불러오기 2개', preview: data(r) });
+    const confirm = buildAgentConfirmText({ tool: 'preset_manage', summary: '글로벌 사전 세팅 불러오기 2개', preview: data(r) });
     expect(confirm).toContain('글로벌 사전 세팅 「수채화」 불러오기 → 「수채화1」');
   });
 

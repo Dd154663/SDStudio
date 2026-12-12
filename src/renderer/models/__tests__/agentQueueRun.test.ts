@@ -118,8 +118,8 @@ describe('정의', () => {
     for (const phrase of ['생성 맡기기', '「전체 허용」', '도구로는 켤 수 없음', '사람이 넣은 예약과 함께', 'Anlas', '한도', '이 도구로 시작한 생성만', 'project_overview 의 queue']) {
       expect(QUEUE_RUN_DESCRIPTION).toContain(phrase);
     }
-    // 묶음 5 파트 1·2 — 그 뒤에 image_view·image_mark, 그 뒤 image_use 가 붙어 세 칸 앞
-    expect(AGENT_ACTIONS.defs[AGENT_ACTIONS.defs.length - 4].name).toBe('queue_run');
+    // 묶음 5 파트 1·2 — 그 뒤에 image_view·image_mark, 그 뒤 image_derive 가 붙어 세 칸 앞
+    expect(AGENT_ACTIONS.defs[AGENT_ACTIONS.defs.length - 5].name).toBe('queue_run');
   });
 
   test('입력: op 는 start·stop 만, 다른 칸은 거절', async () => {

@@ -1,5 +1,5 @@
 // 생성 결과 이미지로 새 변형 씬 만들기 — 화면 「인페인팅 씬 생성」·「이미지 변형 → 이미지 변형 씬 생성」·검수 인페인트
-// (SceneQueueControl.createInpaintScene)와 에이전트 image_use 의 new_variant 가 함께 쓰는 단일 출처.
+// (SceneQueueControl.createInpaintScene)와 에이전트 image_derive 의 new_variant 가 함께 쓰는 단일 출처.
 //
 // 순서(화면 동작 그대로 — 2026-12-10 에 SceneQueueControl 에서 옮김, 동작 불변):
 //   프롬프트 구성(comboSource.chooseNewVariantCombo — 부르는 쪽이 정해 넘김) → 원본 이미지 읽기 → 새 이름(씬 이름 + 번호)

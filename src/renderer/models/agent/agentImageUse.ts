@@ -1,4 +1,4 @@
-// image_use — 생성 이미지로 새것 만들기. 순수 TypeScript — 복사·읽기·저장·등록은 실행기(makeImageCopies·variantRead·variantStore·variantAssign)로만.
+// image_derive — 생성 이미지로 새것 만들기. 순수 TypeScript — 복사·읽기·저장·등록은 실행기(makeImageCopies·variantRead·variantStore·variantAssign)로만.
 //
 // · op copy = 화면 「복제」(to 생략 — 같은 씬)·「다른 씬으로 복사」(to). 생성 씬·변형 씬 모두 원본·대상(붙여넣기와 같은 범위 — 모드 동등).
 //   새 이름·덮어쓰기 없음·바이트 그대로, 되돌리기 1항목(만든 파일을 이미지 휴지통으로 — 화면과 같은 기록). 개정 번호 없음(image_mark 와 같이
@@ -79,7 +79,7 @@ const COPY_KEYS = ['op', 'type', 'scene', 'names', 'to', 'to_type'];
 const VARIANT_KEYS = ['op', 'list_revision', 'type', 'workflow', 'prompt_layout', 'items'];
 
 export const IMAGE_USE_MASK_I2I = (w: string) => `${w}: mask 는 workflow: 'inpaint' 에서만 씁니다(i2i 는 마스크 없음).`;
-export const IMAGE_USE_NAME_PATH = (w: string) => `${w} 는 경로가 아닌 파일 이름만 받습니다(/ 와 \\ 없이 — scene_list 의 images 그대로).`;
+export const IMAGE_USE_NAME_PATH = (w: string) => `${w} 는 경로가 아닌 파일 이름만 받습니다(/ 와 \\ 없이 — scene_read 의 images 그대로).`;
 
 function sceneName(o: Record<string, unknown>, key: string, where: string): string {
   const v = o[key];
@@ -140,10 +140,10 @@ export function parseImageUse(args: unknown): ImageUseInput {
 // ── 준비(동기 — 두 번 불린다) ──
 
 export const IMAGE_USE_NOT_LISTED =
-  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_list 의 images: true 로 파일 이름을 확인하세요.';
+  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_read 의 images: true 로 파일 이름을 확인하세요.';
 
 function notFoundReason(session: AgentSessionView, type: SceneType): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_list 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
 }
 
 function outputsOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView): readonly string[] {
@@ -200,7 +200,7 @@ function prepareCopy(session: AgentSessionView, deps: AgentReadDeps, input: Imag
     ok: true,
     plan: { op: 'copy', session, input, source, target, kind: target === source ? 'duplicate' : 'copy', names },
     edits: [],
-    fingerprint: JSON.stringify(['image_use', input]),
+    fingerprint: JSON.stringify(['image_derive', input]),
   };
 }
 
@@ -234,7 +234,7 @@ export function prepareVariant(session: AgentSessionView, deps: AgentReadDeps, i
     targets = targets.concat([{ at, source, image: it.name, newName, ...(it.mask ? { mask: it.mask } : {}) }]);
   });
   if (problems.length > 0) return { ok: false, result: refusal(HEAD, problems) };
-  const fingerprint = JSON.stringify(['image_use', input, current, reserved]);
+  const fingerprint = JSON.stringify(['image_derive', input, current, reserved]);
   return { ok: true, plan: { op: 'new_variant', session, input, targets, fingerprint }, edits: [], fingerprint };
 }
 
@@ -496,7 +496,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageUseInput) {
     // 복사는 여러 파일을 차례로 — 일부가 생겼을 수 있다. 변형 씬 등록은 던지지 않고 결과로 답한다
     mayHaveChangedOnFailure: (plan: ImageUsePlan) => plan.op === 'copy',
     activity: (plan: ImageUsePlan, outcome: ImageUseOutcome) => ({
-      tool: 'image_use' as const,
+      tool: 'image_derive' as const,
       label: outcome.label ?? '',
       changedCount: plan.op === 'copy' ? (outcome.created?.length ?? 0) : (outcome.scenes?.length ?? 0),
       targets: plan.op === 'copy' ? [plan.target.name] : (outcome.scenes ?? []).map((d) => d.target.newName),
@@ -506,10 +506,10 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageUseInput) {
 }
 
 export const IMAGE_USE_DESCRIPTION =
-  "생성 이미지로 새것을 만듭니다(되돌리기 한 번). names·name = scene_list 의 images 파일 이름. copy: scene 의 names 를 to 씬에 새 이름으로 복사(to 생략 = 같은 씬에 복제). new_variant: items 의 이미지마다 새 변형 씬(이름 = 씬 이름+번호, 해상도·프롬프트 = 그 이미지). list_revision = scene_list(type inpaint)의 listRevision. prompt_layout: single(기본)·shared·snapshot = 조합 모드(원본이 조합 변형 씬이면 승계). mask(inpaint 만): rects = 칠할 사각형 [{x,y,w,h}], 이미지 크기에 대한 0~1 비율(왼쪽 위 기준).";
+  "생성 이미지로 새것을 만듭니다(되돌리기 한 번). names·name = scene_read 의 images 파일 이름. copy: scene 의 names 를 to 씬에 새 이름으로 복사(to 생략 = 같은 씬에 복제). new_variant: items 의 이미지마다 새 변형 씬(이름 = 씬 이름+번호, 해상도·프롬프트 = 그 이미지). list_revision = scene_read(type inpaint)의 listRevision. prompt_layout: single(기본)·shared·snapshot = 조합 모드(원본이 조합 변형 씬이면 승계). mask(inpaint 만): rects = 칠할 사각형 [{x,y,w,h}], 이미지 크기에 대한 0~1 비율(왼쪽 위 기준).";
 
 export const IMAGE_USE_DEF: ActionDef<ImageUseInput, AgentToolResult, AgentReadDeps> = {
-  name: 'image_use',
+  name: 'image_derive',
   title: '생성 이미지로 새것 만들기',
   description: IMAGE_USE_DESCRIPTION,
   kind: 'create',

@@ -58,7 +58,7 @@ const mockCharPresets: any = {
   list: jest.fn(() => mockState.charList),
   load: jest.fn(async () => {}),
 };
-// 글로벌 사전 세팅(preset_arrange 의 import_global — 읽혀 있을 때만 싣는다, load 를 부르면 안 된다)
+// 글로벌 사전 세팅(preset_manage 의 import_global — 읽혀 있을 때만 싣는다, load 를 부르면 안 된다)
 const mockStylePresets: any = {
   get loaded() {
     return mockState.styleLoaded;

@@ -1,7 +1,7 @@
 // AI 에이전트 A2 파트 4 — preset_edit(프로젝트 사전 세팅의 프롬프트 칸 편집). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
-// · 대상 고르기·개정 번호·고칠 수 있는 칸은 preset_detail 과 같은 함수(agentPromptTools.ts 의 resolvePresetTarget·
-//   presetRevisionOfTarget·promptFieldsOf) — 칸 판정을 따로 두지 않는다. 변형 작업 종류는 거기서 거부되고 scene_edit 로 안내.
+// · 대상 고르기·개정 번호·고칠 수 있는 칸은 preset_read 과 같은 함수(agentPromptTools.ts 의 resolvePresetTarget·
+//   presetRevisionOfTarget·promptFieldsOf) — 칸 판정을 따로 두지 않는다. 변형 작업 종류는 거기서 거부되고 scene_prompt_edit 로 안내.
 // · 되돌리기: 실행기 editWorkflow(= presetUndo.editWorkflowFields) 한 번 = 프로젝트 스택 1항목. 'session' 대상(추가 프롬프트)은
 //   화면의 setExtraPromptRecorded 와 같은 상태 짝(fieldsAdapter, holder = session, keys ['extraPrompt'])·같은 스택이다.
 //   글로벌 라이브러리(그림체·캐릭터 프리셋)는 범위 밖 — 손대지 않는다.
@@ -12,7 +12,7 @@
 // · 시드(seed — 2026-12-06): 화면 「시드」 줄과 같은 칸 = 그 작업 종류의 공용 설정 shared.seed(사전 세팅 하나가 아니라 그 작업 종류 공용).
 //   판정 = 화면 NullIntInput(양의 정수만 — 0 이하는 빈 값으로 돌림), 위는 생성이 쓰는 MAX_NAI_SEED 까지. null = 비움(undefined 대입, 화면과 같음).
 //   시드 칸이 없는 작업 종류·그림체 카드 화면(동결 등급) 작업 종류는 사유로 거부. 기록은 같은 editWorkflowFields 에 ['shared','seed'] 를 더해 1항목.
-// · 샘플링 칸(settings — 묶음 4): 화면 「샘플링/모델 설정」 묶음의 칸 전부(agentPromptTools.settingFieldsOf — 칸 이름 = preset_detail 의 values 이름).
+// · 샘플링 칸(settings — 묶음 4): 화면 「샘플링/모델 설정」 묶음의 칸 전부(agentPromptTools.settingFieldsOf — 칸 이름 = preset_read 의 values 이름).
 //   판정은 화면 WFRInline 과 같게: 수 칸 = 변수의 min·max·step(슬라이더), 샘플러 = V5 계열이면 V5_SAMPLERS 아니면 Sampling 전부, 노이즈 스케줄 =
 //   NoiseSchedule 전부, 켬끔 = true·false. 모델(config.modelVersion, 화면 편집기와 같은 normalizeModelVersion)이 V5 계열이면 화면이 숨기는 칸,
 //   V5M 이면 화면이 고정값으로 잠그는 칸(스텝·샘플러·CFG 리스케일)은 사유로 거부. 그림체 카드 화면(동결 등급) 종류도 거부.
@@ -124,7 +124,7 @@ export interface PresetEditInput {
   seed?: number | null;
   /** 샘플링 칸(칸 이름 → 새 값). 칸·값 판정은 준비 단계(작업 종류·모델에 따라) */
   settings?: Record<string, unknown>;
-  /** 새 씬 기본 해상도(scene_list 의 resolution 모양) */
+  /** 새 씬 기본 해상도(scene_read 의 resolution 모양) */
   newSceneResolution?: ResolutionInput;
   /** 기본 캐릭터 전부(새 화면 순서) — 통째로 쓰기 */
   characters?: SceneCharacterSpec[];
@@ -145,7 +145,7 @@ export const NEED_EDITS_OR_ORDER = 'edits·character_order·characters·seed·se
 export const CHARACTERS_MAX = (CHARACTER_INDEX_MAX + 1) * 2;
 /** V5 계열 모델의 캐릭터 상한(화면 「캐릭터 추가」의 32개 — PreSetEdtior) */
 export const V5_CHARACTERS_MAX = 32;
-/** characters 항목에서 읽기만 나오는 칸 — 와도 무시(preset_detail 의 characters[]·prompts[].source) */
+/** characters 항목에서 읽기만 나오는 칸 — 와도 무시(preset_read 의 characters[]·prompts[].source) */
 const CHARACTERS_IGNORED_KEYS = ['index', 'order', 'fromPreset', 'source'] as const;
 
 export const CHARACTERS_WITH_ORDER =
@@ -167,7 +167,7 @@ export const V5_HIDDEN_SETTINGS: readonly string[] = [
 export const FIXED_MODEL_SETTINGS: readonly string[] = ['steps', 'cfgRescale', 'sampling'];
 /** 이 값을 넘는 스텝은 무료 생성 조건 밖(isOpusFreeEligible 의 28) — 막지 않고 note */
 export const FREE_STEPS_MAX = 28;
-export const CHARACTERS_REREAD_NOTE = '새 항목의 id·index 는 preset_detail 로 다시 읽어 확인하세요.';
+export const CHARACTERS_REREAD_NOTE = '새 항목의 id·index 는 preset_read 로 다시 읽어 확인하세요.';
 export const STEPS_ANLAS_NOTE = `${FREE_STEPS_MAX}을 넘는 스텝은 생성할 때 Anlas 가 듭니다.`;
 
 // ── 1. 입력 검증 ──
@@ -201,7 +201,7 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
     const o = readItemArgs(raw, where, ['source', 'field', 'index', 'part', 'text']);
     const source = o.source;
     if (typeof source !== 'string' || !(SOURCES as readonly string[]).includes(source)) {
-      throw new ActionInputError(`${where}: source 는 'preset'·'shared'·'session' 중 하나여야 합니다(preset_detail 의 prompts[].source).`);
+      throw new ActionInputError(`${where}: source 는 'preset'·'shared'·'session' 중 하나여야 합니다(preset_read 의 prompts[].source).`);
     }
     const field = itemString(o, 'field', where, FIELD_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const index = itemInt(o, 'index', where, CHARACTER_INDEX_MAX, false);
@@ -225,7 +225,7 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
           const where = `character_order[${at}]`;
           const o = readItemArgs(raw, where, ['source', 'index']);
           if (o.source !== 'preset' && o.source !== 'shared') {
-            throw new ActionInputError(`${where}: source 는 'preset' 또는 'shared' 여야 합니다(preset_detail 의 prompts[].source).`);
+            throw new ActionInputError(`${where}: source 는 'preset' 또는 'shared' 여야 합니다(preset_read 의 prompts[].source).`);
           }
           return { source: o.source, index: itemInt(o, 'index', where, CHARACTER_INDEX_MAX, true) as number };
         });
@@ -268,7 +268,7 @@ function parseSettings(raw: unknown): Record<string, unknown> {
   if (keys.length === 0) throw new ActionInputError('settings 에 칸이 하나 이상 필요합니다.');
   for (const key of keys) {
     if (!(SETTING_NAMES as readonly string[]).includes(key)) {
-      throw new ActionInputError(`settings: 알 수 없는 칸 「${key}」 — 샘플링 칸: ${SETTING_NAMES.join(', ')}(preset_detail 의 values 이름)`);
+      throw new ActionInputError(`settings: 알 수 없는 칸 「${key}」 — 샘플링 칸: ${SETTING_NAMES.join(', ')}(preset_read 의 values 이름)`);
     }
     const v = o[key];
     if (typeof v !== 'number' && typeof v !== 'string' && typeof v !== 'boolean') {
@@ -441,7 +441,7 @@ export const NO_BASE_CHARACTERS = (title: string) =>
   `「${title}」 에는 기본 캐릭터 목록(characterPrompts)이 없어 character_order 를 쓸 수 없습니다.`;
 
 export const CHARACTER_ORDER_PROBLEM = (detail: string) =>
-  `character_order 는 기본 캐릭터 전부를 {source, index} 로 한 번씩 넣은 새 화면 순서여야 합니다 — ${detail}. preset_detail 의 characters[].order 순서를 고쳐서 넣으세요.`;
+  `character_order 는 기본 캐릭터 전부를 {source, index} 로 한 번씩 넣은 새 화면 순서여야 합니다 — ${detail}. preset_read 의 characters[].order 순서를 고쳐서 넣으세요.`;
 
 /** character_order → 순서 바꾸기 계획 또는 사유 글 */
 function characterOrderOf(t: PresetTarget, wanted: readonly BaseCharacterSpot[]): CharacterOrderChange | string {
@@ -697,7 +697,7 @@ function fieldNameOf(item: PresetEditItem, label: string): string {
 
 /**
  * 고른 사전 세팅(t)의 칸 하나를 it.text 로 바꾸는 변경, 고칠 수 없으면 사유 글. preset_edit 와 prompt_replace(A4 파트 7)가 같은 함수를 쓴다
- * (칸 판정 = preset_detail 의 prompts, 대입 규칙·캐릭터 목록 처리 한 벌). 대입은 돌려준 변경의 apply 로만(실행기 editWorkflow 안에서).
+ * (칸 판정 = preset_read 의 prompts, 대입 규칙·캐릭터 목록 처리 한 벌). 대입은 돌려준 변경의 apply 로만(실행기 editWorkflow 안에서).
  */
 export function presetChangeOf(session: AgentSessionView, t: PresetTarget, it: PresetEditItem): PresetChange | string {
   const { prompts } = promptFieldsOf(t.def, t.presetPlain, t.sharedPlain, session.extraPrompt);
@@ -706,7 +706,7 @@ export function presetChangeOf(session: AgentSessionView, t: PresetTarget, it: P
     | undefined;
   if (!entry) {
     const names = prompts.map((p) => `${String(p.source)}.${String(p.field)}`).join(', ') || '없음';
-    return `이 사전 세팅에서 고칠 수 있는 프롬프트 칸이 아닙니다(고칠 수 있는 칸: ${names} — preset_detail 의 prompts).`;
+    return `이 사전 세팅에서 고칠 수 있는 프롬프트 칸이 아닙니다(고칠 수 있는 칸: ${names} — preset_read 의 prompts).`;
   }
   const holder = holderOf(session, t, it.source);
   const label = String(entry.label ?? it.field);
@@ -989,7 +989,7 @@ function reportPresetEdit(
   style: PromptStyleCheckResult,
   extra: { savedNow: boolean },
 ): AgentToolResult {
-  // 고친 뒤 값으로 다시 골라 새 번호(preset_detail 의 revision 과 같은 값)
+  // 고친 뒤 값으로 다시 골라 새 번호(preset_read 의 revision 과 같은 값)
   const again = resolvePresetTarget(plan.session, deps, { workflow: input.workflow, name: input.name });
   const revision = presetRevisionOfTarget(plan.session, again.ok ? again.target : plan.target);
   const base = {
@@ -1059,7 +1059,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
   name: 'preset_edit',
   title: '사전 세팅 편집',
   description:
-    '프로젝트 사전 세팅을 고칩니다(revision 은 preset_detail). edits = 프롬프트 칸 글(source·field 는 그 prompts 에서) — text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). characters = 기본 캐릭터 전부를 새 화면 순서로 통째로 씁니다(추가·빼기·켬끔·위치 — 읽은 id 는 그대로, 새 항목은 id 없이, 빠진 항목은 사라짐). 캐릭터 프리셋으로 들어온 항목은 위치·순서만. seed: 공용 시드(null=비움). settings 는 지금 모델 계열의 값만 바꿉니다. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로.',
+    '프로젝트 사전 세팅을 고칩니다(revision 은 preset_read). edits = 프롬프트 칸 글(source·field 는 그 prompts 에서) — text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). characters = 기본 캐릭터 전부를 새 화면 순서로 통째로 씁니다(추가·빼기·켬끔·위치 — 읽은 id 는 그대로, 새 항목은 id 없이, 빠진 항목은 사라짐). 캐릭터 프리셋으로 들어온 항목은 위치·순서만. seed: 공용 시드(null=비움). settings 는 지금 모델 계열의 값만 바꿉니다. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_prompt_edit 로.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -1119,7 +1119,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
       seed: { type: ['integer', 'null'] },
       settings: {
         type: 'object',
-        description: '샘플링 칸 → 새 값(이름·값은 preset_detail 의 values 그대로). 범위·고를 값은 실패 사유에.',
+        description: '샘플링 칸 → 새 값(이름·값은 preset_read 의 values 그대로). 범위·고를 값은 실패 사유에.',
         properties: {
           steps: { type: 'integer' },
           promptGuidance: { type: 'number' },

@@ -311,7 +311,7 @@ const InPaintEditor = observer(
 
     const ensureSlots = () => {
       if (editingScene.slots.length === 0) {
-        // 첫 조각의 처음 값 = models/comboSlotOps(조합 구조 계산의 단일 출처 — 에이전트 combo_edit 와 같은 함수)
+        // 첫 조각의 처음 값 = models/comboSlotOps(조합 구조 계산의 단일 출처 — 에이전트 scene_slots_edit 와 같은 함수)
         editingScene.slots = variantFirstSlots(editingScene.preset.prompt, (init) =>
           PromptPiece.fromJSON({ ...init, id: uuidv4() }),
         );

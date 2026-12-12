@@ -306,7 +306,7 @@ describe('스위치 있음 — 켜기·끄기·토큰·부팅 복원', () => {
     expect((await pending).result).toEqual({ tools: [] });
 
     a.wc.destroy();
-    const after: any = await post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'scene_list' } });
+    const after: any = await post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'scene_read' } });
     expect(after.result.isError).toBe(true);
     expect(after.result.content[0].text).toBe(NO_WINDOW_MESSAGE);
     await handle.shutdown();
@@ -323,7 +323,7 @@ describe('스위치 있음 — 켜기·끄기·토큰·부팅 복원', () => {
     const res: any = await fetch(`http://127.0.0.1:${s.port}/mcp`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_list' } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_read' } }),
     }).then((r) => r.json());
     expect(res.result.isError).toBe(true);
     expect(res.result.content[0].text).toMatch(/답하지 않았습니다/);

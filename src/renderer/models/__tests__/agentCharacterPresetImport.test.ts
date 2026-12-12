@@ -153,7 +153,7 @@ function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'e
   return callEndpointAction(AGENT_ACTIONS, 'character_preset_write', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
-const revOf = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).revision as string;
+const revOf = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', { characterPresets: true }, deps)).revision as string;
 const names = (s: Session) => Array.from(s.characterPresets.keys());
 const json = (s: Session) => JSON.stringify(Array.from(s.characterPresets.entries()).map(([k, v]) => [k, v.toJSON()]));
 
@@ -323,7 +323,7 @@ describe('copy_from 이 글로벌과 맞을 때', () => {
       expect(text(r)).toMatch(/g9/);
     }
     let r = await call(deps, { revision: rev, presets: [{ name: 'New', copy_from: 'Nobody' }] });
-    expect(text(r)).toMatch(/preset_detail\(characterPresets: true\)로 이름을 확인하세요/);
+    expect(text(r)).toMatch(/preset_read\(characterPresets: true\)로 이름을 확인하세요/);
     setGlobals([G('g9', 'Eve')], { loaded: false });
     r = await call(deps, { revision: rev, presets: [{ name: 'New', copy_from: 'Eve' }] });
     expect(text(r)).not.toMatch(/import_global/);

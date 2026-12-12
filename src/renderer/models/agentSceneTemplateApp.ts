@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate: true)와 씬 가져오기(scene_arrange 의 add_from)를
+// AI 에이전트 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate: true)와 씬 가져오기(scene_manage 의 add_from)를
 // 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스 이름을 모른다). 부르는 쪽은 agentWriteRuntime.ts 의 실행기 하나.
 //
 // 만들기 — 사람 흐름(TemplateService.createSceneTemplate·createEmptySceneTemplate)과 같은 서비스 함수·같은 범위:
@@ -15,10 +15,10 @@
 //   **같은 동기 구간에서** 원본 다시 확인 · 같은 이름(대소문자 무시)·등록된 물리 폴더(physicalDirOf)·바쁨·이름 규칙 → 서비스 함수 시작.
 //   ②와 ③ 사이에 await 가 없다. 진행 중 표시는 만들기·복제와 공용(agentProjectCreateApp 의 begin/end — finally 에서 내림).
 //
-// 씬 가져오기(scene_arrange 의 add_from) — 원본 = 숨김 씬 템플릿(사람의 「프로젝트로 복사」 TemplateService.importSceneTemplate 와 같은 확인) 또는
+// 씬 가져오기(scene_manage 의 add_from) — 원본 = 숨김 씬 템플릿(사람의 「프로젝트로 복사」 TemplateService.importSceneTemplate 와 같은 확인) 또는
 //   보이는 일반 프로젝트(묶음 6 갈래 B — 사람의 「다른 프로젝트로 씬 복사」를 대상 쪽에서 부르는 꼴). 같은 불러오기(sessionService.get), 같은 씬 복사
 //   (sceneTemplateCopy.sceneCopyForTemplateImport), 변형 씬 첨부는 같은 sceneCopyFlow.copySceneAttachments. 여기서는 읽기만 하고 사본 만들기·첨부 복사
-//   함수를 돌려준다 — 실제로 넣는 일은 실행기의 scene_arrange 동기 구간(같은 호출의 다른 연산과 함께 되돌리기 1항목)이 한다.
+//   함수를 돌려준다 — 실제로 넣는 일은 실행기의 scene_manage 동기 구간(같은 호출의 다른 연산과 함께 되돌리기 1항목)이 한다.
 import { appState } from './AppService';
 import { sessionService, templateService } from '.';
 import {
@@ -188,7 +188,7 @@ async function makeNow(req: AgentSceneTemplateMakeRequest, signal?: AbortSignal)
   };
 }
 
-// ── 씬 가져오기(scene_arrange 의 add_from — 묶음 3 파트 3-8 의 씬 템플릿 불러오기를 묶음 6 갈래 B 에서 일반 프로젝트·변형 씬까지) ──
+// ── 씬 가져오기(scene_manage 의 add_from — 묶음 3 파트 3-8 의 씬 템플릿 불러오기를 묶음 6 갈래 B 에서 일반 프로젝트·변형 씬까지) ──
 
 /**
  * 원본 프로젝트의 그 종류 씬(원본 순서)과 사본 만들기 함수. 원본 = 지정된 숨김 씬 템플릿(사람의 「프로젝트로 복사」와 같은 확인 — 지정 목록에서

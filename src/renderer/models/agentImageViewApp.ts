@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 5 파트 1 — image_view·scene_list 의 images 를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 backend·서비스를 모른다).
+// AI 에이전트 묶음 5 파트 1 — image_view·scene_read 의 images 를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 backend·서비스를 모른다).
 // 부르는 쪽은 agent/agentRuntime.ts 의 deps.imageView 뿐.
 //
 // 읽기만 한다:

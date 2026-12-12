@@ -153,7 +153,7 @@ function call(deps: AgentReadDeps, args: unknown, opts: { mode?: AgentPermission
 }
 
 async function readItems(deps: AgentReadDeps, names: string[]): Promise<any[]> {
-  return data(await runAgentTool('scene_list', { type: 'scene', names }, deps)).items;
+  return data(await runAgentTool('scene_read', { type: 'scene', names }, deps)).items;
 }
 const revOf = async (deps: AgentReadDeps, name: string) => (await readItems(deps, [name]))[0].revision as string;
 const prompts = (sc: Scene) => sc.slots.map((c) => c.map((p) => p.prompt));
@@ -239,7 +239,7 @@ describe('scene_write — 입력 검증', () => {
 });
 
 describe('scene_write — 쓰기·되돌리기', () => {
-  test('scene_list 로 읽은 그대로 돌려주면 바뀐 것 없음(기록 없음) — 빈 조합 씬·null 캐릭터 방식 포함', async () => {
+  test('scene_read 로 읽은 그대로 돌려주면 바뀐 것 없음(기록 없음) — 빈 조합 씬·null 캐릭터 방식 포함', async () => {
     const { s } = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
@@ -439,7 +439,7 @@ describe('scene_write — 계획 모드·작성 방식 검사·정의', () => {
     expect(schema.properties.scenes.items.required).toEqual(['name', 'revision']);
     // 묶음 4 — 맨 뒤에 queue_edit
     // 묶음 5 파트 1 — 맨 뒤에 image_view
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-8)).toEqual(['scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_use']);
+    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-9)).toEqual(['scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
   });
 });
 
@@ -474,7 +474,7 @@ describe('scene_write — 변형 씬(type: inpaint)', () => {
     return { ...base, m, k, v: base.s.inpaints.get('V') as InpaintScene };
   }
   async function vrevOf(deps: AgentReadDeps, name: string) {
-    return data(await runAgentTool('scene_list', { type: 'inpaint', names: [name] }, deps)).items[0];
+    return data(await runAgentTool('scene_read', { type: 'inpaint', names: [name] }, deps)).items[0];
   }
 
   test('읽은 그대로 돌려주면 바뀐 것 없음(읽기 전용 칸·preset 의 다른 칸은 무시, 조합 씬의 preset.prompt 는 무시)', async () => {
@@ -531,7 +531,7 @@ describe('scene_write — 변형 씬(type: inpaint)', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('조합 씬: slots 를 쓰면 첫 조각과 같던 preset.prompt 도 함께(scene_edit 와 같은 규칙), 빈 조합은 언제나 함께', async () => {
+  test('조합 씬: slots 를 쓰면 첫 조각과 같던 preset.prompt 도 함께(scene_prompt_edit 와 같은 규칙), 빈 조합은 언제나 함께', async () => {
     const { s, m, k } = makeVariants();
     const service = makeService();
     const deps = depsWith(service);
@@ -708,7 +708,7 @@ describe('scene_write — 변형 씬 preset.seed', () => {
     base.s.inpaints = new Map([['W', w]]);
     return { ...base, w };
   }
-  const vread = async (deps: AgentReadDeps) => data(await runAgentTool('scene_list', { type: 'inpaint', names: ['W'] }, deps)).items[0];
+  const vread = async (deps: AgentReadDeps) => data(await runAgentTool('scene_read', { type: 'inpaint', names: ['W'] }, deps)).items[0];
 
   test('정하기·비우기(null → undefined, 화면과 같음)·같은 값·생략, 다른 칸과 함께 1항목, 되돌리기 한 번에 처음과 같음', async () => {
     const { s, w } = makeVariant();

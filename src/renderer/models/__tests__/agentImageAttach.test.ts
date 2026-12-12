@@ -201,8 +201,8 @@ function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'e
   return callEndpointAction(AGENT_ACTIONS, 'image_attach', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
-const listRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).revision as string;
-const presetRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_detail', {}, deps)).revision as string;
+const listRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', { characterPresets: true }, deps)).revision as string;
+const presetRev = async (deps: AgentReadDeps) => data(await runAgentTool('preset_read', {}, deps)).revision as string;
 const json = (s: Session) =>
   JSON.stringify({ p: Array.from(s.characterPresets.entries()).map(([k, v]) => [k, v.toJSON()]), sh: s.presetShareds.get('SDImageGen') });
 
@@ -282,13 +282,13 @@ describe('image_attach — 입력 검증', () => {
     expect(IMAGE_ATTACH_DEF).toMatchObject({ name: 'image_attach', title: '이미지 붙이기', kind: 'edit', humanConfirm: false, recovery: 'undo' });
     expect((IMAGE_ATTACH_DEF as any).exception).toBeUndefined();
     // 묶음 4 — 맨 뒤에 queue_edit
-    // 뒤에 도구가 더 붙어도(image_use 등) image_attach 바로 뒤는 queue_edit
+    // 뒤에 도구가 더 붙어도(image_derive 등) image_attach 바로 뒤는 queue_edit
     const names = AGENT_ACTIONS.defs.map((d) => d.name);
     expect(names[names.indexOf('image_attach') + 1]).toBe('queue_edit');
     const schema = IMAGE_ATTACH_DEF.inputSchema as any;
     expect(schema.additionalProperties).toBe(false);
-    // revision 은 프리셋·공용 설정 쪽에서만 필수(2026-12-10 variant 는 항목마다) — 스키마 required 대신 파싱이 본다
-    expect(schema.required).toBeUndefined();
+    // 변형 씬 갈래를 inpaint_image 로 떼어 낸 뒤(2026-12-12) revision 은 다시 스키마의 최상위 필수
+    expect(schema.required).toEqual(['revision']);
     expect(() => IMAGE_ATTACH_DEF.parse({ add_references: ['C:\\a.png'] })).toThrow('revision');
     expect(Object.keys(schema.properties)).toEqual([
       'revision',
@@ -301,7 +301,6 @@ describe('image_attach — 입력 검증', () => {
       'add_vibes',
       'edit_vibes',
       'remove_vibes',
-      'variant',
     ]);
     const edit = schema.properties.edit_references;
     expect(edit).toMatchObject({ type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_EDITS_MAX });
@@ -321,7 +320,7 @@ describe('image_attach — 입력 검증', () => {
     expect(Object.keys(schema.properties.edit_vibes.items.properties)).toEqual(['index', 'strength', 'info']);
     for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(item.properties.referenceType.enum).toEqual(['character', 'style', 'character&style', 'costume']);
-    for (const phrase of ['원본은 그대로', '절대 경로', 'PNG·JPEG·WebP', '20MB', '{scene, name, type?}', 'scene_list 의 images', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더하고', '대표 이미지를 바꿈', 'edit_references(종류·세기·켬끔)', 'edit_vibes(세기·정보 추출)', 'remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음)']) {
+    for (const phrase of ['원본은 그대로', '절대 경로', 'PNG·JPEG·WebP', '20MB', '{scene, name, type?}', 'scene_read 의 images', 'preset_read(characterPresets: true)', '공용 설정', '뒤에 더하고', '대표 이미지를 바꿈', 'edit_references(종류·세기·켬끔)', 'edit_vibes(세기·정보 추출)', 'remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음)']) {
       expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     }
     expect(IMAGE_ATTACH_MAX_BYTES).toBe(EXTERNAL_IMAGE_MAX_BYTES_CEILING);
@@ -435,7 +434,7 @@ describe('image_attach — 캐릭터 프리셋', () => {
     a.characterReferences[0].path = 'swapped.png';
     expect(await listRev(deps)).not.toBe(rev2);
     // 읽기 결과에는 파일 이름을 내보내지 않는다
-    const row = data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).characterPresets.find((p: any) => p.name === 'A');
+    const row = data(await runAgentTool('preset_read', { characterPresets: true }, deps)).characterPresets.find((p: any) => p.name === 'A');
     expect(JSON.stringify(row)).not.toMatch(/other\.png|swapped\.png/);
   });
 
@@ -743,7 +742,7 @@ describe('image_attach — edit_references 적용', () => {
     expect(data(r)).not.toHaveProperty('addedReferences');
     expect(recs[0]).toMatchObject({ tool: 'image_attach', label, changedCount: 1, targets: ['A'] });
     // 읽기가 고친 값을 보인다
-    const row = data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).characterPresets.find((p: any) => p.name === 'A');
+    const row = data(await runAgentTool('preset_read', { characterPresets: true }, deps)).characterPresets.find((p: any) => p.name === 'A');
     expect(row.references).toEqual([{ index: 0, referenceType: 'style', strength: 3.2, enabled: true }]);
     await service.undo(s);
     expect(json(s)).toBe(before);
@@ -759,7 +758,7 @@ describe('image_attach — edit_references 적용', () => {
     const m1 = ReferenceItem.fromJSON({ path: 'm1.png', info: 1, strength: 1, fidelity: 1, referenceType: 'character', fromPreset: 'A' } as any);
     shared.characterReferences = [m0, m1];
     // 공용 설정 읽기에 항목별 값(경로는 빼고)
-    const read = data(await runAgentTool('preset_detail', {}, deps));
+    const read = data(await runAgentTool('preset_read', {}, deps));
     expect(read.values.shared.characterReferences).toEqual({
       omitted: 'references',
       count: 2,

@@ -1,4 +1,4 @@
-// AI 에이전트 묶음 3 — project_folder(프로젝트 폴더 정리: 만들기·옮기기·색·순서·즐겨찾기).
+// AI 에이전트 묶음 3 — project_manage(프로젝트 폴더 정리: 만들기·옮기기·색·순서·즐겨찾기).
 //   · 정의(순수 agent/agentProjectFolder.ts) + 앱 쪽(models/agentProjectFolderApp.ts)을 메모리 가짜 저장소(undoProjectFolder.test 의
 //     FakeStore 와 같은 규칙)와 실제 UndoService 로 잇는다 — 다른 revision 전부 거절, 준비 사유 전부, create → move → order 한 호출,
 //     즐겨찾기 이미 같음 = unchanged·전부 unchanged = 실행 안 함, 계획 모드 = 실행기 부르지 않음, 중간 실패 = 뒤 skipped·앞은 유지·부분 안내,
@@ -293,7 +293,7 @@ function harness(o: HarnessOpts = {}) {
   const ctx: ActionContext<AgentReadDeps> = { platform: 'desktop', deps, write: okWrite, connection: 'mcp' };
   const reg = createActionRegistry<AgentReadDeps>([PROJECT_FOLDER_DEF as any]);
   const call = (args: unknown, mode: 'plan' | 'edit-auto' | 'auto' = 'auto') =>
-    callEndpointAction(reg, 'project_folder', args, ctx, mode);
+    callEndpointAction(reg, 'project_manage', args, ctx, mode);
   const rev = () => snapshotListRevision(snap());
   const past = () => service.entries(GLOBAL_UNDO_SCOPE).past;
   return { service, store, state, env, snap, rev, call, recorded, runs, writer, past };
@@ -309,7 +309,7 @@ const text = (r: any): string => r.content.map((c: any) => c.text).join('\n');
 
 beforeEach(() => resetAgentProjectFolderForTest());
 
-describe('project_folder — 정의', () => {
+describe('project_manage — 정의', () => {
   test('등록 검사·종류 edit·범위 workspace·확인 없음·undo·annotations(edit 의 값), 등록부 맨 뒤', () => {
     expect(() => validateActionDef(PROJECT_FOLDER_DEF as any)).not.toThrow();
     const d = PROJECT_FOLDER_DEF;
@@ -329,7 +329,7 @@ describe('project_folder — 정의', () => {
     expect(JSON.stringify(d.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     // 그 뒤에 묶음 3 파트 3-6 의 긴 작업 도구 둘
     // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.slice(-12).map((x) => x.name)).toEqual(['project_folder', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_use']);
+    expect(AGENT_ACTIONS.defs.slice(-13).map((x) => x.name)).toEqual(['project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
   });
 
   test('입력 검사: 모르는 op·칸, 빈 ops, 상한 초과', () => {
@@ -376,7 +376,7 @@ describe('project_folder — 정의', () => {
 
 const d = () => PROJECT_FOLDER_DEF;
 
-describe('project_folder — 준비(전부 아니면 전무)', () => {
+describe('project_manage — 준비(전부 아니면 전무)', () => {
   test('다른 revision 이면 전부 거절(실행기 안 부름) — 바뀐 경우·모양이 다른 경우', async () => {
     const h = harness();
     const r1 = await h.call({ revision: 'r1.zzzz.yyyy', ops: [{ op: 'create', path: 'New' }] });
@@ -469,7 +469,7 @@ describe('project_folder — 준비(전부 아니면 전무)', () => {
   });
 });
 
-describe('project_folder — 실행', () => {
+describe('project_manage — 실행', () => {
   test('create → move → order 한 호출 = 묶음 하나(이름표 「폴더 정리: 3가지」), 새 listRevision, 되돌리기 한 번에 전부', async () => {
     const h = harness();
     const before = h.rev();
@@ -499,7 +499,7 @@ describe('project_folder — 실행', () => {
     // 전역 스택에 한 항목
     expect(h.past().map((e) => e.label)).toEqual(['에이전트: 폴더 정리: 3가지']);
     expect(h.recorded).toHaveLength(1);
-    expect(h.recorded[0]).toMatchObject({ tool: 'project_folder', label: '에이전트: 폴더 정리: 3가지', undoEntryId: h.past()[0].id });
+    expect(h.recorded[0]).toMatchObject({ tool: 'project_manage', label: '에이전트: 폴더 정리: 3가지', undoEntryId: h.past()[0].id });
     expect(h.recorded[0].targets).toEqual(['New/Sub', 'A', 'B']);
     // 되돌리기 한 번 = 순서·이동·폴더 만들기 전부(폴더는 비었으니 지워진다)
     expect(await h.service.undo()).toBe(true);
@@ -722,7 +722,7 @@ describe('project_folder — 실행', () => {
   });
 });
 
-describe('project_folder — 개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
+describe('project_manage — 개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
   beforeEach(() => resetIssuedRevisionsForTest());
 
   test('읽기 전엔 거절(실행기 안 부름), 지금 listRevision 을 내준 뒤엔 통과, 결과의 새 번호로 이어서 통과, 사람이 바꾸면 거절', async () => {
@@ -750,7 +750,7 @@ describe('project_folder — 개정 번호의 대체 값 "last_read"(2026-12-08)
 
 // ── 묶음 6(2026-12-12) — rename(프로젝트·숨김 씬 템플릿·폴더)·duplicate(폴더, 이미지 없이) ──
 
-describe('project_folder — rename·duplicate 입력', () => {
+describe('project_manage — rename·duplicate 입력', () => {
   test('rename 은 project·folder 중 정확히 하나, 폴더 name 에 "/" 거절, duplicate 는 혼자만', () => {
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'rename', name: 'x' }] })).toThrow('정확히 하나');
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'rename', project: 'A', folder: 'Work', name: 'x' }] })).toThrow('정확히 하나');
@@ -771,7 +771,7 @@ describe('project_folder — rename·duplicate 입력', () => {
   });
 });
 
-describe('project_folder — rename(프로젝트)', () => {
+describe('project_manage — rename(프로젝트)', () => {
   test('바꾸고(래퍼 = 불러오기 → 이름 변경) 묶음 하나, 되돌리기 한 번에 옛 이름, 결과에 renamedTo', async () => {
     const h = harness();
     const r = await h.call({ revision: h.rev(), ops: [{ op: 'rename', project: 'A', name: 'A2' }] });
@@ -880,7 +880,7 @@ describe('project_folder — rename(프로젝트)', () => {
   });
 });
 
-describe('project_folder — rename(폴더)', () => {
+describe('project_manage — rename(폴더)', () => {
   test('마지막 마디만 바꾼다 — 안의 프로젝트마다 잠금 조회 먼저, 되돌리기 한 번', async () => {
     const h = harness();
     h.store.folders = ['Work', 'Work/Sub', 'Old'];
@@ -929,7 +929,7 @@ describe('project_folder — rename(폴더)', () => {
   });
 });
 
-describe('project_folder — duplicate(폴더 복제, 이미지 없이)', () => {
+describe('project_manage — duplicate(폴더 복제, 이미지 없이)', () => {
   test('같은 부모 아래 제안 이름으로 복제 — 사본 이름(겹치면 번호), 되돌리기 기록 없음, 알림에 단추 없음, 안내', async () => {
     const h = harness();
     h.store.folders = ['Work', 'Work/Sub', 'Old'];
@@ -1055,7 +1055,7 @@ function eraseHarness(o: HarnessOpts = {}) {
   return { ...h, queried };
 }
 
-describe('project_folder — 빈 폴더 지우기(delete, 2026-12-12)', () => {
+describe('project_manage — 빈 폴더 지우기(delete, 2026-12-12)', () => {
   test('입력 검사·되살릴 길(undo, duplicate 가 없으면)·설명 문구와 길이', () => {
     expect(d().parse({ revision: 'r', ops: [{ op: 'delete', folder: 'Old' }] })).toMatchObject({ ops: [{ op: 'delete', folder: 'Old' }] });
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'delete' }] })).toThrow('folder');

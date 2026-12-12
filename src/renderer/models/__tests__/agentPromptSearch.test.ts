@@ -2,8 +2,8 @@
 // PieceLibrary)·실제 배선(agentRuntimeDeps)·실제 쓰기 실행기(agentWriteOps)로 확인한다. 무거운 index.ts 는 mock(agentPieceEdit.test.ts 와 같은 방식).
 //   · 범위별 찾기(씬·변형 씬·사전 세팅·조각)와 요약, 두 일치 방식(부분 일치 대 구획 통째 — 장식·밑줄/공백·대소문자·작가 접두),
 //     주석, 조각 참조, 여러 번 나오는 칸, 쪽 나누기·크기 상한, 없는 프로젝트·빈 결과·입력 오류
-//   · 찾은 자리·번호를 그대로 쓰기 도구(scene_edit·preset_edit·piece_edit)에 넣으면 고쳐진다(왕복)
-//   · 찾는 범위 = scene_edit 가 고칠 수 있는 칸(target 목록에서 자동으로 — 덮음·넘침 양쪽)
+//   · 찾은 자리·번호를 그대로 쓰기 도구(scene_prompt_edit·preset_edit·piece_edit)에 넣으면 고쳐진다(왕복)
+//   · 찾는 범위 = scene_prompt_edit 가 고칠 수 있는 칸(target 목록에서 자동으로 — 덮음·넘침 양쪽)
 //   · 읽기 전용(MobX spy 변경 0·직렬화 비교), 개정 번호는 이번 쪽에 나온 대상만
 
 const mockDict: Record<string, any> = {};
@@ -211,7 +211,7 @@ describe('prompt_search — 범위와 결과', () => {
     expect(r.isError).toBeFalsy();
     const d = data(r);
     expect(d.items.map(spotKey)).toEqual([
-      // 생성 씬 A — scene_edit target 순서(조각 글 → 조각 캐릭터 → 씬 네거티브 → 씬 캐릭터 글 → 공통 네거티브)
+      // 생성 씬 A — scene_prompt_edit target 순서(조각 글 → 조각 캐릭터 → 씬 네거티브 → 씬 캐릭터 글 → 공통 네거티브)
       'scene:scene:A:piece_prompt:0:0',
       'scene:scene:A:piece_character:0:0:0',
       'scene:scene:A:scene_negative',
@@ -234,7 +234,7 @@ describe('prompt_search — 범위와 결과', () => {
       'piece:global:style:main',
       'piece:global:pose:sit',
     ]);
-    expect(d.items.slice(0, 8).every((it: any) => it.tool === 'scene_edit')).toBe(true);
+    expect(d.items.slice(0, 8).every((it: any) => it.tool === 'scene_prompt_edit')).toBe(true);
     expect(d.items.slice(8, 13).every((it: any) => it.tool === 'preset_edit')).toBe(true);
     expect(d.items.slice(13).map((it: any) => [it.tool, it.editable, it.shadowed ?? false])).toEqual([
       ['piece_edit', true, false],
@@ -277,13 +277,13 @@ describe('prompt_search — 범위와 결과', () => {
     const items = await allItems({ query: 'smile' }, deps);
     const sceneA = items.filter((it) => it.where.kind === 'scene' && it.where.name === 'A');
     expect(new Set(sceneA.map((it) => it.revision)).size).toBe(1);
-    expect(sceneA[0].revision).toBe(data(await runAgentTool('scene_list', { names: ['A'] }, deps)).items[0].revision);
+    expect(sceneA[0].revision).toBe(data(await runAgentTool('scene_read', { names: ['A'] }, deps)).items[0].revision);
     const m = items.find((it) => it.where.name === 'M');
-    expect(m.revision).toBe(data(await runAgentTool('scene_list', { type: 'inpaint', names: ['M'] }, deps)).items[0].revision);
+    expect(m.revision).toBe(data(await runAgentTool('scene_read', { type: 'inpaint', names: ['M'] }, deps)).items[0].revision);
     const second = items.find((it) => it.where.presetName === '두번째');
-    expect(second.revision).toBe(data(await runAgentTool('preset_detail', { workflow: 'SDImageGen', name: '두번째' }, deps)).revision);
+    expect(second.revision).toBe(data(await runAgentTool('preset_read', { workflow: 'SDImageGen', name: '두번째' }, deps)).revision);
     const extra = items.find((it) => it.where.source === 'session');
-    expect(extra.revision).toBe(data(await runAgentTool('preset_detail', {}, deps)).revision);
+    expect(extra.revision).toBe(data(await runAgentTool('preset_read', {}, deps)).revision);
     const projectStyle = items.find((it) => it.where.kind === 'piece' && it.where.scope === 'project');
     const groups = data(await runAgentTool('piece_list', { group: 'style' }, deps)).groups;
     expect(projectStyle.revision).toBe(groups.find((g: any) => g.scope === 'project').revision);
@@ -423,7 +423,7 @@ describe('두 일치 방식', () => {
 });
 
 describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
-  test('offset·limit·nextOffset(scene_list 와 같은 방식)', async () => {
+  test('offset·limit·nextOffset(scene_read 와 같은 방식)', async () => {
     makeSession();
     const all = await allItems({ query: 'smile' });
     const first = data(await search({ query: 'smile', limit: 5 }));
@@ -499,8 +499,8 @@ describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
   });
 });
 
-describe('찾는 범위 = scene_edit 가 고칠 수 있는 칸(한 벌)', () => {
-  test('target 목록에서 자동으로: 글 칸 target 은 모두 덮이고(생성·변형 합쳐), 찾은 자리는 모두 scene_edit(계획 모드)가 받는다', async () => {
+describe('찾는 범위 = scene_prompt_edit 가 고칠 수 있는 칸(한 벌)', () => {
+  test('target 목록에서 자동으로: 글 칸 target 은 모두 덮이고(생성·변형 합쳐), 찾은 자리는 모두 scene_prompt_edit(계획 모드)가 받는다', async () => {
     const { s, a, mirror, single } = makeSession();
     // 모든 글 칸에 같은 표식
     const N = 'needle';
@@ -517,7 +517,7 @@ describe('찾는 범위 = scene_edit 가 고칠 수 있는 칸(한 벌)', () => 
     mirror.preset.characterPrompts = [{ id: 'mc', prompt: N, uc: N, position: { x: 0.5, y: 0.5 }, enabled: true }];
     single.preset.prompt = N;
     single.preset.uc = N;
-    single.slots = [[piece(N, 'i1')]]; // 단일 프롬프트 변형의 조각 — scene_edit 가 거부 → 안 나와야 함
+    single.slots = [[piece(N, 'i1')]]; // 단일 프롬프트 변형의 조각 — scene_prompt_edit 가 거부 → 안 나와야 함
     const service = makeService();
     const deps = depsWith(service);
     const items = await allItems({ query: N, scope: 'scenes' }, deps);
@@ -541,11 +541,11 @@ describe('찾는 범위 = scene_edit 가 고칠 수 있는 칸(한 벌)', () => 
     // 덮음: 글 칸 target(켬끔 제외)은 모두 한 번 이상 나온다
     const textTargets = SCENE_EDIT_TARGETS.filter((t) => t !== 'piece_enabled');
     expect(Array.from(new Set(sceneItems.map((it) => it.where.target))).sort()).toEqual([...textTargets].sort());
-    // 넘침 없음: 찾은 자리마다 scene_edit 계획 모드가 그 자리·번호를 그대로 받는다(고치지 않음)
+    // 넘침 없음: 찾은 자리마다 scene_prompt_edit 계획 모드가 그 자리·번호를 그대로 받는다(고치지 않음)
     const before = JSON.stringify(s.toJSON());
     for (const it of sceneItems) {
       const { kind: _k, ...spot } = it.where;
-      const r = await call(deps, 'scene_edit', { edits: [{ ...spot, revision: it.revision, text: 'changed' }] }, 'plan');
+      const r = await call(deps, 'scene_prompt_edit', { edits: [{ ...spot, revision: it.revision, text: 'changed' }] }, 'plan');
       expect({ spot: spotKey(it), isError: !!r.isError, before: data(r)?.changes?.[0]?.before }).toEqual({
         spot: spotKey(it),
         isError: false,
@@ -567,21 +567,21 @@ describe('찾는 범위 = scene_edit 가 고칠 수 있는 칸(한 벌)', () => 
 });
 
 describe('왕복 — 찾은 자리·번호를 그대로 쓰기 도구에', () => {
-  test('씬 조각(scene_edit)', async () => {
+  test('씬 조각(scene_prompt_edit)', async () => {
     const { a } = makeSession();
     const deps = depsWith(makeService());
     const it = (await allItems({ query: '1girl', scope: 'scenes' }, deps))[0];
-    expect(it.tool).toBe('scene_edit');
+    expect(it.tool).toBe('scene_prompt_edit');
     const { kind: _k, ...spot } = it.where;
-    const r = await call(deps, 'scene_edit', { edits: [{ ...spot, revision: it.revision, text: '1boy, smile' }] });
+    const r = await call(deps, 'scene_prompt_edit', { edits: [{ ...spot, revision: it.revision, text: '1boy, smile' }] });
     expect(r.isError).toBeFalsy();
     expect(a.slots[0][0].prompt).toBe('1boy, smile');
     // 고친 뒤에는 옛 번호가 맞지 않는다(찾기를 다시 하면 새 번호)
-    const again = await call(deps, 'scene_edit', { edits: [{ ...spot, revision: it.revision, text: 'x' }] });
+    const again = await call(deps, 'scene_prompt_edit', { edits: [{ ...spot, revision: it.revision, text: 'x' }] });
     expect(again.isError).toBe(true);
   });
 
-  test('씬 네거티브·변형 씬 사전 세팅 칸을 한 호출에(scene_edit)', async () => {
+  test('씬 네거티브·변형 씬 사전 세팅 칸을 한 호출에(scene_prompt_edit)', async () => {
     const { a, single } = makeSession();
     const deps = depsWith(makeService());
     const items = await allItems({ query: 'smile', scope: 'scenes' }, deps);
@@ -591,7 +591,7 @@ describe('왕복 — 찾은 자리·번호를 그대로 쓰기 도구에', () =>
       const { kind: _k, ...spot } = it.where;
       return { ...spot, revision: it.revision, text: 'replaced' };
     });
-    const r = await call(deps, 'scene_edit', { edits });
+    const r = await call(deps, 'scene_prompt_edit', { edits });
     expect(r.isError).toBeFalsy();
     expect(a.sceneUC).toBe('replaced');
     expect(single.preset.prompt).toBe('replaced');
@@ -711,7 +711,7 @@ describe('설명', () => {
     expect(d).toContain('tag_search');
     expect(d).toContain('where·revision 은 쓰기 도구 입력 그대로');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_list, preset_detail, piece_list, tag_search, prompt_search');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_read, preset_read, piece_list, tag_search, prompt_search');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('continue from nextOffset');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('Too big a result errors: use a smaller limit');
     // A4 파트 7 — 같은 말로 전부 바꾸는 길 안내

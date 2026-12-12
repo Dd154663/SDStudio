@@ -1,4 +1,4 @@
-// AI 에이전트 A4 파트 3 — scene_arrange(씬 목록 하나의 구성 편집: 빈 씬 추가·복제·순서·이름순 정렬). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
+// AI 에이전트 A4 파트 3 — scene_manage(씬 목록 하나의 구성 편집: 빈 씬 추가·복제·순서·이름순 정렬). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
 // · 한 호출 = 한 종류(생성 씬 목록 또는 변형 씬 목록). ops 를 적힌 순서대로, 뒤 연산은 앞 연산이 끝난 뒤의 목록을 본다.
 //   준비 단계에서 이름 목록의 사본에 돌려 보고 하나라도 안 되면 아무것도 바꾸지 않는다(전부 아니면 전무 — 첫 실패 연산과 사유).
@@ -9,14 +9,14 @@
 //     이름순 = sceneArrange.nameSortMoves(대량 작업 「씬 이름순 정렬」과 같은 비교·이동)
 //     이름 검사 = nameRules.validateName(kind 'scene'·pathSafe·같은 종류 안 같은 이름 — 화면 「씬 추가」와 같은 함수)
 //       + 대소문자·끝의 점/공백만 다른 이름도 거부(sceneArrange.sameSceneFolderName — Windows·공용 저장소는 같은 폴더로 본다; 화면에는 없는 방어)
-// · 개정 번호: 목록 번호(scene_list 의 listRevision)만 대조한다. 복제할 씬의 항목 번호는 요구하지 않는다(읽기만 하므로).
+// · 개정 번호: 목록 번호(scene_read 의 listRevision)만 대조한다. 복제할 씬의 항목 번호는 요구하지 않는다(읽기만 하므로).
 // · 충돌 대상(targets)은 비어 있다 — 추가·복제·순서는 열린 편집 창의 씬 객체·내용을 바꾸지 않는다(복제 원본은 읽기만,
 //   Session.reorderScenes 는 Map 순서만 다시 세우고 씬 객체는 그대로). 사람이 입력 중인 곳을 가릴 수 없으면(unknown)은 그대로 거부된다.
 // · 새 씬 이름은 프롬프트가 아니라 작성 방식 검사 대상이 아니다. 검사 대상은 add 의 처음 내용(columns)뿐이다(아래).
 // · add 의 처음 내용(묶음 3 파트 3-9): columns = 열마다 조각 글 목록. 주면 그 열·조각으로 시작하고(조각의 처음 값은 조합 에디터의
 //   열 추가·조각 추가와 같다 — sceneArrange.newGenerationSceneJSONWithColumns), 없으면 화면 「씬 추가」와 같은 빈 조각 하나.
 //   빈 글이 아닌 조각 글은 다른 쓰기 도구와 같은 작성 방식 검사를 거친다(edits). 씬 네거티브·캐릭터 프롬프트·조각 이름·켬끔은
-//   받지 않는다 — 결과의 created[].revision 으로 scene_edit·combo_edit 를 이어 부른다. 해상도는 이 도구가 정하지 않는다.
+//   받지 않는다 — 결과의 created[].revision 으로 scene_prompt_edit·scene_slots_edit 를 이어 부른다. 해상도는 이 도구가 정하지 않는다.
 // · 되돌리기: 실행기 arrangeScenes 한 번 = 바깥 묶음 하나(recordSceneOrder + recordScenesCreated) = 1항목. 추가·복제한 씬의 되돌림 = 휴지통행.
 // · 배열 변경 메서드를 쓰지 않는다(소스 검사) — 사본은 concat·filter·slice 로만.
 // · add_from(묶음 3 파트 3-8 의 씬 템플릿 불러오기를 묶음 6 갈래 B 에서 넓히고 op 이름을 바꿈 — 옛 이름의 별칭 없음) = 다른 프로젝트의 씬을
@@ -29,7 +29,7 @@
 //   되돌려도 남음). 같은 이름 판정은 화면(정확히 같은 이름)보다 엄격하게 대소문자·끝의 점/공백만 다른 이름도 겹침으로 본다(sameSceneFolderName).
 //   원본 하나의 씬 수에는 따로 상한이 없다 — 결과는 공용 크기 상한(sizedResult·sizedPreview)을 따른다.
 // · order = 그 종류 씬 이름 전부를 새 순서로(정확히 한 번씩 — 앞 연산 뒤의 목록 기준, 앞에서 add 한 씬 포함). 빠짐·모름·겹침이 하나라도 있으면
-//   전부 거부(project_folder 의 order 와 같은 규칙·말투 — sceneOrderProblem). 지금 순서와 같으면 바뀐 것 없음. 실행기는 같은 묶음의
+//   전부 거부(project_manage 의 order 와 같은 규칙·말투 — sceneOrderProblem). 지금 순서와 같으면 바뀐 것 없음. 실행기는 같은 묶음의
 //   recordSceneOrder 안에서 Session.reorderScenes 한 번.
 // · seed_set·seed_clear = name 씬이 든 시드 그룹의 그룹 시드 정하기·비우기(화면 그룹 시드 입력과 같은 setSceneSeedGroupSeed — 그룹의 모든 씬,
 //   기록은 다른 시드 연산과 같은 editSeedGroups 묶음). 그룹은 그 연산 직전의 사본 기준(앞 op 의 seed_group 이 묶은 그룹도). 같은 값이면 바뀐 것 없음.
@@ -183,7 +183,7 @@ function parseAddColumns(raw: unknown, w: string): string[][] {
 /** order 의 names — 이름 글 목록(1~ORDER_NAMES_MAX개). 빠짐·모름·겹침은 준비 단계가 그 연산 직전 목록과 대조한다. */
 function parseOrderNames(raw: unknown, w: string): string[] {
   if (!Array.isArray(raw) || raw.length === 0) {
-    throw new ActionInputError(`${w}: names 는 그 종류 씬 이름 전부를 새 순서로 든 배열이어야 합니다(scene_list 의 순서를 고쳐서 넣으세요).`);
+    throw new ActionInputError(`${w}: names 는 그 종류 씬 이름 전부를 새 순서로 든 배열이어야 합니다(scene_read 의 순서를 고쳐서 넣으세요).`);
   }
   if (raw.length > ORDER_NAMES_MAX) throw new ActionInputError(`${w}: names 는 ${ORDER_NAMES_MAX}개까지입니다.`);
   return raw.map((n: unknown, i: number) => {
@@ -431,7 +431,7 @@ export function newSceneNameProblem(name: string, order: readonly string[]): str
 }
 
 function notFound(session: AgentSessionView, type: 'scene' | 'inpaint', name: string): string {
-  return `「${name}」 ${sceneKindWord(type)} 씬이 (그 연산 직전의) 목록에 없습니다(프로젝트 ${session.name}). scene_list 로 이름을 확인하세요.`;
+  return `「${name}」 ${sceneKindWord(type)} 씬이 (그 연산 직전의) 목록에 없습니다(프로젝트 ${session.name}). scene_read 로 이름을 확인하세요.`;
 }
 
 const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -442,7 +442,7 @@ const listed = (list: readonly string[]) => {
 };
 
 /**
- * order 의 names 가 그 종류 씬 이름 전부의 순열인가(project_folder 의 folderOrderProblem 과 같은 규칙·말투). 통과면 null.
+ * order 의 names 가 그 종류 씬 이름 전부의 순열인가(project_manage 의 folderOrderProblem 과 같은 규칙·말투). 통과면 null.
  * 사유에는 겹친 것·모르는 것·빠진 것을 각각 앞 10개까지 싣는다.
  */
 export function sceneOrderProblem(names: readonly string[], current: readonly string[], kindWord: string): string | null {
@@ -455,7 +455,7 @@ export function sceneOrderProblem(names: readonly string[], current: readonly st
     ...(unknown.length > 0 ? [`없는 이름: ${listed(unknown)}`] : []),
     ...(missing.length > 0 ? [`빠진 이름: ${listed(missing)}`] : []),
   ];
-  return `names 는 ${kindWord} 씬 이름 전부(같은 호출에서 앞서 더한 씬 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. scene_list 의 순서를 고쳐서 넣으세요.`;
+  return `names 는 ${kindWord} 씬 이름 전부(같은 호출에서 앞서 더한 씬 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. scene_read 의 순서를 고쳐서 넣으세요.`;
 }
 
 const isSeedOp = (op: SceneArrangeOp) =>
@@ -578,7 +578,7 @@ export function prepareSceneArrange(
           return fail(
             at,
             op,
-            `「${op.project}」의 ${sceneKindWord(type)} 씬 목록에 없는(또는 읽지 못한) 이름: ${listed(unknown)}. 원본을 project_open 으로 열어 scene_list 로 확인하세요.`,
+            `「${op.project}」의 ${sceneKindWord(type)} 씬 목록에 없는(또는 읽지 못한) 이름: ${listed(unknown)}. 원본을 project_open 으로 열어 scene_read 로 확인하세요.`,
           );
         }
       }
@@ -1035,7 +1035,7 @@ function bookmarkSteps(ctx: ActionContext<AgentReadDeps>, input: SceneArrangeInp
     // 북마크 값은 메모리에서 먼저 바뀐 뒤 저장된다 — 저장이 실패해도 메모리 값은 바뀌었을 수 있다
     mayHaveChangedOnFailure: () => true,
     activity: (plan: BookmarkPlan, outcome: { changed: boolean; label: string | null }) => ({
-      tool: 'scene_arrange' as const,
+      tool: 'scene_manage' as const,
       label: label(plan, outcome.label),
       changedCount: 1,
       targets: [plan.after?.name ?? plan.before?.name ?? ''].filter((n) => n !== ''),
@@ -1079,7 +1079,7 @@ function steps(
     // 추가·복제·순서는 열린 편집 창의 씬을 바꾸지 않는다(머리 주석) — 대상 씬 없음
     targets: () => ({ scenes: [] as AgentSceneRef[], workflow: false }),
     activity: (plan: ArrangePlan) => ({
-      tool: 'scene_arrange' as const,
+      tool: 'scene_manage' as const,
       label: labelOf(ctx.deps, plan),
       changedCount: changedCountOf(plan),
       targets:
@@ -1095,10 +1095,10 @@ function steps(
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH });
 
 export const SCENE_ARRANGE_DESCRIPTION =
-  '씬 목록을 순서대로 바꿉니다(list_revision = scene_list 의 listRevision; 삭제·이름 변경은 delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from(project = 씬 템플릿·다른 프로젝트, names? — 생략 = 전부, on_conflict? — 그 씬들을 끝에, 이미지 제외) / seed_group(names — 새 시드 그룹으로 묶음(2개 이상), name 을 주면 그 씬이 든 그룹에 넣음) / seed_ungroup(names) / seed_set(name, seed)·seed_clear(name) — 그 씬 그룹의 시드 / bookmark(name? — 프로젝트의 씬 북마크 하나를 그 씬으로, 생략 = 풂; 이 op 은 혼자만).';
+  '씬 목록을 순서대로 바꿉니다(list_revision = scene_read 의 listRevision; 삭제·이름 변경은 delete·scene_rename). ops: add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나) / duplicate(name, new_name? — 이미지 제외) / move(name, before = 그 씬 앞 또는 to 중 하나) / sort_by_name / order(names — 그 종류 씬 이름 전부를 새 순서로) / add_from(project = 씬 템플릿·다른 프로젝트, names? — 생략 = 전부, on_conflict? — 그 씬들을 끝에, 이미지 제외) / seed_group(names — 새 시드 그룹으로 묶음(2개 이상), name 을 주면 그 씬이 든 그룹에 넣음) / seed_ungroup(names) / seed_set(name, seed)·seed_clear(name) — 그 씬 그룹의 시드 / bookmark(name? — 프로젝트의 씬 북마크 하나를 그 씬으로, 생략 = 풂; 이 op 은 혼자만).';
 
 export const SCENE_ARRANGE_DEF: ActionDef<SceneArrangeInput, AgentToolResult, AgentReadDeps> = {
-  name: 'scene_arrange',
+  name: 'scene_manage',
   title: '씬 구성 편집',
   description: SCENE_ARRANGE_DESCRIPTION,
   kind: 'edit',

@@ -1,6 +1,6 @@
 // 이름 입력 규칙의 순수 부분 — 불러오는 것이 없는 순수 모듈(SPEC_GUIDE §5 「이름 입력 규칙」, jest nameInput.test.ts).
 // 2026-11-30 AI 에이전트 A4 파트 3: nameInput.ts 에서 글자 그대로 옮겼다(nameInput 은 앱 상태 참조를 불러와서, 에이전트의 씬 구조 편집
-// scene_arrange·scene_rename 이 화면과 같은 이름 검사 함수를 쓰려고 — copyName.ts 와 같은 방식). 부르는 곳은 nameInput 의
+// scene_manage·scene_rename 이 화면과 같은 이름 검사 함수를 쓰려고 — copyName.ts 와 같은 방식). 부르는 곳은 nameInput 의
 // 다시 내보내기를 그대로 쓴다(화면 쪽 import 는 바뀌지 않음).
 
 /** 이름 종류 라벨 — 문구의 {종류} 자리. */

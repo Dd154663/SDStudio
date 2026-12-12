@@ -1,5 +1,5 @@
 // AI 에이전트 — 사전 세팅·로컬 캐릭터 프리셋 휴지통 갈래(2026-12-12): delete 의 target: 'preset'·'character_preset',
-// trash_restore 의 같은 두 대상, preset_detail 의 trash: true 를 실제 객체(Session·CharacterPreset)·실제 되돌리기 서비스·실제 실행기 배선
+// trash_restore 의 같은 두 대상, preset_read 의 trash: true 를 실제 객체(Session·CharacterPreset)·실제 되돌리기 서비스·실제 실행기 배선
 // (agentWriteRuntime·agentPresetTrashApp)으로 확인한다. 무거운 index.ts 는 mock(agentPieceBin.test.ts 와 같은 방식).
 //   · 입력 검사(갈래마다 칸·workflow 는 사전 세팅만·덮어쓰기 거부)·권한 모드(지우기는 「전체 허용」에서만, 되살리기는 「편집 허용」부터)·계획 모드 미리보기 불변
 //   · 번호 대조(listRevision·캐릭터 프리셋 revision·"last_read")·마지막 하나·없는 이름·카드 화면 종류·관리 창 거부
@@ -152,11 +152,11 @@ function call(deps: AgentReadDeps, tool: string, args: unknown, mode: AgentPermi
 }
 
 async function listRev(deps: AgentReadDeps): Promise<string> {
-  return data(await runAgentTool('preset_detail', {}, deps)).listRevision;
+  return data(await runAgentTool('preset_read', {}, deps)).listRevision;
 }
 
 async function charRev(deps: AgentReadDeps): Promise<string> {
-  return data(await runAgentTool('preset_detail', { characterPresets: true }, deps)).revision;
+  return data(await runAgentTool('preset_read', { characterPresets: true }, deps)).revision;
 }
 
 const styleNames = (s: Session, type = 'SDImageGen') => (s.presets.get(type) ?? []).map((p: any) => p.name);
@@ -198,7 +198,7 @@ describe('입력 검사', () => {
     expect(() => TRASH_RESTORE_DEF.parse({ target: 'preset', items: [{ id: '' }] })).toThrow('id');
   });
 
-  test('preset_detail: trash 는 name 없이, 캐릭터 프리셋 휴지통은 workflow 없이, offset·limit 은 trash 와만', () => {
+  test('preset_read: trash 는 name 없이, 캐릭터 프리셋 휴지통은 workflow 없이, offset·limit 은 trash 와만', () => {
     expect(parsePresetDetailRequest({ trash: true })).toEqual({ mode: 'trash', kind: 'preset', workflow: undefined, offset: 0, limit: 30 });
     expect(parsePresetDetailRequest({ trash: true, characterPresets: true, limit: 5, offset: 2 })).toEqual({
       mode: 'trash',
@@ -344,7 +344,7 @@ describe('delete — 캐릭터 프리셋', () => {
   });
 });
 
-describe('trash_restore·preset_detail 의 trash', () => {
+describe('trash_restore·preset_read 의 trash', () => {
   async function trashOne(deps: AgentReadDeps, target: 'preset' | 'character_preset', name: string): Promise<string> {
     const rev = target === 'preset' ? await listRev(deps) : await charRev(deps);
     const r = await call(deps, 'delete', { target, list_revision: rev, names: [name] });
@@ -357,11 +357,11 @@ describe('trash_restore·preset_detail 의 trash', () => {
     const recs: AgentActivityRecord[] = [];
     const deps = depsWith(service, recs);
     const id = await trashOne(deps, 'preset', '둘째');
-    const list = await runAgentTool('preset_detail', { trash: true, workflow: 'SDImageGen' }, deps);
+    const list = await runAgentTool('preset_read', { trash: true, workflow: 'SDImageGen' }, deps);
     expect(data(list)).toMatchObject({ trash: true, target: 'preset', total: 1, nextOffset: null });
     expect(data(list).items).toEqual([{ id, name: '둘째', workflow: 'SDImageGen', deletedAt: expect.any(String), byAgent: true }]);
     expect(data(list).note).toContain("target: 'preset'");
-    expect(data(await runAgentTool('preset_detail', { trash: true, characterPresets: true }, deps)).total).toBe(0);
+    expect(data(await runAgentTool('preset_read', { trash: true, characterPresets: true }, deps)).total).toBe(0);
     // 같은 이름을 새로 만든 뒤 되살리기 — 기본은 거부
     runInAction(() => {
       s.presets.set('SDImageGen', (s.presets.get('SDImageGen') ?? []).concat([stylePreset('SDImageGen', '둘째')]));

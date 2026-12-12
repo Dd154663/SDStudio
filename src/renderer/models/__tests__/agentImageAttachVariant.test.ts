@@ -1,4 +1,4 @@
-// AI 에이전트 — image_attach 의 variant(변형 씬의 원본 이미지·마스크·Focused 영역).
+// AI 에이전트 — inpaint_image(변형 씬의 원본 이미지·마스크·Focused 영역 — 2026-12-12 에 image_attach 의 옛 variant 칸에서 도구째 분리).
 //   · 입력: 다른 칸과 섞으면 거부·항목 모양·같은 씬 두 번
 //   · 준비 거부(파일을 읽지 않음): 개정 번호·미러 씬 image·I2I 에 mask/focus·원본 없는 씬 mask·영역 없는 켜기·편집 창에 열린 씬
 //   · 실제 Session·UndoService·실행기 배선(agentWriteRuntime → models/agentImageAttachVariantApp → i2iBatchFlow.assignAttachedImageToScene):
@@ -59,7 +59,14 @@ import { revisionOfScene } from '../agent/agentRevision';
 import { MASK_VIEW_HINT, ratioRectToPixels } from '../agent/agentMaskRects';
 import { resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
 import { editingSceneReason } from '../agent/agentGate';
-import { IMAGE_ATTACH_DEF, IMAGE_ATTACH_DESCRIPTION, IMAGE_ATTACH_VARIANT_MAX, RECHECK_AFTER_STORE_HEAD } from '../agent/agentImageAttach';
+import {
+  IMAGE_ATTACH_DEF,
+  IMAGE_ATTACH_DESCRIPTION,
+  IMAGE_ATTACH_VARIANT_MAX,
+  INPAINT_IMAGE_DEF,
+  INPAINT_IMAGE_DESCRIPTION,
+  RECHECK_AFTER_STORE_HEAD,
+} from '../agent/agentImageAttach';
 import {
   focusEdgeNote,
   focusPixelsOf,
@@ -67,7 +74,6 @@ import {
   VARIANT_FOCUS_NO_RECT,
   VARIANT_IMAGE_WORKFLOWS,
   VARIANT_MASK_CLEARED,
-  VARIANT_MIXED,
   VARIANT_NO_CHANGE,
   VARIANT_SAME_IMAGE,
   VARIANT_UNDO_NOTE,
@@ -172,7 +178,7 @@ function depsWith(service: UndoService, recs?: AgentActivityRecord[]) {
 }
 
 function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'edit-auto') {
-  return callEndpointAction(AGENT_ACTIONS, 'image_attach', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
+  return callEndpointAction(AGENT_ACTIONS, 'inpaint_image', args, { platform: 'desktop', deps, write: okWrite }, mode, KINDS);
 }
 
 const rev = (s: Session, sc: InpaintScene) => revisionOfScene(s as any, sc as any);
@@ -213,9 +219,11 @@ afterEach(() => {
 
 // ── 1. 정의·입력 ──
 
-describe('image_attach variant — 정의·입력', () => {
-  test('스키마: variant 항목 칸·설명 100자 이하·$ref 없음, 도구 설명 600자 이하·variant 안내, 대상 워크플로우는 화면 「일괄 이미지 첨부」와 같음', () => {
-    const v = (IMAGE_ATTACH_DEF.inputSchema as any).properties.variant;
+describe('inpaint_image — 정의·입력', () => {
+  test('스키마: scenes 항목 칸·설명 100자 이하·$ref 없음, 도구 설명 600자 이하, image_attach 에는 variant 칸이 없음, 대상 워크플로우는 화면 「일괄 이미지 첨부」와 같음', () => {
+    const v = (INPAINT_IMAGE_DEF.inputSchema as any).properties.scenes;
+    expect((INPAINT_IMAGE_DEF.inputSchema as any).required).toEqual(['scenes']);
+    expect(Object.keys((INPAINT_IMAGE_DEF.inputSchema as any).properties)).toEqual(['scenes']);
     expect(v).toMatchObject({ type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_VARIANT_MAX });
     expect(v.items).toMatchObject({ type: 'object', required: ['scene', 'revision'], additionalProperties: false });
     expect(Object.keys(v.items.properties)).toEqual(['scene', 'revision', 'image', 'mask', 'focus']);
@@ -223,52 +231,59 @@ describe('image_attach variant — 정의·입력', () => {
     expect(Object.keys(v.items.properties.focus.properties)).toEqual(['x', 'y', 'w', 'h', 'enabled']);
     for (const k of ['mask', 'focus']) expect(v.items.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(JSON.stringify(v)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-    expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    expect(IMAGE_ATTACH_DESCRIPTION).toContain('variant');
-    const listed = endpointToolList(AGENT_ACTIONS, 'desktop').tools.find((t: any) => t.name === 'image_attach') as any;
-    expect(listed.inputSchema.properties.variant).toBeDefined();
+    expect(INPAINT_IMAGE_DESCRIPTION.length).toBeLessThanOrEqual(600);
+    expect(INPAINT_IMAGE_DESCRIPTION).toContain('scenes');
+    expect([INPAINT_IMAGE_DEF.kind, INPAINT_IMAGE_DEF.recovery, INPAINT_IMAGE_DEF.humanConfirm]).toEqual(['edit', 'undo', false]);
+    const tools = endpointToolList(AGENT_ACTIONS, 'desktop').tools as any[];
+    expect(tools.find((t) => t.name === 'inpaint_image').inputSchema.properties.scenes).toBeDefined();
+    // 떼어 낸 뒤 image_attach 는 변형 씬을 받지 않는다(옛 칸 이름은 남기지 않음 — 설명은 새 도구를 가리킴)
+    expect(tools.find((t) => t.name === 'image_attach').inputSchema.properties.variant).toBeUndefined();
+    expect(IMAGE_ATTACH_DESCRIPTION).not.toMatch(/(?<![A-Za-z_])variant(?![A-Za-z_])/);
+    expect(IMAGE_ATTACH_DESCRIPTION).toContain('inpaint_image');
+    expect(() => IMAGE_ATTACH_DEF.parse({ variant: [{ scene: 'P', revision: 'r', focus: { enabled: false } }] })).toThrow('알 수 없는 입력 「variant」');
     // 받는 워크플로우 = splitAttachTargets 가 대상으로 두는 것
     const all = ['SDI2I', 'SDInpaint', 'SDMirror', 'SDImageEdit'].map((workflowType) => ({ workflowType }));
     expect(splitAttachTargets(all).targets.map((x) => x.workflowType)).toEqual([...VARIANT_IMAGE_WORKFLOWS]);
   });
 
-  test('다른 칸과 섞으면 거부(함께 온 칸을 적음), 항목 모양 거부', () => {
-    const parse = (a: unknown) => () => IMAGE_ATTACH_DEF.parse(a);
+  test('받는 칸은 scenes 하나(다른 칸은 거부), 항목 모양 거부', () => {
+    const parse = (a: unknown) => () => INPAINT_IMAGE_DEF.parse(a);
     const one = { scene: 'P', revision: 'r', focus: { enabled: false } };
-    expect(parse({ variant: [one], revision: 'r' })).toThrow(VARIANT_MIXED);
-    expect(parse({ variant: [one], character_preset: 'A', add_vibes: ['C:\\a.png'] })).toThrow('함께 온 칸: character_preset·add_vibes');
-    expect(parse({ variant: [] })).toThrow('1~20');
-    expect(parse({ variant: Array.from({ length: 21 }, (_, i) => ({ ...one, scene: `S${i}` })) })).toThrow('20개까지');
-    expect(parse({ variant: [{ scene: 'P', revision: 'r' }] })).toThrow('image·mask·focus 중 하나 이상');
-    expect(parse({ variant: [{ scene: 'P', focus: { enabled: false } }] })).toThrow('revision');
-    expect(parse({ variant: [one, one] })).toThrow('같은 씬 「P」');
-    expect(parse({ variant: [{ ...one, focus: { x: 0.1, y: 0.1, w: 0.2 } }] })).toThrow('x·y·w·h 넷을 함께');
-    expect(parse({ variant: [{ ...one, focus: { x: 0.1, y: 0.1, w: 1.2, h: 0.2 } }] })).toThrow('0~1');
-    expect(parse({ variant: [{ ...one, focus: {} }] })).toThrow('바꿀 칸이 없습니다');
-    expect(parse({ variant: [{ ...one, focus: { enabled: 'no' } }] })).toThrow('true·false');
-    expect(parse({ variant: [{ ...one, mask: { rects: Array.from({ length: 9 }, () => ({ x: 0, y: 0, w: 0.1, h: 0.1 })) } }] })).toThrow('1~8');
-    expect(parse({ variant: [{ ...one, image: { path: 'C:\\a.png', scene: 'A', name: 'x.png' } }] })).toThrow('하나만');
-    expect(parse({ variant: [{ ...one, color: 1 }] })).toThrow('color');
-    expect(IMAGE_ATTACH_DEF.parse({ variant: [{ scene: 'P', revision: 'r', image: 'C:\\a.png', focus: { x: 0, y: 0, w: 0.5, h: 0.5 } }] })).toEqual({
+    expect(parse({ scenes: [one], revision: 'r' })).toThrow('알 수 없는 입력 「revision」');
+    expect(parse({ scenes: [one], character_preset: 'A' })).toThrow('알 수 없는 입력 「character_preset」');
+    expect(parse({})).toThrow('1~20');
+    expect(parse({ scenes: [] })).toThrow('1~20');
+    expect(parse({ scenes: Array.from({ length: 21 }, (_, i) => ({ ...one, scene: `S${i}` })) })).toThrow('20개까지');
+    expect(parse({ scenes: [{ scene: 'P', revision: 'r' }] })).toThrow('image·mask·focus 중 하나 이상');
+    expect(parse({ scenes: [{ scene: 'P', focus: { enabled: false } }] })).toThrow('revision');
+    expect(parse({ scenes: [one, one] })).toThrow('같은 씬 「P」');
+    expect(parse({ scenes: [{ ...one, focus: { x: 0.1, y: 0.1, w: 0.2 } }] })).toThrow('x·y·w·h 넷을 함께');
+    expect(parse({ scenes: [{ ...one, focus: { x: 0.1, y: 0.1, w: 1.2, h: 0.2 } }] })).toThrow('0~1');
+    expect(parse({ scenes: [{ ...one, focus: {} }] })).toThrow('바꿀 칸이 없습니다');
+    expect(parse({ scenes: [{ ...one, focus: { enabled: 'no' } }] })).toThrow('true·false');
+    expect(parse({ scenes: [{ ...one, mask: { rects: Array.from({ length: 9 }, () => ({ x: 0, y: 0, w: 0.1, h: 0.1 })) } }] })).toThrow('1~8');
+    expect(parse({ scenes: [{ ...one, image: { path: 'C:\\a.png', scene: 'A', name: 'x.png' } }] })).toThrow('하나만');
+    expect(parse({ scenes: [{ ...one, color: 1 }] })).toThrow('color');
+    expect(INPAINT_IMAGE_DEF.parse({ scenes: [{ scene: 'P', revision: 'r', image: 'C:\\a.png', focus: { x: 0, y: 0, w: 0.5, h: 0.5 } }] })).toEqual({
       variant: [{ at: 0, scene: 'P', revision: 'r', image: { path: 'C:\\a.png' }, focus: { rect: { x: 0, y: 0, w: 0.5, h: 0.5 }, enabled: true } }],
     });
-    expect(IMAGE_ATTACH_DEF.targetScenes!(IMAGE_ATTACH_DEF.parse({ variant: [one] }) as any, {} as any)).toEqual([{ type: 'inpaint', name: 'P' }]);
+    expect(INPAINT_IMAGE_DEF.targetScenes!(INPAINT_IMAGE_DEF.parse({ scenes: [one] }) as any, {} as any)).toEqual([{ type: 'inpaint', name: 'P' }]);
   });
 });
 
 // ── 2. 준비 거부 ──
 
-describe('image_attach variant — 준비 거부(파일을 읽지 않고 아무것도 바뀌지 않음)', () => {
+describe('inpaint_image — 준비 거부(파일을 읽지 않고 아무것도 바뀌지 않음)', () => {
   test('개정 번호·미러 씬 image·I2I 에 mask/focus·원본 없는 씬 mask·영역 없는 켜기 — 사유를 모두 모음', async () => {
     const { s, inp, i2i, mirror, empty } = makeSession();
     const service = makeService();
     const { deps, reads } = depsWith(service);
     const before = [inp, i2i, mirror, empty].map(state);
-    const stale = await call(deps, { variant: [{ scene: 'P', revision: rev(s, i2i), focus: { enabled: false } }] });
+    const stale = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, i2i), focus: { enabled: false } }] });
     expect(text(stale)).toContain(ALL_OR_NOTHING_HEAD);
     expect(text(stale)).toContain(REVISION_CHANGED);
     const r = await call(deps, {
-      variant: [
+      scenes: [
         { scene: 'M', revision: rev(s, mirror), image: 'C:\\new.png' },
         { scene: 'Q', revision: rev(s, i2i), mask: { rects: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] }, focus: { enabled: false } },
         { scene: 'E', revision: rev(s, empty), mask: { rects: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] }, focus: { enabled: true } },
@@ -294,13 +309,13 @@ describe('image_attach variant — 준비 거부(파일을 읽지 않고 아무�
     const service = makeService();
     const { deps, reads } = depsWith(service);
     const off = registerEditingScene(inp);
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { enabled: false } }] });
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), focus: { enabled: false } }] });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain(editingSceneReason('P'));
     expect(reads).toEqual([]);
     expect(inp.preset.focusEnabled).toBe(true);
     off();
-    const ok = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { enabled: false } }] });
+    const ok = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), focus: { enabled: false } }] });
     expect(ok.isError).toBeFalsy();
     expect(inp.preset.focusEnabled).toBe(false);
   });
@@ -309,12 +324,12 @@ describe('image_attach variant — 준비 거부(파일을 읽지 않고 아무�
     const { s, inp } = makeSession();
     const service = makeService();
     const { deps, reads } = depsWith(service);
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png', mask: { rects: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] } }] }, 'plan');
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png', mask: { rects: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] } }] }, 'plan');
     expect(data(r)).toMatchObject({
       ok: true,
       preview: true,
       target: { kind: 'variant' },
-      variant: [{ scene: 'P', workflowType: 'SDInpaint', image: 'C:\\new.png', replacesImage: true, maskRects: 1 }],
+      scenes: [{ scene: 'P', workflowType: 'SDInpaint', image: 'C:\\new.png', replacesImage: true, maskRects: 1 }],
     });
     expect(reads).toEqual([]);
     expect(stores).toEqual([]);
@@ -325,14 +340,14 @@ describe('image_attach variant — 준비 거부(파일을 읽지 않고 아무�
 
 // ── 3. 실제 객체·실행기 ──
 
-describe('image_attach variant — 원본 이미지', () => {
+describe('inpaint_image — 원본 이미지', () => {
   test('image 만: 새 파일·해상도 = 이미지 크기·크기가 다른 마스크 참조 비움(결과에 적음)·Focused 맞춤·강도 그대로, 되돌리기 1항목·한 번에 복원', async () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
     const { deps, reads } = depsWith(service, recs);
     const before = state(inp);
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png' }] });
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png' }] });
     expect(r.isError).toBeFalsy();
     expect(reads).toEqual(['C:\\new.png']);
     expect(stores).toEqual(['NEW']);
@@ -365,7 +380,7 @@ describe('image_attach variant — 원본 이미지', () => {
       notes: [`P: ${VARIANT_MASK_CLEARED}`],
     });
     expect(recs).toHaveLength(1);
-    expect(recs[0]).toMatchObject({ tool: 'image_attach', label, changedCount: 1, targets: ['P'] });
+    expect(recs[0]).toMatchObject({ tool: 'inpaint_image', label, changedCount: 1, targets: ['P'] });
     await service.undo(s);
     expect(state(inp)).toBe(before);
   });
@@ -376,7 +391,7 @@ describe('image_attach variant — 원본 이미지', () => {
     const { deps } = depsWith(service);
     files.set('mask_old.png', { width: 1600, height: 1600, content: 'x' });
     const r = await call(deps, {
-      variant: [
+      scenes: [
         { scene: 'Q', revision: rev(s, i2i), image: 'C:\\big.png' },
         { scene: 'P', revision: rev(s, inp), image: { path: 'C:\\big.png' } },
       ],
@@ -395,7 +410,7 @@ describe('image_attach variant — 원본 이미지', () => {
     const service = makeService();
     const { deps } = depsWith(service);
     const before = state(inp);
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\same.png' }] });
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\same.png' }] });
     expect(r.isError).toBeFalsy();
     expect(stores).toEqual([]);
     expect(state(inp)).toBe(before);
@@ -404,13 +419,13 @@ describe('image_attach variant — 원본 이미지', () => {
   });
 });
 
-describe('image_attach variant — 마스크·Focused', () => {
+describe('inpaint_image — 마스크·Focused', () => {
   test('image + mask: 새 이미지 크기 기준 픽셀, 옛 마스크 판정 대신 새 마스크', async () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const { deps } = depsWith(service);
     const r = await call(deps, {
-      variant: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png', mask: { rects: [{ x: 0.5, y: 0.5, w: 0.25, h: 0.25 }] } }],
+      scenes: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png', mask: { rects: [{ x: 0.5, y: 0.5, w: 0.25, h: 0.25 }] } }],
     });
     expect(r.isError).toBeFalsy();
     expect(stores).toEqual(['NEW', `MASK:800x1200:${JSON.stringify([{ x: 400, y: 600, w: 200, h: 304 }])}`]);
@@ -424,7 +439,7 @@ describe('image_attach variant — 마스크·Focused', () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const { deps, reads } = depsWith(service);
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0, y: 0, w: 0.1, h: 0.1 }] } }] });
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0, y: 0, w: 0.1, h: 0.1 }] } }] });
     expect(r.isError).toBeFalsy();
     expect(reads).toEqual([]);
     expect(stores).toEqual([`MASK:1000x1500:${JSON.stringify([{ x: 0, y: 0, w: 104, h: 152 }])}`]);
@@ -439,7 +454,7 @@ describe('image_attach variant — 마스크·Focused', () => {
     const service = makeService();
     const { deps } = depsWith(service);
     inp.preset.focusEnabled = false;
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0.1, y: 0.1, w: 0.4, h: 0.3 } }] });
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0.1, y: 0.1, w: 0.4, h: 0.3 } }] });
     expect(r.isError).toBeFalsy();
     // 다시 그릴 곳(8px 칸에 바깥쪽으로) 96,144 408×456 + 사방 여백 48
     const redraw = { x: 96, y: 144, w: 408, h: 456 };
@@ -450,7 +465,7 @@ describe('image_attach variant — 마스크·Focused', () => {
     // 넣은 모양을 보는 길 한 줄만
     expect(data(r).notes).toEqual([MASK_VIEW_HINT]);
     // 상한(768²) — 거부, 값·파일 그대로
-    const big = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0, y: 0, w: 1, h: 1 } }] });
+    const big = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0, y: 0, w: 1, h: 1 } }] });
     expect(big.isError).toBe(true);
     expect(text(big)).toContain('768×768');
     expect(text(big)).toContain('넓이가 상한');
@@ -458,7 +473,7 @@ describe('image_attach variant — 마스크·Focused', () => {
     expect(stores).toEqual([]);
     expect(FOCUS_MAX_AREA).toBe(768 * 768);
     // 끄기 — 사각형은 남음
-    const off = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { enabled: false } }] });
+    const off = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), focus: { enabled: false } }] });
     expect(off.isError).toBeFalsy();
     expect([inp.preset.focusEnabled, inp.preset.focusW]).toEqual([false, 504]);
     expect(labels(service, s)).toHaveLength(2);
@@ -476,7 +491,7 @@ describe('image_attach variant — 마스크·Focused', () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const { deps } = depsWith(service);
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0, y: 0, w: 0.2, h: 0.2 } }] });
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), focus: { x: 0, y: 0, w: 0.2, h: 0.2 } }] });
     expect(r.isError).toBeFalsy();
     expect(data(r).scenes[0].focus).toEqual({ enabled: true, rect: { x: 0, y: 0, w: 248, h: 352 }, redraw: { x: 48, y: 48, w: 152, h: 256 }, context: 48 });
     expect(data(r).notes).toEqual([focusEdgeNote('P', 48, { x: 0, y: 0, w: 200, h: 304 }, { x: 48, y: 48, w: 152, h: 256 }), MASK_VIEW_HINT]);
@@ -487,29 +502,29 @@ describe('image_attach variant — 마스크·Focused', () => {
     const service = makeService();
     const { deps } = depsWith(service);
     const far = await call(deps, {
-      variant: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0, y: 0, w: 0.05, h: 0.05 }] }, focus: { x: 0.5, y: 0.5, w: 0.3, h: 0.2 } }],
+      scenes: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0, y: 0, w: 0.05, h: 0.05 }] }, focus: { x: 0.5, y: 0.5, w: 0.3, h: 0.2 } }],
     });
     expect(far.isError).toBeFalsy();
     expect(data(far).notes).toEqual([expect.stringContaining('하나도 겹치지 않습니다'), MASK_VIEW_HINT]);
     expect(data(far).notes[0]).toContain('48px');
     const near = await call(deps, {
-      variant: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0.55, y: 0.55, w: 0.1, h: 0.05 }] } }],
+      scenes: [{ scene: 'P', revision: rev(s, inp), mask: { rects: [{ x: 0.55, y: 0.55, w: 0.1, h: 0.05 }] } }],
     });
     expect(near.isError).toBeFalsy();
     expect(data(near).notes).toEqual([MASK_VIEW_HINT]);
   });
 });
 
-describe('image_attach variant — 묶음·재확인', () => {
+describe('inpaint_image — 묶음·재확인', () => {
   test('여러 씬 한 호출 = 되돌리기 1항목, 한 번에 전부 복원("last_read" 로)', async () => {
     const { s, inp, i2i } = makeSession();
     const service = makeService();
     const { deps } = depsWith(service);
-    const read = await callEndpointAction(AGENT_ACTIONS, 'scene_list', { type: 'inpaint', names: ['P', 'Q'] }, { platform: 'desktop', deps, write: okWrite }, 'edit-auto', KINDS);
+    const read = await callEndpointAction(AGENT_ACTIONS, 'scene_read', { type: 'inpaint', names: ['P', 'Q'] }, { platform: 'desktop', deps, write: okWrite }, 'edit-auto', KINDS);
     expect(read.isError).toBeFalsy();
     const before = [inp, i2i].map(state);
     const r = await call(deps, {
-      variant: [
+      scenes: [
         { scene: 'Q', revision: 'last_read', image: 'C:\\new.png' },
         { scene: 'P', revision: 'last_read', mask: { rects: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] }, focus: { enabled: false } },
       ],
@@ -533,7 +548,7 @@ describe('image_attach variant — 묶음·재확인', () => {
     storeHook = () => {
       inp.preset.prompt = '사람이 고침';
     };
-    const r = await call(deps, { variant: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png' }] });
+    const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png' }] });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain(RECHECK_AFTER_STORE_HEAD);
     expect(data(r).filesLeft).toBe(true);
@@ -546,13 +561,13 @@ describe('image_attach variant — 묶음·재확인', () => {
     const service = makeService();
     const { deps } = depsWith(service);
     const r = await call(deps, {
-      variant: [
+      scenes: [
         { scene: 'Q', revision: rev(s, i2i), image: 'C:\\new.png' },
         { scene: 'P', revision: rev(s, inp), image: 'C:\\없음.png' },
       ],
     });
     expect(r.isError).toBe(true);
-    expect(text(r)).toContain('variant[1] 「P」.image');
+    expect(text(r)).toContain('scenes[1] 「P」.image');
     expect(stores).toEqual([]);
     expect(i2i.preset.image).toBe('orig.png');
   });

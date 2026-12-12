@@ -1,7 +1,7 @@
-// AI 에이전트 A4 파트 4 — preset_arrange(사전 세팅 목록 하나의 구성 편집: 그림체 프리셋 추가·복제·이름 바꾸기·고르기).
+// AI 에이전트 A4 파트 4 — preset_manage(사전 세팅 목록 하나의 구성 편집: 그림체 프리셋 추가·복제·이름 바꾸기·고르기).
 // 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
-// · 한 호출 = 한 작업 종류(workflow — 생략하면 지금 고른 것, preset_detail 과 같은 규칙 resolvePresetTarget)의 프리셋 목록.
+// · 한 호출 = 한 작업 종류(workflow — 생략하면 지금 고른 것, preset_read 과 같은 규칙 resolvePresetTarget)의 프리셋 목록.
 //   ops 를 적힌 순서대로, 뒤 연산은 앞 연산이 끝난 뒤의 목록을 본다. 준비 단계에서 이름 목록의 사본에 돌려 보고 하나라도 안 되면
 //   아무것도 바꾸지 않는다(전부 아니면 전무 — 첫 실패 연산과 사유).
 // · 규칙은 화면과 같은 함수(규칙 한 벌 — models/presetArrange.ts):
@@ -15,7 +15,7 @@
 // · 작업 종류별: 변형 작업 종류는 resolvePresetTarget 이 거부(사전 세팅이 씬마다 있음). 칸 모양 = 정의의 편집 칸 트리
 //   (presetPanelOf — 드롭다운 = 「사전 세팅」 라벨, 그림체 카드(이지 모드) = 「그림체」 라벨). 그림체 카드 화면에는 복제가 없어 duplicate 를
 //   거부한다(화면이 그 종류에서 하는 일만). 프리셋 목록이 아직 없는(비어 있는) 작업 종류도 거부.
-// · 개정 번호: 사전 세팅 목록 번호(preset_detail 의 listRevision — 작업 종류별 이름 순서 + 지금 고른 것)만 대조한다.
+// · 개정 번호: 사전 세팅 목록 번호(preset_read 의 listRevision — 작업 종류별 이름 순서 + 지금 고른 것)만 대조한다.
 // · 충돌 대상(targets) = workflow: true — 사람이 사전 세팅 칸에서 입력 중이면 거부(preset_edit 와 같은 방식). 씬은 건드리지 않는다.
 // · 프리셋 이름은 프롬프트가 아니라 작성 방식 검사 대상이 아니다(edits 빈 목록).
 // · 순서(order — 빈 곳 메우기 1차): 그 작업 종류 프리셋 이름 **전부**를 새 순서로(순열 — 빠짐·없음·겹침은 각각 사유, 앞 연산이 만든·이름 바꾼
@@ -219,7 +219,7 @@ export function selectOtherWorkflowReason(selected: string | undefined, target: 
 }
 
 export function noPresetListReason(title: string): string {
-  return `「${title}」 은 이 프로젝트에 프리셋 목록이 아직 없습니다 — SDStudio 에서 그 작업 종류의 사전 세팅 편집기를 열면 처음 프리셋이 생깁니다. 그 뒤에 다시 읽고(preset_detail) 고치세요.`;
+  return `「${title}」 은 이 프로젝트에 프리셋 목록이 아직 없습니다 — SDStudio 에서 그 작업 종류의 사전 세팅 편집기를 열면 처음 프리셋이 생깁니다. 그 뒤에 다시 읽고(preset_read) 고치세요.`;
 }
 
 export function noPanelReason(title: string): string {
@@ -227,7 +227,7 @@ export function noPanelReason(title: string): string {
 }
 
 export const PRESET_ORDER_PROBLEM = (title: string, detail: string) =>
-  `order 의 names 는 「${title}」 의 프리셋 이름 전부(앞 연산이 만들거나 바꾼 이름은 그 뒤 이름)를 한 번씩 넣은 새 순서여야 합니다 — ${detail}. preset_detail 의 presetNames 를 고쳐서 넣으세요.`;
+  `order 의 names 는 「${title}」 의 프리셋 이름 전부(앞 연산이 만들거나 바꾼 이름은 그 뒤 이름)를 한 번씩 넣은 새 순서여야 합니다 — ${detail}. preset_read 의 presetNames 를 고쳐서 넣으세요.`;
 
 type GlobalRef = { id: string; name: string };
 
@@ -237,7 +237,7 @@ function notFound(session: AgentSessionView, title: string, name: string, global
   const g = globals?.find((x) => x.name === name || x.id === name);
   return g
     ? `${base} 글로벌 사전 세팅 「${g.name}」(id ${g.id})과 맞습니다 — 글로벌 사전 세팅은 import_global 에 id 를 넣어 먼저 프로젝트로 불러오세요.`
-    : `${base} preset_detail 의 presetNames 로 이름을 확인하세요.`;
+    : `${base} preset_read 의 presetNames 로 이름을 확인하세요.`;
 }
 
 /** 새 이름 검사 — 화면과 같은 validateName(presetNameRules). 통과면 null. */
@@ -263,7 +263,7 @@ export function preparePresetArrange(
   input: PresetArrangeInput,
   globals?: readonly GlobalRef[],
 ): Prepared<PresetArrangePlan> {
-  // 작업 종류 고르기 = preset_detail 과 같은 함수(생략 = 지금 고른 것, 모르는 종류·변형 종류 거부 문구도 같음)
+  // 작업 종류 고르기 = preset_read 과 같은 함수(생략 = 지금 고른 것, 모르는 종류·변형 종류 거부 문구도 같음)
   const resolved = resolvePresetTarget(session, deps, { workflow: input.workflow, name: undefined });
   if (!resolved.ok) return { ok: false, result: resolved.error };
   const type = resolved.target.type;
@@ -442,7 +442,7 @@ function previewPresetArrange(plan: PresetArrangePlan): AgentToolResult {
 
 function reportPresetArrange(deps: AgentReadDeps, plan: PresetArrangePlan, extra: { savedNow: boolean }): AgentToolResult {
   const count = plan.changed ? changedCountOf(plan) : 0;
-  // 새 프리셋의 사전 세팅 번호(preset_detail 의 revision 과 같은 값 — preset_edit 로 이어서 고칠 수 있게)
+  // 새 프리셋의 사전 세팅 번호(preset_read 의 revision 과 같은 값 — preset_edit 로 이어서 고칠 수 있게)
   const created = plan.createdNames.map((name) => {
     const t = resolvePresetTarget(plan.session, deps, { workflow: plan.workflow, name });
     return { name, revision: t.ok ? presetRevisionOfTarget(plan.session, t.target) : null };
@@ -479,7 +479,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetArrangeInput) {
     // 프로젝트 사전 세팅만(씬은 건드리지 않음) — preset_edit 와 같이 사람이 사전 세팅 칸에서 입력 중일 때만 거부
     targets: () => ({ scenes: [] as AgentSceneRef[], workflow: true }),
     activity: (plan: PresetArrangePlan) => ({
-      tool: 'preset_arrange' as const,
+      tool: 'preset_manage' as const,
       label: labelOf(ctx.deps, plan),
       changedCount: changedCountOf(plan),
       targets: plan.views.filter((v) => v.changed).map((v) => v.new_name ?? v.name ?? plan.workflowTitle),
@@ -679,7 +679,7 @@ function globalCopySteps(ctx: ActionContext<AgentReadDeps>, input: PresetArrange
     mayHaveChangedOnFailure: () => true,
     activity: (_plan: PresetImportPlan, outcome: AgentStylePresetImportOutcome) => {
       const names = okNames(outcome);
-      return { tool: 'preset_arrange' as const, label: fromGlobalLabel(names), changedCount: names.length, targets: names };
+      return { tool: 'preset_manage' as const, label: fromGlobalLabel(names), changedCount: names.length, targets: names };
     },
   };
 }
@@ -698,10 +698,10 @@ async function runPresetArrange(input: PresetArrangeInput, ctx: ActionContext<Ag
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH });
 
 export const PRESET_ARRANGE_DESCRIPTION =
-  '사전 세팅(그림체 프리셋) 목록을 차례로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit·삭제는 delete). 글로벌 사전 세팅 복사 = import_global(project_list 의 stylePresets id, ops 없이). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
+  '사전 세팅(그림체 프리셋) 목록을 차례로 바꿉니다(list_revision = preset_read 의 listRevision; 글은 preset_edit·삭제는 delete). 글로벌 사전 세팅 복사 = import_global(project_list 의 stylePresets id, ops 없이). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
 
 export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, AgentReadDeps> = {
-  name: 'preset_arrange',
+  name: 'preset_manage',
   title: '사전 세팅 구성 편집',
   description: PRESET_ARRANGE_DESCRIPTION,
   kind: 'edit',

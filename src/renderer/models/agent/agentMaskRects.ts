@@ -1,4 +1,4 @@
-// 마스크 사각형(비율 → 원본 픽셀) — 순수 TypeScript. image_use 의 new_variant(workflow inpaint)가 쓰고, 다른 도구가 같은 모양의
+// 마스크 사각형(비율 → 원본 픽셀) — 순수 TypeScript. image_derive 의 new_variant(workflow inpaint)가 쓰고, 다른 도구가 같은 모양의
 // 마스크를 받을 때도 이 함수를 그대로 쓴다. 그리기(검은 바탕 + 흰 사각형 PNG)는 폴더 밖 models/maskRectImage.ts.
 //
 // · 입력 = 이미지 너비·높이에 대한 0~1 비율, 왼쪽 위 기준 { x, y, w, h }, 1~8개.

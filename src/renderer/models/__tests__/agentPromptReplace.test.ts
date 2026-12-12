@@ -264,7 +264,7 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
     expect((a.sceneCharacterPrompts[0] as any).prompt).toBe('grin');
     expect(a.sceneUC).toBe('blurry, ##smile##'); // 주석 안은 tag 로 건드리지 않음
     expect(a.sceneCharacterUC).toBe('no smile'); // 다른 태그
-    // 조합 변형의 첫 조각은 preset.prompt 와 이중 보관(scene_edit 와 같은 규칙)
+    // 조합 변형의 첫 조각은 preset.prompt 와 이중 보관(scene_prompt_edit 와 같은 규칙)
     expect(mirror.slots[0][0].prompt).toBe('mid, grin');
     expect((mirror.preset as any).prompt).toBe('mid, grin');
     expect((mirror.preset as any).uc).toBe('smile bad');
@@ -286,11 +286,11 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
     expect(recs[0].undoEntryId).toBe(service.entries(s).past[0].id);
     // 새 개정 번호 = 읽기 도구의 번호
     const rev = d.revisions;
-    expect(rev.scenes.find((x: any) => x.name === 'A').revision).toBe(data(await runAgentTool('scene_list', { names: ['A'] }, deps)).items[0].revision);
+    expect(rev.scenes.find((x: any) => x.name === 'A').revision).toBe(data(await runAgentTool('scene_read', { names: ['A'] }, deps)).items[0].revision);
     expect(rev.scenes.find((x: any) => x.name === 'M').revision).toBe(
-      data(await runAgentTool('scene_list', { type: 'inpaint', names: ['M'] }, deps)).items[0].revision,
+      data(await runAgentTool('scene_read', { type: 'inpaint', names: ['M'] }, deps)).items[0].revision,
     );
-    expect(rev.presets.find((x: any) => x.presetName === '기본').revision).toBe(data(await runAgentTool('preset_detail', {}, deps)).revision);
+    expect(rev.presets.find((x: any) => x.presetName === '기본').revision).toBe(data(await runAgentTool('preset_read', {}, deps)).revision);
     const groups = data(await runAgentTool('piece_list', { scope: 'project', group: 'style' }, deps)).groups;
     expect(rev.pieceGroups).toEqual([{ group: 'style', revision: groups[0].revision }]);
     // 바꾼 뒤 다시 찾으면 0건(고칠 수 있는 것)

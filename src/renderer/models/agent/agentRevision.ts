@@ -198,7 +198,7 @@ export function sceneRevision(project: RevisionProject, scene: RevisionScene, pr
 }
 
 /**
- * 읽기 도구(scene_list — 목록·names 의 상세)와 쓰기 도구가 함께 쓰는 씬 개정 번호 — 변형 씬은 사전 세팅을 읽을 모양으로 바꿔 넣는다.
+ * 읽기 도구(scene_read — 목록·names 의 상세)와 쓰기 도구가 함께 쓰는 씬 개정 번호 — 변형 씬은 사전 세팅을 읽을 모양으로 바꿔 넣는다.
  * (A2 파트 4 에서 agentReadTools.ts 에서 옮김 — 읽기·쓰기가 같은 함수로 계산하도록. 계산은 그대로.)
  */
 export function revisionOfScene(project: RevisionProject, scene: RevisionScene): string {
@@ -336,8 +336,8 @@ export function sceneListRevision(project: RevisionProject, type: 'scene' | 'inp
 }
 
 /**
- * 세션의 지금 씬 목록 번호 — 그 종류 씬 Map 의 키 순서(get(name) 으로 찾는 키 = 화면 순서). 읽기(scene_list)와 구조를 고치는
- * 도구(A4 파트 3 scene_arrange·scene_rename)가 같은 함수로 계산한다(agentReadTools.sceneListRevisionOf 가 이것을 부른다).
+ * 세션의 지금 씬 목록 번호 — 그 종류 씬 Map 의 키 순서(get(name) 으로 찾는 키 = 화면 순서). 읽기(scene_read)와 구조를 고치는
+ * 도구(A4 파트 3 scene_manage·scene_rename)가 같은 함수로 계산한다(agentReadTools.sceneListRevisionOf 가 이것을 부른다).
  */
 export function sceneListRevisionOfSession(
   session: RevisionProject & { scenes: { keys(): Iterable<string> }; inpaints: { keys(): Iterable<string> } },
@@ -421,7 +421,7 @@ export function pieceLibraryRevision(project: RevisionProject, groups: readonly 
   return makeRevision(project, { kind: 'pieceLibrary', scope: 'project', groups: Array.from(groups) });
 }
 
-// ── 프로젝트 캐릭터 프리셋(통째로 쓰기 묶음 — preset_detail 의 characterPresets·character_preset_write) ──
+// ── 프로젝트 캐릭터 프리셋(통째로 쓰기 묶음 — preset_read 의 characterPresets·character_preset_write) ──
 
 /** 캐릭터 프리셋 하나에서 번호 재료로 쓰는 칸(CharacterPreset 의 모양 — 이미지 칸은 개수·있음만) */
 export interface RevisionCharacterPreset {
@@ -438,7 +438,7 @@ export interface RevisionCharacterPreset {
 
 /**
  * 캐릭터 프리셋 목록 번호 — 프리셋 전부(Map 순서 = 화면 순서: 이름·글 칸 다섯·바이브/레퍼런스 개수·대표 이미지 있음·글로벌 유래 여부)
- * + 지금 고른 작업 종류 + 적용 중인 이름 목록(그 작업 종류 공용 설정의 fromPreset 태그 — appliedCharacterPresetNamesOf). 읽기(preset_detail
+ * + 지금 고른 작업 종류 + 적용 중인 이름 목록(그 작업 종류 공용 설정의 fromPreset 태그 — appliedCharacterPresetNamesOf). 읽기(preset_read
  * 의 characterPresets)와 쓰기(character_preset_write·image_attach)가 같은 함수. 바이브의 내용은 넣지 않는다.
  * image_attach(2026-12-05)부터 **대표 이미지 파일 이름과 레퍼런스 path 목록**도 재료에 넣는다 — 대표 이미지를 갈아 끼우거나 레퍼런스
  * 파일이 바뀌어도 번호가 바뀌게(읽기 결과에는 내보내지 않음 — 해시 재료로만).
@@ -476,7 +476,7 @@ export function characterPresetListRevision(
   return makeRevision(project, { kind: 'characterPresets', rows, workflow, applied: Array.from(applied) });
 }
 
-// ── 씬 휴지통(덩어리 1 파트 1-3 — scene_list 의 trash·trash_restore) ──
+// ── 씬 휴지통(덩어리 1 파트 1-3 — scene_read 의 trash·trash_restore) ──
 
 /** 씬 휴지통 기록 하나에서 번호 재료로 쓰는 칸(trashService.getDeletedScenes 의 항목 — 시각은 실제 넣은 시각) */
 export interface RevisionBinnedScene {

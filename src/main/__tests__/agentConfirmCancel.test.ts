@@ -71,7 +71,7 @@ describe('도구 전달의 취소(toolRelay)', () => {
     try {
       const a = win(1);
       const relay = new AgentToolRelay({ channel: 'call', cancelChannel: 'cancel', timeoutMs: 1000, pickTarget: () => a.w });
-      const p = relay.call('tools/call', { name: 'scene_edit' });
+      const p = relay.call('tools/call', { name: 'scene_prompt_edit' });
       const id = a.sent[0].payload.id;
       jest.advanceTimersByTime(1000);
       expect((await p as any).unavailable).toMatch(/1초 안에 답하지/);
@@ -187,7 +187,7 @@ describe('HTTP 접속점 — 요청을 보낸 쪽의 끊김 감지', () => {
   }
 
   test('답하기 전에 클라이언트가 끊으면 relay 의 signal 이 abort 된다', async () => {
-    const { req, done } = post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_edit' } });
+    const { req, done } = post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_prompt_edit' } });
     done.catch(() => {});
     await until(() => signals.length === 1);
     expect(signals[0]).toBeDefined();
@@ -198,7 +198,7 @@ describe('HTTP 접속점 — 요청을 보낸 쪽의 끊김 감지', () => {
   });
 
   test('정상으로 답하면 signal 은 abort 되지 않는다', async () => {
-    const { done } = post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'scene_list' } });
+    const { done } = post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'scene_read' } });
     await until(() => signals.length === 1 && !!release);
     release!();
     const res = await done;
@@ -275,7 +275,7 @@ describe('main 배선 — 끊김이 창에 취소 채널로 나간다 · 깜박�
     const s = await ipc.call(AGENT_CHANNEL.setEnabled, {}, true);
     const { token } = await ipc.call(AGENT_CHANNEL.connectionInfo);
     await ipc.call(AGENT_CHANNEL.bridgeReady, { sender: a.wc });
-    const text = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_edit', arguments: {} } });
+    const text = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_prompt_edit', arguments: {} } });
     const req = http.request({
       host: '127.0.0.1',
       port: s.port,
@@ -307,7 +307,7 @@ describe('main 배선 — 끊김이 창에 취소 채널로 나간다 · 깜박�
     const res = fetch(`http://127.0.0.1:${s.port}/mcp`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_edit' } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_prompt_edit' } }),
     }).catch(() => undefined);
     await until(() => a.sent.length === 1);
     await ipc.call(AGENT_CHANNEL.setEnabled, {}, false);

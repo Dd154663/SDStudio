@@ -4,7 +4,7 @@
 // · 삭제는 사람 화면(드로어·툴바·씬 템플릿 관리자)과 같은 기록 함수 deleteProjectRecorded 만 쓴다 — 그 안이 프로젝트 삭제 공용 흐름
 //   (projectDeleteFlow.runProjectTrashDelete → sessionService.delete)이다. 복원은 사람의 프로젝트 휴지통 화면과 같은 restoreProjectRecorded 만.
 //   다른 삭제 길(sessionService.delete 직접 호출 등)은 쓰지 않는다. 되살린 프로젝트는 열지 않는다.
-// · 호출 전체를 전역 되돌리기 묶음 하나(undoService.group(GLOBAL_UNDO_SCOPE, …) — project_folder 와 같은 방식)로 감싸 한 호출 = 1항목.
+// · 호출 전체를 전역 되돌리기 묶음 하나(undoService.group(GLOBAL_UNDO_SCOPE, …) — project_manage 와 같은 방식)로 감싸 한 호출 = 1항목.
 // · 대상마다(적힌 순서): 직전에 동기로 다시 보고(req.recheck — 순수 쪽 판정) → 삭제는 다른 창 잠금을 **먼저** 조회(서비스는 잠금이면 소유 창에
 //   포커스를 넘기고 말없이 돌아온다 — 그 부작용을 피하려고) → 구 배치면 같은 이름 휴지통 파일 조회(있으면 거부 — 구 배치 삭제가 그것을 영구
 //   삭제한다) → 다시 동기 확인 → 기록 함수(사이에 await 없음) → 목록으로 판정(화면과 같음). 실패하면 그 뒤는 skipped.
