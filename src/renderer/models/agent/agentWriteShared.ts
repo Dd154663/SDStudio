@@ -148,6 +148,8 @@ export interface AgentWriteOps {
     label: string,
     mutate: () => void,
   ): void;
+  /** 새 캐릭터 항목 id(화면 「캐릭터 추가」와 같은 uuid) — preset_edit 의 characters 가 editWorkflow 안에서 부른다. 없으면 새 항목을 거부 */
+  newCharacterId?(): string;
   /** 일괄 삽입 = applyBatchInsertRecorded(바깥 묶음 하나로 감싸 이름표를 「에이전트: …」로). */
   batchInsert(
     session: AgentSessionView,
@@ -472,8 +474,17 @@ export interface AgentWriteOps {
      * 붙이는 것 없이 고치기만(editCount > 0 — 붙이는 것이 있으면 부르는 쪽이 0 을 줌) = 「에이전트: 캐릭터 프리셋 레퍼런스 고치기: A」·
      * 「에이전트: 레퍼런스 값 변경 N개」. 바이브(2026-12-10): vibeCount = 더한 바이브 장 수, vibeEditCount = 고치기만일 때 고친 바이브 수
      * (붙이는 것이 있으면 0) — 바이브만이면 「바이브 추가 N장」·「바이브 값 변경 N개」, 레퍼런스와 함께면 둘을 묶은 이름표.
+     * 빼기(2026-12-12): removeCount·vibeRemoveCount = 붙이는 것 없이 뺄 때의 뺀 레퍼런스·바이브 수(붙이는 것이 있으면 0) — 고치기보다 앞선다.
      */
-    imageAttach?(preset: string | null, referenceCount: number, editCount?: number, vibeCount?: number, vibeEditCount?: number): string;
+    imageAttach?(
+      preset: string | null,
+      referenceCount: number,
+      editCount?: number,
+      vibeCount?: number,
+      vibeEditCount?: number,
+      removeCount?: number,
+      vibeRemoveCount?: number,
+    ): string;
     /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
     sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
     sceneRename(from: string, to: string): string;
@@ -565,7 +576,7 @@ export interface AgentWriteOps {
    * 만들기·복제와 같은 진행 중 표시를 쥔다(두 번째 = in-progress).
    */
   batchCreateProjects?(req: AgentBatchCreateRequest, signal?: AbortSignal): Promise<AgentBatchCreateOutcome>;
-  // ── 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate)·불러오기(scene_arrange 의 add_from_template). 실제 호출은 앱 쪽
+  // ── 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate)·씬 가져오기(scene_arrange 의 add_from). 실제 호출은 앱 쪽
   //    models/agentSceneTemplateApp.ts ──
   /**
    * 씬 템플릿 만들기 — 조용한 쓰기 가능 판정 → 사람과 같은 쓰기 가능 확인(마지막 방어선) → (원본이면 원본 확인·잠금·Session 확보·얕은 내보내기)
@@ -574,10 +585,11 @@ export interface AgentWriteOps {
    */
   makeSceneTemplate?(req: AgentSceneTemplateMakeRequest, signal?: AbortSignal): Promise<AgentProjectMakeOutcome>;
   /**
-   * 씬 템플릿의 생성 씬(템플릿 순서)과 사본 만들기 — 사람의 「프로젝트로 복사」와 같은 확인(지정된 씬 템플릿 · 열린 프로젝트 자신 아님)과
-   * 같은 불러오기(sessionService.get). 아무것도 쓰지 않는다(불러오기의 부수 효과는 사람 경로와 같음). 던지지 않는다.
+   * scene_arrange 의 add_from(묶음 6 갈래 B) — 원본 프로젝트(숨김 씬 템플릿 또는 보이는 일반 프로젝트)의 그 종류 씬(원본 순서)과 사본 만들기.
+   * 확인: 열린 프로젝트 자신·없는 이름·앱 내부용 숨김·씬 템플릿의 변형 씬·다른 창에 열림을 거부. 불러오기는 사람과 같은 sessionService.get.
+   * 아무것도 쓰지 않는다(불러오기의 부수 효과는 사람 경로와 같음) — 변형 씬의 첨부 파일 복사는 돌려준 copyAttachments 를 부를 때만. 던지지 않는다.
    */
-  sceneTemplateScenes?(template: string, current: AgentSessionView): Promise<AgentSceneTemplateScenes>;
+  sceneImportScenes?(project: string, type: 'scene' | 'inpaint', current: AgentSessionView): Promise<AgentSceneImportScenes>;
   // ── 휴지통이 있는 삭제 1단계 — 프로젝트(숨김 씬 템플릿 포함)를 프로젝트 휴지통으로·되살리기. 실제 호출은 앱 쪽 models/agentProjectTrashApp.ts ──
   /** 저장소 배치 — workspace = 저장소 v2(물리 폴더별 휴지통), legacy = 구 배치(이름 하나에 휴지통 하나). 동기, 읽기만. */
   projectStorageLayout?(): 'workspace' | 'legacy';
@@ -873,6 +885,12 @@ export interface AgentImageAttachAssign {
   vibes?: readonly { path: string; strength?: number; info?: number; srcName?: string }[];
   /** 이미 붙은 바이브 고치기(edit_vibes — 지금 값과 다른 칸만). index = 더하기 전 목록의 번호. 더하기와 같은 기록 안에서 먼저 고친다 */
   vibeEdits?: readonly AgentVibeEdit[];
+  /**
+   * 이미 붙은 레퍼런스·바이브 빼기(remove_references·remove_vibes, 2026-12-12) — 더하기 전 목록의 번호(고치기와 겹치지 않음). 목록의 항목만
+   * 빼고 이미지 파일·인코딩 캐시 파일은 지우지 않는다(사람 화면의 삭제 버튼과 같음). 같은 기록 안에서 고치기 다음, 더하기 전에 뺀다.
+   */
+  removeReferences?: readonly number[];
+  removeVibes?: readonly number[];
 }
 
 /** 바이브 하나 고치기(바뀌는 칸만 — 화면에서 고칠 수 있는 세기·정보 추출) */
@@ -904,7 +922,7 @@ export type AgentImageAttachRunOutcome =
       added: readonly { referenceType: string; strength: number }[];
       /** 고친 항목의 고친 뒤 값(edits 순서) — edits 가 없으면 생략 */
       edited?: readonly { index: number; referenceType: string; strength: number; enabled: boolean }[];
-      /** 바이브를 더하거나 고쳤을 때 — 붙인 뒤 그 바이브 목록의 총수, 더한 항목의 값, 고친 항목의 고친 뒤 값 */
+      /** 바이브를 더하거나 고치거나 뺐을 때 — 붙인 뒤 그 바이브 목록의 총수, 더한 항목의 값, 고친 항목의 고친 뒤 값 */
       vibeCount?: number;
       addedVibes?: readonly { strength: number; info: number }[];
       editedVibes?: readonly { index: number; strength: number; info: number }[];
@@ -969,10 +987,11 @@ export type AgentArrangeStep =
   /** 그 종류 씬 이름 전부를 새 순서로(준비 단계가 빠짐·모름·겹침을 거른 순열) — Session.reorderScenes 한 번 */
   | { kind: 'order'; names: readonly string[] }
   /**
-   * 씬 템플릿의 씬 하나를 맨 끝에(묶음 3 파트 3-8 add_from_template). from = 템플릿 안 이름, name = 넣을 이름(번호가 붙었으면 바뀐 이름).
-   * make = 앱 쪽 불러오기(AgentSceneTemplateScenes)가 준 사본 만들기(부를 때마다 새 사본 — 이미지·월드컵 흔적을 뗀 것). 함수라 JSON 지문에 들지 않는다.
+   * 다른 프로젝트(씬 템플릿 포함)의 씬 하나를 맨 끝에(add_from — 묶음 3 파트 3-8, 묶음 6 갈래 B 에서 일반 프로젝트·변형 씬까지). project = 원본
+   * 프로젝트, from = 원본 안 이름, name = 넣을 이름(번호가 붙었으면 바뀐 이름). make = 앱 쪽 불러오기(AgentSceneImportScenes)가 준 사본 만들기
+   * (부를 때마다 새 사본 — 결과 이미지·월드컵 흔적을 뗀 것). 함수라 JSON 지문에 들지 않는다.
    */
-  | { kind: 'import'; template: string; from: string; name: string; make: () => AgentSceneView | undefined }
+  | { kind: 'import'; project: string; from: string; name: string; make: () => AgentSceneView | undefined }
   /** 빈 곳 메우기 1차 — names 를 새 시드 그룹으로(화면 메뉴 「새 그룹으로 묶기」와 같은 createSceneSeedGroup — 2개 이상) */
   | { kind: 'seed_new'; names: readonly string[] }
   /** names 를 anchor 씬이 든 그룹에(그룹은 실행 시점에 anchor 의 그룹으로 찾는다 — 앞 단계가 만든 그룹도) — assignScenesToSeedGroup */
@@ -982,32 +1001,56 @@ export type AgentArrangeStep =
   /** anchor 씬이 든 그룹의 그룹 시드(없음 = 비움) — 화면 그룹 시드 입력과 같은 setSceneSeedGroupSeed(그룹은 실행 시점에 anchor 로 찾는다) */
   | { kind: 'seed_value'; anchor: string; seed?: number };
 
-/** 씬 템플릿의 생성 씬 하나(앱 쪽 불러오기가 준 것 — 템플릿 순서) */
-export interface AgentSceneTemplateScene {
+/** add_from 원본의 씬 하나(앱 쪽 불러오기가 준 것 — 원본 순서) */
+export interface AgentSceneImportScene {
   name: string;
   /** 사본 만들기(부를 때마다 새 사본). 불러올 때 한 번 시험해 만들어지는 씬만 싣는다. */
   make: () => AgentSceneView | undefined;
 }
 
-/** 씬 템플릿 불러오기의 거부 사유(앱 쪽이 돌려주고 문구는 agentSceneArrange.ts 가 고른다) */
-export type AgentSceneTemplateLoadRefusal =
-  /** 씬 템플릿으로 지정된 이름이 아님(목록에 없거나 지정이 없음) */
-  | 'not-template'
+/** add_from 불러오기의 거부 사유(앱 쪽이 돌려주고 문구는 agentSceneArrange.ts 가 고른다) */
+export type AgentSceneImportRefusal =
+  /** 프로젝트 목록에 없는 이름 */
+  | 'not-found'
+  /** 앱 내부용 숨김 프로젝트(씬 템플릿이 아닌 숨김 — 사람 화면에 없음) */
+  | 'internal'
+  /** 씬 템플릿에서 변형 씬을 가져오려 함(씬 템플릿에는 변형 씬이 없다) */
+  | 'template-inpaint'
   /** 지금 열린 프로젝트 자신 */
   | 'self'
-  /** 씬 템플릿 지정 목록을 읽지 못한 상태 */
+  /** 씬 템플릿 지정 목록을 읽지 못한 상태(숨김 여부를 가릴 수 없음) */
   | 'unavailable'
-  /** 템플릿이 다른 SDStudio 창에 열려 있음(불러오지 않음 — 만들기의 원본과 같은 기준) */
+  /** 원본이 다른 SDStudio 창에 열려 있음(불러오지 않음 — 디스크의 것이 낡았을 수 있다) */
   | 'other-window'
-  /** 템플릿 프로젝트를 불러오지 못함 */
+  /** 원본 프로젝트를 불러오지 못함 */
   | 'load-failed'
-  /** 템플릿에 (읽을 수 있는) 생성 씬이 없음 */
+  /** 원본에 (읽을 수 있는) 그 종류 씬이 없음 */
   | 'empty';
 
-/** 씬 템플릿 불러오기 결과(앱 쪽 — 던지지 않는다). unreadable = 역직렬화가 안 돼 뺀 씬 수(사람 경로도 건너뜀). */
-export type AgentSceneTemplateScenes =
-  | { ok: true; template: string; scenes: readonly AgentSceneTemplateScene[]; unreadable: number }
-  | { ok: false; refusal: AgentSceneTemplateLoadRefusal; detail?: string };
+/** 변형 씬 첨부 파일 복사 결과(sceneCopyFlow.copySceneAttachments 의 누적 — 인코딩 캐시는 세지 않음) */
+export interface AgentSceneAttachmentCopy {
+  copied: number;
+  /** 이 프로젝트에 같은 이름이 이미 있어 건너뜀(덮어쓰지 않음) */
+  skipped: number;
+  /** 원본에 파일이 없거나 복사 실패(씬은 그대로 가져옴) */
+  missing: number;
+}
+
+/**
+ * add_from 불러오기 결과(앱 쪽 — 던지지 않는다). unreadable = 역직렬화가 안 돼 뺀 씬 수(사람 경로도 건너뜀). fromTemplate = 원본이 숨김 씬 템플릿.
+ * copyAttachments = 변형 씬일 때만 — from(원본 안 이름)들의 첨부 파일(원본 이미지·마스크·바이브·레퍼런스·인코딩 캐시)을 이 프로젝트로 복사
+ * (같은 이름이 있으면 건너뜀). 씬을 넣기 전에, 실행할 때만 부른다(계획 모드·거부 땐 부르지 않음).
+ */
+export type AgentSceneImportScenes =
+  | {
+      ok: true;
+      project: string;
+      fromTemplate: boolean;
+      scenes: readonly AgentSceneImportScene[];
+      unreadable: number;
+      copyAttachments?: (from: readonly string[]) => Promise<AgentSceneAttachmentCopy>;
+    }
+  | { ok: false; refusal: AgentSceneImportRefusal; detail?: string };
 
 /** preset_arrange 의 실행 단계(준비에서 정한 그대로 — 이름은 그 작업 종류 목록의 이름) */
 export type AgentPresetStep =
@@ -1056,7 +1099,8 @@ export type AgentArrangeLabelOp =
   | { op: 'move'; name: string }
   | { op: 'sort_by_name' }
   | { op: 'order' }
-  | { op: 'add_from_template'; template: string; count: number }
+  /** add_from — project = 원본, fromTemplate = 원본이 씬 템플릿(이름표가 다름), count = 넣은 씬 수 */
+  | { op: 'add_from'; project: string; fromTemplate: boolean; count: number }
   /** 시드 그룹에 넣음(새 그룹·있는 그룹) — count = 그룹이 바뀐 씬 수 */
   | { op: 'seed_group'; count: number }
   | { op: 'seed_ungroup'; count: number }

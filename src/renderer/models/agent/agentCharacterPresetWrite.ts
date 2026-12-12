@@ -1006,7 +1006,7 @@ const NAMES_PROP = (max: number, description?: string) =>
 const TEXT_PROP = (max: number, description?: string) => withDescription({ type: 'string', maxLength: max }, description);
 
 export const CHARACTER_PRESET_WRITE_DESCRIPTION =
-  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). 삭제는 하지 않고, presets 에 적지 않은 프리셋은 그대로 둡니다. 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 바이브는 바꾸지 못하고 레퍼런스·대표 이미지는 image_attach 로 붙입니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
+  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). 삭제는 하지 않고, presets 에 적지 않은 프리셋은 그대로 둡니다. 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 레퍼런스·바이브·대표 이미지는 image_attach 로 다룹니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
 
 export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'character_preset_write',

@@ -161,7 +161,7 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   // 2026-12-08 묶음 5 파트 2 — 이미지(target: image)를 더하고 target 값을 한 괄호로
   expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\), projects, pieces or images \(target: project, piece, image\) to their trash/);
   expect(client.getInstructions()).toMatch(/image_mark sets image favorites\/bookmarks/);
-  expect(client.getInstructions()).toMatch(/Auto = deletion to the trash runs too/);
+  expect(client.getInstructions()).toMatch(/「전체 허용」 = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of tools.slice(5, 13)) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });

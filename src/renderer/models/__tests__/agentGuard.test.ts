@@ -732,7 +732,7 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
 // 시작 도구 묶음(2026-12-06): 생성을 시작하는 도구 queue_run 을 더했다 — 첫 확인을 「자동 모드이고 사용자가 켜 두었을 때만, 아니면 사용자가 시작」으로 바꿨다.
 describe('서버 안내문의 생성·문의 안내', () => {
   test('생성은 사용자가 켜 둔 경우의 queue_run 말고는 사용자가 시작하고, NovelAI 지원에 문의하지 않는다는 단락이 있다', () => {
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('queue_run works only in Auto mode and if the user enabled it in SDStudio; otherwise the user starts it');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain('queue_run works only in 「전체 허용」 and if the user enabled it in SDStudio; otherwise the user starts it');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('queue_edit waits for user approval; do not call again');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('never contact NovelAI support');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('unofficial tool that NovelAI does not support');

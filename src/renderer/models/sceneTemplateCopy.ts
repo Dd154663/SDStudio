@@ -1,5 +1,5 @@
 // 씬 템플릿에서 씬 불러오기의 「씬 하나 복사」 — TemplateService.importSceneTemplate 에서 글자 그대로 옮겼다(2026-12-05 AI 에이전트
-// 묶음 3 파트 3-8). 사람 경로(importSceneTemplate)와 에이전트(scene_arrange 의 add_from_template — models/agentSceneTemplateApp.ts)가
+// 묶음 3 파트 3-8). 사람 경로(importSceneTemplate)와 에이전트(scene_arrange 의 add_from — models/agentSceneTemplateApp.ts, 일반 프로젝트·변형 씬 포함)가
 // 같은 함수를 부른다 — 규칙을 두 벌로 만들지 않는다. 번호 붙이기 새 이름은 순수 모듈 sceneArrange.numberedSceneName.
 import { genericSceneFromJSON } from './types';
 import type { GenericScene } from './types';

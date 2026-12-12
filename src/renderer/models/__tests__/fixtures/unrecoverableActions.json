@@ -232,6 +232,21 @@
       "added": "B3-8"
     },
     {
+      "id": "A13",
+      "grade": "A",
+      "title": "에이전트 폴더 복제 — 이미지 미포함(project_folder 의 duplicate)",
+      "entry": ["renderer/models/agentProjectFolderApp.ts#applyProjectFolderForAgent", "renderer/models/SessionService.ts#cloneFolder"],
+      "kind": "edit",
+      "humanConfirm": false,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "project_folder",
+      "toolArgs": { "revision": "r", "ops": [{ "op": "duplicate", "folder": "F" }] },
+      "coverage": ["drawer:folder:clone"],
+      "note": "사람의 폴더 복제 「설정만 복사」와 같은 cloneFolder(이미지 없이). 사람 쪽도 되돌리기 기록 없음 — 사본 프로젝트를 프로젝트 휴지통으로(30일), 만든 폴더는 빈 채로 남음. 기록이 없어 호출에 혼자만(다른 조작과 섞으면 입력 오류), 그래서 이 도구의 recovery 는 입력으로 정한다(duplicate = trash, 그 밖 = undo). 서비스가 프로젝트 하나의 실패를 삼키므로 전후 목록을 견주어 만든 사본·빠진 원본을 결과에 적고, 도중 실패해도 만든 것을 지우지 않음",
+      "added": "B6-A"
+    },
+    {
       "id": "B1",
       "grade": "B",
       "title": "일괄 WebP 변환(원본 PNG)",

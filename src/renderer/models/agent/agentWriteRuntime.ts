@@ -54,7 +54,7 @@
 //   · 프로젝트 휴지통 보내기·되살리기(휴지통이 있는 삭제 1단계 — delete·trash_restore 의 target: project): 실제 호출은
 //     models/agentProjectTrashApp.ts(사람 화면과 같은 deleteProjectRecorded·restoreProjectRecorded 를 전역 되돌리기 묶음 하나로).
 //     여기서는 넘기기만 한다.
-//   · 씬 템플릿 만들기·불러오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_arrange 의 add_from_template): 실제 호출은
+//   · 씬 템플릿 만들기·씬 가져오기(묶음 3 파트 3-8 — project_create 의 sceneTemplate, scene_arrange 의 add_from — 묶음 6 갈래 B 에서 일반 프로젝트·변형 씬까지): 실제 호출은
 //     models/agentSceneTemplateApp.ts. 불러온 씬을 넣는 일은 위 scene_arrange 와 같은 묶음 안의 import 단계(앱 쪽이 준 사본 만들기 make →
 //     Session.addScene 맨 끝 — 화면 「프로젝트로 복사」와 같은 사본, 이름은 준비 단계가 정함). 되돌림 = 휴지통행(recordScenesCreated 그대로).
 //   · 씬 순서 통째(scene_arrange 의 order): 같은 묶음의 recordSceneOrder 안에서 Session.reorderScenes 한 번(순서 변경의 단일 지점 — moveScene 도 이것을 부름).
@@ -125,7 +125,7 @@ import { newTopUndoEntryId, topUndoEntryId } from '../agentActivity';
 import type { AgentActivityRecord, AgentWorkspaceActivityRecord } from '../agentActivity';
 import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActivityApp';
 import { agentProjectTemplatesFor, createProjectForAgent, duplicateProjectForAgent } from '../agentProjectCreateApp';
-import { loadSceneTemplateForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
+import { loadSceneImportForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
 import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
 import {
   binProjectsForAgent,
@@ -395,10 +395,9 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
                 s.addScene(scene);
                 created = created.concat([scene]);
               } else if (step.kind === 'import') {
-                if (type !== 'scene') throw new Error('씬 구성 편집: 씬 템플릿 불러오기는 생성 씬만 됩니다.');
                 const scene = step.make() as unknown as GenericScene | undefined;
                 // 불러올 때 한 번 시험해 만들어진 씬만 실려 오므로 없을 수 없다 — 그래도 없으면 조용히 넘기지 않는다
-                if (!scene) throw new Error(`씬 구성 편집: 씬 템플릿 「${step.template}」의 씬 「${step.from}」을(를) 복사하지 못했습니다.`);
+                if (!scene) throw new Error(`씬 구성 편집: 「${step.project}」의 씬 「${step.from}」을(를) 복사하지 못했습니다.`);
                 scene.name = step.name;
                 s.addScene(scene);
                 created = created.concat([scene]);
@@ -703,6 +702,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         ),
       );
     },
+    newCharacterId: () => uuidv4(),
     applySceneContents(session, items, keys, label) {
       const s = session as unknown as Session;
       marked(s, label, () => applySceneContentsNow(s, items, keys, label));
@@ -1098,7 +1098,12 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
       characterPresetFromGlobal: (names) => UNDO_TEXT.agentCharacterPresetFromGlobal(names),
       stylePresetFromGlobal: (names) => UNDO_TEXT.agentStylePresetFromGlobal(names),
-      imageAttach: (preset, count, editCount = 0, vibeCount = 0, vibeEditCount = 0) => {
+      imageAttach: (preset, count, editCount = 0, vibeCount = 0, vibeEditCount = 0, removeCount = 0, vibeRemoveCount = 0) => {
+        // 빼기(붙이는 것이 있으면 부르는 쪽이 0 을 줌) — 고치기와 함께여도 빼기 이름표
+        if (removeCount + vibeRemoveCount > 0) {
+          const what = vibeRemoveCount === 0 ? '레퍼런스' : removeCount === 0 ? '바이브' : '레퍼런스·바이브';
+          return preset !== null ? UNDO_TEXT.agentImageRemovePreset(what, preset) : UNDO_TEXT.agentImageRemove(what, removeCount + vibeRemoveCount);
+        }
         // 고치기만(붙이는 것이 있으면 부르는 쪽이 고친 수를 0 으로 줌) — 레퍼런스만·바이브만·둘 다
         if (editCount + vibeEditCount > 0) {
           if (preset !== null) {
@@ -1120,7 +1125,9 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
         if (one.op === 'duplicate') return UNDO_TEXT.agentSceneDuplicate(one.name, one.newName);
         if (one.op === 'move') return UNDO_TEXT.agentSceneMove(one.name);
         if (one.op === 'order') return UNDO_TEXT.agentSceneOrder(kindWord);
-        if (one.op === 'add_from_template') return UNDO_TEXT.agentSceneTemplateImport(one.template, one.count);
+        if (one.op === 'add_from') {
+          return one.fromTemplate ? UNDO_TEXT.agentSceneTemplateImport(one.project, one.count) : UNDO_TEXT.agentSceneImport(one.project, one.count);
+        }
         if (one.op === 'seed_group') return UNDO_TEXT.agentSeedGroupSet(one.count);
         if (one.op === 'seed_ungroup') return UNDO_TEXT.agentSeedGroupRemove(one.count);
         if (one.op === 'seed_set' || one.op === 'seed_clear') return UNDO_TEXT.agentSeedGroupSeed(one.label);
@@ -1238,7 +1245,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     projectBatchAxes: (folder) => projectBatchAxesForAgent(folder),
     batchCreateProjects: (req, signal) => batchCreateProjectsForAgent(req, signal),
     makeSceneTemplate: (req, signal) => makeSceneTemplateForAgent(req, signal),
-    sceneTemplateScenes: (template, current) => loadSceneTemplateForAgent(template, current),
+    sceneImportScenes: (project, type, current) => loadSceneImportForAgent(project, type, current),
     projectStorageLayout: () => projectStorageLayoutForAgent(),
     legacyProjectBinned: (name) => legacyProjectBinnedForAgent(name),
     projectNameInvalid: (name) => projectNameInvalidForAgent(name),

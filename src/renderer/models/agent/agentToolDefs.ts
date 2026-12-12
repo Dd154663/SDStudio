@@ -96,7 +96,7 @@ export const PROJECT_FOLDER_MOVE_MAX = 50;
 export const PROJECT_FOLDER_ORDER_MAX = 1000;
 
 export const PROJECT_FOLDER_DESCRIPTION =
-  "작업 공간의 폴더와 프로젝트 배치를 정리합니다(revision = project_list 의 listRevision; 폴더 이름 변경·이동·삭제는 못 함). ops: create(path — 'a/b' 면 상위도) / move(projects, folder — 최상위는 '') / color(folder, color = '#rrggbb' 또는 null) / order(folders — 앞의 create 분까지 폴더 전부를 원하는 순서로) / favorite(project, on — 프로젝트 즐겨찾기).";
+  "작업 공간의 폴더와 프로젝트 배치를 정리합니다(revision = project_list 의 listRevision; 폴더 옮기기·삭제는 못 함). ops: create(path — 'a/b' 면 상위도) / move(projects, folder — 최상위는 '') / color(folder, color = '#rrggbb' 또는 null) / order(folders — 앞의 create 분까지 폴더 전부를 원하는 순서로) / favorite(project, on — 프로젝트 즐겨찾기) / rename(project 또는 folder, name — 숨김 씬 템플릿도, 폴더는 마지막 마디만) / duplicate(folder, name? — 같은 부모 아래 이미지 없이, 되돌리기 없음, 이 op 하나만 — 이미지까지는 project_create 의 source·includeImages 로 하나씩).";
 
 // ── 여러 개 만들기(묶음 3 파트 3-7 — project_batch_create). 정의는 agentProjectBatch.ts, 설명·상한만 여기에. ──
 

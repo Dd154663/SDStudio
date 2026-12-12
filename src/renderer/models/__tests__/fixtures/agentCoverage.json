@@ -1,7 +1,8 @@
 {
   "drawer:folder:clone": {
-    "excluded": "other-scope",
-    "note": "폴더 복제"
+    "by": "project_folder",
+    "partial": true,
+    "note": "폴더 복제(묶음 6 duplicate — 「설정만 복사」와 같은 cloneFolder 이미지 없이만, 되돌리기 없음·호출에 혼자·되살릴 길 trash). 「이미지 포함 복사」는 열지 않음 — project_create 의 source·includeImages 로 하나씩"
   },
   "drawer:folder:color": {
     "by": "project_folder",
@@ -33,8 +34,8 @@
     "note": "일괄 예약 = 생성 — 열린 프로젝트 밖이라 queue_edit(묶음 4)에 넣지 않음"
   },
   "drawer:folder:rename": {
-    "excluded": "other-scope",
-    "note": "폴더 이름"
+    "by": "project_folder",
+    "note": "폴더 이름(묶음 6 rename + folder — 마지막 마디만, 같은 래퍼 renameFolderRecorded, 안의 프로젝트마다 다른 창 잠금 조회 먼저)"
   },
   "drawer:project:apply-template": {
     "excluded": "other-scope",
@@ -77,8 +78,8 @@
     "note": "일괄 예약 = 생성 — 열린 프로젝트 밖이라 queue_edit(묶음 4)에 넣지 않음"
   },
   "drawer:project:rename": {
-    "excluded": "other-scope",
-    "note": "프로젝트 이름 변경 — 프로젝트 단위(폴더 이동)"
+    "by": "project_folder",
+    "note": "프로젝트 이름 변경(묶음 6 rename + project — 화면과 같은 renameProjectRecorded, 다른 창 잠금 조회 먼저·예약 남음·이미지 포함 복제 작업 중 거절)"
   },
   "global:add-session": {
     "by": "project_create",
@@ -102,7 +103,7 @@
   "global:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 글로벌 프리셋 가져오기는 import_global(2026-12-06 실기 추가). 삭제·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 바이브 더하기·고치기는 그 add_vibes·edit_vibes(2026-12-10), 붙은 레퍼런스·바이브 빼기는 그 remove_references·remove_vibes(목록 항목만 — 이미지 파일은 남음, 2026-12-12 사용자 결정). 글로벌 프리셋 가져오기는 import_global(2026-12-06 실기 추가). 프리셋 삭제·이지 모드 적용은 하지 않음(2026-12-05 사용자 결정)"
   },
   "global:delete-session": {
     "by": "delete",
@@ -154,7 +155,7 @@
   "global:scene-template": {
     "by": "project_create",
     "partial": true,
-    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경·지정 해제는 나중"
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from(project = 씬 템플릿, 덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경 = project_folder 의 rename(묶음 6). 지정 해제는 나중"
   },
   "global:scene-trash": {
     "excluded": "screen-only",
@@ -338,8 +339,9 @@
     "note": "씬 해상도(2026-12-06 묶음 4) — scene_write 의 resolution, 여러 씬 = 한 호출. 1MP 이하만(넘는 값은 화면에서), 미러 씬 제외"
   },
   "menu:Scene:copy-to-project": {
-    "excluded": "other-scope",
-    "note": "다른 프로젝트로 씬 복사"
+    "by": "scene_arrange",
+    "partial": true,
+    "note": "다른 프로젝트로 씬 복사 — 에이전트는 보내기 대신 대상 프로젝트를 열고 scene_arrange 의 add_from(project = 원본, 묶음 6 갈래 B)으로 가져온다. 「설정만 복사」와 같은 결과(결과 이미지 제외, 변형 씬 첨부는 같은 copySceneAttachments — 있는 파일은 건너뜀), 「이미지 포함 복사」는 없음. 화면과 달리 되돌리기 1항목·다른 창에 열린 원본 거절"
   },
   "menu:Scene:delete": {
     "by": "delete",
@@ -519,8 +521,13 @@
     "note": "작가 라이브러리(전역 스택)"
   },
   "recorded:renameFolderRecorded": {
-    "excluded": "other-scope",
-    "note": "프로젝트 폴더·즐겨찾기(프로젝트 목록 영역)"
+    "by": "project_folder",
+    "partial": true,
+    "note": "폴더 이름 변경(묶음 6 rename + folder). 폴더 드래그 이동(move: true — 부모 바꾸기)은 열지 않음"
+  },
+  "recorded:renameProjectRecorded": {
+    "by": "project_folder",
+    "note": "프로젝트(숨김 씬 템플릿 포함) 이름 변경 — 묶음 6 에서 새로 만든 기록 함수(전역 스택), 화면 드로어·씬 템플릿 관리 창과 같은 래퍼"
   },
   "recorded:renameGlobalCharacterFolderRecorded": {
     "excluded": "other-scope",
@@ -890,7 +897,7 @@
   "toolbar:character-presets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 글로벌 프리셋 가져오기는 import_global(2026-12-06 실기 추가). 삭제·이지 모드 적용·바이브 편집·레퍼런스 지우기는 하지 않음(2026-12-05 사용자 결정)"
+    "note": "캐릭터 프리셋 관리·적용 — character_preset_write(만들기·복제·글 고침·이름·순서·「캐릭터 프롬프트로 적용」·해제). 레퍼런스 더하기·대표 이미지 바꾸기는 image_attach(PC 이미지 파일 복사, 2026-12-05), 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기는 그 edit_references, 글 칸의 모두 바꾸기는 prompt_replace(빈 곳 메우기 1차 2026-12-05). 바이브 더하기·고치기는 그 add_vibes·edit_vibes(2026-12-10), 붙은 레퍼런스·바이브 빼기는 그 remove_references·remove_vibes(목록 항목만 — 이미지 파일은 남음, 2026-12-12 사용자 결정). 글로벌 프리셋 가져오기는 import_global(2026-12-06 실기 추가). 프리셋 삭제·이지 모드 적용은 하지 않음(2026-12-05 사용자 결정)"
   },
   "toolbar:delete-session": {
     "by": "delete",
@@ -963,7 +970,7 @@
   "toolbar:scene-template": {
     "by": "project_create",
     "partial": true,
-    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from_template(덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경·지정 해제는 나중"
+    "note": "씬 템플릿 관리(묶음 3 파트 3-8) — 「현재 씬 전체로 만들기」·「복제」 = project_create sceneTemplate + source, 「빈 씬 템플릿」 = sceneTemplate 만(열지 않음), 「프로젝트로 복사」 = scene_arrange add_from(project = 씬 템플릿, 덮어쓰기 없음). 삭제 = delete 의 target: project(프로젝트 휴지통, 2026-12-06). 이름 변경 = project_folder 의 rename(묶음 6). 지정 해제는 나중"
   },
   "toolbar:scene-trash": {
     "excluded": "screen-only",
@@ -1024,12 +1031,12 @@
   },
   "undo:editBaseCharacterOrder": {
     "by": "preset_edit",
-    "note": "기본 캐릭터 프롬프트 순서 — preset_edit 의 character_order(화면의 reorderBaseCharacterPrompts 와 같은 자료, 빈 곳 메우기 1차 2026-12-05). 에이전트는 이 함수가 아니라 editWorkflowFields(characterPrompts 칸 통째 보관)로 기록"
+    "note": "기본 캐릭터 프롬프트 순서 — preset_edit 의 character_order(화면의 reorderBaseCharacterPrompts 와 같은 자료, 빈 곳 메우기 1차 2026-12-05)·characters(목록 순서 = 화면 순서, 2026-12-12 묶음 6). 에이전트는 이 함수가 아니라 editWorkflowFields(characterPrompts 칸 통째 보관)로 기록"
   },
   "undo:editCharacterPresets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). image_attach 의 캐릭터 프리셋 대표 이미지·레퍼런스 붙이기도 한 호출 = 이 기록 1항목(agentImageAttachApp). image_attach 의 edit_references(이미 붙은 레퍼런스의 종류·세기·켬끔)와 prompt_replace 의 캐릭터 프리셋 글 칸도 같은 기록(빈 곳 메우기 1차 2026-12-05). 삭제·이지 모드 적용은 하지 않음"
+    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). image_attach 의 캐릭터 프리셋 대표 이미지·레퍼런스 붙이기도 한 호출 = 이 기록 1항목(agentImageAttachApp). image_attach 의 edit_references(이미 붙은 레퍼런스의 종류·세기·켬끔)와 prompt_replace 의 캐릭터 프리셋 글 칸도 같은 기록(빈 곳 메우기 1차 2026-12-05). image_attach 의 바이브 더하기·고치기(2026-12-10)와 레퍼런스·바이브 빼기(remove_references·remove_vibes — 목록 항목만, 파일은 남음, 2026-12-12)도 같은 기록. 프리셋 삭제·이지 모드 적용은 하지 않음"
   },
   "undo:editPieceGroups": {
     "by": "piece_edit",
@@ -1073,7 +1080,7 @@
   "undo:editWorkflowFields": {
     "by": "preset_edit",
     "partial": true,
-    "note": "프롬프트 칸과 샘플링 칸(preset_edit 의 settings — 지금 모델 계열의 값만, 2026-12-06 묶음 4)·새 씬 해상도(new_scene_resolution, 같은 기록). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기·종류·세기·켬끔 고치기를 같은 기록으로(agentImageAttachApp), preset_edit 의 character_order(기본 캐릭터 순서)도 이 기록(빈 곳 메우기 1차 2026-12-05), preset_edit 의 seed(그 작업 종류의 공용 시드 shared.seed, 2026-12-06)도 이 기록"
+    "note": "프롬프트 칸과 샘플링 칸(preset_edit 의 settings — 지금 모델 계열의 값만, 2026-12-06 묶음 4)·새 씬 해상도(new_scene_resolution, 같은 기록). image_attach 가 공용 설정의 레퍼런스 칸(characterReferences)에 더하기·종류·세기·켬끔 고치기를, 바이브 칸(vibes)에 더하기·고치기를, 두 칸의 빼기(remove_references·remove_vibes — 목록 항목만, 파일은 남음, 2026-12-12)를 같은 기록으로(agentImageAttachApp), preset_edit 의 character_order(기본 캐릭터 순서)도 이 기록(빈 곳 메우기 1차 2026-12-05), preset_edit 의 characters(기본 캐릭터 프롬프트의 추가·삭제·켬끔·위치·순서를 통째로 — 화면 캐릭터 프롬프트 편집기와 같은 조작, 적용된 캐릭터 프리셋 항목은 위치·순서만, 2026-12-12 묶음 6)도 이 기록, preset_edit 의 seed(그 작업 종류의 공용 시드 shared.seed, 2026-12-06)도 이 기록"
   },
   "undo:groupProjectFolderOps": {
     "by": "project_folder",
@@ -1110,7 +1117,7 @@
   "undo:recordSceneTemplateImport": {
     "by": "scene_arrange",
     "partial": true,
-    "note": "씬 템플릿에서 불러오기(묶음 3 파트 3-8 add_from_template — 번호 붙이기·건너뛰기만, 「기존 씬 덮어쓰기」(표 A6)는 없음. 기록은 scene_arrange 의 recordScenesCreated 묶음)"
+    "note": "씬 템플릿에서 불러오기(묶음 3 파트 3-8, 묶음 6 갈래 B 에서 add_from 으로 이름을 바꾸고 일반 프로젝트까지 — 번호 붙이기·건너뛰기만, 「기존 씬 덮어쓰기」(표 A6)는 없음. 기록은 scene_arrange 의 recordScenesCreated 묶음)"
   },
   "undo:recordScenesCreated": {
     "by": "scene_arrange",

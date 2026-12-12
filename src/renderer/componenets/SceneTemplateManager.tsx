@@ -19,6 +19,7 @@ import {
   projectDeleteResultText,
 } from '../models/deleteFlowRules';
 import { deleteProjectRecorded } from '../models/projectDeleteUndo';
+import { renameProjectRecorded } from '../models/projectFolderUndo';
 import { recordSceneTemplateImport } from '../models/sceneImportUndo';
 import { PROJECT_RETENTION_DAYS } from '../models/TrashService';
 import { saveJsonFile } from '../models/exportUtil';
@@ -121,12 +122,12 @@ const SceneTemplateManager = observer(({ onClose }: { onClose: () => void }) => 
         appState.pushMessage('씬 템플릿 프로젝트를 불러올 수 없습니다.', 'error');
         return;
       }
-      // renameProject 캐스케이드가 sceneNames/hiddenNames 를 함께 이관한다
-      await sessionService.renameProject(old, newName);
+      // renameProject 캐스케이드가 sceneNames/hiddenNames 를 함께 이관한다. 실제로 바뀌었을 때만 전역 되돌리기 한 항목(2026-12-12)
+      const renamed = await renameProjectRecorded(old, newName, { sceneTemplate: true });
       const loaded = sessionService.getLoaded(newName);
       if (loaded) loaded.name = newName;
       setEditing((cur) => (cur === old ? null : cur));
-      appState.pushMessage('씬 템플릿 이름이 변경되었습니다.');
+      if (renamed) appState.pushMessage('씬 템플릿 이름이 변경되었습니다.');
     } catch (e: any) {
       appState.pushMessage(
         nameErrorMessage(e, 'project', newName, '이름 변경에 실패했습니다.'),

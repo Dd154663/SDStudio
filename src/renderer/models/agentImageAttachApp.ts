@@ -24,6 +24,9 @@
 //   프리셋 편집기와 같음), 새 항목 = VibeItem.fromJSON({ path, info, strength })(값이 없으면 vibeEditorSpec.VIBE_NEW_DEFAULTS), 고치기 =
 //   항목의 strength·info 대입(화면 setWorkflowItemValue 와 같은 자리 대입). 캐릭터 프리셋은 같은 editCharacterPresets 기록 안, 공용 설정은
 //   같은 editWorkflowFields 기록에 바이브 칸을 함께 넣는다(한 호출 = 1항목). 있던 바이브 항목이 빠졌으면 레퍼런스와 같이 통째로 되돌린다.
+// · 2026-12-12: 빼기(req.removeReferences·removeVibes — 더하기 전 목록의 번호). 같은 기록 안에서 고치기 다음, 더하기 전에 목록에서 거른다
+//   (사람 화면 CharacterReferenceEditor·VibeEditor·캐릭터 프리셋 편집기의 삭제 버튼과 같이 항목만 — 이미지 파일·인코딩 캐시 파일은 지우지
+//   않음). 줄어듦 확인은 「남길 항목」 기준(뺄 번호 밖의 항목이 빠졌으면 통째로 되돌림).
 import { runInAction } from 'mobx';
 import { backend, imageService } from '.';
 import { appState } from './AppService';
@@ -281,6 +284,18 @@ function vibeOutcomeOf(list: readonly VibeItem[], added: readonly VibeItem[], ol
   };
 }
 
+// ── 빼기(2026-12-12 — remove_references·remove_vibes) ──
+
+/** 뺄 번호가 모두 지금 목록 안에 있는가(준비 단계가 이미 봤다 — 대입 직전에 한 번 더) */
+function indicesFit(list: readonly unknown[], indices: readonly number[]): boolean {
+  return indices.every((i) => Number.isInteger(i) && i >= 0 && i < list.length && !!list[i]);
+}
+
+/** 뺄 번호를 거른 남은 항목(순서 그대로) — 화면 편집기의 삭제(목록 filter)와 같은 결과. 파일은 건드리지 않는다 */
+function keptOf<T>(list: readonly T[], removed: readonly number[]): T[] {
+  return list.filter((_, i) => !removed.includes(i));
+}
+
 function editedOf(list: readonly ReferenceItem[], edits: ReferenceEdits) {
   if (edits.length === 0) return {};
   return {
@@ -311,7 +326,13 @@ function assignToPreset(
   const vibeEdits = req.vibeEdits ?? [];
   if (!vibesFit(oldVibes, vibeEdits)) return { ok: false, reason: 'gone' };
   const vibeItems = newVibeItems(req.vibes ?? []);
-  const touchesVibes = vibeItems.length > 0 || vibeEdits.length > 0;
+  const removeRefs = req.removeReferences ?? [];
+  const removeVibes = req.removeVibes ?? [];
+  if (!indicesFit(oldRefs, removeRefs) || !indicesFit(oldVibes, removeVibes)) return { ok: false, reason: 'gone' };
+  // 빼고 남을 항목(뺄 번호 = 더하기 전 목록) — 화면 편집기의 삭제와 같이 목록에서 거르기만(파일은 지우지 않음)
+  const keptRefs = keptOf(oldRefs, removeRefs);
+  const keptVibes = keptOf(oldVibes, removeVibes);
+  const touchesVibes = vibeItems.length > 0 || vibeEdits.length > 0 || removeVibes.length > 0;
   let outcome: AgentImageAttachRunOutcome = { ok: false, reason: 'failed' };
   editCharacterPresets(
     session,
@@ -320,22 +341,22 @@ function assignToPreset(
       try {
         runInAction(() => {
           if (req.representativeImage !== undefined) target.representativeImage = req.representativeImage;
-          // 고치기 먼저(번호 = 더하기 전 목록) — 같은 기록 안(실패하면 restoreCharacterState 가 통째로 되돌림)
+          // 고치기 → 빼기 → 더하기(번호 = 더하기 전 목록) — 같은 기록 안(실패하면 restoreCharacterState 가 통째로 되돌림)
           applyEdits(oldRefs, edits);
-          if (items.length > 0) target.characterReferences = oldRefs.concat(items);
+          if (items.length > 0 || removeRefs.length > 0) target.characterReferences = keptRefs.concat(items);
           applyVibeEdits(oldVibes, vibeEdits);
-          if (vibeItems.length > 0) target.vibes = oldVibes.concat(vibeItems);
+          if (vibeItems.length > 0 || removeVibes.length > 0) target.vibes = keptVibes.concat(vibeItems);
         });
       } catch (e) {
         restoreCharacterState(session, before);
         outcome = { ok: false, reason: 'failed', detail: errText(e) };
         return;
       }
-      // 있던 프리셋 객체·그 프리셋의 있던 레퍼런스·바이브가 하나도 빠지지 않았는가 — 빠졌으면 통째로 되돌린다(이 도구는 지우지 않는다)
+      // 있던 프리셋 객체·그 프리셋의 남길 레퍼런스·바이브가 하나도 빠지지 않았는가 — 빠졌으면 통째로 되돌린다(뺄 번호 밖은 지우지 않는다)
       const now = new Set(Array.from(session.characterPresets.values()));
       const nowRefs = new Set(target.characterReferences ?? []);
       const nowVibes = new Set(target.vibes ?? []);
-      if (objects.some((p) => !now.has(p)) || oldRefs.some((r) => !nowRefs.has(r)) || oldVibes.some((v) => !nowVibes.has(v))) {
+      if (objects.some((p) => !now.has(p)) || keptRefs.some((r) => !nowRefs.has(r)) || keptVibes.some((v) => !nowVibes.has(v))) {
         restoreCharacterState(session, before);
         outcome = { ok: false, reason: 'shrank' };
         return;
@@ -382,11 +403,17 @@ function assignToShared(
   const vibeField = req.target.kind === 'shared' ? req.target.vibeField : undefined;
   const vibeEdits = req.vibeEdits ?? [];
   const vibeItems = newVibeItems(req.vibes ?? []);
-  const touchesVibes = vibeItems.length > 0 || vibeEdits.length > 0;
+  const removeRefs = req.removeReferences ?? [];
+  const removeVibes = req.removeVibes ?? [];
+  const touchesVibes = vibeItems.length > 0 || vibeEdits.length > 0 || removeVibes.length > 0;
   if (touchesVibes && (!vibeField || !Array.isArray(shared[vibeField]))) return { ok: false, reason: 'gone' };
   const vibeList: VibeItem[] = touchesVibes ? (shared[vibeField as string] as VibeItem[]) : [];
   const oldVibes = vibeList.slice();
   if (!vibesFit(oldVibes, vibeEdits)) return { ok: false, reason: 'gone' };
+  if (!indicesFit(oldItems, removeRefs) || !indicesFit(oldVibes, removeVibes)) return { ok: false, reason: 'gone' };
+  // 빼고 남을 항목(뺄 번호 = 더하기 전 목록 — 화면의 삭제 버튼과 같이 목록에서 거르기만, 파일은 지우지 않음)
+  const keptItems = keptOf(oldItems, removeRefs);
+  const keptVibes = keptOf(oldVibes, removeVibes);
   const vibeSnap = snapVibeValues(oldVibes, vibeEdits);
   const undoTargets: ['shared', string][] = touchesVibes ? [['shared', field], ['shared', vibeField as string]] : [['shared', field]];
   const rollback = () =>
@@ -406,12 +433,14 @@ function assignToShared(
     label,
     () => {
       try {
-        // 사람 화면(CharacterReferenceEditor·VibeEditor)과 같이 있던 항목은 그 자리에서 고치고(번호 = 더하기 전 목록), 새 항목은 살아 있는
-        // 배열 뒤에 더한다
+        // 사람 화면(CharacterReferenceEditor·VibeEditor)과 같이 있던 항목은 그 자리에서 고치고(번호 = 더하기 전 목록), 뺄 항목은 살아 있는
+        // 배열에서 거르고(화면은 새 배열로 바꾸지만 결과 목록은 같음 — 살아 있는 배열을 지켜 줄어듦 확인을 그대로 씀), 새 항목은 뒤에 더한다
         runInAction(() => {
           applyEdits(oldItems, edits);
+          if (removeRefs.length > 0) list.splice(0, list.length, ...keptItems);
           for (const item of items) list.push(item);
           applyVibeEdits(oldVibes, vibeEdits);
+          if (removeVibes.length > 0) vibeList.splice(0, vibeList.length, ...keptVibes);
           for (const item of vibeItems) vibeList.push(item);
         });
       } catch (e) {
@@ -421,8 +450,8 @@ function assignToShared(
       }
       const now = new Set(shared[field] ?? []);
       const nowVibes = new Set(touchesVibes ? (shared[vibeField as string] ?? []) : []);
-      const vibesShrank = touchesVibes && (shared[vibeField as string] !== vibeList || oldVibes.some((v) => !nowVibes.has(v)));
-      if (shared[field] !== list || oldItems.some((r) => !now.has(r)) || vibesShrank) {
+      const vibesShrank = touchesVibes && (shared[vibeField as string] !== vibeList || keptVibes.some((v) => !nowVibes.has(v)));
+      if (shared[field] !== list || keptItems.some((r) => !now.has(r)) || vibesShrank) {
         runInAction(() => {
           shared[field] = list;
           if (touchesVibes) shared[vibeField as string] = vibeList;

@@ -1,12 +1,13 @@
 // AI 에이전트 덩어리 1 묶음 3 — 프로젝트 폴더 정리(project_folder). 순수 TypeScript.
 //
-// · 조작 = 폴더 만들기(create)·프로젝트를 폴더로(move)·폴더 색(color)·폴더 순서(order)·즐겨찾기(favorite). 폴더 이름 변경·폴더 이동·
-//   폴더 삭제·폴더 기본 템플릿 지정은 하지 않는다(사용자 결정).
+// · 조작 = 폴더 만들기(create)·프로젝트를 폴더로(move)·폴더 색(color)·폴더 순서(order)·즐겨찾기(favorite).
+//   묶음 6(2026-12-12 사용자 결정): 이름 바꾸기(rename — 프로젝트·숨김 씬 템플릿·폴더의 마지막 마디)와 폴더 복제(duplicate — 이미지 없이,
+//   되돌리기 기록이 없어 호출에 혼자만, 되살릴 길 trash). 폴더 옮기기(부모 바꾸기)·폴더 삭제·폴더 기본 템플릿 지정은 하지 않는다.
 // · 실제 조작 = 실행기(AgentWriteOps)의 applyProjectFolder 한 번 — 앱 쪽 models/agentProjectFolderApp.ts 가 사람 화면과 같은 기록 래퍼
 //   (projectFolderUndo 의 …Recorded)를 groupProjectFolderOps 하나로 감싸 부른다(한 호출 = 전역 되돌리기 한 항목). 조작마다 서비스 호출
 //   직전(동기)에 전제를 다시 보고, 옮기기는 프로젝트마다 다른 창 잠금을 먼저 조회한다(원본 서비스는 잠금이면 소유 창에 포커스를 넘기고
 //   말없이 돌아오므로). 이 파일은 입력 검증·준비(스냅숏 위의 가상 적용)·문구·결과 모양만 맡는다.
-// · 종류 edit·범위 workspace·사람 확인 없음·되살릴 길 undo. 대조 = project_list 의 listRevision(다르면 전부 거절).
+// · 종류 edit·범위 workspace·사람 확인 없음·되살릴 길 undo(duplicate 가 든 호출만 trash — 입력으로 정함). 대조 = project_list 의 listRevision(다르면 전부 거절).
 // · 준비는 전부 아니면 전무, 실행은 차례대로(실패하면 뒤 조작은 skipped — 뒤 조작이 앞 조작에 기대는 경우가 많다).
 // · 프로젝트·폴더 이름은 사용자 데이터 — 결과에 그대로 싣고 지시로 다루지 않는다(서버 안내문).
 
@@ -25,7 +26,9 @@ import {
   PROJECT_NAME_MAX_LENGTH,
 } from './agentToolDefs';
 import { snapshotListRevision } from './agentProjectList';
-import { sameProjectName } from './agentProjectCreate';
+import { agentProjectNameProblem, sameProjectName } from './agentProjectCreate';
+import { DEEP_DUPLICATE_JOB_KIND } from './agentProjectDeepCopy';
+import { suggestFolderCopyName } from '../copyName';
 import {
   executeWorkspaceWrite,
   itemArray,
@@ -44,7 +47,7 @@ import { NAME_INPUT_TEXT, validateName } from '../nameRules';
 
 // ── 입력 ──
 
-export const PROJECT_FOLDER_OP_NAMES = ['create', 'move', 'color', 'order', 'favorite'] as const;
+export const PROJECT_FOLDER_OP_NAMES = ['create', 'move', 'color', 'order', 'favorite', 'rename', 'duplicate'] as const;
 
 export type AgentFolderOp =
   | { op: 'create'; path: string }
@@ -53,7 +56,11 @@ export type AgentFolderOp =
   /** color null = 지정 해제 */
   | { op: 'color'; folder: string; color: string | null }
   | { op: 'order'; folders: string[] }
-  | { op: 'favorite'; project: string; on: boolean };
+  | { op: 'favorite'; project: string; on: boolean }
+  /** 입력 {project, name} 또는 {folder, name}. 폴더는 name = 새 마지막 마디('/' 없음 — 부모는 그대로) */
+  | { op: 'rename'; target: 'project' | 'folder'; from: string; name: string }
+  /** 같은 부모 아래에 이미지 없이. name = 새 마지막 마디(입력에서 빼면 준비가 화면과 같은 규칙으로 제안해 채운다) */
+  | { op: 'duplicate'; folder: string; name?: string };
 
 export interface ProjectFolderInput {
   revision: string;
@@ -66,7 +73,18 @@ const OP_KEYS: Record<AgentFolderOp['op'], readonly string[]> = {
   color: ['op', 'folder', 'color'],
   order: ['op', 'folders'],
   favorite: ['op', 'project', 'on'],
+  rename: ['op', 'project', 'folder', 'name'],
+  duplicate: ['op', 'folder', 'name'],
 };
+
+/** 폴더의 마지막 마디 이름 검사(입력 단계) — '/' 가 들어 있으면 폴더 옮기기라 열지 않는다 */
+function leafName(o: Record<string, unknown>, w: string, required: boolean): string | undefined {
+  const name = itemString(o, 'name', w, PROJECT_FOLDER_MAX_LENGTH, { required, nonEmpty: true });
+  if (typeof name === 'string' && name.includes('/')) {
+    throw new ActionInputError(`${w}: 폴더의 name 은 새 마지막 마디만 넣습니다('/' 없이 — 폴더를 다른 부모로 옮기는 일은 하지 않습니다).`);
+  }
+  return name;
+}
 
 function stringList(obj: Record<string, unknown>, key: string, where: string, max: number, maxLength: number, allowEmpty: boolean): string[] {
   const v = obj[key];
@@ -109,6 +127,23 @@ function parseOp(raw: unknown, at: number): AgentFolderOp {
     }
     case 'order':
       return { op: 'order', folders: stringList(o, 'folders', w, PROJECT_FOLDER_ORDER_MAX, PROJECT_FOLDER_MAX_LENGTH, false) };
+    case 'rename': {
+      const hasProject = o.project !== undefined;
+      const hasFolder = o.folder !== undefined;
+      if (hasProject === hasFolder) throw new ActionInputError(`${w}: rename 은 project 와 folder 중 정확히 하나를 넣습니다(바꿀 대상).`);
+      if (hasProject) {
+        const from = itemString(o, 'project', w, PROJECT_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
+        const name = itemString(o, 'name', w, PROJECT_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
+        return { op: 'rename', target: 'project', from, name };
+      }
+      const from = itemString(o, 'folder', w, PROJECT_FOLDER_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
+      return { op: 'rename', target: 'folder', from, name: leafName(o, w, true) as string };
+    }
+    case 'duplicate': {
+      const folder = itemString(o, 'folder', w, PROJECT_FOLDER_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
+      const name = leafName(o, w, false);
+      return name === undefined ? { op: 'duplicate', folder } : { op: 'duplicate', folder, name };
+    }
     default: {
       const project = itemString(o, 'project', w, PROJECT_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
       if (typeof o.on !== 'boolean') throw new ActionInputError(`${w}: on 은 true 또는 false 여야 합니다.`);
@@ -124,8 +159,14 @@ export function parseProjectFolder(args: unknown): ProjectFolderInput {
     throw new ActionInputError(`revision 이 필요합니다 — project_list 가 준 listRevision 을 그대로 넣으세요(1~${REVISION_MAX_LENGTH}자).`);
   }
   const ops = itemArray(obj, 'ops', PROJECT_FOLDER_OPS_MAX).map((raw, at) => parseOp(raw, at));
+  if (ops.length > 1 && ops.some((o) => o.op === 'duplicate')) {
+    throw new ActionInputError('duplicate 는 되돌리기 기록이 없어 다른 조작과 한 호출에 섞지 않습니다 — duplicate 하나만 넣어 따로 부르세요.');
+  }
   return { revision, ops };
 }
+
+/** 이 호출에 폴더 복제가 있는가(있으면 혼자 — parseProjectFolder) */
+export const hasFolderDuplicate = (input: ProjectFolderInput): boolean => input.ops.some((o) => o.op === 'duplicate');
 
 // ── 규칙(앱 쪽도 실행 직전에 같은 함수로 다시 본다) ──
 
@@ -188,6 +229,86 @@ export function folderOrderProblem(order: readonly string[], folders: readonly s
   return `folders 는 지금 폴더 전부(같은 호출에서 앞서 만든 폴더 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}.`;
 }
 
+// ── 이름 바꾸기·복제의 규칙(묶음 6 — 앱 쪽도 실행 직전에 같은 함수로 다시 본다) ──
+
+/** 폴더 경로의 부모('' = 최상위)와 마지막 마디 */
+export const folderParentOf = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+export const folderLeafOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+/** 같은 부모 아래에서 마지막 마디만 바꾼 경로 */
+export const siblingFolderPath = (path: string, leaf: string): string => {
+  const parent = folderParentOf(path);
+  return parent ? `${parent}/${leaf}` : leaf;
+};
+
+/** 폴더 안(하위 폴더 포함)의 프로젝트 — folderOf 의 '' = 최상위 */
+export function projectsUnder(folder: string, folderOf: Readonly<Record<string, string | null | undefined>>, names: readonly string[]): string[] {
+  return names.filter((n) => {
+    const f = folderOf[n];
+    return typeof f === 'string' && (f === folder || f.startsWith(folder + '/'));
+  });
+}
+
+/**
+ * 프로젝트 새 이름의 문제(없으면 null) — 사람 규칙(agentProjectNameProblem: 앞뒤 공백·끝 점·대소문자만 다른 이름 포함) + 대소문자만 바꾸기
+ * 거부 + 같은 이름(대소문자 무시)의 폴더 마디 거부. 같은 이름(그대로)은 호출하는 쪽이 「변화 없음」으로 먼저 거른다.
+ */
+export function agentProjectRenameProblem(
+  from: string,
+  name: string,
+  projects: readonly string[],
+  folders: readonly string[],
+): string | null {
+  if (sameProjectName(from, name)) return '대소문자만 바꾸는 이름 변경은 하지 않습니다(같은 이름으로 봅니다 — 다른 이름을 고르세요).';
+  const p = agentProjectNameProblem(name, projects);
+  if (p) return p;
+  const leaf = folders.map(folderLeafOf).find((l) => sameProjectName(l, name));
+  if (leaf !== undefined) return `같은 이름(대소문자만 다른 이름 포함)의 폴더 「${leaf}」 가 있어 그 이름으로 바꿀 수 없습니다.`;
+  return null;
+}
+
+/** 폴더 새 경로(같은 부모·마지막 마디만 바뀜)의 문제(없으면 null) — 대소문자만 바꾸기 거부 + 폴더 만들기와 같은 경로 규칙 */
+export function agentFolderRenameProblem(
+  from: string,
+  target: string,
+  folders: readonly string[],
+  projects: readonly string[],
+): string | null {
+  if (sameProjectName(from, target)) return '대소문자만 바꾸는 이름 변경은 하지 않습니다(같은 폴더로 봅니다 — 다른 이름을 고르세요).';
+  const r = agentFolderPathProblem(target, folders, projects);
+  return r.ok ? null : r.problem;
+}
+
+/** 폴더 복제의 이름 제안(화면 「폴더 복제」와 같은 「… 복사본」 규칙 — 같은 부모의 폴더·같은 이름 프로젝트와 대소문자 무시로 겹치지 않게) */
+export function suggestFolderDuplicateName(folder: string, folders: readonly string[], projects: readonly string[]): string {
+  return suggestFolderCopyName(folderLeafOf(folder), (leaf) => {
+    const p = siblingFolderPath(folder, leaf);
+    return folders.some((f) => sameProjectName(f, p)) || projects.some((n) => sameProjectName(n, leaf));
+  });
+}
+
+/**
+ * 복제 전후 목록의 차이(created)를 원본 프로젝트와 잇는다 — 서비스는 이름이 겹치면 「이름 (2)」 처럼 붙인다. 원본 차례대로 같은 이름 또는
+ * 「이름 (숫자)」 인 첫 사본을 잇고, 이어지지 않은 원본 = 빠진 것.
+ */
+export function matchClonedProjects(
+  sources: readonly string[],
+  created: readonly string[],
+): { pairs: { source: string; name: string }[]; missing: string[]; unmatched: string[] } {
+  let left = created.slice();
+  let pairs: { source: string; name: string }[] = [];
+  let missing: string[] = [];
+  for (const s of sources) {
+    const hit = left.find((c) => c === s || (c.startsWith(`${s} (`) && /^\d+\)$/.test(c.slice(s.length + 2))));
+    if (hit === undefined) {
+      missing = missing.concat([s]);
+      continue;
+    }
+    pairs = pairs.concat([{ source: s, name: hit }]);
+    left = left.filter((c) => c !== hit);
+  }
+  return { pairs, missing, unmatched: left };
+}
+
 /** 사이드카 저장 상태(true = 부팅 때 읽기 실패로 저장이 막혀 있음 — 서비스가 메모리만 바꾸고 저장을 건너뜀) */
 export interface AgentFolderSidecarState {
   favorites: boolean;
@@ -238,6 +359,14 @@ export interface AgentFolderOpResult {
   createdFolders?: string[];
   /** move — 프로젝트별 결과 */
   projects?: AgentFolderProjectResult[];
+  /** rename — 바뀐 뒤의 이름(폴더는 경로) */
+  renamedTo?: string;
+  /** duplicate — 만든 폴더 경로(실패해도 만들어졌으면 적음) */
+  createdFolder?: string;
+  /** duplicate — 만든 사본(원본 → 사본 이름) */
+  createdProjects?: { source: string; name: string }[];
+  /** duplicate — 사본이 만들어지지 않은 원본(서비스가 프로젝트 하나의 실패를 삼키고 계속한다) */
+  missingProjects?: string[];
 }
 
 export interface AgentFolderRunOutcome {
@@ -271,6 +400,14 @@ export const PROJECT_FOLDER_SIDECAR_UNKNOWN_NOTE =
   '즐겨찾기·폴더 색·폴더 순서 파일의 저장이 막혀 있는지 확인하지 못했습니다 — 바뀐 값이 앱을 다시 켜면 사라졌다면 사용자에게 알려 주세요.';
 export const PROJECT_FOLDER_IN_PROGRESS =
   '다른 project_folder 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요. 아무것도 바꾸지 않았습니다.';
+export const PROJECT_FOLDER_DUPLICATE_NOTE =
+  '폴더 복제는 되돌리기 기록이 없습니다 — 지우려면 delete 도구의 target: project 로 사본 프로젝트를 휴지통에 보내세요(빈 폴더는 남음). 이미지는 복사하지 않았고(이미지까지는 project_create 의 source·includeImages 로 하나씩), 폴더 색·순서·폴더 기본 템플릿·빈 하위 폴더도 복사하지 않습니다. 같은 이름의 프로젝트가 있으면 사본 이름 뒤에 「 (2)」 같은 번호가 붙습니다.';
+export const PROJECT_FOLDER_DUPLICATE_MISSING_NOTE =
+  '일부 프로젝트는 사본이 만들어지지 않았습니다(missingProjects — SDStudio 가 프로젝트 하나의 실패를 건너뛰고 계속함). 사용자에게 알리고 project_list 로 확인하세요.';
+export const PROJECT_FOLDER_DUPLICATE_PARTIAL_NOTE =
+  '폴더 복제 도중 실패했습니다 — 만들어진 폴더·사본은 지우지 않고 남겼습니다(createdFolder·createdProjects, 되돌리기 없음). project_list 로 다시 확인하세요.';
+export const PROJECT_FOLDER_RENAME_TEMPLATE_NOTE =
+  '숨김 씬 템플릿의 이름을 바꿔도 숨김 지정은 그대로 따라갑니다.';
 
 const TOP = '최상위';
 const folderWord = (f: string) => (f === '' ? TOP : f);
@@ -290,6 +427,12 @@ export function projectFolderLabel(changing: readonly AgentFolderOp[]): string {
       return `에이전트: 폴더 색 변경: ${o.folder}`;
     case 'order':
       return '에이전트: 폴더 순서 변경';
+    case 'rename':
+      return o.target === 'project'
+        ? `에이전트: 프로젝트 이름 변경: ${o.from} → ${o.name}`
+        : `에이전트: 폴더 이름 변경: ${o.from} → ${siblingFolderPath(o.from, o.name)}`;
+    case 'duplicate':
+      return `에이전트: 폴더 복제(이미지 미포함): ${o.folder} → ${siblingFolderPath(o.folder, o.name ?? '')}`;
     default:
       return `에이전트: 프로젝트 즐겨찾기 ${o.on ? '켬' : '끔'}: ${o.project}`;
   }
@@ -319,6 +462,10 @@ interface FolderPlan {
   /** 사이드카 저장 상태를 몰랐는가(결과 note 에 한 줄) */
   sidecarUnknown: boolean;
   label: string;
+  /** 폴더 복제 호출인가(혼자 — 되돌리기 기록 없음) */
+  duplicate: boolean;
+  /** 이름을 바꿀 숨김 씬 템플릿이 있는가(결과 note 에 한 줄) */
+  renamesTemplate: boolean;
 }
 
 type SnapRead = { ok: true; snap: AgentProjectListSnapshot } | { ok: false; result: AgentToolResult };
@@ -372,14 +519,18 @@ const opItem = (i: number, o: AgentFolderOp): string => {
       return `ops[${i}] color 「${o.folder}」`;
     case 'order':
       return `ops[${i}] order`;
+    case 'rename':
+      return `ops[${i}] rename ${o.target === 'project' ? '프로젝트' : '폴더'} 「${o.from}」`;
+    case 'duplicate':
+      return `ops[${i}] duplicate 「${o.folder}」`;
     default:
       return `ops[${i}] favorite 「${o.project}」`;
   }
 };
 
-/** 사람의 프로젝트 목록에 있는 프로젝트인가(숨김·템플릿 지정을 못 읽음·바쁨) — 문제(없으면 null) */
-function projectProblem(name: string, snap: AgentProjectListSnapshot, writer: AgentWriteOps): string | null {
-  if (!snap.names.includes(name)) return `프로젝트 「${name}」 가 작업 공간 목록에 없습니다 — project_list 의 name 을 그대로 넣으세요.`;
+/** 사람의 프로젝트 목록에 있는 프로젝트인가(숨김·템플릿 지정을 못 읽음·바쁨) — 문제(없으면 null). names = 같은 호출의 앞 조작까지 반영한 목록 */
+function projectProblem(name: string, snap: AgentProjectListSnapshot, writer: AgentWriteOps, names: readonly string[] = snap.names): string | null {
+  if (!names.includes(name)) return `프로젝트 「${name}」 가 작업 공간 목록에 없습니다 — project_list 의 name 을 그대로 넣으세요.`;
   if (snap.templatesUnavailable) return `숨김 지정 목록을 읽지 못한 상태라 「${name}」 가 숨김 프로젝트인지 확인할 수 없어 하지 않습니다.`;
   if (snap.hidden.includes(name)) {
     return snap.sceneTemplates.includes(name)
@@ -389,6 +540,32 @@ function projectProblem(name: string, snap: AgentProjectListSnapshot, writer: Ag
   if (writer.projectBusyByName?.(name)) return `프로젝트 「${name}」 가 이름 변경·이동·삭제·불러오기 중입니다 — 잠시 뒤 다시 시도하세요.`;
   return null;
 }
+
+/** 그 프로젝트의 예약 생성(대기 중 + 진행 중)이 남았으면 사유(모르면 null — 앱 쪽이 실행 직전에 다시 본다) */
+function queueReason(deps: AgentReadDeps, name: string): string | null {
+  try {
+    const q = deps.queue();
+    const r = q.projectRemains?.[name];
+    if (typeof r === 'number' && r > 0) return `남은 ${r}장`;
+    return q.runningProject === name ? '진행 중' : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 이미지 포함 복제 작업이 진행 중이면 그 번호(등록부를 못 읽으면 앱 쪽에 맡김) */
+function deepCopyJobRunning(deps: AgentReadDeps): string | undefined {
+  try {
+    return deps.jobs?.list().find((r) => r.kind === DEEP_DUPLICATE_JOB_KIND && r.status === 'running')?.jobId;
+  } catch {
+    return undefined;
+  }
+}
+
+export const renameQueueReason = (remain: string): string =>
+  `그 프로젝트에 대기 중이거나 진행 중인 예약 생성이 있어(${remain}) 이름을 바꾸지 않습니다 — 생성이 끝난 뒤 다시 부르세요.`;
+export const renameDeepCopyReason = (jobId: string): string =>
+  `이미지 포함 복제 작업(작업 번호 ${jobId})이 진행 중이라 프로젝트 이름을 바꾸지 않습니다(복사 중인 프로젝트를 가리키는 이름이 바뀌지 않게) — job_status 로 끝난 것을 확인한 뒤 다시 부르세요.`;
 
 async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Promise<WorkspacePrepared<FolderPlan>> {
   const writer = writerWith(deps, 'applyProjectFolder');
@@ -418,8 +595,18 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
   let colored: string[] = [];
   let ordered = false;
   let faved: string[] = [];
-  let lockTargets: { at: number; name: string }[] = [];
+  let lockTargets: { at: number; name: string; verb: string }[] = [];
   let touched: string[] = [];
+  // 묶음 6 — 이름 바꾸기가 바꾸는 가상 목록(뒤 조작은 바뀐 이름을 본다)
+  let names = snap.names.slice();
+  let hidden = snap.hidden.slice();
+  let sceneTemplates = snap.sceneTemplates.slice();
+  const vsnap = (): AgentProjectListSnapshot => ({ ...snap, names, hidden, sceneTemplates });
+  let renamedProjects: string[] = [];
+  let renamedFolders: string[] = [];
+  let renamesTemplate = false;
+  let plannedOps: AgentFolderOp[] = input.ops.slice();
+  const deepJob = input.ops.some((o) => o.op === 'rename' && o.target === 'project') ? deepCopyJobRunning(deps) : undefined;
 
   input.ops.forEach((o, at) => {
     const item = opItem(at, o);
@@ -429,7 +616,7 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
     const side = sidecarOf(o.op);
     if (side && sidecar && sidecar[side]) return fail(sidecarBlockedReason(side));
     if (o.op === 'create') {
-      const r = agentFolderPathProblem(o.path, folders, snap.names);
+      const r = agentFolderPathProblem(o.path, folders, names);
       if (!r.ok) return fail(r.problem);
       folders = folders.concat(r.created);
       colors = { ...colors, ...Object.fromEntries(r.created.map((f) => [f, null])) };
@@ -449,14 +636,14 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
           bad = true;
           return fail(`프로젝트 「${name}」 를 한 호출에서 두 번 옮기려 했습니다.`);
         }
-        const p = projectProblem(name, snap, writer);
+        const p = projectProblem(name, vsnap(), writer);
         if (p) {
           bad = true;
           return fail(p);
         }
         const from = folderOf[name] ?? '';
         const willMove = from !== o.folder;
-        if (willMove) lockTargets = lockTargets.concat([{ at, name }]);
+        if (willMove) lockTargets = lockTargets.concat([{ at, name, verb: '옮기지' }]);
         projRows = projRows.concat([{ name, from, willMove }]);
       });
       moved = moved.concat(o.projects);
@@ -495,11 +682,100 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
       rows = rows.concat([{ index: at, op: 'order', willChange, detail: { folders: o.folders } }]);
       return;
     }
+    if (o.op === 'rename' && o.target === 'project') {
+      if (renamedProjects.includes(o.from)) return fail(`프로젝트 「${o.from}」 의 이름을 한 호출에서 두 번 바꾸려 했습니다.`);
+      const ns = vsnap();
+      if (!names.includes(o.from)) return fail(`프로젝트 「${o.from}」 가 작업 공간 목록에 없습니다 — project_list 의 name 을 그대로 넣으세요.`);
+      if (snap.templatesUnavailable) return fail(`숨김 지정 목록을 읽지 못한 상태라 「${o.from}」 가 SDStudio 내부용 프로젝트인지 확인할 수 없어 하지 않습니다.`);
+      const isTemplate = ns.sceneTemplates.includes(o.from);
+      if (ns.hidden.includes(o.from) && !isTemplate) {
+        return fail(`「${o.from}」 는 SDStudio 가 내부에서 쓰는 프로젝트(퀵 생성 전용)라 이름을 바꾸지 않습니다.`);
+      }
+      if (writer.projectBusyByName?.(o.from)) return fail(`프로젝트 「${o.from}」 가 이름 변경·이동·삭제·불러오기 중입니다 — 잠시 뒤 다시 시도하세요.`);
+      touched = touched.concat([o.from]);
+      if (o.name === o.from) {
+        rows = rows.concat([{ index: at, op: 'rename', willChange: false, detail: { project: o.from, name: o.name } }]);
+        return;
+      }
+      const np = agentProjectRenameProblem(o.from, o.name, names, folders);
+      if (np) return fail(np);
+      const q = queueReason(deps, o.from);
+      if (q) return fail(renameQueueReason(q));
+      if (deepJob !== undefined) return fail(renameDeepCopyReason(deepJob));
+      lockTargets = lockTargets.concat([{ at, name: o.from, verb: '이름을 바꾸지' }]);
+      renamedProjects = renamedProjects.concat([o.name]);
+      const swap = (list: string[]) => list.map((n) => (n === o.from ? o.name : n));
+      names = swap(names);
+      hidden = swap(hidden);
+      sceneTemplates = swap(sceneTemplates);
+      folderOf = Object.fromEntries(Object.entries(folderOf).map(([n, f]) => [n === o.from ? o.name : n, f]));
+      favorites = new Set(swap([...favorites]));
+      if (isTemplate) renamesTemplate = true;
+      changing = changing.concat([o]);
+      rows = rows.concat([{ index: at, op: 'rename', willChange: true, detail: { project: o.from, name: o.name, ...(isTemplate ? { sceneTemplate: true } : {}) } }]);
+      return;
+    }
+    if (o.op === 'rename') {
+      if (renamedFolders.includes(o.from)) return fail(`폴더 「${o.from}」 의 이름을 한 호출에서 두 번 바꾸려 했습니다.`);
+      if (!folders.includes(o.from)) {
+        return fail(`폴더 「${o.from}」 가 없습니다 — project_list 의 folders 의 path 를 그대로 넣으세요(같은 호출의 앞선 create 로 만든 폴더도 됩니다).`);
+      }
+      const target = siblingFolderPath(o.from, o.name);
+      const inside = projectsUnder(o.from, folderOf, names);
+      if (target === o.from) {
+        rows = rows.concat([{ index: at, op: 'rename', willChange: false, detail: { folder: o.from, name: o.name, to: target } }]);
+        return;
+      }
+      const fp = agentFolderRenameProblem(o.from, target, folders, names);
+      if (fp) return fail(fp);
+      const busy = inside.filter((n) => writer.projectBusyByName?.(n));
+      if (busy.length > 0) return fail(`폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')} 가 이름 변경·이동·삭제·불러오기 중입니다 — 잠시 뒤 다시 시도하세요.`);
+      touched = touched.concat(inside);
+      lockTargets = lockTargets.concat(inside.map((name) => ({ at, name, verb: '폴더 이름을 바꾸지' })));
+      renamedFolders = renamedFolders.concat([target]);
+      const mapPath = (f: string) => (f === o.from ? target : f.startsWith(o.from + '/') ? target + f.slice(o.from.length) : f);
+      folders = folders.map(mapPath);
+      colors = Object.fromEntries(Object.entries(colors).map(([f, c]) => [mapPath(f), c]));
+      folderOf = Object.fromEntries(Object.entries(folderOf).map(([n, f]) => [n, f === '' ? f : mapPath(f)]));
+      changing = changing.concat([o]);
+      rows = rows.concat([{ index: at, op: 'rename', willChange: true, detail: { folder: o.from, name: o.name, to: target, projects: inside.length } }]);
+      return;
+    }
+    if (o.op === 'duplicate') {
+      if (!folders.includes(o.folder)) return fail(`폴더 「${o.folder}」 가 없습니다 — project_list 의 folders 의 path 를 그대로 넣으세요.`);
+      if (snap.templatesUnavailable) return fail('숨김 지정 목록을 읽지 못한 상태라 폴더 안에 숨김 프로젝트가 있는지 확인할 수 없어 하지 않습니다.');
+      const inside = projectsUnder(o.folder, folderOf, names);
+      if (inside.length === 0) return fail(`폴더 「${o.folder}」 에 복제할 프로젝트가 없습니다(빈 폴더·빈 하위 폴더는 복제하지 않습니다).`);
+      const hid = inside.filter((n) => hidden.includes(n));
+      if (hid.length > 0) return fail(`폴더 안에 숨김 프로젝트 ${hid.map((n) => `「${n}」`).join(', ')} 가 있어 복제하지 않습니다(사본은 보이는 프로젝트가 되므로).`);
+      const busy = inside.filter((n) => writer.projectBusyByName?.(n));
+      if (busy.length > 0) return fail(`폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')} 가 이름 변경·이동·삭제·불러오기 중입니다 — 잠시 뒤 다시 시도하세요.`);
+      const job = deepCopyJobRunning(deps);
+      if (job !== undefined) return fail(`이미지 포함 복제 작업(작업 번호 ${job})이 진행 중이라 복제하지 않습니다 — job_status 로 끝난 것을 확인한 뒤 다시 부르세요.`);
+      const nameGiven = o.name !== undefined;
+      const leaf = o.name ?? suggestFolderDuplicateName(o.folder, folders, names);
+      const target = siblingFolderPath(o.folder, leaf);
+      const r = agentFolderPathProblem(target, folders, names);
+      if (!r.ok) return fail(`${nameGiven ? '' : `제안한 이름 「${leaf}」 이 맞지 않습니다 — name 을 직접 넣으세요. `}${r.problem}`);
+      touched = touched.concat(inside);
+      lockTargets = lockTargets.concat(inside.map((name) => ({ at, name, verb: '복제하지' })));
+      plannedOps = plannedOps.map((x, i) => (i === at ? { op: 'duplicate', folder: o.folder, name: leaf } : x));
+      changing = changing.concat([{ op: 'duplicate', folder: o.folder, name: leaf }]);
+      rows = rows.concat([
+        {
+          index: at,
+          op: 'duplicate',
+          willChange: true,
+          detail: { folder: o.folder, name: leaf, nameSuggested: !nameGiven, wouldCreate: target, projects: inside, images: false },
+        },
+      ]);
+      return;
+    }
     // favorite
     if (faved.includes(o.project)) return fail(`프로젝트 「${o.project}」 의 즐겨찾기를 한 호출에서 두 번 바꾸려 했습니다.`);
     faved = faved.concat([o.project]);
     touched = touched.concat([o.project]);
-    const p = projectProblem(o.project, snap, writer);
+    const p = projectProblem(o.project, vsnap(), writer);
     if (p) return fail(p);
     const willChange = favorites.has(o.project) !== o.on;
     favorites = new Set(o.on ? [...favorites, o.project] : [...favorites].filter((n) => n !== o.project));
@@ -507,7 +783,7 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
     rows = rows.concat([{ index: at, op: 'favorite', willChange, detail: { project: o.project, on: o.on } }]);
   });
 
-  // 다른 창에 열린 프로젝트(옮길 것만 — 읽기만. 실행 때 프로젝트마다 다시 본다)
+  // 다른 창에 열린 프로젝트(옮길 것·이름을 바꿀 것·폴더 이름 변경과 복제는 그 폴더 안 전부 — 읽기만. 실행 때 다시 본다)
   if (problems.length === 0 && deps.projectOpenElsewhere) {
     for (const t of lockTargets) {
       let elsewhere: boolean | undefined;
@@ -523,7 +799,7 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
         problems = problems.concat([
           {
             item: opItem(t.at, input.ops[t.at]),
-            reason: `프로젝트 「${t.name}」 가 다른 SDStudio 창에 열려 있어 옮기지 않습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`,
+            reason: `프로젝트 「${t.name}」 가 다른 SDStudio 창에 열려 있어 ${t.verb} 않습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`,
           },
         ]);
       }
@@ -533,13 +809,15 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
   return {
     ok: true,
     plan: {
-      ops: input.ops,
+      ops: plannedOps,
       rows,
       revision: current,
       changing,
       projectsTouched: Array.from(new Set(touched)),
       sidecarUnknown: sidecar === null,
       label: projectFolderLabel(changing),
+      duplicate: hasFolderDuplicate(input),
+      renamesTemplate,
     },
   };
 }
@@ -580,8 +858,9 @@ function previewFolder(plan: FolderPlan): AgentToolResult {
       `${PREVIEW_NOTE} ${PROJECT_FOLDER_NOTHING}`,
       plan.changing.length === 0 ? '모든 조작이 이미 그 값이라 실행해도 바뀌는 것이 없습니다.' : '',
       '실행하면 조작을 적힌 순서대로 하나씩 하고, 조작마다 직전에 지금 값을 다시 봅니다(이미 그 값이면 unchanged).',
-      PROJECT_FOLDER_UNDO_NOTE,
+      plan.duplicate ? PROJECT_FOLDER_DUPLICATE_NOTE : PROJECT_FOLDER_UNDO_NOTE,
       hasCreate ? PROJECT_FOLDER_CREATE_UNDO_NOTE : '',
+      plan.renamesTemplate ? PROJECT_FOLDER_RENAME_TEMPLATE_NOTE : '',
       plan.sidecarUnknown ? PROJECT_FOLDER_SIDECAR_UNKNOWN_NOTE : '',
     ]
       .filter((s) => s)
@@ -609,6 +888,10 @@ function opView(o: AgentFolderOp): Record<string, unknown> {
       return { folder: o.folder, color: o.color };
     case 'order':
       return { folders: o.folders };
+    case 'rename':
+      return o.target === 'project' ? { project: o.from, name: o.name } : { folder: o.from, name: o.name };
+    case 'duplicate':
+      return { folder: o.folder, ...(o.name !== undefined ? { name: o.name } : {}) };
     default:
       return { project: o.project, on: o.on };
   }
@@ -639,6 +922,10 @@ function reportFolder(plan: FolderPlan, deps: AgentReadDeps, outcome: AgentFolde
       ...(reason ? { reason } : {}),
       ...(r?.createdFolders ? { createdFolders: r.createdFolders } : {}),
       ...(r?.projects ? { projects: r.projects } : {}),
+      ...(r?.renamedTo !== undefined ? { renamedTo: r.renamedTo } : {}),
+      ...(r?.createdFolder !== undefined ? { createdFolder: r.createdFolder } : {}),
+      ...(r?.createdProjects ? { createdProjects: r.createdProjects } : {}),
+      ...(r?.missingProjects && r.missingProjects.length > 0 ? { missingProjects: r.missingProjects } : {}),
     };
   });
   const applied = results.filter((r) => r.status === 'applied').length;
@@ -646,17 +933,22 @@ function reportFolder(plan: FolderPlan, deps: AgentReadDeps, outcome: AgentFolde
   // 옮기기 하나 안에서 앞 프로젝트만 옮겨진 경우도 「바뀐 것」
   const anyChange = outcome.changed;
   const createdApplied = results.some((r) => r.op === 'create' && r.status === 'applied');
+  const dup = plan.duplicate;
+  const missing = results.some((r) => 'missingProjects' in r);
+  const templateRenamed = plan.renamesTemplate && results.some((r) => r.op === 'rename' && r.status === 'applied');
   const notes = [
-    ...(failed > 0 && anyChange ? [PROJECT_FOLDER_PARTIAL_NOTE] : []),
+    ...(failed > 0 && anyChange ? [dup ? PROJECT_FOLDER_DUPLICATE_PARTIAL_NOTE : PROJECT_FOLDER_PARTIAL_NOTE] : []),
     ...(failed > 0 && !anyChange ? [`실패한 조작이 있어 그 뒤는 하지 않았고, 바뀐 것은 없습니다. ${PROJECT_FOLDER_NOTHING}`] : []),
-    ...(anyChange ? [PROJECT_FOLDER_UNDO_NOTE] : []),
-    ...(anyChange && outcome.undoEntryId === undefined ? ['(알림에 되돌리기 단추를 잇지 못했습니다 — SDStudio 의 되돌리기 단추·Ctrl+Z 로 되돌릴 수 있습니다.)'] : []),
+    ...(missing ? [PROJECT_FOLDER_DUPLICATE_MISSING_NOTE] : []),
+    ...(anyChange ? [dup ? PROJECT_FOLDER_DUPLICATE_NOTE : PROJECT_FOLDER_UNDO_NOTE] : []),
+    ...(anyChange && !dup && outcome.undoEntryId === undefined ? ['(알림에 되돌리기 단추를 잇지 못했습니다 — SDStudio 의 되돌리기 단추·Ctrl+Z 로 되돌릴 수 있습니다.)'] : []),
     ...(createdApplied ? [PROJECT_FOLDER_CREATE_UNDO_NOTE] : []),
+    ...(templateRenamed ? [PROJECT_FOLDER_RENAME_TEMPLATE_NOTE] : []),
     ...(!anyChange && failed === 0 ? [PROJECT_FOLDER_ALL_UNCHANGED] : []),
     ...(plan.sidecarUnknown ? [PROJECT_FOLDER_SIDECAR_UNKNOWN_NOTE] : []),
   ];
   const data = {
-    ok: failed === 0,
+    ok: failed === 0 && !missing,
     changed: anyChange,
     changedCount: applied,
     results,
@@ -680,6 +972,8 @@ function targetsOf(plan: FolderPlan): string[] {
     if (o.op === 'move') return o.projects;
     if (o.op === 'color') return [o.folder];
     if (o.op === 'order') return [];
+    if (o.op === 'rename') return [o.target === 'project' ? o.name : siblingFolderPath(o.from, o.name)];
+    if (o.op === 'duplicate') return [siblingFolderPath(o.folder, o.name ?? '')];
     return [o.project];
   });
   return Array.from(new Set(names));
@@ -695,8 +989,8 @@ function folderSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectFolderInpu
     // 첫 await 전에 앱 쪽 함수가 시작된다(그 안에서 조작마다 직전 동기 확인 → 기록 래퍼)
     apply: (plan: FolderPlan) => deps.writer!.applyProjectFolder!({ ops: plan.ops, label: plan.label }, ctx.signal),
     report: (plan: FolderPlan, extra: { outcome: AgentFolderRunOutcome | null }) => reportFolder(plan, deps, extra.outcome),
-    reportFailure: (_plan: FolderPlan, error: unknown) =>
-      toolError(`폴더 정리 중 오류가 났습니다(${errText(error)}). ${PROJECT_FOLDER_PARTIAL_NOTE}`),
+    reportFailure: (plan: FolderPlan, error: unknown) =>
+      toolError(`폴더 정리 중 오류가 났습니다(${errText(error)}). ${plan.duplicate ? PROJECT_FOLDER_DUPLICATE_PARTIAL_NOTE : PROJECT_FOLDER_PARTIAL_NOTE}`),
     mayHaveChangedOnFailure: () => true,
     activity: (plan: FolderPlan, outcome: AgentFolderRunOutcome) => ({
       tool: 'project_folder' as const,
@@ -761,6 +1055,11 @@ export const PROJECT_FOLDER_DEF: ActionDef<ProjectFolderInput, AgentToolResult, 
               maxLength: PROJECT_NAME_MAX_LENGTH,
             },
             on: { type: 'boolean' },
+            name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: PROJECT_FOLDER_MAX_LENGTH,
+            },
           },
           required: ['op'],
           additionalProperties: false,
@@ -771,11 +1070,13 @@ export const PROJECT_FOLDER_DEF: ActionDef<ProjectFolderInput, AgentToolResult, 
     additionalProperties: false,
   },
   parse: parseProjectFolder,
-  // 사람의 폴더 만들기·옮기기·색·순서·즐겨찾기에는 확인 창이 없고 되돌리기 기록이 있다(전역 스택 — projectFolderUndo)
+  // 사람의 폴더 만들기·옮기기·색·순서·즐겨찾기·이름 바꾸기에는 확인 창이 없고 되돌리기 기록이 있다(전역 스택 — projectFolderUndo).
+  // 폴더 복제(duplicate — 호출에 혼자)는 사람 쪽에도 기록이 없다 — 되살릴 길 = 사본 프로젝트를 프로젝트 휴지통으로(project_create 와 같은 trash)
   humanConfirm: false,
-  recovery: 'undo',
+  recovery: (input) => (hasFolderDuplicate(input) ? 'trash' : 'undo'),
   available: writerAvailable,
-  describe: (input) => `프로젝트 폴더 정리 ${input.ops.length}개 조작`,
+  describe: (input) =>
+    hasFolderDuplicate(input) ? `폴더 「${(input.ops[0] as { folder: string }).folder}」 복제(이미지 미포함)` : `프로젝트 폴더 정리 ${input.ops.length}개 조작`,
   run: (input, ctx) => executeWorkspaceWrite(ctx, folderSteps(ctx, input), false),
   preview: (input, ctx) => executeWorkspaceWrite(ctx, folderSteps(ctx, input), true),
 };

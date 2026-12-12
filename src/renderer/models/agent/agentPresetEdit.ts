@@ -22,6 +22,15 @@
 // · 새 씬 해상도(new_scene_resolution — 묶음 4): 세션 칸 newSceneResolution(화면 사전 세팅 패널의 「새 씬 해상도」 줄). 값 판정은 scene_write 의
 //   해상도와 같은 함수(agentSceneWrite.resolveResolution — 1MP 이하, custom 은 화면과 같은 64 배수 보정). 없는 값 = portrait 로 본다(씬 추가와 같음).
 //   기록은 같은 editWorkflowFields 에 ['session','newSceneResolution'] 을 더해 1항목(추가 프롬프트와 같은 세션 칸 — 화면의 1초 병합 판은 쓰지 않음).
+// · 기본 캐릭터 목록 쓰기(characters — 묶음 6): 화면 캐릭터 프롬프트 편집기(PreSetEdtior 의 CharacterPromptEditor)와 같은 조작을 통째로.
+//   목록 = 기본 캐릭터 전부를 새 화면 순서로, 항목 모양 = scene_write 의 캐릭터 항목(parseCharacter — id·prompt·uc·enabled·position, 읽기의
+//   index·order·fromPreset·source 는 무시). 짝짓기 = 읽은 id(같은 id 의 첫 항목, 한 번만), id 가 없거나 모르는 id 면 새 항목.
+//   편집기가 여는 칸(agentPromptTools.baseCharacterEditSource — 일반 생성은 preset)의 항목만 더하기·빼기·글·켬끔을 고치고, 다른 칸(공용 설정 =
+//   적용된 캐릭터 프리셋)의 항목은 화면처럼 잠금: 빼기·글·켬끔은 사유로 거부(character_preset_write 의 unapply 안내), 위치·순서만 고친다.
+//   새 항목 = 편집 칸 배열 끝(화면 「캐릭터 추가」와 같은 모양, id = 실행기 newCharacterId), 남는 항목의 배열 차례는 그대로. 그렇게 만든 배열의
+//   화면 순서(order 규칙)가 목록 순서와 다를 때만 항목마다 order 를 새로 매긴다(화면 reorderBaseCharacterPrompts 와 같은 모양).
+//   V5 계열 모델은 화면과 같이 32개 상한(늘릴 때만), 편집 칸은 index 로 닿는 20개까지. 그림체 카드 화면(동결 등급)은 거부.
+//   edits 의 characterPrompts 칸·character_order 와는 함께 쓰지 않는다(뜻이 겹침). 기록은 같은 editWorkflowFields(characterPrompts 칸 통째) 1항목.
 
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef } from './agentActions';
@@ -29,6 +38,7 @@ import type { AgentToolResult } from './agentEndpoint';
 import { orderListProblem } from './agentPieceEdit';
 import {
   BASE_CHARACTER_FIELD,
+  baseCharacterEditSource,
   baseCharacterOrderOf,
   hasSeedField,
   settingFieldsOf,
@@ -40,6 +50,8 @@ import {
 } from './agentPromptTools';
 import type { BaseCharacterSpot, PresetTarget, SettingField } from './agentPromptTools';
 import {
+  CHARACTER_ITEM_PROP,
+  parseCharacter,
   parseResolutionInput,
   PRESET_SEED_MIN,
   RESOLUTION_PROP,
@@ -59,7 +71,8 @@ import {
 } from '../modelSamplingProfiles';
 import { PRESET_NAME_MAX_LENGTH, WORKFLOW_TYPE_MAX_LENGTH } from './agentToolDefs';
 import { presetPanelOf } from '../presetArrange';
-import { seedValueOf } from '../sceneContentWrite';
+import { charactersWouldChange, seedValueOf } from '../sceneContentWrite';
+import type { SceneCharacterSpec } from '../sceneContentWrite';
 import {
   ALL_OR_NOTHING_HEAD,
   CHARACTER_INDEX_MAX,
@@ -113,6 +126,8 @@ export interface PresetEditInput {
   settings?: Record<string, unknown>;
   /** 새 씬 기본 해상도(scene_list 의 resolution 모양) */
   newSceneResolution?: ResolutionInput;
+  /** 기본 캐릭터 전부(새 화면 순서) — 통째로 쓰기 */
+  characters?: SceneCharacterSpec[];
 }
 
 /** 모델 사정(설정 읽기가 비동기라 준비 전에 한 번 읽는다 — 화면 편집기와 같은 normalizeModelVersion) */
@@ -124,7 +139,19 @@ interface SettingsModel {
 /** character_order 항목 수 상한(preset·shared 의 캐릭터 전부) */
 export const CHARACTER_ORDER_MAX = (CHARACTER_INDEX_MAX + 1) * 2;
 
-export const NEED_EDITS_OR_ORDER = 'edits·character_order·seed·settings·new_scene_resolution 중 하나 이상이 필요합니다.';
+export const NEED_EDITS_OR_ORDER = 'edits·character_order·characters·seed·settings·new_scene_resolution 중 하나 이상이 필요합니다.';
+
+/** characters 항목 수 상한(preset·shared 의 캐릭터 전부 — character_order 와 같음) */
+export const CHARACTERS_MAX = (CHARACTER_INDEX_MAX + 1) * 2;
+/** V5 계열 모델의 캐릭터 상한(화면 「캐릭터 추가」의 32개 — PreSetEdtior) */
+export const V5_CHARACTERS_MAX = 32;
+/** characters 항목에서 읽기만 나오는 칸 — 와도 무시(preset_detail 의 characters[]·prompts[].source) */
+const CHARACTERS_IGNORED_KEYS = ['index', 'order', 'fromPreset', 'source'] as const;
+
+export const CHARACTERS_WITH_ORDER =
+  'characters 는 character_order 와 함께 쓰지 않습니다 — characters 의 목록 순서가 새 화면 순서입니다.';
+export const CHARACTERS_WITH_CHARACTER_EDITS = (at: number) =>
+  `edits[${at}]: characters 와 함께 쓰면 캐릭터 프롬프트 칸의 글은 characters 항목의 prompt·uc 로 고치세요(같은 칸을 두 번 고침).`;
 
 /** 샘플링 칸으로 받을 수 있는 이름 전부(작업 종류마다 실제로 있는 칸은 준비 단계에서 — 화면 「샘플링/모델 설정」 묶음) */
 export const SETTING_NAMES = [...MODEL_SAMPLING_FIELDS, 'normalizeStrength'] as const;
@@ -140,12 +167,13 @@ export const V5_HIDDEN_SETTINGS: readonly string[] = [
 export const FIXED_MODEL_SETTINGS: readonly string[] = ['steps', 'cfgRescale', 'sampling'];
 /** 이 값을 넘는 스텝은 무료 생성 조건 밖(isOpusFreeEligible 의 28) — 막지 않고 note */
 export const FREE_STEPS_MAX = 28;
+export const CHARACTERS_REREAD_NOTE = '새 항목의 id·index 는 preset_detail 로 다시 읽어 확인하세요.';
 export const STEPS_ANLAS_NOTE = `${FREE_STEPS_MAX}을 넘는 스텝은 생성할 때 Anlas 가 듭니다.`;
 
 // ── 1. 입력 검증 ──
 
 export function parsePresetEdit(args: unknown): PresetEditInput {
-  const obj = readArgs(args, ['workflow', 'name', 'revision', 'edits', 'character_order', 'seed', 'settings', 'new_scene_resolution']);
+  const obj = readArgs(args, ['workflow', 'name', 'revision', 'edits', 'character_order', 'characters', 'seed', 'settings', 'new_scene_resolution']);
   const top = '입력';
   const workflow = itemString(obj, 'workflow', top, WORKFLOW_TYPE_MAX_LENGTH, { nonEmpty: true });
   const name = itemString(obj, 'name', top, PRESET_NAME_MAX_LENGTH, { nonEmpty: true });
@@ -153,6 +181,7 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
   if (
     obj.edits === undefined &&
     obj.character_order === undefined &&
+    obj.characters === undefined &&
     obj.seed === undefined &&
     obj.settings === undefined &&
     obj.new_scene_resolution === undefined
@@ -200,16 +229,35 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
           }
           return { source: o.source, index: itemInt(o, 'index', where, CHARACTER_INDEX_MAX, true) as number };
         });
+  const characters =
+    obj.characters === undefined
+      ? undefined
+      : charactersArray(obj.characters).map((raw, at) =>
+          parseCharacter(raw, `characters[${at}]`, CHARACTERS_IGNORED_KEYS),
+        );
+  if (characters) {
+    if (characterOrder) throw new ActionInputError(CHARACTERS_WITH_ORDER);
+    const clash = edits.find((e) => e.field === BASE_CHARACTER_FIELD && e.source !== 'session');
+    if (clash) throw new ActionInputError(CHARACTERS_WITH_CHARACTER_EDITS(clash.at));
+  }
   return {
     workflow,
     name,
     revision,
     edits,
     ...(characterOrder ? { characterOrder } : {}),
+    ...(characters ? { characters } : {}),
     ...(obj.seed !== undefined ? { seed: obj.seed as number | null } : {}),
     ...(settings ? { settings } : {}),
     ...(newSceneResolution ? { newSceneResolution } : {}),
   };
+}
+
+/** characters 모양 — 빈 배열 = 편집 칸의 캐릭터를 전부 뺌(화면에서 하나씩 지우는 것과 같은 결과) */
+function charactersArray(v: unknown): unknown[] {
+  if (!Array.isArray(v)) throw new ActionInputError('characters 는 캐릭터 항목 배열이어야 합니다(빈 배열 = 전부 뺌).');
+  if (v.length > CHARACTERS_MAX) throw new ActionInputError(`characters 는 ${CHARACTERS_MAX}개까지입니다.`);
+  return v;
 }
 
 /** settings 모양 — 칸 이름 → 수·글·켬끔 하나(칸이 그 작업 종류에 있는가·값 범위는 준비 단계) */
@@ -279,6 +327,7 @@ interface PresetPlan {
   target: PresetTarget;
   changes: PresetChange[];
   order?: CharacterOrderChange;
+  characters?: CharacterListChange;
   seed?: SeedChange;
   settings?: SettingChange[];
   /** 샘플링 필드 대입에 쓰는 지금 모델 계열(없으면 칸만 대입 — 화면과 같음) */
@@ -423,6 +472,219 @@ function applyCharacterOrder(t: PresetTarget, order: CharacterOrderChange): void
   }
 }
 
+// ── 기본 캐릭터 목록 쓰기(characters) ──
+
+type CharSource = 'preset' | 'shared';
+
+/** characters 의 항목 하나가 어디로 가는가 */
+interface CharacterRow {
+  /** characters 안 번호 = 새 화면 순서 */
+  at: number;
+  spec: SceneCharacterSpec;
+  source: CharSource;
+  /** 짝지은 옛 항목의 그 source 배열 안 번호 — 없으면 새 항목(편집 칸 끝에 더함) */
+  oldIndex?: number;
+}
+
+interface CharacterListChange {
+  /** 화면 편집기가 여는 칸(더하기·빼기·글·켬끔) */
+  edit: CharSource;
+  rows: CharacterRow[];
+  /** 편집 칸의 새 배열 차례(남는 항목은 옛 차례, 새 항목은 끝에 목록 차례로) */
+  editSeq: CharacterRow[];
+  /** 편집 칸 배열을 새로 쓰는가(글·켬끔·위치·더함·뺌·id) */
+  editChanged: boolean;
+  /** 잠긴 칸(공용 설정)의 위치가 바뀌는가 */
+  lockedMoved: boolean;
+  /** 항목마다 order 를 새로 매기는가(새 배열의 화면 순서가 목록 순서와 다를 때) */
+  reorder: boolean;
+  /** 대입·기록 칸 */
+  sources: CharSource[];
+  added: number;
+  removed: number;
+  /** 남는 항목 가운데 글·네거티브·켬끔·위치가 바뀐 수 */
+  edited: number;
+  texts: PromptFieldEdit[];
+  changed: boolean;
+}
+
+export const CHARACTERS_FROZEN_KIND = (title: string) =>
+  `「${title}」(이지 모드 화면)의 캐릭터 프롬프트는 이 도구로 바꾸지 않습니다 — 사용자가 SDStudio 화면에서 바꿉니다.`;
+export const NO_CHARACTER_EDITOR = (title: string) =>
+  `「${title}」 에는 사전 세팅 편집기에서 고치는 캐릭터 프롬프트 칸이 없어 characters 를 쓸 수 없습니다.`;
+const lockedName = (item: any) =>
+  typeof item?.fromPreset === 'string' && item.fromPreset ? `캐릭터 프리셋 「${item.fromPreset}」 로 들어온 캐릭터` : '공용 설정의 캐릭터';
+export const CHARACTERS_LOCKED_REMOVE = (item: any) =>
+  `${lockedName(item)}는 이 칸에서 빼지 않습니다(화면에서도 잠김) — 읽은 항목을 그대로 두거나, 빼려면 character_preset_write 의 unapply 로 해제하세요.`;
+export const CHARACTERS_LOCKED_EDIT = (item: any) =>
+  `${lockedName(item)}의 글·네거티브·켬끔은 이 칸에서 고치지 않습니다(화면에서도 잠김, 위치·순서만) — 캐릭터 프리셋을 character_preset_write 로 고친 뒤 다시 apply 하거나 unapply 하세요.`;
+export const CHARACTERS_EDIT_OVER = (n: number) =>
+  `편집 칸의 캐릭터가 ${n}개가 됩니다 — ${CHARACTER_INDEX_MAX + 1}개까지입니다.`;
+export const CHARACTERS_V5_OVER = (n: number, label: string) =>
+  `지금 모델(${label})의 캐릭터 프롬프트는 최대 ${V5_CHARACTERS_MAX}개입니다(이 목록 ${n}개 — 화면 「캐릭터 추가」와 같은 상한).`;
+export const CHARACTERS_NO_NEW_ID = '이 SDStudio 에서는 새 캐릭터 id 를 만들 수 없어 새 항목을 더하지 않았습니다.';
+
+const listIn = (holder: any): any[] => (Array.isArray(holder?.[BASE_CHARACTER_FIELD]) ? holder[BASE_CHARACTER_FIELD] : []);
+const enabledMeaning = (v: unknown) => v !== false;
+const posOf = (item: any) => ({
+  x: typeof item?.position?.x === 'number' ? item.position.x : 0.5,
+  y: typeof item?.position?.y === 'number' ? item.position.y : 0.5,
+});
+const samePos = (item: any, spec: SceneCharacterSpec) => {
+  const p = posOf(item);
+  return p.x === spec.position.x && p.y === spec.position.y;
+};
+const sameContent = (item: any, spec: SceneCharacterSpec) =>
+  textOf(item?.prompt) === spec.prompt && textOf(item?.uc) === spec.uc && enabledMeaning(item?.enabled) === spec.enabled;
+const orderKey = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Infinity);
+
+/** characters → 목록 쓰기 계획 또는 사유들(항목마다). 판정은 위 머리 주석 */
+function characterListOf(
+  t: PresetTarget,
+  wanted: readonly SceneCharacterSpec[],
+  canNewId: boolean,
+  model: SettingsModel | undefined,
+  fieldLabel: string,
+): CharacterListChange | WriteProblem[] {
+  const one = (reason: string): WriteProblem[] => [{ item: 'characters', reason }];
+  if (presetPanelOf(t.def.editor) === 'cards') return one(CHARACTERS_FROZEN_KIND(t.def.title));
+  const edit = baseCharacterEditSource(t.def);
+  if (!edit || !hasBaseList(t, edit)) return one(NO_CHARACTER_EDITOR(t.def.title));
+  const sources = (['preset', 'shared'] as const).filter((s) => hasBaseList(t, s));
+  const plainOf = (s: CharSource) => listIn(s === 'preset' ? t.presetPlain : t.sharedPlain);
+  const olds = sources.reduce<{ source: CharSource; index: number; item: any }[]>(
+    (acc, s) => acc.concat(plainOf(s).map((item, index) => ({ source: s, index, item }))),
+    [],
+  );
+  const oldKey = (o: { source: CharSource; index: number }) => `${o.source}:${o.index}`;
+  // 짝짓기 — 같은 id 의 첫 옛 항목, 한 번만(scene_write 의 pairById 와 같은 규칙)
+  const paired = wanted.reduce<{ rows: CharacterRow[]; used: string[] }>(
+    (acc, spec, at) => {
+      const first = spec.id === undefined ? undefined : olds.find((o) => typeof o.item?.id === 'string' && o.item.id !== '' && o.item.id === spec.id);
+      const hit = first && !acc.used.includes(oldKey(first)) ? first : undefined;
+      const row: CharacterRow = hit ? { at, spec, source: hit.source, oldIndex: hit.index } : { at, spec, source: edit };
+      return { rows: acc.rows.concat([row]), used: hit ? acc.used.concat([oldKey(hit)]) : acc.used };
+    },
+    { rows: [], used: [] },
+  );
+  const rows = paired.rows;
+  let problems: WriteProblem[] = [];
+  const bad = (item: string, reason: string) => {
+    problems = problems.concat([{ item, reason }]);
+  };
+  // 잠긴 칸(편집기가 열지 않는 칸 — 일반 생성의 공용 설정 = 적용된 캐릭터 프리셋): 빼지 않고 글·켬끔을 고치지 않는다
+  for (const o of olds) {
+    if (o.source === edit) continue;
+    const row = rows.find((r) => r.source === o.source && r.oldIndex === o.index);
+    const name = `characters 의 ${o.source}:${o.index}${typeof o.item?.id === 'string' ? `(id ${o.item.id})` : ''}`;
+    if (!row) bad(name, CHARACTERS_LOCKED_REMOVE(o.item));
+    else if (!sameContent(o.item, row.spec)) bad(`characters[${row.at}]`, CHARACTERS_LOCKED_EDIT(o.item));
+  }
+  const oldEdit = plainOf(edit);
+  const kept = rows.filter((r) => r.source === edit && r.oldIndex !== undefined).sort((a, b) => (a.oldIndex as number) - (b.oldIndex as number));
+  const fresh = rows.filter((r) => r.source === edit && r.oldIndex === undefined);
+  const editSeq = kept.concat(fresh);
+  if (editSeq.length > CHARACTER_INDEX_MAX + 1) bad('characters', CHARACTERS_EDIT_OVER(editSeq.length));
+  if (model && isV5ModelVersion(model.version as ModelVersion) && rows.length > V5_CHARACTERS_MAX && rows.length > olds.length) {
+    bad('characters', CHARACTERS_V5_OVER(rows.length, model.label || model.version));
+  }
+  if (fresh.length > 0 && !canNewId) bad('characters', CHARACTERS_NO_NEW_ID);
+  if (problems.length > 0) return problems;
+  const editChanged = charactersWouldChange(
+    oldEdit,
+    editSeq.map((r) => ({ ...r.spec, id: r.oldIndex !== undefined ? oldEdit[r.oldIndex]?.id : undefined })),
+  ) || fresh.length > 0 || kept.length !== oldEdit.length;
+  const lockedRows = rows.filter((r) => r.source !== edit);
+  const lockedMoved = lockedRows.some((r) => !samePos(plainOf(r.source)[r.oldIndex as number], r.spec));
+  // 새 배열(대입 전 order 값 그대로 — 새 항목은 order 없음)의 화면 순서가 목록 순서와 같은가(getOrderedBaseCharacterPrompts 와 같은 규칙)
+  const finalOf = (s: CharSource): { row: CharacterRow; order: number }[] => {
+    if (s === edit) {
+      return editChanged
+        ? editSeq.map((r) => ({ row: r, order: r.oldIndex !== undefined ? orderKey(oldEdit[r.oldIndex]?.order) : Infinity }))
+        : editSeq.map((r, p) => ({ row: r, order: orderKey(oldEdit[p]?.order) }));
+    }
+    return lockedRows
+      .filter((r) => r.source === s)
+      .sort((a, b) => (a.oldIndex as number) - (b.oldIndex as number))
+      .map((r) => ({ row: r, order: orderKey(plainOf(s)[r.oldIndex as number]?.order) }));
+  };
+  const screen = sources
+    .reduce<{ row: CharacterRow; order: number }[]>((acc, s) => acc.concat(finalOf(s)), [])
+    .map((x, k) => ({ ...x, k }))
+    .sort((a, b) => a.order - b.order || a.k - b.k)
+    .map((x) => x.row.at);
+  const reorder = screen.some((at, i) => at !== i);
+  const writeSources = sources.filter((s) => (s === edit ? editChanged || reorder : lockedMoved || reorder));
+  // 작성 방식 검사에 넣을 글 — 편집 칸 항목의 글·네거티브(before = 짝지은 옛 글, 새 항목은 '')
+  const texts = rows
+    .filter((r) => r.source === edit)
+    .reduce<PromptFieldEdit[]>((acc, r) => {
+      const old = r.oldIndex !== undefined ? oldEdit[r.oldIndex] : undefined;
+      const head = `${edit}:${fieldLabel} 캐릭터 ${r.at}`;
+      const add = (field: string, before: string, after: string) => (before === after ? [] : [{ field, before, after }]);
+      return acc.concat(add(head, textOf(old?.prompt), r.spec.prompt), add(`${head} 네거티브`, textOf(old?.uc), r.spec.uc));
+    }, []);
+  const edited = kept.filter((r) => {
+    const old = oldEdit[r.oldIndex as number];
+    return !sameContent(old, r.spec) || !samePos(old, r.spec);
+  }).length + lockedRows.filter((r) => !samePos(plainOf(r.source)[r.oldIndex as number], r.spec)).length;
+  return {
+    edit,
+    rows,
+    editSeq,
+    editChanged,
+    lockedMoved,
+    reorder,
+    sources: writeSources,
+    added: fresh.length,
+    removed: oldEdit.length - kept.length,
+    edited,
+    texts,
+    changed: editChanged || lockedMoved || reorder,
+  };
+}
+
+/** characters 대입(실행기 editWorkflow 안에서) — 화면과 같은 모양의 새 객체·새 배열 */
+function applyCharacterList(t: PresetTarget, c: CharacterListChange, newId: () => string): void {
+  const holderOfSource = (s: CharSource) => (s === 'preset' ? t.preset : t.shared);
+  const editHolder = holderOfSource(c.edit);
+  const oldEdit = listIn(editHolder);
+  // 편집 칸 — 남는 항목은 다른 키(fromPreset·order 등)를 보존한 새 객체, 새 항목은 화면 「캐릭터 추가」와 같은 모양
+  const editItems: { row: CharacterRow; item: any }[] = c.editChanged
+    ? c.editSeq.map((r) => {
+        const spec = r.spec;
+        const position = { x: spec.position.x, y: spec.position.y };
+        if (r.oldIndex === undefined) {
+          return { row: r, item: { id: newId(), prompt: spec.prompt, uc: spec.uc, position, enabled: spec.enabled } };
+        }
+        const old = oldEdit[r.oldIndex];
+        return {
+          row: r,
+          item: {
+            ...old,
+            prompt: spec.prompt,
+            uc: spec.uc,
+            position,
+            ...(enabledMeaning(old?.enabled) === spec.enabled ? {} : { enabled: spec.enabled }),
+          },
+        };
+      })
+    : c.editSeq.map((r, p) => ({ row: r, item: oldEdit[p] }));
+  const withOrder = (x: { row: CharacterRow; item: any }) => (c.reorder ? { ...x.item, order: x.row.at } : x.item);
+  if (c.sources.includes(c.edit) && editHolder) editHolder[BASE_CHARACTER_FIELD] = editItems.map(withOrder);
+  for (const s of c.sources) {
+    if (s === c.edit) continue;
+    const holder = holderOfSource(s);
+    if (!holder) continue;
+    holder[BASE_CHARACTER_FIELD] = listIn(holder).map((item: any, index: number) => {
+      const row = c.rows.find((r) => r.source === s && r.oldIndex === index);
+      if (!row) return item;
+      const moved = samePos(item, row.spec) ? item : { ...item, position: { x: row.spec.position.x, y: row.spec.position.y } };
+      return withOrder({ row, item: moved });
+    });
+  }
+}
+
 function holderOf(session: AgentSessionView, t: PresetTarget, source: Source): any {
   if (source === 'session') return session;
   return source === 'preset' ? t.preset : t.shared;
@@ -501,6 +763,15 @@ export function preparePresetEdit(
     if (typeof o === 'string') problems = problems.concat([{ item: 'character_order', reason: o }]);
     else order = o;
   }
+  let characters: CharacterListChange | undefined;
+  if (input.characters) {
+    const label = promptFieldsOf(t.def, t.presetPlain, t.sharedPlain, session.extraPrompt).prompts.find(
+      (p) => p.field === BASE_CHARACTER_FIELD,
+    )?.label;
+    const cl = characterListOf(t, input.characters, !!deps.writer?.newCharacterId, model, String(label ?? BASE_CHARACTER_FIELD));
+    if (Array.isArray(cl)) problems = problems.concat(cl);
+    else characters = cl;
+  }
   let seed: SeedChange | undefined;
   if (input.seed !== undefined) {
     const sc = seedChangeOf(t, input.seed);
@@ -530,7 +801,9 @@ export function preparePresetEdit(
   }
   if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
   const family = model ? samplingFamilyForModel(model.version as ModelVersion) : undefined;
-  const edits: PromptFieldEdit[] = changes.map((c) => ({ field: fieldNameOf(c.item, c.label), before: c.before, after: c.after }));
+  const edits: PromptFieldEdit[] = changes
+    .map((c) => ({ field: fieldNameOf(c.item, c.label), before: c.before, after: c.after }))
+    .concat(characters ? characters.texts : []);
   return {
     ok: true,
     plan: {
@@ -538,6 +811,7 @@ export function preparePresetEdit(
       target: t,
       changes,
       ...(order ? { order } : {}),
+      ...(characters ? { characters } : {}),
       ...(seed ? { seed } : {}),
       ...(settings ? { settings, family } : {}),
       ...(newScene ? { newScene } : {}),
@@ -547,6 +821,8 @@ export function preparePresetEdit(
       current,
       changes.map((c) => [c.item.at, c.before, c.after]),
       order ? order.after.map(spotKey) : null,
+      // 기본 캐릭터 목록 — 짝지은 자리와 준 값(개정 번호가 같아도 지금 배열과의 짝이 같아야 한다)
+      ...(characters ? [characters.rows.map((r) => [r.source, r.oldIndex ?? null, r.spec])] : []),
       ...(seed ? [[seed.before, seed.after]] : []),
       // 샘플링 칸·새 씬 해상도는 개정 번호의 재료가 아닌 계열 프로필·세션 칸도 닿아 지금 값을 함께 넣는다
       ...(settings ? [settings.map((c) => [c.field, c.before, c.after]), family ?? null] : []),
@@ -559,6 +835,7 @@ export function preparePresetEdit(
 
 const changed = (c: PresetChange) => c.before !== c.after;
 const orderChanged = (plan: PresetPlan) => !!plan.order?.changed;
+const charactersChanged = (plan: PresetPlan) => !!plan.characters?.changed;
 const seedChanged = (plan: PresetPlan) => !!plan.seed?.changed;
 const liveSettings = (plan: PresetPlan) => (plan.settings ?? []).filter((c) => c.changed);
 const newSceneChanged = (plan: PresetPlan) => !!plan.newScene?.changed;
@@ -566,6 +843,7 @@ const newSceneChanged = (plan: PresetPlan) => !!plan.newScene?.changed;
 const changedCount = (plan: PresetPlan) =>
   plan.changes.filter(changed).length +
   (orderChanged(plan) ? 1 : 0) +
+  (charactersChanged(plan) ? 1 : 0) +
   (seedChanged(plan) ? 1 : 0) +
   liveSettings(plan).length +
   (newSceneChanged(plan) ? 1 : 0);
@@ -573,13 +851,14 @@ const changedCount = (plan: PresetPlan) =>
 const unchangedCountOf = (plan: PresetPlan) =>
   plan.changes.filter((c) => !changed(c)).length +
   (plan.order && !plan.order.changed ? 1 : 0) +
+  (plan.characters && !plan.characters.changed ? 1 : 0) +
   (plan.seed && !plan.seed.changed ? 1 : 0) +
   (plan.settings ?? []).filter((c) => !c.changed).length +
   (plan.newScene && !plan.newScene.changed ? 1 : 0);
 
 function ownerOf(plan: PresetPlan): string {
   const live = plan.changes.filter(changed);
-  const order = orderChanged(plan) ? plan.order!.sources : [];
+  const order = (orderChanged(plan) ? plan.order!.sources : []).concat(charactersChanged(plan) ? plan.characters!.sources : []);
   const sets = liveSettings(plan);
   if (live.some((c) => c.item.source === 'preset') || order.includes('preset') || sets.some((c) => c.source === 'preset')) {
     return plan.target.presetName ?? plan.target.def.title;
@@ -594,12 +873,14 @@ function applyPresetPlan(deps: AgentReadDeps, plan: PresetPlan): void {
   if (!writer) return;
   const live = plan.changes.filter(changed);
   const order = orderChanged(plan) ? plan.order : undefined;
+  const characters = charactersChanged(plan) ? plan.characters : undefined;
   const seed = seedChanged(plan) ? plan.seed : undefined;
   const sets = liveSettings(plan);
   const newScene = newSceneChanged(plan) ? plan.newScene : undefined;
   const targets = live
     .map((c): AgentWorkflowTarget => [c.item.source, c.item.field])
     .concat(order ? order.sources.map((src): AgentWorkflowTarget => [src, BASE_CHARACTER_FIELD]) : [])
+    .concat(characters ? characters.sources.map((src): AgentWorkflowTarget => [src, BASE_CHARACTER_FIELD]) : [])
     .concat(seed ? [['shared', SEED_FIELD] as AgentWorkflowTarget] : [])
     // 샘플링 필드는 editWorkflowFields 가 미러 필드 전부·계열 프로필까지 함께 보관한다(presetUndo.workflowFieldKeys)
     .concat(sets.map((c): AgentWorkflowTarget => [c.source, c.field]))
@@ -613,6 +894,7 @@ function applyPresetPlan(deps: AgentReadDeps, plan: PresetPlan): void {
     () => {
       live.forEach((c) => c.apply());
       if (order) applyCharacterOrder(plan.target, order);
+      if (characters) applyCharacterList(plan.target, characters, () => writer.newCharacterId!());
       // 화면 시드 입력(NullIntInput → setWorkflowField)과 같은 저장 모양 — 비움 = undefined
       if (seed) plan.target.shared[SEED_FIELD] = seed.after === null ? undefined : seed.after;
       for (const c of sets) applySetting(plan, c);
@@ -653,12 +935,26 @@ function targetView(plan: PresetPlan, revision: string) {
 
 function orderView(plan: PresetPlan) {
   const o = plan.order;
+  const ch = plan.characters;
   const s = plan.seed;
   const n = plan.newScene;
   const sets = plan.settings;
   const overFree = (sets ?? []).some((c) => c.changed && c.field === 'steps' && typeof c.after === 'number' && c.after > FREE_STEPS_MAX);
   return {
     ...(o ? { characterOrder: { before: o.before, after: o.after, changed: o.changed } } : {}),
+    ...(ch
+      ? {
+          characters: {
+            changed: ch.changed,
+            count: ch.rows.length,
+            added: ch.added,
+            removed: ch.removed,
+            edited: ch.edited,
+            reordered: ch.reorder,
+            ...(ch.changed ? { note: CHARACTERS_REREAD_NOTE } : {}),
+          },
+        }
+      : {}),
     ...(s ? { seed: { before: s.before, after: s.after, changed: s.changed } } : {}),
     ...(sets
       ? { settings: sets.map((c) => ({ field: c.field, source: c.source, label: c.label, before: c.before ?? null, after: c.after, changed: c.changed })) }
@@ -739,7 +1035,8 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PresetEditInput, model?
 
 /** settings 를 줬을 때만 모델을 읽는다(설정 읽기가 비동기 — 준비 전에 한 번). 못 읽으면 화면과 같이 기본 모델(normalizeModelVersion). */
 async function modelOf(deps: AgentReadDeps, input: PresetEditInput): Promise<SettingsModel | undefined> {
-  if (!input.settings) return undefined;
+  // characters 도 V5 계열의 캐릭터 상한(32) 판정에 모델을 쓴다
+  if (!input.settings && !input.characters) return undefined;
   let raw: string | undefined;
   try {
     raw = await deps.modelVersion();
@@ -762,7 +1059,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
   name: 'preset_edit',
   title: '사전 세팅 편집',
   description:
-    '프로젝트 사전 세팅을 고칩니다(revision 은 preset_detail). edits = 프롬프트 칸 글(source·field 는 그 prompts 에서) — text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). seed: 공용 시드(null=비움). settings 는 지금 모델 계열의 값만 바꿉니다. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로.',
+    '프로젝트 사전 세팅을 고칩니다(revision 은 preset_detail). edits = 프롬프트 칸 글(source·field 는 그 prompts 에서) — text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). characters = 기본 캐릭터 전부를 새 화면 순서로 통째로 씁니다(추가·빼기·켬끔·위치 — 읽은 id 는 그대로, 새 항목은 id 없이, 빠진 항목은 사라짐). 캐릭터 프리셋으로 들어온 항목은 위치·순서만. seed: 공용 시드(null=비움). settings 는 지금 모델 계열의 값만 바꿉니다. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_edit 로.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -814,6 +1111,11 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
           additionalProperties: false,
         },
       },
+      characters: {
+        type: 'array',
+        maxItems: CHARACTERS_MAX,
+        items: CHARACTER_ITEM_PROP(),
+      },
       seed: { type: ['integer', 'null'] },
       settings: {
         type: 'object',
@@ -844,6 +1146,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
     [
       ...(input.edits.length > 0 ? [`사전 세팅 프롬프트 ${input.edits.length}칸 편집`] : []),
       ...(input.characterOrder ? ['기본 캐릭터 순서 바꾸기'] : []),
+      ...(input.characters ? [`기본 캐릭터 목록 쓰기(${input.characters.length}개)`] : []),
       ...(input.seed !== undefined ? [input.seed === null ? '시드 비우기' : `시드 ${input.seed} 로`] : []),
       ...(input.settings ? [`샘플링 ${Object.keys(input.settings).length}칸`] : []),
       ...(input.newSceneResolution ? ['새 씬 해상도'] : []),

@@ -220,6 +220,27 @@ export function baseCharacterOrderOf(def: AgentWorkflowDefView, preset: any, sha
     .map((x) => x.spot);
 }
 
+/**
+ * 화면 캐릭터 프롬프트 편집기가 여는 기본 캐릭터 칸의 source — 편집 칸 트리에서 characterPrompts 입력 줄의 fieldType(그 source 에 캐릭터 목록
+ * 변수가 있을 때만). 화면은 이 source 의 항목만 추가·삭제·켬끔·글 고침을 열고, 'preset' 이면 공용 설정 쪽 항목(적용된 캐릭터 프리셋)은
+ * 잠근다(순서·위치만). 줄이 없으면 undefined. preset_edit 의 characters 가 쓴다.
+ */
+export function baseCharacterEditSource(def: AgentWorkflowDefView): 'preset' | 'shared' | undefined {
+  const hit = editorFields(def.editor)
+    .concat(editorFields(def.innerEditor))
+    .find(
+      (f) =>
+        f.kind === 'inline' &&
+        f.field === BASE_CHARACTER_FIELD &&
+        (f.fieldType === 'preset' || f.fieldType === 'shared') &&
+        promptVarKind(def, f.fieldType, BASE_CHARACTER_FIELD) === 'characters',
+    );
+  return hit ? (hit.fieldType as 'preset' | 'shared') : undefined;
+}
+
+/** 캐릭터 위치 좌표 하나 — 수가 아니면 화면과 같이 가운데(0.5) */
+const unitOr = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0.5);
+
 /** preset_detail 의 prompts 목록(화면 순서) — preset_edit 가 고칠 수 있는 칸도 이것과 같다. */
 export function promptFieldsOf(
   def: AgentWorkflowDefView,
@@ -249,12 +270,15 @@ export function promptFieldsOf(
         label,
         source,
         kind: 'characters',
+        // id·position(2026-12-12) = preset_edit 의 characters 가 항목을 짝짓고 위치를 그대로 돌려받는 재료(없는 위치는 화면과 같이 가운데)
         characters: list.map((c, index) => ({
           index,
           ...(field === BASE_CHARACTER_FIELD ? { order: orderAt(source, index) } : {}),
+          ...(typeof c?.id === 'string' && c.id ? { id: c.id } : {}),
           prompt: typeof c?.prompt === 'string' ? c.prompt : '',
           uc: typeof c?.uc === 'string' ? c.uc : '',
           enabled: c?.enabled !== false,
+          position: { x: unitOr(c?.position?.x), y: unitOr(c?.position?.y) },
           ...(typeof c?.fromPreset === 'string' && c.fromPreset ? { fromPreset: c.fromPreset } : {}),
         })),
       };

@@ -51,6 +51,8 @@ interface Row {
   exception?: ActionException;
   expect?: PlatformPair<string>;
   tool?: string;
+  /** tool 의 recovery 가 입력에 따라 갈리는 함수일 때 — 이 행의 동작이 되는 입력(정의의 parse 에 넣어 recovery 를 계산한다, 2026-12-12) */
+  toolArgs?: unknown;
   coverage?: string[];
   note?: string;
   added?: string;
@@ -58,7 +60,7 @@ interface Row {
 const ROWS = (table as unknown as { rows: Row[] }).rows;
 const OUTSIDE = (table as unknown as { coverageOutside: { reasons: Record<string, string> } }).coverageOutside.reasons;
 const PLATFORMS: AgentPlatform[] = ['desktop', 'android'];
-const ROW_KEYS = new Set(['id', 'grade', 'title', 'entry', 'auto', 'kind', 'humanConfirm', 'recovery', 'exception', 'expect', 'tool', 'coverage', 'note', 'added']);
+const ROW_KEYS = new Set(['id', 'grade', 'title', 'entry', 'auto', 'kind', 'humanConfirm', 'recovery', 'exception', 'expect', 'tool', 'toolArgs', 'coverage', 'note', 'added']);
 
 /** 조사 원문의 61건(A·B·D 는 이번에 번호를 붙임) + 조사 ④ 의 자동 영구 삭제 중 사용자 데이터(6 = 자동 WebP 는 E31 행) */
 const SURVEY_IDS = [
@@ -261,10 +263,20 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
       if (def.humanConfirm !== r.humanConfirm) problems.push(`${r.id}: humanConfirm 정의 ${def.humanConfirm} ≠ 행 ${r.humanConfirm}`);
       if (def.exception !== r.exception) problems.push(`${r.id}: exception 정의 ${def.exception} ≠ 행 ${r.exception}`);
       if (typeof def.recovery !== 'string') {
-        // 입력에 따라 갈리는 recovery — 그 입력별 값을 행에 적는 칸을 이 테스트에 먼저 더한다
-        problems.push(`${r.id}: ${r.tool} 의 recovery 가 함수 — 이 테스트가 아직 비교하지 못함`);
+        // 입력에 따라 갈리는 recovery — 행의 toolArgs(이 동작이 되는 입력)를 정의의 parse 에 넣어 계산한 값과 견준다(2026-12-12 project_folder 의 duplicate)
+        if (r.toolArgs === undefined) {
+          problems.push(`${r.id}: ${r.tool} 의 recovery 가 함수 — 행에 toolArgs(이 동작이 되는 입력)를 적으세요`);
+          continue;
+        }
+        const resolved = def.recovery(def.parse(r.toolArgs), {} as never);
+        for (const p of PLATFORMS) {
+          if (resolved !== r.recovery![p]) problems.push(`${r.id}: recovery.${p} 정의(toolArgs) ${resolved} ≠ 행 ${r.recovery![p]}`);
+          const got = verdictKey(closedReasonFor(def, resolved, p));
+          if (got !== r.expect![p]) problems.push(`${r.id}: ${p} 정의 판정 ${got} ≠ 행 ${r.expect![p]}`);
+        }
         continue;
       }
+      if (r.toolArgs !== undefined) problems.push(`${r.id}: toolArgs 는 recovery 가 함수인 도구에만`);
       for (const p of PLATFORMS) {
         if (def.recovery !== r.recovery![p]) problems.push(`${r.id}: recovery.${p} 정의 ${def.recovery} ≠ 행 ${r.recovery![p]}`);
         const got = verdictKey(staticClosedReason(def, p));

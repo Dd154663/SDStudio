@@ -3,32 +3,49 @@
 //
 // 사람 화면과 같은 기록 래퍼(projectFolderUndo 의 …Recorded)만 쓴다 — 폴더 만들기 createFolderRecorded(folderFlow 와 같음)·옮기기
 // moveToFolderRecorded(드로어·브라우저 드래그와 같음)·색 setFolderColorRecorded·순서 setFolderOrderRecorded·즐겨찾기 toggleFavoriteRecorded.
-// 호출 전체를 groupProjectFolderOps 하나로 감싸 전역 되돌리기 1항목(이름표 = 요청의 label). 폴더 이름 변경·이동·삭제·기본 템플릿은 부르지 않는다.
+// 호출 전체를 groupProjectFolderOps 하나로 감싸 전역 되돌리기 1항목(이름표 = 요청의 label). 폴더 이동(부모 바꾸기)·삭제·기본 템플릿은 부르지 않는다.
+// 묶음 6(2026-12-12): 이름 바꾸기 — 프로젝트·숨김 씬 템플릿 = renameProjectRecorded(화면 드로어·씬 템플릿 관리 창과 같은 래퍼), 폴더 =
+// renameFolderRecorded(마지막 마디만). 폴더 복제 = sessionService 의 cloneFolder(이미지 없이 — 화면 folderFlow.duplicateFolderFlow 「설정만 복사」와
+// 같은 함수). 복제는 되돌리기 기록이 없어 호출에 혼자만 오고 묶음 없이 하며, 만들기 작업과 같은 진행 중 표시(agentProjectCreateApp)를 쥔다.
+// 서비스가 프로젝트 하나의 실패를 삼키므로 복제 전후 목록을 견주어 만든 사본·빠진 원본을 결과에 적는다.
 //
 // 조작마다(적힌 순서): 직전에 동기로 지금 값을 다시 보고(없음·숨김·바쁨·사이드카 저장 막힘·이름 규칙·색·순열) → 이미 그 값이면 unchanged →
 // 래퍼 호출 → 실제 값으로 판정(조용히 돌아온 것은 failed). 옮기기는 프로젝트마다 다른 창 잠금을 **먼저** 조회하고(서비스는 잠금이면
 // 소유 창에 포커스를 넘기고 말없이 돌아온다 — 그 부작용을 피하려고), 조회 뒤 동기로 다시 본 다음 래퍼를 부른다.
 // 하나라도 failed 면 그 뒤 조작은 skipped(이미 바뀐 앞 조작은 그대로 — 묶음 하나라 되돌리기 한 번으로 함께 돌아간다).
 // 동시에 둘은 하지 않는다(두 번째 호출은 in-progress).
-import { backend, sessionService, templateService } from '.';
+import { backend, sessionService, taskQueueService, templateService } from '.';
 import {
   createFolderRecorded,
   groupProjectFolderOps,
   moveToFolderRecorded,
+  renameFolderRecorded,
+  renameProjectRecorded,
   setFolderColorRecorded,
   setFolderOrderRecorded,
   toggleFavoriteRecorded,
 } from './projectFolderUndo';
+import { physicalDirOf } from './storageLayout';
+import { beginAgentProjectMaking, endAgentProjectMaking } from './agentProjectCreateApp';
+import { runningAgentJob } from './agentJobsApp';
+import { DEEP_DUPLICATE_JOB_KIND } from './agent/agentProjectDeepCopy';
 import type { ProjectFolderOps } from './projectFolderUndo';
 import { GLOBAL_UNDO_SCOPE, undoService } from './undoService';
 import type { UndoService } from './undoService';
 import { newTopUndoEntryId, topUndoEntryId } from './agentActivity';
 import {
   agentFolderPathProblem,
+  agentFolderRenameProblem,
+  agentProjectRenameProblem,
   folderColorProblem,
   folderOrderProblem,
+  matchClonedProjects,
+  renameDeepCopyReason,
+  renameQueueReason,
   sidecarBlockedReason,
   sidecarOf,
+  siblingFolderPath,
+  suggestFolderDuplicateName,
 } from './agent/agentProjectFolder';
 import type {
   AgentFolderOp,
@@ -46,7 +63,7 @@ export interface AgentFolderAppEnv {
   /** 지금 값 읽기(래퍼가 쓰는 공개 서비스 메서드와 같은 출처). 래퍼에 넘길 ops 이기도 하다(없으면 앱이 배선한 기본값). */
   read: Pick<
     ProjectFolderOps,
-    'listProjects' | 'listFolders' | 'getOrderedFolders' | 'isFavorite' | 'getFolderColor' | 'getFolderOf'
+    'listProjects' | 'listFolders' | 'getOrderedFolders' | 'isFavorite' | 'getFolderColor' | 'getFolderOf' | 'getProjectsInFolder'
   >;
   /** 래퍼에 넘길 ops(테스트용 — 앱에서는 비워 models/index 의 배선을 쓴다) */
   ops?: ProjectFolderOps;
@@ -58,6 +75,20 @@ export interface AgentFolderAppEnv {
   lockedElsewhere(name: string): Promise<boolean>;
   /** 사이드카 저장 막힘(알 수 없으면 null) */
   sidecar(): AgentFolderSidecarState | null;
+  // ── 묶음 6 ──
+  /** 숨김 씬 템플릿인가(숨김 지정을 못 읽었으면 false — 그때 hidden 이 true 라 거절된다) */
+  sceneTemplate(name: string): boolean;
+  /** 그 이름의 물리 폴더가 저장소 등록부에 있는가(신 배치 — 다른 창이 막 만든 것 포함) */
+  nameRegistered(name: string): boolean;
+  /** 그 프로젝트에 대기·진행 중인 예약 생성이 있으면 사유(없으면 null). 모르면 사유(안전한 쪽). */
+  queueBlocked(name: string): string | null;
+  /** 이미지 포함 복제 작업이 진행 중이면 그 번호 */
+  deepCopyRunning(): string | undefined;
+  /** 폴더 복제(이미지 없이) — 서비스 그대로(프로젝트 하나의 실패는 삼키고 계속, 다른 실패는 던짐) */
+  cloneFolder(source: string, target: string): Promise<void>;
+  /** 만들기 작업의 진행 중 표시(project_create 등과 공용) — 이미 서 있으면 false */
+  beginMaking(): boolean;
+  endMaking(): void;
 }
 
 export interface AgentFolderAppOptions {
@@ -110,6 +141,7 @@ function defaultEnv(): AgentFolderAppEnv {
       isFavorite: (name) => sessionService.isFavorite(name),
       getFolderColor: (folder) => sessionService.getFolderColor(folder),
       getFolderOf: (name) => sessionService.getFolderOf(name),
+      getProjectsInFolder: (folder) => sessionService.getProjectsInFolder(folder),
     },
     hidden: hiddenNow,
     busy: resourceBusy,
@@ -118,7 +150,34 @@ function defaultEnv(): AgentFolderAppEnv {
       return !!q && q.locked === true && q.mine !== true;
     },
     sidecar: projectFolderSidecarForAgent,
+    sceneTemplate: (name) => {
+      try {
+        return !templateService?.loadFailed && templateService?.isSceneTemplate?.(name) === true;
+      } catch {
+        return false;
+      }
+    },
+    nameRegistered: (name) => physicalDirOf(name) !== undefined,
+    queueBlocked,
+    deepCopyRunning: () => runningAgentJob(DEEP_DUPLICATE_JOB_KIND)?.jobId,
+    cloneFolder: (source, target) => sessionService.cloneFolder(source, target, false),
+    beginMaking: beginAgentProjectMaking,
+    endMaking: endAgentProjectMaking,
   };
+}
+
+/** 예약 생성(대기 중 + 진행 중)이 남았으면 사유 — 이미지 포함 복제(agentProjectDeepCopyApp)와 같은 조회. 조회가 던지면 모름 → 사유(안전한 쪽). */
+function queueBlocked(name: string): string | null {
+  let snap: { remains: { [name: string]: number }; running: string | null };
+  try {
+    snap = taskQueueService.projectQueueSnapshot();
+  } catch (e) {
+    return `예약 상태를 확인하지 못함: ${errText(e)}`;
+  }
+  const remain = snap?.remains?.[name];
+  if (typeof remain === 'number' && remain > 0) return `남은 ${remain}장`;
+  if (snap?.running === name) return '진행 중';
+  return null;
 }
 
 // ── 실행 ──
@@ -172,8 +231,9 @@ async function runMove(
   o: Extract<AgentFolderOp, { op: 'move' }>,
   wrap: WrapOpts,
   signal: AbortSignal | undefined,
-  onProjects: (rows: AgentFolderProjectResult[]) => void,
+  onPartial: (extra: Partial<AgentFolderOpResult>) => void,
 ): Promise<Step> {
+  const onProjects = (projects: AgentFolderProjectResult[]) => onPartial({ projects });
   const target = o.folder;
   const targetExists = () => target === '' || strings(env.read.listFolders()).includes(target);
   let rows: AgentFolderProjectResult[] = [];
@@ -254,12 +314,180 @@ async function runFavorite(env: AgentFolderAppEnv, o: Extract<AgentFolderOp, { o
 
 type WrapOpts = { service: UndoService; ops?: ProjectFolderOps };
 
+// ── 묶음 6 — 이름 바꾸기·폴더 복제 ──
+
+/** 이름을 바꿀 프로젝트의 지금 상태(동기) — 숨김 씬 템플릿은 되고 내부용 숨김 프로젝트는 안 됨 */
+function renameSourceProblem(env: AgentFolderAppEnv, name: string): string | null {
+  if (!strings(env.read.listProjects()).includes(name)) return `프로젝트 「${name}」 가 이제 목록에 없습니다.`;
+  if (env.hidden(name) && !env.sceneTemplate(name)) {
+    return `「${name}」 는 SDStudio 가 내부에서 쓰는 프로젝트이거나 숨김 지정을 확인할 수 없어 이름을 바꾸지 않았습니다.`;
+  }
+  if (env.busy(name)) return `프로젝트 「${name}」 가 이름 변경·이동·삭제·불러오기 중입니다.`;
+  return null;
+}
+
+/** 새 이름의 지금 상태(동기) — 이름 규칙·같은 이름 프로젝트·폴더 마디·등록된 물리 폴더·바쁨 */
+function renameTargetProblem(env: AgentFolderAppEnv, from: string, name: string): string | null {
+  const p = agentProjectRenameProblem(from, name, strings(env.read.listProjects()), strings(env.read.listFolders()));
+  if (p) return p;
+  if (env.nameRegistered(name)) return `그 이름의 프로젝트 폴더가 이미 저장소에 있습니다(다른 SDStudio 창이 막 만들었을 수 있음) — 다른 이름을 고르세요.`;
+  if (env.busy(name)) return `그 이름의 프로젝트가 이름 변경·이동·삭제·불러오기 중입니다.`;
+  return null;
+}
+
+async function runRenameProject(
+  env: AgentFolderAppEnv,
+  o: Extract<AgentFolderOp, { op: 'rename' }>,
+  wrap: WrapOpts,
+): Promise<Step> {
+  const { from, name } = o;
+  const check = (): string | null => {
+    const s0 = renameSourceProblem(env, from);
+    if (s0) return s0;
+    if (name === from) return null;
+    const t0 = renameTargetProblem(env, from, name);
+    if (t0) return t0;
+    const q = env.queueBlocked(from);
+    if (q) return renameQueueReason(q);
+    const job = env.deepCopyRunning();
+    return job !== undefined ? renameDeepCopyReason(job) : null;
+  };
+  const p0 = check();
+  if (p0) return failStep(p0);
+  if (name === from) return { status: 'unchanged' };
+  // 다른 창 잠금을 먼저(구 배치의 서비스는 잠금이면 이미지 폴더만 옮기고 말없이 돌아올 수 있다)
+  let locked: boolean;
+  try {
+    locked = await env.lockedElsewhere(from);
+  } catch (e) {
+    return failStep(`다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
+  }
+  if (locked) return failStep(`프로젝트 「${from}」 가 다른 SDStudio 창에 열려 있어 이름을 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
+  // 조회 뒤 동기로 다시 → 래퍼(래퍼 안에서 불러오기 → 이름 변경)
+  const p1 = check();
+  if (p1) return failStep(p1);
+  const sceneTemplate = env.sceneTemplate(from);
+  const renamed = await renameProjectRecorded(from, name, { ...wrap, sceneTemplate });
+  if (!renamed) return failStep('이름 변경이 반영되지 않았습니다(다른 SDStudio 창에 열렸을 수 있음).');
+  return { status: 'applied', renamedTo: name };
+}
+
+async function runRenameFolder(
+  env: AgentFolderAppEnv,
+  o: Extract<AgentFolderOp, { op: 'rename' }>,
+  wrap: WrapOpts,
+  signal: AbortSignal | undefined,
+): Promise<Step> {
+  const { from } = o;
+  const target = siblingFolderPath(from, o.name);
+  const check = (): string | null => {
+    const folders = strings(env.read.listFolders());
+    if (!folders.includes(from)) return `폴더 「${from}」 가 이제 없습니다.`;
+    if (target === from) return null;
+    const fp = agentFolderRenameProblem(from, target, folders, strings(env.read.listProjects()));
+    if (fp) return fp;
+    const busy = strings(env.read.getProjectsInFolder(from)).filter((n) => env.busy(n));
+    return busy.length > 0 ? `폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')} 가 이름 변경·이동·삭제·불러오기 중입니다.` : null;
+  };
+  const p0 = check();
+  if (p0) return failStep(p0);
+  if (target === from) return { status: 'unchanged' };
+  // 폴더 안의 프로젝트마다 다른 창 잠금을 먼저(서비스는 폴더 이름 변경에서 다른 창 잠금을 보지 않는다)
+  for (const name of strings(env.read.getProjectsInFolder(from))) {
+    if (signal?.aborted) return failStep('중단되었습니다.');
+    let locked: boolean;
+    try {
+      locked = await env.lockedElsewhere(name);
+    } catch (e) {
+      return failStep(`프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
+    }
+    if (locked) return failStep(`폴더 안의 프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있어 폴더 이름을 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
+  }
+  // 조회 뒤 동기로 다시 → 래퍼(사이에 await 없음)
+  const p1 = check();
+  if (p1) return failStep(p1);
+  await renameFolderRecorded(from, target, wrap);
+  const after = strings(env.read.listFolders());
+  if (!after.includes(target) || after.includes(from)) return failStep('폴더 이름 변경이 반영되지 않았습니다.');
+  return { status: 'applied', renamedTo: target };
+}
+
+/** 폴더 복제(이미지 없이) — 기록 없음, 묶음 밖. 만든 것은 실패해도 결과에 적는다(onPartial). */
+async function runDuplicate(
+  env: AgentFolderAppEnv,
+  o: Extract<AgentFolderOp, { op: 'duplicate' }>,
+  signal: AbortSignal | undefined,
+  onPartial: (extra: Partial<AgentFolderOpResult>) => void,
+): Promise<Step> {
+  if (!env.beginMaking()) {
+    return failStep('다른 프로젝트 만들기·복제 작업(project_create·project_batch_create·이미지 포함 복제 등)이 진행 중이라 복제하지 않았습니다 — 끝난 뒤 다시 부르세요.');
+  }
+  try {
+    const sourcesNow = () => strings(env.read.getProjectsInFolder(o.folder));
+    const leaf = o.name ?? suggestFolderDuplicateName(o.folder, strings(env.read.listFolders()), strings(env.read.listProjects()));
+    const target = siblingFolderPath(o.folder, leaf);
+    const check = (): string | null => {
+      const folders = strings(env.read.listFolders());
+      if (!folders.includes(o.folder)) return `폴더 「${o.folder}」 가 이제 없습니다.`;
+      const sources = sourcesNow();
+      if (sources.length === 0) return `폴더 「${o.folder}」 에 복제할 프로젝트가 없습니다.`;
+      const hid = sources.filter((n) => env.hidden(n));
+      if (hid.length > 0) return `폴더 안에 숨김 프로젝트 ${hid.map((n) => `「${n}」`).join(', ')} 가 있거나 숨김 지정을 확인할 수 없어 복제하지 않았습니다.`;
+      const busy = sources.filter((n) => env.busy(n));
+      if (busy.length > 0) return `폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')} 가 이름 변경·이동·삭제·불러오기 중입니다.`;
+      const job = env.deepCopyRunning();
+      if (job !== undefined) return `이미지 포함 복제 작업(작업 번호 ${job})이 진행 중입니다.`;
+      const r = agentFolderPathProblem(target, folders, strings(env.read.listProjects()));
+      return r.ok ? null : r.problem;
+    };
+    const p0 = check();
+    if (p0) return failStep(p0);
+    for (const name of sourcesNow()) {
+      if (signal?.aborted) return failStep('중단되었습니다.');
+      let locked: boolean;
+      try {
+        locked = await env.lockedElsewhere(name);
+      } catch (e) {
+        return failStep(`프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
+      }
+      if (locked) return failStep(`폴더 안의 프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있어 복제하지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
+    }
+    // 조회 뒤 동기로 다시 → 서비스(사이에 await 없음)
+    const p1 = check();
+    if (p1) return failStep(p1);
+    const sources = sourcesNow();
+    const before = strings(env.read.listProjects());
+    let error: unknown;
+    try {
+      await env.cloneFolder(o.folder, target);
+    } catch (e) {
+      error = e === undefined ? new Error('알 수 없는 오류') : e;
+    }
+    const created = strings(env.read.listProjects()).filter((n) => !before.includes(n));
+    const folderMade = strings(env.read.listFolders()).includes(target);
+    const m = matchClonedProjects(sources, created);
+    const extra: Partial<AgentFolderOpResult> = {
+      ...(folderMade ? { createdFolder: target } : {}),
+      createdProjects: m.pairs.concat(m.unmatched.map((name) => ({ source: '', name }))),
+      ...(m.missing.length > 0 ? { missingProjects: m.missing } : {}),
+    };
+    onPartial(extra);
+    if (error !== undefined) {
+      return failStep(`폴더 복제에 실패했습니다(${errText(error)})${folderMade || created.length > 0 ? ' — 그 전까지 만든 것은 남았습니다' : ''}.`);
+    }
+    if (!folderMade && created.length === 0) return failStep('폴더 복제가 반영되지 않았습니다.');
+    return { ...extra, status: 'applied' };
+  } finally {
+    env.endMaking();
+  }
+}
+
 async function runOne(
   env: AgentFolderAppEnv,
   o: AgentFolderOp,
   wrap: WrapOpts,
   signal: AbortSignal | undefined,
-  onProjects: (rows: AgentFolderProjectResult[]) => void,
+  onPartial: (extra: Partial<AgentFolderOpResult>) => void,
 ): Promise<Step> {
   const side = sidecarNowProblem(env, o.op);
   if (side) return failStep(side);
@@ -267,11 +495,15 @@ async function runOne(
     case 'create':
       return runCreate(env, o, wrap);
     case 'move':
-      return runMove(env, o, wrap, signal, onProjects);
+      return runMove(env, o, wrap, signal, onPartial);
     case 'color':
       return runColor(env, o, wrap);
     case 'order':
       return runOrder(env, o, wrap);
+    case 'rename':
+      return o.target === 'project' ? runRenameProject(env, o, wrap) : runRenameFolder(env, o, wrap, signal);
+    case 'duplicate':
+      return runDuplicate(env, o, signal, onPartial);
     default:
       return runFavorite(env, o, wrap);
   }
@@ -300,33 +532,33 @@ export async function applyProjectFolderForAgent(
           results.push({ index, status: 'skipped' });
           continue;
         }
-        let projects: AgentFolderProjectResult[] | undefined;
+        let partial: Partial<AgentFolderOpResult> = {};
         try {
           if (signal?.aborted) failStep('중단되었습니다.');
-          const step = await runOne(env, o, wrap, signal, (rows) => {
-            projects = rows;
+          const step = await runOne(env, o, wrap, signal, (extra) => {
+            partial = { ...partial, ...extra };
           });
           if (step.status === 'applied') changed = true;
-          results.push({
-            index,
-            status: step.status,
-            ...(step.createdFolders ? { createdFolders: step.createdFolders } : {}),
-            ...(projects ? { projects } : {}),
-          });
+          const { status: _s, reason: _r, index: _i, ...rest } = step;
+          results.push({ ...partial, ...rest, index, status: step.status });
         } catch (e) {
           failed = true;
-          if ((projects ?? []).some((p) => p.status === 'applied')) changed = true;
+          if ((partial.projects ?? []).some((p) => p.status === 'applied')) changed = true;
+          if (partial.createdFolder !== undefined || (partial.createdProjects ?? []).length > 0) changed = true;
           results.push({
+            ...partial,
             index,
             status: 'failed',
             reason: e instanceof StepFailed ? e.message : `오류: ${errText(e)}`,
-            ...(projects ? { projects } : {}),
           });
         }
       }
     };
+    // 폴더 복제는 되돌리기 기록이 없어(사람 쪽도 없음) 묶음 없이 — 혼자만 온다(정의의 parse 가 막음)
+    const duplicateOnly = req.ops.length === 1 && req.ops[0].op === 'duplicate';
     try {
-      await groupProjectFolderOps(req.label, runAll, { service });
+      if (duplicateOnly) await runAll();
+      else await groupProjectFolderOps(req.label, runAll, { service });
     } catch (e) {
       // runAll 은 던지지 않는다 — 묶음 자체가 던진 경우만(남은 조작은 skipped 로 채운다)
       const start = results.length;
@@ -334,7 +566,7 @@ export async function applyProjectFolderForAgent(
         results.push(index === start ? { index, status: 'failed', reason: `오류: ${errText(e)}` } : { index, status: 'skipped' });
       }
     }
-    const undoEntryId = changed ? newTopUndoEntryId(service, GLOBAL_UNDO_SCOPE, before, req.label) : undefined;
+    const undoEntryId = changed && !duplicateOnly ? newTopUndoEntryId(service, GLOBAL_UNDO_SCOPE, before, req.label) : undefined;
     return { changed, results, ...(undoEntryId !== undefined ? { undoEntryId } : {}) };
   } finally {
     running = false;

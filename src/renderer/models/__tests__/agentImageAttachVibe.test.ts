@@ -270,8 +270,10 @@ describe('입력 — 바이브', () => {
       'representative_image',
       'add_references',
       'edit_references',
+      'remove_references',
       'add_vibes',
       'edit_vibes',
+      'remove_vibes',
       'variant',
     ]);
     expect(Object.keys(schema.properties.representative_image.properties)).toEqual(['path', 'scene', 'name', 'type']);
@@ -282,7 +284,7 @@ describe('입력 — 바이브', () => {
     for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['{scene, name, type?}', 'add_vibes', 'edit_vibes(세기·정보 추출)', '빼지는 못합니다']) expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
+    for (const phrase of ['{scene, name, type?}', 'add_vibes', 'edit_vibes(세기·정보 추출)', 'remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음)']) expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     // 비용은 사실 한 줄 — 숫자를 지어내지 않는다
     expect(IMAGE_ATTACH_VIBE_NOTE).not.toMatch(/\d/);
   });

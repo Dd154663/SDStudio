@@ -368,9 +368,10 @@ function unitNumber(obj: Record<string, unknown>, key: string, where: string): n
   return v;
 }
 
-function parseCharacter(raw: unknown, where: string): SceneCharacterSpec {
+/** 캐릭터 항목 하나(씬 캐릭터·변형 씬 preset.characterPrompts·preset_edit 의 characters 공용). ignored = 읽기만 나오는 칸(와도 무시) */
+export function parseCharacter(raw: unknown, where: string, ignored: readonly string[] = CHARACTER_IGNORED_KEYS): SceneCharacterSpec {
   const o = asObject(raw, where);
-  checkKeys(o, where, CHARACTER_KEYS, CHARACTER_IGNORED_KEYS);
+  checkKeys(o, where, CHARACTER_KEYS, ignored);
   const id = str(o, 'id', where, ID_MAX_LENGTH);
   let position = { x: 0.5, y: 0.5 };
   if (o.position !== undefined) {
@@ -864,6 +865,24 @@ export const RESOLUTION_PROP = () => ({
   additionalProperties: false,
 });
 
+/** 캐릭터 항목 하나의 스키마(씬 캐릭터와 preset_edit 의 characters 공용 — parseCharacter 와 짝) */
+export const CHARACTER_ITEM_PROP = () => ({
+  type: 'object',
+  properties: {
+    id: ID_PROP(),
+    prompt: TEXT_PROP(),
+    uc: TEXT_PROP(),
+    enabled: { type: 'boolean' },
+    position: {
+      type: 'object',
+      properties: {
+        x: { type: 'number', minimum: 0, maximum: 1 },
+        y: { type: 'number', minimum: 0, maximum: 1 },
+      },
+    },
+  },
+});
+
 export const SCENE_WRITE_DESCRIPTION =
   '씬 여러 개의 내용을 통째로 씁니다 — scene_list(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null=비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 두 type 공통 resolution. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_edit.';
 
@@ -909,22 +928,7 @@ export const SCENE_WRITE_DEF: ActionDef<SceneWriteInput, AgentToolResult, AgentR
             sceneCharacterPrompts: {
               type: 'array',
               maxItems: CHARACTER_SLOTS_MAX,
-              items: {
-                type: 'object',
-                properties: {
-                  id: ID_PROP(),
-                  prompt: TEXT_PROP(),
-                  uc: TEXT_PROP(),
-                  enabled: { type: 'boolean' },
-                  position: {
-                    type: 'object',
-                    properties: {
-                      x: { type: 'number', minimum: 0, maximum: 1 },
-                      y: { type: 'number', minimum: 0, maximum: 1 },
-                    },
-                  },
-                },
-              },
+              items: CHARACTER_ITEM_PROP(),
             },
             // 읽기는 방식이 정해지지 않은 씬에 null 을 낸다 — 그대로 돌려줄 수 있게 null(= 그대로)도 받는다
             sceneCharacterPromptMode: { type: ['string', 'null'], enum: [...SCENE_CHARACTER_MODE_NAMES, null] },

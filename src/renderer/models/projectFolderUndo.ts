@@ -1,7 +1,7 @@
 // 프로젝트·폴더 상태 작업의 되돌리기 계측(2026-11-03 되돌리기 2차 묶음 2 = P1-a, SPEC_GUIDE 「되돌리기 계약」 「2차 P1-a」,
 // jest undoProjectFolder.test.ts).
 //
-// · 대상: 프로젝트 즐겨찾기·폴더 색·폴더 순서·프로젝트 폴더 이동·폴더 이름 변경/이동·폴더 만들기. 모두 프로젝트 밖 사이드카
+// · 대상: 프로젝트 즐겨찾기·폴더 색·폴더 순서·프로젝트 폴더 이동·폴더 이름 변경/이동·폴더 만들기·프로젝트 이름 변경(2026-12-12). 모두 프로젝트 밖 사이드카
 //   (favorites.json·folderColors.json·folderOrder.json·프로젝트 meta.folder/구 배치 파일 위치)라 **전역 스택**(GLOBAL_UNDO_SCOPE)에 쌓는다
 //   — 프로젝트 전환과 무관, 미러 창이어도 기록한다(사이드카 저장은 미러와 무관).
 // · 헬퍼 이름은 서비스 메서드와 1:1(…Recorded) — 호출부는 sessionService.X(...) 를 X Recorded(...) 로 바꾸기만 한다.
@@ -47,6 +47,16 @@ export interface ProjectFolderOps {
    * 지정 저장소가 지연 로드라 비동기(실행 중 삭제 직전에 확인).
    */
   hasFolderTemplate(folder: string): Promise<boolean>;
+  /**
+   * 프로젝트를 불러온다(못 불러오면 false). 이름 변경(SessionService.renameProject)은 불러온 프로젝트만 되므로 — 신 배치는
+   * 'Resource not found' — 화면처럼 먼저 부른다.
+   */
+  loadProject(name: string): Promise<boolean>;
+  /**
+   * 프로젝트(숨김 씬 템플릿 포함) 이름 변경 — SessionService.renameProject(관문) + 불러온 Session 의 name 맞추기.
+   * 구 배치는 다른 창에서 열린 프로젝트면 던지지 않고 조용히 돌아온다(호출 뒤 목록으로 확인).
+   */
+  renameProject(oldName: string, newName: string): Promise<void>;
 }
 
 let configuredOps: ProjectFolderOps | undefined;
@@ -293,6 +303,52 @@ export async function renameFolderRecorded(
     undo: () => step(target, from),
     redo: () => step(from, target),
   });
+}
+
+// ── 프로젝트 이름 변경(숨김 씬 템플릿 포함 — 2026-12-12 에이전트 묶음 6, 종전 SPEC 「제외 범위」①) ──
+
+/**
+ * sessionService.renameProject 대신 — 불러오기(loadProject) → 이름 변경 → **실제로 바뀐 경우에만**(목록에 새 이름이 있고 옛 이름이
+ * 없음) 전역 스택에 한 항목. 구 배치의 다른 창 잠금처럼 조용히 돌아온 경우는 기록 없이 false. 불러오지 못하면·서비스 오류는 기록 없이 던진다.
+ * 되돌림 = 이름을 새 → 옛으로, 다시 실행 = 옛 → 새(같은 관문 — 사이드카·숨김 지정·예약 통계 키는 서비스가 함께 옮긴다).
+ * verify: 옮길 이름이 목록에 있고 목표 이름을 다른 프로젝트·폴더 마디가 쓰지 않아야. 구 배치는 이미지 폴더 이동을 동반하므로 kind 'file'.
+ * sceneTemplate = 씬 템플릿 관리 창(라벨만 다름).
+ */
+export async function renameProjectRecorded(
+  oldName: string,
+  newName: string,
+  opts: ProjectFolderUndoOptions & { sceneTemplate?: boolean } = {},
+): Promise<boolean> {
+  const { service, ops } = resolve(opts);
+  const renamedTo = (src: string, dst: string) => {
+    const list = ops.listProjects();
+    return list.includes(dst) && !list.includes(src);
+  };
+  const step = async (src: string, dst: string) => {
+    if (!(await ops.loadProject(src))) throw new Error(UNDO_TEXT.projectLoadFailed(src));
+    await ops.renameProject(src, dst);
+    if (!renamedTo(src, dst)) throw new Error(UNDO_TEXT.projectRenameBlocked(src));
+  };
+  if (oldName === newName) return false;
+  if (!(await ops.loadProject(oldName))) throw new Error(UNDO_TEXT.projectLoadFailed(oldName));
+  await ops.renameProject(oldName, newName);
+  if (!renamedTo(oldName, newName)) return false;
+  const text = opts.sceneTemplate ? UNDO_TEXT.sceneTemplateRename : UNDO_TEXT.projectRename;
+  service.record(GLOBAL_UNDO_SCOPE, {
+    label: text(oldName, newName),
+    undoLabel: text(newName, oldName),
+    kind: 'file',
+    verify: (dir) => {
+      const [src, dst] = dir === 'undo' ? [newName, oldName] : [oldName, newName];
+      const list = ops.listProjects();
+      if (!list.includes(src)) return UNDO_TEXT.projectGone(src);
+      if (list.includes(dst) || ops.listFolders().some((f) => leafOf(f) === dst)) return UNDO_TEXT.projectNameTaken(dst);
+      return true;
+    },
+    undo: () => step(newName, oldName),
+    redo: () => step(oldName, newName),
+  });
+  return true;
 }
 
 /**

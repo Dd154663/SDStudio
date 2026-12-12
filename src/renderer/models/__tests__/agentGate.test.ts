@@ -700,8 +700,11 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
     expect(all[1].description).toContain('trash: true');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     // (거부 사유 — 대기 중인 예약 등 — 는 도구가 거부할 때 답하므로 설명에 나열하지 않는다)
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('Plan = edits, creations and deletions are only previewed');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('Auto = deletion to the trash runs too');
+    // 2026-12-12: 모드 이름은 화면 라벨 그대로 적는다(영어 옛 이름 Plan·Edit-auto·Auto 를 에이전트가 「자동」으로 옮겨 읽어 도구 설명의 「전체 허용」과 어긋났음)
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain(`「${AGENT_MODE_INFO.plan.label}」 = edits, creations and deletions are only previewed`);
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain(`「${AGENT_MODE_INFO['edit-auto'].label}」 = edits, creations, reservations run`);
+    expect(AGENT_SERVER_INSTRUCTIONS).not.toMatch(/Edit-auto|\bAuto\b|\bPlan =/);
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain(`「${AGENT_MODE_INFO.auto.label}」 = deletion to the trash runs too`);
     expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/Item-by-item tools \([^)]*delete[^)]*\) are not all or nothing/);
     // 설명은 다른 도구와 같이 한국어
     for (const t of all.slice(15)) expect(t.description).toMatch(/[가-힣]/);

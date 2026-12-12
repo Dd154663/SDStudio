@@ -390,6 +390,9 @@ export const UNDO_TEXT = {
   agentImageEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스·바이브 고치기: ${name}`,
   agentVibeEdit: (count: number) => `에이전트: 바이브 값 변경 ${count}개`,
   agentImageValueEdit: (count: number) => `에이전트: 레퍼런스·바이브 값 변경 ${count}개`,
+  // image_attach 의 빼기(2026-12-12 — remove_references·remove_vibes, 붙이는 것 없이 뺄 때). what = 레퍼런스·바이브·레퍼런스·바이브
+  agentImageRemovePreset: (what: string, name: string) => `에이전트: 캐릭터 프리셋 ${what} 빼기: ${name}`,
+  agentImageRemove: (what: string, count: number) => `에이전트: ${what} 빼기 ${count}개`,
   // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
   agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
   agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,
@@ -404,8 +407,10 @@ export const UNDO_TEXT = {
   agentSceneSort: (kindWord: string) => `에이전트: 씬 이름순 정렬(${kindWord} 씬)`,
   // scene_arrange 의 order(그 종류 씬 이름 전부를 새 순서로) 하나만 바뀐 호출
   agentSceneOrder: (kindWord: string) => `에이전트: 씬 순서 바꾸기(${kindWord} 씬)`,
-  // 묶음 3 파트 3-8 — scene_arrange 의 add_from_template 하나만 바뀐 호출(씬 템플릿의 생성 씬을 끝에)
+  // 묶음 3 파트 3-8 — scene_arrange 의 add_from 하나만 바뀐 호출 중 원본이 씬 템플릿(그 생성 씬을 끝에)
   agentSceneTemplateImport: (template: string, count: number) => `에이전트: 씬 템플릿에서 씬 ${count}개 불러오기: ${template}`,
+  // 묶음 6 갈래 B — scene_arrange 의 add_from 하나만 바뀐 호출 중 원본이 일반 프로젝트(생성·변형 씬을 끝에)
+  agentSceneImport: (project: string, count: number) => `에이전트: 다른 프로젝트에서 씬 ${count}개 가져오기: ${project}`,
   // 빈 곳 메우기 1차 — scene_arrange 의 seed_group·seed_ungroup 하나만 바뀐 호출(count = 그룹이 바뀐 씬 수)
   agentSeedGroupSet: (count: number) => `에이전트: 시드 그룹 설정 ${count}개 씬`,
   agentSeedGroupRemove: (count: number) => `에이전트: 시드 그룹 해제 ${count}개 씬`,
@@ -491,6 +496,12 @@ export const UNDO_TEXT = {
   folderRename: (from: string, to: string) => `폴더 이름 변경: ${from} → ${to}`,
   folderMove: (from: string, to: string) => `폴더 이동: ${from} → ${to}`,
   folderCreate: (folder: string) => `폴더 만들기: ${folder}`,
+  // 프로젝트(숨김 씬 템플릿 포함) 이름 변경(2026-12-12 에이전트 묶음 6 — projectFolderUndo.renameProjectRecorded, 전역 스택)
+  projectRename: (from: string, to: string) => `프로젝트 이름 변경: ${from} → ${to}`,
+  sceneTemplateRename: (from: string, to: string) => `씬 템플릿 이름 변경: ${from} → ${to}`,
+  projectNameTaken: (name: string) => `같은 이름의 프로젝트·폴더 "${name}"이(가) 이미 있습니다`,
+  projectRenameBlocked: (name: string) => `프로젝트 "${name}"이(가) 다른 창에서 열려 있어 이름을 바꾸지 못했습니다`,
+  projectLoadFailed: (name: string) => `프로젝트 "${name}"을(를) 불러오지 못했습니다`,
   // 실패 이유(되돌릴 수 없습니다: …) — 대개 다른 창이 같은 사이드카를 바꾼 경우(D15)
   projectGone: (name: string) => `프로젝트 "${name}"이(가) 이미 없습니다`,
   projectFavoriteChanged: (name: string) => `프로젝트 "${name}"의 즐겨찾기가 그사이 바뀌었습니다`,

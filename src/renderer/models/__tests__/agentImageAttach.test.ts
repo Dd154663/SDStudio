@@ -296,8 +296,10 @@ describe('image_attach — 입력 검증', () => {
       'representative_image',
       'add_references',
       'edit_references',
+      'remove_references',
       'add_vibes',
       'edit_vibes',
+      'remove_vibes',
       'variant',
     ]);
     const edit = schema.properties.edit_references;
@@ -318,7 +320,7 @@ describe('image_attach — 입력 검증', () => {
     expect(Object.keys(schema.properties.edit_vibes.items.properties)).toEqual(['index', 'strength', 'info']);
     for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(item.properties.referenceType.enum).toEqual(['character', 'style', 'character&style', 'costume']);
-    for (const phrase of ['원본은 그대로', '절대 경로', 'PNG·JPEG·WebP', '20MB', '{scene, name, type?}', 'scene_list 의 images', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더하고', '대표 이미지를 바꿈', 'edit_references(종류·세기·켬끔)', 'edit_vibes(세기·정보 추출)', '빼지는 못합니다']) {
+    for (const phrase of ['원본은 그대로', '절대 경로', 'PNG·JPEG·WebP', '20MB', '{scene, name, type?}', 'scene_list 의 images', 'preset_detail(characterPresets: true)', '공용 설정', '뒤에 더하고', '대표 이미지를 바꿈', 'edit_references(종류·세기·켬끔)', 'edit_vibes(세기·정보 추출)', 'remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음)']) {
       expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     }
     expect(IMAGE_ATTACH_MAX_BYTES).toBe(EXTERNAL_IMAGE_MAX_BYTES_CEILING);
@@ -692,7 +694,7 @@ describe('image_attach — edit_references 입력', () => {
     expect(p([{ index: 0, referenceType: '의상' }])).toThrow('character·style·character&style·costume');
     expect(p([{ index: 1, enabled: true }, { index: 1, strength: 1 }])).toThrow('같은 index(1)를 두 번');
     // 셋 다 없으면 셋의 이름을 알린다
-    expect(() => parseImageAttach({ revision: 'r' })).toThrow('representative_image·add_references·edit_references·add_vibes·edit_vibes 중 하나 이상');
+    expect(() => parseImageAttach({ revision: 'r' })).toThrow('representative_image·add_references·edit_references·remove_references·add_vibes·edit_vibes·remove_vibes 중 하나 이상');
   });
 
   test('통과: 파일 없이 고치기만, 세기는 소수 둘째 자리, 옛 모양 호출에는 칸이 생기지 않음', () => {

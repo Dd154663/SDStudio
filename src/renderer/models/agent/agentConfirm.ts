@@ -206,7 +206,13 @@ function presetEditLines(p: any): string[] {
       ? [`· 새 씬 해상도 — ${String(nsr.after?.width ?? '')}x${String(nsr.after?.height ?? '')}(${String(nsr.after?.preset ?? '')})`]
       : [];
   const note = typeof p?.settingsNote === 'string' && p.settingsNote ? [`· ${p.settingsNote}`] : [];
-  const order = (p?.characterOrder?.changed === true ? ['· 기본 캐릭터 순서 바꾸기'] : []).concat(seed, settings, newScene, note);
+  // 기본 캐릭터 목록 쓰기(characters — 묶음 6)는 한 줄(더함·뺌·고침 수와 순서)
+  const ch = p?.characters;
+  const chars =
+    ch?.changed === true
+      ? [`· 기본 캐릭터 목록 — 더함 ${Number(ch.added) || 0}·뺌 ${Number(ch.removed) || 0}·고침 ${Number(ch.edited) || 0}${ch.reordered === true ? '·순서 바꿈' : ''}`]
+      : [];
+  const order = (p?.characterOrder?.changed === true ? ['· 기본 캐릭터 순서 바꾸기'] : []).concat(chars, seed, settings, newScene, note);
   const texts = Array.isArray(p?.changes) ? p.changes.filter((c: any) => c && c.changed !== false) : [];
   if (texts.length === 0 && order.length > 0) return order;
   return changeLines(p?.changes, presetTargetOf).concat(texts.length > 0 ? order : []);

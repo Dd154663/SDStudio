@@ -87,6 +87,7 @@ import {
   moveProjectsToFolderRecorded,
   moveToFolderRecorded,
   renameFolderRecorded,
+  renameProjectRecorded,
   setFolderColorRecorded,
   setFolderOrderRecorded,
   toggleFavoriteRecorded,
@@ -1456,9 +1457,10 @@ const ProjectDrawer = observer(() => {
       return;
     }
     projectRenameBusyRef.current = true;
+    let renamed = false;
     try {
-      await sessionService.get(old);
-      await sessionService.renameProject(old, newName);
+      // 불러오기 → 관문 renameProject → 실제로 바뀌었을 때만 전역 되돌리기 한 항목(2026-12-12)
+      renamed = await renameProjectRecorded(old, newName);
     } catch (e: any) {
       appState.pushMessage(
         nameErrorMessage(e, 'project', newName, '프로젝트 이름변경에 실패했습니다.'),
@@ -1473,7 +1475,8 @@ const ProjectDrawer = observer(() => {
     if (sess) {
       sess.name = newName;
     }
-    appState.pushMessage('프로젝트 이름이 변경되었습니다.');
+    // 다른 창에서 열려 조용히 돌아온 경우(구 배치 — 안내는 그 창에)는 성공 안내를 띄우지 않는다
+    if (renamed) appState.pushMessage('프로젝트 이름이 변경되었습니다.');
   };
 
   const cancelProjectRename = () => {

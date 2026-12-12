@@ -622,10 +622,17 @@ describe('관문·접속점', () => {
       const schemaText = JSON.stringify(def.inputSchema);
       expect(schemaText).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
       expect(def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-      // 항목 안에 또 객체를 넣지 않는다
-      const items = Object.values((def.inputSchema as any).properties).filter((p: any) => p.type === 'array');
-      for (const arr of items as any[]) {
-        for (const prop of Object.values(arr.items.properties) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);
+      // 항목 안에 또 객체를 넣지 않는다 — 예외: preset_edit 의 characters(묶음 6)는 scene_write 의 캐릭터 항목과 같은 모양이라 position{x,y}(수 둘)만
+      const props = (def.inputSchema as any).properties;
+      const items = Object.keys(props).filter((k) => props[k].type === 'array');
+      for (const key of items) {
+        for (const [pk, prop] of Object.entries(props[key].items.properties) as [string, any][]) {
+          if (name === 'preset_edit' && key === 'characters' && pk === 'position') {
+            expect(Object.values(prop.properties).map((p: any) => p.type)).toEqual(['number', 'number']);
+            continue;
+          }
+          expect(['string', 'integer', 'boolean']).toContain(prop.type);
+        }
       }
     }
     const sceneEdit = AGENT_ACTIONS.find('scene_edit')!;

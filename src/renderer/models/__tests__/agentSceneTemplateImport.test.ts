@@ -1,9 +1,11 @@
-// AI 에이전트 묶음 3 파트 3-8 — scene_arrange 의 add_from_template(씬 템플릿의 생성 씬을 끝에)을 실제 객체(Session·Scene)·실제 되돌리기 서비스·
-// 실제 실행기 배선(agentWriteRuntime)으로 확인한다. 템플릿 불러오기(앱 쪽 sceneTemplateScenes)만 가짜 — 진짜 템플릿 Session 에서 사람 경로와 같은
+// AI 에이전트 묶음 3 파트 3-8 — scene_arrange 의 add_from(원본이 씬 템플릿 — 그 생성 씬을 끝에)을 실제 객체(Session·Scene)·실제 되돌리기 서비스·
+// 실제 실행기 배선(agentWriteRuntime)으로 확인한다. 원본 불러오기(앱 쪽 sceneImportScenes)만 가짜 — 진짜 템플릿 Session 에서 사람 경로와 같은
 // 씬 복사(sceneCopyForTemplateImport)로 사본 만들기 함수를 만든다. 휴지통 이동은 메모리 가짜(agentSceneArrange.test.ts 와 같은 방식).
 //   · 번호(같은 호출의 앞 연산 뒤 목록 기준)·건너뛰기·대소문자만 다른 이름·이미지 없는 사본·템플릿 씬 그대로
 //   · 다른 연산과 섞인 한 호출 = 되돌리기 1항목(새 씬은 휴지통행), 계획 모드 = 실행과 같은 목록·불변
 //   · 거부(지정 아님·자신·불러오기 실패·변형 씬 목록)는 아무것도 바꾸지 않음
+// 묶음 6 갈래 B — 원본이 일반 프로젝트: 생성 씬·names 고르기·이름 겹침·변형 씬(결과 이미지 비움, 첨부 복사는 실행 때만·넣을 씬 몫만)·
+//   names 의 없는 이름(전부 거부)·되돌리기 1항목(이름표 agentSceneImport, 변형 씬도 휴지통행)
 
 jest.mock('..', () => ({
   isMobile: false,
@@ -29,7 +31,7 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
-import { PromptPiece, Scene, Session } from '../types';
+import { InpaintScene, PromptPiece, Scene, Session } from '../types';
 import type { GenericScene } from '../types';
 import { PromptService } from '../PromptService';
 import { WorkFlowService, WorkFlowCategoryFlag as WFF } from '../workflows/WorkFlowService';
@@ -44,7 +46,7 @@ import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTo
 import { callEndpointAction } from '../agent/agentEndpoint';
 import { FROM_TEMPLATE_INPAINT_REASON, SCENE_ARRANGE_DESCRIPTION } from '../agent/agentSceneArrange';
 import { ALL_OR_NOTHING_HEAD } from '../agent/agentWriteShared';
-import type { AgentSceneTemplateScenes } from '../agent/agentWriteShared';
+import type { AgentSceneImportScenes } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
 
@@ -126,14 +128,16 @@ function makeTemplate(name: string, ...sceneNames: string[]) {
 }
 
 /** 앱 쪽 불러오기의 가짜 — 진짜 템플릿 Session 에서 사람 경로와 같은 씬 복사로 사본 만들기 함수를 만든다 */
-function fakeLoader(templates: Record<string, Session>, refusals: Record<string, AgentSceneTemplateScenes> = {}) {
-  return jest.fn(async (template: string): Promise<AgentSceneTemplateScenes> => {
+function fakeLoader(templates: Record<string, Session>, refusals: Record<string, AgentSceneImportScenes> = {}) {
+  return jest.fn(async (template: string, type: 'scene' | 'inpaint'): Promise<AgentSceneImportScenes> => {
     if (refusals[template]) return refusals[template];
     const t = templates[template];
-    if (!t) return { ok: false, refusal: 'not-template' };
+    if (!t) return { ok: false, refusal: 'not-found' };
+    if (type !== 'scene') return { ok: false, refusal: 'template-inpaint' };
     return {
       ok: true,
-      template,
+      project: template,
+      fromTemplate: true,
       scenes: t.getScenes('scene').map((src) => ({ name: src.name, make: () => sceneCopyForTemplateImport(src) as any })),
       unreadable: 0,
     };
@@ -141,7 +145,7 @@ function fakeLoader(templates: Record<string, Session>, refusals: Record<string,
 }
 
 function depsWith(service: UndoService, structureOps: SceneStructureOps, loader: ReturnType<typeof fakeLoader>): AgentReadDeps {
-  return { ...agentRuntimeDeps(), writer: { ...agentWriteOps({ service, structureOps }), sceneTemplateScenes: loader } };
+  return { ...agentRuntimeDeps(), writer: { ...agentWriteOps({ service, structureOps }), sceneImportScenes: loader } };
 }
 
 function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'edit-auto') {
@@ -159,16 +163,19 @@ beforeEach(() => {
 });
 afterEach(() => flushSceneFieldEdit());
 
-describe('scene_arrange 의 add_from_template', () => {
-  test('설명 ≤ 600자(예산 테스트와 같은 상한), 스키마에 template·on_conflict', () => {
+describe('scene_arrange 의 add_from — 원본이 씬 템플릿', () => {
+  test('설명 ≤ 600자(예산 테스트와 같은 상한), 스키마에 project·names·on_conflict(옛 op·template 없음)', () => {
     expect(SCENE_ARRANGE_DESCRIPTION.length).toBeLessThanOrEqual(600);
     const def = AGENT_ACTIONS.find('scene_arrange')!;
     const item = (def.inputSchema as any).properties.ops.items.properties;
-    expect(item.op.enum).toContain('add_from_template');
+    expect(item.op.enum).toContain('add_from');
+    expect(item.op.enum).not.toContain('add_from_template');
+    expect(item.template).toBeUndefined();
     // 2026-12-05 설명 다시 보기 — 겹칠 때의 두 값 풀이는 도구 설명에서 속성 설명으로 옮김
     expect({ type: item.on_conflict.type, enum: item.on_conflict.enum }).toEqual({ type: 'string', enum: ['number', 'skip'] });
     expect(item.on_conflict.description).toContain('number(기본)');
-    expect(item.template.type).toBe('string');
+    expect(item.project.type).toBe('string');
+    expect(item.names.type).toBe('array');
   });
 
   test('기본 number: 같은 이름은 「이름_1」, 템플릿 순서로 맨 끝, 이미지 없는 사본, 템플릿 씬 그대로, 되돌리기 1항목(휴지통행)', async () => {
@@ -179,11 +186,11 @@ describe('scene_arrange 의 add_from_template', () => {
     const loader = fakeLoader({ T: tpl });
     const deps = depsWith(service, ops, loader);
     const before = JSON.stringify(s.toJSON());
-    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from_template', template: 'T' }] });
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: 'T' }] });
     expect(r.isError).toBeFalsy();
     expect(names(s)).toEqual(['C', 'A', 'A_1', 'X']);
     expect(data(r).ops).toEqual([
-      { at: 0, op: 'add_from_template', template: 'T', added: ['A_1', 'X'], renamed: [{ from: 'A', to: 'A_1' }], skipped: [], changed: true },
+      { at: 0, op: 'add_from', project: 'T', fromTemplate: true, added: ['A_1', 'X'], renamed: [{ from: 'A', to: 'A_1' }], skipped: [], changed: true },
     ]);
     const copy = s.scenes.get('A_1')!;
     expect(copy).not.toBe(tpl.scenes.get('A'));
@@ -204,11 +211,11 @@ describe('scene_arrange 의 add_from_template', () => {
     const tpl = makeTemplate('T', 'C', 'A', 'Y');
     const { ops } = fakeStructure();
     const deps = depsWith(makeService(), ops, fakeLoader({ T: tpl }));
-    let r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from_template', template: 'T', on_conflict: 'skip' }] });
+    let r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: 'T', on_conflict: 'skip' }] });
     expect(r.isError).toBeFalsy();
     expect(names(s)).toEqual(['c', 'A', 'Y']);
     expect(data(r).ops[0]).toMatchObject({ added: ['Y'], renamed: [], skipped: ['C', 'A'] });
-    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from_template', template: 'T' }] });
+    r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: 'T' }] });
     expect(names(s)).toEqual(['c', 'A', 'Y', 'C_1', 'A_1', 'Y_1']);
   });
 
@@ -217,7 +224,7 @@ describe('scene_arrange 의 add_from_template', () => {
     const service = makeService();
     const { ops } = fakeStructure();
     const deps = depsWith(service, ops, fakeLoader({ T: makeTemplate('T', 'A') }));
-    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from_template', template: 'T', on_conflict: 'skip' }] });
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: 'T', on_conflict: 'skip' }] });
     expect(r.isError).toBeFalsy();
     expect(data(r)).toMatchObject({ changedCount: 0, created: [] });
     expect(data(r).ops[0]).toMatchObject({ added: [], skipped: ['A'], changed: false });
@@ -236,8 +243,8 @@ describe('scene_arrange 의 add_from_template', () => {
       list_revision: await listRev(deps),
       ops: [
         { op: 'add', name: 'A_1' },
-        { op: 'add_from_template', template: 'T' },
-        { op: 'add_from_template', template: 'T' },
+        { op: 'add_from', project: 'T' },
+        { op: 'add_from', project: 'T' },
         { op: 'move', name: 'X', to: 'first' },
       ],
     };
@@ -259,7 +266,7 @@ describe('scene_arrange 의 add_from_template', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('거부 — 지정 아님·불러오기 실패·생성 씬 없음·열린 프로젝트 자신은 사유와 함께 아무것도 바꾸지 않음(같은 호출의 다른 연산도)', async () => {
+  test('거부 — 없는 프로젝트·불러오기 실패·씬 없음·열린 프로젝트 자신은 사유와 함께 아무것도 바꾸지 않음(같은 호출의 다른 연산도)', async () => {
     const s = makeSession('A');
     const service = makeService();
     const { ops } = fakeStructure();
@@ -271,13 +278,13 @@ describe('scene_arrange 의 add_from_template', () => {
     const before = JSON.stringify(s.toJSON());
     const rev = await listRev(deps);
     const cases: [string, RegExp][] = [
-      ['nope', /씬 템플릿으로 지정된 프로젝트가 아닙니다/],
+      ['nope', /그 이름의 프로젝트가 없습니다/],
       ['L', /불러오지 못했습니다\(io\)/],
-      ['E', /생성 씬이 없습니다/],
+      ['E', /가져올 씬이 없습니다/],
       ['프로젝트', /열린 프로젝트 자신/],
     ];
     for (const [template, re] of cases) {
-      const r = await call(deps, { list_revision: rev, ops: [{ op: 'add', name: 'N' }, { op: 'add_from_template', template }] });
+      const r = await call(deps, { list_revision: rev, ops: [{ op: 'add', name: 'N' }, { op: 'add_from', project: template }] });
       expect(r.isError).toBe(true);
       expect(text(r)).toContain(ALL_OR_NOTHING_HEAD);
       expect(text(r)).toMatch(re);
@@ -286,20 +293,181 @@ describe('scene_arrange 의 add_from_template', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('변형 씬 목록(type inpaint)·on_conflict 잘못된 값·template 없음은 입력 오류(불러오지 않음)', async () => {
+  test('on_conflict 잘못된 값·project 없음·옛 op 이름은 입력 오류(불러오지 않음), 씬 템플릿 + 변형 씬 목록은 사유와 함께 거부', async () => {
     makeSession('A');
     const { ops } = fakeStructure();
     const loader = fakeLoader({ T: makeTemplate('T', 'X') });
     const deps = depsWith(makeService(), ops, loader);
-    const r1 = await call(deps, { type: 'inpaint', list_revision: 'x', ops: [{ op: 'add_from_template', template: 'T' }] });
+    const r2 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from', project: 'T', on_conflict: 'overwrite' }] });
+    expect(text(r2)).toMatch(/on_conflict/);
+    const r3 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from' }] });
+    expect(text(r3)).toMatch(/project 가 필요/);
+    const r4 = await call(deps, { list_revision: 'x', ops: [{ op: 'add', name: 'N', project: 'T' }] });
+    expect(text(r4)).toMatch(/project 를 쓰지 않습니다/);
+    // 옛 op 이름은 별칭 없이 입력 오류
+    const r5 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from_template', template: 'T' }] });
+    expect(r5.isError).toBe(true);
+    expect(loader).not.toHaveBeenCalled();
+    // 씬 템플릿에는 변형 씬이 없다 — 앱 쪽 불러오기가 거부하고 그 사유를 그대로(아무것도 바꾸지 않음)
+    const r1 = await call(deps, { type: 'inpaint', list_revision: 'x', ops: [{ op: 'add_from', project: 'T' }] });
     expect(r1.isError).toBe(true);
     expect(text(r1)).toContain(FROM_TEMPLATE_INPAINT_REASON);
-    const r2 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from_template', template: 'T', on_conflict: 'overwrite' }] });
-    expect(text(r2)).toMatch(/on_conflict/);
-    const r3 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from_template' }] });
-    expect(text(r3)).toMatch(/template 가 필요/);
-    const r4 = await call(deps, { list_revision: 'x', ops: [{ op: 'add', name: 'N', template: 'T' }] });
-    expect(text(r4)).toMatch(/template 를 쓰지 않습니다/);
-    expect(loader).not.toHaveBeenCalled();
+  });
+});
+
+// ── 묶음 6 갈래 B — 원본이 일반 프로젝트 ──
+
+function inpaintScene(name: string, prompt: string, image: string): InpaintScene {
+  return InpaintScene.fromJSON({
+    type: 'inpaint',
+    name,
+    workflowType: 'SDI2I',
+    resolution: 'portrait',
+    slots: [],
+    meta: {},
+    imageMap: [`${name}-out.png`],
+    mains: [`${name}-out.png`],
+    preset: { ...svc.buildPreset('SDI2I').toJSON(), prompt, image },
+  } as any)!;
+}
+
+function makeProject(name: string, gen: string[], inp: string[] = []) {
+  const p = new Session();
+  p.name = name;
+  for (const n of gen) p.addScene(genScene(n, `src ${n}`));
+  for (const n of inp) p.addScene(inpaintScene(n, `src ${n}`, `${n}.png`));
+  return p;
+}
+
+/** 일반 프로젝트 불러오기의 가짜 — 앱 쪽과 같은 모양(사본 = 사람 경로와 같은 씬 복사), 변형 씬이면 첨부 복사 함수(부른 이름을 적음) */
+function projectLoader(projects: Record<string, Session>, copyCalls: string[][]) {
+  return jest.fn(async (project: string, type: 'scene' | 'inpaint'): Promise<AgentSceneImportScenes> => {
+    const p = projects[project];
+    if (!p) return { ok: false, refusal: 'not-found' };
+    const list = p.getScenes(type);
+    if (list.length === 0) return { ok: false, refusal: 'empty' };
+    return {
+      ok: true,
+      project,
+      fromTemplate: false,
+      scenes: list.map((src) => ({ name: src.name, make: () => sceneCopyForTemplateImport(src) as any })),
+      unreadable: 0,
+      ...(type === 'inpaint'
+        ? {
+            copyAttachments: async (from: readonly string[]) => {
+              copyCalls.push(Array.from(from));
+              return { copied: from.length, skipped: 1, missing: 0 };
+            },
+          }
+        : {}),
+    };
+  });
+}
+
+async function listRevOf(deps: AgentReadDeps, type: 'scene' | 'inpaint'): Promise<string> {
+  return data(await runAgentTool('scene_list', { type, limit: 100 }, deps)).listRevision;
+}
+
+describe('scene_arrange 의 add_from — 원본이 일반 프로젝트(묶음 6 갈래 B)', () => {
+  test('생성 씬: names 로 고른 씬만 원본 순서로 끝에, 겹침은 번호, 결과 이미지 제외, 되돌리기 1항목(다른 프로젝트 이름표)', async () => {
+    const s = makeSession('A');
+    const src = makeProject('원본', ['X', 'A', 'Y']);
+    const service = makeService();
+    const { ops, trash } = fakeStructure();
+    const copyCalls: string[][] = [];
+    const loader = projectLoader({ 원본: src }, copyCalls);
+    const deps = depsWith(service, ops, loader as any);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: '원본', names: ['A', 'X'] }] });
+    expect(r.isError).toBeFalsy();
+    // names 의 순서가 아니라 원본 순서(X, A)로
+    expect(names(s)).toEqual(['A', 'X', 'A_1']);
+    expect(data(r).ops[0]).toEqual({
+      at: 0,
+      op: 'add_from',
+      project: '원본',
+      fromTemplate: false,
+      added: ['X', 'A_1'],
+      renamed: [{ from: 'A', to: 'A_1' }],
+      skipped: [],
+      changed: true,
+    });
+    expect([s.scenes.get('X')!.imageMap, s.scenes.get('X')!.mains]).toEqual([[], []]);
+    expect(src.scenes.get('X')!.imageMap).toEqual(['X.png']);
+    expect(loader).toHaveBeenCalledWith('원본', 'scene', s);
+    expect(copyCalls).toEqual([]);
+    const label = UNDO_TEXT.agentSceneImport('원본', 2);
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(Array.from(trash.keys()).sort()).toEqual(['A_1', 'X']);
+  });
+
+  test('skip 과 names 생략(= 전부)', async () => {
+    const s = makeSession('A');
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops, projectLoader({ 원본: makeProject('원본', ['X', 'A']) }, []) as any);
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: '원본', on_conflict: 'skip' }] });
+    expect(r.isError).toBeFalsy();
+    expect(names(s)).toEqual(['A', 'X']);
+    expect(data(r).ops[0]).toMatchObject({ added: ['X'], skipped: ['A'] });
+  });
+
+  test('names 에 원본에 없는 이름이 하나라도 있으면 전부 거부(아무것도 바꾸지 않음), names 겹침은 입력 오류', async () => {
+    const s = makeSession('A');
+    const service = makeService();
+    const { ops } = fakeStructure();
+    const deps = depsWith(service, ops, projectLoader({ 원본: makeProject('원본', ['X']) }, []) as any);
+    const before = JSON.stringify(s.toJSON());
+    const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: '원본', names: ['X', '없음'] }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain(ALL_OR_NOTHING_HEAD);
+    expect(text(r)).toMatch(/「원본」의 생성 씬 목록에 없는\(또는 읽지 못한\) 이름: 「없음」/);
+    const r2 = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add_from', project: '원본', names: ['X', 'X'] }] });
+    expect(text(r2)).toMatch(/두 번/);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+  });
+
+  test('변형 씬: 결과 이미지 비운 사본, 첨부 복사는 실행 때만·넣을 씬 몫만(건너뛴 씬 제외), 결과에 복사 수, 되돌리기 1항목(휴지통행)', async () => {
+    const s = makeSession('A');
+    s.addScene(inpaintScene('V', 'mine', 'mine.png'));
+    const src = makeProject('원본', [], ['V', 'W']);
+    const service = makeService();
+    const { ops, trash } = fakeStructure();
+    const copyCalls: string[][] = [];
+    const loader = projectLoader({ 원본: src }, copyCalls);
+    const deps = depsWith(service, ops, loader as any);
+    const before = JSON.stringify(s.toJSON());
+    const args = { type: 'inpaint', list_revision: await listRevOf(deps, 'inpaint'), ops: [{ op: 'add_from', project: '원본', on_conflict: 'skip' }] };
+    // 계획 모드 — 첨부 복사를 부르지 않고 아무것도 바꾸지 않음
+    const plan = await call(deps, args, 'plan');
+    expect(plan.isError).toBeFalsy();
+    expect(copyCalls).toEqual([]);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    const r = await call(deps, args);
+    expect(r.isError).toBeFalsy();
+    expect(copyCalls).toEqual([['W']]);
+    expect(s.getScenes('inpaint').map((x) => x.name)).toEqual(['V', 'W']);
+    const w = s.inpaints.get('W') as InpaintScene;
+    expect([w.imageMap, w.mains]).toEqual([[], []]);
+    expect(w.preset.prompt).toBe('src W');
+    expect((s.inpaints.get('V') as InpaintScene).preset.prompt).toBe('mine');
+    expect(data(r).ops[0]).toMatchObject({ added: ['W'], skipped: ['V'], attachments: { copied: 1, skipped: 1, missing: 0 } });
+    expect(data(plan).ops[0].attachments).toBeUndefined();
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentSceneImport('원본', 1)]);
+    await service.undo(s);
+    expect(JSON.stringify(s.toJSON())).toBe(before);
+    expect(Array.from(trash.keys())).toEqual(['W']);
+  });
+
+  test('준비가 거부되면(목록 번호 낡음) 첨부 복사를 부르지 않음', async () => {
+    makeSession('A');
+    const copyCalls: string[][] = [];
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops, projectLoader({ 원본: makeProject('원본', [], ['W']) }, copyCalls) as any);
+    const r = await call(deps, { type: 'inpaint', list_revision: 'stale', ops: [{ op: 'add_from', project: '원본' }] });
+    expect(r.isError).toBe(true);
+    expect(copyCalls).toEqual([]);
   });
 });

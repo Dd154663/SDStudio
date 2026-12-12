@@ -11,6 +11,7 @@ import {
   moveToFolderRecorded,
   ProjectFolderOps,
   renameFolderRecorded,
+  renameProjectRecorded,
   setFolderColorRecorded,
   setFolderOrderRecorded,
   toggleFavoriteRecorded,
@@ -25,8 +26,10 @@ class FakeStore {
   folderOrder: string[] = [];
   folderMap: Record<string, string | null> = {};
   templates = new Set<string>();
-  /** 다른 창에서 열린 프로젝트 — moveToFolder 가 조용히 반환 */
+  /** 다른 창에서 열린 프로젝트 — moveToFolder·renameProject 가 조용히 반환 */
   locked = new Set<string>();
+  /** 불러오지 못하는 프로젝트 */
+  unloadable = new Set<string>();
   calls: string[] = [];
 
   ops(): ProjectFolderOps {
@@ -106,6 +109,22 @@ class FakeStore {
           return f === folder || (f !== null && f.startsWith(folder + '/'));
         }),
       hasFolderTemplate: async (f) => this.templates.has(f),
+      loadProject: async (n) => {
+        this.calls.push(`load:${n}`);
+        return this.projects.includes(n) && !this.unloadable.has(n);
+      },
+      renameProject: async (from, to) => {
+        if (this.locked.has(from)) return;
+        if (!this.projects.includes(from)) throw new Error('Resource not found');
+        if (this.projects.includes(to)) throw new Error('Resource already exists');
+        this.calls.push(`renameProject:${from}:${to}`);
+        this.projects = this.projects.map((n) => (n === from ? to : n));
+        if (from in this.folderMap) {
+          this.folderMap[to] = this.folderMap[from];
+          delete this.folderMap[from];
+        }
+        if (this.favorites.delete(from)) this.favorites.add(to);
+      },
     };
   }
 }
@@ -365,6 +384,93 @@ describe('폴더 이름 변경·이동', () => {
     await service.redo();
     expect(store.calls).toEqual(['rename:p/x:x', 'order:x,p,q']);
     expect(opts.ops.getOrderedFolders()).toEqual(['x', 'p', 'q']);
+  });
+});
+
+describe('프로젝트 이름 변경(2026-12-12 — renameProjectRecorded)', () => {
+  test('불러오기 → 이름 변경 → 한 항목, 되돌림(새→옛)·다시 실행, 라벨은 방향을 따른다, 폴더·즐겨찾기가 함께 따라감', async () => {
+    const { service, store, opts, past } = harness();
+    store.projects = ['a', 'z'];
+    store.folders = ['F'];
+    store.folderMap = { a: 'F', z: null };
+    store.favorites = new Set(['a']);
+    expect(await renameProjectRecorded('a', 'b', opts)).toBe(true);
+    expect(store.calls).toEqual(['load:a', 'renameProject:a:b']);
+    expect(past()).toEqual([UNDO_TEXT.projectRename('a', 'b')]);
+    expect(service.undoLabel).toBe(UNDO_TEXT.projectRename('b', 'a'));
+    expect(store.folderMap.b).toBe('F');
+    store.calls = [];
+    expect(await service.undo()).toBe(true);
+    expect(store.calls).toEqual(['load:b', 'renameProject:b:a']);
+    expect(store.projects).toEqual(['a', 'z']);
+    expect(store.folderMap.a).toBe('F');
+    expect(store.favorites.has('a')).toBe(true);
+    expect(service.redoLabel).toBe(UNDO_TEXT.projectRename('a', 'b'));
+    expect(await service.redo()).toBe(true);
+    expect(store.projects).toEqual(['b', 'z']);
+  });
+
+  test('씬 템플릿 라벨', async () => {
+    const { store, opts, past } = harness();
+    store.projects = ['t'];
+    await renameProjectRecorded('t', 'u', { ...opts, sceneTemplate: true });
+    expect(past()).toEqual([UNDO_TEXT.sceneTemplateRename('t', 'u')]);
+  });
+
+  test('조용히 돌아오면(구 배치의 다른 창 잠금) false·기록 없음, 같은 이름도 기록 없음', async () => {
+    const { store, opts, past } = harness();
+    store.projects = ['a'];
+    store.locked.add('a');
+    expect(await renameProjectRecorded('a', 'b', opts)).toBe(false);
+    store.locked.clear();
+    expect(await renameProjectRecorded('a', 'a', opts)).toBe(false);
+    expect(past()).toEqual([]);
+  });
+
+  test('불러오지 못하면·서비스 오류(throw)는 기록 없이 던진다', async () => {
+    const { store, opts, past } = harness();
+    store.projects = ['a', 'b'];
+    store.unloadable.add('a');
+    await expect(renameProjectRecorded('a', 'c', opts)).rejects.toThrow(UNDO_TEXT.projectLoadFailed('a'));
+    store.unloadable.clear();
+    await expect(renameProjectRecorded('a', 'b', opts)).rejects.toThrow('Resource already exists');
+    expect(past()).toEqual([]);
+    expect(store.projects).toEqual(['a', 'b']);
+  });
+
+  test('되돌릴 이름을 그사이 다른 프로젝트·폴더 마디가 쓰면 실패·폐기, 옮길 이름이 없어져도 실패', async () => {
+    const { service, store, opts, toast } = harness();
+    store.projects = ['a'];
+    await renameProjectRecorded('a', 'b', opts);
+    store.projects.push('a'); // 다른 창이 같은 이름을 만듦
+    expect(await service.undo()).toBe(false);
+    expect(toast).toHaveBeenLastCalledWith(UNDO_TEXT.undoFailed(UNDO_TEXT.projectNameTaken('a')), 'error');
+    expect(service.hasGlobalEntries).toBe(false);
+
+    const h2 = harness();
+    h2.store.projects = ['a'];
+    h2.store.folders = [];
+    await renameProjectRecorded('a', 'b', h2.opts);
+    h2.store.folders.push('x/a'); // 같은 이름의 폴더 마디
+    expect(await h2.service.undo()).toBe(false);
+    expect(h2.toast).toHaveBeenLastCalledWith(UNDO_TEXT.undoFailed(UNDO_TEXT.projectNameTaken('a')), 'error');
+
+    const h3 = harness();
+    h3.store.projects = ['a'];
+    await renameProjectRecorded('a', 'b', h3.opts);
+    h3.store.projects = [];
+    expect(await h3.service.undo()).toBe(false);
+    expect(h3.toast).toHaveBeenLastCalledWith(UNDO_TEXT.undoFailed(UNDO_TEXT.projectGone('b')), 'error');
+  });
+
+  test('되돌릴 때 다른 창에서 열려 있어 조용히 돌아오면 실패', async () => {
+    const { service, store, opts, toast } = harness();
+    store.projects = ['a'];
+    await renameProjectRecorded('a', 'b', opts);
+    store.locked.add('b');
+    expect(await service.undo()).toBe(false);
+    expect(toast).toHaveBeenLastCalledWith(UNDO_TEXT.undoFailed(UNDO_TEXT.projectRenameBlocked('b')), 'error');
+    expect(store.projects).toEqual(['b']);
   });
 });
 

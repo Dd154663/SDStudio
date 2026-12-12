@@ -1,7 +1,8 @@
-// AI 에이전트 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate: true)와 앱 쪽 불러오기(scene_arrange 의 add_from_template 재료).
+// AI 에이전트 묶음 3 파트 3-8 — 씬 템플릿 만들기(project_create 의 sceneTemplate: true)와 앱 쪽 씬 가져오기(scene_arrange 의 add_from 재료).
 //   · 앱 쪽(models/agentSceneTemplateApp.ts): 서비스 모킹으로 쓰기 가능 확인 → (원본 확인·잠금·얕은 내보내기) → 재스캔 → 동기 검사 → 서비스 시작
 //     → 화면 없는 지정 순서, 쓰기 불가·이름 충돌(대소문자)·원본 거부 때 서비스를 부르지 않음, 지정 실패를 결과에, 열지 않음
-//   · 불러오기(loadSceneTemplateForAgent): 지정된 씬 템플릿만·열린 프로젝트 자신 거부·목록 못 읽음·불러오기 실패·생성 씬 없음·읽지 못한 씬 수
+//   · 가져오기(loadSceneImportForAgent): 씬 템플릿·보이는 일반 프로젝트, 없는 이름·내부용 숨김·씬 템플릿의 변형 씬·열린 프로젝트 자신 거부·목록 못 읽음·
+//     불러오기 실패·씬 없음·읽지 못한 씬 수, 변형 씬 첨부 복사(사람의 씬 복사와 같은 copySceneAttachments — 이 프로젝트에 있는 파일은 그대로)
 //   · 정의(순수 agent/agentProjectCreate.ts): 인자 조합, 원본이 씬 템플릿일 때의 규칙, 미리보기 = 실행기 부르지 않음, 지정 실패 = 성공 결과에 사실대로
 
 const mockLog: string[] = [];
@@ -45,6 +46,11 @@ const mockBackend: any = {
   lookupTag: async () => undefined,
   getConfig: async () => ({}),
   searchTags: async () => [],
+  existFile: jest.fn(async (p: string) => (mockState.files ?? []).includes(p)),
+  copyFile: jest.fn(async (src: string, dst: string) => {
+    mockLog.push(`copy:${src}->${dst}`);
+    mockState.files = [...(mockState.files ?? []), dst];
+  }),
   queryProjectLock: jest.fn(async (name: string) => {
     mockLog.push(`query:${name}`);
     if (mockState.lockThrows) throw new Error('ipc');
@@ -77,6 +83,11 @@ jest.mock('..', () => ({
     return mockBackend;
   },
   gameService: { getOutputs: () => [] },
+  imageService: {
+    getVibeImagePath: (s: any, n: string) => `${s.name}/vibes/${n}`,
+    getEncodedVibeImagePath: (s: any, n: string, info: number) => `${s.name}/vibes/encoded/${n}&${info}`,
+    getReferenceImagePath: (s: any, n: string) => `${s.name}/references/${n}`,
+  },
   taskQueueService: { isRunning: () => false, isEmpty: () => true },
   trashService: { getDeletedScenes: () => [] },
   promptService: {},
@@ -102,15 +113,15 @@ jest.mock('../storageLayout', () => ({
 }));
 // 씬 하나 복사 — 이름이 bad 로 시작하면 역직렬화 실패(사람 경로도 건너뜀)로 흉내
 jest.mock('../sceneTemplateCopy', () => ({
-  sceneCopyForTemplateImport: jest.fn((src: any) => (String(src.name).startsWith('bad') ? undefined : { name: src.name, copied: true })),
+  sceneCopyForTemplateImport: jest.fn((src: any) => (String(src.name).startsWith('bad') ? undefined : { ...src, copied: true })),
 }));
 
 import { appState } from '../AppService';
 import { resetAgentProjectCreateForTest } from '../agentProjectCreateApp';
-import { loadSceneTemplateForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
+import { loadSceneImportForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
 import { PROJECT_CREATE_DEF, PROJECT_CREATE_DESCRIPTION, sceneTemplateCreateLabel } from '../agent/agentProjectCreate';
 import type { AgentProjectMakeOutcome } from '../agent/agentProjectCreate';
-import { templateRefusalText } from '../agent/agentSceneArrange';
+import { sourceRefusalText } from '../agent/agentSceneArrange';
 import { createActionRegistry } from '../agent/agentActions';
 import type { ActionContext, AgentWriteReadiness } from '../agent/agentActions';
 import { callEndpointAction } from '../agent/agentEndpoint';
@@ -231,17 +242,20 @@ describe('앱 쪽 — 씬 템플릿 만들기(makeSceneTemplateForAgent)', () =>
   });
 });
 
-describe('앱 쪽 — 씬 템플릿 불러오기 재료(loadSceneTemplateForAgent)', () => {
+describe('앱 쪽 — 씬 가져오기 재료(loadSceneImportForAgent)', () => {
   beforeEach(resetApp);
   const cur = (name: string) => ({ name }) as unknown as AgentSessionView;
   const tplSession = (scenes: { name: string }[]) => ({ name: 'tpl', getScenes: (t: string) => (t === 'scene' ? scenes : [{ name: 'V' }]) });
 
-  test('지정된 씬 템플릿의 생성 씬(템플릿 순서)과 사본 만들기, 읽지 못한 씬은 빼고 수만', async () => {
+  test('지정된 씬 템플릿의 생성 씬(템플릿 순서)과 사본 만들기, 읽지 못한 씬은 빼고 수만, 생성 씬엔 첨부 복사 없음', async () => {
     mockState.sceneTemplates = ['tpl'];
+    mockState.names = ['A', 'B', 'tpl'];
+    mockState.hidden = ['tpl'];
     mockState.sessions = { tpl: tplSession([{ name: 'X' }, { name: 'bad1' }, { name: 'Y' }]) };
-    const r = await loadSceneTemplateForAgent('tpl', cur('P'));
+    const r = await loadSceneImportForAgent('tpl', 'scene', cur('P'));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
+    expect([r.project, r.fromTemplate, r.copyAttachments]).toEqual(['tpl', true, undefined]);
     expect(r.scenes.map((s) => s.name)).toEqual(['X', 'Y']);
     expect(r.unreadable).toBe(1);
     const a = r.scenes[0].make();
@@ -251,35 +265,88 @@ describe('앱 쪽 — 씬 템플릿 불러오기 재료(loadSceneTemplateForAgen
     expect(mockSession.evict).not.toHaveBeenCalled();
   });
 
-  test('지정 아님·열린 프로젝트 자신·목록 못 읽음·불러오기 실패·생성 씬 없음(전부 읽지 못함 포함)', async () => {
-    mockState.sceneTemplates = ['tpl', 'P'];
-    expect(await loadSceneTemplateForAgent('A', cur('P'))).toEqual({ ok: false, refusal: 'not-template' });
-    expect(await loadSceneTemplateForAgent('P', cur('P'))).toEqual({ ok: false, refusal: 'self' });
-    mockState.getResult = null;
-    expect(await loadSceneTemplateForAgent('tpl', cur('P'))).toEqual({ ok: false, refusal: 'load-failed' });
-    delete mockState.getResult;
-    mockState.sessions = { tpl: tplSession([]) };
-    expect(await loadSceneTemplateForAgent('tpl', cur('P'))).toEqual({ ok: false, refusal: 'empty' });
-    mockState.sessions = { tpl: tplSession([{ name: 'bad' }]) };
-    expect(await loadSceneTemplateForAgent('tpl', cur('P'))).toMatchObject({ ok: false, refusal: 'empty', detail: '읽지 못한 씬 1개' });
-    mockTemplates.loadFailed = true;
-    expect(await loadSceneTemplateForAgent('tpl', cur('P'))).toEqual({ ok: false, refusal: 'unavailable' });
+  test('보이는 일반 프로젝트도 원본 — 생성 씬·변형 씬', async () => {
+    mockState.sessions = { A: { name: 'A', getScenes: (t: string) => (t === 'scene' ? [{ name: 'G' }] : [{ name: 'V', type: 'inpaint', preset: {} }]) } };
+    const g = await loadSceneImportForAgent('A', 'scene', cur('P'));
+    expect(g).toMatchObject({ ok: true, project: 'A', fromTemplate: false, unreadable: 0 });
+    if (g.ok) expect(g.scenes.map((s) => s.name)).toEqual(['G']);
+    const v = await loadSceneImportForAgent('A', 'inpaint', cur('P'));
+    expect(v).toMatchObject({ ok: true, project: 'A', fromTemplate: false });
+    if (v.ok) {
+      expect(v.scenes.map((s) => s.name)).toEqual(['V']);
+      expect(typeof v.copyAttachments).toBe('function');
+    }
   });
 
-  test('다른 창에 열린 템플릿은 불러오지 않는다(get 을 부르지 않음), 잠금을 모르면 불러오기 실패로', async () => {
+  test('거부 — 없는 이름·내부용 숨김·씬 템플릿의 변형 씬·열린 프로젝트 자신·목록 못 읽음·불러오기 실패·씬 없음(전부 읽지 못함 포함)', async () => {
+    mockState.sceneTemplates = ['tpl', 'P'];
+    mockState.names = ['A', 'B', 'tpl', 'P', 'quick'];
+    mockState.hidden = ['tpl', 'P', 'quick'];
+    expect(await loadSceneImportForAgent('nope', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'not-found' });
+    expect(await loadSceneImportForAgent('quick', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'internal' });
+    expect(await loadSceneImportForAgent('tpl', 'inpaint', cur('P'))).toEqual({ ok: false, refusal: 'template-inpaint' });
+    expect(await loadSceneImportForAgent('P', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'self' });
+    mockState.getResult = null;
+    expect(await loadSceneImportForAgent('tpl', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'load-failed' });
+    delete mockState.getResult;
+    mockState.sessions = { tpl: tplSession([]), A: { name: 'A', getScenes: () => [] } };
+    expect(await loadSceneImportForAgent('tpl', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'empty' });
+    expect(await loadSceneImportForAgent('A', 'inpaint', cur('P'))).toEqual({ ok: false, refusal: 'empty' });
+    mockState.sessions = { tpl: tplSession([{ name: 'bad' }]) };
+    expect(await loadSceneImportForAgent('tpl', 'scene', cur('P'))).toMatchObject({ ok: false, refusal: 'empty', detail: '읽지 못한 씬 1개' });
+    mockTemplates.loadFailed = true;
+    expect(await loadSceneImportForAgent('A', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'unavailable' });
+    expect(sourceRefusalText({ ok: false, refusal: 'internal' })).toContain('내부용');
+    expect(sourceRefusalText({ ok: false, refusal: 'template-inpaint' })).toContain('변형 씬');
+  });
+
+  test('다른 창에 열린 원본(씬 템플릿·일반 프로젝트)은 불러오지 않는다(get 을 부르지 않음), 잠금을 모르면 불러오기 실패로', async () => {
     mockState.sceneTemplates = ['tpl'];
+    mockState.names = ['A', 'B', 'tpl'];
     mockState.sessions = { tpl: tplSession([{ name: 'X' }]) };
-    mockState.locks = { tpl: { locked: true, mine: false } };
+    mockState.locks = { tpl: { locked: true, mine: false }, A: { locked: true, mine: false } };
     mockSession.get.mockClear();
-    expect(await loadSceneTemplateForAgent('tpl', cur('P'))).toEqual({ ok: false, refusal: 'other-window' });
+    expect(await loadSceneImportForAgent('tpl', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'other-window' });
+    expect(await loadSceneImportForAgent('A', 'scene', cur('P'))).toEqual({ ok: false, refusal: 'other-window' });
     expect(mockSession.get).not.toHaveBeenCalled();
     // 이 창이 쥔 잠금이면 불러온다
     mockState.locks = { tpl: { locked: true, mine: true } };
-    expect((await loadSceneTemplateForAgent('tpl', cur('P'))).ok).toBe(true);
+    expect((await loadSceneImportForAgent('tpl', 'scene', cur('P'))).ok).toBe(true);
     mockState.locks = {};
     mockState.lockThrows = true;
-    expect(await loadSceneTemplateForAgent('tpl', cur('P'))).toMatchObject({ ok: false, refusal: 'load-failed' });
-    expect(templateRefusalText({ ok: false, refusal: 'other-window' })).toContain('다른 SDStudio 창');
+    expect(await loadSceneImportForAgent('tpl', 'scene', cur('P'))).toMatchObject({ ok: false, refusal: 'load-failed' });
+    expect(sourceRefusalText({ ok: false, refusal: 'other-window' })).toContain('다른 SDStudio 창');
+  });
+
+  test('변형 씬 첨부 복사 — 사람의 씬 복사와 같은 함수: 원본 이미지·마스크·바이브·레퍼런스를 같은 이름으로, 이 프로젝트에 있는 파일은 그대로, 원본에 없는 파일은 missing', async () => {
+    const preset = {
+      image: 'img.png',
+      mask: 'mask.png',
+      vibes: [{ path: 'vibe.png', info: 0.5 }],
+      characterReferences: [{ path: 'ref.png' }],
+    };
+    mockState.sessions = {
+      A: { name: 'A', getScenes: (t: string) => (t === 'inpaint' ? [{ name: 'V', type: 'inpaint', preset }, { name: 'W', type: 'inpaint', preset: { image: 'w.png' } }] : []) },
+    };
+    // 원본에 있는 파일: img·mask·vibe·ref·인코딩 캐시, 이 프로젝트(P)에 이미 있는 파일: mask
+    mockState.files = ['A/vibes/img.png', 'A/vibes/mask.png', 'A/vibes/vibe.png', 'A/references/ref.png', 'A/vibes/encoded/vibe.png&0.5', 'P/vibes/mask.png'];
+    const r = await loadSceneImportForAgent('A', 'inpaint', cur('P'));
+    expect(r.ok).toBe(true);
+    if (!r.ok || !r.copyAttachments) return;
+    // 불러오기만으로는 아무것도 복사하지 않음
+    expect(mockLog.filter((l) => l.startsWith('copy:'))).toEqual([]);
+    const stats = await r.copyAttachments(['V']);
+    expect(stats).toEqual({ copied: 3, skipped: 1, missing: 0 });
+    expect(mockLog.filter((l) => l.startsWith('copy:')).sort()).toEqual(
+      [
+        'copy:A/vibes/img.png->P/vibes/img.png',
+        'copy:A/vibes/vibe.png->P/vibes/vibe.png',
+        'copy:A/references/ref.png->P/references/ref.png',
+        'copy:A/vibes/encoded/vibe.png&0.5->P/vibes/encoded/vibe.png&0.5',
+      ].sort(),
+    );
+    // W 의 원본 이미지는 원본에 없음 → missing(씬은 그대로 가져옴 — 사람 경로와 같음)
+    expect(await r.copyAttachments(['W'])).toEqual({ copied: 0, skipped: 0, missing: 1 });
   });
 });
 

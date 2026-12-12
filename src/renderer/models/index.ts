@@ -174,6 +174,17 @@ configureProjectFolderUndo({
     await templateService.ensureLoaded();
     return !!templateService.getFolderTemplate(folder);
   },
+  // 프로젝트 이름 변경(2026-12-12) — 불러온 프로젝트만 되므로 먼저 불러오고, 관문 renameProject 뒤 불러온 Session 의 name 을 맞춘다(화면과 같음)
+  loadProject: async (name) => !!(await sessionService.get(name)),
+  renameProject: async (oldName, newName) => {
+    await sessionService.renameProject(oldName, newName);
+    const loaded = sessionService.getLoaded(newName);
+    // 구 배치는 여기서 이름을 맞춘다 — 그때 이미지 목록을 화면이 다시 읽게 알린다(신 배치는 서비스가 이미 알림)
+    if (loaded && loaded.name !== newName) {
+      loaded.name = newName;
+      imageService.notifyProjectLists(loaded);
+    }
+  },
 });
 
 // 프로젝트·폴더 삭제류 되돌리기(2차 묶음 3 P1-b, 전역 스택) — 삭제는 projectDeleteFlow, 복원은 restoreProjectFromTrash 관문만
