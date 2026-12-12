@@ -707,7 +707,7 @@ describe('확인 창 글·도구 정의', () => {
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('each op sees the result of the ops before it');
+    expect(AGENT_SERVER_INSTRUCTIONS).toContain("Ops run in order, each seeing the earlier ops' results");
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
     for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);

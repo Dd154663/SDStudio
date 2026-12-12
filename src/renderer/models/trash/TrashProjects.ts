@@ -5,7 +5,6 @@ import { PNG_IMAGE_EXT } from '../imageFormats';
 import { projectPath, projectFolderPath, projectJsonPath, workspacePath, invalidProjectName, WORKSPACE_ROOT, PROJECT_JSON_ROOT, PROJECT_IMAGE_ROOTS, PROJECT_SCENE_MASK_ROOTS, type ProjectImageRoot } from '../projectPaths';
 import { isWorkspaceLayout, physicalDirOf, nameOfPhysicalDir, registerProjectDir, unregisterProjectDir, WorkspaceProjectMeta, PROJECT_META_FILE, PROJECT_JSON_FILE } from '../storageLayout';
 import { pickTrashSlotName, pickNewestTrashDir, sceneTrashBelongsTo } from '../trashList';
-import type { AgentImageIndexEntry } from '../agentTrashMark';
 import { WORKSPACE_DELETED_FILE, normalizeProjectSidecar, IMAGE_TRASH_DIR, PROJECT_RETENTION_MS, sceneMaskFileName, isSceneMaskFileName, trashEvacuationFolder } from './trashTypes';
 import type { TrashSceneEntry, ProjectSidecarSnapshot, TrashProjectEntry, ProjectTrashRestoreResult, WorkspaceScanEntry, DeletedProjectInfo } from './trashTypes';
 import { TrashScenes } from './TrashScenes';
@@ -448,49 +447,19 @@ export class TrashProjects extends TrashScenes {
     }
     if (isWorkspaceLayout()) {
       const dir = physicalDirOf(newName);
-      let changed = await this.moveSceneKeys(oldName, newName, (entry) =>
+      const changed = await this.moveSceneKeys(oldName, newName, (entry) =>
         sceneTrashBelongsTo(entry, dir),
       );
-      // 에이전트 표시 색인(활성 씬 폴더 — 이름이 바뀐 활성 프로젝트 몫)도 새 이름으로
-      if (this.renameAgentIndexProject(oldName, newName)) changed = true;
       if (changed) await this.saveTrash();
       return;
     }
     let changed = await this.moveSceneKeys(oldName, newName, () => true);
-    if (this.renameAgentIndexProject(oldName, newName)) changed = true;
     if (this.data.projects[oldName]) {
       this.data.projects[newName] = this.data.projects[oldName];
       delete this.data.projects[oldName];
       changed = true;
     }
     if (changed) await this.saveTrash();
-  }
-
-  // 색인의 프로젝트 이름 바꾸기(메모리만). 새 이름에 같은 자리 줄이 이미 있으면 옛 줄을 버린다(힌트라 무해). 반환: 바뀌었는가.
-  private renameAgentIndexProject(oldName: string, newName: string): boolean {
-    const list = this.data.agentImageScenes;
-    if (!list || !list.some((e) => e.project === oldName)) return false;
-    const next: AgentImageIndexEntry[] = [];
-    const seen = new Set<string>();
-    for (const e of list) {
-      const moved = e.project === oldName ? { ...e, project: newName } : e;
-      const k = this.indexKeyOf(moved);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      next.push(moved);
-    }
-    this.data.agentImageScenes = next;
-    return true;
-  }
-
-  // 색인에서 한 프로젝트 이름의 줄을 모두 뺀다(메모리만 — 영구 삭제). 반환: 바뀌었는가.
-  private dropAgentIndexProject(name: string): boolean {
-    const list = this.data.agentImageScenes;
-    if (!list || !list.some((e) => e.project === name)) return false;
-    const next = list.filter((e) => e.project !== name);
-    if (next.length > 0) this.data.agentImageScenes = next;
-    else delete this.data.agentImageScenes;
-    return true;
   }
 
   // 신 배치 휴지통 프로젝트 목록(폴더 단위). 같은 폴더에 활성 project.json 이 함께 있는 비정상
@@ -530,6 +499,16 @@ export class TrashProjects extends TrashScenes {
       });
     }
     return result;
+  }
+
+  // 읽기 전용·동기(2026-12-12 휴지통 개수 배지) — 메모리의 휴지통 프로젝트 기록(이름·폴더)의 지문. 화면이 「프로젝트
+  // 휴지통이 바뀌었는가」만 보고, 바뀌었을 때만 목록을 다시 센다(휴지통이 바뀔 때마다 디스크를 훑지 않게). 아직 못 읽었으면 빈 글자.
+  projectTrashSignature(): string {
+    if (!this.loaded) return '';
+    return Object.keys(this.data.projects)
+      .sort()
+      .map((n) => n + ':' + Object.keys(this.data.projects[n]?.dirs ?? {}).sort().join(','))
+      .join('|');
   }
 
   // 읽기 전용 조회(2026-12-06 에이전트 휴지통이 있는 삭제) — 구 배치에서 그 이름의 .deleted 파일이 루트·폴더 어디든 있는가.
@@ -734,8 +713,6 @@ export class TrashProjects extends TrashScenes {
         : lastOfName;
       if (owned) delete this.data.scenes[key];
     }
-    // 에이전트 표시 색인 — 같은 이름이 더는 어디에도 없을 때만(활성 동명의 줄은 유지)
-    if (lastOfName) this.dropAgentIndexProject(name);
     this.dropProjectRecord(name, targetDir ?? dir, remaining);
     await this.saveTrash();
     // 템플릿 지정 해제 — 같은 이름이 더 이상 어디에도 없을 때만(활성 동명의 지정은 유지).
@@ -854,8 +831,6 @@ export class TrashProjects extends TrashScenes {
       }
     }
     delete this.data.projects[name];
-    // 에이전트 표시 색인도 그 이름 몫을 뺀다(구 배치 — 같은 이름의 활성이 있으면 그 폴더 몫이라 남긴다)
-    if (!activeExists && scanOk) this.dropAgentIndexProject(name);
     await this.saveTrash();
     // 템플릿 지정 해제 — 남겨두면 나중에 동명의 새 프로젝트가 만들어졌을 때
     // 의도치 않게 템플릿으로 지정된 것처럼 보인다. (2026-11-18 T2 부터 소프트 삭제는 지정을

@@ -159,8 +159,8 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
   // 2026-12-08 조각 휴지통 — 삭제 줄이 씬(이미지와 함께)·프로젝트·조각을 한 문장으로
   // 2026-12-08 묶음 5 파트 2 — 이미지(target: image)를 더하고 target 값을 한 괄호로
-  expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\), projects, pieces or images \(target: project, piece, image\) to their trash/);
-  expect(client.getInstructions()).toMatch(/image_mark sets image favorites\/bookmarks/);
+  expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\) or a target \(project, piece, image, preset, character_preset\) to its trash/);
+  expect(client.getInstructions()).toMatch(/image_mark: image favorites\/bookmarks/);
   expect(client.getInstructions()).toMatch(/「전체 허용」 = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of tools.slice(5, 13)) {

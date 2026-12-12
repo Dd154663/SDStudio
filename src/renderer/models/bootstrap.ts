@@ -34,6 +34,7 @@ import { GLOBAL_LIBRARY_TRASH_CLEANUP_DELAY_MS } from './globalLibraryTrash';
 import { startAgentRuntime } from './agent/agentRuntime';
 import { installAgentStartConfirm } from './agentStartConfirm';
 import { installAgentRunNotice } from './agentRunNotice';
+import { expireProjectJsonTrashOnOpen } from './projectJsonTrashExpiry';
 
 // ── 명시적 부트 시퀀스 ──
 // 앱의 모든 비동기 초기화가 여기서 "정해진 순서"로 일어난다.
@@ -103,6 +104,13 @@ export async function bootstrapApp(): Promise<void> {
         // 실기 피드백). 미러는 락이 없어 release 호출 경로는 기존대로 둬도 무해.
         if (prevName && sessionService.isMirror(prevName)) {
           sessionService.endMirror(prevName);
+        }
+        // 프로젝트 파일 안 두 휴지통(조각·사전 세팅/캐릭터 프리셋)의 14일 기한 정리 — 잠금을 얻은(쓰기 가능한) 지금 한 번.
+        // 미러는 안 함, 바뀐 것이 없으면 대입도 저장도 없다(projectJsonTrashExpiry.ts).
+        if (session && appState.curSession === session) {
+          expireProjectJsonTrashOnOpen(session, {
+            isMirror: (n) => sessionService.isMirror(n),
+          });
         }
       } else {
         // 다른 창이 소유 중. "같은 프로젝트 중복 열기 허용" 설정이면 "소유 창으로

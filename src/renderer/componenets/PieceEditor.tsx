@@ -26,6 +26,7 @@ import { isValidPieceLibrary, Piece, PieceLibrary } from '../models/types';
 import { appState } from '../models/AppService';
 import { promptName } from '../models/nameInput';
 import { deleteConfirmText } from '../models/deleteFlowRules';
+import { PROJECT_JSON_TRASH_RETENTION_DAYS } from '../models/projectJsonTrashRetention';
 import type { DialogItem } from './ConfirmWindow';
 import { migratePieceLibrary } from '../models/legacy';
 import { stringifyExportJson } from '../models/jsonExport';
@@ -192,11 +193,15 @@ export const PieceCell = observer(
             onClick={() => {
               if (!movePiece) return;
               if (trashOnDelete) {
-                // 로컬(프로젝트) 조각 = 조각 휴지통으로(2026-12-08, 기한 없음) — 확인 1회(Enter = 확인).
+                // 로컬(프로젝트) 조각 = 조각 휴지통으로(2026-12-08, 2026-12-12 부터 14일 보관 — 그 프로젝트를 열 때 정리) — 확인 1회(Enter = 확인).
                 // deletePieceRecorded = 휴지통 이동 + 되돌리기 1항목(에이전트의 삭제와 같은 함수)
                 appState.pushDialog({
                   type: 'confirm',
-                  ...deleteConfirmText({ kind: 'piece', name: piece.name, outcome: 'trash' }),
+                  ...deleteConfirmText({
+                    kind: 'piece',
+                    name: piece.name,
+                    outcome: { trashDays: PROJECT_JSON_TRASH_RETENTION_DAYS },
+                  }),
                   callback: () => {
                     const session = appState.curSession;
                     if (!session || !deletePieceRecorded(session, curPieceLibrary, piece)) return;
@@ -525,11 +530,15 @@ const PieceEditor = observer(({ onClose }: { onClose: () => void }) => {
   const deleteLibrary = () => {
     if (!selectedPieceLibrary) return;
     if (scope === 'local') {
-      // 로컬(프로젝트) 조각그룹 = 조각 휴지통으로 통째 한 항목(2026-12-08, 기한 없음) — 확인 1회(Enter = 확인).
+      // 로컬(프로젝트) 조각그룹 = 조각 휴지통으로 통째 한 항목(2026-12-08, 2026-12-12 부터 14일 보관) — 확인 1회(Enter = 확인).
       // deletePieceGroupRecorded = 휴지통 이동 + 되돌리기 1항목(에이전트의 삭제와 같은 함수)
       appState.pushDialog({
         type: 'confirm',
-        ...deleteConfirmText({ kind: 'pieceGroup', name: selectedPieceLibrary, outcome: 'trash' }),
+        ...deleteConfirmText({
+          kind: 'pieceGroup',
+          name: selectedPieceLibrary,
+          outcome: { trashDays: PROJECT_JSON_TRASH_RETENTION_DAYS },
+        }),
         callback: () => {
           const name = selectedPieceLibrary!;
           if (!curSession || !deletePieceGroupRecorded(curSession, name)) return;

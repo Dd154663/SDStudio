@@ -3,7 +3,7 @@ import { IInpaintScene, IScene } from '../types';
 import { PNG_IMAGE_EXT } from '../imageFormats';
 import { PROJECT_JSON_FILE } from '../storageLayout';
 import { normalizeProjectTemplatePart, type ProjectTemplateTrashPart } from '../templateTrashPart';
-import type { AgentImageIndexEntry, AgentImageMarks, TrashSceneAgentMark } from '../agentTrashMark';
+import type { AgentImageMarks, TrashSceneAgentMark } from '../agentTrashMark';
 
 // 신 배치의 소프트 삭제 파일명(project.json.deleted).
 export const WORKSPACE_DELETED_FILE = PROJECT_JSON_FILE + '.deleted';
@@ -26,7 +26,8 @@ export interface TrashSceneEntry {
   // 기록을 구분한다. 없으면(구 배치·구버전 기록) 프로젝트 이름(키 접두)으로만 판정.
   projectDir?: string;
   // 에이전트 표시(2026-12-02 묶음 1-2, 선택 필드 — 구버전은 기록을 통째로 들고 있다 다시 쓰므로 보존하고 무시한다).
-  // 있으면 deletedAt 은 구버전 보험으로 뒤로 민 값이고 실제 시각은 agent.at(agentTrashMark.ts).
+  // 이름표용(byAgent). 만료는 표시와 무관하게 deletedAt + 14일(2026-12-12). 새 기록은 deletedAt = agent.at,
+  // 옛 형식 기록은 deletedAt 이 뒤로 민 값이라 화면 날짜는 agent.at(agentTrashMark.ts realTrashTime).
   agent?: TrashSceneAgentMark;
 }
 
@@ -104,41 +105,6 @@ export function normalizeProjectSidecar(raw: unknown): ProjectSidecarSnapshot | 
 export interface TrashData {
   scenes: { [compositeKey: string]: TrashSceneEntry };
   projects: { [projectName: string]: TrashProjectEntry };
-  // 빠른 조회용 색인(2026-12-02 묶음 1-2, 선택 키) — 에이전트 표시 이미지가 있는 활성 씬 폴더 목록. 진실은 폴더의
-  // 표시 파일이고, 비면 키를 쓰지 않는다(사람만 쓰면 trash.json 이 예전과 같다). 구버전이 저장하면 이 키는
-  // 떨어지는데(최상위 모르는 키를 버림), 다음 자동 정리의 폴더 순회가 다시 채운다.
-  agentImageScenes?: AgentImageIndexEntry[];
-}
-
-/** 30일이 지난 에이전트 표시 항목(확인 창이 쓸 목록, 2026-12-02 묶음 1-2 — 창은 다음 파트) */
-export interface ExpiredAgentTrash {
-  /** 에이전트가 넣은 씬(씬 휴지통) */
-  scenes: {
-    project: string;
-    slot: string;
-    type: 'scene' | 'inpaint';
-    at: number;
-    due: number;
-  }[];
-  /**
-   * 에이전트가 넣은 이미지. inTrashedScene = 씬 휴지통에 들어간 씬의 안쪽(scene = 그 슬롯 이름), 아니면 활성 씬 폴더.
-   * 에이전트가 넣은 씬이 함께 만료됐으면 그 안쪽 이미지는 씬 항목이 대신한다(여기 넣지 않음).
-   */
-  images: {
-    project: string;
-    root: 'outs' | 'inpaints';
-    scene: string;
-    inTrashedScene: boolean;
-    filename: string;
-    at: number;
-    due: number;
-  }[];
-}
-
-/** 미루기 대상(ExpiredAgentTrash 의 항목에서 필요한 칸만) */
-export interface AgentTrashDeferItems {
-  scenes?: { project: string; slot: string }[];
-  images?: { project: string; root: 'outs' | 'inpaints'; scene: string; inTrashedScene: boolean; filename: string }[];
 }
 
 // 한 폴더의 표시를 읽은 결과 — uncertain = 표시 파일이 있는데 읽지 못함(손상·IO). 그때는 「표시가 있다」고 보고 지키는 쪽.

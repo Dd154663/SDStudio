@@ -267,7 +267,8 @@ describe('입력 검사', () => {
     expect(SCENE_DELETE_DEF.targetScenes!(SCENE_DELETE_DEF.parse({ target: 'image', scenes: ['A'] }), {} as any)).toEqual([]);
     const schema = SCENE_DELETE_DEF.inputSchema as any;
     expect(schema.required).toBeUndefined();
-    expect(schema.properties.target.enum).toEqual(['scene', 'project', 'piece', 'image']);
+    // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통 — preset·character_preset 을 맨 끝에
+    expect(schema.properties.target.enum).toEqual(['scene', 'project', 'piece', 'image', 'preset', 'character_preset']);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
 

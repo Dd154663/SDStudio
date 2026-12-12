@@ -9,8 +9,9 @@
     "note": "폴더 색(묶음 3 project_folder — 소문자 #rrggbb 또는 지정 해제)"
   },
   "drawer:folder:delete": {
-    "later": "A5",
-    "note": "폴더 삭제"
+    "by": "project_folder",
+    "partial": true,
+    "note": "폴더 삭제 — 빈 폴더만 project_folder 의 delete(2026-12-12, 같은 기록 함수 deleteFolderRecorded — 안에 프로젝트(숨김 포함)·하위 폴더·폴더 기본 템플릿 지정이 없을 때, 고정 표 C14a). 프로젝트가 든 폴더의 「폴더만 삭제」(C14b)·「프로젝트도 삭제」(A2)는 열지 않음 — 프로젝트는 move 로 옮기거나 delete 의 target: project 로"
   },
   "drawer:folder:export-import": {
     "excluded": "exception",
@@ -412,7 +413,7 @@
   },
   "menu:Style:delete": {
     "later": "A5",
-    "note": "그림체(사전 세팅) 삭제 — 확인 창"
+    "note": "그림체 카드 메뉴(이지 모드 화면)의 그림체 삭제 — 확인 창 + editPresetList 되돌리기뿐(휴지통을 타지 않음, 표 C4b). 에이전트는 이 화면 종류를 지우지 않는다(동결 등급 — delete 의 target: preset 이 거절). 사전 세팅 편집기의 삭제는 recorded:deletePresetsRecorded"
   },
   "menu:Style:edit": {
     "excluded": "screen-only",
@@ -459,8 +460,9 @@
     "note": "글로벌 프리셋·글로벌 캐릭터 라이브러리(전역 스택)"
   },
   "recorded:deleteFolderRecorded": {
-    "later": "A5",
-    "note": "폴더 삭제"
+    "by": "project_folder",
+    "partial": true,
+    "note": "폴더만 삭제 — 빈 폴더(프로젝트·하위 폴더·폴더 기본 템플릿 지정 없음)만 project_folder 의 delete 가 묶음 안에서 부름(2026-12-12, 고정 표 C14a). 프로젝트가 든 폴더(상위·미분류로 옮기며 지우기)는 닫힘(C14b)"
   },
   "recorded:deleteFolderWithProjectsRecorded": {
     "later": "A5",
@@ -474,6 +476,10 @@
     "by": "delete",
     "note": "이미지 삭제 — delete 의 target: image 는 같은 기록기 undo:beginImageDelete 를 씀(이 래퍼 자체는 부르지 않음)"
   },
+  "recorded:deleteCharacterPresetsRecorded": {
+    "by": "delete",
+    "note": "로컬 캐릭터 프리셋 삭제 — delete 의 target: character_preset(2026-12-12, 화면 캐릭터 프리셋 창과 같은 함수 — 앱 쪽 agentPresetTrashApp, 에이전트 표시). 모든 작업 종류의 적용 해제 + 휴지통 + 되돌리기 1항목(적용까지 돌아옴), 푼 적용은 결과의 released. 되살리기는 trash_restore(되돌리기 없음, 적용은 풀린 채). 관리 창이 열렸거나 순차 생성 중이면 거절. 영구 삭제·비우기는 열지 않음"
+  },
   "recorded:deletePieceGroupRecorded": {
     "by": "delete",
     "note": "프로젝트 조각 그룹 삭제 — delete 의 target: piece 에서 names 를 빼면 그룹 통째(2026-12-08, 화면과 같은 함수 — 앱 쪽 agentPieceTrashApp). 조각 휴지통 항목 하나 + 되돌리기 1항목, 되살리기는 trash_restore 의 target: piece. 전역 그룹 삭제는 닫힘"
@@ -481,6 +487,10 @@
   "recorded:deletePieceRecorded": {
     "by": "delete",
     "note": "프로젝트 조각 삭제 — delete 의 target: piece 의 names(2026-12-08, 화면과 같은 함수 — 앱 쪽 agentPieceTrashApp). 조각 하나 = 조각 휴지통 항목 하나 + 되돌리기 1항목. 사람이 조각 편집 칸에 쓰는 중이면 거절. 전역 조각 삭제는 닫힘"
+  },
+  "recorded:deletePresetsRecorded": {
+    "by": "delete",
+    "note": "사전 세팅 삭제 — delete 의 target: preset(2026-12-12, 화면 사전 세팅 편집기와 같은 함수 — 앱 쪽 agentPresetTrashApp, 에이전트 표시). 한 호출 = 휴지통 + 되돌리기 1항목, 그 작업 종류의 마지막 하나는 거절, 고른 것을 지우면 선택은 남은 첫 것(결과 selected). 그림체 카드 화면 종류는 거절. 되살리기는 trash_restore(되돌리기 없음). 영구 삭제·비우기는 열지 않음"
   },
   "recorded:deleteProjectRecorded": {
     "by": "delete",
@@ -1036,7 +1046,7 @@
   "undo:editCharacterPresets": {
     "by": "character_preset_write",
     "partial": true,
-    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). image_attach 의 캐릭터 프리셋 대표 이미지·레퍼런스 붙이기도 한 호출 = 이 기록 1항목(agentImageAttachApp). image_attach 의 edit_references(이미 붙은 레퍼런스의 종류·세기·켬끔)와 prompt_replace 의 캐릭터 프리셋 글 칸도 같은 기록(빈 곳 메우기 1차 2026-12-05). image_attach 의 바이브 더하기·고치기(2026-12-10)와 레퍼런스·바이브 빼기(remove_references·remove_vibes — 목록 항목만, 파일은 남음, 2026-12-12)도 같은 기록. 프리셋 삭제·이지 모드 적용은 하지 않음"
+    "note": "캐릭터 프리셋 적용·해제 — character_preset_write 한 호출 = 이 기록 1항목(앱 쪽 파일 agentCharacterPresetApp 에서만 부름, 삭제 함수 없음·줄어듦 확인). image_attach 의 캐릭터 프리셋 대표 이미지·레퍼런스 붙이기도 한 호출 = 이 기록 1항목(agentImageAttachApp). image_attach 의 edit_references(이미 붙은 레퍼런스의 종류·세기·켬끔)와 prompt_replace 의 캐릭터 프리셋 글 칸도 같은 기록(빈 곳 메우기 1차 2026-12-05). image_attach 의 바이브 더하기·고치기(2026-12-10)와 레퍼런스·바이브 빼기(remove_references·remove_vibes — 목록 항목만, 파일은 남음, 2026-12-12)도 같은 기록. 이지 모드 적용은 하지 않음. 프리셋 삭제는 이 기록이 아니라 deleteCharacterPresetsRecorded(delete 의 target: character_preset, 2026-12-12)"
   },
   "undo:editPieceGroups": {
     "by": "piece_edit",
@@ -1051,7 +1061,7 @@
   "undo:editPresetList": {
     "by": "preset_arrange",
     "partial": true,
-    "note": "사전 세팅 추가·복제·순서(op add·duplicate·order — 화면과 같은 함수, 순서는 빈 곳 메우기 1차 2026-12-05). 삭제는 A5"
+    "note": "사전 세팅 추가·복제·순서(op add·duplicate·order — 화면과 같은 함수, 순서는 빈 곳 메우기 1차 2026-12-05). 삭제는 이 기록이 아니라 deletePresetsRecorded(delete 의 target: preset, 2026-12-12) — 이 기록으로 지우는 곳은 그림체 카드 메뉴뿐(menu:Style:delete, 닫힘)"
   },
   "undo:editSceneFields": {
     "by": "scene_edit",

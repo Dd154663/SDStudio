@@ -765,7 +765,8 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
         // A4 파트 4 — 사전 세팅 목록 구성(추가·복제·이름·고르기), 고르기는 생성에 쓰는 그림체를 바꿈, add·duplicate 는 선택 불변
         expect(t.description).toContain('duplicate(name, new_name? — 끝에, 고른 것은 그대로)');
         expect(t.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
-        expect(t.description).toContain('지우기는 못 함');
+        // (2026-12-12 사전 세팅 휴지통 — 사전 세팅 삭제는 delete 의 target: preset 으로 열림)
+        expect(t.description).toContain('삭제는 delete');
       } else if (t.name === 'piece_edit') {
         // A4 파트 5 — 이 프로젝트의 조각만, 이름 바꾸기·지우기·전역 편집은 못 함, 글을 고치면 쓰는 씬이 모두 바뀜
         // (2026-12-08 조각 관리 넓히기 — 전역과의 그룹 복사 import_global·to_global 만 열림, 전역의 편집·삭제는 여전히 못 함)
@@ -823,7 +824,8 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs 의 표와 글자 
       // 묶음 5 파트 1 — images(씬마다 이미지 파일 목록)를 trash 뒤에(스키마 정의 순서)
       ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'images', 'cost', 'preset'],
       ['query', 'category', 'limit'],
-      ['workflow', 'name', 'characterPresets'],
+      // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통 — preset_detail 에 trash 와 쪽 나누기(offset·limit)를 맨 끝에
+      ['workflow', 'name', 'characterPresets', 'trash', 'offset', 'limit'],
       // 2026-12-08 조각 휴지통 — piece_list 에 trash(이 프로젝트의 조각 휴지통 목록)를 맨 끝에
       ['scope', 'group', 'query', 'offset', 'limit', 'trash'],
     ]);

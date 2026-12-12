@@ -326,27 +326,42 @@
       "note": "소속 프리셋은 미분류로(항목은 지우지 않음)"
     },
     {
-      "id": "C4",
+      "id": "C4a",
       "grade": "C",
-      "title": "그림체·이지·공용 설정(사전 세팅) 삭제",
-      "entry": ["renderer/models/types.ts#removePreset", "renderer/models/presetDeleteConfirm.ts#confirmPresetDelete"],
+      "title": "사전 세팅(그림체·공용 설정) 삭제 — 사전 세팅 편집기",
+      "entry": ["renderer/models/presetTrashUndo.ts#deletePresetsRecorded", "renderer/models/presetDeleteConfirm.ts#confirmPresetDelete"],
+      "kind": "delete",
+      "humanConfirm": true,
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "delete",
+      "coverage": ["recorded:deletePresetsRecorded"],
+      "note": "2026-12-12 사전 세팅 휴지통 뒤 — 편집기의 행 삭제·일괄 삭제는 휴지통으로(되돌리기 기록도 함께, 「이번 세션에서 다시 묻지 않음」 그대로). 에이전트는 delete 의 target: preset(「전체 허용」에서만, 마지막 하나는 거절, 그림체 카드 화면 종류는 거절), 되살리기는 trash_restore. 영구 삭제·비우기는 열지 않음"
+    },
+    {
+      "id": "C4b",
+      "grade": "C",
+      "title": "그림체 카드 메뉴(이지 모드 화면)의 그림체 삭제",
+      "entry": ["renderer/models/types.ts#removePreset", "renderer/componenets/AppContextMenu.tsx@removePreset", "renderer/models/presetDeleteConfirm.ts#confirmPresetDelete"],
       "kind": "delete",
       "humanConfirm": true,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
       "coverage": ["menu:Style:delete"],
-      "note": "「이번 세션에서 다시 묻지 않음」(skipPresetDeleteConfirm). 기록은 editPresetList — preset_arrange 가 추가·복제에 쓰는 열린 함수라 entry 에 넣지 않고 알맹이 removePreset 을 이름 검사에 건다"
+      "note": "2026-12-12 C4 를 둘로 — 이 메뉴는 휴지통을 타지 않고 종전처럼 editPresetList 기록 + removePreset(되돌리기뿐). editPresetList 는 preset_arrange 가 추가·복제에 쓰는 열린 함수라 entry 에 넣지 않고 알맹이 removePreset 을 이름 검사에 건다. 에이전트는 이 화면 종류를 지우지 않는다(동결 등급)"
     },
     {
       "id": "C5",
       "grade": "C",
       "title": "로컬 캐릭터 프리셋 삭제(단건·선택)",
-      "entry": ["renderer/models/types.ts#removeCharacterPreset", "renderer/models/presetUndo.ts#editCharacterPresets"],
+      "entry": ["renderer/models/presetTrashUndo.ts#deleteCharacterPresetsRecorded"],
       "kind": "delete",
       "humanConfirm": true,
-      "recovery": { "desktop": "undo", "android": "undo" },
-      "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
-      "note": "프로젝트를 다시 열면 적용 항목이 자동 정리돼 되돌리기가 반쪽(AUTO7)"
+      "recovery": { "desktop": "trash", "android": "trash" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "delete",
+      "coverage": ["recorded:deleteCharacterPresetsRecorded"],
+      "note": "2026-12-12 캐릭터 프리셋 휴지통 뒤 — 지운 프리셋은 휴지통으로, 모든 작업 종류의 적용 해제와 함께 되돌리기 1항목(되돌리면 적용까지). 휴지통에서 되살리면 적용은 풀린 채(종전 AUTO7 의 반쪽 되돌리기 대신 휴지통이 남음). 에이전트는 delete 의 target: character_preset(「전체 허용」에서만, 관리 창·순차 생성 중이면 거절), 되살리기는 trash_restore. 옛 entry removeCharacterPreset 은 화면 삭제가 더는 부르지 않음(템플릿 적용은 별도 행)"
     },
     {
       "id": "C6a",
@@ -485,8 +500,9 @@
       "humanConfirm": false,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "open", "android": "open" },
+      "tool": "scene_arrange",
       "coverage": ["menu:Scene:seed-group-remove", "undo:editSeedGroups"],
-      "note": "계산상 열림 — 아직 도구 없음(not-yet)"
+      "note": "scene_arrange 의 seed_ungroup(빈 곳 메우기 1차 2026-12-05 — 화면과 같은 함수). 2026-12-12 낡은 기록 정정(종전 note 「아직 도구 없음」)"
     },
     {
       "id": "C11",
@@ -524,15 +540,30 @@
       "coverage": ["undo:recordRanking"]
     },
     {
-      "id": "C14",
+      "id": "C14a",
       "grade": "C",
-      "title": "폴더만 삭제(프로젝트는 상위·미분류로)",
+      "title": "빈 폴더 삭제 — 프로젝트(숨김 포함)·하위 폴더·폴더 기본 템플릿 지정이 없는 폴더(project_folder 의 delete)",
+      "entry": ["renderer/models/agentProjectFolderApp.ts#applyProjectFolderForAgent", "renderer/models/projectDeleteUndo.ts#deleteFolderRecorded"],
+      "kind": "edit",
+      "humanConfirm": false,
+      "recovery": { "desktop": "undo", "android": "undo" },
+      "expect": { "desktop": "open", "android": "open" },
+      "tool": "project_folder",
+      "toolArgs": { "revision": "r", "ops": [{ "op": "delete", "folder": "F" }] },
+      "coverage": ["drawer:folder:delete", "recorded:deleteFolderRecorded"],
+      "note": "2026-12-12 사용자 결정으로 C14 를 나눔(한 행에 동작 둘). 사람 화면 「폴더 삭제」와 같은 기록 함수(deleteFolderRecorded)를 project_folder 의 묶음 안에서 — 잃는 것이 폴더 이름·색·순서뿐이고 되돌리면 같은 순서·색으로 다시 생겨 종류 edit·확인 없음(사람 화면에는 확인 창이 뜨지만 정의 값으로 적음 — 묶음 6 의 「붙인 것 빼기 = edit」과 같은 판단). 안에 프로젝트(숨김·씬 템플릿 포함)·하위 폴더·폴더 기본 템플릿 지정이 하나라도 있으면 준비·실행 직전에 거절(지정된 폴더를 지우면 폴더 전용 템플릿이 휴지통 없이 사라짐 — C14b). 같은 호출의 앞 op 인 move 로 비운 폴더는 됨. recovery 는 이 도구가 입력으로 정한다(duplicate 가 없으면 undo)"
+    },
+    {
+      "id": "C14b",
+      "grade": "C",
+      "title": "폴더만 삭제 — 프로젝트가 들었거나 하위 폴더·폴더 기본 템플릿 지정이 있는 폴더(프로젝트는 상위·미분류로)",
       "entry": ["renderer/models/projectDeleteUndo.ts#deleteFolderRecorded"],
       "kind": "delete",
       "humanConfirm": true,
       "recovery": { "desktop": "undo", "android": "undo" },
       "expect": { "desktop": "closed:confirm-undo", "android": "closed:confirm-undo" },
-      "coverage": ["drawer:folder:delete", "recorded:deleteFolderRecorded"]
+      "coverage": ["drawer:folder:delete", "recorded:deleteFolderRecorded"],
+      "note": "2026-12-12 C14 를 나눈 나머지(종전 C14 그대로 닫힘). 에이전트의 project_folder delete 는 이 경우를 거절한다 — 프로젝트는 move 로 먼저 옮기면 C14a 가 됨, 폴더 기본 템플릿 지정이 있으면 폴더 전용 템플릿이 휴지통 없이 지워져 열지 않음"
     },
     {
       "id": "C15",
@@ -593,19 +624,6 @@
       "expect": { "desktop": "closed:exception:permanent-delete", "android": "closed:exception:permanent-delete" }
     },
     {
-      "id": "E1c",
-      "grade": "E",
-      "title": "에이전트가 넣은 이미지의 30일 확인 창 영구 삭제(선택·모두)",
-      "entry": ["renderer/componenets/ExpiredAgentTrashDialog.tsx@permanentlyDeleteExpiredAgentImages", "renderer/models/TrashService.ts#permanentlyDeleteExpiredAgentImages"],
-      "kind": "delete",
-      "humanConfirm": true,
-      "recovery": { "desktop": "none", "android": "none" },
-      "exception": "permanent-delete",
-      "expect": { "desktop": "closed:exception:permanent-delete", "android": "closed:exception:permanent-delete" },
-      "note": "묶음 5 파트 3(2026-12-08) — 사람의 확인 창(ExpiredAgentTrashDialog) 전용, 사람이 고르고 창 안 확인 1회 뒤에만. 열리지 않은 프로젝트의 것도 지우므로 Session 대신 경로 재료로 폴더를 고르고, 그 폴더의 meta 큐 안에서 표시를 다시 읽어 지금도 표시가 있고·기한이 지났고·넣은 시각이 같은 파일만 지운다(표시를 못 읽으면 그 폴더는 지우지 않음). 창의 [미루기]는 deferAgentTrash. 에이전트 폴더에서는 부르지 않는다(금지 이름 permanentlyDelete*)",
-      "added": "B5-3"
-    },
-    {
       "id": "E2",
       "grade": "E",
       "title": "프로젝트 이미지 휴지통 전부 비우기",
@@ -621,13 +639,13 @@
       "id": "E3a",
       "grade": "E",
       "title": "씬 휴지통 영구 삭제(단건)",
-      "entry": ["renderer/componenets/TrashViews.tsx@permanentlyDeleteScene", "renderer/componenets/ExpiredAgentTrashDialog.tsx@permanentlyDeleteScene", "renderer/models/trash/TrashScenes.ts#permanentlyDeleteScene"],
+      "entry": ["renderer/componenets/TrashViews.tsx@permanentlyDeleteScene", "renderer/models/trash/TrashScenes.ts#permanentlyDeleteScene"],
       "kind": "delete",
       "humanConfirm": true,
       "recovery": { "desktop": "none", "android": "none" },
       "exception": "permanent-delete",
       "expect": { "desktop": "closed:exception:permanent-delete", "android": "closed:exception:permanent-delete" },
-      "note": "묶음 1-4(2026-12-02)부터 에이전트가 넣은 씬의 30일 확인 창(ExpiredAgentTrashDialog)도 같은 함수로 지운다 — 사람이 고르고 창 안 확인 1회 뒤에만(선택·모두). 창의 [미루기]는 deferAgentTrash"
+      "note": "에이전트가 넣은 씬도 같은 휴지통 창에서 같은 함수로 지운다(2026-12-12 — 에이전트 전용 30일 확인 창은 걷어 냄)"
     },
     {
       "id": "E3b",
@@ -1090,7 +1108,7 @@
       "entry": ["renderer/models/TrashService.ts#autoCleanup"],
       "auto": true,
       "recovery": { "desktop": "none", "android": "none" },
-      "note": "부팅 10초 뒤, 확인 없음. 활성 프로젝트의 활성 씬 폴더만 돈다. 묶음 1-2(2026-12-02)부터 에이전트 표시(.trash/.agent_trash.json)가 있는 이미지는 건너뛴다(30일 뒤 확인 — 조회 getExpiredAgentTrash, 창은 1-4). 표시 파일을 읽지 못한 폴더는 그 회차에 아무것도 지우지 않는다. 기록에 없는 파일 등록은 표시가 있으면 표시의 보험 값으로"
+      "note": "부팅 10초 뒤, 확인 없음. 활성 프로젝트의 활성 씬 폴더만 돈다. 2026-12-12 부터 에이전트가 넣은 이미지도 같은 규칙(.trash_meta.json 값 + 3일 — 에이전트 표시 .trash/.agent_trash.json 은 이름표용, 옛 형식 표시는 값이 뒤로 밀려 있어 넣은 지 30일째). 지운 파일의 표시 줄도 걷는다. 기록에 없는 파일 등록은 표시가 있으면 표시의 metaAt 으로, 표시 파일을 읽지 못하면 그 회차에 등록하지 않음"
     },
     {
       "id": "AUTO2",
@@ -1099,7 +1117,7 @@
       "entry": ["renderer/models/TrashService.ts#autoCleanup", "renderer/models/trash/TrashScenes.ts#permanentlyDeleteScene"],
       "auto": true,
       "recovery": { "desktop": "none", "android": "none" },
-      "note": "씬 폴더째(안쪽 .trash 이미지 포함) 삭제. 묶음 1-2(2026-12-02)부터 에이전트가 넣은 씬(기록의 agent.byAgent)은 건너뛰고, 사람이 넣은 씬도 안쪽에 에이전트 표시 이미지가 남아 있으면 건너뛴다(안쪽 표시가 풀리면 실제 시각으로 보통 규칙)"
+      "note": "씬 폴더째(안쪽 .trash 이미지 포함) 삭제. 2026-12-12 부터 에이전트가 넣은 씬도 같은 규칙(기록의 deletedAt + 14일 — agent 표시는 이름표용, 옛 형식 기록은 deletedAt 이 뒤로 밀려 있어 넣은 지 30일째)"
     },
     {
       "id": "AUTO3",
@@ -1150,6 +1168,21 @@
       "recovery": { "desktop": "none", "android": "none" },
       "added": "f356440",
       "note": "부팅 10초 뒤 확인 없음. 읽기 실패·저장 차단이면 지우지 않음"
+    },
+    {
+      "id": "AUTO9",
+      "grade": "E",
+      "title": "프로젝트 파일 안 휴지통(조각·사전 세팅·로컬 캐릭터 프리셋) 14일 만료 정리",
+      "entry": [
+        "renderer/models/bootstrap.ts@expireProjectJsonTrashOnOpen",
+        "renderer/models/projectJsonTrashExpiry.ts#expireProjectJsonTrashOnOpen",
+        "renderer/models/pieceTrash.ts#expirePieceTrash",
+        "renderer/models/presetTrash.ts#expirePresetTrash"
+      ],
+      "auto": true,
+      "recovery": { "desktop": "none", "android": "none" },
+      "added": "trash-14d",
+      "note": "2026-12-12 사용자 결정 — 그 프로젝트를 쓰기 가능하게 열 때(잠금 확보 직후) 확인 없이, 넣은 지 14일 지난 항목만(사람·에이전트 같음, 기한은 projectJsonTrashRetention.ts). 미러·열지 않은 프로젝트는 안 함, 시각 모름·미래 항목은 지금 시각을 적어 한 주기 유예. 프로젝트 JSON 안의 글·참조만 빼고 이미지 파일은 지우지 않음. 기록이 남은 삭제의 항목이 빠지면 Ctrl+Z 는 조각 = 실패 알림+폐기, 사전 세팅·캐릭터 프리셋 = 종전처럼 되살림(휴지통 창 영구 삭제 뒤와 같음)"
     }
   ],
   "coverageOutside": {

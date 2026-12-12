@@ -294,6 +294,7 @@ describe('image_attach — 입력 검증', () => {
       'revision',
       'character_preset',
       'representative_image',
+      'clear_representative_image', // 2026-12-12 대표 이미지 비우기
       'add_references',
       'edit_references',
       'remove_references',

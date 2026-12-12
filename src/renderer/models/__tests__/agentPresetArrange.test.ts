@@ -455,7 +455,8 @@ describe('preset_arrange — 계획 모드·입력 중·확인 창 글', () => {
     expect(def.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
     expect(def.description).toContain('duplicate(name, new_name? — 끝에, 고른 것은 그대로)');
     expect(def.description).toContain('rename(name, new_name)');
-    expect(def.description).toContain('지우기는 못 함');
+    // 2026-12-12 사전 세팅 휴지통 — 사전 세팅 삭제는 delete 의 target: preset 으로 열림
+    expect(def.description).toContain('삭제는 delete');
     expect(def.description).toContain('order(names — 사전 세팅 이름 전부를 새 순서로)');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');

@@ -78,6 +78,7 @@ import { PROMPT_SEARCH_DEF } from './agentPromptSearch';
 import { PROMPT_REPLACE_DEF } from './agentPromptReplace';
 import { SCENE_DELETE_DEF } from './agentSceneDelete';
 import { parsePieceListRequest, pieceListRun } from './agentPieceBin';
+import { parsePresetDetailRequest, presetDetailRun } from './agentPresetBin';
 import { binListRead, parseBinListFields, TRASH_RESTORE_DEF } from './agentSceneTrash';
 import type { BinListInput } from './agentSceneTrash';
 import { PROJECT_LIST_DEF } from './agentProjectList';
@@ -261,6 +262,29 @@ export interface AgentPieceBinPlan {
 }
 
 /**
+ * 사전 세팅·로컬 캐릭터 프리셋 휴지통 항목 하나(앱 쪽 models/agentPresetTrashApp.ts 가 화면 휴지통과 같은 목록으로 읽어 준다 — 2026-12-12).
+ * kind preset = 사전 세팅(workflowType 있음), characterPreset = 캐릭터 프리셋.
+ */
+export interface AgentPresetBinEntry {
+  id: string;
+  kind: 'preset' | 'characterPreset';
+  name: string;
+  workflowType?: string;
+  /** 넣은 시각(ms) */
+  deletedAt: number;
+  /** 에이전트가 넣었는가 */
+  byAgent: boolean;
+}
+
+/** 사전 세팅·캐릭터 프리셋 휴지통 복원 때 이름이 겹칠 항목(앱 쪽 planPresetTrashRestore — 아무것도 바꾸지 않음) */
+export interface AgentPresetBinConflict {
+  itemId: string;
+  kind: 'preset' | 'characterPreset';
+  workflowType?: string;
+  name: string;
+}
+
+/**
  * 프로젝트 휴지통 기록 하나(앱 쪽 models/agentProjectTrashApp.ts 가 trashService.getDeletedProjects 로 읽어 준다 — 휴지통이 있는 삭제 1단계).
  * dir 은 신 배치 물리 폴더(같은 이름 공존을 가르는 내부 값 — 결과에 내지 않고 기록 번호의 재료로만), 구 배치는 없음.
  */
@@ -441,6 +465,13 @@ export interface AgentReadDeps {
   pieceBin?(session: AgentSessionView): readonly AgentPieceBinEntry[];
   /** 조각 휴지통 복원 계획(같은 앱 쪽 파일 — 아무것도 바꾸지 않음). 없으면 trash_restore 의 target: piece 는 실행하지 않는다. */
   pieceBinPlan?(session: AgentSessionView, ids: readonly string[]): AgentPieceBinPlan;
+  /**
+   * 이 프로젝트의 사전 세팅·캐릭터 프리셋 휴지통(앱 쪽 models/agentPresetTrashApp.ts — 화면 휴지통과 같은 목록, 최근 삭제 순, 읽기만). 2026-12-12.
+   * 없으면 preset_detail 의 trash·trash_restore 의 target: preset·character_preset 은 실행하지 않는다.
+   */
+  presetBin?(session: AgentSessionView): readonly AgentPresetBinEntry[];
+  /** 복원 때 이름이 겹칠 항목(같은 앱 쪽 파일 — 아무것도 바꾸지 않음, ids 순서대로 앞 항목이 차지할 이름도 셈) */
+  presetBinPlan?(session: AgentSessionView, ids: readonly string[]): readonly AgentPresetBinConflict[];
   /**
    * 묶음 3 — 이 창에 열린 프로젝트를 그 이름의 프로젝트로 바꾼다(앱 쪽 models/agentProjectOpenApp.ts — 사람이 일하는 중·다른 창 잠금이면
    * 거부하고 화면을 그대로 둔다). 던지지 않고 결과로 답한다. 없으면 project_open 은 실행하지 않는다.
@@ -1111,7 +1142,7 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   { ...readAction('project_overview', parseProjectOverview, projectOverview), run: (input, ctx) => projectOverview(input, ctx.deps, ctx.generation) },
   readAction('scene_list', parseSceneList, sceneListRun),
   readAction('tag_search', parseTagSearch, tagSearch),
-  readAction('preset_detail', parsePresetDetail, presetDetail),
+  readAction('preset_detail', parsePresetDetailRequest, presetDetailRun),
   // 2026-12-08 — trash: true = 이 프로젝트의 조각 휴지통(agentPieceBin.ts), 아니면 종전 목록 그대로
   readAction('piece_list', parsePieceListRequest, pieceListRun),
   ...AGENT_WRITE_ACTIONS,

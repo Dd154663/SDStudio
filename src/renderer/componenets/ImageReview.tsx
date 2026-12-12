@@ -28,7 +28,7 @@ import { appState } from '../models/AppService';
 import { deleteImageFilesRecorded, restoreTrashImagesRecorded } from '../models/deleteUndo';
 import { deleteConfirmText, imageRestoreResultText } from '../models/deleteFlowRules';
 import { IMAGE_RETENTION_DAYS } from '../models/TrashService';
-import { AgentTrashThumbBadge, imageTrashNoticeText } from './TrashViews';
+import { AgentTrashThumbBadge, trashNoticeText } from './TrashViews';
 import { themePortalRoot } from './themePortal';
 import { queueScene } from '../models/sceneQueueActions';
 import { GenericScene, Session } from '../models/types';
@@ -517,7 +517,7 @@ const ImageReview = ({
           </header>
           {/* 보존 기간 안내(2026-10-03 E1-5) — 휴지통 목록과 같은 형식 */}
           <div className="flex-none px-3 pt-2 text-xs text-faint break-keep">
-            {imageTrashNoticeText(trashItems.some((e) => e.byAgent))}
+            {trashNoticeText('image')}
           </div>
           <div className="grid flex-1 grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2 overflow-auto p-3">
             {trashLoading && (

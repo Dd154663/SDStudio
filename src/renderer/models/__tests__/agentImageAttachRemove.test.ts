@@ -48,7 +48,7 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { IMAGE_ATTACH_DESCRIPTION, IMAGE_ATTACH_REMOVE_NOTE, parseImageAttach } from '../agent/agentImageAttach';
+import { IMAGE_ATTACH_CLEAR_NOTE, IMAGE_ATTACH_DESCRIPTION, IMAGE_ATTACH_REMOVE_NOTE, parseImageAttach } from '../agent/agentImageAttach';
 import type { AgentImageReadOutcome, AgentReferenceModel, AgentWriteOps } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
@@ -414,5 +414,121 @@ describe('대입(assignAttachedImagesForAgent)·이름표', () => {
     expect(label(null, 0, 0, 0, 0, 1, 2)).toBe(UNDO_TEXT.agentImageRemove('레퍼런스·바이브', 3));
     expect(label(null, 0, 0, 0, 0, 2, 0)).toBe('에이전트: 레퍼런스 빼기 2개');
     expect(label('A', 1, 0, 0, 0, 0, 0)).toBe(UNDO_TEXT.agentImageAttachPreset('A'));
+  });
+});
+
+// ── 5. 대표 이미지 비우기(2026-12-12 — clear_representative_image) ──
+
+describe('대표 이미지 비우기(clear_representative_image)', () => {
+  test('입력: true 만, representative_image 와 함께 거부, 캐릭터 프리셋 전용, 이것만 있는 호출 통과', () => {
+    expect(parseImageAttach({ revision: 'r', character_preset: 'A', clear_representative_image: true })).toMatchObject({
+      characterPreset: 'A',
+      clearRepresentativeImage: true,
+    });
+    const p = (extra: Record<string, unknown>) => () => parseImageAttach({ revision: 'r', ...extra });
+    expect(p({ character_preset: 'A', clear_representative_image: false })).toThrow('true 만');
+    expect(p({ character_preset: 'A', clear_representative_image: 'yes' })).toThrow('true 만');
+    expect(p({ character_preset: 'A', clear_representative_image: true, representative_image: 'C:\\x.png' })).toThrow('함께 쓰지 않습니다');
+    expect(p({ clear_representative_image: true })).toThrow('character_preset 과 함께만');
+    // 아무 칸도 없을 때의 안내는 그대로(앞 부분) + 비우기 안내
+    expect(p({ character_preset: 'A' })).toThrow('representative_image·add_references·edit_references·remove_references·add_vibes·edit_vibes·remove_vibes 중 하나 이상을 넣으세요');
+    // 스키마 설명은 100자 이하, 도구 설명은 그대로 600자 이하
+    const def = AGENT_ACTIONS.defs.find((d) => d.name === 'image_attach')!;
+    const prop = (def.inputSchema as any).properties.clear_representative_image;
+    expect(prop.type).toBe('boolean');
+    expect(prop.description.length).toBeLessThanOrEqual(100);
+    expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
+  });
+
+  test('비우기만: 참조만 빈 글자로, 파일은 지우지 않음, 이름표는 비우기, 되돌리면 같은 이미지가 다시 붙음', async () => {
+    const { s, a } = makeSession();
+    a.representativeImage = 'rep.png';
+    const service = makeService();
+    const recs: AgentActivityRecord[] = [];
+    const { deps, reads, stores } = depsWith(service, V5, recs);
+    const before = json(s);
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', clear_representative_image: true });
+    expect(r.isError ? text(r) : '').toBe('');
+    expect(a.representativeImage).toBe('');
+    expect(reads).toEqual([]);
+    expect(stores).toEqual([]);
+    expect(data(r)).toMatchObject({ representativeImageCleared: true });
+    expect(data(r).notes).toContain(IMAGE_ATTACH_CLEAR_NOTE);
+    expect(service.entries(s).past.map((x) => x.label)).toEqual([UNDO_TEXT.agentRepresentativeClear('A')]);
+    expect(recs[0]).toMatchObject({ tool: 'image_attach', changedCount: 1 });
+    expectNoFileRemoval();
+    await service.undo(s);
+    expect(json(s)).toBe(before);
+    expect(s.getCharacterPreset('A')!.representativeImage).toBe('rep.png');
+  });
+
+  test('비우기 + 빼기 + 고치기 = 되돌리기 1항목(빼기 이름표에 대표 이미지), 되돌리기 한 번에 처음과 같음', async () => {
+    const { s, a } = makeSession();
+    a.representativeImage = 'rep.png';
+    const service = makeService();
+    const { deps } = depsWith(service, V45);
+    const before = json(s);
+    const r = await call(deps, {
+      revision: await listRev(deps),
+      character_preset: 'A',
+      clear_representative_image: true,
+      edit_references: [{ index: 1, strength: 0.3 }],
+      remove_references: [0],
+    });
+    expect(r.isError ? text(r) : '').toBe('');
+    expect(a.representativeImage).toBe('');
+    expect(paths(a.characterReferences)).toEqual(['r1.png', 'r2.png']);
+    expect(service.entries(s).past.map((x) => x.label)).toEqual([UNDO_TEXT.agentImageRemovePreset('대표 이미지·레퍼런스', 'A')]);
+    expectNoFileRemoval();
+    await service.undo(s);
+    expect(json(s)).toBe(before);
+  });
+
+  test('비우기 + 더하기 = 붙이기 이름표, 같은 기록 1항목', async () => {
+    const { s, a } = makeSession();
+    a.representativeImage = 'rep.png';
+    const service = makeService();
+    const { deps } = depsWith(service, V45);
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', clear_representative_image: true, add_vibes: ['C:\\v.png'] });
+    expect(r.isError ? text(r) : '').toBe('');
+    expect(a.representativeImage).toBe('');
+    expect(paths(a.vibes)).toEqual(['v0.png', 'v1.png', 'vibenew_1.png']);
+    expect(service.entries(s).past).toHaveLength(1);
+  });
+
+  test('거부: 대표 이미지가 이미 없음(다른 칸이 맞아도 전부 거절), 계획 모드는 미리보기만', async () => {
+    const { s, a } = makeSession();
+    const service = makeService();
+    const { deps } = depsWith(service);
+    const before = json(s);
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', clear_representative_image: true, remove_references: [0] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain('대표 이미지가 이미 없습니다');
+    expect(json(s)).toBe(before);
+    expect(service.entries(s).past).toHaveLength(0);
+    a.representativeImage = 'rep.png';
+    const pv = await call(deps, { revision: await listRev(deps), character_preset: 'A', clear_representative_image: true }, 'plan');
+    expect(pv.isError).toBeFalsy();
+    expect(data(pv)).toMatchObject({ preview: true, clearRepresentativeImage: true });
+    expect(data(pv).notes).toContain(IMAGE_ATTACH_CLEAR_NOTE);
+    expect(a.representativeImage).toBe('rep.png');
+  });
+
+  test('대입: 그사이 대표 이미지가 없어졌으면 gone(바뀌지 않음), 이름표 함수', () => {
+    const { s, a } = makeSession();
+    const service = makeService();
+    const before = json(s);
+    const req = { target: { kind: 'preset' as const, name: 'A' }, references: [], modelVersion: ModelVersion.V4_5, clearRepresentativeImage: true };
+    expect(assignAttachedImagesForAgent(s, req, 'x', { service })).toEqual({ ok: false, reason: 'gone' });
+    expect(json(s)).toBe(before);
+    a.representativeImage = 'rep.png';
+    expect(assignAttachedImagesForAgent(s, req, 'x', { service })).toMatchObject({ ok: true });
+    expect(a.representativeImage).toBe('');
+    expectNoFileRemoval();
+    const { deps } = depsWith(makeService());
+    const label = (deps.writer as AgentWriteOps).undoLabels!.imageAttach!;
+    expect(label('A', 0, 0, 0, 0, 0, 0, true)).toBe('에이전트: 캐릭터 프리셋 대표 이미지 비우기: A');
+    expect(label('A', 0, 0, 0, 0, 0, 1, true)).toBe(UNDO_TEXT.agentImageRemovePreset('대표 이미지·바이브', 'A'));
+    expect(label('A', 1, 0, 0, 0, 0, 0, false)).toBe(UNDO_TEXT.agentImageAttachPreset('A'));
   });
 });

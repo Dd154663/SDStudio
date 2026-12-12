@@ -13,6 +13,7 @@
 // · 휴지통이 있는 삭제 1단계(2026-12-06): trash_restore 의 target: 'project' 갈래 — 프로젝트 휴지통에서 되살리기(agentProjectBin.ts, 열지 않음).
 //   target 생략 = 'scene' = 위의 씬 동작 그대로. 범위는 입력으로 정한다(scope 함수 — 씬 project, 프로젝트 workspace).
 // · 조각 휴지통(2026-12-08): trash_restore 의 target: 'piece' 갈래 — 항목 id 로 되살리기, 겹침은 on_conflict(rename·skip, 덮어쓰기 없음).
+// · 사전 세팅·캐릭터 프리셋 휴지통(2026-12-12): target: 'preset'·'character_preset' 갈래(agentPresetBin.ts) — 조각 갈래와 같은 items: [{ id }]·on_conflict.
 //   처리는 agentPieceBin.ts(되돌리기 기록 없음 — 다시 지우려면 delete 의 target: piece).
 // · 묶음 5 파트 2(2026-12-08): trash_restore 의 target: 'image' 갈래 — 이미지 휴지통에서 되살리기(agentImageBin.ts — items 마다 scene·name·trashedAt,
 //   씬마다 되돌리기 1항목, 같은 이름 파일이 있으면 되살리지 않음). 이 갈래만 따로 읽어 다른 갈래의 입력 검사·오류 글은 종전 그대로다.
@@ -63,6 +64,8 @@ import { parseOnConflict, parsePieceBringBackItems, PIECE_ID_MAX_LENGTH, PIECE_O
 import type { PieceBringBackInput } from './agentPieceBin';
 import { IMAGE_BRING_BACK_MAX, isImageTarget, parseImageBringBackRequest, runImageBringBack, TRASHED_AT_MAX_LENGTH } from './agentImageBin';
 import type { ImageBringBackInput } from './agentImageBin';
+import { isPresetBinInput, isPresetTarget, parsePresetBringBackRequest, runPresetBringBack } from './agentPresetBin';
+import type { PresetBringBackInput } from './agentPresetBin';
 import { IMAGE_NAME_MAX_LENGTH } from './agentImageView';
 
 // ── 공용: 휴지통 읽기 ──
@@ -95,8 +98,7 @@ function isoOf(ms: number): string | null {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
 
-export const SCENE_BIN_KEEP_NOTE =
-  `사람이 지운 씬은 SDStudio 의 씬 휴지통 보존 기간이 지나면 자동으로 지워집니다. ${SCENE_BIN_RETENTION_NOTE}`;
+export const SCENE_BIN_KEEP_NOTE = SCENE_BIN_RETENTION_NOTE;
 
 // ── 씬 휴지통 목록(scene_list 의 trash: true — 2026-12-04 통폐합 1군 전에는 따로 있던 trash_list 도구) ──
 
@@ -161,7 +163,7 @@ export interface BringBackInput {
 }
 
 /** trash_restore 의 입력 — 씬 갈래(target 생략·'scene'), 프로젝트 갈래(target: 'project'), 조각 갈래(target: 'piece') */
-export type TrashRestoreInput = BringBackInput | ProjectBringBackInput | PieceBringBackInput | ImageBringBackInput;
+export type TrashRestoreInput = BringBackInput | ProjectBringBackInput | PieceBringBackInput | ImageBringBackInput | PresetBringBackInput;
 
 export const BRING_BACK_NEW_NAME_PROJECT_ONLY = "newName 은 프로젝트를 되살릴 때만 씁니다(target: 'project').";
 
@@ -169,6 +171,7 @@ export const BRING_BACK_NEW_NAME_PROJECT_ONLY = "newName 은 프로젝트를 되
 export function parseBringBackRequest(args: unknown): TrashRestoreInput {
   // 이미지 갈래는 받는 칸이 달라 먼저 가른다(다른 갈래의 「알 수 없는 입력」 글은 종전 그대로)
   if (isImageTarget(args)) return parseImageBringBackRequest(args);
+  if (isPresetTarget(args)) return parsePresetBringBackRequest(args, TRASH_RESTORE_MAX);
   const obj = readArgs(args, ['target', 'items', 'on_conflict']);
   const target = obj.target;
   if (target !== undefined && target !== 'scene' && target !== 'project' && target !== 'piece') {
@@ -442,7 +445,7 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
             scene: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
             trashedAt: { type: 'string', minLength: 1, maxLength: TRASHED_AT_MAX_LENGTH },
           },
-          // 씬·프로젝트 = name·revision, 조각 = id, 이미지 = scene·name·trashedAt(parse 가 갈래마다 확인)
+          // 씬·프로젝트 = name·revision, 조각·사전 세팅·캐릭터 프리셋 = id, 이미지 = scene·name·trashedAt(parse 가 갈래마다 확인)
           additionalProperties: false,
         },
       },
@@ -458,6 +461,10 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
   recovery: 'undo',
   available: writerAvailable,
   describe: (input) => {
+    if (isPresetBinInput(input)) {
+      const what = input.target === 'preset' ? '사전 세팅' : '캐릭터 프리셋';
+      return input.ids.length === 1 ? `휴지통에서 ${what} 항목 「${input.ids[0]}」 되살리기` : `휴지통에서 ${what} 항목 ${input.ids.length}개 되살리기`;
+    }
     if (input.target === 'image') {
       return input.items.length === 1
         ? `이미지 휴지통에서 「${input.items[0].scene}」 씬의 「${input.items[0].name}」 되살리기`
@@ -472,7 +479,9 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
       : `휴지통에서 ${what} ${input.items.length}개 되살리기`;
   },
   run: (input, ctx) =>
-    input.target === 'image'
+    isPresetBinInput(input)
+      ? runPresetBringBack(input, ctx, false)
+      : input.target === 'image'
       ? runImageBringBack(input, ctx, false)
       : input.target === 'project'
       ? runProjectBringBack(input, ctx, false)
@@ -480,7 +489,9 @@ export const TRASH_RESTORE_DEF: ActionDef<TrashRestoreInput, AgentToolResult, Ag
         ? runPieceBringBack(input, ctx, false)
         : executeAsyncWrite(ctx, bringBackSteps(ctx, input), false),
   preview: (input, ctx) =>
-    input.target === 'image'
+    isPresetBinInput(input)
+      ? runPresetBringBack(input, ctx, true)
+      : input.target === 'image'
       ? runImageBringBack(input, ctx, true)
       : input.target === 'project'
       ? runProjectBringBack(input, ctx, true)

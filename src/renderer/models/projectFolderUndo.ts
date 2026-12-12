@@ -352,6 +352,14 @@ export async function renameProjectRecorded(
 }
 
 /**
+ * 폴더 기본 템플릿 지정이 있는가(읽기만 — models/index 가 배선한 hasFolderTemplate 그대로). 에이전트의 빈 폴더 지우기(project_folder 의
+ * delete)가 지우기 전에 본다 — 지정된 폴더를 지우면 폴더 전용 템플릿이 휴지통 없이 사라지므로.
+ */
+export function folderTemplateAssigned(folder: string, opts: ProjectFolderUndoOptions = {}): Promise<boolean> {
+  return resolve(opts).ops.hasFolderTemplate(folder);
+}
+
+/**
  * 여러 폴더 작업을 한 항목으로(폴더 드래그 이동 = renameFolder + setFolderOrder). 되돌림 역순·다시 실행 정순.
  */
 export function groupProjectFolderOps<R>(

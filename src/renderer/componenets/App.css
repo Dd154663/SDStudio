@@ -339,6 +339,16 @@ html.font-pretendard body {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  /* 휴지통 개수 배지의 색(2026-12-12 휴지통 표시 통일 — componenets/TrashCountBadge.tsx). .count-badge 와 같이 붙인다.
+     휴지통 숫자는 주 동작이 아니라 강조색(빨강·초록) 대신 차분한 중립 한 쌍: 바탕 = 보조 글자색(--c-text-muted),
+     글자 = 표면색(--c-surface) — 테마가 보장하는 「보조 글자 ↔ 표면」 대비를 뒤집어 쓴다(라이트 gray-600 위 흰 글자 7.56,
+     다크 gray-300 위 slate-900 글자 12.1, 트루다크 gray-300 위 #0a0a0a 13.4, 커스텀은 buildThemeVars 가 muted 를 표면에서 파생 — 같은 대비 단계).
+     바깥 1px 표면색 띠 = 단추 바탕과 배지가 비슷한 밝기여도(라이트 back-gray gray-500 ↔ gray-600 1.56) 경계가 떨어져 보이게. 새 토큰 없음. */
+  .count-badge-muted {
+    background-color: var(--c-text-muted);
+    color: var(--c-surface);
+    box-shadow: 0 0 0 1px var(--c-surface);
+  }
   /* 「저장 안 된 변경」·「읽기 전용 미러」 호박색 안내 배지(그룹 2-d — 종전 테두리 있음/없음 두 벌). */
   .warn-badge {
     @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap border bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-900/80 dark:text-amber-200 dark:border-amber-600;

@@ -1,6 +1,6 @@
 /**
  * 에이전트 묶음 5 파트 3 — 이미지 휴지통의 에이전트 몫(서비스·되돌리기). 메모리 파일시스템(agentTrashMark.test.ts 와 같은 모킹).
- *  ① 30일 확인 창의 경로 기반 영구 삭제 permanentlyDeleteExpiredAgentImages — 큐 안 다시 읽기 대조·실패 보존·색인·휴지통 씬 inner
+ *  (① 30일 확인 창의 영구 삭제는 2026-12-12 확인 창과 함께 걷어 냄 — 만료는 사람과 같은 자동 정리)
  *  ② restoreImages 의 agentMarked(표시가 있던 것만, 없으면 예전 모양 그대로)
  *  ③ 결정 6 가 — 되살린 것을 사람이 되돌리기로 다시 넣을 때 표시가 있던 것만 에이전트 표시로(이미지·씬, 다시 실행 뒤에도)
  */
@@ -91,7 +91,7 @@ jest.mock('../appStateRef', () => ({
 }));
 
 import { TrashService, IMAGE_RETENTION_DAYS } from '../TrashService';
-import { AGENT_TRASH_MARK_FILE, AGENT_TRASH_RETENTION_DAYS } from '../agentTrashMark';
+import { AGENT_TRASH_MARK_FILE } from '../agentTrashMark';
 import { setWorkspaceLayoutActive } from '../storageLayout';
 import { ImageFileOps, restoreSceneFromTrashRecorded, restoreTrashImagesRecorded } from '../deleteUndo';
 import { SceneStructureOps } from '../sceneStructureUndo';
@@ -165,161 +165,6 @@ beforeEach(() => {
 afterEach(() => nowSpy.mockRestore());
 afterAll(() => setWorkspaceLayoutActive(false));
 
-describe('① 30일 확인 창의 이미지 영구 삭제(경로 기반)', () => {
-  test('활성 씬 폴더: 표시·기한·시각이 맞는 것만 지우고 meta·표시·색인을 맞춘다 — 사람 이미지는 그대로', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png', 'b.png']);
-    await humanImages(svc, ['h.png']);
-    clock = T0 + 31 * DAY;
-    const exp = await svc.getExpiredAgentTrash();
-    expect(exp.images.map((i) => i.filename).sort()).toEqual(['a.png', 'b.png']);
-    const r = await svc.permanentlyDeleteExpiredAgentImages(exp.images);
-    expect(r).toEqual({ deleted: 2, failed: [] });
-    expect(files.has('outs/P/S/.trash/a.png')).toBe(false);
-    expect(files.has('outs/P/S/.trash/b.png')).toBe(false);
-    expect(files.has('outs/P/S/.trash/h.png')).toBe(true);
-    expect(Object.keys(json(META))).toEqual(['h.png']);
-    expect(files.has(MARK)).toBe(false);
-    expect(trashJson().agentImageScenes).toBeUndefined();
-    expect(await svc.getExpiredAgentTrash()).toEqual({ scenes: [], images: [] });
-  });
-
-  test('일부만 고르면 그것만 — 색인은 남은 것의 기한으로', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png']);
-    clock = T0 + DAY;
-    await agentImages(svc, ['b.png']);
-    clock = T0 + 32 * DAY;
-    const exp = await svc.getExpiredAgentTrash();
-    const a = exp.images.find((i) => i.filename === 'a.png')!;
-    expect(await svc.permanentlyDeleteExpiredAgentImages([a])).toEqual({ deleted: 1, failed: [] });
-    expect(Object.keys(json(MARK))).toEqual(['b.png']);
-    expect(trashJson().agentImageScenes).toEqual([
-      { project: 'P', root: 'outs', scene: 'S', first: T0 + DAY + AGENT_TRASH_RETENTION_DAYS * DAY },
-    ]);
-  });
-
-  test('직전 다시 읽기 대조: 넣은 시각이 다름·미뤄짐·되살아남(표시 없음)·기한 전은 지우지 않고 조용히 건너뜀', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png', 'b.png', 'c.png', 'd.png']);
-    clock = T0 + 31 * DAY;
-    const shown = (await svc.getExpiredAgentTrash()).images;
-    // a: 창이 본 것과 다른 시각(같은 이름으로 다시 들어온 다른 항목)
-    const marks = json(MARK);
-    marks['a.png'].at = T0 + 1;
-    files.set(MARK, JSON.stringify(marks));
-    // b: 다른 창에서 미룸
-    await svc.deferAgentTrash({ images: [shown.find((i) => i.filename === 'b.png')!] });
-    // c: 사람이 되살림(표시가 빠짐) 뒤 사람 손으로 다시 넣음
-    await svc.restoreImages(makeSession('P', []), makeScene('S'), ['c.png']);
-    await svc.moveImagesToTrashDetailed(makeSession('P', []), makeScene('S'), ['outs/P/S/c.png']);
-    // d: 창이 본 기한보다 이른 시각으로 부르면(아직 기한 전) 지우지 않음
-    const d = shown.find((i) => i.filename === 'd.png')!;
-    expect(await svc.permanentlyDeleteExpiredAgentImages([d], T0 + 29 * DAY)).toEqual({ deleted: 0, failed: [] });
-    const r = await svc.permanentlyDeleteExpiredAgentImages(shown.filter((i) => i.filename !== 'd.png'));
-    expect(r).toEqual({ deleted: 0, failed: [] });
-    for (const f of ['a.png', 'b.png', 'c.png', 'd.png']) expect(files.has('outs/P/S/.trash/' + f)).toBe(true);
-  });
-
-  test('표시 파일이 손상돼 있으면 그 폴더는 하나도 지우지 않고 실패로 돌려준다', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png']);
-    clock = T0 + 31 * DAY;
-    const shown = (await svc.getExpiredAgentTrash()).images;
-    files.set(MARK, '{broken');
-    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const r = await svc.permanentlyDeleteExpiredAgentImages(shown);
-    err.mockRestore();
-    expect(r.deleted).toBe(0);
-    expect(r.failed).toEqual(shown);
-    expect(files.has('outs/P/S/.trash/a.png')).toBe(true);
-  });
-
-  test('파일 삭제에 실패한 것은 meta·표시 줄과 함께 남고 실패로, 나머지는 지운다', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png', 'b.png']);
-    clock = T0 + 31 * DAY;
-    const shown = (await svc.getExpiredAgentTrash()).images;
-    failDelete.add('outs/P/S/.trash/b.png');
-    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const r = await svc.permanentlyDeleteExpiredAgentImages(shown);
-    err.mockRestore();
-    expect(r.deleted).toBe(1);
-    expect(r.failed.map((i) => i.filename)).toEqual(['b.png']);
-    expect(files.has('outs/P/S/.trash/b.png')).toBe(true);
-    expect(Object.keys(json(META))).toEqual(['b.png']);
-    expect(Object.keys(json(MARK))).toEqual(['b.png']);
-    // 다음에 다시 묻는다
-    expect((await svc.getExpiredAgentTrash()).images.map((i) => i.filename)).toEqual(['b.png']);
-  });
-
-  test('활성 프로젝트가 아니게 된 것·없는 휴지통 씬은 조용히 건너뜀, 경로 조각이 든 이름은 지우지 않음', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png']);
-    clock = T0 + 31 * DAY;
-    const shown = (await svc.getExpiredAgentTrash()).images;
-    files.delete('projects/P.json'); // 프로젝트가 휴지통으로
-    expect(await svc.permanentlyDeleteExpiredAgentImages(shown)).toEqual({ deleted: 0, failed: [] });
-    expect(files.has('outs/P/S/.trash/a.png')).toBe(true);
-    activeProject('P');
-    const gone = { ...shown[0], inTrashedScene: true, scene: 'NOPE' };
-    const sneaky = { ...shown[0], filename: '../S/a.png' };
-    expect(await svc.permanentlyDeleteExpiredAgentImages([gone, sneaky])).toEqual({ deleted: 0, failed: [] });
-    expect(files.has('outs/P/S/.trash/a.png')).toBe(true);
-  });
-
-  test('열린 세션 없이 휴지통에 든 씬 안쪽의 표시 이미지를 지우고, 씬 기록의 inner 보험을 남은 것에 맞춘다', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png']);
-    clock = T0 + 2 * DAY;
-    await agentImages(svc, ['b.png']);
-    clock = T0 + 5 * DAY;
-    const sc = makeScene('S');
-    await svc.moveSceneToTrash(makeSession('P', [sc]), sc); // 사람이 씬을 지움
-    expect(trashJson().scenes['P:S'].agent).toEqual({ at: T0 + 5 * DAY, inner: T0 + 32 * DAY });
-    clock = T0 + 31 * DAY;
-    const shown = (await svc.getExpiredAgentTrash()).images;
-    expect(shown).toEqual([
-      { project: 'P', root: 'outs', scene: 'S', inTrashedScene: true, filename: 'a.png', at: T0, due: T0 + 30 * DAY },
-    ]);
-    expect(await svc.permanentlyDeleteExpiredAgentImages(shown)).toEqual({ deleted: 1, failed: [] });
-    expect(files.has('outs/P/.trash/S/.trash/a.png')).toBe(false);
-    expect(files.has('outs/P/.trash/S/.trash/b.png')).toBe(true);
-    const entry = trashJson().scenes['P:S'];
-    expect(entry.agent).toEqual({ at: T0 + 5 * DAY, inner: T0 + 32 * DAY });
-    // 남은 것도 지우면 inner 가 빠진다(deletedAt 은 낮추지 않음 — 자동 정리가 실제 시각으로 되돌림)
-    clock = T0 + 33 * DAY;
-    const deletedAtBefore = entry.deletedAt;
-    expect(await svc.permanentlyDeleteExpiredAgentImages((await svc.getExpiredAgentTrash()).images)).toEqual({ deleted: 1, failed: [] });
-    expect(trashJson().scenes['P:S'].agent).toEqual({ at: T0 + 5 * DAY });
-    expect(trashJson().scenes['P:S'].deletedAt).toBe(deletedAtBefore);
-    expect(files.has('outs/P/.trash/S/.trash/' + AGENT_TRASH_MARK_FILE)).toBe(false);
-  });
-
-  test('같은 폴더의 meta 큐 안에서 돈다 — 같이 들어온 사람 이동과 겹쳐도 meta 줄을 잃지 않는다', async () => {
-    activeProject('P');
-    const svc = await loaded();
-    await agentImages(svc, ['a.png']);
-    clock = T0 + 31 * DAY;
-    const shown = (await svc.getExpiredAgentTrash()).images;
-    files.set('outs/P/S/n.png', 'n');
-    const [r] = await Promise.all([
-      svc.permanentlyDeleteExpiredAgentImages(shown),
-      svc.moveImagesToTrashDetailed(makeSession('P', []), makeScene('S'), ['outs/P/S/n.png']),
-    ]);
-    expect(r.deleted).toBe(1);
-    expect(Object.keys(json(META))).toEqual(['n.png']);
-    expect((svc as any).imageMetaQueue.pendingKeys).toBe(0);
-  });
-});
-
 describe('② restoreImages 의 agentMarked', () => {
   test('표시가 있던 것만 싣고, 없으면 예전 모양 그대로', async () => {
     const svc = await loaded();
@@ -338,7 +183,7 @@ describe('③ 결정 6 가 — 되살린 것의 되돌림', () => {
     return new UndoService({ curSession: () => undefined, isMirror: () => false, toast: jest.fn(), now: () => 1 });
   }
 
-  test('이미지: 표시가 있던 것은 표시를 달고(그 시각부터 30일), 없던 것은 사람 규칙 — 다시 실행 뒤 되돌려도 같음', async () => {
+  test('이미지: 표시가 있던 것은 표시(이름표)를 달고, 없던 것은 표시 없이 — meta 는 둘 다 그 시각(같은 3일) — 다시 실행 뒤 되돌려도 같음', async () => {
     const svc = await loaded();
     const sc: any = { ...makeScene('S'), imageMap: [] as string[], mains: [] as string[], game: undefined, round: undefined };
     const sess = makeSession('P', [sc]);
@@ -370,10 +215,9 @@ describe('③ 결정 6 가 — 되살린 것의 되돌림', () => {
     const marks = json(MARK);
     expect(Object.keys(marks)).toEqual(['a.png']);
     expect(marks['a.png'].at).toBe(T0 + 2 * DAY);
-    expect(json(META)['h.png']).toBe(T0 + 2 * DAY); // 사람 규칙(3일)
-    expect(trashJson().agentImageScenes).toEqual([
-      { project: 'P', root: 'outs', scene: 'S', first: T0 + 2 * DAY + AGENT_TRASH_RETENTION_DAYS * DAY },
-    ]);
+    expect(json(META)['h.png']).toBe(T0 + 2 * DAY);
+    expect(json(META)['a.png']).toBe(T0 + 2 * DAY); // 2026-12-12 — 에이전트 표시도 같은 시각(같은 3일)
+    expect(files.has('trash.json') ? trashJson().agentImageScenes : undefined).toBeUndefined();
 
     expect(await us.redo(sess)).toBe(true); // 다시 꺼냄
     expect(files.has(MARK)).toBe(false);

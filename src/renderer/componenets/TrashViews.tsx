@@ -22,6 +22,8 @@ import {
 import {
   sceneTrashLabel,
   sortTrashNewestFirst,
+  trashDaysLeftFor,
+  trashDaysLeftText,
   trashRetentionNotice,
 } from '../models/trashList';
 import {
@@ -29,7 +31,17 @@ import {
   PROJECT_RETENTION_DAYS,
   SCENE_RETENTION_DAYS,
 } from '../models/TrashService';
-import { AGENT_TRASH_RETENTION_DAYS } from '../models/agentTrashMark';
+
+/** 씬 휴지통 줄의 「 · N일 남음」(2026-12-12 휴지통 표시 통일 — 자동 정리와 같은 시각 기준). 시각을 모르면 빈 글자. */
+export function sceneTrashDaysLeftSuffix(base: number, now: number): string {
+  const text = trashDaysLeftText(trashDaysLeftFor(base, now, SCENE_RETENTION_DAYS));
+  return text ? ` · ${text}` : '';
+}
+
+/** 이미지 휴지통 썸네일의 남은 기한 글자(같은 규칙, 3일). 시각을 모르면 빈 글자. */
+export function imageTrashDaysLeftText(base: number, now: number): string {
+  return trashDaysLeftText(trashDaysLeftFor(base, now, IMAGE_RETENTION_DAYS));
+}
 
 // 「휴지통 비우기」 확인 창의 덧붙임 줄 — 프로젝트·씬·이미지 휴지통 공통(2026-10-03 E1-5).
 export const EMPTY_TRASH_EXTRA = '휴지통에 있는 항목 전부입니다.';
@@ -189,32 +201,19 @@ export function useTrashListPanel({
 // (2026-11-14 오버레이 묶음 B). 예전 SceneQueueControl.tsx 의 같은 이름 컴포넌트를 대체(T1 — 최근 삭제 순·개수 머리 줄, 동작 불변).
 
 // name = 휴지통 슬롯 이름(복원 시 씬 이름, S1), originalName = 슬롯과 다를 때 원래 이름(표시용)
-// byAgent = 에이전트가 넣은 씬(덩어리 1 파트 1-4 — 회색 「에이전트」 이름표·자동 정리 안 함 안내, 사람 줄은 예전 그대로)
+// byAgent = 에이전트가 넣은 씬(덩어리 1 파트 1-4 — 회색 「에이전트」 이름표. 보존 기간은 사람이 넣은 것과 같다, 2026-12-12)
 type DeletedScene = {
   name: string;
   type: 'scene' | 'inpaint';
   deletedAt: number;
   originalName?: string;
   byAgent?: true;
+  /** 만료 판정에 쓰는 저장된 시각(화면 날짜와 다를 때만 — 옛 형식 표시 기록) */
+  expiryBase?: number;
 };
 
-/** 에이전트가 넣은 씬 줄의 이름표·아랫줄 끝 안내(30 은 agentTrashMark 상수) */
+/** 에이전트가 넣은 항목의 이름표 글자(씬 휴지통 줄·이미지 휴지통 썸네일 공통) */
 export const AGENT_TRASH_BADGE = '에이전트';
-export function agentTrashRowNote(): string {
-  return ` · 자동 정리 안 함(${AGENT_TRASH_RETENTION_DAYS}일 뒤 확인)`;
-}
-
-/**
- * 이미지 휴지통(결과 보기 휴지통 탭·검수 휴지통)의 보존 안내(묶음 5 결정 4 가) — 에이전트가 넣은 이미지가 하나라도 있을 때만
- * 기존 안내 뒤에 한 문장을 더한다(없으면 예전 글자 그대로).
- */
-export function agentImageTrashNotice(): string {
-  return `에이전트가 넣은 이미지는 자동 정리하지 않고 ${AGENT_TRASH_RETENTION_DAYS}일 뒤에 확인합니다.`;
-}
-export function imageTrashNoticeText(hasAgentImages: boolean): string {
-  const base = trashNoticeText('image');
-  return hasAgentImages ? `${base} ${agentImageTrashNotice()}` : base;
-}
 
 /**
  * 이미지 휴지통 썸네일 왼쪽 위의 「에이전트」 이름표(묶음 5 결정 4 가) — 누르는 것이 아닌 표시. 씬 휴지통 이름표와 같은 낱말·
@@ -388,8 +387,8 @@ export function SceneTrashView({
         ),
         subtitle:
           `${item.type === 'inpaint' ? '인페인트' : '일반'} 씬 · ${formatTrashDate(item.deletedAt)}` +
-          (label.suffix ? ` · 복원하면 「${item.name}」 이름으로 돌아옵니다` : '') +
-          (item.byAgent ? agentTrashRowNote() : ''),
+          sceneTrashDaysLeftSuffix(item.expiryBase ?? item.deletedAt, Date.now()) +
+          (label.suffix ? ` · 복원하면 「${item.name}」 이름으로 돌아옵니다` : ''),
       };
     }),
     onRestore: handleRestore,

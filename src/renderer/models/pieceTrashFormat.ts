@@ -6,7 +6,7 @@
 //   · 옛 버전이 저장하면 이 칸은 사라진다(받아들인 한계 — 보존 장치 없음).
 //   · 프로젝트 복제(얕은·깊은)·JSON 파일로 내보내기에는 싣지 않는다(SessionService 가 사본에서 뺀다).
 //     디스크의 project.json 을 그대로 담는 전체 백업·깊은 내보내기(tar)에는 그대로 실린다.
-//   · 기한 없음(자동 만료·자동 정리 없음).
+//   · 보관 기한 14일(2026-12-12 — projectJsonTrashRetention.ts). 정리는 프로젝트를 쓰기 가능하게 열 때(pieceTrash.expirePieceTrash).
 import type { IPiece, IPieceLibrary } from './types';
 
 /** 휴지통 항목 하나 — 조각 하나 삭제 = 한 항목, 그룹 통째 삭제 = 한 항목 */

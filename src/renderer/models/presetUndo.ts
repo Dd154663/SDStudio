@@ -848,6 +848,11 @@ function characterStateAdapter(session: Session): UndoSnapshotAdapter<CharacterS
 // 안쪽 호출(예: 삭제 흐름 안의 「적용 해제」)이 따로 기록하지 않게 — 바깥 기록 하나가 전체를 담는다
 let characterDepth = 0;
 
+/** 바깥 캐릭터 프리셋 기록(editCharacterPresets·beginCharacterPresetRecord)이 열려 있는가 — 열려 있으면 안쪽은 따로 기록하지 않는다 */
+export function isCharacterRecordOpen(): boolean {
+  return characterDepth > 0;
+}
+
 /**
  * 로컬 캐릭터 프리셋 목록(저장·삭제·복제·순서)·적용 상태(적용·해제) — mutate 를 감싸 1항목(통째 복원, D16).
  * 이미 바깥 기록이 열려 있으면 mutate 만 한다.

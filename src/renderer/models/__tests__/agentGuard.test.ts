@@ -241,6 +241,7 @@ const AGENT_FILES = [
   'agentPieceEdit.ts',
   'agentPieceBin.ts', // 조각 휴지통 — delete·trash_restore 의 target: piece 갈래와 piece_list 의 trash(순수 — 보내기·되살리기는 실행기 binPiece·bringBackPieces, 읽기는 deps.pieceBin 으로만)
   'agentPresetArrange.ts',
+  'agentPresetBin.ts', // 사전 세팅·캐릭터 프리셋 휴지통 — delete·trash_restore 의 target: preset·character_preset 갈래와 preset_detail 의 trash(순수 — 보내기·되살리기는 실행기 binPresets·binCharacterPresets·bringBackPresets, 읽기는 deps.presetBin 으로만)
   'agentPresetEdit.ts',
   'agentProjectList.ts', // 묶음 3 — 작업 공간 읽기 project_list(순수 — 스냅숏은 deps.projectList, 잠금은 deps.projectOpenElsewhere 로만)
   'agentProjectOpen.ts', // 묶음 3 — 이 창의 프로젝트 바꾸기 project_open(순수 — 전환은 deps.openProject 로만)
@@ -311,7 +312,6 @@ const PURE_MODULES = [
   'renderer/backends/genVendors/naiModelCapabilities.ts', // 모델 표·V5 판정·V5 샘플러·V5M 고정값·1MP 상수(묶음 4 파트 5 — preset_edit 의 settings·해상도 판정을 화면과 같은 값으로, 불러오는 것 = imageGen)
   'renderer/models/modelSamplingProfiles.ts', // 모델 계열별 샘플링 프로필(묶음 4 파트 5 — preset_edit 의 settings 가 화면 setWorkflowField 와 같은 setPresetSamplingField 로 대입, 불러오는 것 = imageGen)
   'renderer/models/appliedCharacterPreset.ts', // 적용 중인 캐릭터 프리셋 이름 appliedCharacterPresetNamesOf(화면의 appliedCharacterPresetNames 와 같은 함수 — 형식 import 뿐)
-  'renderer/models/agentTrashMark.ts', // 휴지통 에이전트 표시의 형식·상수(덩어리 1 파트 1-2 — 불러오는 것 없음). 도구 문구의 보관 일수 AGENT_TRASH_RETENTION_DAYS
   'renderer/models/Tags.ts', // 형식만
   'renderer/models/artistTags.ts', // 작가 태그 글자 규칙
   'renderer/models/batchCreatePlan.ts', // 일괄 생성의 조합·이름 규칙(묶음 3 파트 3-7 — 사람의 일괄 생성 탭과 project_batch_create 가 함께 쓰는 단일 출처, 불러오는 것 없음)

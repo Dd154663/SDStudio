@@ -717,8 +717,16 @@ function cutPrompt(prompt: string) {
   return { prompt: cut ? prompt.slice(0, REFERENCED_PIECE_TEXT_MAX) : prompt, ...(cut ? { truncated: true, length: prompt.length } : {}) };
 }
 
-export const PIECE_TRASH_LIST_NOTE =
-  "되살리려면 trash_restore 에 target: 'piece' 와 items: [{ id }] 를 넣으세요. 조각 휴지통은 사용자가 비우거나 영구 삭제하기 전까지 남습니다(이 도구들은 비우거나 영구 삭제하지 않음).";
+/**
+ * 프로젝트 파일 안 휴지통(조각·사전 세팅·캐릭터 프리셋)의 보관 일수 — 앱의 단일 출처 projectJsonTrashRetention.PROJECT_JSON_TRASH_RETENTION_DAYS
+ * 와 같은 값(이 폴더는 그 모듈을 불러오지 않는다 — 같은 값인지는 __tests__/projectJsonTrashRetention.test.ts 가 대조).
+ */
+export const PROJECT_TRASH_KEEP_DAYS = 14;
+
+/** 휴지통 읽기 결과의 보관 기한 한 구절(조각·사전 세팅·캐릭터 프리셋 공용) */
+export const PROJECT_TRASH_KEEP_NOTE = `휴지통 항목은 넣은 지(deletedAt) ${PROJECT_TRASH_KEEP_DAYS}일 뒤 자동으로 영구 삭제됩니다(그 프로젝트를 열 때 정리, 사람·에이전트가 넣은 것 같음). 그 전에는 사용자가 비우거나 영구 삭제하기 전까지 남습니다(이 도구들은 비우거나 영구 삭제하지 않음).`;
+
+export const PIECE_TRASH_LIST_NOTE = `되살리려면 trash_restore 에 target: 'piece' 와 items: [{ id }] 를 넣으세요. ${PROJECT_TRASH_KEEP_NOTE}`;
 
 export async function pieceBinListRead(input: PieceBinListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = requireWriteSession(deps);

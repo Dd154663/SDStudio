@@ -4,8 +4,8 @@ import { persistService } from '../PersistenceService';
 import { GenericScene, Session } from '../types';
 import { isOutputImageFile } from '../imageFormats';
 import { projectPath } from '../projectPaths';
-import { AGENT_TRASH_MARK_FILE, earliestAgentDue, newAgentImageMark, parseAgentImageMarks, realTrashTime, validAgentImageMarks, type AgentImageMarks, type TrashOrigin } from '../agentTrashMark';
-import { IMAGE_TRASH_DIR, TRASH_META_FILE, IMAGE_RETENTION_MS } from './trashTypes';
+import { AGENT_TRASH_MARK_FILE, newAgentImageMark, parseAgentImageMarks, realTrashTime, type AgentImageMarks, type TrashOrigin } from '../agentTrashMark';
+import { IMAGE_TRASH_DIR, TRASH_META_FILE } from './trashTypes';
 import type { TrashImageMeta, FolderAgentMarks, ImageTrashMoveResult, ImageTrashRestoreResult } from './trashTypes';
 import { TrashCore } from './TrashCore';
 
@@ -61,12 +61,12 @@ export class TrashImages extends TrashCore {
     try {
       text = await backend.readFile(p);
     } catch (e) {
-      console.error('에이전트 휴지통 표시 읽기 실패 — 표시가 있는 것으로 다룸:', p, e);
+      console.error('에이전트 휴지통 표시 읽기 실패 — 표시를 고치지 않음:', p, e);
       return { marks: {}, uncertain: true };
     }
     const marks = parseAgentImageMarks(text);
     if (!marks) {
-      console.error('에이전트 휴지통 표시 손상 — 표시가 있는 것으로 다룸:', p);
+      console.error('에이전트 휴지통 표시 손상 — 표시를 고치지 않음:', p);
       return { marks: {}, uncertain: true };
     }
     return { marks, uncertain: false };
@@ -86,56 +86,7 @@ export class TrashImages extends TrashCore {
     await persistService.write(p, JSON.stringify(marks));
   }
 
-  // 한 폴더(이미지 휴지통)의 유효한 표시 — 표시 줄 가운데 그 파일이 지금 휴지통에 있는 것만. 읽기 전용.
-  // 목록을 못 읽으면 표시 파일을 직접 확인하고, 있으면 uncertain(지키는 쪽).
-  protected async readValidAgentMarksAt(trashDir: string): Promise<FolderAgentMarks> {
-    let names: string[] | undefined;
-    try {
-      names = await backend.listFiles(trashDir);
-    } catch (e) {
-      names = undefined;
-    }
-    if (names && !names.includes(AGENT_TRASH_MARK_FILE)) return { marks: {}, uncertain: false };
-    const r = await this.readAgentMarksAt(trashDir, names ? true : undefined);
-    if (r.uncertain) return r;
-    if (!names) return { marks: r.marks, uncertain: Object.keys(r.marks).length > 0 };
-    const present = new Set(names.filter(isOutputImageFile));
-    return { marks: validAgentImageMarks(r.marks, present), uncertain: false };
-  }
-
-  protected indexKeyOf(e: { project: string; root: string; scene: string }): string {
-    return JSON.stringify([e.project, e.root, e.scene]);
-  }
-
-  // 색인 한 줄 갱신(메모리만 — 저장은 호출부). first 가 없으면 그 줄을 뺀다. 반환: 바뀌었는가.
-  protected setAgentIndex(
-    project: string,
-    root: 'outs' | 'inpaints',
-    scene: string,
-    first: number | undefined,
-  ): boolean {
-    const list = this.data.agentImageScenes ?? [];
-    const key = this.indexKeyOf({ project, root, scene });
-    const i = list.findIndex((e) => this.indexKeyOf(e) === key);
-    if (first === undefined) {
-      if (i < 0) return false;
-      list.splice(i, 1);
-    } else if (i >= 0) {
-      if (list[i].first === first) return false;
-      list[i] = { project, root, scene, first };
-    } else {
-      list.push({ project, root, scene, first });
-    }
-    if (list.length > 0) this.data.agentImageScenes = list;
-    else delete this.data.agentImageScenes;
-    return true;
-  }
-
-  private imageRootOf(scene: GenericScene): 'outs' | 'inpaints' {
-    return scene.type === 'scene' ? 'outs' : 'inpaints';
-  }
-
-  // 표시 줄을 뺀 뒤(복원·영구 삭제) 표시 파일과 색인을 맞춘다. meta 큐 안에서 부른다(같은 키를 다시 잡지 않음).
+  // 표시 줄을 뺀 뒤(복원·영구 삭제) 표시 파일을 맞춘다. meta 큐 안에서 부른다(같은 키를 다시 잡지 않음).
   // 표시 파일이 없으면 아무것도 하지 않는다(사람만 쓰는 폴더 — 예전과 같은 IO 결과).
   // 반환 = 표시 줄이 있어 뺀 파일 이름(묶음 5 — 복원의 되돌림이 다시 표시를 달고 넣을 수 있게). 표시를 못 읽었으면 빈 목록.
   private async dropAgentMarks(session: Session, scene: GenericScene, filenames: string[]): Promise<string[]> {
@@ -158,16 +109,13 @@ export class TrashImages extends TrashCore {
       // 남은 줄은 그 파일이 휴지통에 없으므로 무효 — 해가 없다(자동 정리가 걷어 낸다)
       console.error('에이전트 휴지통 표시 정리 실패(무해):', trashDir, e);
     }
-    if (this.loaded && this.setAgentIndex(session.name, this.imageRootOf(scene), scene.name, earliestAgentDue(marks))) {
-      await this.saveTrash();
-    }
     return dropped;
   }
 
   // 에이전트 출처 이미지 이동(묶음 1-2). 사람 경로(moveImagesToTrashDetailed 의 나머지)와 다른 점:
   //  · 휴지통에 같은 이름 파일이 이미 있으면 덮지 않고 failed(사람 경로는 확인 없이 renameFile — 그대로 둔다)
   //  · 표시 파일을 **옮기기 전에** 먼저 쓴다. 표시 파일을 읽지 못하거나(손상 포함) 쓰지 못하면 하나도 옮기지 않는다.
-  //  · meta 값 = 만료 시각 − 3일(구버전 보험). 색인에 그 폴더를 올린다.
+  //  · meta 값 = 지금(사람 경로와 같다 — 3일 뒤 자동 정리, 2026-12-12). 표시는 「에이전트」 이름표용.
   // meta 큐(같은 키) 안에서 표시·meta 를 함께 고친다.
   private async moveImagesToTrashAgent(
     session: Session,
@@ -181,11 +129,11 @@ export class TrashImages extends TrashCore {
       const moved: string[] = [];
       const failed: string[] = [];
       const read = await this.readAgentMarksAt(trashDir);
-      if (read.uncertain) return { moved, failed: [...fullPaths], marks: undefined };
+      if (read.uncertain) return { moved, failed: [...fullPaths] };
       const marks = read.marks;
       const meta = await this.loadImageTrashMeta(session, scene);
       const now = Date.now();
-      const mark = newAgentImageMark(now, origin, IMAGE_RETENTION_MS);
+      const mark = newAgentImageMark(now, origin);
 
       // 1) 옮길 후보 — 휴지통에 같은 이름이 있으면 덮지 않는다(실패로 돌려줌)
       const candidates: { fullPath: string; filename: string }[] = [];
@@ -205,7 +153,7 @@ export class TrashImages extends TrashCore {
         seen.add(filename);
         candidates.push({ fullPath, filename });
       }
-      if (candidates.length === 0) return { moved, failed, marks: undefined };
+      if (candidates.length === 0) return { moved, failed };
 
       // 2) 표시 먼저 — 못 쓰면 아무것도 옮기지 않는다(쓰기가 .trash 폴더도 만든다)
       for (const c of candidates) marks[c.filename] = mark;
@@ -213,7 +161,7 @@ export class TrashImages extends TrashCore {
         await this.writeAgentMarksAt(trashDir, marks);
       } catch (e) {
         console.error('에이전트 휴지통 표시 쓰기 실패 — 이미지를 옮기지 않음:', trashDir, e);
-        return { moved, failed: [...fullPaths], marks: undefined };
+        return { moved, failed: [...fullPaths] };
       }
 
       // 3) 이동 — 실패한 파일의 표시 줄은 뺀다
@@ -243,13 +191,8 @@ export class TrashImages extends TrashCore {
         }
       }
       this.dispatchEvent(new CustomEvent('trash-updated'));
-      return { moved, failed, marks };
+      return { moved, failed };
     });
-    if (result.marks && this.loaded) {
-      if (this.setAgentIndex(session.name, this.imageRootOf(scene), scene.name, earliestAgentDue(result.marks))) {
-        await this.saveTrash();
-      }
-    }
     return { moved: result.moved, failed: result.failed };
   }
 
@@ -301,12 +244,12 @@ export class TrashImages extends TrashCore {
     });
   }
 
-  // deletedAt = 실제 넣은 시각(에이전트 표시가 있으면 표시의 at — meta 값은 구버전 보험으로 뒤로 민 값, realTrashTime).
-  // byAgent = 에이전트가 넣은 이미지(표시가 있을 때만 붙는다 — 배지는 다음 파트).
+  // deletedAt = 실제 넣은 시각(에이전트 표시가 있으면 표시의 at — 옛 형식 표시는 meta 값이 뒤로 민 값이라, realTrashTime).
+  // byAgent = 에이전트가 넣은 이미지(표시가 있을 때만 붙는다 — 「에이전트」 이름표).
   async getTrashImages(
     session: Session,
     scene: GenericScene,
-  ): Promise<{ filename: string; deletedAt: number; byAgent?: true }[]> {
+  ): Promise<{ filename: string; deletedAt: number; byAgent?: true; expiryBase?: number }[]> {
     const meta = await this.loadImageTrashMeta(session, scene);
     const trashDir = this.getImageTrashDir(session, scene);
     let files: string[];
@@ -323,7 +266,14 @@ export class TrashImages extends TrashCore {
     return files.map((f: string) => {
       const mark = marks[f];
       if (!mark) return { filename: f, deletedAt: meta[f] || 0 };
-      return { filename: f, deletedAt: realTrashTime(meta[f] || 0, mark), byAgent: true as const };
+      const shown = realTrashTime(meta[f] || 0, mark);
+      // 만료 판정에 쓰는 meta 값이 화면 날짜와 다를 때만(옛 형식 표시 — 남은 일수 표시용)
+      return {
+        filename: f,
+        deletedAt: shown,
+        byAgent: true as const,
+        ...(meta[f] && meta[f] !== shown ? { expiryBase: meta[f] } : {}),
+      };
     });
   }
 

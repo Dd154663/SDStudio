@@ -14,7 +14,6 @@
 //   되살리기 = 화면 「복원」과 같은 restoreTrashImagesRecorded(씬마다 되돌리기 1항목).
 // · scene_list 의 trash: true + names — 그 씬들의 이미지 휴지통(파일 이름·넣은 시각·에이전트 표시, 씬마다 쪽 나누기).
 
-import { AGENT_TRASH_RETENTION_DAYS } from '../agentTrashMark';
 import { ActionInputError, optInt, readArgs } from './agentActions';
 import type { ActionContext } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
@@ -70,7 +69,10 @@ export function imageBinReadFailed(scene: string, e: unknown): string {
 export const IMAGE_SCENE_IN_BIN_REASON =
   '그 씬은 씬 휴지통에 있습니다 — 그 씬의 이미지와 이미지 휴지통은 씬과 함께 있으니 먼저 trash_restore 로 씬을 되살리세요.';
 
-export const IMAGE_BIN_RETENTION_NOTE = `에이전트가 휴지통에 넣은 이미지는 자동으로 지워지지 않고, 넣은 지 ${AGENT_TRASH_RETENTION_DAYS}일 뒤 SDStudio 가 사용자에게 지울지 묻습니다.`;
+/** 이미지 휴지통의 보존 일수(models/trash/trashTypes.IMAGE_RETENTION_DAYS 와 같은 값 — 테스트가 대조) */
+export const IMAGE_BIN_RETENTION_DAYS = 3;
+// 2026-12-12 — 에이전트가 넣은 것도 사람이 넣은 것과 같이 자동 정리된다(확인 창 없음).
+export const IMAGE_BIN_RETENTION_NOTE = `이미지 휴지통의 이미지는 넣은 지 ${IMAGE_BIN_RETENTION_DAYS}일이 지나면 SDStudio 가 자동으로 영구 삭제합니다(사람이 넣은 것과 같음). 그 전에는 trash_restore 로 되살릴 수 있습니다.`;
 
 export const IMAGE_BIN_RESTORE_HINT =
   "되살리려면 trash_restore 에 target: 'image' 와 items: [{ scene, name, trashedAt }](결과의 trashed 그대로 — trashedAt 이 null 이면 scene_list 의 trash: true + names 로 다시 읽기)를 넣거나, SDStudio 의 되돌리기 한 번(이 호출이 지운 이미지 전부가 돌아옴)을 쓰세요.";
@@ -764,7 +766,7 @@ export function parseImageBinListFields(obj: Record<string, unknown>, names: rea
 }
 
 export const IMAGE_TRASH_LIST_NOTE =
-  "최근에 넣은 것 먼저. 되살리려면 trash_restore 에 target: 'image', type 과 items: [{ scene, name, trashedAt }](이 목록 그대로)을 넣으세요. 사람이 지운 이미지는 SDStudio 의 이미지 휴지통 보존 기간이 지나면 자동으로 지워집니다. " +
+  "최근에 넣은 것 먼저. 되살리려면 trash_restore 에 target: 'image', type 과 items: [{ scene, name, trashedAt }](이 목록 그대로)을 넣으세요. " +
   IMAGE_BIN_RETENTION_NOTE;
 
 export async function imageBinListRead(input: ImageBinListInput, deps: AgentReadDeps): Promise<AgentToolResult> {

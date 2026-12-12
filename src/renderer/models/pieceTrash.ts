@@ -1,4 +1,4 @@
-// 프로젝트 조각 휴지통의 규칙(2026-12-08 — 사용자 결정 일곱: 프로젝트 파일 안 칸·프로젝트 조각만·사람 삭제도 담음·기한 없음).
+// 프로젝트 조각 휴지통의 규칙(2026-12-08 — 사용자 결정 일곱: 프로젝트 파일 안 칸·프로젝트 조각만·사람 삭제도 담음 — 기한은 2026-12-12 에 14일로).
 // 서비스를 불러오지 않는 규칙 모듈(jest __tests__/pieceTrash.test.ts). 저장 모양은 pieceTrashFormat.ts.
 //
 // · 범위 = 프로젝트 조각(session.library)만. 전역 조각(GlobalPieceService·global_pieces.json)은 다루지 않는다.
@@ -6,7 +6,8 @@
 //   되돌리기에 기록하는 「삭제」는 pieceUndo.ts 의 deletePieceRecorded·deletePieceGroupRecorded(이 모듈의 movePieceToTrash·
 //   moveGroupToTrash 를 감싼다). 휴지통 화면의 복원·영구 삭제·비우기는 기록하지 않는다(글로벌 휴지통과 같음) — 이 모듈의
 //   restoreFromPieceTrash·purgePieceTrashItem·emptyPieceTrash 를 그대로 부른다.
-// · 기한 없음(자동 만료·자동 정리 없음). 영구 삭제·비우기는 사람이 화면에서.
+// · 보관 기한 14일(2026-12-12 사용자 결정 — projectJsonTrashRetention.ts 단일 출처): 그 프로젝트를 쓰기 가능하게 열 때
+//   expirePieceTrash 가 기한 지난 항목을 뺀다(projectJsonTrashExpiry.ts). 그 밖의 영구 삭제·비우기는 사람이 화면에서.
 // · 복원 = 원래 그룹·원래 이름·원래 자리. 그룹이 없어졌으면 다시 만든다(원래 그룹 순서 자리, 넘치면 끝).
 //   같은 이름의 조각이 이미 있으면:
 //     - 있는 쪽이 빈 조각(prompt 가 비었거나 공백만) → 묻지 않고 그 객체에 글·multi 를 채운다(객체 유지 — 열린 편집기 보호)
@@ -21,6 +22,8 @@ import { Piece, PieceLibrary } from './types';
 import type { IPiece, IPieceLibrary, Session } from './types';
 import { numberedName } from './nameInput';
 import type { PieceTrashItem } from './pieceTrashFormat';
+import { isKnownTrashTime, isProjectJsonTrashExpired } from './projectJsonTrashRetention';
+import type { ProjectJsonTrashExpireResult } from './projectJsonTrashRetention';
 
 export type { PieceTrashItem } from './pieceTrashFormat';
 
@@ -382,6 +385,33 @@ export function purgePieceTrashItem(session: Session, id: string): boolean {
     session.pieceTrash = session.pieceTrash.filter((t) => t.id !== id);
   });
   return true;
+}
+
+/**
+ * 보관 기한(projectJsonTrashRetention — 14일)이 지난 항목을 영구 삭제(기록 없음 — 되돌릴 수 없음, 영구 삭제와 같은 수준).
+ * deletedAt 이 0·숫자 아님·미래면 지우지 않고 now 를 적어 넣는다(한 주기 유예). 사람·에이전트 항목 구분 없음.
+ * 바뀐 것이 없으면 배열을 갈아 끼우지 않는다(자동 저장이 일어나지 않음). 부르는 자리는 projectJsonTrashExpiry.ts.
+ */
+export function expirePieceTrash(session: Session, now: number = Date.now()): ProjectJsonTrashExpireResult {
+  const result: ProjectJsonTrashExpireResult = { removed: 0, stamped: 0 };
+  const cur = session.pieceTrash ?? [];
+  const next: PieceTrashItem[] = [];
+  for (const t of cur) {
+    if (isProjectJsonTrashExpired(t.deletedAt, now)) {
+      result.removed++;
+    } else if (!isKnownTrashTime(t.deletedAt) || t.deletedAt > now) {
+      result.stamped++;
+      next.push({ ...t, deletedAt: now });
+    } else {
+      next.push(t);
+    }
+  }
+  if (result.removed > 0 || result.stamped > 0) {
+    runInAction(() => {
+      session.pieceTrash = next;
+    });
+  }
+  return result;
 }
 
 /** 휴지통 비우기(기록 없음 — 되돌릴 수 없음). 반환 = 지운 항목 수 */

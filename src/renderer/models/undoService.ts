@@ -393,6 +393,8 @@ export const UNDO_TEXT = {
   // image_attach 의 빼기(2026-12-12 — remove_references·remove_vibes, 붙이는 것 없이 뺄 때). what = 레퍼런스·바이브·레퍼런스·바이브
   agentImageRemovePreset: (what: string, name: string) => `에이전트: 캐릭터 프리셋 ${what} 빼기: ${name}`,
   agentImageRemove: (what: string, count: number) => `에이전트: ${what} 빼기 ${count}개`,
+  // image_attach 의 clear_representative_image(2026-12-12 — 캐릭터 프리셋 대표 이미지 비우기, 붙이는 것·빼기 없이. 파일은 남음)
+  agentRepresentativeClear: (name: string) => `에이전트: 캐릭터 프리셋 대표 이미지 비우기: ${name}`,
   // A4 파트 3 — 씬 구성 편집(추가·복제·순서, 한 호출 = 1항목)·씬 이름 변경(이름 변경마다 1항목). kindWord = 「생성」·「변형」
   agentSceneArrange: (kindWord: string, count: number) => `에이전트: 씬 구성 편집 ${count}건(${kindWord} 씬)`,
   agentSceneRename: (from: string, to: string) => `에이전트: 씬 이름 변경: ${from} → ${to}`,

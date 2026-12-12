@@ -19,6 +19,7 @@ import {
   shouldSkipPresetDeleteConfirm,
   SKIP_DELETE_CONFIRM_LABEL,
 } from '../deleteFlowRules';
+import { PROJECT_JSON_TRASH_RETENTION_DAYS } from '../projectJsonTrashRetention';
 
 const ROOT = path.join(__dirname, '..', '..');
 const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
@@ -128,6 +129,29 @@ describe('이미지 삭제 플래그와 분리', () => {
   });
 });
 
+describe('문구 갈래(2026-12-12 사전 세팅 휴지통)', () => {
+  test("outcome 'trash' = 휴지통 이동 문구(14일 보관 — 씬·이미지와 같은 trashDays 갈래), 생략 = 종전 undoable", () => {
+    confirmPresetDelete({ kind: 'style', name: 'A', outcome: 'trash' }, jest.fn());
+    const t = deleteConfirmText({ kind: 'style', name: 'A', outcome: { trashDays: PROJECT_JSON_TRASH_RETENTION_DAYS } });
+    expect(dialogs[0].text).toBe(t.text);
+    expect(dialogs[0].text).toBe('그림체 "A"을(를) 삭제할까요?\n휴지통으로 이동되어 14일 동안 복원할 수 있습니다.');
+    expect(dialogs[0].danger).toBe(true);
+    expect(dialogs[0].confirmCheck.label).toBe(SKIP_DELETE_CONFIRM_LABEL);
+    dialogs.length = 0;
+    confirmPresetDelete({ kind: 'style', name: 'A' }, jest.fn());
+    expect(dialogs[0].text).toBe(deleteConfirmText({ kind: 'style', name: 'A', outcome: 'undoable' }).text);
+  });
+  test('「다시 묻지 않음」은 휴지통 갈래에도 같은 플래그', async () => {
+    confirmPresetDelete({ kind: 'preset', count: 2, outcome: 'trash' }, jest.fn());
+    dialogs[0].confirmCheck.onChange(true);
+    await confirmTop();
+    const run = jest.fn();
+    confirmPresetDelete({ kind: 'style', name: 'B' }, run);
+    expect(dialogs).toHaveLength(0);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('적용 범위 — 이미지 삭제처럼 개수와 무관', () => {
   test('판정', () => {
     expect(shouldSkipPresetDeleteConfirm(false, 1)).toBe(false);
@@ -157,8 +181,9 @@ describe('호출부 세 곳(줄 버튼·우클릭·일괄 삭제 창)', () => {
   test('모두 confirmPresetDelete 를 거치고, 차단 검사는 확인 전에 그대로', () => {
     const pse = read('componenets/PreSetEdtior.tsx');
     expect(pse.split('confirmPresetDelete(').length - 1).toBe(2);
-    expect(pse).toContain("confirmPresetDelete({ kind: 'style', name: option.name }, () => {");
-    expect(pse).toContain("confirmPresetDelete({ kind: 'preset', count: selected.size }, () => {");
+    // 2026-12-12: 사전 세팅 휴지통으로 — 문구 갈래 'trash'
+    expect(pse).toContain("confirmPresetDelete({ kind: 'style', name: option.name, outcome: 'trash' }, () => {");
+    expect(pse).toContain("confirmPresetDelete({ kind: 'preset', count: selected.size, outcome: 'trash' }, () => {");
     // 기존 차단: 마지막 하나·최소 1개 남김
     expect(pse.indexOf("'마지막 사전 세팅은 삭제할 수 없습니다'")).toBeLessThan(
       pse.indexOf("confirmPresetDelete({ kind: 'style'"),
@@ -166,12 +191,14 @@ describe('호출부 세 곳(줄 버튼·우클릭·일괄 삭제 창)', () => {
     expect(pse.indexOf("'최소 1개의 사전 세팅은 남겨야 합니다'")).toBeLessThan(
       pse.indexOf("confirmPresetDelete({ kind: 'preset'"),
     );
-    // 되돌리기 기록 그대로
-    expect(pse).toContain('editPresetList(curSession, UNDO_TEXT.presetRemove([option.name])');
-    expect(pse).toContain('editPresetList(curSession, UNDO_TEXT.presetRemove(names)');
+    // 휴지통 이동 + 되돌리기 기록(종전 editPresetList 와 같은 목록 차분 — presetTrashUndo)
+    expect(pse).toContain('deletePresetsRecorded(curSession, workflowType, [option.name]');
+    expect(pse).toContain('deletePresetsRecorded(curSession, workflowType, names)');
+    expect(pse).not.toContain('.removePreset(');
 
     const menu = read('componenets/AppContextMenu.tsx');
     const del = menu.slice(menu.indexOf('const deleteStyle = async'), menu.indexOf('const editStyle = async'));
+    // 이지 모드 카드 메뉴(동결)는 휴지통을 타지 않는다 — 문구 갈래도 종전 'undoable'(outcome 생략)
     expect(del).toContain("confirmPresetDelete({ kind: 'style', name: ctx.preset.name }, () => {");
     expect(del.indexOf('before.length <= 1')).toBeLessThan(del.indexOf('confirmPresetDelete('));
     // 확인 창 사이 다시 보기도 그대로

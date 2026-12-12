@@ -217,7 +217,8 @@ describe('delete — 휴지통으로·되돌리기 한 번·기록', () => {
     expect(d.trashedCount).toBe(2);
     expect(d.restore).toBe(SCENE_BIN_RESTORE_HINT);
     expect(d.retention).toBe(SCENE_BIN_RETENTION_NOTE);
-    expect(SCENE_BIN_RETENTION_NOTE).toContain('30일');
+    expect(SCENE_BIN_RETENTION_NOTE).toContain('14일');
+    expect(SCENE_BIN_RETENTION_NOTE).not.toContain('묻');
     expect(d.listRevision).toBe(await listRev(deps));
     expect(d.listRevision).not.toBe(list);
     const label = UNDO_TEXT.agentSceneBinned(['A', 'C']);

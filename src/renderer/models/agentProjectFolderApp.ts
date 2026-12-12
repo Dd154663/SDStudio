@@ -3,11 +3,14 @@
 //
 // 사람 화면과 같은 기록 래퍼(projectFolderUndo 의 …Recorded)만 쓴다 — 폴더 만들기 createFolderRecorded(folderFlow 와 같음)·옮기기
 // moveToFolderRecorded(드로어·브라우저 드래그와 같음)·색 setFolderColorRecorded·순서 setFolderOrderRecorded·즐겨찾기 toggleFavoriteRecorded.
-// 호출 전체를 groupProjectFolderOps 하나로 감싸 전역 되돌리기 1항목(이름표 = 요청의 label). 폴더 이동(부모 바꾸기)·삭제·기본 템플릿은 부르지 않는다.
+// 호출 전체를 groupProjectFolderOps 하나로 감싸 전역 되돌리기 1항목(이름표 = 요청의 label). 폴더 이동(부모 바꾸기)·기본 템플릿 지정은 부르지 않는다.
 // 묶음 6(2026-12-12): 이름 바꾸기 — 프로젝트·숨김 씬 템플릿 = renameProjectRecorded(화면 드로어·씬 템플릿 관리 창과 같은 래퍼), 폴더 =
 // renameFolderRecorded(마지막 마디만). 폴더 복제 = sessionService 의 cloneFolder(이미지 없이 — 화면 folderFlow.duplicateFolderFlow 「설정만 복사」와
 // 같은 함수). 복제는 되돌리기 기록이 없어 호출에 혼자만 오고 묶음 없이 하며, 만들기 작업과 같은 진행 중 표시(agentProjectCreateApp)를 쥔다.
 // 서비스가 프로젝트 하나의 실패를 삼키므로 복제 전후 목록을 견주어 만든 사본·빠진 원본을 결과에 적는다.
+// 2026-12-12: 빈 폴더 지우기 — 사람 화면 「폴더 삭제」와 같은 기록 함수 deleteFolderRecorded(projectDeleteUndo — 묶음 안, 되돌리면 폴더·색·순서가
+// 돌아옴). 직전에 동기로 비었는가(프로젝트 — 숨김 포함 getProjectsInFolder·하위 폴더)를 보고, 폴더 기본 템플릿 지정(지연 로드라 비동기 —
+// folderTemplateAssigned)을 본 뒤 동기로 한 번 더 보고 부른다. 지정된 폴더는 부르지 않는다(지우면 폴더 전용 템플릿이 휴지통 없이 사라짐).
 //
 // 조작마다(적힌 순서): 직전에 동기로 지금 값을 다시 보고(없음·숨김·바쁨·사이드카 저장 막힘·이름 규칙·색·순열) → 이미 그 값이면 unchanged →
 // 래퍼 호출 → 실제 값으로 판정(조용히 돌아온 것은 failed). 옮기기는 프로젝트마다 다른 창 잠금을 **먼저** 조회하고(서비스는 잠금이면
@@ -17,6 +20,7 @@
 import { backend, sessionService, taskQueueService, templateService } from '.';
 import {
   createFolderRecorded,
+  folderTemplateAssigned,
   groupProjectFolderOps,
   moveToFolderRecorded,
   renameFolderRecorded,
@@ -26,6 +30,8 @@ import {
   toggleFavoriteRecorded,
 } from './projectFolderUndo';
 import { physicalDirOf } from './storageLayout';
+import { deleteFolderRecorded } from './projectDeleteUndo';
+import type { ProjectDeleteUndoOps } from './projectDeleteUndo';
 import { beginAgentProjectMaking, endAgentProjectMaking } from './agentProjectCreateApp';
 import { runningAgentJob } from './agentJobsApp';
 import { DEEP_DUPLICATE_JOB_KIND } from './agent/agentProjectDeepCopy';
@@ -34,11 +40,14 @@ import { GLOBAL_UNDO_SCOPE, undoService } from './undoService';
 import type { UndoService } from './undoService';
 import { newTopUndoEntryId, topUndoEntryId } from './agentActivity';
 import {
+  agentFolderEmptyProblem,
   agentFolderPathProblem,
   agentFolderRenameProblem,
   agentProjectRenameProblem,
   folderColorProblem,
   folderOrderProblem,
+  folderTemplateReason,
+  folderTemplateUnknownReason,
   matchClonedProjects,
   renameDeepCopyReason,
   renameQueueReason,
@@ -89,6 +98,11 @@ export interface AgentFolderAppEnv {
   /** 만들기 작업의 진행 중 표시(project_create 등과 공용) — 이미 서 있으면 false */
   beginMaking(): boolean;
   endMaking(): void;
+  // ── 빈 폴더 지우기(2026-12-12) ──
+  /** 폴더 지우기 기록 함수(deleteFolderRecorded)에 넘길 ops(테스트용 — 앱에서는 비워 models/index 의 배선을 쓴다) */
+  deleteOps?: ProjectDeleteUndoOps;
+  /** 템플릿 지정 저장소를 읽지 못한 상태인가(그때는 지정이 있는지 모른다 — 지우지 않음). 없으면 모르지 않는 것으로 본다(테스트). */
+  templatesUnavailable?(): boolean;
 }
 
 export interface AgentFolderAppOptions {
@@ -163,7 +177,22 @@ function defaultEnv(): AgentFolderAppEnv {
     cloneFolder: (source, target) => sessionService.cloneFolder(source, target, false),
     beginMaking: beginAgentProjectMaking,
     endMaking: endAgentProjectMaking,
+    templatesUnavailable: () => {
+      try {
+        return !!templateService?.loadFailed;
+      } catch {
+        return true;
+      }
+    },
   };
+}
+
+/** 폴더 기본 템플릿 지정이 있는가(project_folder 의 delete 준비 — 사람 흐름과 같은 조회, 읽기만). 지정 저장소를 못 읽었으면 던진다(모름). */
+export async function folderTemplateAssignedForAgent(folder: string): Promise<boolean> {
+  if (templateService?.loadFailed) throw new Error('템플릿 지정 목록을 읽지 못했습니다');
+  const assigned = await folderTemplateAssigned(folder);
+  if (templateService?.loadFailed) throw new Error('템플릿 지정 목록을 읽지 못했습니다');
+  return assigned;
 }
 
 /** 예약 생성(대기 중 + 진행 중)이 남았으면 사유 — 이미지 포함 복제(agentProjectDeepCopyApp)와 같은 조회. 조회가 던지면 모름 → 사유(안전한 쪽). */
@@ -482,6 +511,31 @@ async function runDuplicate(
   }
 }
 
+/** 빈 폴더 지우기 — 사람 화면과 같은 기록 함수(묶음 안). 비었는가·템플릿 지정을 직전에 다시 본다. */
+async function runFolderErase(env: AgentFolderAppEnv, o: Extract<AgentFolderOp, { op: 'delete' }>, wrap: WrapOpts): Promise<Step> {
+  const check = (): string | null => {
+    if (env.templatesUnavailable?.()) return folderTemplateUnknownReason(o.folder);
+    // 안의 프로젝트 = 서비스의 getProjectsInFolder(숨김 프로젝트·씬 템플릿 포함 — 폴더 배치표 전체)
+    const inside = strings(env.read.getProjectsInFolder(o.folder));
+    return agentFolderEmptyProblem(o.folder, strings(env.read.listFolders()), inside, inside.filter((n) => env.hidden(n)));
+  };
+  const p0 = check();
+  if (p0) return failStep(p0);
+  let assigned: boolean;
+  try {
+    assigned = await folderTemplateAssigned(o.folder, wrap);
+  } catch (e) {
+    return failStep(`${folderTemplateUnknownReason(o.folder)}(${errText(e)})`);
+  }
+  if (assigned) return failStep(folderTemplateReason(o.folder));
+  // 조회 뒤 동기로 다시 → 기록 함수(사이에 await 없음)
+  const p1 = check();
+  if (p1) return failStep(p1);
+  await deleteFolderRecorded(o.folder, { service: wrap.service, ...(env.deleteOps ? { ops: env.deleteOps } : {}) });
+  if (strings(env.read.listFolders()).includes(o.folder)) return failStep('폴더 삭제가 반영되지 않았습니다.');
+  return { status: 'applied' };
+}
+
 async function runOne(
   env: AgentFolderAppEnv,
   o: AgentFolderOp,
@@ -504,6 +558,8 @@ async function runOne(
       return o.target === 'project' ? runRenameProject(env, o, wrap) : runRenameFolder(env, o, wrap, signal);
     case 'duplicate':
       return runDuplicate(env, o, signal, onPartial);
+    case 'delete':
+      return runFolderErase(env, o, wrap);
     default:
       return runFavorite(env, o, wrap);
   }

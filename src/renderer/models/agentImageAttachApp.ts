@@ -27,6 +27,8 @@
 // · 2026-12-12: 빼기(req.removeReferences·removeVibes — 더하기 전 목록의 번호). 같은 기록 안에서 고치기 다음, 더하기 전에 목록에서 거른다
 //   (사람 화면 CharacterReferenceEditor·VibeEditor·캐릭터 프리셋 편집기의 삭제 버튼과 같이 항목만 — 이미지 파일·인코딩 캐시 파일은 지우지
 //   않음). 줄어듦 확인은 「남길 항목」 기준(뺄 번호 밖의 항목이 빠졌으면 통째로 되돌림).
+// · 2026-12-12: 대표 이미지 비우기(req.clearRepresentativeImage — 캐릭터 프리셋만). 같은 editCharacterPresets 기록 안에서 참조를 빈 글자로
+//   (캐릭터 프리셋 편집 창의 대표 이미지 「삭제」와 같음 — 이미지 파일은 지우지 않음, 되돌리기로 다시 붙음).
 import { runInAction } from 'mobx';
 import { backend, imageService } from '.';
 import { appState } from './AppService';
@@ -329,6 +331,10 @@ function assignToPreset(
   const removeRefs = req.removeReferences ?? [];
   const removeVibes = req.removeVibes ?? [];
   if (!indicesFit(oldRefs, removeRefs) || !indicesFit(oldVibes, removeVibes)) return { ok: false, reason: 'gone' };
+  // 비울 대표 이미지가 그사이 없어졌으면 바꾸지 않음(전부 아니면 전무)
+  if (req.clearRepresentativeImage && !(typeof target.representativeImage === 'string' && target.representativeImage.length > 0)) {
+    return { ok: false, reason: 'gone' };
+  }
   // 빼고 남을 항목(뺄 번호 = 더하기 전 목록) — 화면 편집기의 삭제와 같이 목록에서 거르기만(파일은 지우지 않음)
   const keptRefs = keptOf(oldRefs, removeRefs);
   const keptVibes = keptOf(oldVibes, removeVibes);
@@ -341,6 +347,8 @@ function assignToPreset(
       try {
         runInAction(() => {
           if (req.representativeImage !== undefined) target.representativeImage = req.representativeImage;
+          // 대표 이미지 비우기 — 화면 「삭제」와 같이 참조만 빈 글자로(이미지 파일은 지우지 않음)
+          else if (req.clearRepresentativeImage) target.representativeImage = '';
           // 고치기 → 빼기 → 더하기(번호 = 더하기 전 목록) — 같은 기록 안(실패하면 restoreCharacterState 가 통째로 되돌림)
           applyEdits(oldRefs, edits);
           if (items.length > 0 || removeRefs.length > 0) target.characterReferences = keptRefs.concat(items);

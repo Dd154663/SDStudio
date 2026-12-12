@@ -56,6 +56,7 @@ import { CHARACTER_PRESET_HELP } from '../models/helpPanelTexts';
 import { ListDragLockedHint, ListSearchBar } from './ListSearchBar';
 import { hasQuery, matchesQuery } from '../models/listSearch';
 import { deleteConfirmText } from '../models/deleteFlowRules';
+import { PROJECT_JSON_TRASH_RETENTION_DAYS } from '../models/projectJsonTrashRetention';
 import {
   addCharacterPresetRecorded,
   editCharacterPresets,
@@ -75,6 +76,8 @@ import {
 import { prepareGlobalDelete } from '../models/globalLibraryDeleteUndo';
 import { GLOBAL_LIBRARY_TRASH_DAYS } from '../models/globalLibraryTrash';
 import { GlobalLibraryTrashButton } from './GlobalLibraryTrashView';
+import { deleteCharacterPresetsRecorded } from '../models/presetTrashUndo';
+import { PresetTrashButton } from './PresetTrashView';
 
 // ─── 캐릭터 프리셋 내보내기/불러오기 ─────────────────────────
 
@@ -645,17 +648,18 @@ export function useCharacterPresetPanel({
   const handleDelete = (preset: CharacterPreset) => {
     appState.pushDialog({
       type: 'confirm',
-      // 로컬 프리셋은 휴지통 없이 바로 사라진다 — Enter 무시(2026-10-03 E1). editCharacterPresets 기록으로 되돌리기 가능(2026-11-15)
-      ...deleteConfirmText({ kind: 'characterPreset', name: preset.name, outcome: 'undoable' }),
+      // 로컬 프리셋은 이 프로젝트의 캐릭터 프리셋 휴지통으로(2026-12-12 — 14일 보관, Enter = 확인)
+      ...deleteConfirmText({
+        kind: 'characterPreset',
+        name: preset.name,
+        outcome: { trashDays: PROJECT_JSON_TRASH_RETENTION_DAYS },
+      }),
       callback: () => {
-        // 해제 + 삭제 = 1항목(되돌리면 프리셋과 적용 항목이 함께 돌아온다 — U3b)
-        editCharacterPresets(curSession, UNDO_TEXT.characterPresetRemove([preset.name]), () => {
-          // 삭제하려는 프리셋이 현재 적용 중이면 먼저 해제 (해당 프리셋만 — W4 다중 적용)
-          if (appState.appliedCharacterPresetNames.includes(preset.name)) {
-            appState.removeAppliedCharacterPreset(preset.name);
-          }
-          curSession.removeCharacterPreset(preset.name);
-        });
+        // 적용 해제(모든 작업 종류) + 휴지통 이동 = 1항목(되돌리면 프리셋과 적용 항목이 함께 돌아온다 — 종전과 같음)
+        const r = deleteCharacterPresetsRecorded(curSession, [preset.name]);
+        if (r.released.total > 0) {
+          appState.pushMessage(`"${preset.name}" 프리셋의 적용을 해제하고 휴지통으로 옮겼습니다`);
+        }
       },
     });
   };
@@ -834,8 +838,8 @@ export function useCharacterPresetPanel({
 
     appState.pushDialog({
       type: 'confirm',
-      // 글로벌 = 휴지통 갈래(2026-11-24, danger true — Enter 확인). 로컬 = 휴지통 없이 바로 사라지되
-      // editCharacterPresets 기록 → 되돌리기 가능(2026-11-15, Enter 무시)
+      // 글로벌 = 휴지통 갈래(2026-11-24, danger true — Enter 확인). 로컬 = 이 프로젝트의 캐릭터 프리셋 휴지통
+      // (2026-12-12, 14일 보관 — 그 프로젝트를 열 때 정리, Enter 확인), 되돌리기도 종전과 같다
       ...(globalView
         ? deleteConfirmText({
             kind: 'globalPreset',
@@ -846,7 +850,7 @@ export function useCharacterPresetPanel({
         : deleteConfirmText({
             kind: 'characterPreset',
             count,
-            outcome: 'undoable',
+            outcome: { trashDays: PROJECT_JSON_TRASH_RETENTION_DAYS },
             extra: '현재 프로젝트의 로컬 프리셋입니다.',
           })),
       callback: async () => {
@@ -866,12 +870,10 @@ export function useCharacterPresetPanel({
         }
 
         const names = Array.from(selectedPresets);
-        editCharacterPresets(curSession, UNDO_TEXT.characterPresetRemove(names), () => {
-          appState.removeAppliedCharacterPresets(names);
-          for (const name of names) curSession.removeCharacterPreset(name);
-        });
+        // 적용 해제(모든 작업 종류) + 휴지통 이동 = 1항목
+        const r = deleteCharacterPresetsRecorded(curSession, names);
         setSelectedPresets(new Set());
-        appState.pushMessage(`${names.length}개 로컬 프리셋을 삭제했습니다`);
+        appState.pushMessage(`${r.items.length}개 로컬 프리셋을 휴지통으로 옮겼습니다`);
       },
     });
   };
@@ -1358,6 +1360,15 @@ export function useCharacterPresetPanel({
       {globalView && (
         <GlobalLibraryTrashButton
           kind="characters"
+          iconSize={11}
+          className="px-3 py-1.5 rounded-lg text-sm btn-neutral text-body transition-colors flex items-center gap-1.5 whitespace-nowrap"
+        />
+      )}
+      {/* 로컬 보기 = 이 프로젝트의 캐릭터 프리셋 휴지통(2026-12-12) — 글로벌 휴지통 버튼과 같은 자리·같은 모양 */}
+      {!globalView && (
+        <PresetTrashButton
+          session={curSession}
+          filter={{ kind: 'characterPreset' }}
           iconSize={11}
           className="px-3 py-1.5 rounded-lg text-sm btn-neutral text-body transition-colors flex items-center gap-1.5 whitespace-nowrap"
         />

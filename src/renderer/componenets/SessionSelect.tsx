@@ -44,10 +44,13 @@ import { deleteConfirmText, projectRestoreResultText } from '../models/deleteFlo
 import { restoreProjectRecorded } from '../models/projectDeleteUndo';
 import {
   planProjectRestore,
+  projectTrashDaysLeftText,
   sortTrashNewestFirst,
+  trashDaysLeftFor,
   trashDuplicateOrdinals,
   trashDuplicateSuffix,
 } from '../models/trashList';
+import { PROJECT_RETENTION_DAYS } from '../models/TrashService';
 import { projectNameRules, promptName } from '../models/nameInput';
 
 // ===== ProjectTrashView 컴포넌트 (씬 휴지통 SceneTrashView 패턴 재사용) =====
@@ -211,7 +214,12 @@ export function ProjectTrashView({ onClose }: { onClose: () => void }) {
           />
         </>
       ),
-      subtitle: `삭제일 · ${formatTrashDate(item.deletedAt)}`,
+      // 남은 기한(2026-12-12 휴지통 표시 통일) — 프로젝트는 지우지 않고 앱을 켤 때 묻는다. 시각을 모르면 적지 않는다.
+      subtitle:
+        `삭제일 · ${formatTrashDate(item.deletedAt)}` +
+        ((left) => (left ? ` · ${left}` : ''))(
+          projectTrashDaysLeftText(trashDaysLeftFor(item.deletedAt, Date.now(), PROJECT_RETENTION_DAYS)),
+        ),
     })),
     onRestore: handleRestore,
     onPermanentDelete: handlePermanentDelete,

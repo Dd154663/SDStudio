@@ -373,7 +373,7 @@ export interface AgentWriteOps {
   replaceAcross(session: AgentSessionView, parts: AgentReplaceParts, label: string): void;
   /**
    * 씬 휴지통 보내기 묶음(덩어리 1 파트 1-3 delete) — 화면의 씬 삭제와 같은 기록기(deleteUndo.beginSceneDelete)를 에이전트 출처
-   * (휴지통 표시 — 자동 정리 제외)로 하나 연다. put 을 대상마다 차례로 부르고, 끝나면 commit 한 번(지운 씬 전부 = 되돌리기 1항목).
+   * (휴지통 표시 — 이름표)로 하나 연다. put 을 대상마다 차례로 부르고, 끝나면 commit 한 번(지운 씬 전부 = 되돌리기 1항목).
    */
   openSceneBin(session: AgentSessionView): AgentSceneBinBatch;
   /**
@@ -393,6 +393,22 @@ export interface AgentWriteOps {
    * 정책은 rename·skip 만(덮어쓰기는 열지 않음). 되살린 것이 있으면 끝난 뒤 자동완성 갱신.
    */
   bringBackPieces?(session: AgentSessionView, ids: readonly string[], policy: AgentPieceConflictPolicy | undefined): AgentPieceBringBackOutcome;
+  /**
+   * 사전 세팅(그 작업 종류의 이름들)을 휴지통으로(delete 의 target: preset — 2026-12-12). 실제 호출은 앱 쪽 models/agentPresetTrashApp.ts —
+   * 화면 사전 세팅 편집기의 삭제와 같은 기록 함수(휴지통 이동 + 되돌리기 1항목, 에이전트 출처 표시)를 바깥 묶음(이름표 label) 하나로 감싼다.
+   * 지운 것이 지금 고른 것이면 선택은 남은 첫 사전 세팅으로(기록 함수가 옮김). 마지막 하나 규칙에 걸리면 아무것도 하지 않고 refused.
+   */
+  binPresets?(session: AgentSessionView, workflowType: string, names: readonly string[], label: string): AgentPresetBinMoved;
+  /**
+   * 로컬 캐릭터 프리셋을 휴지통으로(delete 의 target: character_preset — 2026-12-12). 같은 앱 쪽 파일 — 화면 캐릭터 프리셋 창의 삭제와 같은
+   * 기록 함수(모든 작업 종류의 적용 해제 + 휴지통 이동 + 되돌리기 1항목). released = 함께 푼 적용 항목 수(작업 종류별).
+   */
+  binCharacterPresets?(session: AgentSessionView, names: readonly string[], label: string): AgentPresetBinMoved & { released: { byWorkflow: Record<string, number>; total: number } };
+  /**
+   * 사전 세팅·캐릭터 프리셋 휴지통에서 되살리기(trash_restore 의 target: preset·character_preset — 2026-12-12). 화면 휴지통 「복원」과 같은 함수
+   * (기록 없음 — 되돌리기 없음). 정책은 rename·skip 만(덮어쓰기 없음). 캐릭터 프리셋은 적용이 풀린 채로 돌아온다.
+   */
+  bringBackPresets?(session: AgentSessionView, ids: readonly string[], policy: AgentPieceConflictPolicy | undefined): AgentPresetBringBackOutcome;
   // ── 묶음 5 파트 2 — 이미지 표시·휴지통. 실제 호출은 앱 쪽 models/agentImageTrashApp.ts ──
   /** 이미지 북마크 파일(bookmarks.json)의 저장이 막혀 있는가(부팅 읽기 실패 — true = 막힘). 알 수 없으면 null. 동기, 읽기만. */
   imageBookmarkBlocked?(): boolean | null;
@@ -475,6 +491,7 @@ export interface AgentWriteOps {
      * 「에이전트: 레퍼런스 값 변경 N개」. 바이브(2026-12-10): vibeCount = 더한 바이브 장 수, vibeEditCount = 고치기만일 때 고친 바이브 수
      * (붙이는 것이 있으면 0) — 바이브만이면 「바이브 추가 N장」·「바이브 값 변경 N개」, 레퍼런스와 함께면 둘을 묶은 이름표.
      * 빼기(2026-12-12): removeCount·vibeRemoveCount = 붙이는 것 없이 뺄 때의 뺀 레퍼런스·바이브 수(붙이는 것이 있으면 0) — 고치기보다 앞선다.
+     * 대표 이미지 비우기(같은 날): clearRepresentative = 붙이는 것 없이 비울 때 true(붙이는 것이 있으면 false) — 빼기와 같은 자리, 함께면 빼기 이름표에 섞음.
      */
     imageAttach?(
       preset: string | null,
@@ -484,6 +501,7 @@ export interface AgentWriteOps {
       vibeEditCount?: number,
       removeCount?: number,
       vibeRemoveCount?: number,
+      clearRepresentative?: boolean,
     ): string;
     /** 실제로 바뀐 연산(changed)이 하나면 그 연산의 이름표, 둘 이상이면 「… N건」(A4 파트 5 다듬기) */
     sceneArrange(kindWord: string, changed: readonly AgentArrangeLabelOp[]): string;
@@ -503,6 +521,10 @@ export interface AgentWriteOps {
     projectBringBack?(names: readonly string[]): string;
     /** 프로젝트 조각(piece 이름) 또는 그룹 통째(piece 생략)를 조각 휴지통으로 — 항목 하나 = 되돌리기 1항목의 이름표(2026-12-08) */
     pieceBin?(group: string, piece?: string): string;
+    /** 사전 세팅을 휴지통으로(delete 의 target: preset — 한 호출 = 되돌리기 1항목의 이름표, 2026-12-12) */
+    presetBin?(names: readonly string[]): string;
+    /** 로컬 캐릭터 프리셋을 휴지통으로(delete 의 target: character_preset — 한 호출 = 되돌리기 1항목의 이름표, 2026-12-12) */
+    characterPresetBin?(names: readonly string[]): string;
     /** 이미지 즐겨찾기·북마크 절대값(image_mark) — 「에이전트: 이미지 즐겨찾기·북마크: A」·「… N개 씬」 */
     imageMark?(sceneNames: readonly string[]): string;
     /** 이미지를 이미지 휴지통으로(delete 의 target: image — 한 호출 = 1항목) — 「에이전트: 이미지 N장 삭제: A」·「…(N개 씬)」 */
@@ -563,6 +585,11 @@ export interface AgentWriteOps {
    * 동시에 둘은 하지 않는다(두 번째 = in-progress).
    */
   applyProjectFolder?(req: AgentFolderRunRequest, signal?: AbortSignal): Promise<AgentFolderRunOutcome>;
+  /**
+   * 그 폴더(그 경로 키 하나)에 폴더 기본 템플릿 지정이 있는가 — 빈 폴더 지우기(project_folder 의 delete)의 준비. 사람 흐름과 같은 조회
+   * (지정 저장소 지연 로드 뒤). 읽기만. 못 읽으면 던지거나 false(지정 저장소가 막혔으면 서비스의 지우기도 지정을 건드리지 않음).
+   */
+  folderHasTemplate?(folder: string): Promise<boolean>;
   // ── 묶음 3 파트 3-7 — 여러 개 만들기(project_batch_create). 실제 호출은 앱 쪽 models/agentProjectBatchApp.ts ──
   /**
    * 준비 재료 — 사람의 일괄 생성 탭이 열 때 하는 것과 같은 읽기(전역 캐릭터 프리셋은 읽혀 있지 않으면 읽고, 템플릿 지정·프로젝트 템플릿은
@@ -864,6 +891,11 @@ export interface AgentImageAttachAssign {
   target: { kind: 'preset'; name: string } | { kind: 'shared'; workflowType: string; field: string; vibeField?: string };
   /** 새 대표 이미지 파일 이름(vibes 폴더) — 프리셋 대상만 */
   representativeImage?: string;
+  /**
+   * 대표 이미지 비우기(clear_representative_image, 2026-12-12) — 프리셋 대상만, representativeImage 와 함께 오지 않음. 참조만 비우고
+   * 이미지 파일은 지우지 않는다(사람 화면 캐릭터 프리셋 편집 창의 대표 이미지 「삭제」와 같음). 같은 기록 안.
+   */
+  clearRepresentativeImage?: boolean;
   /** 뒤에 더할 레퍼런스(references 폴더 파일 이름·원본 크기 — 0 이면 적지 않음). referenceType·strength 가 없으면 새 레퍼런스 기본값 */
   references: readonly {
     path: string;
@@ -1138,6 +1170,33 @@ export interface AgentPieceBringBackOutcome {
   recreatedGroups: readonly string[];
   /** 휴지통에서 빠진 항목(전부 되살아남) */
   removedItemIds: readonly string[];
+}
+
+/** 사전 세팅·캐릭터 프리셋을 휴지통으로 옮긴 결과(앱 쪽 presetTrashUndo 의 결과에서 옮긴 값) */
+export interface AgentPresetBinMoved {
+  /** 만든 휴지통 항목(옮긴 순서) */
+  items: readonly { id: string; name: string }[];
+  /** 지금 목록에 없어 옮기지 못한 이름 */
+  missing: readonly string[];
+  /** 하나도 옮기지 않은 사유(사전 세팅 — 마지막 하나 규칙) */
+  refused?: string;
+}
+
+/** 사전 세팅·캐릭터 프리셋 휴지통 되살리기 결과(앱 쪽 restoreFromPresetTrash 의 결과에서 옮긴 값) */
+export interface AgentPresetBringBackOutcome {
+  /** false = 정책 없이 이름이 겹쳐 아무것도 바꾸지 않음 */
+  applied: boolean;
+  conflicts: readonly { itemId: string; name: string }[];
+  missing: readonly string[];
+  /** 요청한 id 순서대로 항목마다 — restored 원래 이름 / renamed 번호 붙인 새 이름(as) / skipped 휴지통에 남김 / failed(reason) */
+  entries: readonly {
+    itemId: string;
+    name: string;
+    workflowType?: string;
+    status: 'restored' | 'renamed' | 'skipped' | 'failed';
+    as?: string;
+    reason?: string;
+  }[];
 }
 
 /** 고친 뒤 기록에 넘기는 것(WriteSteps.activity + 프로젝트) */

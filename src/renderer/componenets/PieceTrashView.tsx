@@ -1,9 +1,11 @@
-// 프로젝트 조각 휴지통 보기(2026-12-08 — 규칙·자료는 models/pieceTrash.ts, 사용자 결정 일곱: 프로젝트 조각만·기한 없음).
-//  · 진입 = 조각 편집 창 도구줄의 「휴지통 (N)」(PieceTrashButton — 로컬 범위에서만. 전역 범위 전용 「백업」처럼 범위에 딸린
-//    단추는 그 범위에서만 보이는 도구줄 관례). PC 도구줄과 모바일 단추 줄이 같은 actionButtons 를 쓰므로 양쪽에 나온다.
+// 프로젝트 조각 휴지통 보기(2026-12-08 — 규칙·자료는 models/pieceTrash.ts, 사용자 결정 일곱: 프로젝트 조각만).
+//  · 보관 기한 14일(2026-12-12 사용자 결정 — models/projectJsonTrashRetention.ts). 정리는 그 프로젝트를 열 때(bootstrap)와
+//    이 창을 열 때(같은 프로젝트를 오래 열어 둔 경우) 한 번 — expireProjectJsonTrashOnOpen(미러면 아무것도 안 함).
+//  · 진입 = 조각 편집 창 도구줄의 [휴지통 아이콘 + 개수 배지] 휴지통(PieceTrashButton — 로컬 범위에서만. 전역 범위 전용 「백업」처럼
+//    범위에 딸린 단추는 그 범위에서만 보이는 도구줄 관례). PC 도구줄과 모바일 단추 줄이 같은 actionButtons 를 쓰므로 양쪽에 나온다.
 //  · 모양은 GlobalLibraryTrashView 를 본뜬다 — ModalOverlay size m, 도구줄 = 「N개 · 최근 삭제 순」 + [선택 모드] +
-//    [휴지통 비우기](back-red, 0개면 비활성) + 안내 한 줄(기한 없음 — 「자동으로 지워지지 않습니다」, 남은 일수 표시 없음).
-//    줄 = 이름(조각 = 그룹.조각, 그룹 = 그룹 이름)·종류·삭제한 날 + 짧은 미리보기 + [복원](back-green) [영구 삭제](back-red).
+//    [휴지통 비우기](back-red, 0개면 비활성) + 보관 안내 한 줄(글로벌 창과 같은 틀, 일수만 14일).
+//    줄 = 이름(조각 = 그룹.조각, 그룹 = 그룹 이름)·종류·삭제한 날·남은 보관 일수 + 짧은 미리보기 + [복원](back-green) [영구 삭제](back-red).
 //    선택 모드 = 체크 + 둘째 줄 [선택 복원][선택 영구 삭제](줄 버튼은 숨김).
 //  · 새 색·새 z 값·등장 움직임 없음(기존 토큰 클래스만). Escape·Android 뒤로 가기는 ModalOverlay 가 처리(선례와 같음).
 //  · 복원 = restoreFromPieceTrash(정책 없이) → 글이 든 같은 이름 조각과 부딪치면 불러오기 공용 흐름의 정책 선택지
@@ -12,12 +14,13 @@
 //  · 복원·영구 삭제·비우기는 되돌리기에 기록하지 않는다(글로벌 휴지통과 같음). 복원 뒤 자동완성 사전 갱신 = onRestored.
 //  · 사람이 지운 것과 에이전트가 지운 것을 화면에서 구분하지 않는다(문구에 에이전트·AI 언급 없음).
 import * as React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { FaCheckSquare, FaSquare, FaTrash } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { EmptyState } from './EmptyState';
 import ModalOverlay from './ModalOverlay';
+import { sessionService } from '../models';
 import { appState } from '../models/AppService';
 import { deleteConfirmText, failedNamesLine } from '../models/deleteFlowRules';
 import { confirmOverwrite, importPolicyChoices, IMPORT_FLOW_TEXT, type ImportPolicy } from '../models/importFlow';
@@ -30,15 +33,16 @@ import {
   type PieceTrashRestoreResult,
   type PieceTrashSummary,
 } from '../models/pieceTrash';
+import { expireProjectJsonTrashOnOpen } from '../models/projectJsonTrashExpiry';
 import type { Session } from '../models/types';
 import { EMPTY_TRASH_EXTRA, formatTrashDate } from './TrashViews';
+import { TRASH_ENTRY_TEXT, TrashBadgeIcon, TrashCountInline } from './TrashCountBadge';
 
 /** 화면 문구 단일 출처(조각 휴지통 보기) */
 export const PIECE_TRASH_VIEW_TEXT = {
-  /** 진입 단추 — 비어 있으면 숫자 없이(글로벌 휴지통 단추와 같은 형식) */
-  button: (count: number) => (count > 0 ? `휴지통 (${count})` : '휴지통'),
   title: '프로젝트 조각 휴지통',
-  notice: '휴지통의 항목은 자동으로 지워지지 않습니다. 영구 삭제하거나 휴지통을 비울 때만 지워집니다.',
+  /** 보관 안내(글로벌 휴지통 창과 같은 틀 — 14일) */
+  notice: TRASH_ENTRY_TEXT.projectJsonNotice,
   empty: '휴지통이 비어 있습니다',
   kindPiece: '조각',
   kindGroup: '조각그룹',
@@ -197,6 +201,9 @@ export const PieceTrashView = observer(
     const [selectMode, setSelectMode] = useState(false);
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState(false);
+    const now = Date.now();
+    // 창을 열 때 기한 정리 한 번(같은 프로젝트를 14일 넘게 열어 둔 경우 — 렌더 중이 아니라 효과에서). 미러면 아무것도 안 함
+    useProjectJsonTrashExpiryOnOpen(session);
     // 휴지통이 바뀌면(되돌리기·다른 경로) 사라진 선택은 버린다
     const liveSelected = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
     const empty = rows.length === 0;
@@ -345,7 +352,7 @@ export const PieceTrashView = observer(
                 <div className="font-bold text-default truncate">{pieceTrashRowName(row)}</div>
                 <div className="text-sm text-faint">
                   {row.kind === 'group' ? `${T.kindGroup} · ${T.pieceCount(row.pieceCount)}` : T.kindPiece} ·{' '}
-                  {formatTrashDate(row.deletedAt)}
+                  {formatTrashDate(row.deletedAt)} · {TRASH_ENTRY_TEXT.projectJsonDaysLeft(row.deletedAt, now)}
                 </div>
                 <div className="text-xs text-faint break-all" data-piece-trash-preview="">
                   {pieceTrashPreview(row)}
@@ -381,8 +388,24 @@ export const PieceTrashView = observer(
 );
 
 /**
- * 진입 단추 「휴지통 (N)」(비어 있으면 숫자 없이) + 누르면 휴지통 보기. className 은 놓이는 도구줄의 중립 단추 모양을 받는다.
- * labelClass = 그 도구줄의 글자 라벨 클래스(모바일 좁은 폭에서 라벨을 숨기는 줄이면 개수만 따로 보인다).
+ * 프로젝트 파일 안 휴지통(조각·사전 세팅/캐릭터 프리셋) 창을 열 때 보관 기한 정리를 한 번 부른다(2026-12-12).
+ * 프로젝트를 열 때의 정리(bootstrap)와 같은 함수·같은 미러 판정 — 같은 프로젝트를 14일 넘게 열어 둔 경우를 위해.
+ * 실패해도 창은 연다(콘솔에만).
+ */
+export function useProjectJsonTrashExpiryOnOpen(session: Session): void {
+  useEffect(() => {
+    try {
+      expireProjectJsonTrashOnOpen(session, { isMirror: (n) => sessionService.isMirror(n) });
+    } catch (e) {
+      console.error('휴지통 기한 정리 실패(건너뜀):', e);
+    }
+  }, [session]);
+}
+
+/**
+ * 진입 단추 [휴지통 아이콘 + 개수 배지] 휴지통 + 누르면 휴지통 보기(2026-12-12 — 괄호 숫자 대신 배지, 0개면 배지 없음).
+ * className 은 놓이는 도구줄의 중립 단추 모양을 받는다. labelClass = 그 도구줄의 글자 라벨 클래스(모바일 좁은 폭에서 라벨을
+ * 숨기는 줄이면 아이콘과 배지만 남는다). 개수는 aria-label·title 에 말로(「휴지통, 3개」).
  */
 export const PieceTrashButton = observer(
   ({
@@ -400,8 +423,9 @@ export const PieceTrashButton = observer(
   }) => {
     const [open, setOpen] = useState(false);
     const count = session.pieceTrash?.length ?? 0;
-    const label = PIECE_TRASH_VIEW_TEXT.button(count);
-    // 라벨이 좁은 폭에서 숨는 줄(모바일 「hidden md:inline」)이면 그때만 개수를 따로 보인다
+    const name = TRASH_ENTRY_TEXT.named(TRASH_ENTRY_TEXT.label, count);
+    // 글자가 보이면 배지는 글자 오른쪽 끝에 나란히(TrashCountInline), 글자가 좁은 폭에서 숨는 줄(모바일 「hidden md:inline」)이면
+    // 그 폭에서만 아이콘 위 배지(아이콘만 있는 단추와 같은 모양)
     const labelHides = !!labelClass && /\bhidden\b/.test(labelClass);
     return (
       <>
@@ -410,11 +434,16 @@ export const PieceTrashButton = observer(
           className={className}
           onClick={() => setOpen(true)}
           data-piece-trash-open=""
-          aria-label={label}
-          title={label}
+          aria-label={name}
+          title={name}
         >
-          <ActionIcon id="trash-open" size={iconSize} /> <span className={labelClass}>{label}</span>
-          {labelHides && count > 0 && <span className="tabular-nums md:hidden">{count}</span>}
+          <TrashBadgeIcon
+            icon={<ActionIcon id="trash-open" size={iconSize} />}
+            count={labelHides ? count : 0}
+            badgeClass="md:hidden"
+          />{' '}
+          <span className={labelClass}>{TRASH_ENTRY_TEXT.label}</span>
+          <TrashCountInline count={count} className={labelHides ? 'hidden md:inline-flex' : undefined} />
         </button>
         {open && <PieceTrashView session={session} onClose={() => setOpen(false)} onRestored={onRestored} />}
       </>

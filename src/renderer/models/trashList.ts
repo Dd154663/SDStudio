@@ -161,6 +161,31 @@ export function isWorkspaceBakHealCandidate(state: {
 
 // ===== S3. 보존 기간 안내 =====
 
+const TRASH_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 남은 보관 일수(올림, 0 이상) — 씬·이미지·프로젝트 휴지통 줄의 「N일 남음」(2026-12-12 휴지통 표시 통일).
+ * base = 만료 판정에 쓰는 저장된 시각(자동 정리와 같은 값). 시각을 모르면(0·숫자 아님) undefined — 줄에 적지 않는다.
+ */
+export function trashDaysLeftFor(base: number, now: number, retentionDays: number): number | undefined {
+  if (typeof base !== 'number' || !Number.isFinite(base) || base <= 0) return undefined;
+  const left = retentionDays * TRASH_DAY_MS - (now - base);
+  if (left <= 0) return 0;
+  return Math.min(retentionDays, Math.ceil(left / TRASH_DAY_MS));
+}
+
+/** 자동 정리되는 휴지통(씬·이미지) 줄의 남은 기한 글자 — 글로벌 휴지통 창과 같은 표기. 모르면 빈 글자. */
+export function trashDaysLeftText(days: number | undefined): string {
+  if (days === undefined) return '';
+  return days > 0 ? `${days}일 남음` : '곧 영구 삭제';
+}
+
+/** 프로젝트 휴지통 줄의 남은 기한 글자 — 프로젝트는 지우지 않고 앱을 켤 때 묻는다. 모르면 빈 글자. */
+export function projectTrashDaysLeftText(days: number | undefined): string {
+  if (days === undefined) return '';
+  return days > 0 ? `${days}일 뒤 삭제 확인` : '다음 실행 때 삭제 확인';
+}
+
 export function trashRetentionNotice(
   kind: 'scene' | 'project' | 'image',
   days: { image: number; scene: number; project: number },

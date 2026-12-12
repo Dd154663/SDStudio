@@ -380,7 +380,7 @@ function emptyPart(scene: GenericScene, files: string[], origin?: TrashOrigin): 
   };
 }
 
-/** 되살린 것을 다시 휴지통으로 넣을 때 실을 출처(결정 6 가 — 새 표시는 그 시각부터 30일, 넣은 도구는 모름) */
+/** 되살린 것을 다시 휴지통으로 넣을 때 실을 출처(결정 6 가 — 「에이전트」 이름표를 되살림, 넣은 도구는 모름. 보존 기간은 사람과 같다) */
 const RESTORED_AGENT_ORIGIN: TrashOrigin = { by: 'agent' };
 
 export interface ImageDeleteResult {
@@ -481,7 +481,7 @@ export async function deleteImageFilesRecorded(
  * 이미지 휴지통 「복원」(결과 화면 휴지통 탭·검수 휴지통) — restoreImages 그대로(목록 재로딩은 호출부 몫, 기존 동작).
  * 복원된 것이 있으면 기록(되돌림 = 다시 휴지통으로, 다시 실행 = 다시 꺼냄).
  * 결정 6 가(2026-12-08): 되살리기 직전에 에이전트 표시가 있던 파일(restoreImages 의 agentMarked)은 되돌림이 다시 표시를 달고
- * 넣는다(사람 규칙 3일이 아니라 30일 뒤 확인). 표시가 없던 파일은 예전처럼 사람 규칙 — 한 번에 섞이면 파일별로 가른다.
+ * 넣는다(이름표 유지 — 2026-12-12 부터 보존 기간은 사람과 같은 3일). 표시가 없던 파일은 예전처럼 — 한 번에 섞이면 파일별로 가른다.
  */
 export async function restoreTrashImagesRecorded(
   session: Session,

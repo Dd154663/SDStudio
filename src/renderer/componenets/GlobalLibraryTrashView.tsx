@@ -1,5 +1,6 @@
 // 글로벌 프리셋·글로벌 캐릭터 프리셋 휴지통 보기(2026-11-24, 플랜 guides/plans/2026-11-18-global-library-trash.md).
-//  · 진입 = 글로벌 프리셋 탭 도구줄·캐릭터 프리셋 관리 창 글로벌 보기의 「휴지통 (N)」(GlobalLibraryTrashButton). 앱의 기존
+//  · 진입 = 글로벌 프리셋 탭 도구줄·캐릭터 프리셋 관리 창 글로벌 보기의 [휴지통 아이콘 + 개수 배지] 휴지통
+//    (GlobalLibraryTrashButton — 2026-12-12 괄호 숫자 대신 배지, componenets/TrashCountBadge.tsx). 앱의 기존
 //    휴지통 화면(프로젝트·씬·이미지)에는 섞지 않는다.
 //  · 모양은 TrashViews.tsx 의 휴지통 목록(useTrashListPanel)을 본뜬다 — ModalOverlay size m, 도구줄(스크롤 밖) =
 //    「N개 · 최근 삭제 순」 + [선택 모드] + [휴지통 비우기](back-red, 0개면 비활성·숨기지 않음) + 보관 안내, 본문 = 목록만.
@@ -18,6 +19,7 @@ import { globalCharacterPresetService, globalPresetService } from '../models';
 import { appState } from '../models/AppService';
 import { deleteConfirmText, failedNamesLine } from '../models/deleteFlowRules';
 import { formatTrashDate } from './TrashViews';
+import { TRASH_ENTRY_TEXT, TrashBadgeIcon, TrashCountInline } from './TrashCountBadge';
 import {
   GLOBAL_TRASH_TEXT,
   sortGlobalTrashNewestFirst,
@@ -391,7 +393,8 @@ export const GlobalLibraryTrashView = observer(
 );
 
 /**
- * 진입 버튼 「휴지통 (N)」(비어 있으면 숫자 없이) + 누르면 휴지통 보기. className 은 놓이는 도구줄의 버튼 모양(중립)을 그대로 받는다.
+ * 진입 버튼 [휴지통 아이콘 + 개수 배지] 휴지통(0개면 배지 없음, 개수는 aria-label·title 에 말로 — 「휴지통, 3개」) + 누르면
+ * 휴지통 보기. className 은 놓이는 도구줄의 버튼 모양(중립)을 그대로 받는다.
  */
 export const GlobalLibraryTrashButton = observer(
   ({
@@ -403,11 +406,12 @@ export const GlobalLibraryTrashButton = observer(
     kind: GlobalLibraryTrashKind;
     className: string;
     iconSize?: number;
-    /** 좁은 줄(모바일 글로벌 프리셋 도구줄) — 아이콘 + 개수만(이름은 aria-label) */
+    /** 좁은 줄(모바일 글로벌 프리셋 도구줄) — 아이콘 + 배지만(이름은 aria-label) */
     compact?: boolean;
   }) => {
     const [open, setOpen] = useState(false);
     const count = globalTrashCount(kind);
+    const name = TRASH_ENTRY_TEXT.named(TRASH_ENTRY_TEXT.label, count);
     return (
       <>
         <button
@@ -415,11 +419,13 @@ export const GlobalLibraryTrashButton = observer(
           className={className}
           onClick={() => setOpen(true)}
           data-global-trash-open={kind}
-          aria-label={GLOBAL_TRASH_TEXT.button(count)}
-          title={GLOBAL_TRASH_TEXT.button(count)}
+          aria-label={name}
+          title={name}
         >
-          <FaTrash size={iconSize} />
-          {compact ? count > 0 && <span className="tabular-nums">{count}</span> : <span>{GLOBAL_TRASH_TEXT.button(count)}</span>}
+          {/* 글자가 보이면 배지는 글자 오른쪽 끝에 나란히, compact(아이콘만)면 아이콘 위 */}
+          <TrashBadgeIcon icon={<FaTrash size={iconSize} />} count={compact ? count : 0} />
+          {!compact && <span>{TRASH_ENTRY_TEXT.label}</span>}
+          {!compact && <TrashCountInline count={count} />}
         </button>
         {open && <GlobalLibraryTrashView kind={kind} onClose={() => setOpen(false)} />}
       </>

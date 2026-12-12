@@ -30,6 +30,8 @@ import { holdEntry, weaveHeld } from './heldEntries';
 import type { HeldEntry } from './heldEntries';
 import { parsePieceTrash, pieceTrashToJSON } from './pieceTrashFormat';
 import type { PieceTrashItem } from './pieceTrashFormat';
+import { parsePresetTrash, presetTrashToJSON } from './presetTrashFormat';
+import type { PresetTrashItem } from './presetTrashFormat';
 
 export type PARR = string[];
 
@@ -515,6 +517,9 @@ export interface ISession {
   // 프로젝트 조각 휴지통(2026-12-08, pieceTrashFormat.ts) — 비면 칸을 쓰지 않는다. 구버전은 미지 필드로 무시
   // (구버전이 저장하면 사라짐 — 받아들인 한계). 복제·JSON 파일 내보내기에는 싣지 않는다.
   pieceTrash?: PieceTrashItem[];
+  // 사전 세팅·로컬 캐릭터 프리셋 휴지통(2026-12-12, presetTrashFormat.ts) — 비면 칸을 쓰지 않는다. 구버전은 미지 필드로 무시
+  // (구버전이 저장하면 사라짐 — 받아들인 한계). 복제·JSON 파일 내보내기에는 싣지 않는다.
+  presetTrash?: PresetTrashItem[];
 }
 
 export class Session implements Serealizable {
@@ -545,6 +550,9 @@ export class Session implements Serealizable {
   // 프로젝트 조각 휴지통(2026-12-08) — 항목은 평범한 객체(깊은 사본)이고 바꿀 때는 배열을 통째로 갈아 끼운다
   // (observable.ref — 바꾸는 곳은 pieceTrash.ts 한 곳). 자동 저장은 toJSON 반응(RS.watch)이 그대로 맡는다.
   @observable.ref accessor pieceTrash: readonly PieceTrashItem[] = [];
+  // 사전 세팅·로컬 캐릭터 프리셋 휴지통(2026-12-12) — 조각 휴지통과 같은 방식(평범한 객체·배열 통째 교체, 바꾸는 곳은
+  // presetTrash.ts 한 곳). 자동 저장은 toJSON 반응(RS.watch)이 그대로 맡는다.
+  @observable.ref accessor presetTrash: readonly PresetTrashItem[] = [];
   // 이 버전이 모르는 워크플로 종류의 사전 세팅(2026-11-18 경로 14) — presets 키별 원본 JSON 과 원래 자리.
   // 화면·편집 대상이 아니고(관찰 대상 아님), toJSON 이 같은 키의 원래 자리로 되돌려 쓴다(heldEntries.ts). 파일 형식 불변.
   heldUnknownPresets: Map<string, HeldEntry[]> = new Map();
@@ -648,16 +656,24 @@ export class Session implements Serealizable {
     return this.presets.get(type)?.find((preset) => preset.name === name);
   }
 
+  /**
+   * addPreset 이 실제로 쓸 이름 — 같은 작업 종류 안에서 겹치면 공백 없이 숫자(「X1」·「X2」…). 휴지통 복원의 새 이름
+   * (presetTrash.ts)도 이 규칙을 쓴다. uniqueCharacterPresetName 과 같은 모양.
+   */
+  uniquePresetName(type: string, name: string): string {
+    const presets = this.presets.get(type) || [];
+    if (!presets.some((p) => p.name === name)) return name;
+    let i = 1;
+    while (presets.some((p) => p.name === name + i.toString())) {
+      i++;
+    }
+    return name + i.toString();
+  }
+
   @action
   addPreset(preset: any): void {
     const presets = this.presets.get(preset.type) || [];
-    if (presets.find((p) => p.name === preset.name)) {
-      let i = 1;
-      while (presets.find((p) => p.name === preset.name + i.toString())) {
-        i++;
-      }
-      preset.name = preset.name + i.toString();
-    }
+    preset.name = this.uniquePresetName(preset.type, preset.name);
     presets.push(preset);
     this.presets.set(preset.type, presets);
   }
@@ -823,6 +839,7 @@ export class Session implements Serealizable {
     session.extraPrompt = json.extraPrompt || '';
     // 깨진 항목은 버리고 나머지만(프로젝트 열기를 막지 않음)
     session.pieceTrash = parsePieceTrash(json.pieceTrash);
+    session.presetTrash = parsePresetTrash(json.presetTrash);
     return session;
   }
 
@@ -892,6 +909,8 @@ export class Session implements Serealizable {
       extraPrompt: this.extraPrompt || undefined,
       // 조각 휴지통 — 비면 칸 생략(조각을 지운 적 없는 프로젝트의 JSON 은 종전과 같음)
       pieceTrash: pieceTrashToJSON(this.pieceTrash),
+      // 사전 세팅·캐릭터 프리셋 휴지통 — 비면 칸 생략
+      presetTrash: presetTrashToJSON(this.presetTrash),
     };
   }
 }

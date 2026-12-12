@@ -25,6 +25,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { GLOBAL_UNDO_SCOPE, UndoService } from '../undoService';
 import type { ProjectFolderOps } from '../projectFolderUndo';
+import type { ProjectDeleteUndoOps } from '../projectDeleteUndo';
 import { applyProjectFolderForAgent, resetAgentProjectFolderForTest } from '../agentProjectFolderApp';
 import type { AgentFolderAppEnv } from '../agentProjectFolderApp';
 import {
@@ -33,6 +34,7 @@ import {
   PROJECT_FOLDER_ALL_UNCHANGED,
   PROJECT_FOLDER_CREATE_UNDO_NOTE,
   PROJECT_FOLDER_DEF,
+  PROJECT_FOLDER_DELETE_NOTE,
   PROJECT_FOLDER_DUPLICATE_MISSING_NOTE,
   PROJECT_FOLDER_DUPLICATE_NOTE,
   PROJECT_FOLDER_DUPLICATE_PARTIAL_NOTE,
@@ -50,6 +52,7 @@ import { REVISION_LIST_UNREAD } from '../agent/agentWriteShared';
 import { createActionRegistry, validateActionDef } from '../agent/agentActions';
 import type { ActionContext, AgentWriteReadiness } from '../agent/agentActions';
 import { annotationsForDef, annotationsForKind, callEndpointAction } from '../agent/agentEndpoint';
+import { PROJECT_FOLDER_DESCRIPTION } from '../agent/agentToolDefs';
 import { AGENT_ACTIONS } from '../agent/agentReadTools';
 import type { AgentProjectListSnapshot, AgentReadDeps } from '../agent/agentReadTools';
 import type { AgentWorkspaceAppliedActivity, AgentWriteOps } from '../agent/agentWriteShared';
@@ -70,6 +73,8 @@ class FakeStore {
   cloneSkip = new Set<string>();
   /** 폴더 복제가 이 원본 차례에서 던진다 */
   cloneThrowAt: string | null = null;
+  /** 폴더 기본 템플릿이 지정된 폴더(hasFolderTemplate) */
+  templated = new Set<string>();
   calls: string[] = [];
 
   /** SessionService.cloneFolder 흉내(이미지 없이) — 대상 폴더·하위 폴더를 만들고, 원본마다 사본(이름이 겹치면 「 (2)」) */
@@ -167,7 +172,7 @@ class FakeStore {
           const f = this.folderMap[n];
           return f === folder || (f !== null && f.startsWith(folder + '/'));
         }),
-      hasFolderTemplate: async () => false,
+      hasFolderTemplate: async (f) => this.templated.has(f),
       loadProject: async (n) => {
         this.calls.push(`load:${n}`);
         return this.projects.includes(n);
@@ -705,8 +710,12 @@ describe('project_folder — 실행', () => {
     for (const f of ['../agentProjectFolderApp.ts', '../agent/agentProjectFolder.ts']) {
       const src = fs.readFileSync(path.join(__dirname, f), 'utf8');
       // 폴더 이름 변경은 묶음 6 부터 기록 래퍼(renameFolderRecorded)로만 — 기록 없는 원본 호출은 없다
-      expect(src).not.toMatch(/\brenameFolder\(|\.renameProject\(|deleteFolder|setFolderTemplate|moveProjectsToFolderRecorded|withImages/);
+      // 폴더 지우기는 2026-12-12 부터 빈 폴더만, 기록 함수(deleteFolderRecorded)로만 — 기록 없는 원본(deleteFolder( · deleteFolderInto)은 없다
+      expect(src).not.toMatch(/\brenameFolder\(|\.renameProject\(|\bdeleteFolder\(|\.deleteFolder\b|deleteFolderInto|setFolderTemplate|moveProjectsToFolderRecorded|withImages/);
     }
+    // 앱 파일의 폴더 지우기 호출은 기록 함수 한 곳뿐
+    const appSrc = fs.readFileSync(path.join(__dirname, '../agentProjectFolderApp.ts'), 'utf8');
+    expect(appSrc.match(/await deleteFolderRecorded\(/g)).toHaveLength(1);
     // 폴더 복제는 이미지 없이만(화면 「설정만 복사」와 같은 서비스 호출)
     const app = fs.readFileSync(path.join(__dirname, '../agentProjectFolderApp.ts'), 'utf8');
     expect(app.match(/sessionService\.cloneFolder\([^)]*\)/g)).toEqual(['sessionService.cloneFolder(source, target, false)']);
@@ -1001,5 +1010,193 @@ describe('project_folder — duplicate(폴더 복제, 이미지 없이)', () => 
     expect(out.ops[0]).toMatchObject({ op: 'duplicate', name: 'Work 복사본', nameSuggested: true, wouldCreate: 'Work 복사본', projects: ['A'], images: false });
     expect(out.note).toContain(PROJECT_FOLDER_DUPLICATE_NOTE);
     expect(h.writer.applyProjectFolder).not.toHaveBeenCalled();
+  });
+});
+
+// ── 빈 폴더 지우기(2026-12-12 — delete: 프로젝트(숨김 포함)·하위 폴더·폴더 기본 템플릿 지정이 없을 때만, 사람 화면과 같은 기록 함수) ──
+
+/** deleteFolderRecorded 에 넘길 ops — 가짜 저장소 위에(빈 폴더만 지우므로 프로젝트 삭제·복원은 부르지 않음) */
+function eraseOps(store: FakeStore): ProjectDeleteUndoOps {
+  const o = store.ops();
+  return {
+    listProjects: o.listProjects,
+    listFolders: o.listFolders,
+    getFolderOf: o.getFolderOf,
+    physicalDirOf: () => undefined,
+    getDeletedProjects: async () => [],
+    deleteProject: async () => {
+      throw new Error('부르지 않음');
+    },
+    restoreFromTrash: async () => {
+      throw new Error('부르지 않음');
+    },
+    moveToFolder: o.moveToFolder,
+    createFolder: o.createFolder,
+    deleteFolder: o.deleteFolder,
+    folderDeleteTarget: (f) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : null),
+    getFolderColor: o.getFolderColor,
+    setFolderColor: o.setFolderColor,
+    getOrderedFolders: o.getOrderedFolders,
+    setFolderOrder: o.setFolderOrder,
+    getProjectsInFolder: o.getProjectsInFolder,
+    snapshotFolderTemplates: async () => ({ assignments: [], locals: [], applications: [] }),
+    restoreFolderTemplates: async () => ({ failed: 0 }),
+  };
+}
+
+function eraseHarness(o: HarnessOpts = {}) {
+  const h = harness(o);
+  h.env.deleteOps = eraseOps(h.store);
+  const queried: string[] = [];
+  (h.writer as any).folderHasTemplate = async (f: string) => {
+    queried.push(f);
+    return h.store.templated.has(f);
+  };
+  return { ...h, queried };
+}
+
+describe('project_folder — 빈 폴더 지우기(delete, 2026-12-12)', () => {
+  test('입력 검사·되살릴 길(undo, duplicate 가 없으면)·설명 문구와 길이', () => {
+    expect(d().parse({ revision: 'r', ops: [{ op: 'delete', folder: 'Old' }] })).toMatchObject({ ops: [{ op: 'delete', folder: 'Old' }] });
+    expect(() => d().parse({ revision: 'r', ops: [{ op: 'delete' }] })).toThrow('folder');
+    expect(() => d().parse({ revision: 'r', ops: [{ op: 'delete', folder: '' }] })).toThrow('folder');
+    expect(() => d().parse({ revision: 'r', ops: [{ op: 'delete', folder: 'Old', name: 'x' }] })).toThrow('name');
+    // 폴더 복제는 여전히 호출에 혼자
+    expect(() => d().parse({ revision: 'r', ops: [{ op: 'delete', folder: 'Old' }, { op: 'duplicate', folder: 'Work' }] })).toThrow();
+    const rec = d().recovery as (i: unknown, c: unknown) => string;
+    expect(rec(d().parse({ revision: 'r', ops: [{ op: 'delete', folder: 'Old' }] }), {})).toBe('undo');
+    expect(PROJECT_FOLDER_DESCRIPTION).toContain('delete — folder 하나, 빈 폴더만');
+    expect(PROJECT_FOLDER_DESCRIPTION).toContain('폴더 기본 템플릿 지정이 없을 때');
+    expect(PROJECT_FOLDER_DESCRIPTION).not.toContain('삭제는 못 함');
+    expect(PROJECT_FOLDER_DESCRIPTION.length).toBeLessThanOrEqual(600);
+  });
+
+  test('빈 폴더 지우기 — 사람과 같은 기록 함수(묶음 1항목), 되돌리면 같은 자리·색으로', async () => {
+    const h = eraseHarness();
+    h.store.folders = ['Work', 'Old', 'Mid'];
+    h.store.folderOrder = ['Work', 'Old', 'Mid'];
+    h.store.folderColors = { Work: '#0ea5e9', Old: '#22c55e' };
+    const r = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Old' }] });
+    expect(r.isError).toBeFalsy();
+    const out = data(r);
+    expect(out.results[0]).toMatchObject({ op: 'delete', status: 'applied' });
+    expect(out.note).toContain(PROJECT_FOLDER_DELETE_NOTE);
+    expect(h.store.folders).toEqual(['Work', 'Mid']);
+    expect(h.store.calls).toContain('delete:Old');
+    expect(h.queried).toEqual(['Old']);
+    expect(h.past()).toHaveLength(1);
+    expect(h.past()[0].label).toBe('에이전트: 빈 폴더 삭제: Old');
+    expect(await h.service.undo()).toBe(true);
+    expect(h.store.ops().getOrderedFolders()).toEqual(['Work', 'Old', 'Mid']);
+    expect(h.store.folderColors.Old).toBe('#22c55e');
+  });
+
+  test('앞 op 의 move 로 비운 폴더를 같은 호출에서 지움 — 묶음 1항목, 되돌리기 한 번에 폴더·색·프로젝트 자리 전부', async () => {
+    const h = eraseHarness();
+    const before = h.store.ops().getOrderedFolders();
+    const r = await h.call({
+      revision: h.rev(),
+      ops: [
+        { op: 'move', projects: ['A'], folder: 'Old' },
+        { op: 'delete', folder: 'Work' },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    expect(data(r).results.map((x: any) => x.status)).toEqual(['applied', 'applied']);
+    expect(h.store.folders).toEqual(['Old']);
+    expect(h.store.folderMap.A).toBe('Old');
+    expect(h.past()).toHaveLength(1);
+    expect(await h.service.undo()).toBe(true);
+    expect(h.store.ops().getOrderedFolders()).toEqual(before);
+    expect(h.store.folderColors.Work).toBe('#0ea5e9');
+    expect(h.store.folderMap.A).toBe('Work');
+  });
+
+  test('준비 거절 — 프로젝트·숨김 프로젝트·하위 폴더·템플릿 지정·없는 폴더·두 번(실행기 안 부름, 사유 전부)', async () => {
+    const h = eraseHarness();
+    h.store.folders = ['Work', 'Old', 'Hidden', 'Tree', 'Tree/Leaf', 'Tmpl'];
+    h.store.folderOrder = h.store.folders.slice();
+    h.store.folderMap.Hid = 'Hidden';
+    h.store.templated.add('Tmpl');
+    const r = await h.call({
+      revision: h.rev(),
+      ops: [
+        { op: 'delete', folder: 'Work' },
+        { op: 'delete', folder: 'Hidden' },
+        { op: 'delete', folder: 'Tree' },
+        { op: 'delete', folder: 'Ghost' },
+        { op: 'delete', folder: 'Old' },
+        { op: 'delete', folder: 'Old' },
+      ],
+    });
+    expect(r.isError).toBe(true);
+    const t = text(r);
+    for (const phrase of ['프로젝트 「A」 가 들어 있습니다 — 먼저 move 로', '숨김 프로젝트', '하위 폴더 「Tree/Leaf」', '폴더 「Ghost」 가 없습니다', '두 번 지우려']) {
+      expect(t).toContain(phrase);
+    }
+    expect(h.writer.applyProjectFolder).not.toHaveBeenCalled();
+    // 템플릿 지정은 다른 사유가 없을 때 비동기로 본다
+    const r2 = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Tmpl' }] });
+    expect(r2.isError).toBe(true);
+    expect(text(r2)).toContain('폴더 기본 템플릿이 지정되어 있어');
+    // 하위 폴더는 깊은 것부터 같은 호출에서 지우면 됨
+    const r3 = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Tree/Leaf' }, { op: 'delete', folder: 'Tree' }] });
+    expect(r3.isError).toBeFalsy();
+    expect(h.store.folders).not.toContain('Tree');
+    expect(h.past()).toHaveLength(1);
+    expect(h.store.calls.filter((c) => c.startsWith('delete:'))).toEqual(['delete:Tree/Leaf', 'delete:Tree']);
+  });
+
+  test('템플릿 지정을 모르면 거절 — 조회가 없거나 던짐, 템플릿 목록을 못 읽은 상태', async () => {
+    const h = eraseHarness();
+    (h.writer as any).folderHasTemplate = async () => {
+      throw new Error('x');
+    };
+    const r = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Old' }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain('확인하지 못해 지우지 않습니다');
+    delete (h.writer as any).folderHasTemplate;
+    const r2 = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Old' }] });
+    expect(r2.isError).toBe(true);
+    // 같은 호출에서 만든 폴더는 지정이 있을 수 없어 묻지 않음
+    const r3 = await h.call({ revision: h.rev(), ops: [{ op: 'create', path: 'Tmp' }, { op: 'delete', folder: 'Tmp' }] });
+    expect(r3.isError).toBeFalsy();
+    expect(h.store.folders).not.toContain('Tmp');
+    expect(h.writer.applyProjectFolder).toHaveBeenCalledTimes(1);
+  });
+
+  test('실행 직전 재확인 — 준비 뒤 프로젝트가 들어오거나 템플릿이 지정되면 그 op 는 실패(기록 함수 안 부름)', async () => {
+    const h = eraseHarness();
+    const real = h.writer.applyProjectFolder as jest.Mock;
+    const inner = real.getMockImplementation()!;
+    real.mockImplementationOnce((req: AgentFolderRunRequest, signal?: AbortSignal) => {
+      h.store.folderMap.B = 'Old';
+      return inner(req, signal);
+    });
+    const r = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Old' }] });
+    expect(data(r).results[0]).toMatchObject({ status: 'failed' });
+    expect(text(r)).toContain('「B」');
+    expect(h.store.folders).toContain('Old');
+    expect(h.store.calls).not.toContain('delete:Old');
+    h.store.folderMap.B = null;
+    real.mockImplementationOnce((req: AgentFolderRunRequest, signal?: AbortSignal) => {
+      h.store.templated.add('Old');
+      return inner(req, signal);
+    });
+    const r2 = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Old' }] });
+    expect(data(r2).results[0]).toMatchObject({ status: 'failed' });
+    expect(text(r2)).toContain('폴더 기본 템플릿이 지정되어 있어');
+    expect(h.store.folders).toContain('Old');
+  });
+
+  test('계획 모드는 미리보기만(실행기 안 부름)', async () => {
+    const h = eraseHarness();
+    const r = await h.call({ revision: h.rev(), ops: [{ op: 'delete', folder: 'Old' }] }, 'plan');
+    const out = data(r);
+    expect(out.preview).toBe(true);
+    expect(out.ops[0]).toMatchObject({ op: 'delete', folder: 'Old' });
+    expect(out.note).toContain(PROJECT_FOLDER_DELETE_NOTE);
+    expect(h.writer.applyProjectFolder).not.toHaveBeenCalled();
+    expect(h.store.folders).toContain('Old');
   });
 });

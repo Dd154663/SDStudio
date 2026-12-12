@@ -33,6 +33,9 @@ jest.mock('../AppService', () => ({
   },
 }));
 // CompanionDnd 는 react-dnd(ESM)를 끌어와 jest 가 읽지 못한다 — 이 테스트는 동반 슬롯 감싸기를 쓰지 않는다.
+// 씬 휴지통 배지(2026-12-12)가 models/index 의 trashService 를 읽는다 — 실제 index 는 backend 자산을 끌어와 jest 가 읽지 못한다.
+// 휴지통이 없으면 배지는 숨는다(useSceneTrashCount 가 0).
+jest.mock('../index', () => ({ trashService: undefined }));
 jest.mock('../../componenets/CompanionDnd', () => ({
   CompanionButtonSlot: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));

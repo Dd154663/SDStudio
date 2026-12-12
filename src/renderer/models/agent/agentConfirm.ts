@@ -292,6 +292,7 @@ function capLines(lines: readonly string[]): string[] {
 function projectBinLines(tool: string, p: any): string[] {
   if (p?.target === 'piece') return pieceBinLines(tool, p);
   if (p?.target === 'image') return imageBinLines(tool, p);
+  if (p?.target === 'preset' || p?.target === 'character_preset') return presetBinLines(tool, p);
   if (p?.target !== 'project') return [];
   if (tool === 'delete') {
     const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
@@ -305,6 +306,27 @@ function projectBinLines(tool: string, p: any): string[] {
       v?.restoreAs && v.restoreAs !== v.name
         ? `· 휴지통의 ${sceneNameOf(v?.name)} → 프로젝트 ${sceneNameOf(v.restoreAs)}로 되살리기(열지 않음)`
         : `· 휴지통의 프로젝트 ${sceneNameOf(v?.name)} 되살리기(열지 않음)`,
+    ),
+  );
+}
+
+/**
+ * delete·trash_restore 의 target: 'preset'·'character_preset' 미리보기(2026-12-12) → 「· 사전 세팅 「A」 → 휴지통」·「· 휴지통의 캐릭터 프리셋 「B」 되살리기」
+ */
+function presetBinLines(tool: string, p: any): string[] {
+  const what = p?.target === 'preset' ? '사전 세팅' : '캐릭터 프리셋';
+  if (tool === 'delete') {
+    const list = Array.isArray(p?.toTrash) ? p.toTrash : [];
+    const lines = capLines(list.map((v: any) => `· ${what} ${sceneNameOf(v)} → 휴지통`));
+    const refused = Array.isArray(p?.refused) ? p.refused.length : 0;
+    return refused > 0 ? lines.concat([`· 거부될 항목 ${refused}개가 있어 실제로는 아무것도 지우지 않습니다.`]) : lines;
+  }
+  const list = Array.isArray(p?.toRestore) ? p.toRestore : [];
+  return capLines(
+    list.map((v: any) =>
+      v?.how === 'skip'
+        ? `· 휴지통의 ${what} ${sceneNameOf(v?.name)} — 같은 이름이 있어 건너뜀`
+        : `· 휴지통의 ${what} ${sceneNameOf(v?.name)} 되살리기${v?.how === 'rename' ? '(새 이름으로)' : ''}`,
     ),
   );
 }

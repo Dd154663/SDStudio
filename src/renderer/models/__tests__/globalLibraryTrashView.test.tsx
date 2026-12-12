@@ -1,5 +1,5 @@
 // 글로벌 프리셋·글로벌 캐릭터 프리셋 휴지통 화면(2026-11-24 — componenets/GlobalLibraryTrashView.tsx).
-//  · 진입 버튼 「휴지통 (N)」(비면 숫자 없이)·모바일 좁은 줄은 아이콘 + 개수
+//  · 진입 버튼 [휴지통 아이콘 + 개수 배지] 휴지통(0개면 배지 없음, 2026-12-12)·모바일 좁은 줄은 아이콘 + 배지
 //  · 휴지통 보기: 줄(이름·종류·남은 일수) [복원]·[영구 삭제](위험 확인 'permanent')·[휴지통 비우기]·선택 모드
 //  · PC·모바일(ModalOverlay 모바일 틀) 모두 그려진다
 //  · 소스 검사: 두 화면에 진입 버튼, 삭제 확인 = 휴지통 갈래(GLOBAL_LIBRARY_TRASH_DAYS), 종전 'undoable'/'permanent' 갈래 없음
@@ -93,7 +93,7 @@ const p = (id: string, name: string, daysAgo: number) => ({
 });
 
 describe('진입 버튼', () => {
-  test('비어 있으면 「휴지통」, 있으면 「휴지통 (N)」, 누르면 보기가 열린다', () => {
+  test('글자는 늘 「휴지통」, 개수는 아이콘 배지(0개면 없음)·aria-label, 누르면 보기가 열린다', () => {
     render(<GlobalLibraryTrashButton kind="presets" className="x" />);
     expect(q('[data-global-trash-open="presets"]')!.textContent).toBe('휴지통');
     act(() => root.unmount());
@@ -101,17 +101,22 @@ describe('진입 버튼', () => {
     mockGps.trash = [p('a', 'A', 1), p('b', 'B', 2)];
     render(<GlobalLibraryTrashButton kind="presets" className="x" />);
     const btn = q('[data-global-trash-open="presets"]')!;
-    expect(btn.textContent).toBe('휴지통 (2)');
+    expect(btn.querySelector('[data-trash-count-badge]')!.textContent).toBe('2');
+    expect(btn.textContent).toBe('휴지통2');
+    expect(btn.querySelector('[data-trash-count-badge]')!.hasAttribute('data-trash-count-inline')).toBe(true);
+    expect(btn.getAttribute('aria-label')).toBe('휴지통, 2개');
     act(() => Simulate.click(btn));
     expect(q('[data-global-trash-list="presets"]')).not.toBeNull();
   });
 
-  test('compact = 아이콘 + 개수만(이름은 aria-label)', () => {
+  test('compact = 아이콘 + 배지만(이름은 aria-label), 배지 자리 비움 없음', () => {
     mockGcs.trash = [{ entry: { id: 'c', name: 'C', preset: {} }, deletedAt: NOW }];
     render(<GlobalLibraryTrashButton kind="characters" className="x" compact />);
     const btn = q('[data-global-trash-open="characters"]')!;
     expect(btn.textContent).toBe('1');
-    expect(btn.getAttribute('aria-label')).toBe('휴지통 (1)');
+    expect(btn.querySelector('[data-trash-count-badge]')!.textContent).toBe('1');
+    expect((btn.querySelector('[data-trash-count-badge]')!.parentElement as HTMLElement).className).not.toContain('mr-1');
+    expect(btn.getAttribute('aria-label')).toBe('휴지통, 1개');
   });
 });
 

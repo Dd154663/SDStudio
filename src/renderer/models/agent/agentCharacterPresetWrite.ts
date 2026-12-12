@@ -2,7 +2,7 @@
 // 적용·해제). 순수 TypeScript — 앱은 deps(실행기)로만 고친다.
 //
 // · 사용자 결정(2026-12-05): 적용·해제를 함께 넣는다 / 이지 모드 적용은 넣지 않는다(「캐릭터 프롬프트로 적용」만) / 적용 중인 프리셋의 글을 고쳐도
-//   화면처럼 적용분은 그대로 두고 결과의 notes 로 알린다(같은 호출의 apply 에 그 이름이 있으면 다시 적용됨) / 삭제는 없다(목록에 없는 프리셋은
+//   화면처럼 적용분은 그대로 두고 결과의 notes 로 알린다(같은 호출의 apply 에 그 이름이 있으면 다시 적용됨) / 삭제는 없다 — 2026-12-12 부터 delete 의 target: character_preset(목록에 없는 프리셋은
 //   그대로) / 받지 않는 칸: vibes·characterReferences·representativeImage·fromGlobalId·fromGlobalRev. 글로벌 캐릭터 프리셋 자체는 고치지 않고,
 //   import_global(2026-12-06 실기 빈 곳)로 화면 「프로젝트로 복사」와 같이 이 프로젝트에 불러오기만 한다(아래 4b — 혼자만 쓰는 칸).
 // · 이름은 **준 그대로만** 만든다(화면의 복제·추가는 겹치면 숫자를 붙이지만 에이전트 쪽은 말없이 이름이 바뀌지 않게 거부). 이름 검사 = 화면의
@@ -1006,7 +1006,7 @@ const NAMES_PROP = (max: number, description?: string) =>
 const TEXT_PROP = (max: number, description?: string) => withDescription({ type: 'string', maxLength: max }, description);
 
 export const CHARACTER_PRESET_WRITE_DESCRIPTION =
-  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). 삭제는 하지 않고, presets 에 적지 않은 프리셋은 그대로 둡니다. 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 레퍼런스·바이브·대표 이미지는 image_attach 로 다룹니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
+  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_detail 의 characterPresets: true). presets 에 없는 프리셋은 그대로 둡니다(삭제는 delete). 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 레퍼런스·바이브·대표 이미지는 image_attach 로 다룹니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
 
 export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'character_preset_write',

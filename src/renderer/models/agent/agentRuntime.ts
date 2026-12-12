@@ -20,6 +20,7 @@
 // 시작 도구 묶음: 생성 큐 시작·멈춤 창(queue_run — models/agentQueueRunApp.ts 의 agentQueueRunPort). 큐의 에이전트 시작·정지는 그 파일에만.
 // 조각 그룹 복사(piece_edit 의 import_global·to_global): 전역 조각 파일을 읽지 못한 상태인가의 조회(models/agentPieceGlobalApp.ts — 읽기만).
 // 조각 휴지통(2026-12-08): 목록·복원 계획 읽기(models/agentPieceTrashApp.ts — 메모리 값만).
+// 사전 세팅·캐릭터 프리셋 휴지통(2026-12-12): 목록·복원 때 겹칠 이름 읽기(models/agentPresetTrashApp.ts — 메모리 값만).
 // 묶음 5 파트 1: 생성 이미지 보기(models/agentImageViewApp.ts — 폴더 경로·이미지 북마크·순위 읽기, 원본 직접 읽기 + 캔버스 축소, 파일·캐시 쓰기 없음).
 // 묶음 5 파트 2: 이미지 휴지통 목록(models/agentImageTrashApp.ts — 화면 휴지통 탭과 같은 getTrashImages, 읽기만).
 
@@ -48,6 +49,7 @@ import { agentQueuePort } from '../agentQueueApp';
 import { agentQueueRunPort } from '../agentQueueRunApp';
 import { globalPiecesUnreadableForAgent } from '../agentPieceGlobalApp';
 import { pieceBinForAgent, pieceBinPlanForAgent } from '../agentPieceTrashApp';
+import { presetBinForAgent, presetBinPlanForAgent } from '../agentPresetTrashApp';
 import { agentImageViewPort } from '../agentImageViewApp';
 import { readImageBinForAgent } from '../agentImageTrashApp';
 import type { AgentReadDeps, AgentSessionView, AgentWorkflowDefView } from './agentReadTools';
@@ -84,6 +86,9 @@ export function agentRuntimeDeps(): AgentReadDeps {
     // 폴더 밖 models/agentPieceTrashApp.ts
     pieceBin: (session) => pieceBinForAgent(session as unknown as Session),
     pieceBinPlan: (session, ids) => pieceBinPlanForAgent(session as unknown as Session, ids),
+    // 사전 세팅·캐릭터 프리셋 휴지통(2026-12-12) — 폴더 밖 models/agentPresetTrashApp.ts(메모리 값만 읽음)
+    presetBin: (session) => presetBinForAgent(session as unknown as Session),
+    presetBinPlan: (session, ids) => presetBinPlanForAgent(session as unknown as Session, ids),
     // 묶음 3 — 이 창의 프로젝트 바꾸기(project_open). 대입·잠금·「사람이 일하는 중」 판정은 이 폴더 밖(models/agentProjectOpenApp.ts)에만 있다.
     openProject: openProjectForAgent,
     // 빈 곳 메우기 1차 — 시드 그룹(화면 메뉴와 같은 listSceneSeedGroups)·씬 북마크(전역 bookmarks.json) 읽기. 폴더 밖 models/agentSceneMarkApp.ts

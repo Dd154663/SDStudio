@@ -126,7 +126,7 @@ import type { AgentActivityRecord, AgentWorkspaceActivityRecord } from '../agent
 import { recordAgentActivity, recordAgentWorkspaceActivity } from '../agentActivityApp';
 import { agentProjectTemplatesFor, createProjectForAgent, duplicateProjectForAgent } from '../agentProjectCreateApp';
 import { loadSceneImportForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
-import { applyProjectFolderForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
+import { applyProjectFolderForAgent, folderTemplateAssignedForAgent, projectFolderSidecarForAgent } from '../agentProjectFolderApp';
 import {
   binProjectsForAgent,
   bringBackProjectsForAgent,
@@ -146,6 +146,7 @@ import {
 import { instantiateGlobalStylePresetsForAgent, stylePresetGlobalsForAgent, stylePresetGlobalsNowForAgent } from '../agentPresetImportApp';
 import { sendPieceGroupsToGlobalForAgent } from '../agentPieceGlobalApp';
 import { binPieceForAgent, bringBackPiecesForAgent } from '../agentPieceTrashApp';
+import { binCharacterPresetsForAgent, binPresetsForAgent, bringBackPresetsForAgent } from '../agentPresetTrashApp';
 import { applySeedGroupStepForAgent, recordSeedGroupsForAgent, setSceneBookmarkForAgent } from '../agentSceneMarkApp';
 import { beginImageBinForAgent, bringBackImagesForAgent, imageBookmarkBlockedForAgent, markImagesForAgent } from '../agentImageTrashApp';
 import {
@@ -953,6 +954,39 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       }
       return out;
     },
+    // delete 의 target: preset·character_preset(2026-12-12) — 폴더 밖 앱 파일(화면 사전 세팅 편집기·캐릭터 프리셋 창의 삭제와 같은 기록 함수,
+    // 에이전트 출처). 한 호출 = 바깥 묶음 하나(이름표 label) = 되돌리기 1항목, 그 항목을 알림의 되돌리기 단추에 잇는다(marked)
+    binPresets(session, workflowType, names, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => {
+        flushSceneFieldEdit();
+        const outer = service.beginGroup(s, label);
+        try {
+          return binPresetsForAgent(s, workflowType, names, { service, label });
+        } finally {
+          outer.commit();
+        }
+      });
+    },
+    binCharacterPresets(session, names, label) {
+      const s = session as unknown as Session;
+      return marked(s, label, () => {
+        flushSceneFieldEdit();
+        const outer = service.beginGroup(s, label);
+        try {
+          return binCharacterPresetsForAgent(s, names, { service, label });
+        } finally {
+          outer.commit();
+        }
+      });
+    },
+    // trash_restore 의 target: preset·character_preset(2026-12-12) — 화면 휴지통 「복원」과 같은 함수(기록 없음 — 알림에 잇는 되돌리기 항목도 없음)
+    bringBackPresets(session, ids, policy) {
+      const s = session as unknown as Session;
+      lastEntry = undefined;
+      lastGlobalEntry = undefined;
+      return bringBackPresetsForAgent(s, ids, policy);
+    },
     // ── 묶음 5 파트 2 — 이미지 표시·이미지 휴지통(폴더 밖 앱 파일 agentImageTrashApp — 넘기기만) ──
     imageBookmarkBlocked: () => imageBookmarkBlockedForAgent(),
     // image_mark — 절대값 기록 함수 한 번(묶음 이름표 label = 되돌리기 1항목)을 알림의 되돌리기 단추에 잇는다(marked). 북마크 저장은 부르는 쪽이 saved 로 기다림
@@ -1098,7 +1132,13 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       characterPresetWrite: (names) => UNDO_TEXT.agentCharacterPresetWrite(names),
       characterPresetFromGlobal: (names) => UNDO_TEXT.agentCharacterPresetFromGlobal(names),
       stylePresetFromGlobal: (names) => UNDO_TEXT.agentStylePresetFromGlobal(names),
-      imageAttach: (preset, count, editCount = 0, vibeCount = 0, vibeEditCount = 0, removeCount = 0, vibeRemoveCount = 0) => {
+      imageAttach: (preset, count, editCount = 0, vibeCount = 0, vibeEditCount = 0, removeCount = 0, vibeRemoveCount = 0, clearRepresentative = false) => {
+        // 대표 이미지 비우기(붙이는 것이 있으면 부르는 쪽이 false 를 줌) — 빼기와 같은 자리, 빼기와 함께면 빼기 이름표에 「대표 이미지」를 섞음
+        if (clearRepresentative && preset !== null) {
+          if (removeCount + vibeRemoveCount === 0) return UNDO_TEXT.agentRepresentativeClear(preset);
+          const parts = ['대표 이미지'].concat(removeCount > 0 ? ['레퍼런스'] : [], vibeRemoveCount > 0 ? ['바이브'] : []);
+          return UNDO_TEXT.agentImageRemovePreset(parts.join('·'), preset);
+        }
         // 빼기(붙이는 것이 있으면 부르는 쪽이 0 을 줌) — 고치기와 함께여도 빼기 이름표
         if (removeCount + vibeRemoveCount > 0) {
           const what = vibeRemoveCount === 0 ? '레퍼런스' : removeCount === 0 ? '바이브' : '레퍼런스·바이브';
@@ -1168,6 +1208,9 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       projectBringBack: (names) => UNDO_TEXT.agentProjectBroughtBack(names),
       // 화면 조각 삭제의 이름표에 머리 「에이전트: 」(조각 하나·그룹 통째 — 항목 하나 = 되돌리기 1항목)
       pieceBin: (group, piece) => `에이전트: ${piece === undefined ? UNDO_TEXT.pieceGroupRemove(group) : UNDO_TEXT.pieceRemove(group, piece)}`,
+      // 화면 사전 세팅·캐릭터 프리셋 삭제의 이름표에 머리 「에이전트: 」(한 호출 = 되돌리기 1항목)
+      presetBin: (names) => `에이전트: ${UNDO_TEXT.presetRemove(names)}`,
+      characterPresetBin: (names) => `에이전트: ${UNDO_TEXT.characterPresetRemove(names)}`,
       imageMark: (sceneNames) => UNDO_TEXT.agentImageMark(sceneNames),
       imageBin: (count, sceneNames) => UNDO_TEXT.agentImageBinned(count, sceneNames),
       imageBringBack: (count, sceneNames) => UNDO_TEXT.agentImageBroughtBack(count, sceneNames),
@@ -1242,6 +1285,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     duplicateProjectDeep: (req, signal) => startDeepDuplicateForAgent(req, signal),
     projectFolderSidecar: () => projectFolderSidecarForAgent(),
     applyProjectFolder: (req, signal) => applyProjectFolderForAgent(req, signal),
+    folderHasTemplate: (folder) => folderTemplateAssignedForAgent(folder),
     projectBatchAxes: (folder) => projectBatchAxesForAgent(folder),
     batchCreateProjects: (req, signal) => batchCreateProjectsForAgent(req, signal),
     makeSceneTemplate: (req, signal) => makeSceneTemplateForAgent(req, signal),

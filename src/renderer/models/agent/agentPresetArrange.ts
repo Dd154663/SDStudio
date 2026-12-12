@@ -414,7 +414,7 @@ function applyPresetArrangePlan(deps: AgentReadDeps, plan: PresetArrangePlan): v
   writer.arrangePresets(plan.session, plan.workflow, plan.steps, labelOf(deps, plan));
 }
 
-function selectedView(session: AgentSessionView): { workflow: string | null; presetName: string | null } {
+export function selectedView(session: AgentSessionView): { workflow: string | null; presetName: string | null } {
   const sel = session.selectedWorkflow;
   if (!sel) return { workflow: null, presetName: null };
   const names = (session.presets?.get(sel.workflowType) ?? []).map((p) => String(p?.name ?? ''));
@@ -698,7 +698,7 @@ async function runPresetArrange(input: PresetArrangeInput, ctx: ActionContext<Ag
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH });
 
 export const PRESET_ARRANGE_DESCRIPTION =
-  '사전 세팅(그림체 프리셋) 목록을 순서대로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit, 지우기는 못 함). 글로벌 사전 세팅 복사 = import_global(project_list 의 stylePresets id, ops 없이). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
+  '사전 세팅(그림체 프리셋) 목록을 차례로 바꿉니다(list_revision = preset_detail 의 listRevision; 글은 preset_edit·삭제는 delete). 글로벌 사전 세팅 복사 = import_global(project_list 의 stylePresets id, ops 없이). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
 
 export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'preset_arrange',

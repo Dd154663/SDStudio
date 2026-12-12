@@ -344,7 +344,8 @@ describe('③ 이름 검사 연결 — 닫힌 행의 함수가 실행기에서 �
     expect(checked).toEqual(
       expect.arrayContaining([
         'renderer/models/types.ts#removePreset',
-        'renderer/models/presetUndo.ts#editCharacterPresets',
+        // 2026-12-12 표 C5(로컬 캐릭터 프리셋 삭제)가 휴지통으로 열려 presetUndo.ts#editCharacterPresets 는 닫힌 행의 entry 에서 빠졌다
+        // (금지 이름 규칙 editCharacterPresets 는 그대로 — 에이전트 폴더는 계속 앱 쪽 파일로만 닿는다)
         'renderer/models/variantSceneUndo.ts#uploadVariantImageRecorded',
         'renderer/models/AppService.ts#handleFile',
         'renderer/backend.ts#openImageEditor',
@@ -375,7 +376,8 @@ describe('④ 분류표 연결 — later A5·A6 줄은 표의 행을 가리키�
     // 2026-12-08 묶음 5 파트 2 — 이미지 삭제·이미지 휴지통 복원 아홉 줄(A5)이 delete·trash_restore 로, 이미지 즐겨찾기·북마크 열 줄(A6)이 image_mark 로 옮겨 가 43 → 24
     // 2026-12-10 image_use — 이미지 복제·복사 다섯 줄(A6)이 image_use 로, 1회 이미지 변형(transform) 한 줄은 생성 쪽(A7)으로 고쳐 24 → 18
     // 2026-12-10 image_attach 의 variant — 변형 씬 이미지 첨부 한 줄(A6, 61건 밖 사유가 있던 줄)이 image_attach 로 옮겨 가 18 → 17
-    expect(later.length).toBeGreaterThanOrEqual(17);
+    // 2026-12-12 project_folder 의 delete(빈 폴더만) — 폴더 삭제 두 줄(drawer:folder:delete·recorded:deleteFolderRecorded, A5)이 project_folder(partial)로 옮겨 가 17 → 15
+    expect(later.length).toBeGreaterThanOrEqual(15);
     expect(later.filter((k) => !fromRows.has(k) && !(k in OUTSIDE)).map((k) => `${k}: 표의 행 coverage 에 넣거나 coverageOutside 에 61건 밖 사유를 적으세요`)).toEqual([]);
   });
 

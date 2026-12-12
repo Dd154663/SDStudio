@@ -59,6 +59,8 @@ import { promptName, validateName } from '../models/nameInput';
 // 추가·복제·이름 규칙의 계산(2026-11-30 A4 파트 4 — 에이전트 preset_arrange 와 같은 함수)
 import { duplicatePresetOf, newPresetNamed, presetCopyName, presetNameRules } from '../models/presetArrange';
 import { confirmPresetDelete } from '../models/presetDeleteConfirm';
+import { deletePresetsRecorded } from '../models/presetTrashUndo';
+import { PresetTrashButton } from './PresetTrashView';
 import { observer } from 'mobx-react-lite';
 import {
   WFAbstractVar,
@@ -866,25 +868,13 @@ const PreSetBulkManageModal = observer(
         appState.pushMessage('최소 1개의 사전 세팅은 남겨야 합니다');
         return;
       }
-      // 파일을 지우지 않고 editPresetList 기록 — 되돌리기 가능(2026-11-15).
+      // 사전 세팅 휴지통으로 이동(2026-12-12) — 파일을 지우지 않고, 되돌리기(Ctrl+Z)도 종전과 같다(presetTrashUndo).
       // 「이번 세션에서 다시 묻지 않음」은 이미지 삭제처럼 개수와 무관하게 적용(2026-11-22)
-      confirmPresetDelete({ kind: 'preset', count: selected.size }, () => {
+      confirmPresetDelete({ kind: 'preset', count: selected.size, outcome: 'trash' }, () => {
         const names = Array.from(selected);
-        const curName = curSession.selectedWorkflow?.presetName;
-        // 삭제 + 선택 재설정 = 1항목(되돌리면 같은 객체를 원래 자리로 — 파일은 지우지 않으므로 그대로, U3b)
-        editPresetList(curSession, UNDO_TEXT.presetRemove(names), () => {
-          for (const name of names) {
-            curSession.removePreset(workflowType, name);
-          }
-          // 현재 선택 중인 사전 세팅이 삭제되었으면 첫 항목으로 재설정
-          if (curName && names.includes(curName)) {
-            const remaining = curSession.presets.get(workflowType)!;
-            curSession.selectedWorkflow = {
-              workflowType,
-              presetName: remaining.length > 0 ? remaining[0].name : undefined,
-            };
-          }
-        });
+        // 삭제 + 선택 재설정(지금 고른 것을 지우면 남은 첫 항목) = 1항목 — 선택 재설정은 휴지통 규칙(movePresetsToTrash)이 한다
+        const r = deletePresetsRecorded(curSession, workflowType, names);
+        if (r.refused) appState.pushMessage(r.refused);
         setSelected(new Set());
       });
     };
@@ -940,8 +930,17 @@ const PreSetBulkManageModal = observer(
               {allSelected ? '전체 해제' : '전체 선택'}
               {filter.trim() && ` (${filtered.length}개)`}
             </button>
-            <span className="text-xs text-muted">
-              전체 {presets.length}개
+            <span className="flex items-center gap-2">
+              <span className="text-xs text-muted">
+                전체 {presets.length}개
+              </span>
+              {/* 사전 세팅 휴지통(2026-12-12) — 이 작업 종류의 항목만 */}
+              <PresetTrashButton
+                session={curSession}
+                filter={{ kind: 'preset', workflowType }}
+                iconSize={11}
+                className="round-button back-gray flex-none flex items-center gap-1.5 whitespace-nowrap"
+              />
             </span>
           </div>
           {/* 목록은 창 본문이 스크롤한다(안쪽 max-h 스크롤 없음 — 스크롤 안 스크롤 방지) */}
@@ -1286,16 +1285,18 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
                       );
                       return;
                     }
-                    // 휴지통이 없다 — 이름을 보이고 Enter 무시. 버튼 툴팁(「그림체 삭제」)과 같은 라벨.
-                    // editPresetList 기록으로 되돌리기 가능(2026-11-15). 「이번 세션에서 다시 묻지 않음」(2026-11-22)
-                    confirmPresetDelete({ kind: 'style', name: option.name }, () => {
-                      editPresetList(curSession, UNDO_TEXT.presetRemove([option.name]), () => {
-                        curSession!.removePreset(workflowType, option.name);
-                        curSession!.selectedWorkflow = {
-                          workflowType: workflowType,
-                          presetName: undefined,
-                        };
+                    // 사전 세팅 휴지통으로 이동(2026-12-12) — 버튼 툴팁(「그림체 삭제」)과 같은 라벨. 되돌리기(Ctrl+Z)는 종전과 같다
+                    // (presetTrashUndo). 「이번 세션에서 다시 묻지 않음」(2026-11-22)
+                    confirmPresetDelete({ kind: 'style', name: option.name, outcome: 'trash' }, () => {
+                      const r = deletePresetsRecorded(curSession, workflowType, [option.name], {
+                        afterMove: () => {
+                          curSession!.selectedWorkflow = {
+                            workflowType: workflowType,
+                            presetName: undefined,
+                          };
+                        },
                       });
+                      if (r.refused) appState.pushMessage(r.refused);
                     });
                   }}
                   className={PRESET_ROW_BTN}

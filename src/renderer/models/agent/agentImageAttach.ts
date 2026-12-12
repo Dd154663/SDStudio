@@ -11,6 +11,9 @@
 //   같이 목록에서 거르기만). 자리 = 붙이기·고치기가 되는 곳 전부. 번호 = 읽기의 번호(더하기 전 목록 — edit_* 와 같음), 같은 번호를 edit 와
 //   remove 에 함께 주면 거부. 처리 순서 = 고치기 → 빼기 → 더하기(한 기록). 공용 설정의 fromPreset 항목은 화면이 삭제 버튼 대신 잠금(프리셋
 //   해제)이므로 거부(unapply 안내).
+// · 사용자 결정(2026-12-12): ⑤ 캐릭터 프리셋의 대표 이미지 비우기(clear_representative_image: true) — 사람 화면 캐릭터 프리셋 편집 창의
+//   대표 이미지 「삭제」와 같이 참조만 비운다(이미지 파일은 지우지 않음 — 되돌리기로 다시 붙음). representative_image 와 함께 쓰면 입력 오류,
+//   대표 이미지가 없으면 준비 단계에서 거절(전부 아니면 전무). 다른 칸(레퍼런스·바이브 고치기·빼기·더하기)과 한 호출 = 같은 기록 1항목.
 // · 사용자 결정(2026-12-10): ① 출처에 「생성 이미지」를 더한다 — 경로를 받던 자리(representative_image·add_references·add_vibes) 모두에서
 //   { scene, name, type? }(그 씬의 지금 이미지 목록에 있는 맨 파일 이름 — 묶음 5 와 같은 부작용 없는 읽기 deps.getOutputs, 휴지통의 것은
 //   목록에 없음). 한 항목은 경로 아니면 생성 이미지 하나만. 경로는 앱 쪽이 경로 관문(projectPath)으로 만들고 프로젝트 데이터 읽기로 읽는다
@@ -197,6 +200,12 @@ export const IMAGE_ATTACH_NO_CHANGE = 'edit_references·edit_vibes 의 값이 �
 /** 빼기의 사실 한 줄(2026-12-12) */
 export const IMAGE_ATTACH_REMOVE_NOTE =
   '목록에서만 뺐습니다 — 이미지 파일은 프로젝트 폴더에 남고, 되돌리기로 다시 붙습니다(바이브는 새로 붙이면 정보 추출을 다시 하므로 되살릴 때는 되돌리기를 쓰세요). 남은 항목의 번호가 당겨졌으니 다시 읽은 번호를 쓰세요.';
+/** 대표 이미지 비우기의 사실 한 줄(2026-12-12) */
+export const IMAGE_ATTACH_CLEAR_NOTE =
+  '대표 이미지는 캐릭터 프리셋에서만 비웁니다 — 이미지 파일은 프로젝트 폴더에 남고, 되돌리기로 다시 붙습니다.';
+/** 비울 대표 이미지가 없을 때의 사유 */
+export const imageAttachNoRepresentative = (name: string): string =>
+  `캐릭터 프리셋 「${name}」 에는 대표 이미지가 이미 없습니다(preset_detail(characterPresets: true)의 hasImage 가 false) — clear_representative_image 를 빼세요.`;
 
 /**
  * remove_references·remove_vibes 의 검사(화면과 같은 판정). current = 대상 목록의 지금 값(더하기 전).
@@ -439,6 +448,8 @@ export interface ImageAttachInput {
   revision: string;
   characterPreset?: string;
   representativeImage?: ImageAttachSource;
+  /** 캐릭터 프리셋의 대표 이미지 비우기(2026-12-12 — 없으면 칸 자체가 없음, 있으면 true 만) */
+  clearRepresentativeImage?: true;
   addReferences: ImageAttachReference[];
   /** 고치기(없으면 칸 자체가 없음 — 옛 모양과 같은 값) */
   editReferences?: ImageAttachEdit[];
@@ -686,6 +697,7 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
     'revision',
     'character_preset',
     'representative_image',
+    'clear_representative_image',
     'add_references',
     'edit_references',
     'remove_references',
@@ -696,6 +708,11 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
   const revision = itemString(obj, 'revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
   const characterPreset = itemString(obj, 'character_preset', '입력', CHARACTER_PRESET_NAME_MAX_LENGTH, { nonEmpty: true });
   const representativeImage = obj.representative_image === undefined ? undefined : representativeOf(obj.representative_image);
+  const clearRaw = obj.clear_representative_image;
+  if (clearRaw !== undefined && clearRaw !== true) {
+    throw new ActionInputError('clear_representative_image 는 true 만 넣습니다(비우지 않으려면 칸을 빼세요).');
+  }
+  const clearRepresentativeImage = clearRaw === true;
   const addReferences: ImageAttachReference[] = (listOf(obj, 'add_references', IMAGE_ATTACH_REFERENCES_MAX) ?? []).map((p, i) =>
     referenceOf(p, `add_references[${i}]`),
   );
@@ -718,6 +735,7 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
   const removeVibes = removalListOf(obj, 'remove_vibes', editVibes);
   if (
     representativeImage === undefined &&
+    !clearRepresentativeImage &&
     addReferences.length === 0 &&
     editReferences.length === 0 &&
     removeReferences.length === 0 &&
@@ -725,7 +743,15 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
     editVibes.length === 0 &&
     removeVibes.length === 0
   ) {
-    throw new ActionInputError('representative_image·add_references·edit_references·remove_references·add_vibes·edit_vibes·remove_vibes 중 하나 이상을 넣으세요.');
+    throw new ActionInputError(
+      'representative_image·add_references·edit_references·remove_references·add_vibes·edit_vibes·remove_vibes 중 하나 이상을 넣으세요(캐릭터 프리셋의 대표 이미지를 비우려면 clear_representative_image: true).',
+    );
+  }
+  if (clearRepresentativeImage && representativeImage !== undefined) {
+    throw new ActionInputError('representative_image(바꾸기)와 clear_representative_image(비우기)는 함께 쓰지 않습니다 — 하나만 남기세요.');
+  }
+  if (clearRepresentativeImage && characterPreset === undefined) {
+    throw new ActionInputError('clear_representative_image 는 character_preset 과 함께만 씁니다(공용 설정에는 대표 이미지가 없습니다).');
   }
   if (representativeImage !== undefined && characterPreset === undefined) {
     throw new ActionInputError('representative_image 는 character_preset 과 함께만 씁니다(공용 설정에는 대표 이미지가 없습니다).');
@@ -746,6 +772,7 @@ export function parseImageAttach(args: unknown): ImageAttachInput {
     revision,
     ...(characterPreset !== undefined ? { characterPreset } : {}),
     ...(representativeImage !== undefined ? { representativeImage } : {}),
+    ...(clearRepresentativeImage ? { clearRepresentativeImage: true as const } : {}),
     addReferences,
     ...(editReferences.length > 0 ? { editReferences } : {}),
     ...(addVibes.length > 0 ? { addVibes } : {}),
@@ -764,6 +791,7 @@ const PRESET_SIDE_KEYS: readonly string[] = [
   'revision',
   'character_preset',
   'representative_image',
+  'clear_representative_image',
   'add_references',
   'edit_references',
   'remove_references',
@@ -842,6 +870,8 @@ export function checkImageAttachTarget(
         `character_preset 「${name}」`,
         `이 프로젝트(${session.name})의 캐릭터 프리셋 목록에 없습니다. preset_detail(characterPresets: true)로 이름을 확인하세요.`,
       );
+    } else if (input.clearRepresentativeImage && !snap.presets.some((p) => p.name === name && p.hasImage)) {
+      add('clear_representative_image', imageAttachNoRepresentative(name));
     }
     const label = model ? deps.modelLabel(model.version) : undefined;
     problems = problems.concat(referenceOptionProblems(input.addReferences, model, label));
@@ -1085,7 +1115,7 @@ const attaching = (input: ImageAttachInput) =>
 const removalCounts = (input: ImageAttachInput) => [input.removeReferences?.length ?? 0, input.removeVibes?.length ?? 0] as const;
 const removing = (input: ImageAttachInput) => removalCounts(input)[0] + removalCounts(input)[1] > 0;
 const planHasChanges = (plan: { input: ImageAttachInput; changes: readonly AgentReferenceEdit[]; vibeChanges: readonly AgentVibeEdit[] }) =>
-  attaching(plan.input) || removing(plan.input) || plan.changes.length > 0 || plan.vibeChanges.length > 0;
+  attaching(plan.input) || removing(plan.input) || plan.input.clearRepresentativeImage === true || plan.changes.length > 0 || plan.vibeChanges.length > 0;
 
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : typeof e === 'string' && e ? e : '알 수 없는 오류');
 
@@ -1102,6 +1132,7 @@ function labelOf(deps: AgentReadDeps, plan: ImageAttachPlan): string {
     adding ? 0 : plan.vibeChanges.length,
     adding ? 0 : refRemoves,
     adding ? 0 : vibeRemoves,
+    adding ? false : plan.input.clearRepresentativeImage === true,
   );
 }
 
@@ -1211,6 +1242,7 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
             ...(plan.target.vibeField !== undefined ? { vibeField: plan.target.vibeField } : {}),
           },
     ...(rep ? { representativeImage: rep.path } : {}),
+    ...(plan.input.clearRepresentativeImage ? { clearRepresentativeImage: true } : {}),
     references: refs.map((s) => ({
       path: s.path,
       srcWidth: s.srcWidth,
@@ -1277,6 +1309,7 @@ function notesOf(plan: ImageAttachPlan): string[] {
     // 바이브를 더하거나 정보 추출 값을 바꾸면(다시 인코딩) 사실 한 줄만
     ...((plan.input.addVibes?.length ?? 0) > 0 || plan.vibeChanges.some((c) => c.info !== undefined) ? [IMAGE_ATTACH_VIBE_NOTE] : []),
     ...(removing(plan.input) ? [IMAGE_ATTACH_REMOVE_NOTE] : []),
+    ...(plan.input.clearRepresentativeImage ? [IMAGE_ATTACH_CLEAR_NOTE] : []),
   ];
 }
 
@@ -1301,6 +1334,7 @@ function previewImageAttach(plan: ImageAttachPlan): AgentToolResult {
     project: plan.session.name,
     target: targetView(plan),
     ...(plan.input.representativeImage !== undefined ? { representativeImage: sourceView(plan.input.representativeImage) } : {}),
+    ...(plan.input.clearRepresentativeImage ? { clearRepresentativeImage: true } : {}),
     ...(plan.input.addReferences.length > 0 ? { addReferences: plan.input.addReferences.map(inputFormOf) } : {}),
     // 고치기는 지금 값과 다른 칸만(같은 값은 빠짐)
     ...(plan.input.editReferences ? { editReferences: plan.changes } : {}),
@@ -1342,6 +1376,8 @@ function reportImageAttach(
     project: plan.session.name,
     target: targetView(plan),
     ...(outcome.representative ? { representativeImage: outcome.representative } : {}),
+    // 비운 대표 이미지(대입이 성공했으면 비었다 — 파일은 남음)
+    ...(plan.input.clearRepresentativeImage ? { representativeImageCleared: true } : {}),
     ...(outcome.references && outcome.references.length > 0 ? { addedReferences: outcome.references } : {}),
     ...(outcome.edited && outcome.edited.length > 0 ? { editedReferences: outcome.edited } : {}),
     // 뺀 항목 = 읽기의 번호(입력 그대로 — 대입이 성공했으면 모두 빠졌다)
@@ -1379,7 +1415,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageAttachInput, model
       tool: 'image_attach' as const,
       label: labelOf(ctx.deps, plan),
       changedCount:
-        (plan.input.representativeImage !== undefined ? 1 : 0) +
+        (plan.input.representativeImage !== undefined || plan.input.clearRepresentativeImage ? 1 : 0) +
         plan.input.addReferences.length +
         plan.changes.length +
         (plan.input.addVibes?.length ?? 0) +
@@ -1468,6 +1504,10 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachCall, AgentToolResult, Agent
       revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
       character_preset: { type: 'string', minLength: 1, maxLength: CHARACTER_PRESET_NAME_MAX_LENGTH },
       representative_image: { type: 'object', properties: SOURCE_PROPS(), additionalProperties: false },
+      clear_representative_image: {
+        type: 'boolean',
+        description: 'true = character_preset 의 대표 이미지를 비움(파일은 남고 되돌리기로 돌아옴). representative_image 와 함께 쓰지 않음.',
+      },
       add_references: { type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_REFERENCES_MAX, items: REFERENCE_PROP() },
       edit_references: {
         type: 'array',
@@ -1547,6 +1587,7 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachCall, AgentToolResult, Agent
     if (isVariantCall(input)) return describeImageAttachVariant(input);
     const parts = [
       ...(input.representativeImage !== undefined ? ['대표 이미지'] : []),
+      ...(input.clearRepresentativeImage ? ['대표 이미지 비우기'] : []),
       ...(input.addReferences.length > 0 ? [`레퍼런스 ${input.addReferences.length}장`] : []),
       ...(input.editReferences ? [`레퍼런스 고침 ${input.editReferences.length}개`] : []),
       ...(input.addVibes ? [`바이브 ${input.addVibes.length}장`] : []),

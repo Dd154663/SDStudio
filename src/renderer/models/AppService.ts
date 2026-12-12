@@ -36,7 +36,6 @@ import {
 } from './deleteFlowRules';
 import { deleteProjectRecorded } from './projectDeleteUndo';
 import { PROJECT_RETENTION_DAYS } from './TrashService';
-import type { ExpiredAgentTrash } from './trash/trashTypes';
 import type { Config, UiToolbarConfig, UiLayoutSlots } from '../../main/config';
 import type { GlobalPresetType, IGlobalPresetEntry } from './GlobalPresetService';
 import { SUPPORTED_GLOBAL_PRESET_TYPES } from './GlobalPresetService';
@@ -280,11 +279,6 @@ export class AppState {
   // 만료 프로젝트 알림
   // dir = 신 배치 휴지통 폴더(동명 구분용, 2026-10-02 S2)
   @observable accessor pendingExpiredProjects: {name: string, deletedAt: number, dir?: string}[] = [];
-  // 에이전트가 휴지통에 넣은 씬 중 30일 확인 기한이 지난 것(덩어리 1 파트 1-4) — 시작 때 채우고, 확인 창
-  // (ExpiredAgentTrashDialog)은 위 만료 프로젝트 목록이 비었을 때만 뜨며 뜰 때 다시 읽는다.
-  @observable accessor pendingExpiredAgentScenes: ExpiredAgentTrash['scenes'] = [];
-  // 같은 창의 이미지 몫(묶음 5 파트 3) — 에이전트가 넣은 이미지 중 30일 확인 기한이 지난 것. 씬 목록과 함께 창을 띄운다.
-  @observable accessor pendingExpiredAgentImages: ExpiredAgentTrash['images'] = [];
 
   // 씬 카드 디자인 설정
   @observable accessor classicSceneCard: boolean = false;

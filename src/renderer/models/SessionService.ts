@@ -1601,21 +1601,6 @@ export class SessionService extends ResourceSyncService<Session> {
         getAppState().pendingExpiredProjects = expired;
       }
 
-      // 에이전트가 휴지통에 넣은 씬·이미지의 30일 확인(덩어리 1 파트 1-4, 이미지는 묶음 5 파트 3). 창은 위 만료 프로젝트
-      // 목록이 빈 뒤에 뜨고 뜰 때 다시 읽는다. 조회가 실패하면 이번 실행은 묻지 않는다(불확실할 때 삭제를 유도하지 않음 —
-      // 따로 잡아 자동 정리 예약은 그대로 간다).
-      try {
-        const agentExpired = await trashService.getExpiredAgentTrash();
-        if (agentExpired.scenes.length > 0) {
-          getAppState().pendingExpiredAgentScenes = agentExpired.scenes;
-        }
-        if (agentExpired.images.length > 0) {
-          getAppState().pendingExpiredAgentImages = agentExpired.images;
-        }
-      } catch (e) {
-        console.error('에이전트 휴지통 확인 목록 조회 실패(이번 실행은 건너뜀):', e);
-      }
-
       // autoCleanup은 앱 시작을 블로킹하지 않도록 지연 실행
       setTimeout(() => {
         trashService.autoCleanup().catch((e) => {
@@ -2602,6 +2587,7 @@ export class SessionService extends ResourceSyncService<Session> {
     const sess: ISession = session.toJSON();
     // 조각 휴지통은 이 프로젝트 자신의 것 — 사본(파일 내보내기·복제·씬 템플릿)에는 싣지 않는다(2026-12-08)
     delete sess.pieceTrash;
+    delete sess.presetTrash; // 사전 세팅·캐릭터 프리셋 휴지통도 같음(2026-12-12)
     if (!opts?.keepSharedVibes) {
       if (sess.presetShareds.SDImageGenEasy) {
         sess.presetShareds.SDImageGenEasy.vibes = [];
@@ -3026,6 +3012,7 @@ export class SessionService extends ResourceSyncService<Session> {
       const json = session.toJSON();
       json.name = newName;
       delete json.pieceTrash; // 조각 휴지통은 복제본에 싣지 않는다(2026-12-08)
+      delete json.presetTrash; // 사전 세팅·캐릭터 프리셋 휴지통도 같음(2026-12-12)
       if (isWorkspaceLayout() && dupPreId) {
         json.id = dupPreId; // 선등록 id 유지(migrate 가 그대로 둠)
       } else {

@@ -176,7 +176,8 @@ import {
   shouldSkipImageDeleteConfirm,
   showImageDeleteSkipOption,
 } from '../models/deleteFlowRules';
-import { AgentTrashThumbBadge, EMPTY_TRASH_EXTRA, imageTrashNoticeText, trashNoticeText } from './TrashViews';
+import { AgentTrashThumbBadge, EMPTY_TRASH_EXTRA, imageTrashDaysLeftText, trashNoticeText } from './TrashViews';
+import { TRASH_ENTRY_TEXT, trashBadgeText } from './TrashCountBadge';
 import { getResultDirectory } from '../models/SessionService';
 import { extractPromptDataFromBase64 } from '../models/util';
 import { appState } from '../models/AppService';
@@ -213,7 +214,7 @@ interface TrashImageViewProps {
 
 const TrashImageView = ({ session, scene, imageSize, thumbSize }: TrashImageViewProps) => {
   const [trashImages, setTrashImages] = useState<
-    { filename: string; deletedAt: number; byAgent?: true }[]
+    { filename: string; deletedAt: number; byAgent?: true; expiryBase?: number }[]
   >([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
@@ -430,7 +431,7 @@ const TrashImageView = ({ session, scene, imageSize, thumbSize }: TrashImageView
   return (
     <div className="flex flex-col h-full">
       <div className="flex-none px-2 pt-2 text-xs text-faint break-keep" data-image-trash-notice="">
-        {imageTrashNoticeText(trashImages.some((i) => i.byAgent))}
+        {retentionNotice}
       </div>
       <div className="flex-none p-2 flex gap-2 flex-wrap border-b line-color">
         <button
@@ -490,7 +491,10 @@ const TrashImageView = ({ session, scene, imageSize, thumbSize }: TrashImageView
                 {/* 에이전트가 넣은 이미지(묶음 5 결정 4 가) — 선택 덮개 뒤에 그려 위에 보인다 */}
                 {item.byAgent && <AgentTrashThumbBadge />}
                 <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-60 text-white text-xs px-1 py-0.5 truncate">
-                  {formatDate(item.deletedAt)}
+                  {/* 남은 기한을 앞에(좁은 칸에서 잘려도 보이게) — 자동 정리와 같은 시각 기준, 모르면 날짜만 */}
+                  {[imageTrashDaysLeftText(item.expiryBase ?? item.deletedAt, Date.now()), formatDate(item.deletedAt)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </div>
               </div>
             );
@@ -2327,6 +2331,39 @@ const ResultViewer = forwardRef<ResultVieweRef, ResultViewerProps>(
       scene.type === 'scene'
         ? ['이미지', '즐겨찾기', '휴지통', '인페인트 씬']
         : ['이미지', '즐겨찾기', '휴지통'];
+    // 휴지통 탭의 개수 배지(2026-12-12 휴지통 표시 통일) — 이 그리드를 연 씬의 휴지통 폴더만 센다(전 씬을 훑지 않음).
+    // 이미지 휴지통이 바뀌면(이동·복원·영구 삭제·비우기 = 'trash-updated') 다시 센다. 못 읽으면 숨김.
+    const [trashTabCount, setTrashTabCount] = useState(0);
+    useEffect(() => {
+      const svc = trashService as any;
+      if (!svc || typeof svc.getTrashImages !== 'function' || !curSession) return undefined;
+      let alive = true;
+      const recount = () => {
+        Promise.resolve()
+          .then(() => svc.getTrashImages(curSession, scene))
+          .then((items: unknown[]) => {
+            if (alive) setTrashTabCount(Array.isArray(items) ? items.length : 0);
+          })
+          .catch(() => {
+            if (alive) setTrashTabCount(0);
+          });
+      };
+      recount();
+      if (typeof svc.addEventListener !== 'function') return () => { alive = false; };
+      svc.addEventListener('trash-updated', recount);
+      return () => {
+        alive = false;
+        svc.removeEventListener('trash-updated', recount);
+      };
+    }, [curSession, scene]);
+    const tabBadge = (tabName: string) =>
+      tabName === '휴지통' && trashTabCount > 0 ? (
+        <span className="count-badge count-badge-muted ml-1.5" aria-hidden="true" data-trash-count-badge="">
+          {trashBadgeText(trashTabCount)}
+        </span>
+      ) : null;
+    const tabLabel = (tabName: string) =>
+      tabName === '휴지통' ? TRASH_ENTRY_TEXT.named(tabName, trashTabCount) : tabName;
     useEffect(() => {
       imageService.refresh(curSession!, scene);
     }, []);
@@ -3252,9 +3289,11 @@ const ResultViewer = forwardRef<ResultVieweRef, ResultViewerProps>(
               `round-button ` +
               (selectedTab === index ? 'back-sky' : 'back-llgray')
             }
+            aria-label={tabLabel(tabName)}
             onClick={() => setSelectedTab(index)}
           >
             {tabName}
+            {tabBadge(tabName)}
           </button>
         ))}
       </span>
@@ -3270,9 +3309,11 @@ const ResultViewer = forwardRef<ResultVieweRef, ResultViewerProps>(
             className={
               'tab-line-item text-sm' + (selectedTab === index ? ' tab-line-on' : '')
             }
+            aria-label={tabLabel(tabName)}
             onClick={() => setSelectedTab(index)}
           >
             {tabName}
+            {tabBadge(tabName)}
           </button>
         ))}
       </div>

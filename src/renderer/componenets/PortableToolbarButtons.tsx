@@ -6,11 +6,14 @@
 // icon-button(무배경형)으로 버튼 언어가 달라, 크로스 배치 시 배경·크기가 어긋난다.
 // 그래서 각 버튼은 "홈 영역에서는 원본 모습 그대로", 타 영역에서는 그 영역의
 // 표준 스타일로 렌더한다(variant = 표시 영역).
-import { ReactNode, Fragment } from 'react';
+import { ReactNode, Fragment, useEffect, useState } from 'react';
+import { observer } from 'mobx-react-lite';
 // 아이콘은 아이콘 의미 사전(models/iconDictionary.ts) 단일 출처 — 같은 id 는 씬 툴바·퀵 메뉴·V2 칸과 같은 아이콘.
 import Tooltip from './Tooltip';
 import { ActionIcon } from './ActionIcon';
 import { appState } from '../models/AppService';
+import { trashService } from '../models';
+import { TRASH_ENTRY_TEXT, TrashBadgeIcon } from './TrashCountBadge';
 import { CompanionButtonSlot } from './CompanionDnd';
 import { toolbarLabelOf } from '../models/uiLayout';
 import { PRESET_SELECT_PIECE_SHORT_LABEL } from '../models/presetSelectRow';
@@ -109,6 +112,120 @@ export function projectLabel(
   };
 }
 
+// 씬 휴지통 개수(2026-12-12 휴지통 표시 통일 — 아이콘 오른쪽 위 차분한 배지, 0개면 숨김).
+// 세는 곳 = TrashService 가 메모리에 읽어 둔 trash.json 기록(getDeletedScenes — 씬 휴지통 창 목록과 같은 조회, 디스크를 다시 훑지 않음).
+// 기록이 바뀌면 TrashService 의 'trash-updated' 이벤트(저장·다른 창 반영)로 다시 센다. 프로젝트가 바뀌면 observer 가 다시 그린다.
+// 휴지통을 아직 못 읽었거나 읽기에 실패한 상태(ensureLoaded 예외)는 0 — 배지를 숨긴다.
+function useSceneTrashCount(): number {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const svc = trashService as EventTarget | undefined;
+    if (!svc || typeof svc.addEventListener !== 'function') return undefined;
+    const onUpdate = () => setTick((t) => t + 1);
+    svc.addEventListener('trash-updated', onUpdate);
+    return () => svc.removeEventListener('trash-updated', onUpdate);
+  }, []);
+  const session = appState.curSession;
+  if (!session) return 0;
+  try {
+    return trashService.getDeletedScenes(session.name).length;
+  } catch {
+    return 0;
+  }
+}
+
+// 씬 휴지통 진입 버튼 — 모양·자리·색은 iconButton 그대로, 아이콘에 배지만 겹치고 툴팁(=aria-label)에 개수를 말로.
+// portable 공유 JSX 라 씬 툴바·⋯ 메뉴 행·프로젝트 바·동반 슬롯·모바일 V2 칸 어디에 놓여도 같은 배지가 붙는다.
+const SceneTrashButton = observer(
+  ({ variant, label }: { variant: PortableButtonsContext['variant']; label?: ProjectLabel }) => {
+    const count = useSceneTrashCount();
+    return (
+      <>
+        {iconButton(
+          variant,
+          TRASH_ENTRY_TEXT.named('씬 휴지통', count),
+          <TrashBadgeIcon icon={<ActionIcon id="scene-trash" size={18} />} count={count} />,
+          () => appState.openSceneTrash(),
+          label,
+        )}
+      </>
+    );
+  },
+);
+
+// 프로젝트 휴지통 개수(2026-12-12 휴지통 표시 통일). 프로젝트 휴지통의 진실은 디스크(휴지통 창과 같은 getDeletedProjects)라
+// 처음 한 번과 「메모리의 휴지통 프로젝트 기록이 바뀌었을 때」(projectTrashSignature)만 다시 센다 — 씬·이미지 휴지통이
+// 바뀔 때는 훑지 않는다. 못 읽으면(아직 로드 전·IO 오류) 앞의 값을 그대로 둔다.
+let projectTrashCountCache = 0;
+function useProjectTrashCount(): number {
+  const [count, setCount] = useState(projectTrashCountCache);
+  useEffect(() => {
+    const svc = trashService as any;
+    if (!svc || typeof svc.addEventListener !== 'function' || typeof svc.getDeletedProjects !== 'function') {
+      return undefined;
+    }
+    let alive = true;
+    let lastSig: string | undefined;
+    let running = false;
+    let again = false;
+    const recount = async () => {
+      let sig = '';
+      try {
+        sig = typeof svc.projectTrashSignature === 'function' ? svc.projectTrashSignature() : '';
+      } catch {
+        sig = '';
+      }
+      if (sig === lastSig) return;
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
+      try {
+        const n = (await svc.getDeletedProjects()).length;
+        lastSig = sig;
+        projectTrashCountCache = n;
+        if (alive) setCount(n);
+      } catch {
+        // 못 읽음 — 배지는 앞의 값 그대로, 다음 알림 때 다시 센다
+      }
+      running = false;
+      if (again) {
+        again = false;
+        void recount();
+      }
+    };
+    const onUpdate = () => {
+      void recount();
+    };
+    void recount();
+    svc.addEventListener('trash-updated', onUpdate);
+    return () => {
+      alive = false;
+      svc.removeEventListener('trash-updated', onUpdate);
+    };
+  }, []);
+  return count;
+}
+
+// 프로젝트 휴지통 진입 버튼 — 모양·자리·색은 iconButton 그대로, 아이콘에 배지만 겹치고 툴팁(=aria-label)에 개수를 말로.
+const ProjectTrashButton = observer(
+  ({ variant, label }: { variant: PortableButtonsContext['variant']; label?: ProjectLabel }) => {
+    const count = useProjectTrashCount();
+    return (
+      <>
+        {iconButton(
+          variant,
+          TRASH_ENTRY_TEXT.named('프로젝트 휴지통', count),
+          <TrashBadgeIcon icon={<ActionIcon id="project-trash" size={18} />} count={count} />,
+          () => appState.openProjectTrash(),
+          label,
+        )}
+      </>
+    );
+  },
+);
+
 // 되돌리기/다시 실행 버튼(2026-11-01 U1 의 undoRedoButton)은 2026-11-03 U6(D19)에서 툴바 레지스트리와 함께 제거 —
 // 하단 막대 위 상시 버튼 바 UndoRedoBar.tsx 가 맡는다.
 
@@ -166,13 +283,7 @@ export function portableToolbarButtons(
       ),
     // SessionSelect 로컬 맵에서 이관 — 원본이 이미 Tooltip 래핑이라 양쪽 다
     // iconButton(툴팁 유지) 사용: 홈(project)=icon-button, 씬=round-button 적응.
-    'project-trash': iconButton(
-      variant,
-      '프로젝트 휴지통',
-      <ActionIcon id="project-trash" size={18} />,
-      () => appState.openProjectTrash(),
-      lab('project-trash'),
-    ),
+    'project-trash': <ProjectTrashButton variant={variant} label={lab('project-trash')} />,
     // SceneQueueControl 로컬 맵에서 이관 — 홈(scene)에서는 원본과 동일 렌더
     'empty-image-trash': iconButton(
       variant,
@@ -204,13 +315,8 @@ export function portableToolbarButtons(
       () => appState.openArtistTag(),
       lab('artist-tag'),
     ),
-    'scene-trash': iconButton(
-      variant,
-      '씬 휴지통',
-      <ActionIcon id="scene-trash" size={18} />,
-      () => appState.openSceneTrash(),
-      lab('scene-trash'),
-    ),
+    // 씬 휴지통 — 개수 배지(2026-12-12)
+    'scene-trash': <SceneTrashButton variant={variant} label={lab('scene-trash')} />,
     // SessionSelect 고정 버튼에서 레지스트리 편입(④ 자유 위치) — 홈(project)은
     // 원본대로 16px, 타 영역은 각 영역 표준 18px 로 적응.
     'project-browser': iconButton(

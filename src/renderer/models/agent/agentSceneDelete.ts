@@ -15,17 +15,25 @@
 // · 휴지통이 있는 삭제 1단계(2026-12-06): target: 'project' 갈래 — 프로젝트(숨김 씬 템플릿 포함)를 프로젝트 휴지통으로(agentProjectBin.ts).
 //   target 생략 = 'scene' = 위의 씬 동작 그대로(옛 모양의 호출이 그대로 통한다). 범위는 입력으로 정한다(scope 함수 — 씬 project, 프로젝트 workspace).
 // · 조각 휴지통(2026-12-08): target: 'piece' 갈래 — 이 프로젝트의 조각·그룹을 조각 휴지통으로(agentPieceBin.ts, 범위 project, names 생략 = 그룹 통째).
+// · 사전 세팅·캐릭터 프리셋 휴지통(2026-12-12): target: 'preset'·'character_preset' 갈래(agentPresetBin.ts, 범위 project). 이미지처럼 먼저 가른다.
 // · 묶음 5 파트 2(2026-12-08): target: 'image' 갈래 — 생성 이미지를 이미지 휴지통으로(agentImageBin.ts, 범위 project). 이 갈래만 따로 읽어
 //   다른 갈래의 입력 검사·오류 글은 종전 그대로다(list_revision 은 스키마에서 필수가 아니고 갈래마다 parse 가 지킨다).
 
-import { AGENT_TRASH_RETENTION_DAYS } from '../agentTrashMark';
 import { ActionInputError, readArgs } from './agentActions';
 import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { okResult } from './agentReadShared';
 import { binnedSceneRevision, sceneListRevisionOfSession } from './agentRevision';
 import { queueRemainOf } from './agentSceneRename';
-import { PIECE_GROUP_MAX_LENGTH, PIECE_NAME_MAX_LENGTH, SCENE_DELETE_DESCRIPTION, SCENE_DELETE_MAX, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
+import {
+  PIECE_GROUP_MAX_LENGTH,
+  PIECE_NAME_MAX_LENGTH,
+  PRESET_NAME_MAX_LENGTH,
+  SCENE_DELETE_DESCRIPTION,
+  SCENE_DELETE_MAX,
+  SCENE_NAME_MAX_LENGTH,
+  WORKFLOW_TYPE_MAX_LENGTH,
+} from './agentToolDefs';
 import {
   applyEachInOrder,
   executeAsyncWrite,
@@ -54,6 +62,8 @@ import { parsePieceBinFields, runPieceBin } from './agentPieceBin';
 import type { PieceBinInput } from './agentPieceBin';
 import { IMAGE_BIN_NAMES_MAX, IMAGE_BIN_SCENES_MAX, isImageTarget, parseImageBinRequest, runImageBin } from './agentImageBin';
 import type { ImageBinInput } from './agentImageBin';
+import { isPresetBinInput, isPresetTarget, parsePresetBinRequest, runPresetBin } from './agentPresetBin';
+import type { PresetBinInput } from './agentPresetBin';
 import { IMAGE_NAME_MAX_LENGTH } from './agentImageView';
 
 export interface SceneBinInput {
@@ -65,19 +75,22 @@ export interface SceneBinInput {
 }
 
 /** delete 의 입력 — 씬 갈래(target 생략·'scene'), 프로젝트 갈래(target: 'project'), 조각 갈래(target: 'piece'), 이미지 갈래(target: 'image') */
-export type SceneDeleteInput = SceneBinInput | ProjectBinInput | PieceBinInput | ImageBinInput;
+export type SceneDeleteInput = SceneBinInput | ProjectBinInput | PieceBinInput | ImageBinInput | PresetBinInput;
 
 // ── 1. 입력 검증 ──
 
-export const SCENE_DELETE_TARGETS = ['scene', 'project', 'piece', 'image'] as const;
+export const SCENE_DELETE_TARGETS = ['scene', 'project', 'piece', 'image', 'preset', 'character_preset'] as const;
 
-export const SCENE_DELETE_TARGET_BAD = "target 은 'scene'·'project'·'piece'·'image' 중 하나여야 합니다(생략 = 'scene').";
+export const SCENE_DELETE_TARGET_BAD =
+  "target 은 'scene'·'project'·'piece'·'image'·'preset'·'character_preset' 중 하나여야 합니다(생략 = 'scene').";
 export const SCENE_DELETE_GROUP_PIECE_ONLY = "group 은 조각을 지울 때만 씁니다(target: 'piece').";
 
 /** delete 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
 export function parseBinRequest(args: unknown): SceneDeleteInput {
   // 이미지 갈래는 받는 칸이 달라 먼저 가른다(다른 갈래의 「알 수 없는 입력」 글은 종전 그대로)
   if (isImageTarget(args)) return parseImageBinRequest(args);
+  // 사전 세팅·캐릭터 프리셋 갈래도 받는 칸(workflow)이 달라 먼저 가른다
+  if (isPresetTarget(args)) return parsePresetBinRequest(args);
   const obj = readArgs(args, ['target', 'type', 'list_revision', 'names', 'group']);
   const target = obj.target;
   if (target !== undefined && target !== 'scene' && target !== 'project' && target !== 'piece') {
@@ -123,7 +136,10 @@ export const SCENE_BIN_GONE_REASON = '그사이 그 씬이 없어지거나 이�
 export const SCENE_BIN_SKIPPED_REASON = '앞 씬이 실패해 시작하지 않았습니다(그대로 있음).';
 export const SCENE_BIN_RESTORE_HINT =
   '되살리려면 trash_restore 도구(결과의 trash 의 name·revision 그대로) 또는 SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추 — 이 호출이 지운 씬 전부가 한 번에 돌아옵니다)를 쓰세요.';
-export const SCENE_BIN_RETENTION_NOTE = `에이전트가 휴지통에 넣은 씬은 자동으로 지워지지 않고, 넣은 지 ${AGENT_TRASH_RETENTION_DAYS}일 뒤 SDStudio 가 사용자에게 지울지 묻습니다.`;
+/** 씬 휴지통의 보존 일수(models/trash/trashTypes.SCENE_RETENTION_DAYS 와 같은 값 — 테스트가 대조) */
+export const SCENE_BIN_RETENTION_DAYS = 14;
+// 2026-12-12 — 에이전트가 넣은 것도 사람이 넣은 것과 같이 자동 정리된다(확인 창 없음).
+export const SCENE_BIN_RETENTION_NOTE = `씬 휴지통의 씬은 넣은 지 ${SCENE_BIN_RETENTION_DAYS}일이 지나면 SDStudio 가 이미지와 함께 자동으로 영구 삭제합니다(사람이 넣은 것과 같음). 그 전에는 trash_restore 로 되살릴 수 있습니다.`;
 export const SCENE_BIN_PARTIAL_NOTE =
   '앞에서 휴지통으로 보낸 씬은 그대로 휴지통에 있습니다(되돌리기 한 번이나 trash_restore 로 되살릴 수 있음).';
 export const SCENE_BIN_PREVIEW_REFUSED_NOTE =
@@ -411,7 +427,7 @@ export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, Agen
         minItems: 1,
         // 씬·프로젝트·조각은 SCENE_DELETE_MAX, 이미지(한 씬의 파일)는 IMAGE_BIN_NAMES_MAX — 갈래마다 parse 가 지킨다
         maxItems: Math.max(SCENE_DELETE_MAX, IMAGE_BIN_NAMES_MAX),
-        items: { type: 'string', minLength: 1, maxLength: Math.max(SCENE_NAME_MAX_LENGTH, PIECE_NAME_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH) },
+        items: { type: 'string', minLength: 1, maxLength: Math.max(SCENE_NAME_MAX_LENGTH, PIECE_NAME_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH, PRESET_NAME_MAX_LENGTH) },
       },
       group: { type: 'string', minLength: 1, maxLength: PIECE_GROUP_MAX_LENGTH },
       // 이미지 갈래(묶음 5 파트 2) — scene + names 또는 scenes(즐겨찾기 빼고 전부)
@@ -423,6 +439,8 @@ export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, Agen
         items: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
       },
       include_favorites: { type: 'boolean' },
+      // 사전 세팅 갈래(2026-12-12) — 작업 종류(생략 = 지금 고른 것)
+      workflow: { type: 'string', minLength: 1, maxLength: WORKFLOW_TYPE_MAX_LENGTH },
     },
     // list_revision 은 씬·프로젝트·조각 갈래에 필요하고 names 는 씬·프로젝트 갈래에 필요(parse 가 갈래마다 확인 — 조각 갈래는 생략 = 그룹 통째,
     // 이미지 갈래는 번호 없이 지금 목록으로 대조). 스키마의 required 는 두지 않는다
@@ -434,9 +452,13 @@ export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, Agen
   recovery: 'trash',
   // 이미지 갈래는 씬 칸을 고치지 않는다(편집 창에 열린 씬이어도 사람 화면의 이미지 삭제처럼 막지 않음)
   targetScenes: (input): readonly AgentSceneRef[] =>
-    input.target === 'project' || input.target === 'piece' || input.target === 'image' ? [] : input.names.map((name) => ({ type: input.type, name })),
+    input.target === undefined ? input.names.map((name) => ({ type: input.type, name })) : [],
   available: writerAvailable,
   describe: (input) => {
+    if (isPresetBinInput(input)) {
+      const what = input.target === 'preset' ? '사전 세팅' : '캐릭터 프리셋';
+      return input.names.length === 1 ? `「${input.names[0]}」 ${what}을 휴지통으로` : `${what} ${input.names.length}개를 휴지통으로`;
+    }
     if (input.target === 'image') {
       return input.scenes === undefined
         ? `「${input.scene}」 씬의 이미지 ${input.names.length}장을 휴지통으로`
@@ -456,7 +478,9 @@ export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, Agen
       : `${sceneKindWord(input.type)} 씬 ${input.names.length}개를 휴지통으로`;
   },
   run: (input, ctx) =>
-    input.target === 'image'
+    isPresetBinInput(input)
+      ? runPresetBin(input, ctx, false)
+      : input.target === 'image'
       ? runImageBin(input, ctx, false)
       : input.target === 'project'
       ? runProjectBin(input, ctx, false)
@@ -464,7 +488,9 @@ export const SCENE_DELETE_DEF: ActionDef<SceneDeleteInput, AgentToolResult, Agen
         ? runPieceBin(input, ctx, false)
         : executeAsyncWrite(ctx, steps(ctx, input, false), false),
   preview: (input, ctx) =>
-    input.target === 'image'
+    isPresetBinInput(input)
+      ? runPresetBin(input, ctx, true)
+      : input.target === 'image'
       ? runImageBin(input, ctx, true)
       : input.target === 'project'
       ? runProjectBin(input, ctx, true)

@@ -1,8 +1,9 @@
 // 프로젝트 조각 휴지통 — 사람 화면(2026-12-08, componenets/PieceTrashView.tsx · PieceEditor.tsx).
-//  · 휴지통 보기: 줄(그룹.조각·종류·미리보기)·안내(기한 없음)·[복원]·[영구 삭제](permanent)·[휴지통 비우기]·선택 모드
+//  · 휴지통 보기: 줄(그룹.조각·종류·남은 일수·미리보기)·안내(14일 — 2026-12-12)·[복원]·[영구 삭제](permanent)·[휴지통 비우기]·선택 모드
+//    창을 열 때 기한 정리 한 번(expireProjectJsonTrashOnOpen — 여기서는 모의, 실제 정리·미러는 trashDisplayUnify.test.tsx)
 //  · 복원 흐름: 충돌 없음 → 바로 / 충돌 → 불러오기 공용 정책 선택지 → 적용 / 덮어쓰기 → 확인 1회(trashRestored) → 적용
-//  · 조각 편집 창: 로컬 삭제 = 휴지통 갈래('trash') + deletePieceRecorded·deletePieceGroupRecorded, 전역 삭제 = 종전 그대로
-//  · [휴지통 (N)] 단추: 로컬 범위에서만(PC 도구줄·모바일 단추 줄), 전역 범위에서는 숨김
+//  · 조각 편집 창: 로컬 삭제 = 휴지통 갈래(14일 보관 문구) + deletePieceRecorded·deletePieceGroupRecorded, 전역 삭제 = 종전 그대로
+//  · [휴지통 아이콘 + 개수 배지] 휴지통 단추: 로컬 범위에서만(PC 도구줄·모바일 단추 줄), 전역 범위에서는 숨김
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
@@ -18,6 +19,8 @@ const mockAppState: any = {
   incrementModalOverlay: jest.fn(),
   decrementModalOverlay: jest.fn(),
 };
+const mockMirror = new Set<string>();
+const mockExpire = jest.fn();
 const mockUndo = {
   deletePieceRecorded: jest.fn(),
   deletePieceGroupRecorded: jest.fn(),
@@ -37,7 +40,12 @@ jest.mock('../index', () => ({
   workFlowService: {},
   backend: { writeFile: jest.fn(), publishExport: jest.fn() },
   promptService: {},
-  sessionService: { reloadPieceLibraryDB: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn() },
+  sessionService: {
+    reloadPieceLibraryDB: jest.fn(),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+    isMirror: (n: string) => mockMirror.has(n),
+  },
   globalPieceService: {
     get library() {
       return mockGlobalLibrary;
@@ -60,6 +68,7 @@ jest.mock('../pieceUndo', () => ({
   touchPieceEdit: jest.fn(),
 }));
 jest.mock('../legacy', () => ({ migratePieceLibrary: (x: any) => x }));
+jest.mock('../projectJsonTrashExpiry', () => ({ expireProjectJsonTrashOnOpen: (...a: any[]) => mockExpire(...a) }));
 jest.mock('../../componenets/TrashViews', () => ({
   formatTrashDate: () => '어제',
   EMPTY_TRASH_EXTRA: '휴지통에 있는 항목 전부입니다.',
@@ -138,8 +147,15 @@ describe('휴지통 보기 — 줄·안내·비우기', () => {
     render(<PieceTrashView session={s} onClose={() => {}} />);
     expect(container.textContent).toContain(PIECE_TRASH_VIEW_TEXT.empty);
     expect((q('[data-piece-trash-empty]') as HTMLButtonElement).disabled).toBe(true);
-    expect(container.textContent).toContain('자동으로 지워지지 않습니다');
+    expect(container.textContent).toContain('휴지통의 항목은 14일이 지나면 자동으로 영구 삭제됩니다.');
     expect(container.textContent).not.toMatch(/일 남음/);
+    // 창을 열 때 기한 정리 한 번 — 이 세션, 미러 판정은 sessionService.isMirror
+    expect(mockExpire).toHaveBeenCalledTimes(1);
+    expect(mockExpire.mock.calls[0][0]).toBe(s);
+    mockMirror.add('P');
+    expect(mockExpire.mock.calls[0][1].isMirror('P')).toBe(true);
+    expect(mockExpire.mock.calls[0][1].isMirror('Q')).toBe(false);
+    mockMirror.clear();
 
     let pi: any, gi: any;
     act(() => {
@@ -150,7 +166,7 @@ describe('휴지통 보기 — 줄·안내·비우기', () => {
     const rows = Array.from(container.querySelectorAll('[data-piece-trash-row]'));
     expect(rows.map((r) => r.getAttribute('data-piece-trash-row'))).toEqual([gi.id, pi.id]);
     expect(rowOf(pi.id).textContent).toContain('g1.a');
-    expect(rowOf(pi.id).textContent).toContain('조각 · 어제');
+    expect(rowOf(pi.id).textContent).toContain('조각 · 어제 · 곧 영구 삭제'); // 넣은 지 14일 넘음(정리는 모의라 남아 있음)
     expect(rowOf(pi.id).querySelector('[data-piece-trash-preview]')!.textContent).toBe('A1 / A2…');
     expect(rowOf(gi.id).textContent).toContain('조각그룹 · 조각 2개');
     expect(rowOf(gi.id).querySelector('[data-piece-trash-preview]')!.textContent).toBe('x, y');
@@ -350,25 +366,46 @@ describe('복원 흐름', () => {
 });
 
 describe('진입 단추', () => {
-  test('비면 「휴지통」, 있으면 「휴지통 (N)」, 누르면 보기', () => {
+  test('글자는 늘 「휴지통」, 개수는 아이콘 배지(0개면 없음)·aria-label 「휴지통, N개」, 누르면 보기', () => {
     const s = mk();
     render(<PieceTrashButton session={s} className="x" />);
     expect(q('[data-piece-trash-open]')!.textContent).toBe(' 휴지통');
+    expect(q('[data-piece-trash-open] [data-trash-count-badge]')).toBeNull();
+    expect(q('[data-piece-trash-open]')!.getAttribute('aria-label')).toBe('휴지통');
     act(() => root.unmount());
     root = createRoot(container);
     movePieceToTrash(s, 'g1', 'a');
     movePieceToTrash(s, 'g1', 'b');
     render(<PieceTrashButton session={s} className="x" />);
     const btn = q('[data-piece-trash-open]')!;
-    expect(btn.getAttribute('aria-label')).toBe('휴지통 (2)');
+    expect(btn.getAttribute('aria-label')).toBe('휴지통, 2개');
+    expect(btn.getAttribute('title')).toBe('휴지통, 2개');
+    const badge = btn.querySelector('[data-trash-count-badge]')!;
+    expect(badge.textContent).toBe('2');
+    expect(badge.className).toContain('count-badge-muted');
+    expect(badge.getAttribute('aria-hidden')).toBe('true');
+    // 글자가 보이는 단추 = 배지는 글자 오른쪽 끝에 나란히(아이콘 위가 아님)
+    expect(badge.hasAttribute('data-trash-count-inline')).toBe(true);
+    expect(badge.className).not.toContain('absolute');
+    expect(btn.querySelectorAll('[data-trash-count-badge]').length).toBe(1);
+    expect(btn.textContent).toBe(' 휴지통2');
+    expect(btn.textContent).not.toContain('(');
     act(() => Simulate.click(btn));
     expect(q('[data-piece-trash-list]')).not.toBeNull();
   });
-  test('라벨을 좁은 폭에서 숨기는 줄이면 개수를 따로 보인다', () => {
+  test('라벨을 좁은 폭에서 숨기는 줄이면 좁은 폭 = 아이콘 위 배지, 라벨이 보이는 폭 = 글자 옆 배지', () => {
     const s = mk();
     movePieceToTrash(s, 'g1', 'a');
     render(<PieceTrashButton session={s} className="x" labelClass="text-sm hidden md:inline" />);
-    expect(q('[data-piece-trash-open] .tabular-nums')!.textContent).toBe('1');
+    const badges = Array.from(container.querySelectorAll('[data-piece-trash-open] [data-trash-count-badge]')) as HTMLElement[];
+    expect(badges.map((b) => b.textContent)).toEqual(['1', '1']);
+    const onIcon = badges.find((b) => !b.hasAttribute('data-trash-count-inline'))!;
+    const inline = badges.find((b) => b.hasAttribute('data-trash-count-inline'))!;
+    expect(onIcon.className).toContain('absolute');
+    expect(onIcon.className).toContain('md:hidden');
+    expect(inline.className).toContain('hidden');
+    expect(inline.className).toContain('md:inline-flex');
+    expect(q('[data-piece-trash-open] .tabular-nums')).toBeNull();
   });
 });
 
@@ -387,7 +424,7 @@ describe('조각 편집 창 — 로컬 삭제는 휴지통, 전역 삭제는 종
     await act(async () => Simulate.click(btn));
   };
 
-  test('로컬: 휴지통 단추가 보이고, 그룹 삭제·조각 삭제 = trash 갈래 + 휴지통 함수', async () => {
+  test('로컬: 휴지통 단추가 보이고, 그룹 삭제·조각 삭제 = 휴지통 갈래(14일 보관 문구) + 휴지통 함수', async () => {
     const s = mk();
     mockAppState.curSession = s;
     await act(async () => root.render(<PieceEditor onClose={jest.fn()} />));
@@ -397,7 +434,7 @@ describe('조각 편집 창 — 로컬 삭제는 휴지통, 전역 삭제는 종
     const pieceDel = container.querySelectorAll('button[aria-label="조각 삭제"]')[0] as HTMLButtonElement;
     act(() => Simulate.click(pieceDel));
     let d = lastDialog();
-    expect(d.text).toBe('조각 "a"을(를) 삭제할까요?\n휴지통으로 이동됩니다. 휴지통에서 복원할 수 있습니다.');
+    expect(d.text).toBe('조각 "a"을(를) 삭제할까요?\n휴지통으로 이동되어 14일 동안 복원할 수 있습니다.');
     expect(d.danger).toBe(true);
     expect(d.confirmText).toBe('삭제');
     mockUndo.deletePieceRecorded.mockReturnValueOnce({ id: 'x' });
@@ -407,7 +444,7 @@ describe('조각 편집 창 — 로컬 삭제는 휴지통, 전역 삭제는 종
     // 그룹 삭제
     act(() => Simulate.click(findToolbarBtn('그룹 삭제')!));
     d = lastDialog();
-    expect(d.text).toBe('조각그룹 "g1"을(를) 삭제할까요?\n휴지통으로 이동됩니다. 휴지통에서 복원할 수 있습니다.');
+    expect(d.text).toBe('조각그룹 "g1"을(를) 삭제할까요?\n휴지통으로 이동되어 14일 동안 복원할 수 있습니다.');
     expect(d.danger).toBe(true);
     mockUndo.deletePieceGroupRecorded.mockReturnValueOnce({ id: 'y' });
     await act(async () => d.callback());

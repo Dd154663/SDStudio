@@ -1,7 +1,6 @@
 // 휴지통 서비스의 바닥 층 — 상태(data·loaded·imageMetaQueue)와 trash.json 읽기·쓰기.
 import { backend } from '..';
 import { persistService } from '../PersistenceService';
-import { normalizeAgentImageIndex } from '../agentTrashMark';
 import { TRASH_FILE, KeyedSerialQueue } from './trashTypes';
 import type { TrashData } from './trashTypes';
 
@@ -26,9 +25,8 @@ export class TrashCore extends EventTarget {
         scenes: parsed.scenes || {},
         projects: parsed.projects || {},
       };
-      // 색인은 있을 때만 싣는다(없으면 키 자체를 만들지 않아 다시 쓴 trash.json 이 예전과 같다).
-      const index = normalizeAgentImageIndex(parsed.agentImageScenes);
-      if (index.length > 0) this.data.agentImageScenes = index;
+      // 옛 에이전트 표시 색인(agentImageScenes, 2026-12-02 ~ 12-12)은 싣지 않는다 — 다음 저장 때 키가 떨어진다.
+      // 그 색인을 쓰던 구버전은 자동 정리 순회로 다시 채우므로 주고받아도 해가 없다.
     } catch (e) {
       this.data = { scenes: {}, projects: {} };
       if (!(e instanceof SyntaxError)) {
@@ -41,6 +39,8 @@ export class TrashCore extends EventTarget {
       }
     }
     this.loaded = true;
+    // 읽기 전에 그려진 휴지통 개수 배지가 다시 세도록 알린다(2026-12-12 — 듣는 쪽은 화면 표시뿐)
+    this.dispatchEvent(new CustomEvent('trash-updated'));
   }
 
   async saveTrash(): Promise<void> {
