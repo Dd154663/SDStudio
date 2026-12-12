@@ -1102,7 +1102,7 @@ async function imageViewRun(input: ImageViewInput, deps: AgentReadDeps, signal?:
 }
 
 export const IMAGE_VIEW_DESCRIPTION =
-  '열린 프로젝트의 생성 이미지 보기. 시트로 먼저 보고, single은 사용자가 자세히 보라고 했거나 시트로 부족할 때만(작은 칸은 손·눈 등 세부가 안 보임).\nsheet(기본): 번호 붙은 칸에 여러 장을 모은 시트, 한 호출에 4장까지(더 있으면 nextOffset을 offset으로). pick(생략 = recent) 또는 names(씬 하나), 씬마다 count장(기본 12)이나 all. per_sheet = 시트당 최대 칸(적을수록 선명, 넘치면 고르게 나눔). 씬이 여럿이면 칸마다 씬 이름. 칸 번호는 그 호출에서만 통하니 파일 이름으로 가리킬 것\nreference(sheet만): 시트마다 첫 칸 REF의 기준 이미지. {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index}(공용 설정에 붙은 캐릭터 레퍼런스·바이브). 사용자가 기준을 주지 않았으면 붙은 것을 쓰거나 생성 이미지에서 직접 선택(보통 default 씬)\nsingle: names(8장까지)를 한 장씩 size px로\ninfo: 그림 없이 생성 설정만';
+  '열린 프로젝트의 생성 이미지 보기. 시트로 먼저 보고, single은 사용자가 자세히 보라고 했거나 시트로 부족할 때만(작은 칸은 손·눈 등 세부가 안 보임).\nsheet(기본): 번호 붙은 칸에 여러 장을 모은 시트, 한 호출에 시트 4장까지(더 있으면 nextOffset을 offset으로). pick(생략 = recent) 또는 names(씬 하나), 씬마다 count장(기본 12)이나 all. per_sheet = 시트당 최대 칸(적을수록 선명, 넘치면 고르게 나눔). 씬이 여럿이면 칸마다 씬 이름. 칸 번호는 그 호출에서만 통하니 파일 이름으로 가리킬 것\nreference(sheet만): 시트마다 첫 칸 REF의 기준 이미지. {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index}(공용 설정에 붙은 캐릭터 레퍼런스·바이브). 사용자가 기준을 주지 않았으면 붙은 것을 쓰거나 생성 이미지에서 직접 선택(보통 default 씬)\nsingle: names(8장까지)를 한 장씩 size px로\ninfo: 그림 없이 생성 설정만';
 
 /** mode 속성 설명(도구 설명 600자가 차서 새 모드는 여기에 — 100자 이하) */
 export const IMAGE_VIEW_SOURCE_NOTE =

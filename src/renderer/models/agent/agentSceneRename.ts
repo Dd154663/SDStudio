@@ -441,7 +441,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneRenameInput) {
 // ── 4. 행동 정의 ──
 
 export const SCENE_RENAME_DESCRIPTION =
-  '씬 이름 변경(한 종류, 하나씩 차례로). 그 씬의 이미지 폴더도 새 이름으로 옮김. listRevision과 씬별 revision은 먼저 scene_read로 읽을 것.';
+  '씬 이름 변경(한 종류, 하나씩 차례로). 그 씬의 이미지 폴더도 새 이름으로 옮김. 되돌리기는 이름마다. listRevision과 씬별 revision은 먼저 scene_read로 읽을 것.';
 
 export const SCENE_RENAME_DEF: ActionDef<SceneRenameInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_rename',

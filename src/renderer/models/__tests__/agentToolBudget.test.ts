@@ -217,4 +217,13 @@ describe('도구 설명 문체', () => {
     expect(d('project_open')).toContain('다시 읽을 것');
     for (const name of ['delete', 'queue_run']) expect(d(name)).toContain('「전체 허용」');
   });
+
+  test('전후 대조에서 고친 것 — type은 최상위·시트 4장·빼기의 all 범위·되돌리기 예외', () => {
+    const d = (name: string) => tools.find((t) => t.name === name).description as string;
+    expect(d('trash_restore')).toContain('image: 최상위 type과 items마다 scene·name·trashedAt');
+    expect(d('image_view')).toContain('한 호출에 시트 4장까지');
+    expect(d('queue_edit')).toContain('scenes 또는 all: true(그 type의 전부)');
+    expect(d('scene_rename')).toContain('되돌리기는 이름마다');
+    expect(d('trash_restore')).toContain('되돌리기는 씬마다');
+  });
 });

@@ -836,7 +836,7 @@ async function runQueueEdit(input: QueueEditInput, ctx: ActionContext<AgentReadD
 // ── 7. 행동 정의 ──
 
 export const QUEUE_EDIT_DESCRIPTION =
-  `생성 예약 넣기·빼기. 생성은 시작하지 않음(시작은 queue_run 또는 사용자가 SDStudio에서). op add: scenes 또는 all: true(그 type의 씬 전부) 중 하나와 count(씬마다 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX}장). 장 수 = 조합 수 × count × 부스트 배수. 사용자가 승인하지 않은 에이전트 예약과 합쳐 ${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류하며, 사용자가 SDStudio에서 승인해야 들어감. 이때 다시 부르지 말고 사용자에게 알릴 것. 넣을 수 없는 씬은 결과에 사유와 함께 빠짐. op remove: 이 도구로 넣은 예약만 뺌(사용자가 넣은 예약은 그대로), scenes 또는 all: true.`;
+  `생성 예약 넣기·빼기. 생성은 시작하지 않음(시작은 queue_run 또는 사용자가 SDStudio에서). op add: scenes 또는 all: true(그 type의 씬 전부) 중 하나와 count(씬마다 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX}장). 장 수 = 조합 수 × count × 부스트 배수. 사용자가 승인하지 않은 에이전트 예약과 합쳐 ${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류하며, 사용자가 SDStudio에서 승인해야 들어감. 이때 다시 부르지 말고 사용자에게 알릴 것. 넣을 수 없는 씬은 결과에 사유와 함께 빠짐. op remove: 이 도구로 넣은 예약만 뺌(사용자가 넣은 예약은 그대로), scenes 또는 all: true(그 type의 전부).`;
 
 export const QUEUE_EDIT_DEF: ActionDef<QueueEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'queue_edit',
