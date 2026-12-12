@@ -1888,6 +1888,14 @@ export class SessionService extends ResourceSyncService<Session> {
   private async migrateRenameSidecars(oldName: string, newName: string) {
     // 실행 중 예약의 씬 통계 키 이관 — 안 하면 씬 카드 예약 배지가 0으로 사라짐
     taskQueueService.onRenameProject(oldName, newName);
+    // 메모리의 이미지 목록 키 이관(2026-12-12) — 안 하면 열려 있던 프로젝트의 이미지 수가 0 으로 보임.
+    // 불러온 프로젝트의 이름이 이미 새 이름이면(신 배치) 여기서 화면에 알리고, 아니면(구 배치) 이름을 맞추는 호출부가 알린다.
+    const renamedInstance = this.entries.get(newName)?.instance;
+    imageService.onRenameProjectKeys(
+      oldName,
+      newName,
+      renamedInstance && renamedInstance.name === newName ? renamedInstance : undefined,
+    );
     // 이하 메타데이터 마이그레이션 (이름변경은 이미 완료)
     if (this.favorites.has(oldName)) {
       this.favorites.delete(oldName);

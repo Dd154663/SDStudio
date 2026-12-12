@@ -598,6 +598,29 @@ export class ImageService extends EventTarget {
     return moved;
   }
 
+  // 프로젝트 이름 변경 뒤 메모리의 이미지 목록(images·inpaints)을 새 이름 아래로 옮긴다(2026-12-12).
+  // 목록은 프로젝트 이름이 키라, 옮기지 않으면 열려 있던 프로젝트의 이미지 수가 다시 읽을 때까지 0 으로 보인다
+  // (파일은 그대로 — 구 배치는 onRenameSession 이 폴더를 옮기고, 신 배치는 물리 폴더가 불변).
+  // 새 이름 아래에 남아 있던 목록은 예전에 그 이름을 쓰던 다른 프로젝트의 것이므로 덮는다.
+  // session 을 주면(= 이름이 이미 새 이름으로 맞춰진 불러온 프로젝트) 화면이 다시 읽도록 알린다.
+  onRenameProjectKeys(oldName: string, newName: string, session?: Session) {
+    if (oldName !== newName) {
+      for (const target of [this.images, this.inpaints]) {
+        if (!(oldName in target)) continue;
+        target[newName] = target[oldName];
+        delete target[oldName];
+      }
+    }
+    if (session) this.notifyProjectLists(session);
+  }
+
+  /** 이 프로젝트의 이미지 목록을 화면이 다시 읽게 한다(목록 자체는 건드리지 않음). */
+  notifyProjectLists(session: Session) {
+    this.dispatchEvent(
+      new CustomEvent('updated', { detail: { batch: true, session } }),
+    );
+  }
+
   async onRenameSession(oldName: string, newName: string) {
     const cache = this.cache.cache;
     const toDelete = [];
