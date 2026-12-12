@@ -13,6 +13,7 @@ import { createContext,
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import Denque from 'denque';
 import {
   FaBook,
@@ -1065,6 +1066,8 @@ interface EditTextAreaProps {
   closeAutoComplete: () => void;
   /** 찾기 모드를 편집기 밖에서 끝냈을 때 「칸을 떠났는가」 다시 확인(모바일 칩 — 가중치 공백 확인 등). */
   onExternalLeave?: () => void;
+  /** PC 편집기: 오른쪽 아이콘 띠를 비우지 않는다(아이콘이 칸 밖 자리에 있을 때 — PromptIconHostContext). */
+  noIconBand?: boolean;
 }
 
 interface EditTextAreaRef {
@@ -1096,6 +1099,7 @@ const EmulatedEditTextArea = observer(
         onEnter,
         onEsc,
         closeAutoComplete,
+        noIconBand,
       }: EditTextAreaProps,
       ref: any,
     ) => {
@@ -1253,9 +1257,11 @@ const EmulatedEditTextArea = observer(
         <>
           <div ref={containerRef} className="overflow-auto h-full">
             <div
-              // pr = 오른쪽 아이콘 띠(아이콘 1em + mr-1)만큼 글자 금지 여백 — 세로로 쌓인 아이콘이 글자를 가리지 않게(2026-11-22, PC 전용 편집기)
+              // pr = 오른쪽 아이콘 띠(아이콘 1em + mr-1)만큼 글자 금지 여백 — 세로로 쌓인 아이콘이 글자를 가리지 않게(2026-11-22, PC 전용 편집기).
+              // 아이콘이 칸 밖 자리에 있으면(noIconBand — 조합 셀, 2026-12-12) 띠를 비우지 않는다.
               className={
-                'w-full min-h-full focus:outline-0 whitespace-pre-wrap align-middle pr-[calc(1em+0.5rem)]'
+                'w-full min-h-full focus:outline-0 whitespace-pre-wrap align-middle' +
+                (noIconBand ? '' : ' pr-[calc(1em+0.5rem)]')
               }
               ref={editorRef}
               contentEditable={disabled ? 'false' : 'true'}
@@ -1649,6 +1655,13 @@ export const PromptAccessorySlotContext = createContext<
   ((node: React.ReactNode) => void) | null
 >(null);
 
+/**
+ * PC 아이콘 띠([크게 편집][돋보기][작가])를 칸 밖 자리에 그리기 위한 자리(2026-12-12 사용자 결정 — 조합 셀).
+ * 좁은 칸에서는 오른쪽 글자 금지 띠가 폭을 많이 차지하므로, 공급자가 자리(요소)를 주면 아이콘을 그 자리에 가로로 그리고
+ * 칸 안의 띠는 비우지 않는다. 「크게 편집」 창이 열린 동안과 모바일은 종전 그대로 칸 안. 공급자가 없으면 종전 그대로.
+ */
+export const PromptIconHostContext = createContext<HTMLElement | null>(null);
+
 const PromptEditTextArea = observer(
   ({
     value,
@@ -1683,6 +1696,9 @@ const PromptEditTextArea = observer(
     const curWordRef = useLatest(curWord);
     const [fullScreen, setFullScreen] = useState(false);
     const accessorySlot = useContext(PromptAccessorySlotContext);
+    // 아이콘을 칸 밖 자리에 그리는가(PC·자리 있음·크게 편집 창이 아닐 때)
+    const iconHost = useContext(PromptIconHostContext);
+    const iconHosted = !isMobile && !!iconHost && !fullScreen;
     // 모바일 「탭=확장 창」(클래식 동작). 자체 집중 모드가 있는 곳(V2 시트·PromptFocusShell·씬 편집 창)은 false 로 감싼다.
     const autoExpand = useContext(PromptAutoExpandContext);
     // 커서가 놓인 구획이 작가 태그면 그 이름(접두 제거). 「작가 라이브러리」 버튼이 라벨 줄 슬롯(있으면) 또는 편집기 오른쪽 위에 뜬다(2026-09-26).
@@ -1716,7 +1732,9 @@ const PromptEditTextArea = observer(
       const ro = new ResizeObserver(measure);
       ro.observe(root);
       return () => ro.disconnect();
-    }, [iconCount, fullScreen]);
+    }, [iconCount, fullScreen, iconHosted]);
+    // 칸 밖 자리에서는 항상 가로
+    const iconColumn = iconHosted ? false : iconStack;
     const caretTimer = useRef<number | null>(null);
     const caretSeq = useRef(0);
     const refreshCaretArtist = () => {
@@ -1968,13 +1986,13 @@ const PromptEditTextArea = observer(
       </button>
     );
     // PC 세로 쌓기 때의 작가 버튼 — 이름 알약 대신 아이콘 하나(오른쪽 띠 폭 안에 들어가게). 이름은 title·aria-label 로.
-    const artistStackButton = (name: string) => (
+    const artistStackButton = (name: string, cls = 'mr-1') => (
       <button
         type="button"
         data-caret-artist-btn
         title={`작가 라이브러리에서 「${name}」 열기`}
         aria-label={`작가 라이브러리에서 ${name} 열기`}
-        className="text-link opacity-90 hover:opacity-100 mr-1"
+        className={'text-link opacity-90 hover:opacity-100 ' + cls}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => {
           e.stopPropagation();
@@ -2007,7 +2025,7 @@ const PromptEditTextArea = observer(
             if (!disabled) setFullScreen(!fullScreen);
           }}
           // 색 = --c-icon-text, 평소 0.85·hover 1(UI 정돈 그룹 1 — 종전 gray-500/slate-400 에 opacity-50 이라 잘 안 보였다)
-          className="text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100 mr-1 mt-1"
+          className={'text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100' + (iconHosted ? '' : ' mr-1 mt-1')}
         >
           {!fullScreen ? <FaExpand></FaExpand> : <FaTimes></FaTimes>}
         </button>
@@ -2062,53 +2080,62 @@ const PromptEditTextArea = observer(
           ) : (
             // PC: 오른쪽 띠에 세로로 [크게 편집][돋보기][작가](DOM 순서도 이 순서). 칸이 낮으면 이 칸만
             // flex-row-reverse 로 종전 가로 모습 [작가][돋보기][크게 편집]. leading-none = 아이콘 높이를 1em 으로 줄여 낮은 칸에서도 쌓이게.
-            <div
-              ref={iconBoxRef}
-              data-prompt-icon-column={iconStack ? 'stack' : 'row'}
-              className={
-                'absolute right-0 top-0 z-10 flex leading-none ' +
-                (iconStack
-                  ? 'flex-col items-center gap-0.5'
-                  : 'flex-row-reverse items-center gap-1')
-              }
-            >
-              {expandButton}
-              <Tooltip content="이 칸에서 찾기">
-                <button
-                  type="button"
-                  data-prompt-find-toggle
-                  aria-label="이 칸에서 찾기"
-                  aria-pressed={findOpen}
-                  // 편집기의 선택·포커스를 지킨다(고른 글자를 찾는 말로 넣기 위해). 비활성 칸에서도 열린다(찾기만).
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (findOpenRef.current) closeFind(true);
-                    else openFind();
-                  }}
-                  // 크게 편집 버튼과 같은 색 규칙, 열려 있는 동안은 켜짐 색(--c-focus-ring)
+            // 칸 밖 자리(PromptIconHostContext)가 있으면 같은 아이콘을 그 자리에 가로로 그린다("host" — 여백 클래스 없음).
+            (() => {
+              const column = (
+                <div
+                  ref={iconBoxRef}
+                  data-prompt-icon-column={iconHosted ? 'host' : iconColumn ? 'stack' : 'row'}
                   className={
-                    (findOpen
-                      ? 'text-[color:var(--c-focus-ring)] opacity-100'
-                      : 'text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100') +
-                    // 세로 = 크게 편집과 같은 띠(mr-1), 가로 = 종전(mt-1)
-                    (iconStack ? ' mr-1' : ' mt-1')
+                    (iconHosted ? 'flex leading-none ' : 'absolute right-0 top-0 z-10 flex leading-none ') +
+                    (iconColumn
+                      ? 'flex-col items-center gap-0.5'
+                      : 'flex-row-reverse items-center gap-1')
                   }
                 >
-                  <FaSearch></FaSearch>
-                </button>
-              </Tooltip>
-              {caretArtist &&
-                !accessorySlot &&
-                (iconStack
-                  ? artistStackButton(caretArtist)
-                  : artistButton(caretArtist, 'mt-1'))}
-            </div>
+                  {expandButton}
+                  <Tooltip content="이 칸에서 찾기">
+                    <button
+                      type="button"
+                      data-prompt-find-toggle
+                      aria-label="이 칸에서 찾기"
+                      aria-pressed={findOpen}
+                      // 편집기의 선택·포커스를 지킨다(고른 글자를 찾는 말로 넣기 위해). 비활성 칸에서도 열린다(찾기만).
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (findOpenRef.current) closeFind(true);
+                        else openFind();
+                      }}
+                      // 크게 편집 버튼과 같은 색 규칙, 열려 있는 동안은 켜짐 색(--c-focus-ring)
+                      className={
+                        (findOpen
+                          ? 'text-[color:var(--c-focus-ring)] opacity-100'
+                          : 'text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100') +
+                        // 세로 = 크게 편집과 같은 띠(mr-1), 가로 = 종전(mt-1), 칸 밖 자리 = 여백 없음
+                        (iconHosted ? '' : iconColumn ? ' mr-1' : ' mt-1')
+                      }
+                    >
+                      <FaSearch></FaSearch>
+                    </button>
+                  </Tooltip>
+                  {caretArtist &&
+                    !accessorySlot &&
+                    (iconHosted
+                      ? artistStackButton(caretArtist, '')
+                      : iconColumn
+                        ? artistStackButton(caretArtist)
+                        : artistButton(caretArtist, 'mt-1'))}
+                </div>
+              );
+              return iconHosted && iconHost ? createPortal(column, iconHost) : column;
+            })()
           )}
           <EditTextAreaImpl
             ref={editorRef}
             value={value}
             disabled={disabled}
+            noIconBand={iconHosted}
             highlight={highlight}
             onUpdated={onUpdated}
             history={historyRef.current}

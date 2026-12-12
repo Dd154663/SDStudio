@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { FaChevronDown, FaChevronUp, FaTimes } from 'react-icons/fa';
+import Tooltip from './Tooltip';
 import {
   findPromptMatches,
   isBlockedExactReplacement,
@@ -307,6 +308,15 @@ export function promptFindBarWidth(viewWidth: number): number {
 
 const iconBtn = 'icon-button icon-only flex-none w-7 h-7 flex items-center justify-center';
 
+/**
+ * 검색 줄 버튼의 설명(2026-12-12 사용자 지적 — 브라우저 기본 title 은 앱 툴팁 모양이 아니고 한 줄로 길게 늘어졌다).
+ * 앱 툴팁(Tooltip)으로 띄우고, 첫 줄 = 이름, 그 아래 설명을 문장마다 줄을 바꾼다.
+ */
+export function promptFindTip(name: string, hint?: string): string {
+  const lines = (text: string) => text.replace(/\. /g, '.\n');
+  return hint ? name + '\n' + lines(hint) : lines(name);
+}
+
 /** 켜진 토글(대소문자 구분·정확 일치·주석도 검색 공용 — 색 단추가 아니라 테두리·글자색만) */
 const TOGGLE_ON_STYLE: React.CSSProperties = {
   color: 'var(--c-focus-ring)',
@@ -435,77 +445,83 @@ export const PromptFindBar = React.forwardRef<
         >
           {finder.countLabel}
         </span>
-        <button
-          type="button"
-          className={iconBtn}
-          aria-label="이전 일치"
-          title="이전 일치"
-          disabled={finder.matches.length === 0}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={finder.prev}
-        >
-          <FaChevronUp size={12} />
-        </button>
-        <button
-          type="button"
-          className={iconBtn}
-          aria-label="다음 일치"
-          title="다음 일치"
-          disabled={finder.matches.length === 0}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={finder.next}
-        >
-          <FaChevronDown size={12} />
-        </button>
-        <button
-          type="button"
-          className={iconBtn + ' text-xs font-semibold'}
-          aria-label="대소문자 구분"
-          title="대소문자 구분"
-          aria-pressed={finder.caseSensitive}
-          data-prompt-find-case
-          style={finder.caseSensitive ? TOGGLE_ON_STYLE : undefined}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={finder.toggleCase}
-        >
-          Aa
-        </button>
-        <button
-          type="button"
-          className={iconBtn + ' text-xs font-semibold'}
-          aria-label="정확 일치"
-          title={'정확 일치 — ' + PROMPT_FIND_EXACT_HINT}
-          aria-pressed={finder.exact}
-          data-prompt-find-exact
-          style={finder.exact ? TOGGLE_ON_STYLE : undefined}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={finder.toggleExact}
-        >
-          정확
-        </button>
-        <button
-          type="button"
-          className={iconBtn + ' text-xs font-semibold'}
-          aria-label="주석도 검색"
-          title={'주석도 검색 — ' + PROMPT_FIND_COMMENTS_HINT}
-          aria-pressed={finder.includeComments}
-          data-prompt-find-comments
-          style={finder.includeComments ? TOGGLE_ON_STYLE : undefined}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={finder.toggleComments}
-        >
-          주석
-        </button>
-        <button
-          type="button"
-          className={iconBtn}
-          aria-label="찾기 닫기"
-          title="찾기 닫기"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={onClose}
-        >
-          <FaTimes size={12} />
-        </button>
+        <Tooltip placement="top" content="이전 일치">
+          <button
+            type="button"
+            className={iconBtn}
+            aria-label="이전 일치"
+            disabled={finder.matches.length === 0}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={finder.prev}
+          >
+            <FaChevronUp size={12} />
+          </button>
+        </Tooltip>
+        <Tooltip placement="top" content="다음 일치">
+          <button
+            type="button"
+            className={iconBtn}
+            aria-label="다음 일치"
+            disabled={finder.matches.length === 0}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={finder.next}
+          >
+            <FaChevronDown size={12} />
+          </button>
+        </Tooltip>
+        <Tooltip placement="top" content="대소문자 구분">
+          <button
+            type="button"
+            className={iconBtn + ' text-xs font-semibold'}
+            aria-label="대소문자 구분"
+            aria-pressed={finder.caseSensitive}
+            data-prompt-find-case
+            style={finder.caseSensitive ? TOGGLE_ON_STYLE : undefined}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={finder.toggleCase}
+          >
+            Aa
+          </button>
+        </Tooltip>
+        <Tooltip placement="top" content={promptFindTip('정확 일치', PROMPT_FIND_EXACT_HINT)}>
+          <button
+            type="button"
+            className={iconBtn + ' text-xs font-semibold'}
+            aria-label="정확 일치"
+            aria-pressed={finder.exact}
+            data-prompt-find-exact
+            style={finder.exact ? TOGGLE_ON_STYLE : undefined}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={finder.toggleExact}
+          >
+            정확
+          </button>
+        </Tooltip>
+        <Tooltip placement="top" content={promptFindTip('주석도 검색', PROMPT_FIND_COMMENTS_HINT)}>
+          <button
+            type="button"
+            className={iconBtn + ' text-xs font-semibold'}
+            aria-label="주석도 검색"
+            aria-pressed={finder.includeComments}
+            data-prompt-find-comments
+            style={finder.includeComments ? TOGGLE_ON_STYLE : undefined}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={finder.toggleComments}
+          >
+            주석
+          </button>
+        </Tooltip>
+        <Tooltip placement="top" content="찾기 닫기">
+          <button
+            type="button"
+            className={iconBtn}
+            aria-label="찾기 닫기"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onClose}
+          >
+            <FaTimes size={12} />
+          </button>
+        </Tooltip>
       </div>
       {!finder.readOnly && (
         <div className="flex items-center gap-1" data-prompt-find-replace-row>
@@ -524,26 +540,34 @@ export const PromptFindBar = React.forwardRef<
               })
             }
           />
-          <button
-            type="button"
-            className="round-button btn-neutral flex-none text-xs px-2 py-1"
-            disabled={finder.index < 0 || finder.replaceBlocked}
-            title={finder.replaceBlocked ? PROMPT_FIND_EXACT_EMPTY_HINT : undefined}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void finder.replaceOne()}
-          >
-            바꾸기
-          </button>
-          <button
-            type="button"
-            className="round-button btn-neutral flex-none text-xs px-2 py-1"
-            disabled={finder.matches.length === 0 || finder.replaceBlocked}
-            title={finder.replaceBlocked ? PROMPT_FIND_EXACT_EMPTY_HINT : undefined}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void finder.replaceAll()}
-          >
-            모두 바꾸기
-          </button>
+          {/* 막힌 동안의 안내 — 꺼진 버튼은 마우스 이벤트를 받지 않으므로 감싼 span 이 대신 받는다 */}
+          <Tooltip placement="top" content={finder.replaceBlocked ? promptFindTip(PROMPT_FIND_EXACT_EMPTY_HINT) : ''}>
+            <span className="flex-none inline-flex">
+              <button
+                type="button"
+                className="round-button btn-neutral text-xs px-2 py-1 disabled:pointer-events-none"
+                disabled={finder.index < 0 || finder.replaceBlocked}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void finder.replaceOne()}
+              >
+                바꾸기
+              </button>
+            </span>
+          </Tooltip>
+          {/* 막힌 동안의 안내 — 꺼진 버튼은 마우스 이벤트를 받지 않으므로 감싼 span 이 대신 받는다 */}
+          <Tooltip placement="top" content={finder.replaceBlocked ? promptFindTip(PROMPT_FIND_EXACT_EMPTY_HINT) : ''}>
+            <span className="flex-none inline-flex">
+              <button
+                type="button"
+                className="round-button btn-neutral text-xs px-2 py-1 disabled:pointer-events-none"
+                disabled={finder.matches.length === 0 || finder.replaceBlocked}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void finder.replaceAll()}
+              >
+                모두 바꾸기
+              </button>
+            </span>
+          </Tooltip>
         </div>
       )}
     </div>

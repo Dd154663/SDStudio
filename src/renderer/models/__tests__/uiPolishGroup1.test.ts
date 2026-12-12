@@ -134,7 +134,7 @@ describe('⑤ 흐려 안 보이던 세 자리', () => {
   });
   test('프롬프트 칸 「크게 편집」 = --c-icon-text·평소 0.85·hover 1', () => {
     const src = read('PromptEditTextArea.tsx');
-    expect(src).toContain('className="text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100 mr-1 mt-1"');
+    expect(src).toContain("className={'text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100' + (iconHosted ? '' : ' mr-1 mt-1')}");
     expect(src).not.toContain('dark:text-slate-400 dark:hover:text-slate-300 opacity-50');
   });
 });

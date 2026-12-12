@@ -3,6 +3,8 @@ import path from 'path';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import PromptEditTextArea from '../../componenets/PromptEditTextArea';
 import { backStackService } from '../BackStackService';
+import { promptFindTip } from '../../componenets/PromptFindBar';
+import { PROMPT_FIND_EXACT_HINT } from '../promptFind';
 
 jest.mock('../index', () => ({
   isMobile: false,
@@ -193,23 +195,36 @@ describe('이 칸에서 찾기·바꾸기(PC 검색 줄)', () => {
     await waitFor(() => expect(count()).toBe('3 / 3'));
   });
 
-  test('「정확 일치」·「주석도 검색」 토글 — 대소문자 토글과 같은 줄·같은 모양, 처음 값(끔·켬)은 열 때마다', () => {
+  test('「정확 일치」·「주석도 검색」 토글 — 대소문자 토글과 같은 줄·같은 모양, 처음 값(끔·켬)은 열 때마다', async () => {
     const { toggle } = setup({ value: 'smile, light smile, ##smile##, smiley' });
     open(toggle);
     const exact = document.querySelector('[data-prompt-find-exact]') as HTMLButtonElement;
     const comments = document.querySelector('[data-prompt-find-comments]') as HTMLButtonElement;
     const caseBtn = document.querySelector('[data-prompt-find-case]') as HTMLButtonElement;
     // 같은 줄(같은 부모), 대소문자 토글 바로 뒤에 차례로, 같은 class
-    expect(exact.parentElement).toBe(caseBtn.parentElement);
-    const row = Array.from(caseBtn.parentElement!.querySelectorAll('button'));
+    // (버튼마다 앱 툴팁의 display:contents 감싸개가 있어 한 단계 위가 같은 줄)
+    expect(exact.parentElement!.className).toBe('contents');
+    expect(exact.parentElement!.parentElement).toBe(caseBtn.parentElement!.parentElement);
+    const row = Array.from(caseBtn.parentElement!.parentElement!.querySelectorAll('button'));
     expect(row.indexOf(exact)).toBe(row.indexOf(caseBtn) + 1);
     expect(row.indexOf(comments)).toBe(row.indexOf(caseBtn) + 2);
     expect(exact.className).toBe(caseBtn.className);
     expect(comments.className).toBe(caseBtn.className);
     expect(exact.getAttribute('aria-label')).toBe('정확 일치');
     expect(comments.getAttribute('aria-label')).toBe('주석도 검색');
-    expect(exact.title).toContain('쉼표로 나눈 태그 하나가 통째로 같을 때만 찾습니다');
-    expect(comments.title).toContain('주석(##…##) 안도 찾습니다');
+    // 설명은 브라우저 기본 title 이 아니라 앱 툴팁 — 첫 줄 이름, 아래에 문장마다 한 줄
+    expect(exact.title).toBe('');
+    expect(comments.title).toBe('');
+    expect(promptFindTip('정확 일치', PROMPT_FIND_EXACT_HINT)).toBe(
+      '정확 일치\n쉼표로 나눈 태그 하나가 통째로 같을 때만 찾습니다.\n앞뒤 공백과 강조 괄호·가중치는 무시합니다.',
+    );
+    fireEvent.mouseEnter(exact);
+    await waitFor(() => expect(document.body.textContent).toContain('쉼표로 나눈 태그 하나가 통째로 같을 때만 찾습니다.'));
+    expect(document.querySelector('.tooltip-animate')!.textContent).toContain('정확 일치\n쉼표로');
+    fireEvent.mouseLeave(exact);
+    fireEvent.mouseEnter(comments);
+    await waitFor(() => expect(document.body.textContent).toContain('주석(##…##) 안도 찾습니다.'));
+    fireEvent.mouseLeave(comments);
     expect(exact.getAttribute('aria-pressed')).toBe('false');
     expect(comments.getAttribute('aria-pressed')).toBe('true');
 
@@ -237,9 +252,13 @@ describe('이 칸에서 찾기·바꾸기(PC 검색 줄)', () => {
     fireEvent.click(document.querySelector('[data-prompt-find-exact]')!);
     expect(count()).toBe('1 / 2');
     const buttons = () => Array.from(document.querySelectorAll('[data-prompt-find-replace-row] button')) as HTMLButtonElement[];
-    // 빈 바꿀 말 — 막음(안내는 title)
+    // 빈 바꿀 말 — 막음(안내는 앱 툴팁 — 꺼진 버튼 대신 감싼 span 이 마우스를 받는다)
     expect(buttons().every((b) => b.disabled)).toBe(true);
-    expect(buttons()[0].title).toContain('빈 값으로 바꿀 수 없습니다');
+    expect(buttons()[0].title).toBe('');
+    expect(buttons()[0].className).toContain('disabled:pointer-events-none');
+    fireEvent.mouseEnter(buttons()[0].parentElement!);
+    await waitFor(() => expect(document.body.textContent).toContain('빈 값으로 바꿀 수 없습니다'));
+    fireEvent.mouseLeave(buttons()[0].parentElement!);
     const rep = document.querySelector('[data-prompt-find-replacement]') as HTMLInputElement;
     fireEvent.change(rep, { target: { value: 'grin' } });
     expect(buttons().every((b) => !b.disabled)).toBe(true);

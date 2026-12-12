@@ -2,8 +2,9 @@
 // 칸이 낮으면 그 칸만 종전 가로, 모바일 아이콘 줄은 그대로.
 import fs from 'fs';
 import path from 'path';
-import { render } from '@testing-library/react';
-import PromptEditTextArea from '../../componenets/PromptEditTextArea';
+import React from 'react';
+import { act, render } from '@testing-library/react';
+import PromptEditTextArea, { PromptIconHostContext } from '../../componenets/PromptEditTextArea';
 import { fitsPromptIconStack } from '../promptEditIcons';
 
 jest.mock('../index', () => ({
@@ -114,7 +115,70 @@ describe('모바일 아이콘 줄 불변', () => {
     expect(m).not.toBeNull();
     // 크게 편집 버튼 자체의 클래스는 종전 그대로(모바일·PC 공용)
     expect(SRC).toContain(
-      'className="text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100 mr-1 mt-1"',
+      "className={'text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100' + (iconHosted ? '' : ' mr-1 mt-1')}",
     );
+  });
+});
+
+// 칸 밖 자리(2026-12-12, 조합 셀): 공급자가 자리를 주면 아이콘을 그 자리에 가로로 그리고 칸 안의 띠는 비우지 않는다.
+describe('아이콘을 칸 밖 자리에', () => {
+  const Cell = () => {
+    const [host, setHost] = React.useState<HTMLElement | null>(null);
+    return (
+      <div>
+        <span ref={setHost} data-test-host="" />
+        <div data-test-box="">
+          <PromptIconHostContext.Provider value={host}>
+            <PromptEditTextArea value="cat" onChange={jest.fn()} />
+          </PromptIconHostContext.Provider>
+        </div>
+      </div>
+    );
+  };
+
+  test('자리가 있으면 아이콘은 그 자리에 가로로, 칸 안에는 없고 글자 금지 띠도 없다', () => {
+    const { container } = render(<Cell />);
+    const host = container.querySelector('[data-test-host]')!;
+    const box = container.querySelector('[data-test-box]')!;
+    const col = host.querySelector('[data-prompt-icon-column]')!;
+    expect(col.getAttribute('data-prompt-icon-column')).toBe('host');
+    expect(col.className).toContain('flex-row-reverse');
+    expect(col.className).not.toContain('absolute');
+    expect(box.querySelector('[data-prompt-icon-column]')).toBeNull();
+    const buttons = Array.from(col.querySelectorAll('button'));
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['크게 편집', '이 칸에서 찾기']);
+    for (const b of buttons) expect(b.className).not.toMatch(/\bm[rt]-1\b/);
+    expect(box.querySelector('[contenteditable]')!.className).not.toContain('pr-[calc(1em+0.5rem)]');
+  });
+
+  test('「크게 편집」 창이 열리면 아이콘과 띠가 칸 안으로 돌아오고, 닫으면 다시 자리로', () => {
+    const { container } = render(<Cell />);
+    const host = container.querySelector('[data-test-host]')!;
+    const box = container.querySelector('[data-test-box]')!;
+    act(() => {
+      (host.querySelector('[data-prompt-expand-toggle]') as HTMLElement).click();
+    });
+    expect(host.querySelector('[data-prompt-icon-column]')).toBeNull();
+    const inside = box.querySelector('[data-prompt-icon-column]')!;
+    expect(inside.className).toContain('absolute');
+    expect(box.querySelector('[contenteditable]')!.className).toContain('pr-[calc(1em+0.5rem)]');
+    act(() => {
+      (box.querySelector('[data-prompt-expand-toggle]') as HTMLElement).click();
+    });
+    expect(host.querySelector('[data-prompt-icon-column]')).not.toBeNull();
+    expect(box.querySelector('[data-prompt-icon-column]')).toBeNull();
+  });
+
+  test('자리가 없으면(공급자 없음) 종전 그대로 칸 안', () => {
+    const { container } = render(<PromptEditTextArea value="cat" onChange={jest.fn()} />);
+    const col = container.querySelector('[data-prompt-icon-column]')!;
+    expect(col.className).toContain('absolute');
+    expect(container.querySelector('[contenteditable]')!.className).toContain('pr-[calc(1em+0.5rem)]');
+  });
+
+  test('조합 셀이 이름 줄에 자리를 두고 편집기를 공급자로 감싼다(넓은 모바일 열 보기는 제외)', () => {
+    const scene = fs.readFileSync(path.join(__dirname, '../../componenets/SceneEditor.tsx'), 'utf8');
+    expect(scene).toMatch(/\{!wide && \(\s*<span ref=\{setPromptIconHost\} data-slot-icon-host className="ml-auto flex-none flex items-center" \/>/);
+    expect(scene).toContain('<PromptIconHostContext.Provider value={wide ? null : promptIconHost}>');
   });
 });

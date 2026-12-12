@@ -40,7 +40,7 @@ import Denque from 'denque';
 import { writeFileSync } from 'original-fs';
 import { windowsStore } from 'process';
 import Scrollbars from 'react-custom-scrollbars-2';
-import PromptEditTextArea from './PromptEditTextArea';
+import PromptEditTextArea, { PromptIconHostContext } from './PromptEditTextArea';
 import PreSetEditor, { EditorField, UnionPreSetEditor, V5MediumNegativeNotice } from './PreSetEdtior';
 import { useModelFamilySwitch } from './ModelFamilySwitch';
 import { TaskProgressBar } from './TaskQueueControl';
@@ -778,6 +778,9 @@ export const SlotPiece = observer(
       preview(getEmptyImage(), { captureDraggingState: true });
     }, [preview]);
 
+    // 글 칸 아이콘이 올 자리(이름 줄 오른쪽 끝) — 요소가 붙으면 다시 그려 편집기에 넘긴다
+    const [promptIconHost, setPromptIconHost] = useState<HTMLElement | null>(null);
+
     const pieceControls = (
       <div className={wide ? 'ml-auto flex-none flex items-center gap-3 select-none' : 'flex gap-2 select-none'}>
         <label className="gray-label">활성화</label>
@@ -915,20 +918,27 @@ export const SlotPiece = observer(
             </button>
           )}
           {wide && pieceControls}
+          {/* 글 칸의 아이콘([크게 편집][돋보기][작가])이 올 자리 — 좁은 셀에서 칸 안 오른쪽 띠가 폭을 많이 차지해
+              이름 줄 오른쪽 끝으로 뺐다(2026-12-12 사용자 결정, PC 만 — 모바일은 칸 안 그대로라 빈 자리). */}
+          {!wide && (
+            <span ref={setPromptIconHost} data-slot-icon-host className="ml-auto flex-none flex items-center" />
+          )}
         </div>
         <div className={wide ? 'h-16 w-full' : 'mb-3 h-12 w-28 md:h-24 md:w-48'}>
-          <PromptEditTextArea
-            whiteBg
-            disabled={!moveSlotPiece}
-            value={piece.prompt}
-            onChange={(s) => {
-              if (!moveSlotPiece) return;
-              if (piece.prompt === s) return;
-              // 편집기를 떠날 때 1항목(D13) — 조합 slots 통째
-              touchSlots(scene, UNDO_TEXT.comboPiecePrompt(slotsSceneName(scene)));
-              piece.prompt = s;
-            }}
-          />
+          <PromptIconHostContext.Provider value={wide ? null : promptIconHost}>
+            <PromptEditTextArea
+              whiteBg
+              disabled={!moveSlotPiece}
+              value={piece.prompt}
+              onChange={(s) => {
+                if (!moveSlotPiece) return;
+                if (piece.prompt === s) return;
+                // 편집기를 떠날 때 1항목(D13) — 조합 slots 통째
+                touchSlots(scene, UNDO_TEXT.comboPiecePrompt(slotsSceneName(scene)));
+                piece.prompt = s;
+              }}
+            />
+          </PromptIconHostContext.Provider>
         </div>
         {!wide && pieceControls}
       </div>
