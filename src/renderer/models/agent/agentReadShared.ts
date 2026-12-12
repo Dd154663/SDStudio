@@ -15,7 +15,7 @@ export const NO_PROJECT =
 export function sceneTypeOf(obj: Record<string, unknown>): 'scene' | 'inpaint' {
   const v = obj.type;
   if (v === undefined) return 'scene';
-  if (v !== 'scene' && v !== 'inpaint') throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+  if (v !== 'scene' && v !== 'inpaint') throw new ActionInputError("type은 'scene' 또는 'inpaint'여야 합니다.");
   return v;
 }
 
@@ -46,7 +46,7 @@ export function okResult(data: Record<string, unknown>): { result: AgentToolResu
 export function pageTooLarge(bytes: number, limit: number, offset: number): AgentToolResult {
   const suggested = Math.max(1, Math.floor((limit * AGENT_RESULT_MAX_BYTES) / bytes) - 1);
   return toolError(
-    `결과가 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. limit 을 ${suggested} 이하로 줄여 같은 offset(${offset})부터 다시 부르세요. (Result too large — call again with a smaller limit.)`,
+    `결과가 약 ${Math.ceil(bytes / 1000)}KB로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. limit을 ${suggested} 이하로 줄여 같은 offset(${offset})부터 다시 부르세요. (Result too large — call again with a smaller limit.)`,
   );
 }
 

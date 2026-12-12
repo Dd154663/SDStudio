@@ -38,7 +38,7 @@ function requireSession(deps: AgentReadDeps): AgentSessionView {
 
 function nonEmptyString(obj: Record<string, unknown>, key: string, maxLength: number): string | undefined {
   const v = optString(obj, key, maxLength);
-  if (v !== undefined && v.length === 0) throw new ActionInputError(`${key} 는 비어 있으면 안 됩니다(생략하거나 1자 이상).`);
+  if (v !== undefined && v.length === 0) throw new ActionInputError(`${key}는 비어 있으면 안 됩니다(생략하거나 1자 이상).`);
   return v;
 }
 
@@ -58,11 +58,11 @@ interface PresetDetailInput {
 export function parsePresetDetail(args: unknown): PresetDetailInput {
   const obj = readArgs(args, ['workflow', 'name', 'characterPresets']);
   const cp = obj.characterPresets;
-  if (cp !== undefined && typeof cp !== 'boolean') throw new ActionInputError('characterPresets 는 true 또는 false 여야 합니다.');
+  if (cp !== undefined && typeof cp !== 'boolean') throw new ActionInputError('characterPresets는 true 또는 false여야 합니다.');
   const workflow = nonEmptyString(obj, 'workflow', WORKFLOW_TYPE_MAX_LENGTH);
   const name = nonEmptyString(obj, 'name', PRESET_NAME_MAX_LENGTH);
   if (cp === true && (workflow !== undefined || name !== undefined)) {
-    throw new ActionInputError('characterPresets: true 는 workflow·name 과 함께 쓰지 않습니다(캐릭터 프리셋 목록만 읽음).');
+    throw new ActionInputError('characterPresets: true는 workflow·name과 함께 쓰지 않습니다(캐릭터 프리셋 목록만 읽음).');
   }
   return { workflow, name, ...(cp === true ? { characterPresets: true } : {}) };
 }
@@ -380,18 +380,18 @@ export function resolvePresetTarget(
   const workflows = workflowsOf(session, deps);
   const typeList = workflows.map((w) => w.type).join(', ') || '없음';
   const type = input.workflow ?? sel?.workflowType;
-  if (!type) return fail(`지금 고른 작업 종류가 없습니다. workflow 를 지정하세요(있는 것: ${typeList}).`);
+  if (!type) return fail(`지금 선택한 작업 종류가 없습니다. workflow를 지정하세요(있는 것: ${typeList}).`);
   const def = deps.workflowDef(type);
-  if (!def) return fail(`「${type}」 은 알 수 없는 작업 종류입니다(있는 것: ${typeList}).`);
+  if (!def) return fail(`「${type}」은 알 수 없는 작업 종류입니다(있는 것: ${typeList}).`);
   if (def.i2i) {
     return fail(
-      `「${def.title}」 은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_read(type 'inpaint', names)로 그 씬의 preset 을 읽으세요.`,
+      `「${def.title}」은 변형 작업 종류라 사전 세팅이 씬마다 따로 있습니다. scene_read(type 'inpaint', names)로 그 씬의 preset을 읽으세요.`,
     );
   }
   const names = presetNamesOf(session, type);
   if (input.name !== undefined && !names.includes(input.name)) {
     return fail(
-      `「${def.title}」 에 「${input.name}」 프리셋이 없습니다(있는 것: ${names.join(', ') || '없음'}). (Preset not found.)`,
+      `「${def.title}」에 「${input.name}」 프리셋이 없습니다(있는 것: ${names.join(', ') || '없음'}). (Preset not found.)`,
     );
   }
   const presetName = input.name ?? (sel && sel.workflowType === type ? sel.presetName : names[0]);
@@ -478,7 +478,7 @@ export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps
       ? withPieces
       : okResult(referenced ? { ...data, referencedPieces: REFERENCED_PIECES_OMITTED } : data);
   if (bytes > AGENT_RESULT_MAX_BYTES * 4) {
-    return toolError(`이 사전 세팅의 값이 약 ${Math.ceil(bytes / 1000)}KB 로 너무 커서 보내지 않았습니다. (Preset detail too large.)`);
+    return toolError(`이 사전 세팅의 값이 약 ${Math.ceil(bytes / 1000)}KB로 너무 커서 보내지 않았습니다. (Preset detail too large.)`);
   }
   return result;
 }
@@ -589,7 +589,7 @@ export function stringsIn(value: unknown, depth = 0): string[] {
   return children.reduce((acc: string[], v) => acc.concat(stringsIn(v, depth + 1)), [] as string[]);
 }
 
-export const REFERENCED_PIECES_NOTE = `items = 이 답의 글이 참조하는 조각의 실제 글(같은 참조는 한 번, scope = 쓰이는 쪽). depth 2 = 조각 안에서 참조한 조각이고, 그보다 깊은 참조는 펼치지 않고 notExpanded 에 이름만 둡니다. ${REFERENCED_PIECE_TEXT_MAX}자를 넘는 글은 잘라 truncated·length 를 붙였습니다. multi 조각은 줄 하나를 무작위로 씁니다.`;
+export const REFERENCED_PIECES_NOTE = `items = 이 답의 글이 참조하는 조각의 실제 글(같은 참조는 한 번, scope = 쓰이는 쪽). depth 2 = 조각 안에서 참조한 조각이고, 그보다 깊은 참조는 펼치지 않고 notExpanded에 이름만 둡니다. ${REFERENCED_PIECE_TEXT_MAX}자를 넘는 글은 잘라 truncated·length를 붙였습니다. multi 조각은 줄 하나를 무작위로 씁니다.`;
 
 /**
  * 글들이 참조하는 조각의 실제 글 — 글에 바로 쓰인 참조(depth 1)와 그 조각 안의 참조(depth 2)까지만 펼친다. 없는 조각은 missing 에
@@ -656,7 +656,7 @@ export function globalPiecesOrEmpty(deps: AgentReadDeps): ReadonlyMap<string, Ag
 /** referencedPieces 를 실으면 상한을 넘을 때 대신 싣는 표시(조용히 빼지 않음) */
 export const REFERENCED_PIECES_OMITTED = {
   omitted: 'size',
-  note: '결과 크기 상한 때문에 참조 조각의 글은 싣지 않았습니다 — piece_list 로 읽으세요.',
+  note: '결과 크기 상한 때문에 참조 조각의 글은 싣지 않았습니다 — piece_list로 읽으세요.',
 };
 
 // ── 2. 프롬프트 조각 목록 ──
@@ -675,7 +675,7 @@ export function parsePieceList(args: unknown): PieceListInput {
   const obj = readArgs(args, ['scope', 'group', 'query', 'offset', 'limit']);
   const scope = obj.scope === undefined ? 'all' : obj.scope;
   if (scope !== 'project' && scope !== 'global' && scope !== 'all') {
-    throw new ActionInputError("scope 는 'project'·'global'·'all' 중 하나여야 합니다.");
+    throw new ActionInputError("scope는 'project'·'global'·'all' 중 하나여야 합니다.");
   }
   return {
     scope,
@@ -788,7 +788,7 @@ export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Pro
     offset,
     nextOffset,
     items: page,
-    note: 'reference 를 프롬프트에 그대로 쓰면 그 조각의 글로 펼쳐집니다. shadowed = 같은 <그룹.이름> 의 다른 조각(프로젝트 것, 또는 같은 그룹의 앞 조각)이 먼저 쓰여 이 조각은 쓰이지 않음.',
+    note: 'reference를 프롬프트에 그대로 쓰면 그 조각의 글로 펼쳐집니다. shadowed = 같은 <그룹.이름> 의 다른 조각(프로젝트 것, 또는 같은 그룹의 앞 조각)이 먼저 쓰여 이 조각은 쓰이지 않음.',
     // A4 파트 1 — 목록 단위 개정 번호(칸 추가만)
     groups: pieceGroupRevisions(session, local, global, page, scope, group),
     libraryRevision: session ? pieceLibraryRevision(session, Array.from(local?.keys() ?? [])) : null,
@@ -796,7 +796,7 @@ export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Pro
   if (bytes > AGENT_RESULT_MAX_BYTES) {
     if (page.length <= 1) {
       return toolError(
-        `조각 하나(offset ${offset})의 글이 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. 다음 조각은 offset ${offset + 1} 부터 읽으세요. (Single piece too large.)`,
+        `조각 하나(offset ${offset})의 글이 약 ${Math.ceil(bytes / 1000)}KB로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. 다음 조각은 offset ${offset + 1}부터 읽으세요. (Single piece too large.)`,
       );
     }
     return pageTooLarge(bytes, limit, offset);
@@ -814,10 +814,10 @@ export interface PromptPreviewInput {
 }
 
 export const PROMPT_PREVIEW_VARIANT_UNSUPPORTED =
-  '변형 씬(I2I·인페인트·미러)의 프롬프트 미리보기는 아직 지원하지 않습니다 — 변형 씬은 전송 때 다른 길(조합 전개·단일 프롬프트)로 프롬프트를 만듭니다. scene_read 의 names 로 읽은 preset 과 slots 를 보세요. (Not supported for variant scenes yet.)';
+  '변형 씬(I2I·인페인트·미러)의 프롬프트 미리보기는 아직 지원하지 않습니다 — 변형 씬은 전송 때 다른 길(조합 전개·단일 프롬프트)로 프롬프트를 만듭니다. scene_read의 names로 읽은 preset과 slots를 보세요. (Not supported for variant scenes yet.)';
 
 export const PROMPT_PREVIEW_NOTE =
-  '품질 태그는 전송 직전에 설정(품질 태그·모델)에 따라 프롬프트 끝에, 네거티브 프리셋(UC 프리셋)은 네거티브 앞에 더 붙으며 여기에는 들어 있지 않습니다(V5 Medium 은 네거티브가 고정 프리셋 문구로 바뀝니다). 퍼리 모드면 프롬프트 앞에 fur dataset 이 붙고, 프롬프트가 비면 1girl 로 보냅니다. {a|b} 나 multi 조각 같은 무작위 요소는 부를 때마다 다시 고르는 표본입니다.';
+  '품질 태그는 전송 직전에 설정(품질 태그·모델)에 따라 프롬프트 끝에, 네거티브 프리셋(UC 프리셋)은 네거티브 앞에 더 붙으며 여기에는 들어 있지 않습니다(V5 Medium은 네거티브가 고정 프리셋 문구로 바뀝니다). 퍼리 모드면 프롬프트 앞에 fur dataset이 붙고, 프롬프트가 비면 1girl로 보냅니다. {a|b}나 multi 조각 같은 무작위 요소는 부를 때마다 다시 선택하는 표본입니다.';
 
 /** 미리보기 한 번의 시간 예산(도구 호출 시간 초과 30초보다 짧게). 넘으면 거기서 멈추고 stoppedEarly 로 알린다. */
 const PROMPT_PREVIEW_BUDGET_MS = 15_000;
@@ -889,18 +889,18 @@ export async function promptPreview(input: PromptPreviewInput, deps: AgentReadDe
   const scene = (type === 'scene' ? session.scenes : session.inpaints).get(name);
   if (!scene) {
     return toolError(
-      `「${name}」 ${type === 'scene' ? '생성' : '변형'} 씬이 이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요. (Scene not found.)`,
+      `「${name}」 ${type === 'scene' ? '생성' : '변형'} 씬이 이 프로젝트(${session.name})에 없습니다. scene_read로 이름을 확인하세요. (Scene not found.)`,
     );
   }
   if (type === 'inpaint') return toolError(PROMPT_PREVIEW_VARIANT_UNSUPPORTED);
   const sel = session.selectedWorkflow;
-  if (!sel) return toolError('이 프로젝트에 고른 사전 세팅이 없어 미리보기를 만들 수 없습니다.');
+  if (!sel) return toolError('이 프로젝트에 선택한 사전 세팅이 없어 미리보기를 만들 수 없습니다.');
   const { type: workflow, preset, shared } = deps.commonSetup(session, sel);
   const def = deps.workflowDef(workflow);
   if (!def || typeof def.createPrompt !== 'function') {
-    return toolError(`지금 고른 작업 종류(${def?.title ?? workflow})는 프롬프트 미리보기를 지원하지 않습니다.`);
+    return toolError(`지금 선택한 작업 종류(${def?.title ?? workflow})는 프롬프트 미리보기를 지원하지 않습니다.`);
   }
-  if (!preset) return toolError('지금 고른 프리셋을 찾지 못해 미리보기를 만들 수 없습니다. preset_read 로 확인하세요.');
+  if (!preset) return toolError('지금 선택한 프리셋을 찾지 못해 미리보기를 만들 수 없습니다. preset_read로 확인하세요.');
 
   const total = deps.combinationCount(scene);
   const combos = total === 0 ? [] : deps.enumerateCombinations(scene, limit);
@@ -928,7 +928,7 @@ export async function promptPreview(input: PromptPreviewInput, deps: AgentReadDe
           : [];
       const job = deps.buildImageGenJob(workflow, view, prompt, characterNodes, preset, shared);
       if (!job) {
-        return toolError(`지금 고른 작업 종류(${def.title})는 프롬프트 미리보기를 지원하지 않습니다.`);
+        return toolError(`지금 선택한 작업 종류(${def.title})는 프롬프트 미리보기를 지원하지 않습니다.`);
       }
       const characters = job.characterPrompts.map((c) => ({
         prompt: deps.lowerPromptNode(c.prompt),
@@ -974,12 +974,12 @@ export async function promptPreview(input: PromptPreviewInput, deps: AgentReadDe
   if (bytes > AGENT_RESULT_MAX_BYTES) {
     if (limit <= 1) {
       return toolError(
-        `조합 하나의 프롬프트가 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. (Single combination too large.)`,
+        `조합 하나의 프롬프트가 약 ${Math.ceil(bytes / 1000)}KB로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. (Single combination too large.)`,
       );
     }
     const suggested = Math.max(1, Math.floor((limit * AGENT_RESULT_MAX_BYTES) / bytes) - 1);
     return toolError(
-      `결과가 약 ${Math.ceil(bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. limit 을 ${suggested} 이하로 줄여 다시 부르세요. (Result too large — call again with a smaller limit.)`,
+      `결과가 약 ${Math.ceil(bytes / 1000)}KB로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. limit을 ${suggested} 이하로 줄여 다시 부르세요. (Result too large — call again with a smaller limit.)`,
     );
   }
   return result;

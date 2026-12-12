@@ -168,7 +168,7 @@ beforeEach(() => resetIssuedRevisionsForTest());
 afterEach(() => flushSceneFieldEdit());
 
 describe('입력 검사', () => {
-  test('delete: target piece 는 group·list_revision 필수, type 은 못 씀, group 은 조각 갈래에서만', () => {
+  test('delete: target piece는 group·list_revision 필수, type은 못 씀, group은 조각 갈래에서만', () => {
     expect(SCENE_DELETE_DEF.parse({ target: 'piece', group: 'hair', list_revision: 'r1.a.b', names: ['long'] })).toEqual({
       target: 'piece',
       group: 'hair',
@@ -187,7 +187,7 @@ describe('입력 검사', () => {
     expect(SCENE_DELETE_DEF.targetScenes!(SCENE_DELETE_DEF.parse({ target: 'piece', group: 'hair', list_revision: 'r1.a.b' }), {} as any)).toEqual([]);
   });
 
-  test('trash_restore: 조각은 items 의 id 만, on_conflict 는 rename·skip(덮어쓰기는 열지 않음), 조각 갈래에서만', () => {
+  test('trash_restore: 조각은 items의 id만, on_conflict는 rename·skip(덮어쓰기는 열지 않음), 조각 갈래에서만', () => {
     expect(TRASH_RESTORE_DEF.parse({ target: 'piece', items: [{ id: 'a' }, { id: 'b' }] })).toEqual({ target: 'piece', ids: ['a', 'b'] });
     expect(TRASH_RESTORE_DEF.parse({ target: 'piece', items: [{ id: 'a' }], on_conflict: 'rename' })).toEqual({ target: 'piece', ids: ['a'], onConflict: 'rename' });
     expect(() => TRASH_RESTORE_DEF.parse({ target: 'piece', items: [{ id: 'a' }], on_conflict: 'overwrite' })).toThrow(PIECE_ON_CONFLICT_OVERWRITE);
@@ -200,7 +200,7 @@ describe('입력 검사', () => {
     expect(schema.properties.on_conflict.enum).toEqual(['rename', 'skip']);
   });
 
-  test('piece_list: trash 는 참·거짓, trash: true 는 이 프로젝트만·query 와 함께 못 씀', () => {
+  test('piece_list: trash는 참·거짓, trash: true는 이 프로젝트만·query와 함께 못 씀', () => {
     const def = AGENT_ACTIONS.find('piece_list')!;
     expect(() => def.parse({ trash: 'yes' })).toThrow('trash');
     expect(() => def.parse({ trash: true, scope: 'global' })).toThrow(PIECE_TRASH_PROJECT_ONLY);
@@ -211,7 +211,7 @@ describe('입력 검사', () => {
   });
 });
 
-describe('delete 의 target: piece', () => {
+describe('delete의 target: piece', () => {
   test('자동: 조각마다 휴지통 항목·되돌리기 1항목, 결과에 id·쓰는 곳 수·globalFallback, 되돌리면 제자리', async () => {
     const s = makeSession();
     const service = makeService();
@@ -292,7 +292,7 @@ describe('delete 의 target: piece', () => {
     expect(names(s, 'mood')).toEqual(['happy']);
   });
 
-  test('"last_read" 는 기존 규칙대로, 읽은 뒤 바뀐 그룹은 거부(아무것도 지우지 않음)', async () => {
+  test('"last_read"는 기존 규칙대로, 읽은 뒤 바뀐 그룹은 거부(아무것도 지우지 않음)', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const old = await groupRev(deps, 'hair');
@@ -321,7 +321,7 @@ describe('delete 의 target: piece', () => {
     expect(s.pieceTrash).toHaveLength(0);
   });
 
-  test('전역 조각을 읽지 못하면 globalFallback 은 null', async () => {
+  test('전역 조각을 읽지 못하면 globalFallback은 null', async () => {
     makeSession();
     index.globalPieceService.loadFailed = true;
     const deps = depsWith(makeService());
@@ -363,7 +363,7 @@ describe('delete 의 target: piece', () => {
   });
 });
 
-describe('trash_restore 의 target: piece', () => {
+describe('trash_restore의 target: piece', () => {
   async function binLong(deps: AgentReadDeps) {
     const r = await call(deps, 'delete', { target: 'piece', group: 'hair', list_revision: await groupRev(deps, 'hair'), names: ['long'] });
     return data(r).results[0].trash.id as string;
@@ -436,8 +436,8 @@ describe('trash_restore 의 target: piece', () => {
   });
 });
 
-describe('piece_list 의 trash: true·앱 쪽 함수', () => {
-  test('목록: id·종류·그룹·이름·담긴 조각, group 으로 좁힘, 지우기 전엔 비어 있음', async () => {
+describe('piece_list의 trash: true·앱 쪽 함수', () => {
+  test('목록: id·종류·그룹·이름·담긴 조각, group으로 좁힘, 지우기 전엔 비어 있음', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     expect(data(await runAgentTool('piece_list', { trash: true }, deps))).toMatchObject({ trash: true, total: 0, items: [] });

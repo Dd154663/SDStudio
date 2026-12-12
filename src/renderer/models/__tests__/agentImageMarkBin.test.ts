@@ -230,7 +230,7 @@ beforeEach(() => {
 afterEach(() => flushSceneFieldEdit());
 
 describe('입력 검사', () => {
-  test('image_mark: favorite·bookmark 중 하나, bookmark: true 는 파일 하나, names 는 bookmark: false 만일 때 생략', () => {
+  test('image_mark: favorite·bookmark 중 하나, bookmark: true는 파일 하나, names는 bookmark: false 만일 때 생략', () => {
     expect(IMAGE_MARK_DEF.parse({ items: [{ scene: 'A', names: ['a.png'], favorite: true }] })).toEqual({
       type: 'scene',
       items: [{ scene: 'A', names: ['a.png'], favorite: true }],
@@ -246,7 +246,7 @@ describe('입력 검사', () => {
     expect(() => IMAGE_MARK_DEF.parse({ items: [{ scene: 'A', names: ['a.png', 'a.png'], bookmark: true }] })).not.toThrow();
   });
 
-  test('delete target image: scene + names 또는 scenes, include_favorites 는 names 쪽만, 다른 갈래 글은 그대로', () => {
+  test('delete target image: scene + names 또는 scenes, include_favorites는 names 쪽만, 다른 갈래 글은 그대로', () => {
     expect(SCENE_DELETE_DEF.parse({ target: 'image', scene: 'A', names: ['a.png'] })).toEqual({
       target: 'image',
       type: 'scene',
@@ -272,7 +272,7 @@ describe('입력 검사', () => {
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
 
-  test('trash_restore target image: items 마다 scene·name·trashedAt, 다른 갈래 칸은 못 씀', () => {
+  test('trash_restore target image: items마다 scene·name·trashedAt, 다른 갈래 칸은 못 씀', () => {
     expect(TRASH_RESTORE_DEF.parse({ target: 'image', items: [{ scene: 'A', name: 'a.png', trashedAt: 'T' }] })).toEqual({
       target: 'image',
       type: 'scene',
@@ -288,14 +288,13 @@ describe('입력 검사', () => {
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
 
-  test('정의: image_mark 는 편집·되돌리기·확인 없음, 설명 600자 이하·속성 설명 없음', () => {
+  test('정의: image_mark는 편집·되돌리기·확인 없음, 설명 600자 이하·속성 설명 없음', () => {
     expect({ kind: IMAGE_MARK_DEF.kind, hc: IMAGE_MARK_DEF.humanConfirm, rec: IMAGE_MARK_DEF.recovery }).toEqual({ kind: 'edit', hc: false, rec: 'undo' });
     expect(IMAGE_MARK_DEF.description.length).toBeLessThanOrEqual(600);
     for (const d of [IMAGE_MARK_DEF, SCENE_DELETE_DEF, TRASH_RESTORE_DEF]) expect(d.description.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['씬 북마크(scene_manage)', '프로젝트 즐겨찾기(project_manage)', '절대값', '되돌리기 한 번']) {
+    for (const phrase of ['씬 북마크(scene_manage)', '프로젝트 즐겨찾기(project_manage)', '절대값']) {
       expect(IMAGE_MARK_DEF.description).toContain(phrase);
     }
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-3)).toEqual(['image_mark', 'image_derive', 'inpaint_image']);
   });
 });
 
@@ -386,7 +385,7 @@ describe('image_mark', () => {
   });
 });
 
-describe('delete 의 target: image', () => {
+describe('delete의 target: image', () => {
   test('권한: 편집 자동은 거부, 계획은 미리보기(즐겨찾기 남김 표시), 자동만 실행', async () => {
     const { s, a } = makeSession();
     const service = makeService();
@@ -403,7 +402,7 @@ describe('delete 의 target: image', () => {
     expect(mockApp.puts).toEqual([]);
   });
 
-  test('이름 고르기: 즐겨찾기는 남기고 알림, trashedAt 이 휴지통 목록과 같음, 되돌리기 1항목', async () => {
+  test('이름 고르기: 즐겨찾기는 남기고 알림, trashedAt이 휴지통 목록과 같음, 되돌리기 1항목', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
@@ -432,7 +431,7 @@ describe('delete 의 target: image', () => {
     expect(a.imageMap.sort()).toEqual(['a1.png', 'a2.png', 'a3.png', 'a4.png']);
   });
 
-  test('include_favorites: true 면 즐겨찾기도, 적은 파일이 모두 즐겨찾기면 지우지 않고 알림', async () => {
+  test('include_favorites: true면 즐겨찾기도, 적은 파일이 모두 즐겨찾기면 지우지 않고 알림', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -496,14 +495,14 @@ describe('delete 의 target: image', () => {
   });
 });
 
-describe('trash_restore 의 target: image 와 휴지통 목록', () => {
+describe('trash_restore의 target: image와 휴지통 목록', () => {
   async function binned(deps: AgentReadDeps) {
     await call(deps, 'delete', { target: 'image', scenes: ['A', 'C'] });
     const list = data(await runAgentTool('scene_read', { trash: true, names: ['A', 'C', 'Q'] }, deps));
     return list;
   }
 
-  test('scene_read 의 trash + names: 씬마다 최근 먼저·trashedAt·byAgent·쪽 나누기·없는 씬', async () => {
+  test('scene_read의 trash + names: 씬마다 최근 먼저·trashedAt·byAgent·쪽 나누기·없는 씬', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const list = await binned(deps);
@@ -548,7 +547,7 @@ describe('trash_restore 의 target: image 와 휴지통 목록', () => {
     expect(text(again)).toContain(IMAGE_BRING_BACK_GONE_REASON);
   });
 
-  test('trashedAt 이 다르거나 같은 이름이 있거나 씬이 씬 휴지통이면 거부(덮어쓰지 않음)', async () => {
+  test('trashedAt이 다르거나 같은 이름이 있거나 씬이 씬 휴지통이면 거부(덮어쓰지 않음)', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);

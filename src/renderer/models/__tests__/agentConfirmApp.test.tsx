@@ -70,7 +70,7 @@ afterEach(async () => {
 });
 
 describe('에이전트 확인 창(실제 앱 실행기)', () => {
-  test('창이 뜨고 단추는 「허용」/「거부」(색은 중립 — 위험 표시 없음), Enter 로 눌리지 않음, 「허용」 = allow, 깜박임 켜고 끔', async () => {
+  test('창이 뜨고 단추는 「허용」/「거부」(색은 중립 — 위험 표시 없음), Enter로 눌리지 않음, 「허용」 = allow, 깜박임 켜고 끔', async () => {
     let p!: Promise<string>;
     await act(async () => {
       p = requestAgentConfirm(req('머리\n\n· 「A」 씬 네거티브 — 「blurry」 → 「x」'));
@@ -138,7 +138,7 @@ describe('에이전트 확인 창(실제 앱 실행기)', () => {
     expect(mockBackend.agentRequestAttention).toHaveBeenLastCalledWith(false);
   });
 
-  test('취소 신호(main 의 취소)면 창을 닫고 cancelled / 이미 취소된 요청은 창을 띄우지 않음', async () => {
+  test('취소 신호(main의 취소)면 창을 닫고 cancelled / 이미 취소된 요청은 창을 띄우지 않음', async () => {
     const c = new AbortController();
     let p!: Promise<string>;
     await act(async () => {
@@ -155,11 +155,11 @@ describe('에이전트 확인 창(실제 앱 실행기)', () => {
   test('다른 확인 창·진행 창이 떠 있으면 올리지 않고 busy', async () => {
     let human!: Promise<boolean>;
     await act(async () => {
-      human = appState.confirmAsync({ text: '사람이 보던 창' });
+      human = appState.confirmAsync({ text: '사용자가 보던 창' });
     });
     await expect(requestAgentConfirm(req())).resolves.toBe('busy');
     expect(appState.dialogs).toHaveLength(1);
-    expect(appState.dialogs[0].text).toBe('사람이 보던 창');
+    expect(appState.dialogs[0].text).toBe('사용자가 보던 창');
     await act(async () => btn('취소').click());
     await expect(human).resolves.toBe(false);
     appState.progressDialog = { text: '진행 중' } as any;
@@ -179,7 +179,7 @@ describe('에이전트 확인 창(실제 앱 실행기)', () => {
     await expect(first).resolves.toBe('deny');
   });
 
-  test('에이전트 창 위에 사람이 다른 창을 열면: 그 창이 맨 위(사람의 클릭·Enter 는 그 창으로), 에이전트 창이 시간 초과로 닫혀도 사람의 창은 그대로', async () => {
+  test('에이전트 창 위에 사람이 다른 창을 열면: 그 창이 맨 위(사람의 클릭·Enter는 그 창으로), 에이전트 창이 시간 초과로 닫혀도 사람의 창은 그대로', async () => {
     jest.useFakeTimers();
     let agent!: Promise<string>;
     await act(async () => {
@@ -187,28 +187,28 @@ describe('에이전트 확인 창(실제 앱 실행기)', () => {
     });
     let human!: Promise<boolean>;
     await act(async () => {
-      human = appState.confirmAsync({ text: '사람이 연 창' });
+      human = appState.confirmAsync({ text: '사용자가 연 창' });
     });
-    expect(document.querySelector('.confirm-window')!.textContent).toContain('사람이 연 창');
+    expect(document.querySelector('.confirm-window')!.textContent).toContain('사용자가 연 창');
     await act(async () => {
       jest.advanceTimersByTime(AGENT_CONFIRM_TIMEOUT_MS);
     });
     await expect(agent).resolves.toBe('timeout');
-    expect(appState.dialogs.map((d) => d.text)).toEqual(['사람이 연 창']);
-    expect(document.querySelector('.confirm-window')!.textContent).toContain('사람이 연 창');
+    expect(appState.dialogs.map((d) => d.text)).toEqual(['사용자가 연 창']);
+    expect(document.querySelector('.confirm-window')!.textContent).toContain('사용자가 연 창');
     await pressEnter();
     await expect(human).resolves.toBe(true);
     expect(appState.dialogs).toHaveLength(0);
   });
 
-  test('사람이 위의 창을 먼저 닫으면 에이전트 창이 다시 보이고, 그때도 Enter 로는 허용되지 않는다', async () => {
+  test('사람이 위의 창을 먼저 닫으면 에이전트 창이 다시 보이고, 그때도 Enter로는 허용되지 않는다', async () => {
     let agent!: Promise<string>;
     await act(async () => {
       agent = requestAgentConfirm(req('에이전트'));
     });
     let human!: Promise<boolean>;
     await act(async () => {
-      human = appState.confirmAsync({ text: '사람이 연 창' });
+      human = appState.confirmAsync({ text: '사용자가 연 창' });
     });
     await pressEnter();
     await expect(human).resolves.toBe(true);
@@ -238,7 +238,7 @@ describe('확인 실행기(주입) · confirmAsync 닫기 신호', () => {
     await expect(p).resolves.toBe('allow');
   });
 
-  test('closeSignal 없이 부르면 쌓이는 창에 그 키가 없다(기존 창 모양 불변), 있으면 abort 로 그 창만 빠진다', async () => {
+  test('closeSignal 없이 부르면 쌓이는 창에 그 키가 없다(기존 창 모양 불변), 있으면 abort로 그 창만 빠진다', async () => {
     let a!: Promise<boolean>;
     await act(async () => {
       a = appState.confirmAsync({ text: 'A', confirmText: '삭제', danger: true });

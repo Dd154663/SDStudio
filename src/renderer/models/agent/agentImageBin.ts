@@ -59,7 +59,7 @@ const isoOf = (ms: number): string | null => (Number.isFinite(ms) && ms > 0 ? ne
 // ── 공용 문구 ──
 
 export const IMAGE_BIN_UNAVAILABLE =
-  '이 창에서 이미지 휴지통을 쓸 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서 이미지 휴지통을 쓸 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 
 export function imageBinReadFailed(scene: string, e: unknown): string {
   const msg = e instanceof Error && e.message ? e.message : String(e);
@@ -67,15 +67,15 @@ export function imageBinReadFailed(scene: string, e: unknown): string {
 }
 
 export const IMAGE_SCENE_IN_BIN_REASON =
-  '그 씬은 씬 휴지통에 있습니다 — 그 씬의 이미지와 이미지 휴지통은 씬과 함께 있으니 먼저 trash_restore 로 씬을 되살리세요.';
+  '그 씬은 씬 휴지통에 있습니다 — 그 씬의 이미지와 이미지 휴지통은 씬과 함께 있으니 먼저 trash_restore로 씬을 되살리세요.';
 
 /** 이미지 휴지통의 보존 일수(models/trash/trashTypes.IMAGE_RETENTION_DAYS 와 같은 값 — 테스트가 대조) */
 export const IMAGE_BIN_RETENTION_DAYS = 3;
 // 2026-12-12 — 에이전트가 넣은 것도 사람이 넣은 것과 같이 자동 정리된다(확인 창 없음).
-export const IMAGE_BIN_RETENTION_NOTE = `이미지 휴지통의 이미지는 넣은 지 ${IMAGE_BIN_RETENTION_DAYS}일이 지나면 SDStudio 가 자동으로 영구 삭제합니다(사람이 넣은 것과 같음). 그 전에는 trash_restore 로 되살릴 수 있습니다.`;
+export const IMAGE_BIN_RETENTION_NOTE = `이미지 휴지통의 이미지는 넣은 지 ${IMAGE_BIN_RETENTION_DAYS}일이 지나면 SDStudio가 자동으로 영구 삭제합니다(사용자가 넣은 것과 같음). 그 전에는 trash_restore로 되살릴 수 있습니다.`;
 
 export const IMAGE_BIN_RESTORE_HINT =
-  "되살리려면 trash_restore 에 target: 'image' 와 items: [{ scene, name, trashedAt }](결과의 trashed 그대로 — trashedAt 이 null 이면 scene_read 의 trash: true + names 로 다시 읽기)를 넣거나, SDStudio 의 되돌리기 한 번(이 호출이 지운 이미지 전부가 돌아옴)을 쓰세요.";
+  "되살리려면 trash_restore에 target: 'image'와 items: [{ scene, name, trashedAt }](결과의 trashed 그대로 — trashedAt이 null이면 scene_read의 trash: true + names로 다시 읽기)를 넣거나, SDStudio의 되돌리기 한 번(이 호출이 지운 이미지 전부가 돌아옴)을 쓰세요.";
 
 function sceneMissingReason(deps: AgentReadDeps, session: AgentSessionView, type: 'scene' | 'inpaint', name: string): string {
   let binned = false;
@@ -85,7 +85,7 @@ function sceneMissingReason(deps: AgentReadDeps, session: AgentSessionView, type
     binned = false;
   }
   if (binned) return IMAGE_SCENE_IN_BIN_REASON;
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read로 이름을 확인하세요.`;
 }
 
 function outputsOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView): readonly string[] {
@@ -122,9 +122,9 @@ export type ImageBinInput =
 export const IMAGE_BIN_KEYS = ['target', 'type', 'scene', 'names', 'scenes', 'include_favorites'] as const;
 
 export const IMAGE_BIN_SHAPE =
-  "target: 'image' 는 scene + names(그 씬의 파일) 또는 scenes(그 씬들의 즐겨찾기 빼고 전부) 중 하나로 부르세요.";
+  "target: 'image'는 scene + names(그 씬의 파일) 또는 scenes(그 씬들의 즐겨찾기 빼고 전부) 중 하나로 부르세요.";
 export const IMAGE_BIN_ALL_NO_FAVORITES =
-  'include_favorites 는 scene + names 에서만 씁니다 — scenes(여러 씬)는 늘 즐겨찾기를 빼고 지웁니다(즐겨찾기까지 지우려면 scene + names 로 파일을 적으세요).';
+  'include_favorites는 scene + names에서만 씁니다 — scenes(여러 씬)는 늘 즐겨찾기를 빼고 지웁니다(즐겨찾기까지 지우려면 scene + names로 파일을 적으세요).';
 
 /** 원본 입력이 target: 'image' 인가(parse 가 갈래를 고를 때 — 다른 갈래의 입력 검사·문구는 종전 그대로) */
 export function isImageTarget(args: unknown): boolean {
@@ -134,7 +134,7 @@ export function isImageTarget(args: unknown): boolean {
 function sceneNameAt(key: string) {
   return (raw: unknown, at: number): string => {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > SCENE_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`${key}[${at}] 는 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+      throw new ActionInputError(`${key}[${at}]는 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
     }
     return raw;
   };
@@ -143,7 +143,7 @@ function sceneNameAt(key: string) {
 function fileNameAt(key: string) {
   return (raw: unknown, at: number): string => {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > IMAGE_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`${key}[${at}] 는 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
+      throw new ActionInputError(`${key}[${at}]는 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
     }
     return raw;
   };
@@ -153,7 +153,7 @@ export function parseImageBinRequest(args: unknown): ImageBinInput {
   const obj = readArgs(args, IMAGE_BIN_KEYS);
   const type = sceneTypeOf(obj);
   const inc = obj.include_favorites;
-  if (inc !== undefined && typeof inc !== 'boolean') throw new ActionInputError('include_favorites 는 true 또는 false 여야 합니다.');
+  if (inc !== undefined && typeof inc !== 'boolean') throw new ActionInputError('include_favorites는 true 또는 false여야 합니다.');
   if (obj.scenes !== undefined) {
     if (obj.scene !== undefined || obj.names !== undefined) throw new ActionInputError(IMAGE_BIN_SHAPE);
     if (inc !== undefined) throw new ActionInputError(IMAGE_BIN_ALL_NO_FAVORITES);
@@ -168,16 +168,16 @@ export function parseImageBinRequest(args: unknown): ImageBinInput {
 export const IMAGE_BIN_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 지우지 않았습니다(휴지통으로 보낸 이미지 없음). 항목별 사유:';
 export const IMAGE_NOT_LISTED_REASON =
-  '지금 그 씬의 이미지 목록에 없습니다(이미 지웠거나 이름이 다름). scene_read 의 images: true 로 파일 이름을 확인하세요.';
+  '지금 그 씬의 이미지 목록에 없습니다(이미 지웠거나 이름이 다름). scene_read의 images: true로 파일 이름을 확인하세요.';
 export const IMAGE_BIN_TWICE_REASON = '같은 씬을 한 호출에 두 번 넣었습니다.';
 export const IMAGE_BIN_NO_FAVORITES_REASON =
-  '즐겨찾기가 하나도 없어 건너뛰었습니다(「즐겨찾기 빼고 전부」가 전부 삭제가 되지 않게). 지우려면 scene + names 로 파일을 적으세요.';
+  '즐겨찾기가 하나도 없어 건너뛰었습니다(「즐겨찾기 빼고 전부」가 전부 삭제가 되지 않게). 지우려면 scene + names로 파일을 적으세요.';
 export const IMAGE_BIN_NOTHING_REASON = '즐겨찾기 말고는 지울 이미지가 없어 건너뛰었습니다.';
 export const IMAGE_BIN_FAVORITES_KEPT_NOTE =
-  '즐겨찾기 이미지는 지우지 않았습니다(favoritesKept). 지우려면 include_favorites: true 로 다시 부르세요.';
+  '즐겨찾기 이미지는 지우지 않았습니다(favoritesKept). 지우려면 include_favorites: true로 다시 부르세요.';
 export const IMAGE_BIN_ONLY_FAVORITES_REASON = '적은 파일이 모두 즐겨찾기라 지우지 않았습니다(include_favorites 없음).';
 export const IMAGE_BIN_SKIPPED_REASON = '앞 씬이 실패해 시작하지 않았습니다(그대로 있음).';
-export const IMAGE_BIN_PARTIAL_NOTE = '앞에서 휴지통으로 보낸 이미지는 그대로 휴지통에 있습니다(되돌리기 한 번이나 trash_restore 로 되살릴 수 있음).';
+export const IMAGE_BIN_PARTIAL_NOTE = '앞에서 휴지통으로 보낸 이미지는 그대로 휴지통에 있습니다(되돌리기 한 번이나 trash_restore로 되살릴 수 있음).';
 export const IMAGE_BIN_UNDO_NOTE = '되돌리기 한 번으로 이 호출이 지운 이미지 전부가 돌아옵니다.';
 
 interface ImageBinTarget {
@@ -419,7 +419,7 @@ function reportImageBin(ctx: ActionContext<AgentReadDeps>, plan: ImageBinPlan, e
       const t = (x as { trashed?: unknown[] }).trashed;
       return t ? { scene: x.scene, status: x.status, trashedCount: t.length } : x;
     }),
-    listHint: '지운 파일 이름과 trashedAt 은 scene_read 의 trash: true + names 로 읽으세요.',
+    listHint: '지운 파일 이름과 trashedAt은 scene_read의 trash: true + names로 읽으세요.',
   }));
   if (failed > 0) {
     const lines = [`씬 ${rows.length}개 중 ${failed}개에서 실패했습니다(씬별 결과 — 전부 아니면 전무가 아님). 휴지통으로 보낸 이미지 ${trashedCount}장.`].concat(
@@ -529,16 +529,16 @@ export const IMAGE_BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 되살리지 않았습니다(되살린 이미지 없음). 항목별 사유:';
 export const IMAGE_BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
 export const IMAGE_BRING_BACK_GONE_REASON =
-  '지금 그 씬의 이미지 휴지통에 그 파일이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_read 의 trash: true + names 로 다시 읽으세요.';
+  '지금 그 씬의 이미지 휴지통에 그 파일이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_read의 trash: true + names로 다시 읽으세요.';
 export const IMAGE_BRING_BACK_CHANGED_REASON =
-  '휴지통의 그 파일이 읽은 뒤 다른 기록이 됐습니다(trashedAt 이 다름 — 되살린 뒤 같은 이름을 다시 지웠을 수 있음). scene_read 의 trash: true + names 로 다시 읽고 새 trashedAt 으로 정하세요.';
+  '휴지통의 그 파일이 읽은 뒤 다른 기록이 됐습니다(trashedAt이 다름 — 되살린 뒤 같은 이름을 다시 지웠을 수 있음). scene_read의 trash: true + names로 다시 읽고 새 trashedAt으로 정하세요.';
 export const IMAGE_BRING_BACK_TAKEN_REASON =
   '그 씬에 같은 이름의 이미지가 이미 있어 되살리지 않습니다(덮어쓰지 않음). 사용자에게 알리세요.';
 export const IMAGE_BRING_BACK_NOT_MOVED_REASON =
   '되살리지 못했습니다(같은 이름 파일이 생겼거나 이동 실패 — 덮어쓰지 않음). 다시 읽고 확인하세요.';
 export const IMAGE_BRING_BACK_SKIPPED_REASON = '앞 씬이 실패해 시작하지 않았습니다(휴지통에 그대로).';
 export const IMAGE_BRING_BACK_UNDO_NOTE =
-  '씬마다 SDStudio 의 되돌리기 한 번씩입니다(되돌리면 그 씬에서 되살린 이미지가 다시 휴지통으로 갑니다).';
+  '씬마다 SDStudio의 되돌리기 한 번씩입니다(되돌리면 그 씬에서 되살린 이미지가 다시 휴지통으로 갑니다).';
 
 type BinSnapshot = Record<string, { ok: true; items: readonly AgentBinnedImageView[] } | { ok: false; reason: string }>;
 
@@ -766,7 +766,7 @@ export function parseImageBinListFields(obj: Record<string, unknown>, names: rea
 }
 
 export const IMAGE_TRASH_LIST_NOTE =
-  "최근에 넣은 것 먼저. 되살리려면 trash_restore 에 target: 'image', type 과 items: [{ scene, name, trashedAt }](이 목록 그대로)을 넣으세요. " +
+  "최근에 넣은 것 먼저. 되살리려면 trash_restore에 target: 'image', type과 items: [{ scene, name, trashedAt }](이 목록 그대로)을 넣으세요. " +
   IMAGE_BIN_RETENTION_NOTE;
 
 export async function imageBinListRead(input: ImageBinListInput, deps: AgentReadDeps): Promise<AgentToolResult> {

@@ -180,7 +180,7 @@ describe('import_global — 입력 검증', () => {
     expect(() => parseCharacterPresetWrite({ revision: 'r', import_global: 'g1' })).toThrow(/id 1개 이상/);
     expect(() => parseCharacterPresetWrite({ revision: 'r', import_global: ['g1', 'g1'] })).toThrow(/두 번/);
     expect(() => parseCharacterPresetWrite({ revision: 'r', import_global: Array.from({ length: 21 }, (_, i) => `g${i}`) })).toThrow(/20개까지/);
-    expect(() => parseCharacterPresetWrite({ revision: 'r', import_global: [''] })).toThrow(/characterPresets 에 있는 id/);
+    expect(() => parseCharacterPresetWrite({ revision: 'r', import_global: [''] })).toThrow(/characterPresets에 있는 id/);
     // 옛 모양
     expect(parseCharacterPresetWrite({ revision: 'r', order: ['A'] }).globalIds).toBeUndefined();
     expect(CHARACTER_PRESET_WRITE_DESCRIPTION).toContain('import_global');
@@ -188,7 +188,7 @@ describe('import_global — 입력 검증', () => {
 });
 
 describe('import_global — 실행', () => {
-  test('added: 「X (글로벌)」 접미 포함, 결과 imported·새 revision, 되돌리기 1항목(화면과 같은 기록 함수), 이어서 apply 가 그 이름으로 통함', async () => {
+  test('added: 「X (글로벌)」 접미 포함, 결과 imported·새 revision, 되돌리기 1항목(화면과 같은 기록 함수), 이어서 apply가 그 이름으로 통함', async () => {
     const s = makeSession();
     setGlobals([G('g1', 'Alice'), G('g2', 'Bob')]);
     const service = makeService();
@@ -277,7 +277,7 @@ describe('import_global — 실행', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('일부 실패: 실패 항목은 failed 에 사유와 함께, 성공한 것만 들어감(1항목). 전부 실패면 거부 결과', async () => {
+  test('일부 실패: 실패 항목은 failed에 사유와 함께, 성공한 것만 들어감(1항목). 전부 실패면 거부 결과', async () => {
     const s = makeSession();
     setGlobals([G('g1', 'Carol'), G('g2', 'Dave')], { fail: ['g2'] });
     const service = makeService();
@@ -310,8 +310,8 @@ describe('import_global — 실행', () => {
   });
 });
 
-describe('copy_from 이 글로벌과 맞을 때', () => {
-  test('글로벌 이름·id 와 맞으면 사유에 import_global 안내, 못 읽으면 지금 사유 그대로', async () => {
+describe('copy_from이 글로벌과 맞을 때', () => {
+  test('글로벌 이름·id와 맞으면 사유에 import_global 안내, 못 읽으면 지금 사유 그대로', async () => {
     makeSession();
     setGlobals([G('g9', 'Eve')]);
     const deps = depsWith(makeService());
@@ -319,7 +319,7 @@ describe('copy_from 이 글로벌과 맞을 때', () => {
     for (const from of ['Eve', 'g9']) {
       const r = await call(deps, { revision: rev, presets: [{ name: 'New', copy_from: from }] });
       expect(r.isError).toBe(true);
-      expect(text(r)).toMatch(/import_global 에 id 를/);
+      expect(text(r)).toMatch(/import_global에 id를/);
       expect(text(r)).toMatch(/g9/);
     }
     let r = await call(deps, { revision: rev, presets: [{ name: 'New', copy_from: 'Nobody' }] });

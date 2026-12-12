@@ -72,7 +72,7 @@ const word = (target: PresetBinTarget) => (target === 'preset' ? '사전 세팅'
 // ── 공용 문구 ──
 
 export const PRESET_BIN_UNAVAILABLE =
-  '이 창에서 사전 세팅·캐릭터 프리셋 휴지통을 쓸 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서 사전 세팅·캐릭터 프리셋 휴지통을 쓸 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 
 export function presetBinReadFailed(e: unknown): string {
   const msg = e instanceof Error && e.message ? e.message : String(e);
@@ -84,21 +84,21 @@ export const PRESET_BIN_CARDS_REASON = (title: string) =>
   `「${title}」(이지 모드 화면)의 그림체는 이 도구로 지우거나 되살리지 않습니다 — 사용자가 SDStudio 화면에서 합니다.`;
 
 export const PRESET_BIN_LAST_REASON = (title: string) =>
-  `지우면 「${title}」 의 사전 세팅이 하나도 남지 않습니다 — 그 작업 종류의 마지막 하나는 지울 수 없습니다(필요하면 preset_manage 의 add 로 하나를 만든 뒤 지우세요).`;
+  `지우면 「${title}」의 사전 세팅이 하나도 남지 않습니다 — 그 작업 종류의 마지막 하나는 지울 수 없습니다(필요하면 preset_manage의 add로 하나를 만든 뒤 지우세요).`;
 
-export const PRESET_BIN_UNDO_NOTE = '이 호출 하나가 SDStudio 의 되돌리기 한 번입니다(선택·적용까지 함께 돌아옴).';
+export const PRESET_BIN_UNDO_NOTE = '이 호출 하나가 SDStudio의 되돌리기 한 번입니다(선택·적용까지 함께 돌아옴).';
 
 export const PRESET_BIN_EFFECT_NOTE = (target: PresetBinTarget) =>
-  `되살리려면 trash_restore 에 target: '${target}' 와 items: [{ id: 결과의 trash.id }] 를 넣으세요.`;
+  `되살리려면 trash_restore에 target: '${target}'와 items: [{ id: 결과의 trash.id }]를 넣으세요.`;
 
 export const CHARACTER_PRESET_RELEASED_NOTE =
-  '지운 캐릭터 프리셋이 적용돼 있던 작업 종류에서 그 적용(캐릭터 프롬프트·바이브·레퍼런스)을 뺐습니다 — released 가 작업 종류별 개수입니다.';
+  '지운 캐릭터 프리셋이 적용돼 있던 작업 종류에서 그 적용(캐릭터 프롬프트·바이브·레퍼런스)을 뺐습니다 — released가 작업 종류별 개수입니다.';
 
 export const CHARACTER_PRESET_RESTORED_NOTE =
-  '되살린 캐릭터 프리셋은 적용이 풀린 상태입니다 — 다시 적용하려면 character_preset_write 의 apply 에 그 이름(as)을 넣으세요.';
+  '되살린 캐릭터 프리셋은 적용이 풀린 상태입니다 — 다시 적용하려면 character_preset_write의 apply에 그 이름(as)을 넣으세요.';
 
 export const PRESET_BRING_BACK_NO_UNDO =
-  '사전 세팅·캐릭터 프리셋 되살리기에는 되돌리기 기록이 없습니다 — 다시 지우려면 delete 로 휴지통에 보내세요.';
+  '사전 세팅·캐릭터 프리셋 되살리기에는 되돌리기 기록이 없습니다 — 다시 지우려면 delete로 휴지통에 보내세요.';
 
 // ── 1. delete 의 target: 'preset'·'character_preset' ──
 
@@ -111,7 +111,7 @@ export interface PresetBinInput {
   names: string[];
 }
 
-export const PRESET_BIN_WORKFLOW_PRESET_ONLY = "workflow 는 사전 세팅을 지울 때만 씁니다(target: 'preset').";
+export const PRESET_BIN_WORKFLOW_PRESET_ONLY = "workflow는 사전 세팅을 지울 때만 씁니다(target: 'preset').";
 
 /** delete 의 parse — 이 갈래(target: preset·character_preset) */
 export function parsePresetBinRequest(args: unknown): PresetBinInput {
@@ -120,7 +120,7 @@ export function parsePresetBinRequest(args: unknown): PresetBinInput {
   const listRevision = itemString(obj, 'list_revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
   const names = itemArray(obj, 'names', SCENE_DELETE_MAX).map((raw, at) => {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > PRESET_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`names[${at}] 는 1~${PRESET_NAME_MAX_LENGTH}자의 ${word(target)} 이름이어야 합니다.`);
+      throw new ActionInputError(`names[${at}]는 1~${PRESET_NAME_MAX_LENGTH}자의 ${word(target)} 이름이어야 합니다.`);
     }
     return raw;
   });
@@ -136,11 +136,11 @@ export const PRESET_BIN_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 지우지 않았습니다(휴지통으로 보낸 것 없음). 항목별 사유:';
 export const PRESET_BIN_TWICE_REASON = '같은 이름을 한 호출에 두 번 넣었습니다.';
 export const PRESET_BIN_MISSING = (title: string, name: string) =>
-  `「${title}」 에 「${name}」 사전 세팅이 없습니다. preset_read 의 presetNames 로 이름을 확인하세요.`;
+  `「${title}」에 「${name}」 사전 세팅이 없습니다. preset_read의 presetNames로 이름을 확인하세요.`;
 export const PRESET_BIN_DUPLICATE_NAME = (title: string, name: string) =>
-  `「${title}」 에 「${name}」 이름의 사전 세팅이 여럿 있어 이름으로 가릴 수 없습니다. 먼저 preset_manage 의 rename 으로 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
+  `「${title}」에 「${name}」 이름의 사전 세팅이 여럿 있어 이름으로 가릴 수 없습니다. 먼저 preset_manage의 rename으로 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
 export const CHARACTER_PRESET_BIN_MISSING = (name: string) =>
-  `「${name}」 캐릭터 프리셋이 이 프로젝트에 없습니다. preset_read 의 characterPresets: true 로 이름을 확인하세요.`;
+  `「${name}」 캐릭터 프리셋이 이 프로젝트에 없습니다. preset_read의 characterPresets: true로 이름을 확인하세요.`;
 export const PRESET_BIN_NOT_MOVED_REASON = '그사이 없어져 휴지통으로 보내지 않았습니다. 다시 읽으세요.';
 
 interface PresetBinPlan {
@@ -389,15 +389,15 @@ export const PRESET_BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 되살리지 않았습니다. 항목별 사유:';
 export const PRESET_BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
 export const PRESET_BRING_BACK_GONE_REASON =
-  '지금 휴지통에 그 id 가 없습니다(이미 되살렸거나 사용자가 영구 삭제·비우기를 했을 수 있음). preset_read 의 trash: true 로 다시 읽으세요.';
+  '지금 휴지통에 그 id가 없습니다(이미 되살렸거나 사용자가 영구 삭제·비우기를 했을 수 있음). preset_read의 trash: true로 다시 읽으세요.';
 export const PRESET_BRING_BACK_KIND_REASON = (actual: PresetBinTarget) =>
-  `그 id 는 ${word(actual)} 휴지통 항목입니다 — target: '${actual}' 로 부르세요.`;
+  `그 id는 ${word(actual)} 휴지통 항목입니다 — target: '${actual}'로 부르세요.`;
 export const PRESET_BRING_BACK_UNKNOWN_WORKFLOW = (type: string) =>
-  `그 사전 세팅의 작업 종류 「${type}」 를 이 앱이 모릅니다 — 되살리지 않습니다. 사용자에게 알려 주세요.`;
+  `그 사전 세팅의 작업 종류 「${type}」를 이 앱이 모릅니다 — 되살리지 않습니다. 사용자에게 알려 주세요.`;
 export const PRESET_SKIPPED_REASON = "같은 이름이 있어 휴지통에 남겼습니다(on_conflict: 'skip').";
 
 export function presetConflictReason(target: PresetBinTarget, name: string): string {
-  return `같은 이름의 ${word(target)} 「${name}」 이 있어 되살리지 않았습니다(덮어쓰지 않음) — on_conflict: 'rename'(번호를 붙인 새 이름으로) 또는 'skip'(휴지통에 남김)을 골라 다시 부르세요.`;
+  return `같은 이름의 ${word(target)} 「${name}」이 있어 되살리지 않았습니다(덮어쓰지 않음) — on_conflict: 'rename'(번호를 붙인 새 이름으로) 또는 'skip'(휴지통에 남김)을 선택해 다시 부르세요.`;
 }
 
 interface PresetBringBackPlan {
@@ -605,18 +605,18 @@ export interface PresetBinListInput {
 
 export type PresetDetailRequest = ({ mode: 'detail' } & PresetDetailInput) | ({ mode: 'trash' } & PresetBinListInput);
 
-export const PRESET_TRASH_NO_NAME = 'trash: true 와 name 은 함께 쓰지 않습니다(휴지통 목록은 이름 없이 읽음).';
-export const PRESET_TRASH_CHARACTER_NO_WORKFLOW = 'characterPresets: true 의 휴지통은 작업 종류가 없습니다 — workflow 를 빼세요.';
-export const PRESET_PAGE_TRASH_ONLY = 'offset·limit 은 trash: true 와 함께만 씁니다.';
+export const PRESET_TRASH_NO_NAME = 'trash: true와 name은 함께 쓰지 않습니다(휴지통 목록은 이름 없이 읽음).';
+export const PRESET_TRASH_CHARACTER_NO_WORKFLOW = 'characterPresets: true의 휴지통은 작업 종류가 없습니다 — workflow를 빼세요.';
+export const PRESET_PAGE_TRASH_ONLY = 'offset·limit은 trash: true와 함께만 씁니다.';
 
 /** preset_read 의 parse — trash: true 면 휴지통 갈래, 아니면 종전 상세(parsePresetDetail 그대로) */
 export function parsePresetDetailRequest(args: unknown): PresetDetailRequest {
   const obj = readArgs(args, ['workflow', 'name', 'characterPresets', 'trash', 'offset', 'limit']);
   const trash = obj.trash;
-  if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash 는 true 또는 false 여야 합니다.');
+  if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash는 true 또는 false여야 합니다.');
   if (trash === true) {
     const cp = obj.characterPresets;
-    if (cp !== undefined && typeof cp !== 'boolean') throw new ActionInputError('characterPresets 는 true 또는 false 여야 합니다.');
+    if (cp !== undefined && typeof cp !== 'boolean') throw new ActionInputError('characterPresets는 true 또는 false여야 합니다.');
     if (obj.name !== undefined) throw new ActionInputError(PRESET_TRASH_NO_NAME);
     if (cp === true && obj.workflow !== undefined) throw new ActionInputError(PRESET_TRASH_CHARACTER_NO_WORKFLOW);
     return {
@@ -641,12 +641,12 @@ export async function presetDetailRun(input: PresetDetailRequest, deps: AgentRea
 const isoOf = (ms: number): string | null => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
 export const PRESET_BIN_LIST_NOTE = (target: PresetBinTarget) =>
-  `되살리려면 trash_restore 에 target: '${target}' 와 items: [{ id }] 를 넣으세요. ${PROJECT_TRASH_KEEP_NOTE}`;
+  `되살리려면 trash_restore에 target: '${target}'와 items: [{ id }]를 넣으세요. ${PROJECT_TRASH_KEEP_NOTE}`;
 
 export async function presetBinListRead(input: PresetBinListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = requireWriteSession(deps);
   if (input.workflow !== undefined && !deps.workflowDef(input.workflow)) {
-    return toolError(`「${input.workflow}」 은 알 수 없는 작업 종류입니다.`);
+    return toolError(`「${input.workflow}」은 알 수 없는 작업 종류입니다.`);
   }
   const read = readPresetBin(deps, session);
   if (!read.ok) return toolError(read.reason);

@@ -237,7 +237,7 @@ describe('준비 단계(순수)', () => {
     ]);
   });
 
-  test('order 를 주면 그 순서(순서만 바꾸면 ordered true·단계 order 하나), 같은 순서면 단계 없음', () => {
+  test('order를 주면 그 순서(순서만 바꾸면 ordered true·단계 order 하나), 같은 순서면 단계 없음', () => {
     const r = planCharacterPresetWrite(snap(), input({ order: ['C', 'A', 'B'] }), idle);
     expect(r.ok && r.plan.steps).toEqual([{ kind: 'order', names: ['C', 'A', 'B'] }]);
     expect(r.ok && r.plan.ordered).toBe(true);
@@ -246,14 +246,14 @@ describe('준비 단계(순수)', () => {
     expect(same.ok && same.plan.ordered).toBe(false);
   });
 
-  test('적용 중인 프리셋의 글을 고치면 notes(같은 호출의 apply 에 있으면 notes 없음), 적용 중 아닌 것의 unapply 는 notes', () => {
+  test('적용 중인 프리셋의 글을 고치면 notes(같은 호출의 apply에 있으면 notes 없음), 적용 중 아닌 것의 unapply는 notes', () => {
     const r = planCharacterPresetWrite(
       snap({ applied: ['A', 'B'] }),
       input({ presets: [item(0, 'A', { fields: { characterUC: 'x' } }), item(1, 'B', { fields: { characterPrompt: 'y' } })], apply: ['B'], unapply: ['C'] }),
       idle,
     );
     expect(r.ok && r.plan.notes).toEqual([
-      '「C」 은 적용 중이 아니어서 그대로 둡니다(unapply 바뀐 것 없음).',
+      '「C」은 적용 중이 아니어서 그대로 둡니다(unapply 바뀐 것 없음).',
       `「A」: ${CHARACTER_PRESET_APPLIED_NOTE}.`,
     ]);
     // 접두·접미만 고친 것은 적용분과 무관 — notes 없음
@@ -281,7 +281,7 @@ describe('준비 단계(순수)', () => {
       [input({ order: ['A', 'B'] }), undefined, /빠진 이름: 「C」/],
       [input({ order: ['A', 'B', 'C', 'Q'] }), undefined, /없는 이름: 「Q」/],
       [input({ order: ['A', 'B', 'C', 'A'] }), undefined, /두 번 넣은 이름: 「A」/],
-      [input({ apply: ['A'], unapply: ['A'] }), undefined, /apply 와 unapply 에 함께/],
+      [input({ apply: ['A'], unapply: ['A'] }), undefined, /apply와 unapply에 함께/],
       [input({ apply: ['Q'] }), undefined, /목록에 없습니다/],
       [input({ unapply: ['Q'] }), undefined, /적용 중인 항목도 없습니다/],
       [input({ apply: ['A'] }), snap({ workflow: null }), CHARACTER_PRESET_NO_WORKFLOW],
@@ -317,7 +317,7 @@ describe('준비 단계(순수)', () => {
     }
   });
 
-  test('적용해도 실리는 항목이 없는 프리셋(글·바이브·레퍼런스 없음)은 notes 로 알린다', () => {
+  test('적용해도 실리는 항목이 없는 프리셋(글·바이브·레퍼런스 없음)은 notes로 알린다', () => {
     const r = planCharacterPresetWrite(snap(), input({ presets: [item(0, 'D'), item(1, 'E', { fields: { characterPrompt: 'girl' } })], apply: ['D', 'E'] }), idle);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -329,7 +329,7 @@ describe('준비 단계(순수)', () => {
 describe('입력 검증(parse)', () => {
   test('모양이 틀린 입력은 거부', () => {
     const bad: [unknown, RegExp][] = [
-      [{}, /revision 가 필요합니다/],
+      [{}, /revision가 필요합니다/],
       [{ revision: 'r' }, /하나 이상을 넣으세요/],
       [{ revision: 'r', presets: [] }, /1개 이상의 배열/],
       [{ revision: 'r', presets: [{ name: 'A', vibes: [] }] }, /알 수 없는 입력 「vibes」/],
@@ -428,7 +428,7 @@ describe('character_preset_write — 실제 Session·되돌리기', () => {
     ]);
   });
 
-  test('적용 중인 프리셋을 고치면 적용분은 그대로 + notes, 같은 호출 apply 에 넣으면 다시 적용', async () => {
+  test('적용 중인 프리셋을 고치면 적용분은 그대로 + notes, 같은 호출 apply에 넣으면 다시 적용', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -460,7 +460,7 @@ describe('character_preset_write — 실제 Session·되돌리기', () => {
     const service = makeService();
     const deps = depsWith(service);
     const rev = await revOf(deps);
-    s.characterPresets.get('B')!.characterPrompt = '사람이 고침';
+    s.characterPresets.get('B')!.characterPrompt = '사용자가 고침';
     const before = json(s);
     const r = await call(deps, { revision: rev, presets: [{ name: 'D' }] });
     expect(r.isError).toBe(true);
@@ -574,7 +574,7 @@ describe('preset_read characterPresets: true', () => {
     expect(characterPresetSnapshotOf(s as any).applied).toEqual([]);
   });
 
-  test('characterPresets 와 workflow·name 을 함께 주면 거부, 정의에 입력이 실림', async () => {
+  test('characterPresets와 workflow·name을 함께 주면 거부, 정의에 입력이 실림', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const r = await runAgentTool('preset_read', { characterPresets: true, workflow: 'SDImageGen' }, deps);
@@ -593,7 +593,5 @@ describe('정의', () => {
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.presets.items.additionalProperties).toBe(false);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|nullable/);
-    // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-8)).toEqual(['character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
   });
 });

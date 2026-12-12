@@ -70,7 +70,7 @@ function setup(stateFilePath: string, env: Record<string, string> = { [AGENT_PRE
 }
 
 describe('값 정의의 단일 출처', () => {
-  test('렌더러 두 파일은 shared 의 값을 다시 내보낸다(동작 불변)', () => {
+  test('렌더러 두 파일은 shared의 값을 다시 내보낸다(동작 불변)', () => {
     expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
     expect(DEFAULT_PROMPT_STYLE_MODE).toBe('guided');
     expect(DEFAULT_AGENT_SETTINGS).toEqual(S('edit-auto', 'guided'));
@@ -118,7 +118,7 @@ describe('값 정의의 단일 출처', () => {
     }
   });
 
-  test('생성 맡기기 세 칸 — patch 로 저장, 틀린 값·모르는 키는 거절(null)', () => {
+  test('생성 맡기기 세 칸 — patch로 저장, 틀린 값·모르는 키는 거절(null)', () => {
     const cur = { ...DEFAULT_AGENT_SETTINGS };
     expect(applyAgentSettingsPatch(cur, { generationStart: true })).toEqual({ ...cur, generationStart: true });
     expect(applyAgentSettingsPatch(cur, { generationScope: 'anlas' })).toEqual({ ...cur, generationScope: 'anlas' });
@@ -146,7 +146,7 @@ describe('값 정의의 단일 출처', () => {
 });
 
 describe('설정 파일', () => {
-  test('없음·깨짐·모르는 값 → 처음 값, auto 는 그대로, 예전 confirm 은 계획', async () => {
+  test('없음·깨짐·모르는 값 → 처음 값, auto는 그대로, 예전 confirm은 계획', async () => {
     const missing = await readAgentSettings(path.join(dir, 'none.json'));
     expect(missing).toEqual({ settings: DEFAULT_AGENT_SETTINGS, corrupted: false });
     const broken = path.join(dir, 'broken.json');
@@ -190,7 +190,7 @@ describe('설정 파일', () => {
     }
   });
 
-  test('쓰고 다시 읽기, tmp 가 남지 않음, 모양', async () => {
+  test('쓰고 다시 읽기, tmp가 남지 않음, 모양', async () => {
     const file = path.join(dir, 'sub', AGENT_SETTINGS_FILE);
     await writeAgentSettings(file, S('plan', 'strict'));
     expect((await readAgentSettings(file)).settings).toEqual(S('plan', 'strict'));
@@ -208,7 +208,7 @@ describe('설정 파일', () => {
 });
 
 describe('조회·변경 IPC', () => {
-  test('스위치 없음 → 설정 파일을 읽지도 만들지도 않고 null 만', async () => {
+  test('스위치 없음 → 설정 파일을 읽지도 만들지도 않고 null만', async () => {
     const state = path.join(dir, 'agent-connection.json');
     const settingsFile = path.join(dir, AGENT_SETTINGS_FILE);
     const { ipc, handle } = setup(state, {});
@@ -268,7 +268,7 @@ describe('조회·변경 IPC', () => {
     await c.handle.shutdown();
   });
 
-  test('저장된 auto 는 그대로(덩어리 1 파트 1-3), 예전 confirm 은 계획으로 읽는다', async () => {
+  test('저장된 auto는 그대로(덩어리 1 파트 1-3), 예전 confirm은 계획으로 읽는다', async () => {
     const state = path.join(dir, 'agent-connection.json');
     await fs.writeFile(
       path.join(dir, AGENT_SETTINGS_FILE),
@@ -322,7 +322,7 @@ describe('도구 전달 요청의 context', () => {
     await p2;
   });
 
-  test('getContext 가 없으면 context 칸이 없다(옛 모양)', async () => {
+  test('getContext가 없으면 context 칸이 없다(옛 모양)', async () => {
     const sent: any[] = [];
     const relay = new AgentToolRelay({
       channel: 'c',
@@ -385,8 +385,8 @@ describe('도구 전달 요청의 context', () => {
   });
 });
 
-describe('접속점으로 들어온 요청은 context 를 위조할 수 없다(A3 파트 3)', () => {
-  test('MCP 요청의 params·본문에 context 를 넣어도 창에 가는 context 는 main 의 설정, params 는 name·arguments 만', async () => {
+describe('접속점으로 들어온 요청은 context를 위조할 수 없다(A3 파트 3)', () => {
+  test('MCP 요청의 params·본문에 context를 넣어도 창에 가는 context는 main의 설정, params는 name·arguments만', async () => {
     const state = path.join(dir, 'agent-connection.json');
     const sent: any[] = [];
     const wc = {

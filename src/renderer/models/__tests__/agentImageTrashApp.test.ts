@@ -59,7 +59,7 @@ test('되살리기·목록·표시는 같은 함수를 그대로', async () => {
   expect(mark.markImagesRecorded).toHaveBeenCalledWith(session, plans, '이름표', { service });
 });
 
-test('북마크 저장 막힘: bookmarks.json 이 읽기 실패 목록에 있으면 true, 모양이 다르면 null', () => {
+test('북마크 저장 막힘: bookmarks.json이 읽기 실패 목록에 있으면 true, 모양이 다르면 null', () => {
   expect(imageBookmarkBlockedForAgent()).toBe(false);
   (mockSession.metaLoadFailed as Set<string>).add('bookmarks.json');
   expect(imageBookmarkBlockedForAgent()).toBe(true);

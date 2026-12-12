@@ -229,9 +229,9 @@ const failStep = (reason: string): never => {
 
 /** 프로젝트 하나의 지금 상태(동기) — 문제(없으면 null) */
 function projectNowProblem(env: AgentFolderAppEnv, name: string): string | null {
-  if (!strings(env.read.listProjects()).includes(name)) return `프로젝트 「${name}」 가 이제 목록에 없습니다.`;
-  if (env.hidden(name)) return `「${name}」 는 숨김 프로젝트이거나 숨김 지정을 확인할 수 없어 하지 않았습니다.`;
-  if (env.busy(name)) return `프로젝트 「${name}」 가 이름 변경·이동·삭제·불러오기 중입니다.`;
+  if (!strings(env.read.listProjects()).includes(name)) return `프로젝트 「${name}」가 이제 목록에 없습니다.`;
+  if (env.hidden(name)) return `「${name}」는 숨김 프로젝트이거나 숨김 지정을 확인할 수 없어 하지 않았습니다.`;
+  if (env.busy(name)) return `프로젝트 「${name}」가 이름 변경·이동·삭제·불러오기 중입니다.`;
   return null;
 }
 
@@ -274,7 +274,7 @@ async function runMove(
     publish();
     return failStep(`프로젝트 「${name}」: ${reason}`);
   };
-  if (!targetExists()) return failStep(`폴더 「${target}」 가 이제 없습니다.`);
+  if (!targetExists()) return failStep(`폴더 「${target}」가 이제 없습니다.`);
   for (const name of o.projects) {
     if (signal?.aborted) stop(name, '중단되었습니다.');
     const p0 = projectNowProblem(env, name);
@@ -294,7 +294,7 @@ async function runMove(
     // 조회 뒤 동기로 다시 → 래퍼(사이에 await 없음)
     const p1 = projectNowProblem(env, name);
     if (p1) stop(name, p1);
-    if (!targetExists()) stop(name, `폴더 「${target}」 가 이제 없습니다.`);
+    if (!targetExists()) stop(name, `폴더 「${target}」가 이제 없습니다.`);
     if (folderNow(env, name) === target) {
       rows = rows.concat([{ name, status: 'unchanged' }]);
       continue;
@@ -312,7 +312,7 @@ async function runMove(
 }
 
 async function runColor(env: AgentFolderAppEnv, o: Extract<AgentFolderOp, { op: 'color' }>, wrap: WrapOpts): Promise<Step> {
-  if (!strings(env.read.listFolders()).includes(o.folder)) return failStep(`폴더 「${o.folder}」 가 이제 없습니다.`);
+  if (!strings(env.read.listFolders()).includes(o.folder)) return failStep(`폴더 「${o.folder}」가 이제 없습니다.`);
   const cp = folderColorProblem(o.color);
   if (cp) return failStep(cp);
   const now = () => env.read.getFolderColor(o.folder) || null;
@@ -347,11 +347,11 @@ type WrapOpts = { service: UndoService; ops?: ProjectFolderOps };
 
 /** 이름을 바꿀 프로젝트의 지금 상태(동기) — 숨김 씬 템플릿은 되고 내부용 숨김 프로젝트는 안 됨 */
 function renameSourceProblem(env: AgentFolderAppEnv, name: string): string | null {
-  if (!strings(env.read.listProjects()).includes(name)) return `프로젝트 「${name}」 가 이제 목록에 없습니다.`;
+  if (!strings(env.read.listProjects()).includes(name)) return `프로젝트 「${name}」가 이제 목록에 없습니다.`;
   if (env.hidden(name) && !env.sceneTemplate(name)) {
-    return `「${name}」 는 SDStudio 가 내부에서 쓰는 프로젝트이거나 숨김 지정을 확인할 수 없어 이름을 바꾸지 않았습니다.`;
+    return `「${name}」는 SDStudio가 내부에서 쓰는 프로젝트이거나 숨김 지정을 확인할 수 없어 이름을 바꾸지 않았습니다.`;
   }
-  if (env.busy(name)) return `프로젝트 「${name}」 가 이름 변경·이동·삭제·불러오기 중입니다.`;
+  if (env.busy(name)) return `프로젝트 「${name}」가 이름 변경·이동·삭제·불러오기 중입니다.`;
   return null;
 }
 
@@ -359,7 +359,7 @@ function renameSourceProblem(env: AgentFolderAppEnv, name: string): string | nul
 function renameTargetProblem(env: AgentFolderAppEnv, from: string, name: string): string | null {
   const p = agentProjectRenameProblem(from, name, strings(env.read.listProjects()), strings(env.read.listFolders()));
   if (p) return p;
-  if (env.nameRegistered(name)) return `그 이름의 프로젝트 폴더가 이미 저장소에 있습니다(다른 SDStudio 창이 막 만들었을 수 있음) — 다른 이름을 고르세요.`;
+  if (env.nameRegistered(name)) return `그 이름의 프로젝트 폴더가 이미 저장소에 있습니다(다른 SDStudio 창이 막 만들었을 수 있음) — 다른 이름을 선택하세요.`;
   if (env.busy(name)) return `그 이름의 프로젝트가 이름 변경·이동·삭제·불러오기 중입니다.`;
   return null;
 }
@@ -391,7 +391,7 @@ async function runRenameProject(
   } catch (e) {
     return failStep(`다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
   }
-  if (locked) return failStep(`프로젝트 「${from}」 가 다른 SDStudio 창에 열려 있어 이름을 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
+  if (locked) return failStep(`프로젝트 「${from}」가 다른 SDStudio 창에 열려 있어 이름을 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
   // 조회 뒤 동기로 다시 → 래퍼(래퍼 안에서 불러오기 → 이름 변경)
   const p1 = check();
   if (p1) return failStep(p1);
@@ -411,12 +411,12 @@ async function runRenameFolder(
   const target = siblingFolderPath(from, o.name);
   const check = (): string | null => {
     const folders = strings(env.read.listFolders());
-    if (!folders.includes(from)) return `폴더 「${from}」 가 이제 없습니다.`;
+    if (!folders.includes(from)) return `폴더 「${from}」가 이제 없습니다.`;
     if (target === from) return null;
     const fp = agentFolderRenameProblem(from, target, folders, strings(env.read.listProjects()));
     if (fp) return fp;
     const busy = strings(env.read.getProjectsInFolder(from)).filter((n) => env.busy(n));
-    return busy.length > 0 ? `폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')} 가 이름 변경·이동·삭제·불러오기 중입니다.` : null;
+    return busy.length > 0 ? `폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')}가 이름 변경·이동·삭제·불러오기 중입니다.` : null;
   };
   const p0 = check();
   if (p0) return failStep(p0);
@@ -428,9 +428,9 @@ async function runRenameFolder(
     try {
       locked = await env.lockedElsewhere(name);
     } catch (e) {
-      return failStep(`프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
+      return failStep(`프로젝트 「${name}」가 다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
     }
-    if (locked) return failStep(`폴더 안의 프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있어 폴더 이름을 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
+    if (locked) return failStep(`폴더 안의 프로젝트 「${name}」가 다른 SDStudio 창에 열려 있어 폴더 이름을 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
   }
   // 조회 뒤 동기로 다시 → 래퍼(사이에 await 없음)
   const p1 = check();
@@ -457,13 +457,13 @@ async function runDuplicate(
     const target = siblingFolderPath(o.folder, leaf);
     const check = (): string | null => {
       const folders = strings(env.read.listFolders());
-      if (!folders.includes(o.folder)) return `폴더 「${o.folder}」 가 이제 없습니다.`;
+      if (!folders.includes(o.folder)) return `폴더 「${o.folder}」가 이제 없습니다.`;
       const sources = sourcesNow();
-      if (sources.length === 0) return `폴더 「${o.folder}」 에 복제할 프로젝트가 없습니다.`;
+      if (sources.length === 0) return `폴더 「${o.folder}」에 복제할 프로젝트가 없습니다.`;
       const hid = sources.filter((n) => env.hidden(n));
-      if (hid.length > 0) return `폴더 안에 숨김 프로젝트 ${hid.map((n) => `「${n}」`).join(', ')} 가 있거나 숨김 지정을 확인할 수 없어 복제하지 않았습니다.`;
+      if (hid.length > 0) return `폴더 안에 숨김 프로젝트 ${hid.map((n) => `「${n}」`).join(', ')}가 있거나 숨김 지정을 확인할 수 없어 복제하지 않았습니다.`;
       const busy = sources.filter((n) => env.busy(n));
-      if (busy.length > 0) return `폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')} 가 이름 변경·이동·삭제·불러오기 중입니다.`;
+      if (busy.length > 0) return `폴더 안의 프로젝트 ${busy.map((n) => `「${n}」`).join(', ')}가 이름 변경·이동·삭제·불러오기 중입니다.`;
       const job = env.deepCopyRunning();
       if (job !== undefined) return `이미지 포함 복제 작업(작업 번호 ${job})이 진행 중입니다.`;
       const r = agentFolderPathProblem(target, folders, strings(env.read.listProjects()));
@@ -477,9 +477,9 @@ async function runDuplicate(
       try {
         locked = await env.lockedElsewhere(name);
       } catch (e) {
-        return failStep(`프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
+        return failStep(`프로젝트 「${name}」가 다른 SDStudio 창에 열려 있는지 확인하지 못했습니다(${errText(e)}).`);
       }
-      if (locked) return failStep(`폴더 안의 프로젝트 「${name}」 가 다른 SDStudio 창에 열려 있어 복제하지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
+      if (locked) return failStep(`폴더 안의 프로젝트 「${name}」가 다른 SDStudio 창에 열려 있어 복제하지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.`);
     }
     // 조회 뒤 동기로 다시 → 서비스(사이에 await 없음)
     const p1 = check();

@@ -110,7 +110,7 @@ const runStepNow: CharacterPresetStepRunner = (session, step) => {
     }
     case 'apply': {
       const workflowType = session.selectedWorkflow?.workflowType;
-      if (!workflowType) throw new Error('지금 고른 작업 종류가 없어 적용하지 못했습니다.');
+      if (!workflowType) throw new Error('지금 선택한 작업 종류가 없어 적용하지 못했습니다.');
       appState.applyCharacterPresetToSession(session, workflowType, presetOf(session, step.name), 'character');
       return;
     }

@@ -330,7 +330,7 @@ describe('scene_rename — 준비 단계의 거부(아무것도 시작하지 않
     });
     expect(data(swap).problems.map((p: any) => p.reason)).toEqual([renameTakenReason('scene', 'B'), renameTakenReason('scene', 'A')]);
     // revision·목록 번호
-    s.scenes.get('A')!.sceneUC = '사람이 고침';
+    s.scenes.get('A')!.sceneUC = '사용자가 고침';
     s.addScene(genScene('F'));
     const r3 = await call(deps, { list_revision: list, items: [{ name: 'A', new_name: 'A2', revision: rev.A }] });
     expect(data(r3).problems).toEqual([
@@ -555,7 +555,7 @@ describe('scene_rename — 차례 처리·대상별 결과', () => {
   });
 });
 
-describe('scene_rename — 실제 SessionService.renameScene·renameInpaintScene(서비스 관문은 index 의 가짜)', () => {
+describe('scene_rename — 실제 SessionService.renameScene·renameInpaintScene(서비스 관문은 index의 가짜)', () => {
   const realOps = (): SceneStructureOps => ({
     moveSceneToTrash: jest.fn(async () => undefined),
     restoreScene: jest.fn(async () => undefined),
@@ -581,7 +581,7 @@ describe('scene_rename — 실제 SessionService.renameScene·renameInpaintScene
     expect(index.imageService.onRenameScene).toHaveBeenLastCalledWith(s, 'B 새 이름', 'B');
   });
 
-  test('변형 씬: renameInpaintSceneFiles 로 옮기고 이름 변경, 다른 창 잠금이면 실패(이름 그대로)', async () => {
+  test('변형 씬: renameInpaintSceneFiles로 옮기고 이름 변경, 다른 창 잠금이면 실패(이름 그대로)', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service, realOps());
@@ -616,7 +616,7 @@ describe('확인 창 글·도구 정의', () => {
           '· 외 1건',
           CONFIRM_TEXT.renameEach,
         ].join('\n'),
-        '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
+        '허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
       ].join('\n\n'),
     );
     const one = buildAgentConfirmText({ tool: 'scene_rename', summary: 's', preview: { items: [items[0]] }, seconds: 45 });
@@ -629,8 +629,8 @@ describe('확인 창 글·도구 정의', () => {
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.description).toBe(SCENE_RENAME_DESCRIPTION);
-    expect(def.description).toMatch(/먼저 scene_read 로 .*읽어 listRevision 과 씬별 revision/);
-    expect(def.description).toContain('이미지 폴더도 새 이름으로 옮겨집니다');
+    expect(def.description).toMatch(/listRevision과 씬별 revision은 먼저 scene_read로 읽을 것/);
+    expect(def.description).toContain('이미지 폴더도 새 이름으로 옮김');
     expect(def.description).toContain('하나씩 차례로');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/Item-by-item tools \(scene_rename[^)]*\) are not all or nothing/);

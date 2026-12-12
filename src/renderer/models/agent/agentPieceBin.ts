@@ -55,7 +55,7 @@ const refOf = (group: string, name: string) => `<${group}.${name}>`;
 // ── 공용 문구 ──
 
 export const PIECE_BIN_UNAVAILABLE =
-  '이 창에서 조각 휴지통을 쓸 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서 조각 휴지통을 쓸 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 
 export function pieceBinReadFailed(e: unknown): string {
   const msg = e instanceof Error && e.message ? e.message : String(e);
@@ -64,15 +64,15 @@ export function pieceBinReadFailed(e: unknown): string {
 
 /** 지운 조각을 쓰는 곳이 어떻게 되는가 + 되살리는 길(delete 결과·미리보기) */
 export const PIECE_BIN_EFFECT_NOTE =
-  '지운 동안 그 <그룹.이름> 을 쓰는 곳은 같은 이름의 전역 조각이 있으면(globalFallback: true) 그 글로 펼쳐지고, 없으면 그 씬의 생성이 실패합니다. uses = 그 참조를 쓰는 씬·사전 세팅·조각·캐릭터 프리셋 수(globalFallback null = 전역 조각을 읽지 못해 모름). 되살리려면 trash_restore 에 target: piece 와 items: [{ id: 결과의 trash.id }] 를 넣으세요.';
+  '지운 동안 그 <그룹.이름> 을 쓰는 곳은 같은 이름의 전역 조각이 있으면(globalFallback: true) 그 글로 펼쳐지고, 없으면 그 씬의 생성이 실패합니다. uses = 그 참조를 쓰는 씬·사전 세팅·조각·캐릭터 프리셋 수(globalFallback null = 전역 조각을 읽지 못해 모름). 되살리려면 trash_restore에 target: piece와 items: [{ id: 결과의 trash.id }]를 넣으세요.';
 
-export const PIECE_BIN_UNDO_NOTE = '휴지통으로 보낸 항목(조각 하나·그룹 하나)마다 SDStudio 의 되돌리기 한 번씩입니다.';
+export const PIECE_BIN_UNDO_NOTE = '휴지통으로 보낸 항목(조각 하나·그룹 하나)마다 SDStudio의 되돌리기 한 번씩입니다.';
 
 export const PIECE_BRING_BACK_NO_UNDO =
-  '조각 되살리기에는 되돌리기 기록이 없습니다 — 다시 지우려면 delete 에 target: piece 로 휴지통에 보내세요.';
+  '조각 되살리기에는 되돌리기 기록이 없습니다 — 다시 지우려면 delete에 target: piece로 휴지통에 보내세요.';
 
 export const PIECE_RENAMED_NOTE =
-  '새 이름으로 되살린 조각(how: renamed — as 가 실제 이름)은 씬의 <그룹.이름> 참조와 이어지지 않습니다(그 참조는 같은 이름의 있던 조각을 가리킴).';
+  '새 이름으로 되살린 조각(how: renamed — as가 실제 이름)은 씬의 <그룹.이름> 참조와 이어지지 않습니다(그 참조는 같은 이름의 있던 조각을 가리킴).';
 
 export const PIECE_FILLED_NOTE = '같은 이름의 빈 조각이 있던 자리는 그 조각에 글을 채웠습니다(how: filled).';
 
@@ -87,7 +87,7 @@ export interface PieceBinInput {
   names?: string[];
 }
 
-export const PIECE_BIN_TYPE_SCENE_ONLY = "type 은 씬을 지울 때만 씁니다(target: 'piece' 에는 없음).";
+export const PIECE_BIN_TYPE_SCENE_ONLY = "type은 씬을 지울 때만 씁니다(target: 'piece'에는 없음).";
 
 /** delete 의 parse 가 readArgs 로 읽은 입력(obj)에서 조각 갈래의 칸을 읽는다 */
 export function parsePieceBinFields(obj: Record<string, unknown>): PieceBinInput {
@@ -97,7 +97,7 @@ export function parsePieceBinFields(obj: Record<string, unknown>): PieceBinInput
   if (obj.names === undefined) return { target: 'piece', group, listRevision };
   const names = itemArray(obj, 'names', SCENE_DELETE_MAX).map((raw, at) => {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > PIECE_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`names[${at}] 는 1~${PIECE_NAME_MAX_LENGTH}자의 조각 이름이어야 합니다.`);
+      throw new ActionInputError(`names[${at}]는 1~${PIECE_NAME_MAX_LENGTH}자의 조각 이름이어야 합니다.`);
     }
     return raw;
   });
@@ -108,18 +108,18 @@ export const PIECE_BIN_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 지우지 않았습니다(휴지통으로 보낸 조각 없음). 항목별 사유:';
 export const PIECE_BIN_TWICE_REASON = '같은 조각을 한 호출에 두 번 넣었습니다.';
 export const PIECE_BIN_SKIPPED_REASON = '앞 항목이 실패해 시작하지 않았습니다(그대로 있음).';
-export const PIECE_BIN_NOT_MOVED_REASON = '그 조각·그룹이 그사이 없어져 휴지통으로 보내지 않았습니다. piece_list 로 다시 읽으세요.';
+export const PIECE_BIN_NOT_MOVED_REASON = '그 조각·그룹이 그사이 없어져 휴지통으로 보내지 않았습니다. piece_list로 다시 읽으세요.';
 
 export const PIECE_BIN_GLOBAL_GROUP_REASON = (group: string) =>
-  `「${group}」 은 이 프로젝트에 없는 전역 조각 그룹입니다 — 전역 조각(모든 프로젝트 공용)은 지울 수 없습니다(이 도구는 이 프로젝트의 조각만 휴지통으로 보냄). 지워야 하면 사용자에게 SDStudio 화면에서 지워 달라고 하세요.`;
+  `「${group}」은 이 프로젝트에 없는 전역 조각 그룹입니다 — 전역 조각(모든 프로젝트 공용)은 지울 수 없습니다(이 도구는 이 프로젝트의 조각만 휴지통으로 보냄). 지워야 하면 사용자에게 SDStudio 화면에서 지워 달라고 하세요.`;
 export const PIECE_BIN_GLOBAL_PIECE_REASON = (group: string, name: string) =>
-  `${refOf(group, name)} 는 이 프로젝트가 아니라 전역 조각입니다(이 프로젝트의 「${group}」 그룹에는 「${name}」 조각이 없음) — 전역 조각은 지울 수 없습니다. 지워야 하면 사용자에게 SDStudio 화면에서 지워 달라고 하세요.`;
+  `${refOf(group, name)}는 이 프로젝트가 아니라 전역 조각입니다(이 프로젝트의 「${group}」 그룹에는 「${name}」 조각이 없음) — 전역 조각은 지울 수 없습니다. 지워야 하면 사용자에게 SDStudio 화면에서 지워 달라고 하세요.`;
 export const PIECE_BIN_GROUP_MISSING = (session: AgentSessionView, group: string) =>
   `「${group}」 조각 그룹이 이 프로젝트(${session.name})에 없습니다. piece_list(scope project)로 그룹 이름을 확인하세요.`;
 export const PIECE_BIN_PIECE_MISSING = (group: string, name: string) =>
-  `「${group}」 그룹에 「${name}」 조각이 없습니다. piece_list 로 조각 이름을 확인하세요.`;
+  `「${group}」 그룹에 「${name}」 조각이 없습니다. piece_list로 조각 이름을 확인하세요.`;
 export const PIECE_BIN_DUPLICATE_NAME = (group: string, name: string) =>
-  `「${group}」 그룹에 「${name}」 이름의 조각이 여럿 있어 이름으로 가릴 수 없습니다. SDStudio 의 프롬프트조각 편집 창에서 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
+  `「${group}」 그룹에 「${name}」 이름의 조각이 여럿 있어 이름으로 가릴 수 없습니다. SDStudio의 프롬프트조각 편집 창에서 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
 
 interface PieceBinTarget {
   kind: 'piece' | 'group';
@@ -431,9 +431,9 @@ export interface PieceBringBackInput {
 
 export const PIECE_ID_MAX_LENGTH = 100;
 export const PIECE_ON_CONFLICT_OVERWRITE =
-  "on_conflict 의 덮어쓰기(overwrite)는 열려 있지 않습니다 — 'rename'(새 이름으로 되살림) 또는 'skip'(그 조각은 휴지통에 남김)만 씁니다.";
-export const PIECE_ON_CONFLICT_BAD = "on_conflict 는 'rename' 또는 'skip' 이어야 합니다.";
-export const PIECE_ON_CONFLICT_PIECE_ONLY = "on_conflict 는 조각을 되살릴 때만 씁니다(target: 'piece').";
+  "on_conflict의 덮어쓰기(overwrite)는 열려 있지 않습니다 — 'rename'(새 이름으로 되살림) 또는 'skip'(그 조각은 휴지통에 남김)만 씁니다.";
+export const PIECE_ON_CONFLICT_BAD = "on_conflict는 'rename' 또는 'skip'이어야 합니다.";
+export const PIECE_ON_CONFLICT_PIECE_ONLY = "on_conflict는 조각을 되살릴 때만 씁니다(target: 'piece').";
 
 /** on_conflict 칸(조각 갈래만) */
 export function parseOnConflict(v: unknown): AgentPieceConflictPolicy | undefined {
@@ -456,10 +456,10 @@ export const PIECE_BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 되살리지 않았습니다(되살린 조각 없음). 항목별 사유:';
 export const PIECE_BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
 export const PIECE_BRING_BACK_GONE_REASON =
-  '지금 조각 휴지통에 그 id 가 없습니다(이미 되살렸거나 사용자가 영구 삭제·비우기를 했을 수 있음). piece_list 의 trash: true 로 다시 읽으세요.';
+  '지금 조각 휴지통에 그 id가 없습니다(이미 되살렸거나 사용자가 영구 삭제·비우기를 했을 수 있음). piece_list의 trash: true로 다시 읽으세요.';
 
 export function pieceConflictReason(group: string, piece: string): string {
-  return `${refOf(group, piece)}: 같은 이름의 조각에 글이 있어 되살리지 않았습니다(덮어쓰지 않음) — on_conflict: 'rename'(「${piece} (2)」 처럼 새 이름으로 — 씬의 ${refOf(group, piece)} 참조와는 이어지지 않음) 또는 'skip'(그 조각은 휴지통에 남김)을 골라 다시 부르세요.`;
+  return `${refOf(group, piece)}: 같은 이름의 조각에 글이 있어 되살리지 않았습니다(덮어쓰지 않음) — on_conflict: 'rename'(「${piece} (2)」 처럼 새 이름으로 — 씬의 ${refOf(group, piece)} 참조와는 이어지지 않음) 또는 'skip'(그 조각은 휴지통에 남김)을 선택해 다시 부르세요.`;
 }
 
 interface BringBackTarget {
@@ -683,14 +683,14 @@ export interface PieceBinListInput {
 
 export type PieceListRequest = ({ mode: 'list' } & PieceListInput) | ({ mode: 'trash' } & PieceBinListInput);
 
-export const PIECE_TRASH_PROJECT_ONLY = "trash: true 는 이 프로젝트의 조각 휴지통입니다 — scope 는 생략하거나 'project'(전역 조각에는 휴지통이 없음).";
-export const PIECE_TRASH_NO_QUERY = 'trash 와 query 는 함께 쓸 수 없습니다.';
+export const PIECE_TRASH_PROJECT_ONLY = "trash: true는 이 프로젝트의 조각 휴지통입니다 — scope는 생략하거나 'project'(전역 조각에는 휴지통이 없음).";
+export const PIECE_TRASH_NO_QUERY = 'trash와 query는 함께 쓸 수 없습니다.';
 
 /** piece_list 의 parse — trash: true 면 휴지통 갈래, 아니면 종전 목록(parsePieceList 그대로) */
 export function parsePieceListRequest(args: unknown): PieceListRequest {
   const obj = readArgs(args, ['scope', 'group', 'query', 'offset', 'limit', 'trash']);
   const trash = obj.trash;
-  if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash 는 true 또는 false 여야 합니다.');
+  if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash는 true 또는 false여야 합니다.');
   if (trash === true) {
     if (obj.scope !== undefined && obj.scope !== 'project') throw new ActionInputError(PIECE_TRASH_PROJECT_ONLY);
     if (obj.query !== undefined) throw new ActionInputError(PIECE_TRASH_NO_QUERY);
@@ -724,9 +724,9 @@ function cutPrompt(prompt: string) {
 export const PROJECT_TRASH_KEEP_DAYS = 14;
 
 /** 휴지통 읽기 결과의 보관 기한 한 구절(조각·사전 세팅·캐릭터 프리셋 공용) */
-export const PROJECT_TRASH_KEEP_NOTE = `휴지통 항목은 넣은 지(deletedAt) ${PROJECT_TRASH_KEEP_DAYS}일 뒤 자동으로 영구 삭제됩니다(그 프로젝트를 열 때 정리, 사람·에이전트가 넣은 것 같음). 그 전에는 사용자가 비우거나 영구 삭제하기 전까지 남습니다(이 도구들은 비우거나 영구 삭제하지 않음).`;
+export const PROJECT_TRASH_KEEP_NOTE = `휴지통 항목은 넣은 지(deletedAt) ${PROJECT_TRASH_KEEP_DAYS}일 뒤 자동으로 영구 삭제됩니다(그 프로젝트를 열 때 정리, 사용자·에이전트가 넣은 것 같음). 그 전에는 사용자가 비우거나 영구 삭제하기 전까지 남습니다(이 도구들은 비우거나 영구 삭제하지 않음).`;
 
-export const PIECE_TRASH_LIST_NOTE = `되살리려면 trash_restore 에 target: 'piece' 와 items: [{ id }] 를 넣으세요. ${PROJECT_TRASH_KEEP_NOTE}`;
+export const PIECE_TRASH_LIST_NOTE = `되살리려면 trash_restore에 target: 'piece'와 items: [{ id }]를 넣으세요. ${PROJECT_TRASH_KEEP_NOTE}`;
 
 export async function pieceBinListRead(input: PieceBinListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = requireWriteSession(deps);

@@ -171,26 +171,26 @@ export function agentProjectNameProblem(name: string, existing: readonly string[
   const human = validateName(name, { kind: 'project', pathSafe: true, existing: (n) => existing.includes(n) });
   if (human) return human;
   const similar = existing.find((n) => sameProjectName(n, name));
-  if (similar !== undefined) return `대소문자만 다른 프로젝트 「${similar}」 가 이미 있습니다(같은 이름으로 봅니다).`;
+  if (similar !== undefined) return `대소문자만 다른 프로젝트 「${similar}」가 이미 있습니다(같은 이름으로 봅니다).`;
   return null;
 }
 
 // ── 문구 ──
 
 export const PROJECT_MAKE_UNAVAILABLE =
-  '이 창에서는 프로젝트를 만들 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요. 아무것도 만들지 않았습니다.';
+  '이 창에서는 프로젝트를 만들 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요. 아무것도 만들지 않았습니다.';
 export const PROJECT_MAKE_NOTHING = '아무것도 만들지 않았습니다.';
 export const PROJECT_MAKE_PARTIAL_NOTE =
-  '만드는 도중 실패했습니다 — SDStudio 가 되감았지만 반쯤 만든 프로젝트(폴더)가 남았을 수 있습니다. 따로 정리하지 않았으니 사용자에게 알려 주고, project_list 로 다시 확인하세요.';
+  '만드는 도중 실패했습니다 — SDStudio가 되감았지만 반쯤 만든 프로젝트(폴더)가 남았을 수 있습니다. 따로 정리하지 않았으니 사용자에게 알려 주고, project_list로 다시 확인하세요.';
 export const PROJECT_DUPLICATE_PARTIAL_NOTE =
-  '복제하는 도중 실패했습니다 — 사본이 반쯤 남았을 수 있습니다(첨부 파일 복사 중 실패하면 되감지 않습니다). 따로 정리하지 않았으니 사용자에게 알려 주고, project_list 로 다시 확인하세요.';
+  '복제하는 도중 실패했습니다 — 사본이 반쯤 남았을 수 있습니다(첨부 파일 복사 중 실패하면 되감지 않습니다). 따로 정리하지 않았으니 사용자에게 알려 주고, project_list로 다시 확인하세요.';
 export const PROJECT_MAKE_NOT_OPENED_NOTE =
-  '만든 프로젝트는 자동으로 열지 않았습니다(이 창의 프로젝트는 그대로) — 내용을 고치려면 project_open 으로 연 뒤 다른 도구를 쓰세요. ' +
-  '이 만들기는 되돌리기 기록이 없습니다. 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제해야 합니다(휴지통에 30일 남음).';
+  '만든 프로젝트는 자동으로 열지 않았습니다(이 창의 프로젝트는 그대로) — 내용을 편집하려면 project_open으로 연 뒤 다른 도구를 쓰세요. ' +
+  '이 만들기는 되돌리기 기록이 없습니다. 지우려면 사용자가 SDStudio에서 프로젝트를 삭제해야 합니다(휴지통에 30일 남음).';
 export const PROJECT_DUPLICATE_SCOPE_NOTE =
   '이미지 미포함 복제입니다 — 씬·변형 씬·사전 세팅·조각·첨부 파일(원본·마스크·바이브·레퍼런스 등)은 옮기고, 생성된 이미지는 옮기지 않았습니다.';
 export const PROJECT_MAKE_RESCAN_NOTE =
-  '실행하면 SDStudio 가 프로젝트 목록을 다시 훑은 뒤, 같은 이름(대소문자만 다른 이름 포함)이 생겼으면 만들지 않고 거부합니다.';
+  '실행하면 SDStudio가 프로젝트 목록을 다시 훑은 뒤, 같은 이름(대소문자만 다른 이름 포함)이 생겼으면 만들지 않고 거부합니다.';
 
 function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefined, what: '만들기' | '복제'): string {
   const d = detail ? `(${detail})` : '';
@@ -198,15 +198,15 @@ function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefine
     case 'in-progress':
       return '다른 project_create(만들기·복제) 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요.';
     case 'exists':
-      return `같은 이름(대소문자만 다른 이름 포함)의 프로젝트가 이미 있어 만들지 않았습니다${d} — project_list 로 다시 읽고 다른 이름을 고르세요.`;
+      return `같은 이름(대소문자만 다른 이름 포함)의 프로젝트가 이미 있어 만들지 않았습니다${d} — project_list로 다시 읽고 다른 이름을 선택하세요.`;
     case 'registered':
-      return `그 이름의 프로젝트 폴더가 이미 저장소에 있어 만들지 않았습니다(다른 SDStudio 창이 막 만들었을 수 있음) — 잠시 뒤 project_list 로 다시 읽고 다른 이름을 고르세요.`;
+      return `그 이름의 프로젝트 폴더가 이미 저장소에 있어 만들지 않았습니다(다른 SDStudio 창이 막 만들었을 수 있음) — 잠시 뒤 project_list로 다시 읽고 다른 이름을 선택하세요.`;
     case 'not-found':
-      return `원본 프로젝트가 작업 공간 목록에 없어 복제하지 않았습니다${d} — project_list 로 다시 읽고 name 을 그대로 넣으세요.`;
+      return `원본 프로젝트가 작업 공간 목록에 없어 복제하지 않았습니다${d} — project_list로 다시 읽고 name을 그대로 넣으세요.`;
     case 'internal':
-      return '원본은 SDStudio 가 내부에서 쓰는 프로젝트(퀵 생성 전용)라 복제하지 않았습니다 — 사람의 프로젝트 목록에도 나오지 않습니다.';
+      return '원본은 SDStudio가 내부에서 쓰는 프로젝트(퀵 생성 전용)라 복제하지 않았습니다 — 사용자의 프로젝트 목록에도 나오지 않습니다.';
     case 'hidden-template':
-      return '원본은 숨김 씬 템플릿이라 복제하지 않았습니다(사람의 프로젝트 화면에서도 복제할 수 없습니다).';
+      return '원본은 숨김 씬 템플릿이라 복제하지 않았습니다(사용자의 프로젝트 화면에서도 복제할 수 없습니다).';
     case 'busy':
       return `그 프로젝트가 이름 변경·이동·삭제·불러오기 중이라 실행하지 않았습니다${d} — 잠시 뒤 다시 시도하세요.`;
     case 'other-window':
@@ -214,9 +214,9 @@ function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefine
     case 'lock-unknown':
       return `다른 SDStudio 창에 열려 있는지 확인하지 못해 실행하지 않았습니다${d} — 잠시 뒤 다시 시도하세요.`;
     case 'folder-missing':
-      return `넣을 폴더가 없어져 만들지 않았습니다${d} — project_list 로 다시 읽으세요.`;
+      return `넣을 폴더가 없어져 만들지 않았습니다${d} — project_list로 다시 읽으세요.`;
     case 'template-missing':
-      return `쓸 프로젝트 템플릿을 찾지 못해 만들지 않았습니다${d} — project_list 의 projectTemplates 를 다시 읽으세요.`;
+      return `쓸 프로젝트 템플릿을 찾지 못해 만들지 않았습니다${d} — project_list의 projectTemplates를 다시 읽으세요.`;
     case 'rescan-failed':
       return `프로젝트 목록을 다시 훑지 못해(같은 이름을 확인할 수 없음) 만들지 않았습니다${d} — 저장소 문제일 수 있으니 사용자에게 알려 주세요.`;
     case 'load-failed':
@@ -228,13 +228,13 @@ function refusalHead(refusal: AgentProjectMakeRefusal, detail: string | undefine
     case 'create-failed':
       return `프로젝트 ${what}에 실패했습니다${d}.`;
     case 'job-running':
-      return `다른 이미지 포함 복제 작업${detail ? `(작업 번호 ${detail})` : ''}이 아직 진행 중이라 시작하지 않았습니다 — job_status 로 그 작업이 끝난 것을 확인한 뒤 다시 부르세요(파일 복사 작업은 한 번에 하나).`;
+      return `다른 이미지 포함 복제 작업${detail ? `(작업 번호 ${detail})` : ''}이 아직 진행 중이라 시작하지 않았습니다 — job_status로 그 작업이 끝난 것을 확인한 뒤 다시 부르세요(파일 복사 작업은 한 번에 하나).`;
     case 'human-busy':
-      return `사용자가 SDStudio 에서 작업 중이라(${humanBusyText(detail)}) 시작하지 않았습니다 — 이미지 포함 복제는 복사하는 동안 화면을 진행 창으로 막으므로, 사용자가 하던 일을 마친 뒤 다시 시도하세요.`;
+      return `사용자가 SDStudio에서 작업 중이라(${humanBusyText(detail)}) 시작하지 않았습니다 — 이미지 포함 복제는 복사하는 동안 화면을 진행 창으로 막으므로, 사용자가 하던 일을 마친 뒤 다시 시도하세요.`;
     case 'queue-pending':
       return `원본 프로젝트에 대기 중이거나 진행 중인 예약 생성이 있어 복제하지 않았습니다${d} — 생성이 끝난 뒤 다시 부르세요(복사 도중 생긴 이미지는 사본에서 빠지므로).`;
     case 'not-writable':
-      return `씬 템플릿 지정 목록을 저장할 수 없는 상태라(읽기 실패 또는 다른 창과의 쓰기 충돌) 만들지 않았습니다${d} — 사용자에게 알려 주세요(SDStudio 의 씬 템플릿 관리 창을 열어 「다시 읽기」로 풀릴 수 있습니다).`;
+      return `씬 템플릿 지정 목록을 저장할 수 없는 상태라(읽기 실패 또는 다른 창과의 쓰기 충돌) 만들지 않았습니다${d} — 사용자에게 알려 주세요(SDStudio의 씬 템플릿 관리 창을 열어 「다시 읽기」로 풀릴 수 있습니다).`;
     default:
       return `프로젝트 ${what}를 하지 않았습니다.`;
   }
@@ -277,7 +277,7 @@ function readSnapshot(deps: AgentReadDeps): SnapRead {
   if (snap.listState === 'loading') {
     return {
       ok: false,
-      result: toolError(`SDStudio 가 아직 프로젝트 목록을 처음 읽는 중입니다. 잠시 뒤 다시 부르세요. ${PROJECT_MAKE_NOTHING}`),
+      result: toolError(`SDStudio가 아직 프로젝트 목록을 처음 읽는 중입니다. 잠시 뒤 다시 부르세요. ${PROJECT_MAKE_NOTHING}`),
     };
   }
   return { ok: true, snap };
@@ -306,8 +306,8 @@ function templateView(t: AgentProjectTemplateChoice) {
 
 const TEMPLATE_SOURCE_TEXT = {
   given: '지정한 템플릿',
-  'folder-default': '폴더 기본 템플릿(사람이 그 폴더에 만들 때와 같이 자동 적용 — 상속 표시가 남음)',
-  blank: '빈 기본값(사람의 「빈 프로젝트」와 같음)',
+  'folder-default': '폴더 기본 템플릿(사용자가 그 폴더에 만들 때와 같이 자동 적용 — 상속 표시가 남음)',
+  blank: '빈 기본값(사용자의 「빈 프로젝트」와 같음)',
 } as const;
 
 // ── project_create ──
@@ -340,23 +340,23 @@ export function parseProjectCreate(args: unknown): ProjectCreateCallInput {
   const obj = readArgs(args, ['name', 'folder', 'template', 'source', 'includeImages', 'sceneTemplate']);
   const sceneTemplate = obj.sceneTemplate;
   if (sceneTemplate !== undefined && typeof sceneTemplate !== 'boolean') {
-    throw new ActionInputError('sceneTemplate 은 true 또는 false 여야 합니다(빼면 false — 보통 프로젝트).');
+    throw new ActionInputError('sceneTemplate은 true 또는 false여야 합니다(빼면 false — 보통 프로젝트).');
   }
   if (sceneTemplate === true) return parseSceneTemplate(obj);
   if (obj.source !== undefined) {
-    if (obj.folder !== undefined) throw new ActionInputError('source(복제)와 folder 는 함께 쓸 수 없습니다(사본은 원본과 같은 폴더에 들어갑니다).');
-    if (obj.template !== undefined) throw new ActionInputError('source(복제)와 template 은 함께 쓸 수 없습니다(사본은 원본의 내용을 그대로 씁니다).');
+    if (obj.folder !== undefined) throw new ActionInputError('source(복제)와 folder는 함께 쓸 수 없습니다(사본은 원본과 같은 폴더에 들어갑니다).');
+    if (obj.template !== undefined) throw new ActionInputError('source(복제)와 template은 함께 쓸 수 없습니다(사본은 원본의 내용을 그대로 씁니다).');
     return parseProjectDuplicate(obj);
   }
-  if (obj.includeImages !== undefined) throw new ActionInputError('includeImages 는 source(복제할 프로젝트)와 함께만 쓸 수 있습니다.');
+  if (obj.includeImages !== undefined) throw new ActionInputError('includeImages는 source(복제할 프로젝트)와 함께만 쓸 수 있습니다.');
   const name = obj.name;
   if (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH) {
-    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(복제면 source 를 넣으세요).`);
+    throw new ActionInputError(`name은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(복제면 source를 넣으세요).`);
   }
   const folder = optString(obj, 'folder', PROJECT_FOLDER_MAX_LENGTH) ?? '';
   const template = obj.template;
   if (template !== undefined && (typeof template !== 'string' || template.length === 0 || template.length > 200)) {
-    throw new ActionInputError('template 은 project_list 의 projectTemplates 에 있는 id(1~200자)여야 합니다.');
+    throw new ActionInputError('template은 project_list의 projectTemplates에 있는 id(1~200자)여야 합니다.');
   }
   return { name, folder, template: template as string | undefined };
 }
@@ -392,7 +392,7 @@ async function prepareCreate(input: ProjectCreateInput, deps: AgentReadDeps): Pr
   let template: AgentProjectTemplateChoice;
   if (input.template !== undefined) {
     if (!info.loaded) {
-      return no(`프로젝트 템플릿 목록을 읽지 못해 template 을 쓸 수 없습니다 — template 을 빼면 폴더 기본 템플릿이나 빈 기본값으로 만듭니다. ${PROJECT_MAKE_NOTHING}`);
+      return no(`프로젝트 템플릿 목록을 읽지 못해 template을 쓸 수 없습니다 — template을 빼면 폴더 기본 템플릿이나 빈 기본값으로 만듭니다. ${PROJECT_MAKE_NOTHING}`);
     }
     const hit = info.templates.find((t) => t.id === input.template);
     if (!hit) {
@@ -400,7 +400,7 @@ async function prepareCreate(input: ProjectCreateInput, deps: AgentReadDeps): Pr
         ok: false,
         result: {
           ...toolError(
-            `프로젝트 템플릿 id 「${input.template}」 가 없습니다 — 아래 projectTemplates 의 id 를 그대로 넣으세요(없으면 template 을 빼세요). ${PROJECT_MAKE_NOTHING}`,
+            `프로젝트 템플릿 id 「${input.template}」가 없습니다 — 아래 projectTemplates의 id를 그대로 넣으세요(없으면 template을 빼세요). ${PROJECT_MAKE_NOTHING}`,
           ),
           structuredContent: { ok: false, changed: false, projectTemplates: info.templates.map((t) => ({ id: t.id, name: t.name })) },
         },
@@ -508,43 +508,43 @@ export interface ProjectDuplicateInput {
 function parseProjectDuplicate(obj: Record<string, unknown>): ProjectDuplicateInput {
   const source = obj.source;
   if (typeof source !== 'string' || source.length === 0 || source.length > PROJECT_NAME_MAX_LENGTH) {
-    throw new ActionInputError(`source 는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list 의 name 그대로).`);
+    throw new ActionInputError(`source는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list의 name 그대로).`);
   }
   const name = obj.name;
   if (name !== undefined && (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH)) {
-    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(빼면 「원본 이름 복사본」).`);
+    throw new ActionInputError(`name은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(빼면 「원본 이름 복사본」).`);
   }
   const includeImages = obj.includeImages;
   if (includeImages !== undefined && typeof includeImages !== 'boolean') {
-    throw new ActionInputError('includeImages 는 true 또는 false 여야 합니다(빼면 false — 이미지 미포함).');
+    throw new ActionInputError('includeImages는 true 또는 false여야 합니다(빼면 false — 이미지 미포함).');
   }
   return { source, name: name as string | undefined, ...(includeImages === true ? { includeImages: true as const } : {}) };
 }
 
 /** 씬 템플릿 갈래의 칸(sceneTemplate: true — source·name). folder·template·includeImages: true 는 입력 오류. */
 function parseSceneTemplate(obj: Record<string, unknown>): ProjectSceneTemplateInput {
-  if (obj.folder !== undefined) throw new ActionInputError('sceneTemplate 과 folder 는 함께 쓸 수 없습니다(씬 템플릿은 숨김 프로젝트라 폴더에 넣지 않습니다).');
-  if (obj.template !== undefined) throw new ActionInputError('sceneTemplate 과 template 은 함께 쓸 수 없습니다(빈 씬 템플릿 또는 source 의 사본만 만듭니다).');
-  if (obj.includeImages === true) throw new ActionInputError('sceneTemplate 과 includeImages: true 는 함께 쓸 수 없습니다(씬 템플릿은 이미지 없이 만듭니다).');
+  if (obj.folder !== undefined) throw new ActionInputError('sceneTemplate과 folder는 함께 쓸 수 없습니다(씬 템플릿은 숨김 프로젝트라 폴더에 넣지 않습니다).');
+  if (obj.template !== undefined) throw new ActionInputError('sceneTemplate과 template은 함께 쓸 수 없습니다(빈 씬 템플릿 또는 source의 사본만 만듭니다).');
+  if (obj.includeImages === true) throw new ActionInputError('sceneTemplate과 includeImages: true는 함께 쓸 수 없습니다(씬 템플릿은 이미지 없이 만듭니다).');
   if (obj.includeImages !== undefined && obj.includeImages !== false) {
-    throw new ActionInputError('includeImages 는 true 또는 false 여야 합니다(빼면 false — 이미지 미포함).');
+    throw new ActionInputError('includeImages는 true 또는 false여야 합니다(빼면 false — 이미지 미포함).');
   }
   if (obj.includeImages === false && obj.source === undefined) {
-    throw new ActionInputError('includeImages 는 source(복제할 프로젝트)와 함께만 쓸 수 있습니다.');
+    throw new ActionInputError('includeImages는 source(복제할 프로젝트)와 함께만 쓸 수 있습니다.');
   }
   const source = obj.source;
   if (source !== undefined && (typeof source !== 'string' || source.length === 0 || source.length > PROJECT_NAME_MAX_LENGTH)) {
-    throw new ActionInputError(`source 는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list 의 name 그대로).`);
+    throw new ActionInputError(`source는 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list의 name 그대로).`);
   }
   const name = obj.name;
   if (source === undefined) {
     if (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`빈 씬 템플릿은 name 이 필요합니다(1~${PROJECT_NAME_MAX_LENGTH}자 — 프로젝트를 복사해 만들려면 source 를 넣으세요).`);
+      throw new ActionInputError(`빈 씬 템플릿은 name이 필요합니다(1~${PROJECT_NAME_MAX_LENGTH}자 — 프로젝트를 복사해 만들려면 source를 넣으세요).`);
     }
     return { sceneTemplate: true, name };
   }
   if (name !== undefined && (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH)) {
-    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(빼면 「원본 이름 복사본」).`);
+    throw new ActionInputError(`name은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(빼면 「원본 이름 복사본」).`);
   }
   return { sceneTemplate: true, source: source as string, ...(name !== undefined ? { name: name as string } : {}) };
 }
@@ -672,11 +672,11 @@ function duplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDuplica
 // 확인 → 서비스 시작 → 지정). 되돌리기 기록 없음·recovery trash(사람은 씬 템플릿 관리 창에서 삭제 → 프로젝트 휴지통 30일).
 
 export const SCENE_TEMPLATE_SCOPE_NOTE =
-  '씬 템플릿은 이미지 없는 숨김 프로젝트입니다 — 생성 씬·사전 세팅·조각 같은 설정만 옮기고 변형 씬·생성 이미지·바이브 같은 첨부 파일은 옮기지 않습니다(사람의 「씬 템플릿으로 만들기」와 같은 범위). 사람의 프로젝트 목록에는 보이지 않고 씬 템플릿 관리 창에 나옵니다.';
+  '씬 템플릿은 이미지 없는 숨김 프로젝트입니다 — 생성 씬·사전 세팅·조각 같은 설정만 옮기고 변형 씬·생성 이미지·바이브 같은 첨부 파일은 옮기지 않습니다(사용자의 「씬 템플릿으로 만들기」와 같은 범위). 사용자의 프로젝트 목록에는 보이지 않고 씬 템플릿 관리 창에 나옵니다.';
 export const SCENE_TEMPLATE_EMPTY_NOTE =
-  '빈 씬 템플릿입니다(씬 없음) — 씬을 채우려면 project_open 으로 연 뒤 scene_manage 등으로 고치세요.';
+  '빈 씬 템플릿입니다(씬 없음) — 씬을 채우려면 project_open으로 연 뒤 scene_manage 등으로 편집하세요.';
 export const SCENE_TEMPLATE_NOT_DESIGNATED_NOTE =
-  '프로젝트는 만들었지만 씬 템플릿 지정 목록을 저장하지 못해 일반 프로젝트로 보입니다(사람이 만들 때와 같은 드문 경우 — 다른 창과의 쓰기 충돌 등). 사용자에게 알려 주세요.';
+  '프로젝트는 만들었지만 씬 템플릿 지정 목록을 저장하지 못해 일반 프로젝트로 보입니다(사용자가 만들 때와 같은 드문 경우 — 다른 창과의 쓰기 충돌 등). 사용자에게 알려 주세요.';
 
 export function sceneTemplateCreateLabel(name: string, source?: string): string {
   return source === undefined ? `에이전트: 빈 씬 템플릿 만들기 「${name}」` : `에이전트: 씬 템플릿 만들기 「${source}」 → 「${name}」`;
@@ -688,7 +688,7 @@ interface SceneTemplatePlan {
   nameGiven: boolean;
 }
 
-const TEMPLATES_UNAVAILABLE_TEXT = `씬 템플릿 지정 목록을 읽지 못한 상태라 만들지 않았습니다 — 사용자에게 알려 주세요(SDStudio 의 씬 템플릿 관리 창을 열어 「다시 읽기」로 풀릴 수 있습니다). ${PROJECT_MAKE_NOTHING}`;
+const TEMPLATES_UNAVAILABLE_TEXT = `씬 템플릿 지정 목록을 읽지 못한 상태라 만들지 않았습니다 — 사용자에게 알려 주세요(SDStudio의 씬 템플릿 관리 창을 열어 「다시 읽기」로 풀릴 수 있습니다). ${PROJECT_MAKE_NOTHING}`;
 
 /** 씬 템플릿의 원본 확인(메모리 스냅숏 + 바쁨) — 씬 템플릿 원본은 허용, 숨김인데 씬 템플릿이 아니면 내부 프로젝트로 거부 */
 function templateSourceProblem(source: string, snap: AgentProjectListSnapshot, writer: AgentWriteOps): AgentToolResult | null {
@@ -905,8 +905,8 @@ function previewDeepDuplicate(plan: DeepDuplicatePlan): AgentToolResult {
       DEEP_DUPLICATE_SCOPE_NOTE,
       `복사할 파일 ${plan.images.files}개, 약 ${bytesText(plan.images.bytes)}.`,
       ...(plan.nameGiven ? [] : [DEEP_DUPLICATE_SUGGESTED_NAME_NOTE]),
-      `실행하면 바로 작업 번호를 답하고 복사는 SDStudio 안에서 이어집니다(job_status 로 확인). ${DEEP_DUPLICATE_BLOCKS_SCREEN_NOTE}`,
-      '사용자가 SDStudio 에서 작업 중이면(확인 창·편집 창·입력 칸 등) 실행해도 시작하지 않습니다.',
+      `실행하면 바로 작업 번호를 답하고 복사는 SDStudio 안에서 이어집니다(job_status로 확인). ${DEEP_DUPLICATE_BLOCKS_SCREEN_NOTE}`,
+      '사용자가 SDStudio에서 작업 중이면(확인 창·편집 창·입력 칸 등) 실행해도 시작하지 않습니다.',
       PROJECT_MAKE_RESCAN_NOTE,
       '끝나도 사본을 자동으로 열지 않습니다.',
     ].join(' '),
@@ -966,7 +966,7 @@ function deepDuplicateSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectDup
 // ── project_create 정의(만들기 + source 인자의 복제 — 2026-12-04 통폐합 1군) ──
 
 export const PROJECT_CREATE_DESCRIPTION =
-  '프로젝트 만들기·복제(열지 않음, 되돌리기 없음). ① 새로: name 필수, folder·template(projectTemplates[].id) 선택. ② 복제: source = 같은 폴더에 이미지 없이(name 기본 「원본 이름 복사본」), includeImages: true 면 이미지까지 — 긴 작업(결과 job.id 를 job_status 에). ③ 숨김 씬 템플릿: sceneTemplate: true + source(이미지·변형 씬 없이 복사) 또는 name(빈 것). ②·③ 은 folder·template 없이.';
+  '프로젝트 만들기·복제(열지 않음, 되돌리기 없음). ① 새로: name 필수, folder·template(project_list의 projectTemplates[].id) 선택. ② 복제: source = 같은 폴더에 이미지 없이(name 기본 「원본 이름 복사본」), includeImages: true면 이미지까지(긴 작업 — 결과의 job.id를 job_status에). ③ 숨김 씬 템플릿: sceneTemplate: true + source(이미지·변형 씬 없이 복사) 또는 name(빈 것). ②·③은 folder·template 없이. 씬 템플릿은 ②의 source로 쓸 수 없음 — 씬 템플릿의 씬은 만든 프로젝트를 연 뒤(project_open) scene_manage의 add_from으로 가져올 것.';
 
 /** 실행·미리보기 — source 유무로 만들기·복제(이미지 미포함·포함)의 단계가 갈린다(단계 함수는 종전 그대로) */
 function runProjectCreate(input: ProjectCreateCallInput, ctx: ActionContext<AgentReadDeps>, previewOnly: boolean) {

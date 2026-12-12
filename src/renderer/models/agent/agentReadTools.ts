@@ -747,7 +747,7 @@ export function sceneListRevisionOf(session: AgentSessionView, type: 'scene' | '
 }
 
 const COMBINATION_NOTE =
-  'slots 의 바깥 배열 = 조합 열, 안쪽 배열 = 그 열의 대안 조각입니다. 열마다 켜진 조각을 하나씩 골라 이은 조합 하나가 각각 한 장의 프롬프트가 됩니다(total = 열마다 켜진 수의 곱, 켜진 조각이 없는 열이 있으면 0, 열이 없으면 1).';
+  'slots의 바깥 배열 = 조합 열, 안쪽 배열 = 그 열의 대안 조각입니다. 열마다 켜진 조각을 하나씩 선택해 이은 조합 하나가 각각 한 장의 프롬프트가 됩니다(total = 열마다 켜진 수의 곱, 켜진 조각이 없는 열이 있으면 0, 열이 없으면 1).';
 
 /** 조합 정보 — 생성 씬과 조합을 쓰는 변형 씬(미러·조합 모드). 조합을 쓰지 않는 변형 씬은 null. */
 function combinationOf(deps: AgentReadDeps, scene: AgentSceneView) {
@@ -786,24 +786,24 @@ type SceneListInput =
   | ({ mode: 'images' } & SceneImageListInput)
   | ({ mode: 'imageTrash' } & ImageBinListInput);
 
-const notTogether = (a: string, b: string) => new InputError(`${a} 와 ${b} 는 함께 쓸 수 없습니다.`);
+const notTogether = (a: string, b: string) => new InputError(`${a}와 ${b}는 함께 쓸 수 없습니다.`);
 
 function optFlag(obj: Record<string, unknown>, key: string): boolean {
   const v = obj[key];
   if (v === undefined) return false;
-  if (typeof v !== 'boolean') throw new InputError(`${key} 는 true 또는 false 여야 합니다.`);
+  if (typeof v !== 'boolean') throw new InputError(`${key}는 true 또는 false여야 합니다.`);
   return v;
 }
 
 /** names(1~SCENE_DETAIL_NAMES_MAX 개의 씬 이름) — 같은 이름을 두 번 주면 한 번만(준 순서 그대로) */
 function sceneNamesOf(list: unknown): string[] {
-  if (!Array.isArray(list) || list.length === 0) throw new InputError('names 는 1개 이상의 씬 이름 배열이어야 합니다.');
+  if (!Array.isArray(list) || list.length === 0) throw new InputError('names는 1개 이상의 씬 이름 배열이어야 합니다.');
   if (list.length > SCENE_DETAIL_NAMES_MAX) {
-    throw new InputError(`names 는 한 번에 ${SCENE_DETAIL_NAMES_MAX}개까지입니다. 나눠서 부르세요.`);
+    throw new InputError(`names는 한 번에 ${SCENE_DETAIL_NAMES_MAX}개까지입니다. 나눠서 부르세요.`);
   }
   for (const n of list) {
     if (typeof n !== 'string' || n.length === 0 || n.length > SCENE_NAME_MAX_LENGTH) {
-      throw new InputError(`names 의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+      throw new InputError(`names의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
     }
   }
   return (list as string[]).filter((n, i, all) => all.indexOf(n) === i);
@@ -816,13 +816,13 @@ function parseSceneList(args: unknown): SceneListInput {
   // 묶음 5 파트 1 — images: true + names = 그 씬들의 이미지 파일 목록(agentImageView.sceneImageList)
   if (optFlag(obj, 'images')) {
     for (const k of ['trash', 'preview', 'cost', 'query', 'preset']) if (obj[k] !== undefined) throw notTogether('images', k);
-    if (obj.names === undefined) throw new InputError('images 는 names(씬 이름)와 함께 써야 합니다.');
+    if (obj.names === undefined) throw new InputError('images는 names(씬 이름)와 함께 써야 합니다.');
     return { mode: 'images', ...parseSceneImageListFields(obj, sceneNamesOf(obj.names)) };
   }
   // 묶음 4 — cost(예약 비용)는 목록 방식에서만, preset 은 cost 와 함께만
   const cost = optFlag(obj, 'cost');
-  if (cost && (trash || obj.names !== undefined || preview)) throw new InputError('cost 는 목록(names·preview·trash 없이)에서만 씁니다.');
-  if (obj.preset !== undefined && !cost) throw new InputError('preset 은 cost: true 와 함께만 씁니다.');
+  if (cost && (trash || obj.names !== undefined || preview)) throw new InputError('cost는 목록(names·preview·trash 없이)에서만 씁니다.');
+  if (obj.preset !== undefined && !cost) throw new InputError('preset은 cost: true와 함께만 씁니다.');
   const hasNames = obj.names !== undefined;
   if (trash) {
     if (obj.query !== undefined) throw notTogether('trash', 'query');
@@ -837,20 +837,20 @@ function parseSceneList(args: unknown): SceneListInput {
     const type = sceneTypeOf(obj);
     const names = sceneNamesOf(obj.names);
     if (preview) {
-      if (names.length > 1) throw new InputError('preview 는 names 에 씬 하나만 넣어 부르세요(씬 둘 이상은 함께 쓸 수 없습니다).');
+      if (names.length > 1) throw new InputError('preview는 names에 씬 하나만 넣어 부르세요(씬 둘 이상은 함께 쓸 수 없습니다).');
       const limit = optInt(obj, 'limit', PROMPT_PREVIEW_DEFAULT_LIMIT, 1, PROMPT_PREVIEW_MAX_LIMIT);
       return { mode: 'preview', type, name: names[0], limit };
     }
-    if (obj.limit !== undefined) throw new InputError('names 와 limit 은 함께 쓸 수 없습니다(limit 은 목록·휴지통·preview 에서만 씁니다).');
+    if (obj.limit !== undefined) throw new InputError('names와 limit은 함께 쓸 수 없습니다(limit은 목록·휴지통·preview에서만 씁니다).');
     return { mode: 'detail', type, names };
   }
-  if (preview) throw new InputError('preview 는 names(씬 하나)와 함께 써야 합니다.');
+  if (preview) throw new InputError('preview는 names(씬 하나)와 함께 써야 합니다.');
   const type = sceneTypeOf(obj);
   const offset = optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
   const limit = optInt(obj, 'limit', SCENE_LIST_DEFAULT_LIMIT, 1, SCENE_LIST_MAX_LIMIT);
   const query = optString(obj, 'query', SCENE_NAME_MAX_LENGTH)?.trim().toLowerCase();
   const preset = optString(obj, 'preset', PRESET_NAME_MAX_LENGTH);
-  if (preset !== undefined && preset.length === 0) throw new InputError('preset 이 비었습니다.');
+  if (preset !== undefined && preset.length === 0) throw new InputError('preset이 비었습니다.');
   return { mode: 'list', type, offset, limit, query, ...(cost ? { cost: true } : {}), ...(preset !== undefined ? { preset } : {}) };
 }
 
@@ -970,7 +970,7 @@ function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: 
 const SCENE_TEXT_KEYS = ['slots', 'sceneUC', 'sceneCharacterPrompts', 'sceneCharacterUC', 'preset'] as const;
 
 export const SCENE_DETAIL_NOT_INCLUDED_NOTE =
-  '결과 크기 상한 때문에 notIncluded 의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_read(names)를 다시 부르세요.';
+  '결과 크기 상한 때문에 notIncluded의 씬은 이번에 싣지 않았습니다 — 그 이름들로 scene_read(names)를 다시 부르세요.';
 
 /**
  * 씬 상세(scene_read 의 names — 씬 하나여도 이 모양) — 준 순서대로 싣다가 크기 상한을 넘게 되면 멈추고 나머지 이름을 notIncluded 로
@@ -1018,7 +1018,7 @@ function sceneDetailMany(
     if (items.length === 0) {
       const { bytes } = okResult(item);
       if (bytes > limit) {
-        return toolError(`이 씬의 값이 약 ${Math.ceil(bytes / 1000)}KB 로 너무 커서 보내지 않았습니다. (Scene detail too large.)`);
+        return toolError(`이 씬의 값이 약 ${Math.ceil(bytes / 1000)}KB로 너무 커서 보내지 않았습니다. (Scene detail too large.)`);
       }
     } else if (build(next, found.slice(i + 1)).bytes > limit) {
       // 남은 이름까지 notIncluded 로 실었을 때도 상한 안이어야 한다(그 목록도 결과의 일부)
@@ -1050,10 +1050,10 @@ interface TagSearchInput {
 function parseTagSearch(args: unknown): TagSearchInput {
   const obj = readArgs(args, ['query', 'category', 'limit']);
   const raw = optString(obj, 'query', TAG_QUERY_MAX_LENGTH);
-  if (!raw || !raw.trim()) throw new InputError(`query 는 1~${TAG_QUERY_MAX_LENGTH}자여야 합니다.`);
+  if (!raw || !raw.trim()) throw new InputError(`query는 1~${TAG_QUERY_MAX_LENGTH}자여야 합니다.`);
   const categoryName = obj.category;
   if (categoryName !== undefined && !(typeof categoryName === 'string' && categoryName in TAG_CATEGORY_BY_NAME)) {
-    throw new InputError(`category 는 ${Object.keys(TAG_CATEGORY_BY_NAME).join('·')} 중 하나여야 합니다.`);
+    throw new InputError(`category는 ${Object.keys(TAG_CATEGORY_BY_NAME).join('·')} 중 하나여야 합니다.`);
   }
   const limit = optInt(obj, 'limit', TAG_SEARCH_DEFAULT_LIMIT, 1, TAG_SEARCH_MAX_LIMIT);
   // 자동완성과 같은 규칙: 가중치·괄호·artist: 장식을 벗긴 말로 찾고, artist: 로 시작하면 작가 분류.
@@ -1100,7 +1100,7 @@ async function tagSearch(input: TagSearchInput, deps: AgentReadDeps): Promise<Ag
     note:
       results.length === 0
         ? '사전에서 찾지 못했습니다. 다른 표기(영문 밑줄 없이 띄어쓰기 등)로 다시 찾아보세요.'
-        : '별칭(aliasOf)이면 대표 태그를 쓰세요. posts 는 게시물 수입니다.',
+        : '별칭(aliasOf)이면 대표 태그를 쓰세요. posts는 게시물 수입니다.',
   }).result;
 }
 
@@ -1115,7 +1115,7 @@ function readAction<I>(
   run: (input: I, deps: AgentReadDeps) => Promise<AgentToolResult>,
 ): ReadActionDef<I> {
   const meta = AGENT_TOOL_DEFS.find((d) => d.name === name);
-  if (!meta) throw new Error(`agentToolDefs 에 「${name}」 이 없습니다.`);
+  if (!meta) throw new Error(`agentToolDefs에 「${name}」이 없습니다.`);
   return {
     name: meta.name,
     title: meta.title,
@@ -1132,12 +1132,74 @@ function readAction<I>(
 }
 
 /**
- * 실제 등록부: 읽기(AGENT_TOOL_NAMES 순서) 뒤에 쓰기 도구들(agentWriteTools.ts), 그 뒤에 나중에 더한 도구를 더한 순서대로.
+ * 실제 등록부: 아래 목록은 더한 순서대로 적혀 있고, 목록에 나가는 순서는 AGENT_TOOL_ORDER 가 정한다(2026-12-12).
+ * (그 앞까지는: 읽기(AGENT_TOOL_NAMES 순서) 뒤에 쓰기 도구들(agentWriteTools.ts), 그 뒤에 나중에 더한 도구를 더한 순서대로.)
  * A4 파트 6 의 읽기 도구 prompt_search(agentPromptSearch.ts)는 쓰기 도구들 뒤에 둔다.
  * 2026-12-04 통폐합 1군 — 옛 scene_detail·prompt_preview·trash_list 는 scene_read 의 인자로, 옛 project_duplicate 는 project_create 의
  * 인자로 합쳐 등록부에서 뺐다(남은 도구의 상대 순서는 그대로, 옛 이름을 받는 별칭은 없다).
  */
-export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
+/**
+ * 도구가 목록에 나가는 순서 — 단일 출처(2026-12-12 도구 구조 정리 2).
+ * 서버 안내문(mcpProtocol.ts)에서 도구 이름이 처음 나오는 차례와 같다: 읽기 → 프롬프트 글 → 구조 → 프로젝트 → 긴 작업 → 생성 →
+ * 휴지통·표시. 처음에 이름만 싣는 호스트는 이 순서로 이름을 보여 준다.
+ * 새 도구는 아래 등록 목록에 더하고 **이 표의 제 묶음 자리에도 적는다** — 한쪽에만 있으면 시작할 때 오류(orderedDefs).
+ * 순서를 고정하는 테스트는 agentGate.test.ts 한 곳뿐이다(다른 테스트는 이름으로 찾는다).
+ */
+export const AGENT_TOOL_ORDER = [
+  // 읽기
+  'project_overview',
+  'scene_read',
+  'preset_read',
+  'piece_list',
+  'tag_search',
+  'prompt_search',
+  'project_list',
+  'image_view',
+  // 프롬프트 글
+  'scene_prompt_edit',
+  'preset_edit',
+  'prompt_insert',
+  'prompt_replace',
+  // 구조
+  'scene_slots_edit',
+  'scene_write',
+  'scene_manage',
+  'scene_rename',
+  'preset_manage',
+  'character_preset_write',
+  'image_attach',
+  'inpaint_image',
+  'image_derive',
+  'piece_edit',
+  // 프로젝트
+  'project_open',
+  'project_create',
+  'project_batch_create',
+  'project_manage',
+  // 긴 작업
+  'job_status',
+  'job_cancel',
+  // 생성
+  'queue_edit',
+  'queue_run',
+  // 휴지통·표시
+  'delete',
+  'trash_restore',
+  'image_mark',
+] as const;
+
+/** 등록 목록을 AGENT_TOOL_ORDER 의 차례로 놓는다. 표와 목록이 어긋나면(빠짐·남음) 시작할 때 오류. */
+function orderedDefs<T extends { name: string }>(defs: readonly T[]): T[] {
+  const order: readonly string[] = AGENT_TOOL_ORDER;
+  const missing = order.filter((n) => !defs.some((d) => d.name === n));
+  const extra = defs.filter((d) => !order.includes(d.name)).map((d) => d.name);
+  if (missing.length > 0 || extra.length > 0) {
+    throw new Error(`도구 순서 표(AGENT_TOOL_ORDER)와 등록 목록이 어긋납니다 — 표에만: ${missing.join(', ') || '없음'} / 목록에만: ${extra.join(', ') || '없음'}`);
+  }
+  return [...defs].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+}
+
+export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>(orderedDefs([
   // 시작 도구 묶음 — queue.agentRun 의 스위치 칸(enabled)은 호출 문맥(ctx.generation — main 이 채움)에서
   { ...readAction('project_overview', parseProjectOverview, projectOverview), run: (input, ctx) => projectOverview(input, ctx.deps, ctx.generation) },
   readAction('scene_read', parseSceneList, sceneListRun),
@@ -1184,7 +1246,7 @@ export const AGENT_ACTIONS = createActionRegistry<AgentReadDeps>([
   IMAGE_USE_DEF,
   // 변형 씬의 원본 이미지·마스크·Focused 영역(종류 edit — image_attach 의 옛 variant 칸에서 분리, 2026-12-12), 맨 뒤에(같은 이유)
   INPAINT_IMAGE_DEF,
-]);
+]));
 
 /** 다리는 PC 에서만 걸린다(agentBridge.ts) — 접속점의 플랫폼은 desktop. */
 const ENDPOINT_PLATFORM: AgentPlatform = 'desktop';

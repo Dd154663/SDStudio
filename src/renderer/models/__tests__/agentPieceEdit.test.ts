@@ -230,7 +230,7 @@ describe('piece_edit — 연산 각각', () => {
     expect(index.sessionService.reloadPieceLibraryDB).toHaveBeenCalledWith(s);
   });
 
-  test('add_piece: 그룹 맨 끝에 글·multi 를 덮은 조각, 같은 호출의 add_group 그룹에는 번호 없이', async () => {
+  test('add_piece: 그룹 맨 끝에 글·multi를 덮은 조각, 같은 호출의 add_group 그룹에는 번호 없이', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const r = await call(deps, {
@@ -293,7 +293,7 @@ describe('piece_edit — 연산 각각', () => {
     expect(text(mixed)).toContain('같은 revision');
   });
 
-  test('글을 고친 뒤 그 조각을 쓰는 씬의 프롬프트 미리보기(scene_read 의 preview)가 새 글로 나온다', async () => {
+  test('글을 고친 뒤 그 조각을 쓰는 씬의 프롬프트 미리보기(scene_read의 preview)가 새 글로 나온다', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const before = data(await runAgentTool('scene_read', { names: ['S'], preview: true }, deps));
@@ -375,7 +375,7 @@ describe('piece_edit — 되돌리기·스택·전부 아니면 전무·대조',
     expect(index.sessionService.reloadPieceLibraryDB).not.toHaveBeenCalled();
   });
 
-  test('번호 대조: 읽은 뒤 사람이 그 그룹을 고치면 거부, 다른 그룹을 고친 것은 통과, 그룹을 더하면 add_group 만 거부', async () => {
+  test('번호 대조: 읽은 뒤 사람이 그 그룹을 고치면 거부, 다른 그룹을 고친 것은 통과, 그룹을 더하면 add_group만 거부', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -414,7 +414,7 @@ describe('piece_edit — 되돌리기·스택·전부 아니면 전무·대조',
 
 describe('piece_edit — 전역 조각·가려짐', () => {
   // 2026-12-08 — 전역과의 그룹 복사(import_global·to_global)가 열린 뒤에도 전역 조각의 편집·삭제는 그대로 거부
-  test('전역에만 있는 그룹·조각은 거부(사유 안내 — 가져오기는 import_global), 전역 조각 Map 은 그대로', async () => {
+  test('전역에만 있는 그룹·조각은 거부(사유 안내 — 가져오기는 import_global), 전역 조각 Map은 그대로', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const globalBefore = libJson(index.globalPieceService.library);
@@ -434,7 +434,7 @@ describe('piece_edit — 전역 조각·가려짐', () => {
     expect(pieceNames(s, 'hair')).toEqual(['long', 'short']);
   });
 
-  test('가려짐 알림: 전역에 같은 <그룹.이름> 이 있는 조각을 추가(shadowsGlobal)·고침(alsoInGlobal) — piece_list 와 같은 판정', async () => {
+  test('가려짐 알림: 전역에 같은 <그룹.이름> 이 있는 조각을 추가(shadowsGlobal)·고침(alsoInGlobal) — piece_list와 같은 판정', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const hr = await groupRev(deps, 'hair');
@@ -504,7 +504,7 @@ describe('piece_edit — 계획 모드·입력 중·작성 방식·범위 밖', 
     ]);
   });
 
-  test('조각 편집 창에서 입력 중이면 piece_edit 만 거부(문구에 「입력 칸 밖을 한 번 누른 뒤」), 씬·사전 세팅 도구는 통과, 입력을 마치면 통과', async () => {
+  test('조각 편집 창에서 입력 중이면 piece_edit만 거부(문구에 「입력 칸 밖을 한 번 누른 뒤」), 씬·사전 세팅 도구는 통과, 입력을 마치면 통과', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -578,7 +578,7 @@ describe('piece_edit — 계획 모드·입력 중·작성 방식·범위 밖', 
     expect(Array.from(s.library.keys())).toEqual(['hair', 'mood', 'pose']);
   });
 
-  test('저장: 프로젝트 조각의 변경은 session.toJSON 의 library 에 실린다(ResourceSyncService.watch 의 reaction 이 보는 값)', async () => {
+  test('저장: 프로젝트 조각의 변경은 session.toJSON의 library에 실린다(ResourceSyncService.watch의 reaction이 보는 값)', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const before = JSON.stringify(s.toJSON().library);
@@ -687,26 +687,26 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
     expect(t).toContain('· 외 1건');
   });
 
-  test('설명: 읽기 → 번호, <그룹.이름>(piece_list), multi 의 뜻, 못 하는 것, 모든 씬이 바뀜, 공통 규칙은 서버 안내문, 금지 낱말 없음', () => {
+  test('설명: 읽기 → 번호, <그룹.이름>(piece_list), multi의 뜻, 못 하는 것, 모든 씬이 바뀜, 공통 규칙은 서버 안내문, 금지 낱말 없음', () => {
     const def = AGENT_ACTIONS.find('piece_edit')!;
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.humanConfirm).toBe(false);
     expect(def.description).toBe(PIECE_EDIT_DESCRIPTION);
     // 2026-12-05 설명 다시 보기 — 개정 번호 두 가지의 출처와 생략 조건, 연산마다 쓰는 칸
-    expect(def.description).toContain('piece_list 의 groups[].revision');
-    expect(def.description).toContain('add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요)');
+    expect(def.description).toContain('piece_list의 groups[].revision');
+    expect(def.description).toContain('add_group(group): 최상위 library_revision(piece_list의 libraryRevision) 필요');
     expect(def.description).toContain('방금 만든 그룹은 생략');
     // <그룹.이름> 의 뜻은 형제 도구 piece_list 의 설명에 한 번만(2026-12-04)
     expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('<그룹.이름>');
     expect(AGENT_ACTIONS.find('piece_list')!.description).toContain('multi 조각은 줄 하나를 무작위로');
     // 2026-12-08 조각 관리 넓히기 — 전역과의 그룹 복사만 열고 전역의 편집·삭제는 여전히 못 함
     // 2026-12-08 조각 휴지통 — 프로젝트 조각의 삭제는 delete 의 target: piece 로 열림
-    expect(def.description).toContain('이름 변경·전역 편집 못 함, 삭제는 delete');
+    expect(def.description).toContain('이름 변경·전역 조각 편집은 불가, 삭제는 delete');
     expect(def.description).toContain('import_global·to_global(group, new_name?');
-    expect(def.description).toContain('to_global 단독');
+    expect(def.description).toContain('to_global은 혼자만');
     expect(def.description.length).toBeLessThanOrEqual(600);
-    expect(def.description).toContain('그 조각을 쓰는 모든 씬이 바뀝니다');
+    expect(def.description).toContain('그 조각을 쓰는 모든 씬이 바뀜');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
@@ -722,17 +722,17 @@ describe('piece_edit — 이름표·확인 창 글·설명', () => {
 });
 
 describe('piece_edit — order(그룹 안 조각 순서, 빈 곳 메우기 1차)', () => {
-  test('입력: names 는 1개 이상 이름 배열, 다른 그룹 revision 규칙 그대로(방금 만든 그룹은 revision 없이), name·text 는 안 씀', async () => {
+  test('입력: names는 1개 이상 이름 배열, 다른 그룹 revision 규칙 그대로(방금 만든 그룹은 revision 없이), name·text는 안 씀', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const rev = await groupRev(deps, 'hair');
     const empty = await call(deps, { ops: [{ op: 'order', group: 'hair', names: [], revision: rev }] });
     expect(empty.isError).toBe(true);
-    expect(text(empty)).toContain('names 는 1개 이상의 이름 배열');
+    expect(text(empty)).toContain('names는 1개 이상의 이름 배열');
     const noRev = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['short', 'long'] }] });
-    expect(text(noRev)).toContain('revision(piece_list 의 groups[].revision)이 필요');
+    expect(text(noRev)).toContain('revision(piece_list의 groups[].revision)이 필요');
     const extra = await call(deps, { ops: [{ op: 'order', group: 'hair', name: 'long', names: ['short', 'long'], revision: rev }] });
-    expect(text(extra)).toContain("op 'order' 에는 name 를 쓰지 않습니다");
+    expect(text(extra)).toContain("op 'order'에는 name를 쓰지 않습니다");
     const badItem = await call(deps, { ops: [{ op: 'order', group: 'hair', names: ['short', 3], revision: rev }] });
     expect(text(badItem)).toContain('names[1]');
   });
@@ -836,7 +836,7 @@ describe('piece_edit — order(그룹 안 조각 순서, 빈 곳 메우기 1차)
       seconds: 45,
     });
     expect(t).toContain('· 「hair」 조각 순서 바꾸기');
-    expect(PIECE_EDIT_DESCRIPTION).toContain('order(group, names — 그 그룹 조각 이름 전부를 새 순서로)');
+    expect(PIECE_EDIT_DESCRIPTION).toContain('order(group, names): 그 그룹 조각 이름 전부를 새 순서로');
   });
 });
 
@@ -850,7 +850,7 @@ function runInActionPush(s: Session, group: string, name: string) {
 describe('piece_edit — 개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
   beforeEach(() => resetIssuedRevisionsForTest());
 
-  test('조각 그룹 revision·library_revision — 읽기 전엔 목록 문구로 거절, piece_list 를 읽은 뒤 통과, 결과의 새 번호로 이어서 통과', async () => {
+  test('조각 그룹 revision·library_revision — 읽기 전엔 목록 문구로 거절, piece_list를 읽은 뒤 통과, 결과의 새 번호로 이어서 통과', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const before = libJson(s.library);
@@ -1017,7 +1017,7 @@ describe('piece_edit — import_global(전역 그룹을 이 프로젝트로 복�
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('번호: 읽은 뒤 사람이 그 그룹을 고치면 거절, "last_read" 는 읽기 전 거절·읽은 뒤 통과', async () => {
+  test('번호: 읽은 뒤 사람이 그 그룹을 고치면 거절, "last_read"는 읽기 전 거절·읽은 뒤 통과', async () => {
     resetIssuedRevisionsForTest();
     const s = makeSession();
     const service = makeService();
@@ -1056,7 +1056,7 @@ describe('piece_edit — import_global(전역 그룹을 이 프로젝트로 복�
 });
 
 describe('piece_edit — to_global(이 프로젝트 그룹을 전역으로 복사)', () => {
-  test('전역에 그룹 없음: 화면과 같은 addLibrary 로 깊은 사본, 전역 스택 1항목·프로젝트 0, 작업 공간 기록(전역 항목 id), 프로젝트 그대로, 되돌리기', async () => {
+  test('전역에 그룹 없음: 화면과 같은 addLibrary로 깊은 사본, 전역 스택 1항목·프로젝트 0, 작업 공간 기록(전역 항목 id), 프로젝트 그대로, 되돌리기', async () => {
     const s = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
@@ -1123,7 +1123,7 @@ describe('piece_edit — to_global(이 프로젝트 그룹을 전역으로 복�
     expect(index.globalPieceService.scheduleSave).toHaveBeenCalledTimes(1);
   });
 
-  test('new_name·여러 to_global 은 한 호출 = 전역 1항목, 다른 op 와 섞으면 거절, 이미 있는 전역 이름은 거절', async () => {
+  test('new_name·여러 to_global은 한 호출 = 전역 1항목, 다른 op와 섞으면 거절, 이미 있는 전역 이름은 거절', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -1169,7 +1169,7 @@ describe('piece_edit — to_global(이 프로젝트 그룹을 전역으로 복�
     const deps = depsWith(service);
     const globalBefore = libJson(index.globalPieceService.library);
     const noRev = await call(deps, { ops: [{ op: 'to_global', group: 'mood' }] });
-    expect(text(noRev)).toContain('revision(piece_list 의 groups[].revision)이 필요');
+    expect(text(noRev)).toContain('revision(piece_list의 groups[].revision)이 필요');
     const missing = await call(deps, { ops: [{ op: 'to_global', group: 'nope', revision: 'r1.a.b' }] });
     expect(missing.isError).toBe(true);
     expect(text(missing)).toContain('「nope」 조각 그룹이 이 프로젝트');

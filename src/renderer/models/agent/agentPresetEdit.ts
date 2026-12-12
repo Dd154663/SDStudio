@@ -90,7 +90,6 @@ import {
   sizedResult,
   styleReport,
   textOf,
-  UNDO_HINT,
   withCharacterPart,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
@@ -149,9 +148,9 @@ export const V5_CHARACTERS_MAX = 32;
 const CHARACTERS_IGNORED_KEYS = ['index', 'order', 'fromPreset', 'source'] as const;
 
 export const CHARACTERS_WITH_ORDER =
-  'characters 는 character_order 와 함께 쓰지 않습니다 — characters 의 목록 순서가 새 화면 순서입니다.';
+  'characters는 character_order와 함께 쓰지 않습니다 — characters의 목록 순서가 새 화면 순서입니다.';
 export const CHARACTERS_WITH_CHARACTER_EDITS = (at: number) =>
-  `edits[${at}]: characters 와 함께 쓰면 캐릭터 프롬프트 칸의 글은 characters 항목의 prompt·uc 로 고치세요(같은 칸을 두 번 고침).`;
+  `edits[${at}]: characters와 함께 쓰면 캐릭터 프롬프트 칸의 글은 characters 항목의 prompt·uc로 편집하세요(같은 칸을 두 번 고침).`;
 
 /** 샘플링 칸으로 받을 수 있는 이름 전부(작업 종류마다 실제로 있는 칸은 준비 단계에서 — 화면 「샘플링/모델 설정」 묶음) */
 export const SETTING_NAMES = [...MODEL_SAMPLING_FIELDS, 'normalizeStrength'] as const;
@@ -167,8 +166,8 @@ export const V5_HIDDEN_SETTINGS: readonly string[] = [
 export const FIXED_MODEL_SETTINGS: readonly string[] = ['steps', 'cfgRescale', 'sampling'];
 /** 이 값을 넘는 스텝은 무료 생성 조건 밖(isOpusFreeEligible 의 28) — 막지 않고 note */
 export const FREE_STEPS_MAX = 28;
-export const CHARACTERS_REREAD_NOTE = '새 항목의 id·index 는 preset_read 로 다시 읽어 확인하세요.';
-export const STEPS_ANLAS_NOTE = `${FREE_STEPS_MAX}을 넘는 스텝은 생성할 때 Anlas 가 듭니다.`;
+export const CHARACTERS_REREAD_NOTE = '새 항목의 id·index는 preset_read로 다시 읽어 확인하세요.';
+export const STEPS_ANLAS_NOTE = `${FREE_STEPS_MAX}을 넘는 스텝은 생성할 때 Anlas가 듭니다.`;
 
 // ── 1. 입력 검증 ──
 
@@ -201,19 +200,19 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
     const o = readItemArgs(raw, where, ['source', 'field', 'index', 'part', 'text']);
     const source = o.source;
     if (typeof source !== 'string' || !(SOURCES as readonly string[]).includes(source)) {
-      throw new ActionInputError(`${where}: source 는 'preset'·'shared'·'session' 중 하나여야 합니다(preset_read 의 prompts[].source).`);
+      throw new ActionInputError(`${where}: source는 'preset'·'shared'·'session' 중 하나여야 합니다(preset_read의 prompts[].source).`);
     }
     const field = itemString(o, 'field', where, FIELD_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const index = itemInt(o, 'index', where, CHARACTER_INDEX_MAX, false);
     const part = o.part;
     if (part !== undefined && part !== 'prompt' && part !== 'uc') {
-      throw new ActionInputError(`${where}: part 는 'prompt' 또는 'uc' 여야 합니다.`);
+      throw new ActionInputError(`${where}: part는 'prompt' 또는 'uc'여야 합니다.`);
     }
-    if (part !== undefined && index === undefined) throw new ActionInputError(`${where}: part 는 index 와 함께 씁니다.`);
+    if (part !== undefined && index === undefined) throw new ActionInputError(`${where}: part는 index와 함께 씁니다.`);
     const text = itemString(o, 'text', where, WRITE_TEXT_MAX_LENGTH, { required: true }) as string;
     const spot = [source, field, index, index === undefined ? '' : part ?? 'prompt'].join('|');
     if (spot in spots) {
-      throw new ActionInputError(`${where}: edits[${spots[spot]}] 와 같은 칸을 고칩니다 — 한 항목으로 합치세요.`);
+      throw new ActionInputError(`${where}: edits[${spots[spot]}]와 같은 칸을 편집합니다 — 한 항목으로 합치세요.`);
     }
     spots[spot] = at;
     return { at, source: source as Source, field, index, part: part as PresetEditItem['part'], text };
@@ -225,7 +224,7 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
           const where = `character_order[${at}]`;
           const o = readItemArgs(raw, where, ['source', 'index']);
           if (o.source !== 'preset' && o.source !== 'shared') {
-            throw new ActionInputError(`${where}: source 는 'preset' 또는 'shared' 여야 합니다(preset_read 의 prompts[].source).`);
+            throw new ActionInputError(`${where}: source는 'preset' 또는 'shared'여야 합니다(preset_read의 prompts[].source).`);
           }
           return { source: o.source, index: itemInt(o, 'index', where, CHARACTER_INDEX_MAX, true) as number };
         });
@@ -255,24 +254,24 @@ export function parsePresetEdit(args: unknown): PresetEditInput {
 
 /** characters 모양 — 빈 배열 = 편집 칸의 캐릭터를 전부 뺌(화면에서 하나씩 지우는 것과 같은 결과) */
 function charactersArray(v: unknown): unknown[] {
-  if (!Array.isArray(v)) throw new ActionInputError('characters 는 캐릭터 항목 배열이어야 합니다(빈 배열 = 전부 뺌).');
-  if (v.length > CHARACTERS_MAX) throw new ActionInputError(`characters 는 ${CHARACTERS_MAX}개까지입니다.`);
+  if (!Array.isArray(v)) throw new ActionInputError('characters는 캐릭터 항목 배열이어야 합니다(빈 배열 = 전부 뺌).');
+  if (v.length > CHARACTERS_MAX) throw new ActionInputError(`characters는 ${CHARACTERS_MAX}개까지입니다.`);
   return v;
 }
 
 /** settings 모양 — 칸 이름 → 수·글·켬끔 하나(칸이 그 작업 종류에 있는가·값 범위는 준비 단계) */
 function parseSettings(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ActionInputError('settings 는 칸 이름 → 값 객체여야 합니다.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ActionInputError('settings는 칸 이름 → 값 객체여야 합니다.');
   const o = raw as Record<string, unknown>;
   const keys = Object.keys(o);
-  if (keys.length === 0) throw new ActionInputError('settings 에 칸이 하나 이상 필요합니다.');
+  if (keys.length === 0) throw new ActionInputError('settings에 칸이 하나 이상 필요합니다.');
   for (const key of keys) {
     if (!(SETTING_NAMES as readonly string[]).includes(key)) {
-      throw new ActionInputError(`settings: 알 수 없는 칸 「${key}」 — 샘플링 칸: ${SETTING_NAMES.join(', ')}(preset_read 의 values 이름)`);
+      throw new ActionInputError(`settings: 알 수 없는 칸 「${key}」 — 샘플링 칸: ${SETTING_NAMES.join(', ')}(preset_read의 values 이름)`);
     }
     const v = o[key];
     if (typeof v !== 'number' && typeof v !== 'string' && typeof v !== 'boolean') {
-      throw new ActionInputError(`settings.${key} 는 수·글·true/false 중 하나여야 합니다.`);
+      throw new ActionInputError(`settings.${key}는 수·글·true/false 중 하나여야 합니다.`);
     }
   }
   return { ...o };
@@ -335,7 +334,7 @@ interface PresetPlan {
   newScene?: NewSceneResolutionChange;
 }
 
-export const NO_SEED_FIELD = (title: string) => `「${title}」 에는 시드 칸이 없어 seed 를 쓸 수 없습니다.`;
+export const NO_SEED_FIELD = (title: string) => `「${title}」에는 시드 칸이 없어 seed를 쓸 수 없습니다.`;
 /** 그림체 카드 화면(동결 등급)의 작업 종류 — 새 칸을 열지 않는다(사유 글에서만 화면 이름을 꺼낸다) */
 export const SEED_FROZEN_KIND = (title: string) =>
   `「${title}」(이지 모드 화면)의 시드는 이 도구로 바꾸지 않습니다 — 사용자가 SDStudio 화면에서 바꿉니다.`;
@@ -348,7 +347,7 @@ function seedChangeOf(t: PresetTarget, wanted: number | null): SeedChange | stri
   return { before, after: wanted, changed: before !== wanted };
 }
 
-export const NO_SETTINGS = (title: string) => `「${title}」 에는 샘플링 칸이 없어 settings 를 쓸 수 없습니다.`;
+export const NO_SETTINGS = (title: string) => `「${title}」에는 샘플링 칸이 없어 settings를 쓸 수 없습니다.`;
 export const SETTINGS_FROZEN_KIND = (title: string) =>
   `「${title}」(이지 모드 화면)의 샘플링 칸은 이 도구로 바꾸지 않습니다 — 사용자가 SDStudio 화면에서 바꿉니다.`;
 
@@ -381,12 +380,12 @@ function settingChangesOf(t: PresetTarget, wanted: Record<string, unknown>, mode
       problems = problems.concat([{ item: where(key), reason }]);
     };
     if (!f) {
-      bad(`「${t.def.title}」 에서 고칠 수 있는 샘플링 칸이 아닙니다(칸: ${fields.map((x) => x.field).join(', ')}).`);
+      bad(`「${t.def.title}」에서 편집할 수 있는 샘플링 칸이 아닙니다(칸: ${fields.map((x) => x.field).join(', ')}).`);
       continue;
     }
     const holder = f.source === 'preset' ? t.preset : t.shared;
     if (!holder) {
-      bad(f.source === 'preset' ? '고른 사전 세팅이 없어 쓸 수 없습니다.' : '공용 설정이 없어 쓸 수 없습니다.');
+      bad(f.source === 'preset' ? '선택한 사전 세팅이 없어 쓸 수 없습니다.' : '공용 설정이 없어 쓸 수 없습니다.');
       continue;
     }
     if (v5 && V5_HIDDEN_SETTINGS.includes(key)) {
@@ -411,20 +410,20 @@ function settingChangesOf(t: PresetTarget, wanted: Record<string, unknown>, mode
     } else if (f.varType === 'sampling') {
       const options: readonly string[] = v5 ? V5_SAMPLERS : Object.values(Sampling);
       if (typeof raw !== 'string' || !options.includes(raw)) {
-        bad(`지금 모델(${model.label})에서 고를 수 있는 샘플러: ${options.join(', ')}`);
+        bad(`지금 모델(${model.label})에서 선택할 수 있는 샘플러: ${options.join(', ')}`);
         continue;
       }
       after = raw;
     } else if (f.varType === 'noiseSchedule') {
       const options: readonly string[] = Object.values(NoiseSchedule);
       if (typeof raw !== 'string' || !options.includes(raw)) {
-        bad(`고를 수 있는 노이즈 스케줄: ${options.join(', ')}`);
+        bad(`선택할 수 있는 노이즈 스케줄: ${options.join(', ')}`);
         continue;
       }
       after = raw;
     } else {
       if (typeof raw !== 'boolean') {
-        bad('true 또는 false 여야 합니다.');
+        bad('true 또는 false여야 합니다.');
         continue;
       }
       after = raw;
@@ -438,10 +437,10 @@ function settingChangesOf(t: PresetTarget, wanted: Record<string, unknown>, mode
 const spotKey = (x: BaseCharacterSpot) => `${x.source}:${x.index}`;
 
 export const NO_BASE_CHARACTERS = (title: string) =>
-  `「${title}」 에는 기본 캐릭터 목록(characterPrompts)이 없어 character_order 를 쓸 수 없습니다.`;
+  `「${title}」에는 기본 캐릭터 목록(characterPrompts)이 없어 character_order를 쓸 수 없습니다.`;
 
 export const CHARACTER_ORDER_PROBLEM = (detail: string) =>
-  `character_order 는 기본 캐릭터 전부를 {source, index} 로 한 번씩 넣은 새 화면 순서여야 합니다 — ${detail}. preset_read 의 characters[].order 순서를 고쳐서 넣으세요.`;
+  `character_order는 기본 캐릭터 전부를 {source, index}로 한 번씩 넣은 새 화면 순서여야 합니다 — ${detail}. preset_read의 characters[].order 순서를 편집해서 넣으세요.`;
 
 /** character_order → 순서 바꾸기 계획 또는 사유 글 */
 function characterOrderOf(t: PresetTarget, wanted: readonly BaseCharacterSpot[]): CharacterOrderChange | string {
@@ -511,18 +510,18 @@ interface CharacterListChange {
 export const CHARACTERS_FROZEN_KIND = (title: string) =>
   `「${title}」(이지 모드 화면)의 캐릭터 프롬프트는 이 도구로 바꾸지 않습니다 — 사용자가 SDStudio 화면에서 바꿉니다.`;
 export const NO_CHARACTER_EDITOR = (title: string) =>
-  `「${title}」 에는 사전 세팅 편집기에서 고치는 캐릭터 프롬프트 칸이 없어 characters 를 쓸 수 없습니다.`;
+  `「${title}」에는 사전 세팅 편집기에서 편집하는 캐릭터 프롬프트 칸이 없어 characters를 쓸 수 없습니다.`;
 const lockedName = (item: any) =>
-  typeof item?.fromPreset === 'string' && item.fromPreset ? `캐릭터 프리셋 「${item.fromPreset}」 로 들어온 캐릭터` : '공용 설정의 캐릭터';
+  typeof item?.fromPreset === 'string' && item.fromPreset ? `캐릭터 프리셋 「${item.fromPreset}」로 들어온 캐릭터` : '공용 설정의 캐릭터';
 export const CHARACTERS_LOCKED_REMOVE = (item: any) =>
-  `${lockedName(item)}는 이 칸에서 빼지 않습니다(화면에서도 잠김) — 읽은 항목을 그대로 두거나, 빼려면 character_preset_write 의 unapply 로 해제하세요.`;
+  `${lockedName(item)}는 이 칸에서 빼지 않습니다(화면에서도 잠김) — 읽은 항목을 그대로 두거나, 빼려면 character_preset_write의 unapply로 해제하세요.`;
 export const CHARACTERS_LOCKED_EDIT = (item: any) =>
-  `${lockedName(item)}의 글·네거티브·켬끔은 이 칸에서 고치지 않습니다(화면에서도 잠김, 위치·순서만) — 캐릭터 프리셋을 character_preset_write 로 고친 뒤 다시 apply 하거나 unapply 하세요.`;
+  `${lockedName(item)}의 글·네거티브·켬끔은 이 칸에서 편집하지 않습니다(화면에서도 잠김, 위치·순서만) — 캐릭터 프리셋을 character_preset_write로 편집한 뒤 다시 apply 하거나 unapply 하세요.`;
 export const CHARACTERS_EDIT_OVER = (n: number) =>
   `편집 칸의 캐릭터가 ${n}개가 됩니다 — ${CHARACTER_INDEX_MAX + 1}개까지입니다.`;
 export const CHARACTERS_V5_OVER = (n: number, label: string) =>
   `지금 모델(${label})의 캐릭터 프롬프트는 최대 ${V5_CHARACTERS_MAX}개입니다(이 목록 ${n}개 — 화면 「캐릭터 추가」와 같은 상한).`;
-export const CHARACTERS_NO_NEW_ID = '이 SDStudio 에서는 새 캐릭터 id 를 만들 수 없어 새 항목을 더하지 않았습니다.';
+export const CHARACTERS_NO_NEW_ID = '이 SDStudio에서는 새 캐릭터 id를 만들 수 없어 새 항목을 더하지 않았습니다.';
 
 const listIn = (holder: any): any[] => (Array.isArray(holder?.[BASE_CHARACTER_FIELD]) ? holder[BASE_CHARACTER_FIELD] : []);
 const enabledMeaning = (v: unknown) => v !== false;
@@ -576,7 +575,7 @@ function characterListOf(
   for (const o of olds) {
     if (o.source === edit) continue;
     const row = rows.find((r) => r.source === o.source && r.oldIndex === o.index);
-    const name = `characters 의 ${o.source}:${o.index}${typeof o.item?.id === 'string' ? `(id ${o.item.id})` : ''}`;
+    const name = `characters의 ${o.source}:${o.index}${typeof o.item?.id === 'string' ? `(id ${o.item.id})` : ''}`;
     if (!row) bad(name, CHARACTERS_LOCKED_REMOVE(o.item));
     else if (!sameContent(o.item, row.spec)) bad(`characters[${row.at}]`, CHARACTERS_LOCKED_EDIT(o.item));
   }
@@ -706,7 +705,7 @@ export function presetChangeOf(session: AgentSessionView, t: PresetTarget, it: P
     | undefined;
   if (!entry) {
     const names = prompts.map((p) => `${String(p.source)}.${String(p.field)}`).join(', ') || '없음';
-    return `이 사전 세팅에서 고칠 수 있는 프롬프트 칸이 아닙니다(고칠 수 있는 칸: ${names} — preset_read 의 prompts).`;
+    return `이 사전 세팅에서 편집할 수 있는 프롬프트 칸이 아닙니다(편집할 수 있는 칸: ${names} — preset_read의 prompts).`;
   }
   const holder = holderOf(session, t, it.source);
   const label = String(entry.label ?? it.field);
@@ -714,7 +713,7 @@ export function presetChangeOf(session: AgentSessionView, t: PresetTarget, it: P
     if (it.index === undefined) return '캐릭터 프롬프트 칸은 index(캐릭터 번호, 0부터)가 필요합니다.';
     const list: any[] = Array.isArray(holder?.[it.field]) ? holder[it.field] : [];
     const index = it.index;
-    if (index >= list.length) return `캐릭터 ${index} 가 없습니다(캐릭터 프롬프트 ${list.length}개, 0부터).`;
+    if (index >= list.length) return `캐릭터 ${index}가 없습니다(캐릭터 프롬프트 ${list.length}개, 0부터).`;
     const part = it.part ?? 'prompt';
     return {
       item: it,
@@ -726,7 +725,7 @@ export function presetChangeOf(session: AgentSessionView, t: PresetTarget, it: P
       },
     };
   }
-  if (it.index !== undefined) return '글 한 칸이라 index·part 를 쓰지 않습니다.';
+  if (it.index !== undefined) return '글 한 칸이라 index·part를 쓰지 않습니다.';
   return {
     item: it,
     label,
@@ -1001,7 +1000,7 @@ function reportPresetEdit(
     ...orderView(plan),
     undo:
       changedCount(plan) > 0 && deps.writer
-        ? { label: deps.writer.undoLabels.presetEdit(ownerOf(plan)), note: UNDO_HINT }
+        ? { label: deps.writer.undoLabels.presetEdit(ownerOf(plan)) }
         : { label: null, note: '바뀐 값이 없어 되돌리기 기록도 없습니다.' },
     styleCheck: styleReport(style),
     ...(extra.savedNow ? { savedNow: true } : {}),
@@ -1059,7 +1058,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
   name: 'preset_edit',
   title: '사전 세팅 편집',
   description:
-    '프로젝트 사전 세팅을 고칩니다(revision 은 preset_read). edits = 프롬프트 칸 글(source·field 는 그 prompts 에서) — text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind 가 characters 인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). characters = 기본 캐릭터 전부를 새 화면 순서로 통째로 씁니다(추가·빼기·켬끔·위치 — 읽은 id 는 그대로, 새 항목은 id 없이, 빠진 항목은 사라짐). 캐릭터 프리셋으로 들어온 항목은 위치·순서만. seed: 공용 시드(null=비움). settings 는 지금 모델 계열의 값만 바꿉니다. 글로벌 프리셋은 못 고치고, 변형 씬의 사전 세팅은 scene_prompt_edit 로.',
+    '프로젝트 사전 세팅 편집. revision은 preset_read. edits = 프롬프트 칸 글(source·field는 읽기의 prompts에서), text = 그 칸의 새 글 전체(덧붙이기 아님, 읽은 글을 편집해서 넣을 것). index(0부터)·part(기본 prompt, 네거티브 uc)는 kind가 characters인 칸에만. character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order). characters = 기본 캐릭터 전부를 새 화면 순서로 통째로 씀(추가·빼기·켬끔·위치): 읽은 id는 그대로, 새 항목은 id 없이, 빠진 항목은 사라짐. 캐릭터 프리셋으로 들어온 항목은 위치·순서만. seed = 공용 시드(null = 비움). settings는 지금 모델 계열의 값만 바꿈. 글로벌 프리셋은 편집 불가. 변형 씬의 사전 세팅은 글 = scene_prompt_edit, 강도·시드 = scene_write.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -1100,7 +1099,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
         type: 'array',
         minItems: 1,
         maxItems: CHARACTER_ORDER_MAX,
-        description: '기본 캐릭터 전부를 새 화면 순서로. index = 그 source 배열 안 번호(order 아님). edits 와 함께 가능.',
+        description: '기본 캐릭터 전부를 새 화면 순서로. index = 그 source 배열 안 번호(order 아님). edits와 함께 가능.',
         items: {
           type: 'object',
           properties: {
@@ -1119,7 +1118,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
       seed: { type: ['integer', 'null'] },
       settings: {
         type: 'object',
-        description: '샘플링 칸 → 새 값(이름·값은 preset_read 의 values 그대로). 범위·고를 값은 실패 사유에.',
+        description: '샘플링 칸 → 새 값(이름·값은 preset_read의 values 그대로). 범위·선택할 값은 실패 사유에.',
         properties: {
           steps: { type: 'integer' },
           promptGuidance: { type: 'number' },
@@ -1147,7 +1146,7 @@ export const PRESET_EDIT_DEF: ActionDef<PresetEditInput, AgentToolResult, AgentR
       ...(input.edits.length > 0 ? [`사전 세팅 프롬프트 ${input.edits.length}칸 편집`] : []),
       ...(input.characterOrder ? ['기본 캐릭터 순서 바꾸기'] : []),
       ...(input.characters ? [`기본 캐릭터 목록 쓰기(${input.characters.length}개)`] : []),
-      ...(input.seed !== undefined ? [input.seed === null ? '시드 비우기' : `시드 ${input.seed} 로`] : []),
+      ...(input.seed !== undefined ? [input.seed === null ? '시드 비우기' : `시드 ${input.seed}로`] : []),
       ...(input.settings ? [`샘플링 ${Object.keys(input.settings).length}칸`] : []),
       ...(input.newSceneResolution ? ['새 씬 해상도'] : []),
     ].join(' + '),

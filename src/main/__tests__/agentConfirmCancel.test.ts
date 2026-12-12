@@ -66,7 +66,7 @@ describe('도구 전달의 취소(toolRelay)', () => {
     };
   }
 
-  test('자기 시간 초과 → 그 호출 id 의 취소를 보낸 창에 보낸다', async () => {
+  test('자기 시간 초과 → 그 호출 id의 취소를 보낸 창에 보낸다', async () => {
     jest.useFakeTimers();
     try {
       const a = win(1);
@@ -98,7 +98,7 @@ describe('도구 전달의 취소(toolRelay)', () => {
     expect(a.sent).toHaveLength(2);
   });
 
-  test('답이 온 호출에는 취소를 보내지 않는다(그 뒤 signal 이 abort 돼도), abort() 는 살아 있는 창에만 취소', async () => {
+  test('답이 온 호출에는 취소를 보내지 않는다(그 뒤 signal이 abort 돼도), abort()는 살아 있는 창에만 취소', async () => {
     const a = win(3);
     const b = win(4);
     let target = a.w;
@@ -121,7 +121,7 @@ describe('도구 전달의 취소(toolRelay)', () => {
     expect(b.sent.map((s) => s.channel)).toEqual(['call']); // 파괴된 창에는 보내지 않음
   });
 
-  test('cancelChannel 이 없으면 취소를 보내지 않는다(옛 배선)', async () => {
+  test('cancelChannel이 없으면 취소를 보내지 않는다(옛 배선)', async () => {
     jest.useFakeTimers();
     try {
       const a = win(5);
@@ -186,7 +186,7 @@ describe('HTTP 접속점 — 요청을 보낸 쪽의 끊김 감지', () => {
     return { req, done };
   }
 
-  test('답하기 전에 클라이언트가 끊으면 relay 의 signal 이 abort 된다', async () => {
+  test('답하기 전에 클라이언트가 끊으면 relay의 signal이 abort 된다', async () => {
     const { req, done } = post({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scene_prompt_edit' } });
     done.catch(() => {});
     await until(() => signals.length === 1);
@@ -197,7 +197,7 @@ describe('HTTP 접속점 — 요청을 보낸 쪽의 끊김 감지', () => {
     expect(signals[0]!.aborted).toBe(true);
   });
 
-  test('정상으로 답하면 signal 은 abort 되지 않는다', async () => {
+  test('정상으로 답하면 signal은 abort 되지 않는다', async () => {
     const { done } = post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'scene_read' } });
     await until(() => signals.length === 1 && !!release);
     release!();
@@ -268,7 +268,7 @@ describe('main 배선 — 끊김이 창에 취소 채널로 나간다 · 깜박�
     return { ipc, handle };
   }
 
-  test('HTTP 요청이 끊기면 그 호출 id 의 취소가 창에 간다', async () => {
+  test('HTTP 요청이 끊기면 그 호출 id의 취소가 창에 간다', async () => {
     const a = fakeWindow(31);
     const { ipc, handle } = setup([a.win]);
     await handle.ready;
@@ -316,7 +316,7 @@ describe('main 배선 — 끊김이 창에 취소 채널로 나간다 · 깜박�
     await handle.shutdown();
   });
 
-  test('깜박임 IPC: 초점이 없을 때만 켜고, 끄기·초점을 받으면 끈다. focus·show·restore·moveTop 은 부르지 않는다', async () => {
+  test('깜박임 IPC: 초점이 없을 때만 켜고, 끄기·초점을 받으면 끈다. focus·show·restore·moveTop은 부르지 않는다', async () => {
     const away = fakeWindow(41, false);
     const here = fakeWindow(42, true);
     const { ipc, handle } = setup([away.win, here.win]);

@@ -237,7 +237,7 @@ describe('startByAgent — 거절과 시작', () => {
     cleanup(service);
   });
 
-  test('정상 시작: 확인 창을 띄우지 않고 agentConfirmed 를 건드리지 않으며 사람·에이전트 예약이 넣은 순서대로 돈다', async () => {
+  test('정상 시작: 확인 창을 띄우지 않고 agentConfirmed를 건드리지 않으며 사람·에이전트 예약이 넣은 순서대로 돈다', async () => {
     const { handler, calls } = recHandler();
     const { service } = makeService(handler);
     const confirm = jest.fn(async () => 'with' as const);
@@ -352,7 +352,7 @@ describe('한도', () => {
     cleanup(service);
   });
 
-  test('사람 실행에서는 승인되지 않은 에이전트 예약에도 agentScope 가 없다', async () => {
+  test('사람 실행에서는 승인되지 않은 에이전트 예약에도 agentScope가 없다', async () => {
     const { handler, calls } = recHandler();
     const { service } = makeService(handler);
     service.setAgentStartConfirm({ confirm: async () => 'with' });
@@ -498,7 +498,7 @@ describe('알림 문구·설치', () => {
     expect(AGENT_RUN_NOTICE_TEXT.scope('free', 'x')).toContain('무료 할당만');
   });
 
-  test('installAgentRunNotice 가 큐 알림을 토스트로 건다', () => {
+  test('installAgentRunNotice가 큐 알림을 토스트로 건다', () => {
     installAgentRunNotice();
     expect(mockSetAgentRunNotice).toHaveBeenCalledTimes(1);
     const fn = mockSetAgentRunNotice.mock.calls[0][0];
@@ -598,7 +598,7 @@ describe('생성 핸들러 — 할당량 확인 갈래', () => {
     expect(mockStopAgentRunForScope).not.toHaveBeenCalled();
   });
 
-  test('free: 무료분 0(추가 충전만) = 창 없이 정지 요청·생성하지 않음 / purchased 면 생성', async () => {
+  test('free: 무료분 0(추가 충전만) = 창 없이 정지 요청·생성하지 않음 / purchased면 생성', async () => {
     refresh.mockImplementation(async () => usage({ percent: 0, purchasedPercent: 30 }));
     const task = genTask();
     const run: TaskQueueRun = { stopped: false, agent: { scope: 'free', limit: 10 } };

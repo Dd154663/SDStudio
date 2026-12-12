@@ -139,15 +139,15 @@ const FILTERS: readonly QueueFilter[] = ['empty', 'no-favorites'];
 
 export const QUEUE_NOT_HOST =
   '이 창은 생성 창이 아닙니다(보조 창) — 여기서 넣은 예약은 결과가 돌아올 길이 없어 받지 않습니다. 사용자에게 SDStudio 메인 창에 연결해 달라고 하세요.';
-export const QUEUE_NO_PORT = '이 창에서는 생성 예약을 다룰 수 없습니다(예약 창이 연결되지 않음). SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+export const QUEUE_NO_PORT = '이 창에서는 생성 예약을 다룰 수 없습니다(예약 창이 연결되지 않음). SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 export const QUEUE_INPUT_HEAD = '입력에 맞지 않는 것이 있어 아무것도 넣지 않았습니다(예약 없음). 사유:';
 export const QUEUE_REMOVE_INPUT_HEAD = '입력에 맞지 않는 것이 있어 아무것도 빼지 않았습니다. 사유:';
 export const QUEUE_ANLAS_RUNNING =
-  '큐가 돌고 있을 때는 Anlas 가 드는 예약을 받지 않습니다. 큐가 멈춘 뒤 다시 넣으세요.';
-export const QUEUE_MIRROR = '미러 씬은 예약하지 않습니다(씬 값과 파일을 바꾸는 예약이라 — 사용자가 SDStudio 에서 넣게 하세요).';
+  '큐가 돌고 있을 때는 Anlas가 드는 예약을 받지 않습니다. 큐가 멈춘 뒤 다시 넣으세요.';
+export const QUEUE_MIRROR = '미러 씬은 예약하지 않습니다(씬 값과 파일을 바꾸는 예약이라 — 사용자가 SDStudio에서 넣게 하세요).';
 export const QUEUE_NO_SOURCE = '변형 씬에 원본 이미지가 없어 예약하지 않았습니다.';
 export const QUEUE_NO_COMBINATION = '조합이 0개라(켜진 조각이 없는 조합 열이 있음) 예약할 장이 없습니다.';
-export const QUEUE_STOPPED_NOTE = '생성은 아직 시작되지 않았습니다 — 시작은 사용자가 SDStudio 에서, 또는 사용자가 켜 둔 경우 queue_run 으로.';
+export const QUEUE_STOPPED_NOTE = '생성은 아직 시작되지 않았습니다 — 시작은 사용자가 SDStudio에서, 또는 사용자가 켜 둔 경우 queue_run으로.';
 export const QUEUE_LOCKS_NOTE = '예약이 걸린 씬은 이름 변경과 삭제가 막힙니다.';
 export const QUEUE_REMOVE_RUNNING_NOTE = '이미 요청을 보낸 장은 멈추지 않습니다.';
 export const QUEUE_NOTHING_CHANGED = '바뀐 것 없음';
@@ -155,10 +155,10 @@ export const QUEUE_BOOST_UNKNOWN_NOTE =
   '부스트(복제) 배수는 실제로 넣을 때 정해집니다 — 여기 장 수는 배수 1 기준이라 실제로는 더 늘 수 있습니다.';
 export const QUEUE_ACCOUNT_NOTE = '표시용, 과금 허가 근거가 아님';
 export const QUEUE_COST_NOTE =
-  "cost: 'quota' = V5 할당량 안(무료 범위), 'opus' = Opus 무료 범위, 객체 = Anlas 가 듦(class 'anlas' = 크기·스텝 때문, referenceAnlasPerImage = 캐릭터 레퍼런스로 장마다 드는 Anlas, 예약을 막지 않음).";
+  "cost: 'quota' = V5 할당량 안(무료 범위), 'opus' = Opus 무료 범위, 객체 = Anlas가 듦(class 'anlas' = 크기·스텝 때문, referenceAnlasPerImage = 캐릭터 레퍼런스로 장마다 드는 Anlas, 예약을 막지 않음).";
 
 export function queueMissingPiecesReason(pieces: readonly string[]): string {
-  return `없는 프롬프트 조각이 있어 예약하지 않았습니다: ${pieces.join(', ')} — 조각을 만들거나 참조를 고친 뒤 다시 넣으세요(이 도구는 조각을 만들지 않습니다).`;
+  return `없는 프롬프트 조각이 있어 예약하지 않았습니다: ${pieces.join(', ')} — 조각을 만들거나 참조를 편집한 뒤 다시 넣으세요(이 도구는 조각을 만들지 않습니다).`;
 }
 export function queueCostUnknownReason(detail?: string): string {
   return `이 씬의 비용을 판정하지 못해 예약하지 않았습니다${detail ? `(${detail})` : ''}.`;
@@ -167,7 +167,7 @@ export const QUEUE_HELD_NOTE =
   `승인 없이 큐에 둘 수 있는 ${QUEUE_HOLD_OVER}장을 넘어 큐에 넣지 않고 보류했습니다 — 사용자가 SDStudio 하단의 「승인 대기」에서 넣거나 버립니다. 다시 부르지 말고 사용자에게 알리세요. 보류는 앱을 끄면 사라집니다.`;
 export const QUEUE_WOULD_HOLD_NOTE = `실제로 부르면 ${QUEUE_HOLD_OVER}장을 넘어 큐에 넣지 않고 보류됩니다(사용자 승인 필요).`;
 export const QUEUE_HOLD_BUSY =
-  '승인 대기 중인 예약이 있습니다 — 사용자가 SDStudio 에서 넣거나 버린 뒤 다시 요청하세요.';
+  '승인 대기 중인 예약이 있습니다 — 사용자가 SDStudio에서 넣거나 버린 뒤 다시 요청하세요.';
 export const QUEUE_HOLD_GONE_REASON = '그사이 씬이 없어지거나 이름이 바뀌었습니다.';
 /** 보류가 생긴 순간의 알림(기존 에이전트 알림 길 — 초점이 없으면 미룬다) */
 export function queueHeldNotice(images: number): string {
@@ -217,42 +217,42 @@ export function parseQueueEdit(args: unknown): QueueEditInput {
     problems = problems.concat([p]);
   };
   const op = obj.op;
-  if (op !== 'add' && op !== 'remove') bad("op 는 'add' 또는 'remove' 여야 합니다.");
+  if (op !== 'add' && op !== 'remove') bad("op는 'add' 또는 'remove'여야 합니다.");
   const typeRaw = obj.type;
-  if (typeRaw !== undefined && typeRaw !== 'scene' && typeRaw !== 'inpaint') bad("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+  if (typeRaw !== undefined && typeRaw !== 'scene' && typeRaw !== 'inpaint') bad("type은 'scene' 또는 'inpaint'여야 합니다.");
   const type = (typeRaw === 'inpaint' ? 'inpaint' : 'scene') as 'scene' | 'inpaint';
   const all = obj.all;
-  if (all !== undefined && all !== true) bad('all 은 true 만 받습니다(빼려면 적지 마세요).');
+  if (all !== undefined && all !== true) bad('all은 true만 받습니다(빼려면 적지 마세요).');
   let scenes: string[] | undefined;
   if (obj.scenes !== undefined) {
     const list = obj.scenes;
-    if (!Array.isArray(list) || list.length === 0) bad('scenes 는 1개 이상의 씬 이름 배열이어야 합니다.');
-    else if (list.length > BATCH_SCENES_MAX) bad(`scenes 는 한 번에 ${BATCH_SCENES_MAX}개까지입니다. 나눠서 부르세요.`);
+    if (!Array.isArray(list) || list.length === 0) bad('scenes는 1개 이상의 씬 이름 배열이어야 합니다.');
+    else if (list.length > BATCH_SCENES_MAX) bad(`scenes는 한 번에 ${BATCH_SCENES_MAX}개까지입니다. 나눠서 부르세요.`);
     else if (list.some((n) => typeof n !== 'string' || n.length === 0 || n.length > SCENE_NAME_MAX_LENGTH)) {
-      bad(`scenes 의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+      bad(`scenes의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
     } else scenes = (list as string[]).filter((n, i, xs) => xs.indexOf(n) === i);
   }
-  if (obj.scenes !== undefined && all === true) bad('scenes 와 all 은 함께 쓸 수 없습니다 — 하나만 주세요.');
+  if (obj.scenes !== undefined && all === true) bad('scenes와 all은 함께 쓸 수 없습니다 — 하나만 주세요.');
   if (obj.scenes === undefined && all === undefined) bad('scenes(씬 이름 목록) 또는 all: true 중 하나가 필요합니다.');
   if (op === 'remove') {
     const extra = ADD_ONLY.filter((k) => obj[k] !== undefined);
-    if (extra.length > 0) bad(`${extra.join(', ')} 는 op 'add' 에서만 씁니다.`);
+    if (extra.length > 0) bad(`${extra.join(', ')}는 op 'add'에서만 씁니다.`);
     if (problems.length > 0) throw new ActionInputError([QUEUE_REMOVE_INPUT_HEAD].concat(problems.map((p) => `- ${p}`)).join('\n'));
     return { op: 'remove', type, scenes, all: all === true };
   }
   const countRaw = obj.count;
   if (countRaw === undefined) bad(`count(씬마다 넣을 장 수, ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX})가 필요합니다.`);
   else if (typeof countRaw !== 'number' || !Number.isInteger(countRaw) || countRaw < SAMPLE_COUNT_MIN || countRaw > SAMPLE_COUNT_MAX) {
-    bad(`count 는 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX} 사이의 정수여야 합니다.`);
+    bad(`count는 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX} 사이의 정수여야 합니다.`);
   }
   const filterRaw = obj.filter;
-  if (filterRaw !== undefined && !FILTERS.includes(filterRaw as QueueFilter)) bad("filter 는 'empty' 또는 'no-favorites' 여야 합니다.");
+  if (filterRaw !== undefined && !FILTERS.includes(filterRaw as QueueFilter)) bad("filter는 'empty' 또는 'no-favorites'여야 합니다.");
   const presetRaw = obj.preset;
   if (presetRaw !== undefined) {
     if (typeof presetRaw !== 'string' || presetRaw.length === 0 || presetRaw.length > PRESET_NAME_MAX_LENGTH) {
-      bad(`preset 은 1~${PRESET_NAME_MAX_LENGTH}자의 사전 세팅 이름이어야 합니다.`);
+      bad(`preset은 1~${PRESET_NAME_MAX_LENGTH}자의 사전 세팅 이름이어야 합니다.`);
     } else if (type === 'inpaint') {
-      bad('preset 은 생성 씬(type scene)에만 씁니다 — 변형 씬은 지금 고른 사전 세팅의 샘플링 값으로 예약됩니다.');
+      bad('preset은 생성 씬(type scene)에만 씁니다 — 변형 씬은 지금 선택한 사전 세팅의 샘플링 값으로 예약됩니다.');
     }
   }
   if (problems.length > 0) throw new ActionInputError([QUEUE_INPUT_HEAD].concat(problems.map((p) => `- ${p}`)).join('\n'));
@@ -350,7 +350,7 @@ function scenesOfType(session: AgentSessionView, type: 'scene' | 'inpaint'): Age
 }
 
 function notFoundReason(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read로 이름을 확인하세요.`;
 }
 
 /** 이름(또는 all)으로 씬을 고른다 — 없는 이름은 문제로. */
@@ -375,13 +375,13 @@ function presetFor(session: AgentSessionView, input: QueueAddInput): { name: str
   const flow = session.selectedWorkflow;
   const list = (flow && session.presets?.get(flow.workflowType)) || [];
   const name = input.preset ?? flow?.presetName;
-  if (name === undefined || name === '') return { problem: '지금 고른 사전 세팅이 없습니다 — preset 으로 이름을 주거나 사용자에게 사전 세팅을 골라 달라고 하세요.' };
+  if (name === undefined || name === '') return { problem: '지금 선택한 사전 세팅이 없습니다 — preset으로 이름을 주거나 사용자에게 사전 세팅을 선택해 달라고 하세요.' };
   if (!list.some((p: { name?: unknown }) => p?.name === name)) {
     return {
       problem:
         input.preset !== undefined
-          ? `사전 세팅 「${name}」이(가) 지금 고른 작업 종류에 없습니다. preset_read 로 이름을 확인하세요.`
-          : `지금 고른 사전 세팅 「${name}」을(를) 찾지 못했습니다. preset 으로 이름을 주세요.`,
+          ? `사전 세팅 「${name}」이(가) 지금 선택한 작업 종류에 없습니다. preset_read로 이름을 확인하세요.`
+          : `지금 선택한 사전 세팅 「${name}」을(를) 찾지 못했습니다. preset으로 이름을 주세요.`,
     };
   }
   return { name };
@@ -753,7 +753,7 @@ function addSteps(ctx: ActionContext<AgentReadDeps>, input: QueueAddInput, est: 
     report: (plan: AddPlan, _style: unknown, extra: { savedNow: boolean; outcome: AddOutcome | null }) =>
       reportQueueAdd(port, plan, extra.outcome),
     reportFailure: (plan: AddPlan, error: unknown) =>
-      refusal(`예약 처리 중 오류가 났습니다: ${errorText(error, '알 수 없는 오류')} 일부 씬은 이미 예약됐을 수 있습니다 — project_overview 로 큐를 확인하세요.`, [], {
+      refusal(`예약 처리 중 오류가 났습니다: ${errorText(error, '알 수 없는 오류')} 일부 씬은 이미 예약됐을 수 있습니다 — project_overview로 큐를 확인하세요.`, [], {
         project: plan.session.name,
         queue: queueStateOf(port),
       }),
@@ -836,7 +836,7 @@ async function runQueueEdit(input: QueueEditInput, ctx: ActionContext<AgentReadD
 // ── 7. 행동 정의 ──
 
 export const QUEUE_EDIT_DESCRIPTION =
-  `생성 예약을 넣거나 뺍니다. 생성은 시작하지 않습니다(시작은 queue_run 또는 사용자가 SDStudio 에서). op add: scenes 또는 all: true(그 type 의 씬 전부) 중 하나와 count(씬마다 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX}장). 장 수 = 조합 수 × count × 부스트 배수. 사용자가 승인하지 않은 에이전트 예약과 합쳐 ${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류하며, 사용자가 SDStudio 에서 승인해야 들어갑니다 — 다시 부르지 말고 사용자에게 알리세요. 넣을 수 없는 씬은 결과에 사유와 함께 빠집니다. op remove: 이 도구로 넣은 예약만 뺍니다(사람이 넣은 예약은 그대로). all: true 는 넣기·빼기 모두 그 type 의 씬 전부입니다.`;
+  `생성 예약 넣기·빼기. 생성은 시작하지 않음(시작은 queue_run 또는 사용자가 SDStudio에서). op add: scenes 또는 all: true(그 type의 씬 전부) 중 하나와 count(씬마다 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX}장). 장 수 = 조합 수 × count × 부스트 배수. 사용자가 승인하지 않은 에이전트 예약과 합쳐 ${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류하며, 사용자가 SDStudio에서 승인해야 들어감. 이때 다시 부르지 말고 사용자에게 알릴 것. 넣을 수 없는 씬은 결과에 사유와 함께 빠짐. op remove: 이 도구로 넣은 예약만 뺌(사용자가 넣은 예약은 그대로), scenes 또는 all: true.`;
 
 export const QUEUE_EDIT_DEF: ActionDef<QueueEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'queue_edit',
@@ -859,13 +859,13 @@ export const QUEUE_EDIT_DEF: ActionDef<QueueEditInput, AgentToolResult, AgentRea
       filter: {
         type: 'string',
         enum: [...FILTERS],
-        description: 'add 만: empty = 이미지 없는 씬만, no-favorites = 즐겨찾기 없는 씬만',
+        description: 'add만: empty = 이미지 없는 씬만, no-favorites = 즐겨찾기 없는 씬만',
       },
       preset: {
         type: 'string',
         minLength: 1,
         maxLength: PRESET_NAME_MAX_LENGTH,
-        description: 'add·생성 씬만: 쓸 사전 세팅(생략 = 지금 고른 것)',
+        description: 'add·생성 씬만: 쓸 사전 세팅(생략 = 지금 선택한 것)',
       },
     },
     required: ['op'],

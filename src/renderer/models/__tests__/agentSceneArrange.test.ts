@@ -216,7 +216,7 @@ describe('scene_manage — 연산 각각', () => {
     expect(d.ops).toEqual([{ at: 0, op: 'add', name: '새 씬', index: 3, changed: true }]);
   });
 
-  test('duplicate: 화면 「복제」와 같은 이름 규칙(「X 복사본」→「(2)」)·맨 끝·내용 그대로(toJSON 재역직렬화), new_name 도 받음, 변형 씬도', async () => {
+  test('duplicate: 화면 「복제」와 같은 이름 규칙(「X 복사본」→「(2)」)·맨 끝·내용 그대로(toJSON 재역직렬화), new_name도 받음, 변형 씬도', async () => {
     const s = makeSession();
     const { ops } = fakeStructure();
     const deps = depsWith(makeService(), ops);
@@ -271,8 +271,8 @@ describe('scene_manage — 연산 각각', () => {
   });
 });
 
-describe('scene_manage — add 의 처음 내용(columns, 묶음 3 파트 3-9)', () => {
-  test('순수 계산: 씬의 나머지 값은 「씬 추가」와 같고 slots 만 열마다 조각 글로(켬·캐릭터 덧붙임 없음·조각마다 새 id)', () => {
+describe('scene_manage — add의 처음 내용(columns, 묶음 3 파트 3-9)', () => {
+  test('순수 계산: 씬의 나머지 값은 「씬 추가」와 같고 slots만 열마다 조각 글로(켬·캐릭터 덧붙임 없음·조각마다 새 id)', () => {
     const res = newSceneResolutionFields({ resolution: 'custom', width: 640, height: 960 });
     let n = 0;
     const json = newGenerationSceneJSONWithColumns('새 씬', res, [['a'], ['b', '']], () => `id-${n++}`);
@@ -288,7 +288,7 @@ describe('scene_manage — add 의 처음 내용(columns, 묶음 3 파트 3-9)',
     ]);
   });
 
-  test('columns 를 주면 그 열·조각으로 시작한다(해상도 등은 빈 씬 추가와 같음), 한 호출에 빈 씬과 섞어도 된다', async () => {
+  test('columns를 주면 그 열·조각으로 시작한다(해상도 등은 빈 씬 추가와 같음), 한 호출에 빈 씬과 섞어도 된다', async () => {
     const s = makeSession();
     const deps = depsWith(makeService(), fakeStructure().ops);
     const r = await call(deps, {
@@ -398,19 +398,19 @@ describe('scene_manage — add 의 처음 내용(columns, 묶음 3 파트 3-9)',
       else expect(text(r)).toMatch(pattern);
       expect(JSON.stringify(s.toJSON())).toBe(before);
     };
-    await refused([{ op: 'add', name: 'N', columns: [] }], /columns 는 열마다 조각 글 목록이어야 합니다.*빈 씬을 만들려면 columns 를 빼세요/);
-    await refused([{ op: 'add', name: 'N', columns: 'a, b' }], /columns 는 열마다 조각 글 목록이어야 합니다/);
-    await refused([{ op: 'add', name: 'N', columns: [['a'], []] }], /columns\[1\] 는 조각 글이 하나 이상 든 배열이어야 합니다\(빈 열은 만들지 않습니다\)/);
-    await refused([{ op: 'add', name: 'N', columns: ['a', 'b'] }], /columns\[0\] 는 조각 글이 하나 이상 든 배열이어야 합니다/);
-    await refused([{ op: 'add', name: 'N', columns: [['a', 1]] }], /columns\[0\]\[1\] 는 8000자 이하의 문자열이어야 합니다/);
-    await refused([{ op: 'add', name: 'N', columns: [['x'.repeat(8001)]] }], /columns\[0\]\[0\] 는 8000자 이하의 문자열이어야 합니다/);
+    await refused([{ op: 'add', name: 'N', columns: [] }], /columns는 열마다 조각 글 목록이어야 합니다.*빈 씬을 만들려면 columns를 빼세요/);
+    await refused([{ op: 'add', name: 'N', columns: 'a, b' }], /columns는 열마다 조각 글 목록이어야 합니다/);
+    await refused([{ op: 'add', name: 'N', columns: [['a'], []] }], /columns\[1\]는 조각 글이 하나 이상 든 배열이어야 합니다\(빈 열은 만들지 않습니다\)/);
+    await refused([{ op: 'add', name: 'N', columns: ['a', 'b'] }], /columns\[0\]는 조각 글이 하나 이상 든 배열이어야 합니다/);
+    await refused([{ op: 'add', name: 'N', columns: [['a', 1]] }], /columns\[0\]\[1\]는 8000자 이하의 문자열이어야 합니다/);
+    await refused([{ op: 'add', name: 'N', columns: [['x'.repeat(8001)]] }], /columns\[0\]\[0\]는 8000자 이하의 문자열이어야 합니다/);
     await refused(
       [{ op: 'add', name: 'N', columns: Array.from({ length: ADD_COLUMNS_MAX + 1 }, () => ['a']) }],
-      `columns 는 열 ${ADD_COLUMNS_MAX}개까지입니다`,
+      `columns는 열 ${ADD_COLUMNS_MAX}개까지입니다`,
     );
     await refused(
       [{ op: 'add', name: 'N', columns: [Array.from({ length: ADD_COLUMN_PIECES_MAX + 1 }, () => 'a')] }],
-      `columns[0] 는 조각 ${ADD_COLUMN_PIECES_MAX}개까지입니다`,
+      `columns[0]는 조각 ${ADD_COLUMN_PIECES_MAX}개까지입니다`,
     );
     const full = () => [Array.from({ length: ADD_COLUMN_PIECES_MAX }, () => '')];
     const adds = Math.floor(ADD_PIECES_PER_CALL_MAX / ADD_COLUMN_PIECES_MAX) + 1;
@@ -418,7 +418,7 @@ describe('scene_manage — add 의 처음 내용(columns, 묶음 3 파트 3-9)',
       Array.from({ length: adds }, (_, i) => ({ op: 'add', name: `N${i}`, columns: full() })),
       `한 호출에 처음 내용으로 만드는 조각은 ${ADD_PIECES_PER_CALL_MAX}개까지입니다(지금 ${adds * ADD_COLUMN_PIECES_MAX}개)`,
     );
-    await refused([{ op: 'duplicate', name: 'A', columns: [['a']] }], "op 'duplicate' 에는 columns 를 쓰지 않습니다");
+    await refused([{ op: 'duplicate', name: 'A', columns: [['a']] }], "op 'duplicate'에는 columns를 쓰지 않습니다");
     await refused([{ op: 'add', name: 'N', columns: [['a']] }], ADD_INPAINT_REASON, 'inpaint');
     expect(service.entries(s).past).toHaveLength(0);
   });
@@ -486,7 +486,7 @@ describe('scene_manage — 되돌리기·전부 아니면 전무·목록 번호'
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('자동 복제 이름이 대소문자만 다른 씬과 겹치면 거부하고 new_name 을 안내', async () => {
+  test('자동 복제 이름이 대소문자만 다른 씬과 겹치면 거부하고 new_name을 안내', async () => {
     const s = makeSession();
     s.addScene(genScene('a 복사본', 'x'));
     const { ops } = fakeStructure();
@@ -512,8 +512,8 @@ describe('scene_manage — 되돌리기·전부 아니면 전무·목록 번호'
     const other = rev.replace(/^r1\.[0-9a-z]+\./, 'r1.zzz.');
     expect(data(await call(deps, { list_revision: other, ops: [{ op: 'sort_by_name' }] })).problems[0].reason).toBe(REVISION_OTHER_PROJECT);
     expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'move', name: 'A' }] }))).toContain('before(그 씬 바로 앞으로) 또는 to');
-    expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'add' }] }))).toContain('name 가 필요합니다');
-    expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'sort_by_name', name: 'A' }] }))).toContain('name 를 쓰지 않습니다');
+    expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'add' }] }))).toContain('name가 필요합니다');
+    expect(text(await call(deps, { list_revision: rev, ops: [{ op: 'sort_by_name', name: 'A' }] }))).toContain('name를 쓰지 않습니다');
   });
 
   test('범위 밖은 그대로: 다른 종류의 목록·기존 씬의 내용(이미지 필드·시드·해상도 포함)', async () => {
@@ -602,7 +602,7 @@ describe('scene_manage — 계획 모드·충돌·기록', () => {
 });
 
 describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도구 경로의 결과', () => {
-  test('씬 추가·복제·맨 앞·이름순을 화면 경로(같은 함수·같은 기록)와 scene_manage 로 하면 목록·내용이 같다', async () => {
+  test('씬 추가·복제·맨 앞·이름순을 화면 경로(같은 함수·같은 기록)와 scene_manage로 하면 목록·내용이 같다', async () => {
     const service = makeService();
     const { ops } = fakeStructure();
     // 화면 경로: 같은 시작 상태의 다른 세션
@@ -661,7 +661,7 @@ describe('확인 창 글·도구 정의', () => {
         '연결된 도구(에이전트)가 다음을 하려고 합니다.',
         '생성 씬 목록 구성 편집 7개 연산',
         ['· 씬 추가 「x」', '· 「a」 복제 → 「a 복사본」', '· 「a」를 「b」 앞으로', '· 이름순 정렬', '· 「c」를 맨 뒤로', '· 외 1건'].join('\n'),
-        '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
+        '허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
       ].join('\n\n'),
     );
   });
@@ -671,9 +671,9 @@ describe('확인 창 글·도구 정의', () => {
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
     expect(def.description).toBe(SCENE_ARRANGE_DESCRIPTION);
-    expect(def.description).toContain('list_revision = scene_read 의 listRevision');
-    expect(def.description).toContain('삭제·이름 변경은 delete·scene_rename');
-    expect(def.description).toContain('move(name, before = 그 씬 앞 또는 to 중 하나)');
+    expect(def.description).toContain('list_revision = scene_read의 listRevision');
+    expect(def.description).toContain('삭제는 delete, 이름 변경은 scene_rename');
+    expect(def.description).toContain('move(name, before 또는 to 중 하나): before = 그 씬 앞');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
@@ -691,7 +691,7 @@ describe('확인 창 글·도구 정의', () => {
       maxItems: ADD_COLUMNS_MAX,
       items: { type: 'array', minItems: 1, maxItems: ADD_COLUMN_PIECES_MAX, items: { type: 'string', maxLength: 8000 } },
     });
-    expect(def.description).toContain('add(name, columns? — 생성 씬을 끝에; columns = 처음 내용, 열마다 조각 글 [[글, …], …], 없으면 빈 조각 하나)');
+    expect(def.description).toContain('add(name, columns?): 생성 씬을 끝에. columns = 처음 내용, 열마다 조각 글 [[글, …], …], 생략 = 빈 조각 하나');
     expect(def.targetScenes!(def.parse({ list_revision: 'r1.a.b', ops: [{ op: 'move', name: 'A', to: 'first' }] }), {} as any)).toEqual([]);
   });
 });
@@ -770,7 +770,7 @@ describe('scene_manage — order(그 종류 씬 이름 전부를 새 순서로)'
       expect(r.isError).toBe(true);
       const reason = data(r).problems[0].reason as string;
       expect(reason).toMatch(pattern);
-      expect(reason).toMatch(/scene_read 의 순서를 고쳐서 넣으세요/);
+      expect(reason).toMatch(/scene_read의 순서를 편집해서 넣으세요/);
       expect(JSON.stringify(s.toJSON())).toBe(before);
     }
     // 셋이 한꺼번에 — 각각 실림, 10개 넘는 것은 「외 N개」
@@ -851,7 +851,7 @@ describe('scene_manage — seed_group·seed_ungroup', () => {
     expect(groupOf(s, 'A')).toBe(groupOf(s, 'b'));
   });
 
-  test('name 을 주면 그 씬의 그룹에 넣음(그룹 시드가 있으면 따라감), seed_ungroup 은 그룹에 있던 씬만 바뀜', async () => {
+  test('name을 주면 그 씬의 그룹에 넣음(그룹 시드가 있으면 따라감), seed_ungroup은 그룹에 있던 씬만 바뀜', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service, fakeStructure().ops);
@@ -949,7 +949,7 @@ const groupSeedOf = (s: Session, name: string, type: 'scene' | 'inpaint' = 'scen
   readSceneSeedGroup(s.getScene(type, name) as any)?.seed;
 
 describe('scene_manage — seed_set·seed_clear', () => {
-  test('seed_set: 그룹의 모든 씬에 같은 시드(화면 그룹 시드 입력과 같은 함수), 1항목, 결과·scene_read 에 seed, 되돌리기 한 번에 처음과 같음', async () => {
+  test('seed_set: 그룹의 모든 씬에 같은 시드(화면 그룹 시드 입력과 같은 함수), 1항목, 결과·scene_read에 seed, 되돌리기 한 번에 처음과 같음', async () => {
     const s = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
@@ -977,7 +977,7 @@ describe('scene_manage — seed_set·seed_clear', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('같은 값이면 바뀐 것 없음(기록 없음), seed_clear 는 비움, 비어 있는 그룹 seed_clear 는 바뀐 것 없음', async () => {
+  test('같은 값이면 바뀐 것 없음(기록 없음), seed_clear는 비움, 비어 있는 그룹 seed_clear는 바뀐 것 없음', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service, fakeStructure().ops);
@@ -1035,7 +1035,7 @@ describe('scene_manage — seed_set·seed_clear', () => {
     expect([groupSeedOf(s, 'V', 'inpaint'), groupSeedOf(s, 'W', 'inpaint')]).toEqual([9, 9]);
   });
 
-  test('거부: 그룹에 없는 씬(먼저 seed_group)·없는 씬·seed 없음(seed_clear 안내)·범위 밖·정수 아님·seed_clear 에 seed — 아무것도 바꾸지 않음', async () => {
+  test('거부: 그룹에 없는 씬(먼저 seed_group)·없는 씬·seed 없음(seed_clear 안내)·범위 밖·정수 아님·seed_clear에 seed — 아무것도 바꾸지 않음', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service, fakeStructure().ops);
@@ -1043,7 +1043,7 @@ describe('scene_manage — seed_set·seed_clear', () => {
     const before = JSON.stringify(s.toJSON());
     const rev = await listRev(deps);
     let r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_set', name: 'C', seed: 1 }] });
-    expect(data(r).problems[0].reason).toMatch(/먼저 seed_group 으로 묶으세요/);
+    expect(data(r).problems[0].reason).toMatch(/먼저 seed_group으로 묶으세요/);
     // 앞 op 가 그룹에서 뺀 뒤의 목록을 본다
     r = await call(deps, { list_revision: rev, ops: [{ op: 'seed_ungroup', names: ['A'] }, { op: 'seed_set', name: 'A', seed: 1 }] });
     expect(data(r).problems[0].item).toMatch(/ops\[1\]/);
@@ -1117,7 +1117,7 @@ describe('scene_manage — bookmark', () => {
     expect(service.entries(s).past.map((e) => e.label).slice(-1)).toEqual([UNDO_TEXT.sceneBookmarkOff('V')]);
   });
 
-  test('거부: 다른 op 과 함께(입력)·없는 씬·목록 번호 다름·읽기 없음. 계획 모드는 불변', async () => {
+  test('거부: 다른 op과 함께(입력)·없는 씬·목록 번호 다름·읽기 없음. 계획 모드는 불변', async () => {
     makeSession();
     const service = makeService();
     const { ops, now } = bookmarkStructure();

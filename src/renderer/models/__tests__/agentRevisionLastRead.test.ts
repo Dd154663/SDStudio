@@ -79,7 +79,7 @@ describe('compareRevision — "last_read"', () => {
     expect(compareRevision(' last_read', R1)).toBe('malformed');
   });
 
-  test('문구 — 항목·목록 구분은 revisionProblem 의 scope 를 따른다, 모양이 다름 문구는 "last_read" 길을 알린다', () => {
+  test('문구 — 항목·목록 구분은 revisionProblem의 scope를 따른다, 모양이 다름 문구는 "last_read" 길을 알린다', () => {
     expect(revisionProblem(LAST_READ_REVISION, R1)).toBe(REVISION_UNREAD);
     expect(listRevisionProblem(LAST_READ_REVISION, R1)).toBe(REVISION_LIST_UNREAD);
     noteIssuedRevisions([R1]);
@@ -94,7 +94,7 @@ describe('compareRevision — "last_read"', () => {
 });
 
 describe('issuedRevisionsIn — 결과에서 내준 번호 모으기', () => {
-  test('이름이 revision 으로 끝나는 칸(대소문자 무관)과 revisions 칸 바로 아래의 글, 배열·중첩을 따라 내려간다', () => {
+  test('이름이 revision으로 끝나는 칸(대소문자 무관)과 revisions 칸 바로 아래의 글, 배열·중첩을 따라 내려간다', () => {
     const found = issuedRevisionsIn({
       revision: 'r1.p.a1',
       listRevision: 'r1.p.a2',
@@ -178,7 +178,7 @@ describe('접속점의 기록 지점(callEndpointAction)', () => {
       'read',
     ]);
 
-  test('structuredContent 의 번호를 기억하고, 결과는 그대로 나간다', async () => {
+  test('structuredContent의 번호를 기억하고, 결과는 그대로 나간다', async () => {
     const data = { items: [{ name: 'S', revision: R1, prompt: R2 }], listRevision: OTHER };
     const result = { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
     const r = await callWith(async () => result);
@@ -188,7 +188,7 @@ describe('접속점의 기록 지점(callEndpointAction)', () => {
     expect(wasRevisionIssued(R2)).toBe(false); // 프롬프트 칸의 글
   });
 
-  test('structuredContent 가 없으면 JSON 글 결과에서 모은다, JSON 이 아닌 글은 보지 않는다', async () => {
+  test('structuredContent가 없으면 JSON 글 결과에서 모은다, JSON이 아닌 글은 보지 않는다', async () => {
     await callWith(async () => ({ content: [{ type: 'text', text: JSON.stringify({ revision: R1 }) }] }));
     expect(wasRevisionIssued(R1)).toBe(true);
     await callWith(async () => ({ content: [{ type: 'text', text: `revision ${R2}` }], isError: true }));

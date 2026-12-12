@@ -96,7 +96,7 @@ describe('에이전트 도구 정의의 글자 예산', () => {
   });
 });
 
-describe('tools/list 에 싣는 입력 스키마(길이·범위 값을 골라 뺌)', () => {
+describe('tools/list에 싣는 입력 스키마(길이·범위 값을 골라 뺌)', () => {
   const schema = {
     type: 'object',
     additionalProperties: false,
@@ -119,7 +119,7 @@ describe('tools/list 에 싣는 입력 스키마(길이·범위 값을 골라 �
     },
   };
 
-  test('minLength·maxLength·minimum·minItems 는 빼고, maximum 은 limit·waitSeconds·index 에만 남기고, maxItems 는 남긴다', () => {
+  test('minLength·maxLength·minimum·minItems는 빼고, maximum은 limit·waitSeconds·index에만 남기고, maxItems는 남긴다', () => {
     expect(slimInputSchema(schema)).toEqual({
       type: 'object',
       additionalProperties: false,
@@ -166,5 +166,55 @@ describe('tools/list 에 싣는 입력 스키마(길이·범위 값을 골라 �
       expect(JSON.stringify(t.inputSchema)).not.toMatch(/"(minLength|maxLength|minimum|minItems)":/);
       expect(strip(t.inputSchema)).toEqual(strip(def.inputSchema));
     }
+  });
+});
+
+// 2026-12-12 도구 구조 정리 2 — 설명 문체 규칙(SPEC 「도구 설명 문체」)
+describe('도구 설명 문체', () => {
+  const tools = endpointToolList(AGENT_ACTIONS as any, 'desktop').tools as any[];
+  const propTexts = (node: any, out: string[] = []): string[] => {
+    if (!node || typeof node !== 'object') return out;
+    if (typeof node.description === 'string') out.push(node.description);
+    for (const v of Object.values(node.properties ?? {})) propTexts(v, out);
+    if (node.items) propTexts(node.items, out);
+    return out;
+  };
+  const texts = tools.flatMap((t) => [t.description as string].concat(propTexts(t.inputSchema)));
+
+  test('하는 일은 명사형, 지킬 것은 「~할 것」 — 「~니다」·「~세요」로 끝내지 않는다', () => {
+    for (const text of texts) expect(text).not.toMatch(/(니다|세요)(?=[.,)\s]|$)/);
+  });
+
+  test('영문·숫자·닫는 괄호 뒤의 조사는 붙여 쓴다', () => {
+    for (const text of texts) expect(text).not.toMatch(/[A-Za-z0-9_)\]」] (은|는|이|가|을|를|의|에|로|으로|와|과)(?=[ ,.)]|$)/);
+  });
+
+  test('줄을 나누는 것은 연산·갈래가 넷 이상인 도구뿐이고, 다른 도구는 한 단락', () => {
+    const lined = tools.filter((t) => (t.description as string).includes('\n')).map((t) => t.name);
+    expect(lined.sort()).toEqual(
+      ['delete', 'image_view', 'piece_edit', 'preset_manage', 'preset_read', 'project_manage', 'scene_manage', 'scene_read', 'scene_slots_edit', 'trash_restore'].sort(),
+    );
+  });
+
+  test('결정 L — 설명에서 빠져 있던 다섯 가지', () => {
+    const d = (name: string) => tools.find((t) => t.name === name).description as string;
+    for (const name of ['prompt_search', 'prompt_replace']) {
+      expect(d(name)).toContain('scope 생략 = 전부');
+      expect(d(name)).toContain('type 생략 = 생성·변형 씬 모두');
+    }
+    expect(d('prompt_replace')).toContain('scenes를 주면 그 씬들만');
+    expect(d('inpaint_image')).toContain('0~1 비율(왼쪽 위 기준)');
+    expect(d('preset_edit')).toContain('글 = scene_prompt_edit, 강도·시드 = scene_write');
+    expect(d('trash_restore')).toContain('target 생략 = 씬');
+    expect(d('project_create')).toContain('씬 템플릿은 ②의 source로 쓸 수 없음');
+    expect(d('project_create')).toContain('scene_manage의 add_from');
+  });
+
+  test('안내문에 있어도 설명에 남기는 것 — 통째 교체·하나씩 차례로·다시 읽기·「전체 허용」', () => {
+    const d = (name: string) => tools.find((t) => t.name === name).description as string;
+    for (const name of ['scene_prompt_edit', 'preset_edit']) expect(d(name)).toContain('새 글 전체(덧붙이기 아님');
+    for (const name of ['scene_rename', 'delete', 'trash_restore', 'project_manage', 'project_batch_create']) expect(d(name)).toContain('하나씩 차례로');
+    expect(d('project_open')).toContain('다시 읽을 것');
+    for (const name of ['delete', 'queue_run']) expect(d(name)).toContain('「전체 허용」');
   });
 });

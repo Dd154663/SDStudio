@@ -93,7 +93,7 @@ describe('시트 나누기', () => {
     expect(planSheets(22, 0, 12, true).sizes).toEqual([11, 11]);
     expect(planSheets(12, 0, 12, true).sizes).toEqual([6, 6]);
   });
-  test('4장을 넘으면 가득 4장 + nextOffset, offset 부터 이어서', () => {
+  test('4장을 넘으면 가득 4장 + nextOffset, offset부터 이어서', () => {
     expect(planSheets(100, 0, 12, false)).toEqual({ sizes: [12, 12, 12, 12], shown: 48, nextOffset: 48 });
     expect(planSheets(100, 90, 12, false)).toEqual({ sizes: [10], shown: 10, nextOffset: null });
     expect(planSheets(5, 5, 12, false)).toEqual({ sizes: [], shown: 0, nextOffset: null });
@@ -170,7 +170,7 @@ describe('image_view 시트', () => {
     expect(next.structuredContent.nextOffset).toBeNull();
   });
 
-  test('4MB 에 닿기 전에 멈추고 나머지는 notIncluded', async () => {
+  test('4MB에 닿기 전에 멈추고 나머지는 notIncluded', async () => {
     const big = 'A'.repeat(Math.floor(IMAGE_VIEW_DATA_MAX_CHARS / 2.5));
     const names = Array.from({ length: 48 }, (_, i) => T(i));
     const { deps } = makeDeps({ a: names }, {}, { renderSheet: async () => ({ data: big, unreadable: [] }) });
@@ -212,7 +212,7 @@ describe('image_view 시트', () => {
     ]);
   });
 
-  test('reference 는 시트마다 첫 칸 REF, 없는 이미지는 오류', async () => {
+  test('reference는 시트마다 첫 칸 REF, 없는 이미지는 오류', async () => {
     const { deps, drawn } = makeDeps({ a: Array.from({ length: 30 }, (_, i) => T(i)), r: [T(99)] });
     const res: any = await call({ scenes: ['a'], count: 22, reference: { scene: 'r', name: T(99) } }, deps);
     expect(res.structuredContent.sheets).toHaveLength(2);
@@ -222,7 +222,7 @@ describe('image_view 시트', () => {
     expect(bad.isError).toBe(true);
   });
 
-  test('reference attached: 공용 설정에 붙은 레퍼런스·바이브를 REF 로, 없으면 다음 할 일을 알리는 오류', async () => {
+  test('reference attached: 공용 설정에 붙은 레퍼런스·바이브를 REF로, 없으면 다음 할 일을 알리는 오류', async () => {
     const { deps, drawn, session } = makeDeps({ a: [T(1), T(2)] });
     (session as any).selectedWorkflow = { workflowType: 'gen', presetName: 'p1' };
     const shared = { characterReferences: [{ path: 'r0.png' }, { path: 'dir/r1.png' }], vibes: [] as unknown[] };
@@ -276,7 +276,7 @@ describe('image_view single·info', () => {
     expect(res.content.filter((c: any) => c.type === 'image')).toHaveLength(1);
   });
 
-  test('info: base64 는 빼고 개수만, 정보 없음은 null(오류 아님)', async () => {
+  test('info: base64는 빼고 개수만, 정보 없음은 null(오류 아님)', async () => {
     const b64 = 'iVBORw0KGgo' + 'A'.repeat(3000);
     const meta = {
       prompt: '1girl, smile',
@@ -324,7 +324,7 @@ describe('image_view single·info', () => {
 });
 
 describe('입력 검사', () => {
-  test('names 는 씬 하나, 갈래 밖 인자는 거절', () => {
+  test('names는 씬 하나, 갈래 밖 인자는 거절', () => {
     expect(() => parseImageView({ scenes: ['a', 'b'], names: ['x'] })).toThrow();
     expect(() => parseImageView({ scenes: ['a'], mode: 'single' })).toThrow();
     expect(() => parseImageView({ scenes: ['a'], mode: 'info', names: ['x'], size: 512 })).toThrow();
@@ -368,7 +368,7 @@ describe('scene_read images', () => {
     expect(page2.structuredContent.items[0].images).toEqual([{ name: T(1), bookmark: true }]);
   });
 
-  test('images 는 names 가 필요하고 다른 갈래와 함께 쓰지 않음', async () => {
+  test('images는 names가 필요하고 다른 갈래와 함께 쓰지 않음', async () => {
     const { deps } = makeDeps({ a: [T(1)] });
     expect(((await runAgentTool('scene_read', { images: true }, deps)) as any).isError).toBe(true);
     expect(((await runAgentTool('scene_read', { names: ['a'], images: true, preview: true }, deps)) as any).isError).toBe(true);
@@ -403,7 +403,7 @@ describe('image_view source(변형 씬 원본 + 마스크·Focused 겹침)', () 
     return deps;
   }
 
-  test('입력: type 생략 = inpaint, scene 은 오류, 씬 8개까지, 다른 갈래 칸은 거절, size 는 single 과 같은 선택지', () => {
+  test('입력: type 생략 = inpaint, scene은 오류, 씬 8개까지, 다른 갈래 칸은 거절, size는 single과 같은 선택지', () => {
     expect(parseImageView({ scenes: ['a'], mode: 'source' })).toEqual({ mode: 'source', type: 'inpaint', scenes: ['a'], size: 512 });
     expect(parseImageView({ scenes: ['a'], mode: 'source', type: 'inpaint', size: 768 })).toMatchObject({ size: 768 });
     expect(() => parseImageView({ scenes: ['a'], mode: 'source', type: 'scene' })).toThrow('변형 씬');
@@ -445,7 +445,7 @@ describe('image_view source(변형 씬 원본 + 마스크·Focused 겹침)', () 
     expect((sourcePlanOf(deps, session, '없음') as any).reason).toContain('scene_read');
   });
 
-  test('Focused 가 꺼져 있으면 요약에만(사각형은 그리지 않음), 사각형이 없으면 rect: null', () => {
+  test('Focused가 꺼져 있으면 요약에만(사각형은 그리지 않음), 사각형이 없으면 rect: null', () => {
     const deps = sourceDeps([
       variant('off', 'SDInpaint', inpaintPreset({ focusX: 0, focusY: 0, focusW: 256, focusH: 256 })),
       variant('none', 'SDInpaint', inpaintPreset({ focusEnabled: true })),

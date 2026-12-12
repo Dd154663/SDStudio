@@ -84,44 +84,44 @@ export interface AgentQueueRunPort {
 export const QUEUE_RUN_SCOPE_LABEL: Readonly<Record<AgentGenerationScope, string>> = {
   free: '무료 할당만',
   purchased: '추가 충전 할당까지',
-  anlas: 'Anlas 까지',
+  anlas: 'Anlas까지',
 };
 
 export const QUEUE_RUN_NO_PORT =
-  '이 창에서는 생성을 시작·정지할 수 없습니다(생성 창이 연결되지 않음). SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서는 생성을 시작·정지할 수 없습니다(생성 창이 연결되지 않음). SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 export const QUEUE_RUN_SWITCH_OFF =
   '생성 시작이 꺼져 있습니다. 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」에서 켜야 합니다.';
 export const QUEUE_RUN_NOT_HOST =
   '이 창은 생성 창이 아닙니다(보조 창) — 여기서는 생성을 시작·정지하지 않습니다. 사용자에게 SDStudio 메인 창에 연결해 달라고 하세요.';
-export const QUEUE_RUN_RUNNING = '이미 생성이 돌고 있어 시작하지 않았습니다. 진행은 project_overview 의 queue 로 확인하세요.';
-export const QUEUE_RUN_EMPTY = '큐에 예약이 없어 시작하지 않았습니다. queue_edit 으로 예약을 넣은 뒤 다시 부르세요.';
+export const QUEUE_RUN_RUNNING = '이미 생성이 돌고 있어 시작하지 않았습니다. 진행은 project_overview의 queue로 확인하세요.';
+export const QUEUE_RUN_EMPTY = '큐에 예약이 없어 시작하지 않았습니다. queue_edit으로 예약을 넣은 뒤 다시 부르세요.';
 export const QUEUE_RUN_CONFIRM_PENDING =
-  '사용자의 생성 시작 확인 창이 SDStudio 에 떠 있어 시작하지 않았습니다. 사용자가 그 창에서 고른 뒤 다시 부르세요.';
+  '사용자의 생성 시작 확인 창이 SDStudio에 떠 있어 시작하지 않았습니다. 사용자가 그 창에서 선택한 뒤 다시 부르세요.';
 export const QUEUE_RUN_CYCLING =
-  '순환 생성이 진행 중이거나 멈춰 있어 시작하지 않았습니다. 사용자가 SDStudio 에서 순환 생성을 재개하거나 끝내야 합니다.';
+  '순환 생성이 진행 중이거나 멈춰 있어 시작하지 않았습니다. 사용자가 SDStudio에서 순환 생성을 재개하거나 끝내야 합니다.';
 export function queueRunLimitUsedReason(used: number, limit: number): string {
   return `에이전트가 시작한 생성이 한도에 닿아 시작하지 않았습니다(쓴 장수 ${used} / 한도 ${limit}). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「다시 세기」를 눌러야 다시 시작할 수 있습니다.`;
 }
 export function queueRunAnlasHead(scope: AgentGenerationScope): string {
-  return `사용자가 승인하지 않은 에이전트 예약에 Anlas 가 드는 것이 있어 시작하지 않았습니다(범위 「${QUEUE_RUN_SCOPE_LABEL[scope]}」).`;
+  return `사용자가 승인하지 않은 에이전트 예약에 Anlas가 드는 것이 있어 시작하지 않았습니다(범위 「${QUEUE_RUN_SCOPE_LABEL[scope]}」).`;
 }
-export const QUEUE_RUN_ANLAS_TAIL = '범위를 「Anlas 까지」로 바꾸거나, 사용자가 SDStudio 에서 직접 시작해야 합니다.';
+export const QUEUE_RUN_ANLAS_TAIL = '범위를 「Anlas 까지」로 바꾸거나, 사용자가 SDStudio에서 직접 시작해야 합니다.';
 /** 거절 목록에 싣는 씬 수 상한(넘으면 「외 n개」) */
 export const QUEUE_RUN_ANLAS_LIST_MAX = 20;
 export const QUEUE_RUN_OPUS_UNCONFIRMED =
-  'Opus 구독을 확인하지 못해 시작하지 않았습니다 — 범위가 「무료 할당만」·「추가 충전 할당까지」이면 구독이 확인돼야 합니다. 사용자가 SDStudio 에서 계정을 확인하거나 직접 시작해야 합니다.';
+  'Opus 구독을 확인하지 못해 시작하지 않았습니다 — 범위가 「무료 할당만」·「추가 충전 할당까지」이면 구독이 확인돼야 합니다. 사용자가 SDStudio에서 계정을 확인하거나 직접 시작해야 합니다.';
 export const QUEUE_RUN_OPUS_NONE =
-  'Opus 구독이 아니어서 시작하지 않았습니다 — 범위가 「무료 할당만」·「추가 충전 할당까지」이면 무료 생성이 되지 않습니다. 사용자가 SDStudio 에서 직접 시작해야 합니다.';
+  'Opus 구독이 아니어서 시작하지 않았습니다 — 범위가 「무료 할당만」·「추가 충전 할당까지」이면 무료 생성이 되지 않습니다. 사용자가 SDStudio에서 직접 시작해야 합니다.';
 export const QUEUE_RUN_NOT_RUNNING = '돌고 있는 생성이 없습니다.';
 export const QUEUE_RUN_NOT_AGENT_RUN = '사용자가 시작한 생성은 멈출 수 없습니다.';
 export const QUEUE_RUN_IN_FLIGHT_NOTE = '이미 요청을 보낸 장은 끝까지 생성됩니다.';
 export const QUEUE_RUN_STOP_RULE_NOTE = '한도에 닿거나 범위를 벗어나면 멈추고, 남은 예약은 큐에 남습니다.';
-export const QUEUE_RUN_PROGRESS_NOTE = '진행은 project_overview 의 queue 로 확인하세요.';
+export const QUEUE_RUN_PROGRESS_NOTE = '진행은 project_overview의 queue로 확인하세요.';
 export function queueRunHumanAnlasNote(images: number): string {
-  return `사람이 넣은 Anlas 가 드는 예약 ${images}장도 함께 생성됩니다.`;
+  return `사용자가 넣은 Anlas가 드는 예약 ${images}장도 함께 생성됩니다.`;
 }
 export function queueRunStartedNotice(images: number, humanAnlas: number): string {
-  return `에이전트가 생성을 시작했습니다(예약 ${images}장).` + (humanAnlas > 0 ? ` Anlas 가 드는 예약 ${humanAnlas}장 포함.` : '');
+  return `에이전트가 생성을 시작했습니다(예약 ${images}장).` + (humanAnlas > 0 ? ` Anlas가 드는 예약 ${humanAnlas}장 포함.` : '');
 }
 export const QUEUE_RUN_STOPPED_NOTICE = '에이전트가 생성을 멈췄습니다.';
 
@@ -147,7 +147,7 @@ export interface QueueRunInput {
 
 export function parseQueueRun(args: unknown): QueueRunInput {
   const obj = readArgs(args, ['op']);
-  if (obj.op !== 'start' && obj.op !== 'stop') throw new ActionInputError("op 는 'start' 또는 'stop' 이어야 합니다.");
+  if (obj.op !== 'start' && obj.op !== 'stop') throw new ActionInputError("op는 'start' 또는 'stop'이어야 합니다.");
   return { op: obj.op };
 }
 
@@ -173,7 +173,7 @@ function limitView(limit: number, used: number) {
 export function anlasBlockProblems(blocks: readonly QueueRunAnlasBlock[]): WriteProblem[] {
   const shown = blocks.slice(0, QUEUE_RUN_ANLAS_LIST_MAX).map((b) => ({
     item: `씬 「${b.scene}」`,
-    reason: b.reasons.length > 0 ? b.reasons.join(', ') : 'Anlas 가 듦',
+    reason: b.reasons.length > 0 ? b.reasons.join(', ') : 'Anlas가 듦',
   }));
   const rest = blocks.length - shown.length;
   return rest > 0 ? shown.concat([{ item: '그 밖', reason: `외 ${rest}개` }]) : shown;
@@ -242,7 +242,7 @@ function runStop(ctx: Ctx): AgentToolResult {
 // ── 행동 정의 ──
 
 export const QUEUE_RUN_DESCRIPTION =
-  '생성 큐를 시작하거나(op start) 멈춥니다(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」를 켜 두었고 권한 모드가 「전체 허용」일 때만 됩니다 — 꺼져 있으면 사용자가 켜야 합니다(도구로는 켤 수 없음). 시작하면 큐 전체가 사람이 넣은 예약과 함께 넣은 순서대로 돕니다. 사용자가 승인하지 않은 에이전트 예약에 Anlas 가 들면 범위 설정에 따라 시작을 거절합니다. 앱을 켠 동안 에이전트가 시작한 생성의 장 수에 한도가 있어, 닿으면 멈춥니다. stop 은 이 도구로 시작한 생성만 멈춥니다. 시작한 뒤 진행은 project_overview 의 queue 로 확인하세요.';
+  '생성 큐 시작(op start)·멈춤(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」를 켜 두었고 권한 모드가 「전체 허용」일 때만 동작. 꺼져 있으면 사용자가 켜야 함(도구로는 켤 수 없음). 시작하면 큐 전체가 사용자가 넣은 예약과 함께 넣은 순서대로 진행. 사용자가 승인하지 않은 에이전트 예약에 Anlas가 들면 범위 설정에 따라 시작을 거절. 앱을 켠 동안 에이전트가 시작한 생성의 장 수에 한도가 있어, 닿으면 멈춤. stop은 이 도구로 시작한 생성만 멈춤. 시작한 뒤 진행은 project_overview의 queue로 확인할 것.';
 
 export const QUEUE_RUN_DEF: ActionDef<QueueRunInput, AgentToolResult, AgentReadDeps> = {
   name: 'queue_run',

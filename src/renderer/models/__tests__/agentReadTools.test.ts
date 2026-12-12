@@ -9,6 +9,7 @@ import {
   runAgentTool,
   sanitizeForAgent,
   utf8ByteLength,
+  AGENT_TOOL_ORDER,
 } from '../agent/agentReadTools';
 import { AGENT_RESULT_MAX_BYTES, AGENT_TOOL_DEFS, PIECE_WHEN_TO_CREATE } from '../agent/agentToolDefs';
 import { handleAgentToolCall } from '../agent/agentBridge';
@@ -81,59 +82,10 @@ function sessionOf(scenes: AgentSceneView[], inpaints: AgentSceneView[] = []): A
 const data = (r: any) => r.structuredContent as any;
 
 describe('정의', () => {
-  test('읽기 다섯(2026-12-04 통폐합 1군 — 씬 상세·미리보기는 scene_read 의 인자), 평평한 스키마(additionalProperties false·$ref/oneOf/nullable 없음), 읽기 전용 표시', () => {
+  test('읽기 다섯(2026-12-04 통폐합 1군 — 씬 상세·미리보기는 scene_read의 인자), 평평한 스키마(additionalProperties false·$ref/oneOf/nullable 없음), 읽기 전용 표시', () => {
     const { tools } = listAgentTools();
-    // 접속점 목록 = 읽기 다섯 뒤에 쓰기 도구들(A3 파트 3 — 쓰기 도구의 정의·표시는 agentGate·agentWriteTools 테스트)
-    expect(tools.map((t) => t.name)).toEqual([
-      'project_overview',
-      'scene_read',
-      'tag_search',
-      'preset_read',
-      'piece_list',
-      'scene_prompt_edit',
-      'preset_edit',
-      'prompt_insert',
-      'scene_slots_edit',
-      'scene_manage',
-      'scene_rename',
-      'preset_manage',
-      'piece_edit',
-      // A4 파트 6 — 읽기 도구지만 맨 뒤
-      'prompt_search',
-      // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
-      'prompt_replace',
-      'delete',
-      'trash_restore',
-      // 묶음 3 — 작업 공간 읽기(맨 뒤)
-      'project_list',
-      // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
-      'project_open',
-      'project_create',
-      // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
-      'project_manage',
-      // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
-      'job_status',
-      'job_cancel',
-      // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
-      'project_batch_create',
-      // 생성 씬 내용 통째로 쓰기(맨 뒤)
-      'scene_write',
-      'character_preset_write',
-      // 이미지 붙이기(맨 뒤)
-      'image_attach',
-      // 묶음 4 — 생성 예약 넣기·빼기(맨 뒤)
-      'queue_edit',
-      // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
-      'queue_run',
-      // 묶음 5 파트 1 — 생성 이미지 보기(읽기지만 맨 뒤)
-      'image_view',
-      // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
-      'image_mark',
-      // 생성 이미지로 새것 만들기(맨 뒤)
-      'image_derive',
-      // 변형 씬 이미지·마스크(image_attach 에서 분리, 맨 뒤)
-      'inpaint_image',
-    ]);
+    // 목록 순서는 AGENT_TOOL_ORDER(고정은 agentGate.test.ts 한 곳)
+    expect(tools.map((t) => t.name)).toEqual([...AGENT_TOOL_ORDER]);
     for (const t of AGENT_TOOL_DEFS) {
       expect(t.inputSchema.type).toBe('object');
       expect(t.inputSchema.additionalProperties).toBe(false);
@@ -304,14 +256,14 @@ describe('scene_read', () => {
     });
   });
 
-  test('크기 상한을 넘으면 자르지 않고 limit 을 줄이라는 오류', async () => {
+  test('크기 상한을 넘으면 자르지 않고 limit을 줄이라는 오류', async () => {
     const long = Array.from({ length: 100 }, (_, i) => makeScene(`${'긴이름'.repeat(60)}${i}`));
     const { deps } = makeDeps(sessionOf(long));
     const r = await runAgentTool('scene_read', { limit: 100 }, deps);
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toMatch(/limit 을 \d+ 이하로 줄여/);
+    expect(r.content[0].text).toMatch(/limit을 \d+ 이하로 줄여/);
     expect(r.structuredContent).toBeUndefined();
-    const m = /limit 을 (\d+) 이하로/.exec(r.content[0].text!)!;
+    const m = /limit을 (\d+) 이하로/.exec(r.content[0].text!)!;
     const retry = await runAgentTool('scene_read', { limit: Number(m[1]) }, deps);
     expect(retry.isError).toBeFalsy();
     expect(utf8ByteLength(retry.content[0].text!)).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES);
@@ -370,7 +322,7 @@ describe('scene_read — names(씬 상세)', () => {
     expect(d).not.toHaveProperty('game');
   });
 
-  test('변형 씬 — 사전 세팅 값은 싣고 이미지·마스크·참조 이미지·base64 는 빼서 표시만', async () => {
+  test('변형 씬 — 사전 세팅 값은 싣고 이미지·마스크·참조 이미지·base64는 빼서 표시만', async () => {
     const base64 = 'iVBORw0KGgo' + 'A'.repeat(5000);
     const preset = {
       toJSON: () => ({
@@ -483,7 +435,7 @@ describe('scene_read — names(씬 상세)', () => {
     expect(data(await runAgentTool('scene_read', { names: ['d', 'huge'] }, deps))).toMatchObject({ notIncluded: ['huge'] });
   });
 
-  test('MobX 의 관찰 Map·Set·객체도 내부 관리 칸 없이 값만 나온다(2026-11-27 실기 — meta 에 observers_·hasMap_ 이 섞여 나옴)', async () => {
+  test('MobX의 관찰 Map·Set·객체도 내부 관리 칸 없이 값만 나온다(2026-11-27 실기 — meta에 observers_·hasMap_이 섞여 나옴)', async () => {
     const { observable } = jest.requireActual('mobx') as typeof import('mobx');
     const meta = observable.map<string, unknown>({ AugmentGen: { emotion: 'neutral', level: 2 } });
     const out = sanitizeForAgent(meta, 'meta') as any;
@@ -507,7 +459,7 @@ describe('scene_read — names(씬 상세)', () => {
     expect(JSON.stringify(r)).not.toContain('observers_');
   });
 
-  test('sanitizeForAgent 는 원본을 바꾸지 않는다', () => {
+  test('sanitizeForAgent는 원본을 바꾸지 않는다', () => {
     const src = { image: 'x.png', nested: { vibes: [1, 2] }, s: 'ok' };
     const copy = JSON.parse(JSON.stringify(src));
     sanitizeForAgent(src);
@@ -521,20 +473,20 @@ describe('scene_read — 부르는 법 조합(2026-12-04 통폐합 1군)', () =>
   test('함께 못 쓰는 조합은 입력 오류(무엇과 무엇인지 한 문장)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a'), makeScene('b')]), { sceneBin: () => [] });
     const cases: [Record<string, unknown>, RegExp][] = [
-      [{ names: ['a'], query: 'a' }, /names 와 query 는 함께 쓸 수 없습니다/],
-      [{ names: ['a'], offset: 0 }, /names 와 offset 는 함께 쓸 수 없습니다/],
+      [{ names: ['a'], query: 'a' }, /names와 query는 함께 쓸 수 없습니다/],
+      [{ names: ['a'], offset: 0 }, /names와 offset는 함께 쓸 수 없습니다/],
       // 묶음 5 파트 2 — trash + names 는 이미지 휴지통(오류 아님). preview·query 와는 여전히 함께 못 씀
-      [{ names: ['a'], trash: true, preview: true }, /trash 와 preview 는 함께 쓸 수 없습니다/],
-      [{ preview: true }, /preview 는 names\(씬 하나\)와 함께 써야 합니다/],
-      [{ names: ['a', 'b'], preview: true }, /preview 는 names 에 씬 하나만/],
-      [{ trash: true, query: 'a' }, /trash 와 query 는 함께 쓸 수 없습니다/],
-      [{ trash: true, preview: true }, /trash 와 preview 는 함께 쓸 수 없습니다/],
-      [{ names: ['a'], limit: 3 }, /names 와 limit 은 함께 쓸 수 없습니다/],
-      [{ names: ['a'], preview: true, limit: 11 }, /limit 는 1~10 사이의 정수/],
-      [{ preview: 'yes', names: ['a'] }, /preview 는 true 또는 false/],
-      [{ trash: 1 }, /trash 는 true 또는 false/],
-      [{ trash: true, limit: 101 }, /limit 는 1~100 사이의 정수/],
-      [{ limit: 101 }, /limit 는 1~100 사이의 정수/],
+      [{ names: ['a'], trash: true, preview: true }, /trash와 preview는 함께 쓸 수 없습니다/],
+      [{ preview: true }, /preview는 names\(씬 하나\)와 함께 써야 합니다/],
+      [{ names: ['a', 'b'], preview: true }, /preview는 names에 씬 하나만/],
+      [{ trash: true, query: 'a' }, /trash와 query는 함께 쓸 수 없습니다/],
+      [{ trash: true, preview: true }, /trash와 preview는 함께 쓸 수 없습니다/],
+      [{ names: ['a'], limit: 3 }, /names와 limit은 함께 쓸 수 없습니다/],
+      [{ names: ['a'], preview: true, limit: 11 }, /limit는 1~10 사이의 정수/],
+      [{ preview: 'yes', names: ['a'] }, /preview는 true 또는 false/],
+      [{ trash: 1 }, /trash는 true 또는 false/],
+      [{ trash: true, limit: 101 }, /limit는 1~100 사이의 정수/],
+      [{ limit: 101 }, /limit는 1~100 사이의 정수/],
     ];
     for (const [args, re] of cases) {
       const r = await runAgentTool('scene_read', args, deps);
@@ -542,22 +494,22 @@ describe('scene_read — 부르는 법 조합(2026-12-04 통폐합 1군)', () =>
     }
   });
 
-  test('false 는 없는 것과 같다 — preview: false 면 상세, trash: false 면 목록', async () => {
+  test('false는 없는 것과 같다 — preview: false면 상세, trash: false면 목록', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     expect(Object.keys(data(await runAgentTool('scene_read', { names: ['a'], preview: false }, deps)))).toContain('items');
     expect(data(await runAgentTool('scene_read', { names: ['a'], preview: false }, deps)).notFound).toEqual([]);
     expect(data(await runAgentTool('scene_read', { trash: false, query: 'a' }, deps))).toMatchObject({ total: 1, listRevision: expect.any(String) });
   });
 
-  test('preview 의 limit 은 상한 10 까지 받는다(입력 검사 통과 — 뒤는 미리보기 처리기의 판단)', async () => {
+  test('preview의 limit은 상한 10까지 받는다(입력 검사 통과 — 뒤는 미리보기 처리기의 판단)', async () => {
     const { deps } = makeDeps(sessionOf([makeScene('a')]));
     const r = await runAgentTool('scene_read', { names: ['a'], preview: true, limit: 10 }, deps);
     // 고른 사전 세팅이 없는 프로젝트라 미리보기 처리기가 거부한다(입력 오류가 아님)
-    expect(errText(r)).toMatch(/고른 사전 세팅이 없어/);
+    expect(errText(r)).toMatch(/선택한 사전 세팅이 없어/);
     expect(errText(r)).not.toMatch(/limit/);
   });
 
-  test('trash: true — type 을 빼면 두 종류 모두, type 을 주면 그 종류만(옛 trash_list 와 같음)', async () => {
+  test('trash: true — type을 빼면 두 종류 모두, type을 주면 그 종류만(옛 trash_list와 같음)', async () => {
     const bin = [
       { name: '가', type: 'scene' as const, deletedAt: 2000 },
       { name: '나', type: 'inpaint' as const, deletedAt: 1000 },
@@ -640,7 +592,7 @@ describe('referencedPieces — 답의 글이 참조하는 조각의 실제 글',
   ]);
   const sessionWith = (scenes: AgentSceneView[]): AgentSessionView => ({ ...sessionOf(scenes), library: local });
 
-  test('프로젝트·전역 조각, 프로젝트 우선, 한 단계만 더, 길이 자름, 없는 조각은 missingPieces 와 겹치지 않게', async () => {
+  test('프로젝트·전역 조각, 프로젝트 우선, 한 단계만 더, 길이 자름, 없는 조각은 missingPieces와 겹치지 않게', async () => {
     const a = makeScene('a', {
       slots: [[{ prompt: '<인물.앨리스>, <배경.공용>, <없는.것>' }]],
       sceneUC: '<배경.숲>, <인물.긴>',

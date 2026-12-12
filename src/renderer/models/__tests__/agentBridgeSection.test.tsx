@@ -133,7 +133,7 @@ describe('환경설정 「에이전트」 탭', () => {
     expect(mockBackend.agentConnectionInfo).not.toHaveBeenCalled();
   });
 
-  test('backend 에 기능이 없거나(구 모의 객체) 조회가 실패해도 DOM 없음', async () => {
+  test('backend에 기능이 없거나(구 모의 객체) 조회가 실패해도 DOM 없음', async () => {
     await act(async () => root.render(<ConfigAgentTab />));
     expect(container.innerHTML).toBe('');
   });
@@ -159,7 +159,7 @@ describe('환경설정 「에이전트」 탭', () => {
     expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있습니다');
     expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('되돌리기');
     expect(container.textContent).toContain(AGENT_SECTION_TEXT.description);
-    expect(container.textContent).not.toMatch(/읽기만|읽기 전용|아무것도 고치지/);
+    expect(container.textContent).not.toMatch(/읽기만|읽기 전용|아무것도 편집하지/);
     expect(mockBackend.agentSetEnabled).not.toHaveBeenCalled();
 
     await act(async () => Simulate.change(sw, { target: { checked: true } as any }));
@@ -255,7 +255,7 @@ describe('환경설정 「에이전트」 탭', () => {
   });
 
   test('열지 못함 + 사유', async () => {
-    mockBackend.agentStatus = jest.fn(async () => ({ ...ON, state: 'error', error: '포트 39217 를 다른 프로그램이 쓰고 있어 열지 못했습니다.' }));
+    mockBackend.agentStatus = jest.fn(async () => ({ ...ON, state: 'error', error: '포트 39217를 다른 프로그램이 쓰고 있어 열지 못했습니다.' }));
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     await act(async () => root.render(<ConfigAgentTab />));
     expect(q('[data-agent-state]')!.textContent).toContain(AGENT_SECTION_TEXT.stateError);
@@ -571,7 +571,7 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(AGENT_SECTION_TEXT.settingsFailed, 'error');
   });
 
-  test('구획 전환은 key 로 — 「권한」을 보다가 다시 그려도 그대로', async () => {
+  test('구획 전환은 key로 — 「권한」을 보다가 다시 그려도 그대로', async () => {
     await act(async () => root.render(<ConfigAgentTab active={true} />));
     await openSection(AGENT_SECTION_TEXT.permissionSection);
     await act(async () => root.render(<ConfigAgentTab active={false} />));
@@ -691,7 +691,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     expect(q('[data-agent-generation-used]')!.textContent).toBe('이번에 앱을 켠 뒤 0장 / 500장');
   });
 
-  test('자동 모드면 안내 줄 없음, 한도 0 이면 쓴 장수에 한도 없음, 보조 창이면 안내 한 줄', async () => {
+  test('자동 모드면 안내 줄 없음, 한도 0이면 쓴 장수에 한도 없음, 보조 창이면 안내 한 줄', async () => {
     current = { ...BASE, permissionMode: 'auto', generationLimit: 0 };
     mockQueue.used = 3;
     await open();
@@ -735,7 +735,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     expect(sw().checked).toBe(false);
   });
 
-  test('범위: anlas 로 바꿀 때만 확인(취소면 그대로), 다른 범위는 바로 저장', async () => {
+  test('범위: anlas로 바꿀 때만 확인(취소면 그대로), 다른 범위는 바로 저장', async () => {
     await open();
     await act(async () => Simulate.change(scopeRadio('purchased')));
     expect(mockAppState.confirmAsync).not.toHaveBeenCalled();
@@ -758,7 +758,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     expect(scopeRadio('anlas').checked).toBe(true);
   });
 
-  test('한도: 줄이면 바로 저장, 500 초과로 늘리거나 0 이면 확인(취소면 입력을 되돌림), 틀린 값은 되돌림', async () => {
+  test('한도: 줄이면 바로 저장, 500 초과로 늘리거나 0이면 확인(취소면 입력을 되돌림), 틀린 값은 되돌림', async () => {
     await open();
     await setLimit('100');
     expect(mockAppState.confirmAsync).not.toHaveBeenCalled();
@@ -818,7 +818,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     expect(base.split('\n')).toHaveLength(6);
     expect(base).toContain('(지금: 무료 할당만)');
     expect(base).toContain('· 에이전트가 시작한 생성은 500장까지입니다(설정에서 바꿀 수 있습니다).');
-    expect(base).not.toContain('Anlas 가 차감됩니다.');
+    expect(base).not.toContain('Anlas가 차감됩니다.');
     const none = agentGenerationStartWarningText('purchased', 0);
     expect(none).toContain('· 에이전트가 시작한 생성에 한도가 없습니다.');
     expect(none).toContain('(지금: 추가 충전 할당까지)');
@@ -826,7 +826,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     expect(anlas.split('\n').pop()).toBe('Anlas가 차감됩니다.');
   });
 
-  test('contextSettingsOf 가 generation 을 실어 준다(칸마다 정규화, 없으면 칸 없음)', () => {
+  test('contextSettingsOf가 generation을 실어 준다(칸마다 정규화, 없으면 칸 없음)', () => {
     expect(
       contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', generation: { start: true, scope: 'anlas', limit: 0 } } as any }),
     ).toEqual({ mode: 'auto', promptStyle: 'guided', generation: { start: true, scope: 'anlas', limit: 0 } });

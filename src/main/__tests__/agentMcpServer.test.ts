@@ -88,7 +88,7 @@ afterEach(async () => {
 });
 
 describe('보안 검사', () => {
-  test('127.0.0.1 에만 열린다', () => {
+  test('127.0.0.1에만 열린다', () => {
     expect(server.isListening()).toBe(true);
     expect(port).toBeGreaterThan(0);
   });
@@ -126,7 +126,7 @@ describe('보안 검사', () => {
     expect(local.status).toBe(200);
   });
 
-  test('Origin 이 붙으면 403 — 인증이 맞아도', async () => {
+  test('Origin이 붙으면 403 — 인증이 맞아도', async () => {
     const res = await rpc({ jsonrpc: '2.0', id: 1, method: 'ping' }, { Origin: `http://127.0.0.1:${port}` });
     expect(res.status).toBe(403);
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
@@ -162,7 +162,7 @@ describe('보안 검사', () => {
     expect(relay).not.toHaveBeenCalled();
   });
 
-  test('JSON 이 아님 → 400 + -32700', async () => {
+  test('JSON이 아님 → 400 + -32700', async () => {
     const res = await request(port, { headers: authed(), body: '{not json' });
     expect(res.status).toBe(400);
     expect(JSON.parse(res.body).error.code).toBe(-32700);
@@ -280,7 +280,7 @@ describe('JSON-RPC 흐름', () => {
 });
 
 describe('포트 사용 중', () => {
-  test('같은 포트를 다시 열면 EADDRINUSE 로 실패(다른 포트로 바꾸지 않음)', async () => {
+  test('같은 포트를 다시 열면 EADDRINUSE로 실패(다른 포트로 바꾸지 않음)', async () => {
     const second = createMcpHttpServer({
       port,
       getToken: () => TOKEN,

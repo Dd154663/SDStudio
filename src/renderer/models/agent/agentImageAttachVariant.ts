@@ -89,28 +89,28 @@ import { presetFocusRect, presetSupportsFocus, sameRect } from '../focusedInpain
 export const VARIANT_IMAGE_WORKFLOWS: readonly string[] = [I2I_COMBO_WORKFLOW, INPAINT_COMBO_WORKFLOW];
 export const VARIANT_NO_PRESET = '사전 세팅이 없는 변형 씬이라 바꾸지 않았습니다.';
 export const VARIANT_NO_FOCUS_KEYS = '이 씬의 사전 세팅에는 Focused 칸이 없습니다(SDStudio 화면에도 영역 도구가 없음).';
-export const VARIANT_FOCUS_NO_RECT = 'Focused 영역이 아직 없어 켤 수 없습니다 — focus 에 x·y·w·h 를 함께 주세요.';
-export const VARIANT_SIZE_UNKNOWN = '지금 원본 이미지의 크기를 읽지 못해 영역을 픽셀로 바꿀 수 없습니다 — 같은 항목에 image 를 함께 주거나, 사용자에게 알려 주세요.';
+export const VARIANT_FOCUS_NO_RECT = 'Focused 영역이 아직 없어 켤 수 없습니다 — focus에 x·y·w·h를 함께 주세요.';
+export const VARIANT_SIZE_UNKNOWN = '지금 원본 이미지의 크기를 읽지 못해 영역을 픽셀로 바꿀 수 없습니다 — 같은 항목에 image를 함께 주거나, 사용자에게 알려 주세요.';
 export const VARIANT_RECT_HEAD = '영역이 맞지 않는 항목이 있어 아무것도 저장하거나 바꾸지 않았습니다(전부 아니면 전무). 항목별 사유:';
 export const VARIANT_SAME_IMAGE = '준 이미지가 지금 원본과 같은 내용이라 새 파일을 만들지 않고 원본을 그대로 두었습니다.';
 export const VARIANT_NO_CHANGE = '바뀐 것이 없습니다(값이 모두 지금과 같음 — 되돌리기 기록 없음).';
 export const VARIANT_MASK_CLEARED =
-  '새 이미지와 크기가 달라 마스크 참조를 비웠습니다(마스크 파일은 남음 — 화면 「일괄 이미지 첨부」와 같음). 새 마스크는 mask 로 주세요.';
+  '새 이미지와 크기가 달라 마스크 참조를 비웠습니다(마스크 파일은 남음 — 화면 「일괄 이미지 첨부」와 같음). 새 마스크는 mask로 주세요.';
 export const VARIANT_UNDO_NOTE =
-  'SDStudio 의 되돌리기 한 번으로 이 호출이 바꾼 씬 전부가 원래대로 돌아갑니다(원본 이미지·마스크 경로·해상도·Focused 값 — 저장한 새 파일은 프로젝트 폴더에 남습니다).';
+  '저장한 새 파일은 되돌려도 프로젝트 폴더에 남습니다(씬의 원본 이미지·마스크 경로·해상도·Focused 값은 원래대로).';
 
 export const variantImageWorkflowReason = (label: string) =>
   `원본 이미지는 I2I·인페인트 변형 씬만 바꿉니다(SDStudio 「일괄 이미지 첨부」도 미러 등은 건너뜀) — 이 씬의 작업 종류: ${label}.`;
 export const variantInpaintOnlyReason = (what: 'mask' | 'focus', label: string) =>
-  `${what === 'mask' ? 'mask' : 'focus(Focused 영역)'} 는 인페인트 변형 씬만 받습니다 — 이 씬의 작업 종류: ${label}.`;
+  `${what === 'mask' ? 'mask' : 'focus(Focused 영역)'}는 인페인트 변형 씬만 받습니다 — 이 씬의 작업 종류: ${label}.`;
 export const variantNoImageReason = (what: 'mask' | 'focus') =>
-  `원본 이미지가 없는 씬이라 ${what} 의 크기 기준이 없습니다 — 같은 항목에 image 를 함께 주세요.`;
+  `원본 이미지가 없는 씬이라 ${what}의 크기 기준이 없습니다 — 같은 항목에 image를 함께 주세요.`;
 export const focusOverlapNote = (scene: string, context: number) =>
-  `${scene}: mask 사각형이 Focused 영역의 안쪽(사방 맥락 여백 ${context}px 를 뺀 곳)과 하나도 겹치지 않습니다 — Focused 가 켜진 채 생성하면 안쪽 밖의 마스크는 지워지고, 안쪽에 칠한 곳이 없어 안쪽 전체를 다시 그립니다.`;
+  `${scene}: mask 사각형이 Focused 영역의 안쪽(사방 맥락 여백 ${context}px를 뺀 곳)과 하나도 겹치지 않습니다 — Focused가 켜진 채 생성하면 안쪽 밖의 마스크는 지워지고, 안쪽에 칠한 곳이 없어 안쪽 전체를 다시 그립니다.`;
 
 const rectText = (r: { x: number; y: number; w: number; h: number }) => `x ${r.x}, y ${r.y}, ${r.w}×${r.h}px`;
 export const focusEdgeNote = (scene: string, context: number, want: AgentPixelRect, redraw: AgentPixelRect) =>
-  `${scene}: Focused 는 이미지 가장자리에서 맥락 여백 ${context}px 안쪽까지만 다시 그립니다 — 준 곳(${rectText(want)}) 가운데 다시 그릴 곳은 ${rectText(redraw)} 입니다.`;
+  `${scene}: Focused는 이미지 가장자리에서 맥락 여백 ${context}px 안쪽까지만 다시 그립니다 — 준 곳(${rectText(want)}) 가운데 다시 그릴 곳은 ${rectText(redraw)}입니다.`;
 
 // ── 1. 입력 ──
 
@@ -141,26 +141,26 @@ const unit = (v: unknown): v is number => typeof v === 'number' && Number.isFini
 function focusOf(raw: unknown, where: string): VariantAttachFocus {
   const o = readItemArgs(raw, where, FOCUS_KEYS);
   const given = ['x', 'y', 'w', 'h'].filter((k) => o[k] !== undefined);
-  if (o.enabled !== undefined && typeof o.enabled !== 'boolean') throw new ActionInputError(`${where}.enabled 는 true·false 여야 합니다.`);
+  if (o.enabled !== undefined && typeof o.enabled !== 'boolean') throw new ActionInputError(`${where}.enabled는 true·false여야 합니다.`);
   if (given.length === 0) {
     if (o.enabled === undefined) {
-      throw new ActionInputError(`${where} 에 바꿀 칸이 없습니다 — x·y·w·h(영역, 0~1 비율) 또는 enabled 를 넣으세요.`);
+      throw new ActionInputError(`${where}에 바꿀 칸이 없습니다 — x·y·w·h(영역, 0~1 비율) 또는 enabled를 넣으세요.`);
     }
     return { enabled: o.enabled as boolean };
   }
-  if (given.length < 4) throw new ActionInputError(`${where} 의 영역은 x·y·w·h 넷을 함께 넣습니다(0~1 비율).`);
+  if (given.length < 4) throw new ActionInputError(`${where}의 영역은 x·y·w·h 넷을 함께 넣습니다(0~1 비율).`);
   if (!unit(o.x) || !unit(o.y) || !unit(o.w) || !unit(o.h)) {
-    throw new ActionInputError(`${where}: x, y, w, h 는 모두 0~1 사이의 수(원본 이미지 너비·높이에 대한 비율)여야 합니다.`);
+    throw new ActionInputError(`${where}: x, y, w, h는 모두 0~1 사이의 수(원본 이미지 너비·높이에 대한 비율)여야 합니다.`);
   }
-  if (o.w === 0 || o.h === 0) throw new ActionInputError(`${where}: w, h 는 0 보다 커야 합니다.`);
+  if (o.w === 0 || o.h === 0) throw new ActionInputError(`${where}: w, h는 0보다 커야 합니다.`);
   return { rect: { x: o.x, y: o.y, w: o.w, h: o.h }, enabled: o.enabled === undefined ? true : (o.enabled as boolean) };
 }
 
 /** scenes 칸 읽기(inpaint_image 의 입력 — 2026-12-12 에 image_attach 의 옛 variant 칸에서 도구째 분리) */
 export function parseImageAttachVariant(raw: unknown): ImageAttachVariantInput {
   const max = IMAGE_ATTACH_VARIANT_MAX;
-  if (!Array.isArray(raw) || raw.length === 0) throw new ActionInputError(`scenes 는 항목 1~${max}개의 배열이어야 합니다.`);
-  if (raw.length > max) throw new ActionInputError(`scenes 는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
+  if (!Array.isArray(raw) || raw.length === 0) throw new ActionInputError(`scenes는 항목 1~${max}개의 배열이어야 합니다.`);
+  if (raw.length > max) throw new ActionInputError(`scenes는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
   const variant = raw.map((r, i): VariantAttachItem => {
     const where = `scenes[${i}]`;
     const o = readItemArgs(r, where, ITEM_KEYS);
@@ -169,11 +169,11 @@ export function parseImageAttachVariant(raw: unknown): ImageAttachVariantInput {
     const image = o.image === undefined ? undefined : imageSourceArg(o.image, `${where}.image`);
     const mask = o.mask === undefined ? undefined : parseMaskRects(o.mask, `${where}.mask`);
     const focus = o.focus === undefined ? undefined : focusOf(o.focus, `${where}.focus`);
-    if (!image && !mask && !focus) throw new ActionInputError(`${where} 에 바꿀 칸이 없습니다 — image·mask·focus 중 하나 이상을 넣으세요.`);
+    if (!image && !mask && !focus) throw new ActionInputError(`${where}에 바꿀 칸이 없습니다 — image·mask·focus 중 하나 이상을 넣으세요.`);
     return { at: i, scene, revision, ...(image ? { image } : {}), ...(mask ? { mask } : {}), ...(focus ? { focus } : {}) };
   });
   const twice = variant.find((v, i) => variant.findIndex((q) => q.scene === v.scene) !== i);
-  if (twice) throw new ActionInputError(`scenes 에 같은 씬 「${twice.scene}」 을 두 번 넣었습니다 — 한 항목에 모아 주세요.`);
+  if (twice) throw new ActionInputError(`scenes에 같은 씬 「${twice.scene}」을 두 번 넣었습니다 — 한 항목에 모아 주세요.`);
   return { variant };
 }
 
@@ -334,12 +334,12 @@ export function focusPixelsOf(
   if (sameRect(fitted, outer)) return { ok: true, rect: fitted, redraw: focusRedrawRect(fitted, c), want };
   const cause =
     outer.w * outer.h > FOCUS_MAX_AREA
-      ? `넓이가 상한 ${side}×${side}px 를 넘습니다`
+      ? `넓이가 상한 ${side}×${side}px를 넘습니다`
       : `규칙(${FOCUS_GRID}px 격자, 넓이 ${side}×${side}px 이하, 각 변 ${FOCUS_MIN_SIDE}px 이상)에 맞지 않습니다`;
   return {
     ok: false,
     reason:
-      `Focused 영역을 잡지 못했습니다 — 다시 그릴 곳 ${want.w}×${want.h}px 에 사방 맥락 여백 ${c}px 를 더한 ${outer.w}×${outer.h}px 의 ${cause}` +
+      `Focused 영역을 잡지 못했습니다 — 다시 그릴 곳 ${want.w}×${want.h}px에 사방 맥락 여백 ${c}px를 더한 ${outer.w}×${outer.h}px의 ${cause}` +
       `(원본 ${width}×${height}). 줄여서 맞추지 않으니 더 작은 곳으로 다시 주세요.`,
   };
 }

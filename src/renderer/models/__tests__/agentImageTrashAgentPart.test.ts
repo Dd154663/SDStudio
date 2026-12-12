@@ -165,7 +165,7 @@ beforeEach(() => {
 afterEach(() => nowSpy.mockRestore());
 afterAll(() => setWorkspaceLayoutActive(false));
 
-describe('② restoreImages 의 agentMarked', () => {
+describe('② restoreImages의 agentMarked', () => {
   test('표시가 있던 것만 싣고, 없으면 예전 모양 그대로', async () => {
     const svc = await loaded();
     await agentImages(svc, ['a.png']);
@@ -178,12 +178,12 @@ describe('② restoreImages 의 agentMarked', () => {
   });
 });
 
-describe('③ 결정 6 가 — 되살린 것의 되돌림', () => {
+describe('③ 결정 6가 — 되살린 것의 되돌림', () => {
   function undoService() {
     return new UndoService({ curSession: () => undefined, isMirror: () => false, toast: jest.fn(), now: () => 1 });
   }
 
-  test('이미지: 표시가 있던 것은 표시(이름표)를 달고, 없던 것은 표시 없이 — meta 는 둘 다 그 시각(같은 3일) — 다시 실행 뒤 되돌려도 같음', async () => {
+  test('이미지: 표시가 있던 것은 표시(이름표)를 달고, 없던 것은 표시 없이 — meta는 둘 다 그 시각(같은 3일) — 다시 실행 뒤 되돌려도 같음', async () => {
     const svc = await loaded();
     const sc: any = { ...makeScene('S'), imageMap: [] as string[], mains: [] as string[], game: undefined, round: undefined };
     const sess = makeSession('P', [sc]);

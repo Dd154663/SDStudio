@@ -210,19 +210,18 @@ describe('정의·입력 검사', () => {
     const listed = endpointToolList(AGENT_ACTIONS, 'desktop');
     const mine = (listed.tools as { name: string }[]).find((t) => t.name === 'image_derive');
     expect(JSON.stringify(mine).length).toBeLessThanOrEqual(1500);
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-2)).toEqual(['image_derive', 'inpaint_image']);
   });
 
-  test('copy: 이름은 경로가 아닌 파일 이름만, op 마다 받는 칸', () => {
+  test('copy: 이름은 경로가 아닌 파일 이름만, op마다 받는 칸', () => {
     expect(IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: ['a1.png'] })).toEqual({ op: 'copy', type: 'scene', scene: 'A', names: ['a1.png'], toType: 'scene' });
     expect(() => IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: ['x/a1.png'] })).toThrow(IMAGE_USE_NAME_PATH('names[0]'));
     expect(() => IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: ['x\\a1.png'] })).toThrow('파일 이름만');
-    expect(() => IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: ['a1.png'], workflow: 'i2i' })).toThrow('op copy 에는 workflow');
+    expect(() => IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: ['a1.png'], workflow: 'i2i' })).toThrow('op copy에는 workflow');
     expect(() => IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: [] })).toThrow();
     expect(() => IMAGE_USE_DEF.parse({ op: 'move', scene: 'A', names: ['a'] })).toThrow("'copy' 또는 'new_variant'");
   });
 
-  test('new_variant: 워크플로우는 i2i·inpaint 만(미러 거부), 구성 기본 single, mask 는 inpaint 만·8개까지', () => {
+  test('new_variant: 워크플로우는 i2i·inpaint만(미러 거부), 구성 기본 single, mask는 inpaint만·8개까지', () => {
     const base = { op: 'new_variant', list_revision: 'last_read', items: [{ scene: 'A', name: 'a1.png' }] };
     expect(IMAGE_USE_DEF.parse({ ...base, workflow: 'i2i' })).toMatchObject({ workflow: 'i2i', layout: 'single', type: 'scene' });
     expect(() => IMAGE_USE_DEF.parse({ ...base, workflow: 'mirror' })).toThrow('미러');
@@ -233,7 +232,7 @@ describe('정의·입력 검사', () => {
     );
     const nine = Array.from({ length: 9 }, () => ({ x: 0, y: 0, w: 0.1, h: 0.1 }));
     expect(() => IMAGE_USE_DEF.parse({ ...base, workflow: 'inpaint', items: [{ scene: 'A', name: 'a1.png', mask: { rects: nine } }] })).toThrow('1~8');
-    expect(() => IMAGE_USE_DEF.parse({ ...base, workflow: 'inpaint', items: [{ scene: 'A', name: 'a1.png', mask: { rects: [{ x: 0, y: 0, w: 0, h: 0.1 }] } }] })).toThrow('0 보다');
+    expect(() => IMAGE_USE_DEF.parse({ ...base, workflow: 'inpaint', items: [{ scene: 'A', name: 'a1.png', mask: { rects: [{ x: 0, y: 0, w: 0, h: 0.1 }] } }] })).toThrow('0보다');
     expect(() => IMAGE_USE_DEF.parse({ ...base, workflow: 'inpaint', items: [{ scene: 'A', name: 'a1.png', mask: { rects: [{ x: -0.1, y: 0, w: 0.5, h: 0.1 }] } }] })).toThrow('0~1');
     expect(() => IMAGE_USE_DEF.parse({ op: 'new_variant', workflow: 'i2i', items: base.items })).toThrow('list_revision');
   });
@@ -333,7 +332,7 @@ describe('new_variant', () => {
     expect(typeof d.listRevision).toBe('string');
   });
 
-  test('inpaint — mask 없으면 생성 안 됨 안내, mask 는 원본 픽셀로 저장', async () => {
+  test('inpaint — mask 없으면 생성 안 됨 안내, mask는 원본 픽셀로 저장', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const rev = await variantRevision(deps);
@@ -350,7 +349,7 @@ describe('new_variant', () => {
     expect(mockUse.reads.map((x) => x.workflow)).toEqual(['inpaint', 'inpaint']);
   });
 
-  test('이미지 밖 mask 는 읽은 크기로 판정해 아무것도 만들지 않음', async () => {
+  test('이미지 밖 mask는 읽은 크기로 판정해 아무것도 만들지 않음', async () => {
     const { s } = makeSession();
     const deps = depsWith(makeService());
     const rev = await variantRevision(deps);
@@ -384,7 +383,7 @@ describe('new_variant', () => {
     });
     const d = data(r);
     expect(d.created[0]).toMatchObject({ scene: 'V0', prompt_layout: 'snapshot', inherited: true });
-    expect(d.notes.join(' ')).toContain('prompt_layout 을 쓰지 않고');
+    expect(d.notes.join(' ')).toContain('prompt_layout을 쓰지 않고');
     expect(s.inpaints.has('V0')).toBe(true);
   });
 

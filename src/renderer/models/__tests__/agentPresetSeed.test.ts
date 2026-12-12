@@ -110,7 +110,7 @@ afterEach(() => {
 });
 
 describe('preset_edit — seed(공용 설정의 시드)', () => {
-  test('정하기·같은 값·비우기(null → undefined)·이미 빈 것 비우기 — preset_read 에 보이고, 되돌리기 한 번에 처음과 같음', async () => {
+  test('정하기·같은 값·비우기(null → undefined)·이미 빈 것 비우기 — preset_read에 보이고, 되돌리기 한 번에 처음과 같음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, shared } = makeSession();
@@ -148,7 +148,7 @@ describe('preset_edit — seed(공용 설정의 시드)', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('edits 와 함께 = 1항목, 생략 = 그대로, 옛 개정 번호로 두 번째 호출은 거부(시드는 개정 번호의 재료)', async () => {
+  test('edits와 함께 = 1항목, 생략 = 그대로, 옛 개정 번호로 두 번째 호출은 거부(시드는 개정 번호의 재료)', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset, shared } = makeSession();
@@ -171,7 +171,7 @@ describe('preset_edit — seed(공용 설정의 시드)', () => {
     expect(shared.seed).toBe(77);
   });
 
-  test('검사: 화면 NullIntInput 과 같이 0 이하는 거부, 위는 MAX_NAI_SEED 까지, 정수 아님 거부 — 사유에 범위와 「비우려면 null」', async () => {
+  test('검사: 화면 NullIntInput과 같이 0 이하는 거부, 위는 MAX_NAI_SEED까지, 정수 아님 거부 — 사유에 범위와 「비우려면 null」', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s } = makeSession();
@@ -180,7 +180,7 @@ describe('preset_edit — seed(공용 설정의 시드)', () => {
     for (const bad of [0, -1, 4294967296, 1.5, '3', false]) {
       const r = await call(deps, { revision: rev, seed: bad });
       expect(r.isError).toBe(true);
-      expect(text(r)).toContain('seed 는 1~4294967295 사이의 정수여야 합니다(비우려면 null).');
+      expect(text(r)).toContain('seed는 1~4294967295 사이의 정수여야 합니다(비우려면 null).');
     }
     const none = await call(deps, { revision: rev });
     expect(text(none)).toContain(NEED_EDITS_OR_ORDER);
@@ -236,7 +236,7 @@ describe('preset_edit — seed(공용 설정의 시드)', () => {
     expect(hasSeedField(deps.workflowDef('SDImageGen')!, 'shared')).toBe(true);
     expect(hasSeedField(deps.workflowDef('SDImageGen')!, 'preset')).toBe(false);
     for (const wf of ['SDI2I', 'SDInpaint', 'SDMirror']) expect(hasSeedField(deps.workflowDef(wf)!, 'preset')).toBe(true);
-    expect(AGENT_ACTIONS.find('preset_edit')!.description).toContain('seed: 공용 시드(null=비움).');
+    expect(AGENT_ACTIONS.find('preset_edit')!.description).toContain('seed = 공용 시드(null = 비움).');
     expect((AGENT_ACTIONS.find('preset_edit')!.inputSchema as any).properties.seed).toEqual({ type: ['integer', 'null'] });
   });
 });

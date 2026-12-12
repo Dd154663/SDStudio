@@ -145,7 +145,7 @@ afterEach(() => {
 });
 
 describe('preset_read — 캐릭터 id·position', () => {
-  test('characters 에 id·position 이 실리고, 읽은 그대로 돌려주면 바뀐 것 없음(기록 없음)', async () => {
+  test('characters에 id·position이 실리고, 읽은 그대로 돌려주면 바뀐 것 없음(기록 없음)', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s } = makeSession();
@@ -231,11 +231,11 @@ describe('preset_edit — characters', () => {
     const drop = await call(deps, { revision: rev, characters: [p1, p2] });
     expect(drop.isError).toBe(true);
     expect(text(drop)).toContain(ALL_OR_NOTHING_HEAD);
-    expect(text(drop)).toContain('캐릭터 프리셋 「소년」 로 들어온 캐릭터는 이 칸에서 빼지 않습니다');
+    expect(text(drop)).toContain('캐릭터 프리셋 「소년」로 들어온 캐릭터는 이 칸에서 빼지 않습니다');
     expect(text(drop)).toContain('unapply');
     const edit = await call(deps, { revision: rev, characters: [p1, p2, { ...s1, prompt: 'man' }] });
     expect(edit.isError).toBe(true);
-    expect(text(edit)).toContain('글·네거티브·켬끔은 이 칸에서 고치지 않습니다');
+    expect(text(edit)).toContain('글·네거티브·켬끔은 이 칸에서 편집하지 않습니다');
     const off = await call(deps, { revision: rev, characters: [p1, p2, { ...s1, enabled: false }] });
     expect(off.isError).toBe(true);
     expect(JSON.stringify(s.toJSON())).toBe(before);
@@ -272,7 +272,7 @@ describe('preset_edit — characters', () => {
     expect(service.entries(s).past).toHaveLength(1);
   });
 
-  test('함께 쓰면 거부: character_order, edits 의 캐릭터 칸 — 다른 글 칸 edits 는 함께 1항목', async () => {
+  test('함께 쓰면 거부: character_order, edits의 캐릭터 칸 — 다른 글 칸 edits는 함께 1항목', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset } = makeSession();
@@ -295,7 +295,7 @@ describe('preset_edit — characters', () => {
       edits: [{ source: 'preset', field: 'characterPrompts', index: 0, text: 'x' }],
     });
     expect(withEdit.isError).toBe(true);
-    expect(text(withEdit)).toContain('edits[0]: characters 와 함께 쓰면');
+    expect(text(withEdit)).toContain('edits[0]: characters와 함께 쓰면');
     const both = await call(deps, {
       revision: rev,
       characters: list.slice(1),
@@ -356,8 +356,10 @@ describe('preset_edit — characters', () => {
     expect(text(stale)).toContain(ALL_OR_NOTHING_HEAD);
     const desc = AGENT_ACTIONS.find('preset_edit')!.description;
     expect(desc).toContain('characters = 기본 캐릭터 전부를 새 화면 순서로 통째로');
-    expect(desc).toContain('글로벌 프리셋은 못 고치고');
+    expect(desc).toContain('글로벌 프리셋은 편집 불가');
     // 2026-12-12 도구 이름 변경(scene_edit → scene_prompt_edit 등)으로 가리키는 이름이 길어짐 — 뜻은 그대로
-    expect(desc.length).toBeLessThanOrEqual(472);
+    // 2026-12-12 도구 구조 정리 2 — 변형 씬 사전 세팅을 어느 도구로 쓰는지(글 = scene_prompt_edit, 강도·시드 = scene_write)를 더함
+    expect(desc).toContain('변형 씬의 사전 세팅은 글 = scene_prompt_edit, 강도·시드 = scene_write');
+    expect(desc.length).toBeLessThanOrEqual(481);
   });
 });

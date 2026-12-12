@@ -198,7 +198,7 @@ function importBindingsOf(code: string): { table: BindingTable; count: number } 
   return { table, count };
 }
 
-/** JSON 의 고정 이름을 같은 모양으로 */
+/** JSON의 고정 이름을 같은 모양으로 */
 function pinnedBindings(file: string): BindingTable {
   const out: BindingTable = {};
   for (const r of RUNTIME_IMPORTS[file] ?? []) {
@@ -220,14 +220,14 @@ const rel = (file: string) => path.relative(SRC_DIR, file).split(path.sep).join(
 
 // ── 표 ──
 
-/** 폴더의 파일(①). 더하면 이 목록과 RUNTIME_FILES·허용 import 를 함께 본다. */
+/** 폴더의 파일(①). 더하면 이 목록과 RUNTIME_FILES·허용 import를 함께 본다. */
 const AGENT_FILES = [
   'agentActions.ts',
   'agentBatchInsertTool.ts',
   'agentBridge.ts',
   'agentCharacterPresetWrite.ts', // 프로젝트 캐릭터 프리셋 읽기·쓰기 character_preset_write(순수 — 대입은 실행기 applyCharacterPresetWrite 로만)
-  'agentImageView.ts', // 묶음 5 파트 1 — 생성 이미지 보기 image_view·scene_read 의 images(순수 — 고르기·시트 나누기·격자·상한 셈, 읽기·그리기는 deps.imageView → 폴더 밖 models/agentImageViewApp.ts)
-  'agentImageBin.ts', // 묶음 5 파트 2 — 이미지 휴지통 delete·trash_restore 의 target: image, scene_read 의 trash + names(순수 — 옮기기·되살리기는 실행기 openImageBin·bringBackImages, 목록은 deps.imageBin → 폴더 밖 models/agentImageTrashApp.ts)
+  'agentImageView.ts', // 묶음 5 파트 1 — 생성 이미지 보기 image_view·scene_read의 images(순수 — 고르기·시트 나누기·격자·상한 셈, 읽기·그리기는 deps.imageView → 폴더 밖 models/agentImageViewApp.ts)
+  'agentImageBin.ts', // 묶음 5 파트 2 — 이미지 휴지통 delete·trash_restore의 target: image, scene_read의 trash + names(순수 — 옮기기·되살리기는 실행기 openImageBin·bringBackImages, 목록은 deps.imageBin → 폴더 밖 models/agentImageTrashApp.ts)
   'agentImageMark.ts', // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크 image_mark(순수 — 절대값 대입은 실행기 markImages 로만)
   'agentImageUse.ts', // 생성 이미지로 새것 만들기 image_derive(순수 — 복사·읽기·저장·등록은 실행기 makeImageCopies·variantRead·variantStore·variantAssign 로만)
   'agentMaskRects.ts', // 마스크 사각형 비율 → 원본 픽셀(순수 — 그리기는 폴더 밖 models/maskRectImage.ts)
@@ -239,9 +239,9 @@ const AGENT_FILES = [
   'agentGate.ts',
   'agentPermission.ts',
   'agentPieceEdit.ts',
-  'agentPieceBin.ts', // 조각 휴지통 — delete·trash_restore 의 target: piece 갈래와 piece_list 의 trash(순수 — 보내기·되살리기는 실행기 binPiece·bringBackPieces, 읽기는 deps.pieceBin 으로만)
+  'agentPieceBin.ts', // 조각 휴지통 — delete·trash_restore의 target: piece 갈래와 piece_list의 trash(순수 — 보내기·되살리기는 실행기 binPiece·bringBackPieces, 읽기는 deps.pieceBin 으로만)
   'agentPresetArrange.ts',
-  'agentPresetBin.ts', // 사전 세팅·캐릭터 프리셋 휴지통 — delete·trash_restore 의 target: preset·character_preset 갈래와 preset_read 의 trash(순수 — 보내기·되살리기는 실행기 binPresets·binCharacterPresets·bringBackPresets, 읽기는 deps.presetBin 으로만)
+  'agentPresetBin.ts', // 사전 세팅·캐릭터 프리셋 휴지통 — delete·trash_restore의 target: preset·character_preset 갈래와 preset_read의 trash(순수 — 보내기·되살리기는 실행기 binPresets·binCharacterPresets·bringBackPresets, 읽기는 deps.presetBin 으로만)
   'agentPresetEdit.ts',
   'agentProjectList.ts', // 묶음 3 — 작업 공간 읽기 project_list(순수 — 스냅숏은 deps.projectList, 잠금은 deps.projectOpenElsewhere 로만)
   'agentProjectOpen.ts', // 묶음 3 — 이 창의 프로젝트 바꾸기 project_open(순수 — 전환은 deps.openProject 로만)
@@ -249,7 +249,7 @@ const AGENT_FILES = [
   'agentProjectDeepCopy.ts', // 묶음 3 파트 3-6 — 이미지 포함 복제의 모양·여유 공간 판정·문구(순수 — 복사는 실행기의 duplicateProjectDeep 로만)
   'agentJobs.ts', // 묶음 3 파트 3-6 — 긴 작업 읽기·중단 도구 job_status·job_cancel(순수 — 등록부는 deps.jobs, 상태는 폴더 밖 agentJobsApp.ts)
   'agentProjectFolder.ts', // 묶음 3 — 프로젝트 폴더 정리(순수 — 실제 조작은 실행기의 applyProjectFolder 로만)
-  'agentProjectBin.ts', // 휴지통이 있는 삭제 1단계 — delete·trash_restore 의 target: project 갈래(순수 — 보내기·되살리기는 실행기 binProjects·bringBackProjects 로만)
+  'agentProjectBin.ts', // 휴지통이 있는 삭제 1단계 — delete·trash_restore의 target: project 갈래(순수 — 보내기·되살리기는 실행기 binProjects·bringBackProjects 로만)
   'agentProjectBatch.ts', // 묶음 3 파트 3-7 — 여러 개 만들기(순수 — 축 읽기는 실행기의 projectBatchAxes, 만들기는 batchCreateProjects 로만)
   'agentPromptReplace.ts', // A4 파트 7 — 모두 바꾸기(순수 — 실행기 replaceAcross 로만 고침)
   'agentPromptSearch.ts',
@@ -276,12 +276,12 @@ const AGENT_FILES = [
 
 /**
  * 실제 앱(서비스·appState·backend)에 잇는 파일 — 이 둘만 폴더 밖의 앱 모듈을 불러온다.
- * agentBridge.ts 는 backend 를 인자로 받을 뿐 서비스에 직접 닿지 않아 여기에 넣지 않는다(허용 import 규칙을 받는다).
+ * agentBridge.ts는 backend를 인자로 받을 뿐 서비스에 직접 닿지 않아 여기에 넣지 않는다(허용 import 규칙을 받는다).
  */
 const RUNTIME_FILES = ['agentRuntime.ts', 'agentWriteRuntime.ts'];
 
-// 금지 이름·실제 앱에 잇는 파일의 import(모듈과 이름)·정확한 호출식 예외는 fixtures/agentGuardRules.json 이 단일 출처다
-// (A5-1 — 61건 고정 사례 agentUnrecoverable.test.ts 가 같은 값을 읽는다. __tests__ 아래 .ts 는 jest 가 테스트로 읽어 JSON 으로 둔다).
+// 금지 이름·실제 앱에 잇는 파일의 import(모듈과 이름)·정확한 호출식 예외는 fixtures/agentGuardRules.json이 단일 출처다
+// (A5-1 — 61건 고정 사례 agentUnrecoverable.test.ts가 같은 값을 읽는다. __tests__ 아래 .ts는 jest가 테스트로 읽어 JSON으로 둔다).
 interface RuleForbidden {
   re: string;
   flags: string;
@@ -300,45 +300,45 @@ const RULES = guardRules as unknown as {
   allowedExpressions: Record<string, { expr: string; why?: string }[]>;
 };
 
-/** 실제 앱에 잇는 파일이 불러오는 모듈과 이름(고정 — 새 모듈·이름을 들이면 JSON 에 이유와 함께 더한다) */
+/** 실제 앱에 잇는 파일이 불러오는 모듈과 이름(고정 — 새 모듈·이름을 들이면 JSON에 이유와 함께 더한다) */
 const RUNTIME_IMPORTS: Record<string, readonly RuleImport[]> = RULES.runtimeImports;
 
 /**
- * 실제 앱에 잇지 않는 파일이 폴더 밖에서 불러와도 되는 순수 모듈(src 기준 경로). 같은 폴더와 src/shared 는 따로 허용.
- * 순수 = 불러오는 것이 다시 이 목록·src/shared·형식 전용 import 뿐(아래 테스트가 따라가며 확인 — backend·서비스·appState 를 끌어오지 않음).
+ * 실제 앱에 잇지 않는 파일이 폴더 밖에서 불러와도 되는 순수 모듈(src 기준 경로). 같은 폴더와 src/shared는 따로 허용.
+ * 순수 = 불러오는 것이 다시 이 목록·src/shared·형식 전용 import 뿐(아래 테스트가 따라가며 확인 — backend·서비스·appState를 끌어오지 않음).
  */
 const PURE_MODULES = [
-  'renderer/backends/imageGen.ts', // 열거형·해상도 표·인터페이스(값 import 는 아래 TYPE_ONLY_BY_USAGE 하나)
-  'renderer/backends/genVendors/naiModelCapabilities.ts', // 모델 표·V5 판정·V5 샘플러·V5M 고정값·1MP 상수(묶음 4 파트 5 — preset_edit 의 settings·해상도 판정을 화면과 같은 값으로, 불러오는 것 = imageGen)
-  'renderer/models/modelSamplingProfiles.ts', // 모델 계열별 샘플링 프로필(묶음 4 파트 5 — preset_edit 의 settings 가 화면 setWorkflowField 와 같은 setPresetSamplingField 로 대입, 불러오는 것 = imageGen)
-  'renderer/models/appliedCharacterPreset.ts', // 적용 중인 캐릭터 프리셋 이름 appliedCharacterPresetNamesOf(화면의 appliedCharacterPresetNames 와 같은 함수 — 형식 import 뿐)
+  'renderer/backends/imageGen.ts', // 열거형·해상도 표·인터페이스(값 import는 아래 TYPE_ONLY_BY_USAGE 하나)
+  'renderer/backends/genVendors/naiModelCapabilities.ts', // 모델 표·V5 판정·V5 샘플러·V5M 고정값·1MP 상수(묶음 4 파트 5 — preset_edit의 settings·해상도 판정을 화면과 같은 값으로, 불러오는 것 = imageGen)
+  'renderer/models/modelSamplingProfiles.ts', // 모델 계열별 샘플링 프로필(묶음 4 파트 5 — preset_edit의 settings가 화면 setWorkflowField와 같은 setPresetSamplingField로 대입, 불러오는 것 = imageGen)
+  'renderer/models/appliedCharacterPreset.ts', // 적용 중인 캐릭터 프리셋 이름 appliedCharacterPresetNamesOf(화면의 appliedCharacterPresetNames와 같은 함수 — 형식 import 뿐)
   'renderer/models/Tags.ts', // 형식만
   'renderer/models/artistTags.ts', // 작가 태그 글자 규칙
-  'renderer/models/batchCreatePlan.ts', // 일괄 생성의 조합·이름 규칙(묶음 3 파트 3-7 — 사람의 일괄 생성 탭과 project_batch_create 가 함께 쓰는 단일 출처, 불러오는 것 없음)
+  'renderer/models/batchCreatePlan.ts', // 일괄 생성의 조합·이름 규칙(묶음 3 파트 3-7 — 사람의 일괄 생성 탭과 project_batch_create가 함께 쓰는 단일 출처, 불러오는 것 없음)
   'renderer/models/comboMode.ts', // 조합 모드 판정(불러오는 것 없음)
-  'renderer/models/comboSlotOps.ts', // 조합 구조 계산(A4 파트 2 — 화면의 조합 에디터와 scene_slots_edit 가 함께 쓰는 단일 출처)
-  'renderer/models/comboPieceDuplicate.ts', // 조각 복제 계획(comboSlotOps 가 불러옴)
-  'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate·scene_manage 의 복제 — nameInput 에서 옮김)
-  'renderer/models/nameRules.ts', // 이름 검사 validateName(A4 파트 3 — 화면과 같은 함수, nameInput 에서 옮김)
-  'renderer/models/pieceLibraryOps.ts', // 조각 그룹·조각 추가의 처음 값·자리·이름 규칙(A4 파트 5 — 화면의 조각 편집 창과 piece_edit 가 함께 쓰는 단일 출처)
-  'renderer/models/presetArrange.ts', // 사전 세팅 추가·복제·이름 규칙(A4 파트 4 — 화면의 사전 세팅 편집기와 preset_manage 가 함께 쓰는 단일 출처)
+  'renderer/models/comboSlotOps.ts', // 조합 구조 계산(A4 파트 2 — 화면의 조합 에디터와 scene_slots_edit가 함께 쓰는 단일 출처)
+  'renderer/models/comboPieceDuplicate.ts', // 조각 복제 계획(comboSlotOps가 불러옴)
+  'renderer/models/copyName.ts', // 「X 복사본」 이름 규칙(comboPieceDuplicate·scene_manage의 복제 — nameInput에서 옮김)
+  'renderer/models/nameRules.ts', // 이름 검사 validateName(A4 파트 3 — 화면과 같은 함수, nameInput에서 옮김)
+  'renderer/models/pieceLibraryOps.ts', // 조각 그룹·조각 추가의 처음 값·자리·이름 규칙(A4 파트 5 — 화면의 조각 편집 창과 piece_edit가 함께 쓰는 단일 출처)
+  'renderer/models/presetArrange.ts', // 사전 세팅 추가·복제·이름 규칙(A4 파트 4 — 화면의 사전 세팅 편집기와 preset_manage가 함께 쓰는 단일 출처)
   'renderer/models/promptAutocomplete.ts', // 자동완성 낱말 다듬기
   'renderer/models/promptCommentSyntax.ts', // 주석 문법
-  'renderer/models/promptFind.ts', // 찾기 일치(A4 파트 6 prompt_search 의 text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수, 불러오는 것 = promptTagMatch)
-  'renderer/models/promptTagMatch.ts', // 태그 통째 일치·알맹이 치환·구획 단어(A4 파트 8 — 화면의 「정확 일치」와 prompt_search·prompt_replace 의 tag 방식이 함께 쓰는 단일 출처)
-  'renderer/models/promptWeightSyntax.ts', // 가중치 문법(artistTags·promptAutocomplete 가 불러옴)
-  'renderer/models/sceneContentWrite.ts', // 생성 씬 내용 통째로 쓰기의 바뀌는가 판정·대입·작성 방식 검사 목록(scene_write 의 준비 단계와 실행기가 함께 쓰는 단일 출처, 불러오는 것 = comboSlotOps)
-  'renderer/models/sampleCount.ts', // 생성 개수 범위 1~99(묶음 4 queue_edit 의 count — 화면 생성 개수 입력과 같은 상수, 형식 import 뿐)
+  'renderer/models/promptFind.ts', // 찾기 일치(A4 파트 6 prompt_search의 text 방식 — 화면의 「이 칸에서 찾기」와 같은 함수, 불러오는 것 = promptTagMatch)
+  'renderer/models/promptTagMatch.ts', // 태그 통째 일치·알맹이 치환·구획 단어(A4 파트 8 — 화면의 「정확 일치」와 prompt_search·prompt_replace의 tag 방식이 함께 쓰는 단일 출처)
+  'renderer/models/promptWeightSyntax.ts', // 가중치 문법(artistTags·promptAutocomplete가 불러옴)
+  'renderer/models/sceneContentWrite.ts', // 생성 씬 내용 통째로 쓰기의 바뀌는가 판정·대입·작성 방식 검사 목록(scene_write의 준비 단계와 실행기가 함께 쓰는 단일 출처, 불러오는 것 = comboSlotOps)
+  'renderer/models/sampleCount.ts', // 생성 개수 범위 1~99(묶음 4 queue_edit의 count — 화면 생성 개수 입력과 같은 상수, 형식 import 뿐)
   'renderer/models/sceneArrange.ts', // 씬 목록 구조 계산(A4 파트 3 — 새 씬 처음 값·이름순·변형 씬 이름 검사의 단일 출처)
-  'renderer/models/focusedInpaint.ts', // Focused 영역 규칙(클램프·안쪽 사각형·맥락 여백 — inpaint_image focus 가 화면 편집기와 같은 clampFocusRect·innerContextRect 로, 불러오는 것 없음)
+  'renderer/models/focusedInpaint.ts', // Focused 영역 규칙(클램프·안쪽 사각형·맥락 여백 — inpaint_image focus가 화면 편집기와 같은 clampFocusRect·innerContextRect로, 불러오는 것 없음)
   'renderer/models/focusedInpaintEditor.ts', // Focused 키가 있는 프리셋인가·지금 사각형(presetSupportsFocus·presetFocusRect — 화면 편집기와 같은 판정, 불러오는 것 = focusedInpaint)
-  'renderer/models/attachedImageName.ts', // 붙인 이미지의 원래 이름(srcName — 읽기의 source·image_attach 가 적는 값, import 없음)
-  'renderer/models/imageOrderSort.ts', // 결과 파일 이름의 생성 시각·최신순(묶음 5 파트 1 image_view 의 pick — 화면 「보기 순서」와 같은 규칙, 불러오는 것 없음)
-  'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange 가 불러옴 — 의존성 없는 리프)
+  'renderer/models/attachedImageName.ts', // 붙인 이미지의 원래 이름(srcName — 읽기의 source·image_attach가 적는 값, import 없음)
+  'renderer/models/imageOrderSort.ts', // 결과 파일 이름의 생성 시각·최신순(묶음 5 파트 1 image_view의 pick — 화면 「보기 순서」와 같은 규칙, 불러오는 것 없음)
+  'renderer/models/trashList.ts', // 폴더 이름 비교 trashSlotCompareKey(sceneArrange가 불러옴 — 의존성 없는 리프)
 ];
 
 /**
- * 값 import 모양이지만 그 파일에서 형식 자리에만 쓰여 컴파일 때 지워지는 것(isolatedModules 도 파일 안의 쓰임으로 지운다).
+ * 값 import 모양이지만 그 파일에서 형식 자리에만 쓰여 컴파일 때 지워지는 것(isolatedModules도 파일 안의 쓰임으로 지운다).
  * 파일 → [모듈, 이름, 그 이름이 형식임을 확인할 글]. 확인 글이 대상 모듈에 없으면 실패.
  */
 const TYPE_ONLY_BY_USAGE: Record<string, readonly [string, string, string][]> = {
@@ -351,7 +351,7 @@ const FORBIDDEN: readonly RegExp[] = RULES.forbidden.map((r) => new RegExp(r.re,
 /** A5-1 전의 금지 목록(구멍을 막은 증명에서 「종전에는 안 걸렸다」를 보이는 데만 쓴다) */
 const FORBIDDEN_BEFORE_A5: readonly RegExp[] = RULES.forbidden.filter((r) => r.added === undefined).map((r) => new RegExp(r.re, r.flags));
 
-/** 실제 앱에 잇는 파일별 「정확한 호출식」 예외 표(설명은 JSON 의 allowedExpressionsAbout) */
+/** 실제 앱에 잇는 파일별 「정확한 호출식」 예외 표(설명은 JSON의 allowedExpressionsAbout) */
 const ALLOWED_EXPRESSIONS: Record<string, readonly string[]> = Object.fromEntries(
   Object.entries(RULES.allowedExpressions).map(([f, list]) => [f, list.map((x) => x.expr)]),
 );
@@ -373,7 +373,7 @@ function forbiddenHits(
   return hits;
 }
 
-/** 실제 앱에 잇지 않는 파일의 import 가 허용되는가 — 같은 폴더·src/shared·PURE_MODULES */
+/** 실제 앱에 잇지 않는 파일의 import가 허용되는가 — 같은 폴더·src/shared·PURE_MODULES */
 function importAllowed(fromFile: string, spec: string): boolean {
   if (spec.startsWith('./')) return true;
   const target = resolveModule(fromFile, spec);
@@ -414,7 +414,7 @@ describe('폴더 소스 검사 — models/agent', () => {
   test('③ 실제 앱에 잇는 파일은 모듈마다 정해진 이름만 불러온다(같은 모듈에서 이름을 하나 더 불러와도 실패 — A5-1)', () => {
     for (const f of RUNTIME_FILES) {
       const code = stripComments(read(path.join(AGENT_DIR, f)));
-      // 모든 import 가 { … } 모양이어야 이름을 셀 수 있다(기본·전체 불러오기·부수 효과 import 는 새 모양 — 표를 먼저 넓힌다)
+      // 모든 import가 { … } 모양이어야 이름을 셀 수 있다(기본·전체 불러오기·부수 효과 import는 새 모양 — 표를 먼저 넓힌다)
       expect({ file: f, braced: importBindingsOf(code).count }).toEqual({ file: f, braced: importsOf(code).length });
       expect({ file: f, bindings: importBindingsOf(code).table }).toEqual({ file: f, bindings: pinnedBindings(f) });
     }
@@ -444,7 +444,7 @@ describe('폴더 소스 검사 — models/agent', () => {
     };
     for (const f of agentFiles().filter((x) => !RUNTIME_FILES.includes(x))) visit(path.join(AGENT_DIR, f));
     expect(Array.from(used).sort()).toEqual([...PURE_MODULES].sort());
-    // 순수 모듈의 값 import 는 목록 안·src/shared 뿐(형식 전용 import 와 TYPE_ONLY_BY_USAGE 는 지워지므로 통과)
+    // 순수 모듈의 값 import는 목록 안·src/shared 뿐(형식 전용 import와 TYPE_ONLY_BY_USAGE는 지워지므로 통과)
     for (const m of PURE_MODULES) {
       const file = path.join(SRC_DIR, m);
       const code = stripComments(read(file));
@@ -496,12 +496,12 @@ describe('검사 장치 자체(대조)', () => {
     expect(hit('svc.purgeExpired()')).toBe(true);
     expect(hit('session.mergeSceneImages(a, b)')).toBe(true);
     expect(hit('lib.updatePresetField(a)')).toBe(true);
-    // JS 의 import 문은 걸리지 않는다
+    // JS의 import 문은 걸리지 않는다
     expect(hit("import { foo } from './agentActions';")).toBe(false);
     expect(hit("import type { Foo } from './agentActions';")).toBe(false);
   });
 
-  // A5-1: 조사 A 4-2 가 정규식 대조로 찾은 구멍 — 종전 목록에는 안 걸리고(구멍이 있었음) 지금 목록에는 걸린다(막았음)
+  // A5-1: 조사 A 4-2가 정규식 대조로 찾은 구멍 — 종전 목록에는 안 걸리고(구멍이 있었음) 지금 목록에는 걸린다(막았음)
   const A5_HOLES: [string, string][] = [
     ['씬 휴지통 이동을 서비스에서 직접(sceneStructureOps — 실행기가 이미 불러옴)', 'await structure.moveSceneToTrash(s, scene);'],
     ['씬 되살리기를 서비스에서 직접(기록 없이)', 'await structure.restoreScene(s, slot);'],
@@ -525,9 +525,9 @@ describe('검사 장치 자체(대조)', () => {
     ['서비스 이름 — 토큰', 'const t = loginService.profiles;'],
     ['서비스 이름 — 이미지 목록(순서·순위 쓰기)', 'gameService.applyRanking(s, scene, snap);'],
     ['서비스 이름 — 불러오기 줄', "import { artistLibraryService } from '..';"],
-    ['변형 씬 이미지 칸 업로드 — 바깥 파일(E28b)','await uploadVariantImageRecorded(s, scene, files);'],
+    ['변형 씬 이미지 칸 업로드 — 외부 파일(E28b)','await uploadVariantImageRecorded(s, scene, files);'],
     ['로컬 캐릭터 프리셋 기록(C5)', 'editCharacterPresets(s, label, () => {});'],
-    ['바깥 파일 가져오기 입구(C7·C11)', 'handleFile(file);'],
+    ['외부 파일 가져오기 입구(C7·C11)', 'handleFile(file);'],
     ['외부 편집기(backend — E30)', 'await backend.openImageEditor(path);'],
     ['설정 파일 백업 후 초기화(backend — D1)', 'await backend.backupFailedConfig();'],
   ];
@@ -537,7 +537,7 @@ describe('검사 장치 자체(대조)', () => {
   });
 
   // 묶음 3 파트 3-1: 프로젝트·사본·씬 템플릿 만들기와 폴더 조작 원본 — 도구를 붙이기 전에 직접 호출 길을 막는다.
-  // (서비스 객체 이름은 이미 금지지만, deps 로 건네받은 손잡이의 메서드 호출은 종전 목록에 걸리지 않았다)
+  // (서비스 객체 이름은 이미 금지지만, deps로 건네받은 손잡이의 메서드 호출은 종전 목록에 걸리지 않았다)
   const B3_HOLES: [string, string][] = [
     ['템플릿으로 프로젝트 만들기', 'await projects.createSessionFromProjectTemplate(id, name);'],
     ['프로젝트 템플릿 쪽 만들기 입구', 'await tpl.createFromTemplate(id, name);'],
@@ -710,7 +710,7 @@ function removedNameScanFiles(): string[] {
 }
 
 describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => {
-  test('도구 목록(tools/list — desktop)의 JSON 에 없다', () => {
+  test('도구 목록(tools/list — desktop)의 JSON에 없다', () => {
     const json = JSON.stringify(endpointToolList(AGENT_ACTIONS, 'desktop'));
     expect(removedNameHits(json)).toEqual([]);
     // 묶음 4 에서 queue_edit 하나를 더해 28, 시작 도구 묶음에서 queue_run 하나를 더해 29
@@ -735,7 +735,7 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
   });
 
   test('대조: 글자열 안의 옛 이름은 잡고, 주석 안·식별자는 잡지 않는다', () => {
-    expect(removedNameHits(stripComments("const t = '그 이름들로 scene_detail 을 다시 부르세요';"))).toEqual(['scene_detail']);
+    expect(removedNameHits(stripComments("const t = '그 이름들로 scene_detail을 다시 부르세요';"))).toEqual(['scene_detail']);
     expect(removedNameHits(stripComments("const k = `${'x'}project_duplicate`;"))).toEqual(['project_duplicate']);
     expect(removedNameHits(stripComments('// 옛 trash_list\nconst a = 1; /* 옛 prompt_preview */'))).toEqual([]);
     expect(removedNameHits('sceneDetailMany(SCENE_DETAIL_NAMES_MAX, PROMPT_PREVIEW_MAX_LIMIT, TRASH_LIST_MAX_LIMIT)')).toEqual([]);

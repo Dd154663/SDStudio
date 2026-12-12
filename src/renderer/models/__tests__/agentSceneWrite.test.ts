@@ -178,13 +178,13 @@ describe('scene_write — 입력 검증', () => {
     const big = Array.from({ length: 50 }, () => ({ prompt: 'x' }));
     const cases: [unknown, RegExp | string][] = [
       [{ scenes: [] }, /1개 이상/],
-      [{ scenes: [{ name: 'A' }] }, /revision 가 필요합니다/],
+      [{ scenes: [{ name: 'A' }] }, /revision가 필요합니다/],
       [{ scenes: [{ name: 'A', revision: ra, sceneSeed2: 1 }] }, /알 수 없는 칸 「sceneSeed2」 — 받는 칸: name, revision, slots/],
       [{ scenes: [{ name: 'A', revision: ra, type: 'inpaint' }] }, SCENE_WRITE_INPAINT_REASON],
-      [{ scenes: [{ name: 'A', revision: ra }, { name: 'A', revision: ra }] }, /scenes\[0\] 와 같은 씬/],
-      [{ scenes: [{ name: 'A', revision: ra, slots: [['smile']] }] }, /slots\[0\]\[0\] 는 객체여야/],
+      [{ scenes: [{ name: 'A', revision: ra }, { name: 'A', revision: ra }] }, /scenes\[0\]와 같은 씬/],
+      [{ scenes: [{ name: 'A', revision: ra, slots: [['smile']] }] }, /slots\[0\]\[0\]는 객체여야/],
       [{ scenes: [{ name: 'A', revision: ra, slots: [[{ text: 'x' }]] }] }, /알 수 없는 칸 「text」/],
-      [{ scenes: [{ name: 'A', revision: ra, slots: [[{ prompt: 'a' }], []] }] }, /slots\[1\] 는 조각이 하나 이상/],
+      [{ scenes: [{ name: 'A', revision: ra, slots: [[{ prompt: 'a' }], []] }] }, /slots\[1\]는 조각이 하나 이상/],
       [{ scenes: [{ name: 'A', revision: ra, slots: Array.from({ length: 21 }, () => [{ prompt: 'a' }]) }] }, /열 20개까지/],
       [{ scenes: [{ name: 'A', revision: ra, slots: [Array.from({ length: 51 }, () => ({ prompt: 'a' }))] }] }, /조각 50개까지/],
       [{ scenes: [{ name: 'A', revision: ra, sceneCharacterPrompts: [{ prompt: 'a', position: { x: 2, y: 0 } }] }] }, /0~1 사이/],
@@ -205,7 +205,7 @@ describe('scene_write — 입력 검증', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('읽기 전용 칸(project·type scene·counts·meta·combination·missingPieces·useSceneCharacterPrompts)과 캐릭터의 fromPreset·order 는 와도 무시(같은 sceneSeed 는 바뀐 것 없음)', async () => {
+  test('읽기 전용 칸(project·type scene·counts·meta·combination·missingPieces·useSceneCharacterPrompts)과 캐릭터의 fromPreset·order는 와도 무시(같은 sceneSeed는 바뀐 것 없음)', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -239,7 +239,7 @@ describe('scene_write — 입력 검증', () => {
 });
 
 describe('scene_write — 쓰기·되돌리기', () => {
-  test('scene_read 로 읽은 그대로 돌려주면 바뀐 것 없음(기록 없음) — 빈 조합 씬·null 캐릭터 방식 포함', async () => {
+  test('scene_read로 읽은 그대로 돌려주면 바뀐 것 없음(기록 없음) — 빈 조합 씬·null 캐릭터 방식 포함', async () => {
     const { s } = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
@@ -310,7 +310,7 @@ describe('scene_write — 쓰기·되돌리기', () => {
     const deps = depsWith(service);
     const ra = await revOf(deps, 'A');
     const rb = await revOf(deps, 'B');
-    a.sceneUC = '사람이 고침';
+    a.sceneUC = '사용자가 고침';
     const before = JSON.stringify(s.toJSON());
     const r = await call(deps, {
       scenes: [
@@ -341,7 +341,7 @@ describe('scene_write — 쓰기·되돌리기', () => {
     expect(data(bad).problems[0].reason).toBe(SCENE_WRITE_EMPTY_SLOTS_REASON);
   });
 
-  test('캐릭터 방식: 대입하면 useSceneCharacterPrompts 도 함께(scene → true), 지금 유효한 방식과 같으면 바뀐 것 없음, null = 그대로', async () => {
+  test('캐릭터 방식: 대입하면 useSceneCharacterPrompts도 함께(scene → true), 지금 유효한 방식과 같으면 바뀐 것 없음, null = 그대로', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -437,9 +437,6 @@ describe('scene_write — 계획 모드·작성 방식 검사·정의', () => {
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.scenes.items.additionalProperties).toBeUndefined();
     expect(schema.properties.scenes.items.required).toEqual(['name', 'revision']);
-    // 묶음 4 — 맨 뒤에 queue_edit
-    // 묶음 5 파트 1 — 맨 뒤에 image_view
-    expect(AGENT_ACTIONS.defs.map((d) => d.name).slice(-9)).toEqual(['scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
   });
 });
 
@@ -477,7 +474,7 @@ describe('scene_write — 변형 씬(type: inpaint)', () => {
     return data(await runAgentTool('scene_read', { type: 'inpaint', names: [name] }, deps)).items[0];
   }
 
-  test('읽은 그대로 돌려주면 바뀐 것 없음(읽기 전용 칸·preset 의 다른 칸은 무시, 조합 씬의 preset.prompt 는 무시)', async () => {
+  test('읽은 그대로 돌려주면 바뀐 것 없음(읽기 전용 칸·preset의 다른 칸은 무시, 조합 씬의 preset.prompt는 무시)', async () => {
     const { s } = makeVariants();
     const service = makeService();
     const deps = depsWith(service);
@@ -531,7 +528,7 @@ describe('scene_write — 변형 씬(type: inpaint)', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('조합 씬: slots 를 쓰면 첫 조각과 같던 preset.prompt 도 함께(scene_prompt_edit 와 같은 규칙), 빈 조합은 언제나 함께', async () => {
+  test('조합 씬: slots를 쓰면 첫 조각과 같던 preset.prompt도 함께(scene_prompt_edit와 같은 규칙), 빈 조합은 언제나 함께', async () => {
     const { s, m, k } = makeVariants();
     const service = makeService();
     const deps = depsWith(service);
@@ -564,7 +561,7 @@ describe('scene_write — 변형 씬(type: inpaint)', () => {
     expect(m.preset.prompt).toBe('따로');
   });
 
-  test('거부: 비조합 씬의 slots 변경·조합 씬을 빈 조합으로·생성 전용 칸·item type scene·preset 의 모르는 칸·범위 밖 강도·없는 씬', async () => {
+  test('거부: 비조합 씬의 slots 변경·조합 씬을 빈 조합으로·생성 전용 칸·item type scene·preset의 모르는 칸·범위 밖 강도·없는 씬', async () => {
     const { s } = makeVariants();
     const service = makeService();
     const deps = depsWith(service);
@@ -676,7 +673,7 @@ describe('scene_write — 씬 전용 시드 sceneSeed', () => {
     for (const bad of [-1, 4294967296, 1.5, '12', true]) {
       const r = await call(deps, { scenes: [{ name: 'A', revision: ra, sceneSeed: bad }] });
       expect(r.isError).toBe(true);
-      expect(text(r)).toContain('scenes[0]: sceneSeed 는 0~4294967295 사이의 정수여야 합니다(비우려면 null).');
+      expect(text(r)).toContain('scenes[0]: sceneSeed는 0~4294967295 사이의 정수여야 합니다(비우려면 null).');
     }
     const plan = await call(deps, { scenes: [{ name: 'A', revision: ra, sceneSeed: 5 }] }, { mode: 'plan' });
     expect(data(plan).preview).toBe(true);
@@ -749,7 +746,7 @@ describe('scene_write — 변형 씬 preset.seed', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('인페인트·미러에도 시드 칸이 있다(화면 「시드」 줄), 범위 밖·0·정수 아님 거부, 변형 씬 항목의 sceneSeed 는 preset.seed 를 가리킴', async () => {
+  test('인페인트·미러에도 시드 칸이 있다(화면 「시드」 줄), 범위 밖·0·정수 아님 거부, 변형 씬 항목의 sceneSeed는 preset.seed를 가리킴', async () => {
     for (const wf of ['SDInpaint', 'SDMirror']) {
       const { w } = makeVariant(wf);
       const deps = depsWith(makeService());
@@ -766,7 +763,7 @@ describe('scene_write — 변형 씬 preset.seed', () => {
     for (const bad of [0, -3, 4294967296, 2.5, '7']) {
       const r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it.revision, preset: { seed: bad } }] });
       expect(r.isError).toBe(true);
-      expect(data(r).problems[0].reason).toBe('scenes[0].preset: seed 는 1~4294967295 사이의 정수여야 합니다(비우려면 null).');
+      expect(data(r).problems[0].reason).toBe('scenes[0].preset: seed는 1~4294967295 사이의 정수여야 합니다(비우려면 null).');
     }
     const r = await call(deps, { type: 'inpaint', scenes: [{ name: 'W', revision: it.revision, sceneSeed: 5 }] });
     expect(r.isError).toBe(true);
@@ -776,7 +773,7 @@ describe('scene_write — 변형 씬 preset.seed', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('시드 칸이 없는 작업 종류: 읽기 모양에 있으면 무시, 없으면 거부(preset 의 다른 칸과 같은 규칙)', async () => {
+  test('시드 칸이 없는 작업 종류: 읽기 모양에 있으면 무시, 없으면 거부(preset의 다른 칸과 같은 규칙)', async () => {
     const { s, w } = makeVariant();
     const service = makeService();
     const deps = depsWith(service);

@@ -165,7 +165,7 @@ function expectNoToken(r: Relay) {
   expect(r.stderr()).not.toMatch(/Bearer/);
 }
 
-test('SDStudio 가 꺼져 있어도: initialize·ping 은 로컬, tools/list 는 저장된 목록, tools/call 은 「실행 중이 아님」', async () => {
+test('SDStudio가 꺼져 있어도: initialize·ping은 로컬, tools/list는 저장된 목록, tools/call은 「실행 중이 아님」', async () => {
   await writeState(true, TOKEN_A);
   const r = startRelay(await installRelay(await deadUrl()));
   const init = await r.request({
@@ -204,7 +204,7 @@ test('상태 파일이 꺼짐·없음·토큰 형식 틀림 → 「꺼져 있습
   expectNoToken(r);
 });
 
-test('켜져 있으면 tools/list·tools/call 을 그대로 전달, 토큰을 다시 만들어도 재시작 없이 동작, 틀린 토큰은 401 사유', async () => {
+test('켜져 있으면 tools/list·tools/call을 그대로 전달, 토큰을 다시 만들어도 재시작 없이 동작, 틀린 토큰은 401 사유', async () => {
   relayDep.mockClear();
   const url = await startUpstream();
   await writeState(true, TOKEN_A);
@@ -240,7 +240,7 @@ test('켜져 있으면 tools/list·tools/call 을 그대로 전달, 토큰을 �
   expectNoToken(r);
 });
 
-test('A3 파트 3: initialize 의 지침 — 접속점에 닿으면 접속점의 지침, 꺼짐·틀린 토큰이면 만들 때의 사본', async () => {
+test('A3 파트 3: initialize의 지침 — 접속점에 닿으면 접속점의 지침, 꺼짐·틀린 토큰이면 만들 때의 사본', async () => {
   const url = await startUpstream();
   await writeState(true, TOKEN_A);
   const r = startRelay(await installRelay(url));
@@ -267,7 +267,7 @@ test('A3 파트 3: initialize 의 지침 — 접속점에 닿으면 접속점의
   expectNoToken(r);
 });
 
-test('A3 파트 3: 접속점이 받기만 하고 답하지 않으면 initialize 는 짧게(약 3초) 기다린 뒤 사본으로 답한다', async () => {
+test('A3 파트 3: 접속점이 받기만 하고 답하지 않으면 initialize는 짧게(약 3초) 기다린 뒤 사본으로 답한다', async () => {
   await writeState(true, TOKEN_A);
   const sockets: net.Socket[] = [];
   const silent = net.createServer((sock) => sockets.push(sock));
@@ -307,7 +307,7 @@ test('시간 초과 → 시간 초과 사유', async () => {
   await new Promise((res) => setTimeout(res, 1300));
 });
 
-test('A3 파트 5: 호스트의 취소 알림(notifications/cancelled) → 접속점으로 가는 요청을 끊고(SDStudio 가 그 호출을 포기) 그 요청에는 답하지 않는다', async () => {
+test('A3 파트 5: 호스트의 취소 알림(notifications/cancelled) → 접속점으로 가는 요청을 끊고(SDStudio가 그 호출을 포기) 그 요청에는 답하지 않는다', async () => {
   const url = await startUpstream();
   await writeState(true, TOKEN_A);
   let aborted = false;
@@ -383,7 +383,7 @@ test('설정 주소가 루프백이 아니면 시작하지 않는다(exit 1)', a
   expect(r.stderr()).toContain('cannot start');
 });
 
-test('공식 SDK StdioClientTransport + Client 로 listTools·callTool', async () => {
+test('공식 SDK StdioClientTransport + Client로 listTools·callTool', async () => {
   const url = await startUpstream();
   await writeState(true, TOKEN_A);
   const script = await installRelay(url);
@@ -401,7 +401,7 @@ test('공식 SDK StdioClientTransport + Client 로 listTools·callTool', async (
   }
 });
 
-test('첫 인자로 받은 설정 파일을 읽는다(다른 도구용 — 스크립트 옆에 config.json 이 없어도)', async () => {
+test('첫 인자로 받은 설정 파일을 읽는다(다른 도구용 — 스크립트 옆에 config.json이 없어도)', async () => {
   const url = await startUpstream();
   await writeState(true, TOKEN_A);
   // 한글·공백이 든 다른 폴더에 설정, 스크립트는 자산 원본 그대로(옆에 config.json 없음)

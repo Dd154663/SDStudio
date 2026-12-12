@@ -67,21 +67,21 @@ const HUMAN_BUSY_TEXT: Readonly<Record<string, string>> = {
 };
 
 export function humanBusyText(reason: string | undefined): string {
-  return (reason && HUMAN_BUSY_TEXT[reason]) || '사용자가 SDStudio 에서 작업 중';
+  return (reason && HUMAN_BUSY_TEXT[reason]) || '사용자가 SDStudio에서 작업 중';
 }
 
 // ── 문구 ──
 
 export const DEEP_DUPLICATE_SCOPE_NOTE =
-  '이미지 포함 복제입니다 — 씬·변형 씬·사전 세팅·조각·첨부 파일과 생성된 이미지(프로젝트 안 휴지통의 이미지 포함)를 모두 복사합니다(사람의 「복제 → 이미지 포함」과 같음).';
+  '이미지 포함 복제입니다 — 씬·변형 씬·사전 세팅·조각·첨부 파일과 생성된 이미지(프로젝트 안 휴지통의 이미지 포함)를 모두 복사합니다(사용자의 「복제 → 이미지 포함」과 같음).';
 
 export const DEEP_DUPLICATE_BLOCKS_SCREEN_NOTE =
-  '복사하는 동안 SDStudio 화면은 진행 창으로 막힙니다(사용자는 진행 창의 「중단」으로 멈출 수 있음). 그동안 project_open 과 사용자 확인이 필요한 호출은 거절됩니다.';
+  '복사하는 동안 SDStudio 화면은 진행 창으로 막힙니다(사용자는 진행 창의 「중단」으로 멈출 수 있음). 그동안 project_open과 사용자 확인이 필요한 호출은 거절됩니다.';
 
 export const DEEP_DUPLICATE_STARTED_NOTE =
-  '복사를 시작했습니다(아직 끝나지 않았습니다). 끝났는지는 job_status 에 job.id 를 넣어 확인하세요(waitSeconds 로 최대 30초씩 기다릴 수 있음 — 끝날 때까지 되풀이). ' +
+  '복사를 시작했습니다(아직 끝나지 않았습니다). 끝났는지는 job_status에 job.id를 넣어 확인하세요(waitSeconds로 최대 30초씩 기다릴 수 있음 — 끝날 때까지 되풀이). ' +
   DEEP_DUPLICATE_BLOCKS_SCREEN_NOTE +
-  ' 그만두려면 job_cancel 을 부르세요. 끝나도 사본을 자동으로 열지 않습니다.';
+  ' 그만두려면 job_cancel을 부르세요. 끝나도 사본을 자동으로 열지 않습니다.';
 
 export const DEEP_DUPLICATE_SUGGESTED_NAME_NOTE =
   '사본 이름을 주지 않았으니 실행할 때의 목록으로 정합니다(「원본 이름 복사본」, 겹치면 번호 — 여기 보인 이름과 달라질 수 있음).';
@@ -90,13 +90,13 @@ export const DEEP_DUPLICATE_SUGGESTED_NAME_NOTE =
 export function deepDuplicateJobNote(status: 'running' | 'done' | 'failed' | 'cancelled'): string {
   switch (status) {
     case 'running':
-      return '아직 복사 중입니다 — 잠시 뒤 job_status 를 다시 부르세요(waitSeconds 최대 30). 그동안 SDStudio 화면은 진행 창으로 막혀 있습니다.';
+      return '아직 복사 중입니다 — 잠시 뒤 job_status를 다시 부르세요(waitSeconds 최대 30). 그동안 SDStudio 화면은 진행 창으로 막혀 있습니다.';
     case 'done':
-      return '이미지 포함 사본을 만들었습니다(자동으로 열지 않음 — 고치려면 project_open). 되돌리기 기록이 없습니다 — 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제합니다(휴지통에 30일).';
+      return '이미지 포함 사본을 만들었습니다(자동으로 열지 않음 — 편집하려면 project_open). 되돌리기 기록이 없습니다 — 지우려면 사용자가 SDStudio에서 프로젝트를 삭제합니다(휴지통에 30일).';
     case 'cancelled':
-      return '중단했습니다 — SDStudio 가 이번에 복사한 사본을 되감기로 지웠습니다(남긴 것 없음). project_list 로 확인하세요.';
+      return '중단했습니다 — SDStudio가 이번에 복사한 사본을 되감기로 지웠습니다(남긴 것 없음). project_list로 확인하세요.';
     default:
-      return '실패했습니다 — SDStudio 가 이번에 복사한 사본을 되감기로 지웠습니다(남긴 것 없음). 원본은 그대로입니다. project_list 로 확인하세요.';
+      return '실패했습니다 — SDStudio가 이번에 복사한 사본을 되감기로 지웠습니다(남긴 것 없음). 원본은 그대로입니다. project_list로 확인하세요.';
   }
 }
 

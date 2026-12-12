@@ -43,7 +43,6 @@ import {
   sizedPreview,
   sizedResult,
   styleReport,
-  UNDO_HINT,
   WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
 } from './agentWriteShared';
@@ -114,25 +113,25 @@ export const SCENE_WRITE_READ_ONLY_KEYS = [
 export const SCENE_SEED_MIN = 0;
 /** 변형 씬 사전 세팅 시드의 범위 — 화면 NullIntInput 은 0 이하를 빈 값으로 돌리고, 생성은 MAX_NAI_SEED 를 넘는 값을 쓰지 않는다 */
 export const PRESET_SEED_MIN = 1;
-export const SCENE_WRITE_SEED_IN_VARIANT_REASON = '변형 씬에는 「sceneSeed」 칸이 없습니다 — 변형 씬의 시드는 preset.seed 로 쓰세요.';
+export const SCENE_WRITE_SEED_IN_VARIANT_REASON = '변형 씬에는 「sceneSeed」 칸이 없습니다 — 변형 씬의 시드는 preset.seed로 쓰세요.';
 
 /** 시드 값 — 정수 min~GROUP_SEED_MAX 또는 null(비움). 아니면 사유 글 */
 export function seedInputProblem(v: unknown, min: number, label: string): string | undefined {
   if (v === null) return undefined;
   if (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= GROUP_SEED_MAX) return undefined;
-  return `${label} 는 ${min}~${GROUP_SEED_MAX} 사이의 정수여야 합니다(비우려면 null).`;
+  return `${label}는 ${min}~${GROUP_SEED_MAX} 사이의 정수여야 합니다(비우려면 null).`;
 }
 const PIECE_KEYS = ['id', 'name', 'prompt', 'characterPrompts', 'enabled'] as const;
 const CHARACTER_KEYS = ['id', 'prompt', 'uc', 'enabled', 'position'] as const;
 /** 씬 캐릭터 항목에서 읽기만 나오는 칸 — 와도 무시 */
 const CHARACTER_IGNORED_KEYS = ['fromPreset', 'order'] as const;
 
-export const SCENE_WRITE_INPAINT_REASON = "변형 씬은 최상위 type 을 'inpaint' 로 주세요(한 호출 = 한 type).";
-export const SCENE_WRITE_SCENE_IN_VARIANT_REASON = "생성 씬은 최상위 type 을 'scene'(또는 생략)으로 주세요(한 호출 = 한 type).";
+export const SCENE_WRITE_INPAINT_REASON = "변형 씬은 최상위 type을 'inpaint'로 주세요(한 호출 = 한 type).";
+export const SCENE_WRITE_SCENE_IN_VARIANT_REASON = "생성 씬은 최상위 type을 'scene'(또는 생략)으로 주세요(한 호출 = 한 type).";
 export const SCENE_WRITE_EMPTY_SLOTS_REASON =
   '빈 조합(열 없음·빈 열)으로는 쓰지 않습니다 — 조각이 하나 이상 든 열을 넣으세요(지금도 빈 조합인 씬은 읽은 그대로 돌려줘도 됩니다).';
 export const SCENE_WRITE_NOT_COMBO_REASON =
-  '이 변형 씬은 조합을 쓰지 않아 slots 를 바꿀 수 없습니다 — 프롬프트는 preset.prompt 로 쓰세요(slots 는 읽은 그대로 두거나 빼세요).';
+  '이 변형 씬은 조합을 쓰지 않아 slots를 바꿀 수 없습니다 — 프롬프트는 preset.prompt로 쓰세요(slots는 읽은 그대로 두거나 빼세요).';
 
 /** 변형 씬 항목에서 받는 칸 */
 export const SCENE_WRITE_VARIANT_KEYS = ['name', 'revision', 'slots', 'preset', 'resolution'] as const;
@@ -193,7 +192,7 @@ export function resolutionChoicesText(): string {
   const named = PICKABLE_SIZES.filter((k) => fitsFree(NAMED_SIZES[k].width, NAMED_SIZES[k].height)).map(
     (k) => `${k}(${NAMED_SIZES[k].width}x${NAMED_SIZES[k].height})`,
   );
-  return `고를 수 있는 값: ${named.join(', ')}, custom(width·height — 64 배수로 올림, 곱 ${NAI_FREE_PIXEL_LIMIT} 이하)`;
+  return `선택할 수 있는 값: ${named.join(', ')}, custom(width·height — 64 배수로 올림, 곱 ${NAI_FREE_PIXEL_LIMIT} 이하)`;
 }
 
 /** 저장 모양 → 읽기 모양({preset, width, height} — scene_read 의 resolution 과 같음) */
@@ -207,7 +206,7 @@ export function resolutionSpecView(r: SceneResolutionSpec): { preset: string; wi
 }
 
 export const RESOLUTION_OVER_FREE = (size: string) =>
-  `${size} 는 1MP 를 넘습니다 — 1MP 를 넘는 해상도는 SDStudio 화면에서 바꿉니다. ${resolutionChoicesText()}`;
+  `${size}는 1MP를 넘습니다 — 1MP를 넘는 해상도는 SDStudio 화면에서 바꿉니다. ${resolutionChoicesText()}`;
 export const RESOLUTION_MIRROR_REASON = '미러 씬의 해상도는 예약할 때마다 미러 캔버스 크기로 맞춰져 바꾸지 않습니다.';
 
 /** 해상도 입력 모양 검사(값 판정은 resolveResolution) */
@@ -218,7 +217,7 @@ export function parseResolutionInput(raw: unknown, where: string): ResolutionInp
   const num = (key: 'width' | 'height') => {
     const v = o[key];
     if (v === undefined) return undefined;
-    if (typeof v !== 'number' || !Number.isFinite(v)) throw new ActionInputError(`${where}: ${key} 는 수여야 합니다.`);
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new ActionInputError(`${where}: ${key}는 수여야 합니다.`);
     return v;
   };
   const width = num('width');
@@ -248,18 +247,18 @@ export function resolveResolution(input: ResolutionInput, current: SceneResoluti
   let value: SceneResolutionSpec;
   let adjusted = false;
   if (input.preset === 'custom') {
-    if (input.width === undefined || input.height === undefined) return no(`custom 은 width·height 가 필요합니다. ${resolutionChoicesText()}`);
+    if (input.width === undefined || input.height === undefined) return no(`custom은 width·height가 필요합니다. ${resolutionChoicesText()}`);
     const parse = deps.writer?.customResolution;
-    if (!parse) return no('이 SDStudio 에서는 사용자 지정 해상도를 검사할 수 없어 쓰지 않았습니다.');
+    if (!parse) return no('이 SDStudio에서는 사용자 지정 해상도를 검사할 수 없어 쓰지 않았습니다.');
     const r = parse(input.width, input.height);
     if (!r.ok) return no(`width·height: ${r.message}(양의 정수). ${resolutionChoicesText()}`);
     value = { resolution: 'custom', width: r.width, height: r.height };
     adjusted = r.adjusted;
   } else {
     const size = NAMED_SIZES[input.preset];
-    if (!size) return no(`「${input.preset}」 는 알 수 없는 해상도 이름입니다. ${resolutionChoicesText()}`);
+    if (!size) return no(`「${input.preset}」는 알 수 없는 해상도 이름입니다. ${resolutionChoicesText()}`);
     if ((input.width !== undefined && input.width !== size.width) || (input.height !== undefined && input.height !== size.height)) {
-      return no(`${input.preset} 의 크기는 ${size.width}x${size.height} 입니다 — 다른 크기는 preset 을 custom 으로 주세요.`);
+      return no(`${input.preset}의 크기는 ${size.width}x${size.height}입니다 — 다른 크기는 preset을 custom으로 주세요.`);
     }
     value = { resolution: input.preset };
   }
@@ -272,7 +271,7 @@ export function resolveResolution(input: ResolutionInput, current: SceneResoluti
     const size = NAMED_SIZES[value.resolution];
     if (!fitsFree(size.width, size.height)) return no(RESOLUTION_OVER_FREE(`${value.resolution}(${size.width}x${size.height})`));
     if (!PICKABLE_SIZES.includes(value.resolution)) {
-      return no(`${value.resolution} 는 SDStudio 화면의 해상도 목록에 없는 크기라 쓰지 않습니다. ${resolutionChoicesText()}`);
+      return no(`${value.resolution}는 SDStudio 화면의 해상도 목록에 없는 크기라 쓰지 않습니다. ${resolutionChoicesText()}`);
     }
   }
   return { ok: true, value, changed: true, adjusted };
@@ -291,30 +290,30 @@ export interface SceneWriteInput {
 function checkKeys(obj: Record<string, unknown>, where: string, accepted: readonly string[], ignored: readonly string[]): void {
   for (const key of Object.keys(obj)) {
     if (accepted.includes(key) || ignored.includes(key)) continue;
-    const tail = ignored.length > 0 ? ` (읽기만 나오는 ${ignored.join(', ')} 는 와도 무시)` : '';
+    const tail = ignored.length > 0 ? ` (읽기만 나오는 ${ignored.join(', ')}는 와도 무시)` : '';
     throw new ActionInputError(`${where}: 알 수 없는 칸 「${key}」 — 받는 칸: ${accepted.join(', ')}${tail}`);
   }
 }
 
 function asObject(raw: unknown, where: string): Record<string, unknown> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ActionInputError(`${where} 는 객체여야 합니다.`);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ActionInputError(`${where}는 객체여야 합니다.`);
   return raw as Record<string, unknown>;
 }
 
 function str(obj: Record<string, unknown>, key: string, where: string, max: number, required = false): string | undefined {
   const v = obj[key];
   if (v === undefined) {
-    if (required) throw new ActionInputError(`${where}: ${key} 가 필요합니다.`);
+    if (required) throw new ActionInputError(`${where}: ${key}가 필요합니다.`);
     return undefined;
   }
-  if (typeof v !== 'string' || v.length > max) throw new ActionInputError(`${where}: ${key} 는 ${max}자 이하의 문자열이어야 합니다.`);
+  if (typeof v !== 'string' || v.length > max) throw new ActionInputError(`${where}: ${key}는 ${max}자 이하의 문자열이어야 합니다.`);
   return v;
 }
 
 function bool(obj: Record<string, unknown>, key: string, where: string): boolean {
   const v = obj[key];
   if (v === undefined) return true;
-  if (typeof v !== 'boolean') throw new ActionInputError(`${where}: ${key} 는 true 또는 false 여야 합니다.`);
+  if (typeof v !== 'boolean') throw new ActionInputError(`${where}: ${key}는 true 또는 false여야 합니다.`);
   return v;
 }
 
@@ -329,11 +328,11 @@ function parsePiece(raw: unknown, where: string): ScenePieceSpec {
   if (o.characterPrompts !== undefined) {
     const list = o.characterPrompts;
     if (!Array.isArray(list) || list.length > CHARACTER_SLOTS_MAX) {
-      throw new ActionInputError(`${where}: characterPrompts 는 글 ${CHARACTER_SLOTS_MAX}칸까지의 배열이어야 합니다.`);
+      throw new ActionInputError(`${where}: characterPrompts는 글 ${CHARACTER_SLOTS_MAX}칸까지의 배열이어야 합니다.`);
     }
     characterPrompts = list.map((t: unknown, j: number) => {
       if (typeof t !== 'string' || t.length > WRITE_TEXT_MAX_LENGTH) {
-        throw new ActionInputError(`${where}: characterPrompts[${j}] 는 ${WRITE_TEXT_MAX_LENGTH}자 이하의 문자열이어야 합니다.`);
+        throw new ActionInputError(`${where}: characterPrompts[${j}]는 ${WRITE_TEXT_MAX_LENGTH}자 이하의 문자열이어야 합니다.`);
       }
       return t;
     });
@@ -350,21 +349,21 @@ function parsePiece(raw: unknown, where: string): ScenePieceSpec {
 /** slots — 빈 조합(`[]`·`[[]]`)은 빈 배열로 받아 두고 준비 단계에서 판정(지금도 빈 조합일 때만 바뀐 것 없음으로) */
 function parseSlots(raw: unknown, where: string): ScenePieceSpec[][] {
   const shape = '열마다 조각 객체 목록이어야 합니다 — 예: [[{"prompt": "1girl"}], [{"prompt": "smile"}, {"prompt": "cry", "enabled": false}]]';
-  if (!Array.isArray(raw)) throw new ActionInputError(`${where}: slots 는 ${shape}.`);
+  if (!Array.isArray(raw)) throw new ActionInputError(`${where}: slots는 ${shape}.`);
   if (raw.length === 0 || (raw.length === 1 && Array.isArray(raw[0]) && raw[0].length === 0)) return [];
-  if (raw.length > ADD_COLUMNS_MAX) throw new ActionInputError(`${where}: slots 는 열 ${ADD_COLUMNS_MAX}개까지입니다.`);
+  if (raw.length > ADD_COLUMNS_MAX) throw new ActionInputError(`${where}: slots는 열 ${ADD_COLUMNS_MAX}개까지입니다.`);
   return raw.map((column: unknown, c: number) => {
     if (!Array.isArray(column) || column.length === 0) {
-      throw new ActionInputError(`${where}: slots[${c}] 는 조각이 하나 이상 든 배열이어야 합니다(빈 열은 만들지 않습니다) — slots 는 ${shape}.`);
+      throw new ActionInputError(`${where}: slots[${c}]는 조각이 하나 이상 든 배열이어야 합니다(빈 열은 만들지 않습니다) — slots는 ${shape}.`);
     }
-    if (column.length > ADD_COLUMN_PIECES_MAX) throw new ActionInputError(`${where}: slots[${c}] 는 조각 ${ADD_COLUMN_PIECES_MAX}개까지입니다.`);
+    if (column.length > ADD_COLUMN_PIECES_MAX) throw new ActionInputError(`${where}: slots[${c}]는 조각 ${ADD_COLUMN_PIECES_MAX}개까지입니다.`);
     return column.map((p: unknown, r: number) => parsePiece(p, `${where}.slots[${c}][${r}]`));
   });
 }
 
 function unitNumber(obj: Record<string, unknown>, key: string, where: string): number {
   const v = obj[key];
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) throw new ActionInputError(`${where}: ${key} 는 0~1 사이의 수여야 합니다.`);
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) throw new ActionInputError(`${where}: ${key}는 0~1 사이의 수여야 합니다.`);
   return v;
 }
 
@@ -392,12 +391,12 @@ function parseItem(raw: unknown, at: number): SceneWriteItem {
   const where = `scenes[${at}]`;
   const o = asObject(raw, where);
   if (o.type === 'inpaint') throw new ActionInputError(`${where}: ${SCENE_WRITE_INPAINT_REASON}`);
-  if (o.type !== undefined && o.type !== 'scene') throw new ActionInputError(`${where}: type 은 'scene' 이어야 합니다(이 호출은 생성 씬 — 생략 가능).`);
+  if (o.type !== undefined && o.type !== 'scene') throw new ActionInputError(`${where}: type은 'scene'이어야 합니다(이 호출은 생성 씬 — 생략 가능).`);
   checkKeys(o, where, SCENE_WRITE_KEYS, SCENE_WRITE_READ_ONLY_KEYS);
   const name = str(o, 'name', where, SCENE_NAME_MAX_LENGTH, true) as string;
-  if (name.length === 0) throw new ActionInputError(`${where}: name 이 비었습니다.`);
+  if (name.length === 0) throw new ActionInputError(`${where}: name이 비었습니다.`);
   const revision = str(o, 'revision', where, REVISION_MAX_LENGTH, true) as string;
-  if (revision.length === 0) throw new ActionInputError(`${where}: revision 이 비었습니다.`);
+  if (revision.length === 0) throw new ActionInputError(`${where}: revision이 비었습니다.`);
   let spec: SceneContentSpec = {};
   if (o.slots !== undefined) spec = { ...spec, slots: parseSlots(o.slots, where) };
   const uc = str(o, 'sceneUC', where, WRITE_TEXT_MAX_LENGTH);
@@ -407,14 +406,14 @@ function parseItem(raw: unknown, at: number): SceneWriteItem {
   if (o.sceneCharacterPrompts !== undefined) {
     const list = o.sceneCharacterPrompts;
     if (!Array.isArray(list) || list.length > CHARACTER_SLOTS_MAX) {
-      throw new ActionInputError(`${where}: sceneCharacterPrompts 는 항목 ${CHARACTER_SLOTS_MAX}개까지의 배열이어야 합니다(빈 배열 = 전부 비움).`);
+      throw new ActionInputError(`${where}: sceneCharacterPrompts는 항목 ${CHARACTER_SLOTS_MAX}개까지의 배열이어야 합니다(빈 배열 = 전부 비움).`);
     }
     spec = { ...spec, sceneCharacterPrompts: list.map((c: unknown, i: number) => parseCharacter(c, `${where}.sceneCharacterPrompts[${i}]`)) };
   }
   const mode = o.sceneCharacterPromptMode;
   if (mode !== undefined && mode !== null) {
     if (typeof mode !== 'string' || !(SCENE_CHARACTER_MODE_NAMES as readonly string[]).includes(mode)) {
-      throw new ActionInputError(`${where}: sceneCharacterPromptMode 는 ${SCENE_CHARACTER_MODE_NAMES.join('·')} 중 하나여야 합니다(null·생략 = 그대로).`);
+      throw new ActionInputError(`${where}: sceneCharacterPromptMode는 ${SCENE_CHARACTER_MODE_NAMES.join('·')} 중 하나여야 합니다(null·생략 = 그대로).`);
     }
     spec = { ...spec, sceneCharacterPromptMode: mode as SceneCharacterModeName };
   }
@@ -431,19 +430,19 @@ function parseVariantItem(raw: unknown, at: number): VariantWriteItem {
   const where = `scenes[${at}]`;
   const o = asObject(raw, where);
   if (o.type === 'scene') throw new ActionInputError(`${where}: ${SCENE_WRITE_SCENE_IN_VARIANT_REASON}`);
-  if (o.type !== undefined && o.type !== 'inpaint') throw new ActionInputError(`${where}: type 은 'inpaint' 여야 합니다(이 호출은 변형 씬 — 생략 가능).`);
+  if (o.type !== undefined && o.type !== 'inpaint') throw new ActionInputError(`${where}: type은 'inpaint'여야 합니다(이 호출은 변형 씬 — 생략 가능).`);
   if (o.sceneSeed !== undefined) throw new ActionInputError(`${where}: ${SCENE_WRITE_SEED_IN_VARIANT_REASON}`);
   const genKey = GENERATION_ONLY_KEYS.find((k) => o[k] !== undefined);
   if (genKey) {
     throw new ActionInputError(
-      `${where}: 변형 씬에는 「${genKey}」 칸이 없습니다 — 네거티브·캐릭터 프롬프트는 preset 의 그 칸(예: preset.uc·preset.characterPrompts)으로 쓰세요.`,
+      `${where}: 변형 씬에는 「${genKey}」 칸이 없습니다 — 네거티브·캐릭터 프롬프트는 preset의 그 칸(예: preset.uc·preset.characterPrompts)으로 쓰세요.`,
     );
   }
   checkKeys(o, where, SCENE_WRITE_VARIANT_KEYS, SCENE_WRITE_VARIANT_READ_ONLY_KEYS);
   const name = str(o, 'name', where, SCENE_NAME_MAX_LENGTH, true) as string;
-  if (name.length === 0) throw new ActionInputError(`${where}: name 이 비었습니다.`);
+  if (name.length === 0) throw new ActionInputError(`${where}: name이 비었습니다.`);
   const revision = str(o, 'revision', where, REVISION_MAX_LENGTH, true) as string;
-  if (revision.length === 0) throw new ActionInputError(`${where}: revision 이 비었습니다.`);
+  if (revision.length === 0) throw new ActionInputError(`${where}: revision이 비었습니다.`);
   // preset 은 null(읽기가 사전 세팅 없는 씬에 내는 값)이면 없는 것으로 — 칸 판정은 씬의 작업 종류를 알아야 해서 준비 단계에서
   const preset = o.preset === undefined || o.preset === null ? undefined : asObject(o.preset, `${where}.preset`);
   return {
@@ -459,7 +458,7 @@ function parseVariantItem(raw: unknown, at: number): VariantWriteItem {
 function checkOneEach(items: readonly { at: number; name: string }[]): void {
   const seen: Record<string, number> = Object.create(null);
   for (const it of items) {
-    if (it.name in seen) throw new ActionInputError(`scenes[${it.at}]: scenes[${seen[it.name]}] 와 같은 씬(「${it.name}」)입니다 — 한 항목으로 합치세요.`);
+    if (it.name in seen) throw new ActionInputError(`scenes[${it.at}]: scenes[${seen[it.name]}]와 같은 씬(「${it.name}」)입니다 — 한 항목으로 합치세요.`);
     seen[it.name] = it.at;
   }
 }
@@ -474,12 +473,12 @@ function checkPieceTotal(slotsList: readonly (ScenePieceSpec[][] | undefined)[])
 export function parseSceneWrite(args: unknown): SceneWriteInput {
   const obj = readArgs(args, ['scenes', 'type']);
   if (obj.type !== undefined && obj.type !== 'scene' && obj.type !== 'inpaint') {
-    throw new ActionInputError("type 은 'scene'(생성 씬 — 기본) 또는 'inpaint'(변형 씬)여야 합니다.");
+    throw new ActionInputError("type은 'scene'(생성 씬 — 기본) 또는 'inpaint'(변형 씬)여야 합니다.");
   }
   const type: 'scene' | 'inpaint' = obj.type === 'inpaint' ? 'inpaint' : 'scene';
   const list = obj.scenes;
-  if (!Array.isArray(list) || list.length === 0) throw new ActionInputError('scenes 는 1개 이상의 배열이어야 합니다.');
-  if (list.length > SCENE_DETAIL_NAMES_MAX) throw new ActionInputError(`scenes 는 한 번에 ${SCENE_DETAIL_NAMES_MAX}개까지입니다. 나눠서 부르세요.`);
+  if (!Array.isArray(list) || list.length === 0) throw new ActionInputError('scenes는 1개 이상의 배열이어야 합니다.');
+  if (list.length > SCENE_DETAIL_NAMES_MAX) throw new ActionInputError(`scenes는 한 번에 ${SCENE_DETAIL_NAMES_MAX}개까지입니다. 나눠서 부르세요.`);
   if (type === 'inpaint') {
     const variants = list.map((raw, at) => parseVariantItem(raw, at));
     checkOneEach(variants);
@@ -538,7 +537,7 @@ function prepareGenerationWrite(session: AgentSessionView, deps: AgentReadDeps, 
     if (!scene) {
       const reason = session.inpaints.has(it.name)
         ? `생성 씬 목록에 없습니다(같은 이름의 변형 씬은 있음). ${SCENE_WRITE_INPAINT_REASON}`
-        : `이 프로젝트(${session.name})의 생성 씬에 없습니다. scene_read 로 이름을 확인하세요.`;
+        : `이 프로젝트(${session.name})의 생성 씬에 없습니다. scene_read로 이름을 확인하세요.`;
       problems = problems.concat([{ item: label, reason }]);
       continue;
     }
@@ -553,7 +552,7 @@ function prepareGenerationWrite(session: AgentSessionView, deps: AgentReadDeps, 
       continue;
     }
     if (it.spec.sceneCharacterPromptMode !== undefined && !modeOf) {
-      problems = problems.concat([{ item: label, reason: '이 SDStudio 에서는 씬 캐릭터 방식을 읽을 수 없어 sceneCharacterPromptMode 를 쓰지 않았습니다.' }]);
+      problems = problems.concat([{ item: label, reason: '이 SDStudio에서는 씬 캐릭터 방식을 읽을 수 없어 sceneCharacterPromptMode를 쓰지 않았습니다.' }]);
       continue;
     }
     let spec = it.spec;
@@ -602,9 +601,9 @@ function variantPresetSpec(
   where: string,
 ): Omit<VariantContentSpec, 'slots'> | string {
   const preset = scene.preset as any;
-  if (!preset || typeof preset !== 'object') return '이 변형 씬에는 사전 세팅이 없어 preset 을 쓸 수 없습니다.';
+  if (!preset || typeof preset !== 'object') return '이 변형 씬에는 사전 세팅이 없어 preset을 쓸 수 없습니다.';
   const def = deps.workflowDef(scene.workflowType ?? '');
-  if (!def) return `작업 종류 「${scene.workflowType ?? ''}」 를 알 수 없어 preset 을 쓸 수 없습니다.`;
+  if (!def) return `작업 종류 「${scene.workflowType ?? ''}」를 알 수 없어 preset을 쓸 수 없습니다.`;
   const writer = deps.writer;
   const kinds = writer?.variantStrengthKinds && writer.unitValue ? writer.variantStrengthKinds(scene) : { strength: false, noise: false };
   const textKeys = def.presetVars.filter((v) => promptVarKind(def, 'preset', v.name) === 'text').map((v) => v.name);
@@ -626,7 +625,7 @@ function variantPresetSpec(
     }
     if (key === 'characterPrompts') {
       if (!Array.isArray(v) || v.length > CHARACTER_SLOTS_MAX) {
-        return `${where}.preset: characterPrompts 는 항목 ${CHARACTER_SLOTS_MAX}개까지의 배열이어야 합니다(빈 배열 = 전부 비움).`;
+        return `${where}.preset: characterPrompts는 항목 ${CHARACTER_SLOTS_MAX}개까지의 배열이어야 합니다(빈 배열 = 전부 비움).`;
       }
       try {
         out = { ...out, characterPrompts: v.map((c: unknown, i: number) => parseCharacter(c, `${where}.preset.characterPrompts[${i}]`)) };
@@ -636,14 +635,14 @@ function variantPresetSpec(
       }
     } else if (key === 'strength' || key === 'noise') {
       const n = typeof v === 'number' && writer?.unitValue ? writer.unitValue(v) : undefined;
-      if (n === undefined) return `${where}.preset: ${key} 는 0~1 사이의 수여야 합니다(0.01 단위로 반올림).`;
+      if (n === undefined) return `${where}.preset: ${key}는 0~1 사이의 수여야 합니다(0.01 단위로 반올림).`;
       out = key === 'strength' ? { ...out, strength: n } : { ...out, noise: n };
     } else if (key === SEED_FIELD) {
       const bad = seedInputProblem(v, PRESET_SEED_MIN, 'seed');
       if (bad) return `${where}.preset: ${bad}`;
       out = { ...out, seed: v as number | null };
     } else {
-      if (typeof v !== 'string' || v.length > WRITE_TEXT_MAX_LENGTH) return `${where}.preset: ${key} 는 ${WRITE_TEXT_MAX_LENGTH}자 이하의 문자열이어야 합니다.`;
+      if (typeof v !== 'string' || v.length > WRITE_TEXT_MAX_LENGTH) return `${where}.preset: ${key}는 ${WRITE_TEXT_MAX_LENGTH}자 이하의 문자열이어야 합니다.`;
       texts = { ...texts, [key]: v };
     }
   }
@@ -741,7 +740,7 @@ function applySceneWrite(deps: AgentReadDeps, plan: SceneWritePlan): void {
   if (!writer) return;
   if (plan.type === 'inpaint') {
     const live = liveVariants(plan);
-    if (!writer.applyVariantContents) throw new Error('이 SDStudio 에서는 변형 씬 내용 쓰기를 할 수 없습니다.');
+    if (!writer.applyVariantContents) throw new Error('이 SDStudio에서는 변형 씬 내용 쓰기를 할 수 없습니다.');
     const scene = Array.from(new Set(live.reduce<string[]>((acc, e) => acc.concat(variantContentUndoKeys(e.fields).scene), [])));
     const preset = Array.from(new Set(live.reduce<string[]>((acc, e) => acc.concat(variantContentUndoKeys(e.fields).preset), [])));
     const items: AgentVariantContentWrite[] = live.map((e) => ({ scene: e.scene, spec: e.spec, fields: e.fields, combo: e.combo }));
@@ -815,7 +814,7 @@ function reportSceneWrite(deps: AgentReadDeps, plan: SceneWritePlan, style: Prom
     unchangedCount: totalCount(plan) - changedCount,
     undo:
       changedCount > 0 && deps.writer
-        ? { label: labelOf(deps, plan), note: UNDO_HINT }
+        ? { label: labelOf(deps, plan) }
         : { label: null, note: '바뀐 값이 없어 되돌리기 기록도 없습니다.' },
     styleCheck: styleReport(style),
     ...(extra.savedNow ? { savedNow: true } : {}),
@@ -855,7 +854,7 @@ const ID_PROP = () => ({ type: 'string', maxLength: ID_MAX_LENGTH });
 /** 해상도 칸 스키마(scene_write·preset_edit 공용) — 값 목록·1MP 판정은 길어서 실패 사유로 */
 export const RESOLUTION_PROP = () => ({
   type: 'object',
-  description: 'scene_read 의 resolution 모양 그대로. 1MP 이하만(넘으면 사유에 고를 수 있는 값).',
+  description: 'scene_read의 resolution 모양 그대로. 1MP 이하만(넘으면 사유에 선택할 수 있는 값).',
   properties: {
     preset: { type: 'string', maxLength: RESOLUTION_PRESET_MAX_LENGTH },
     width: { type: 'integer' },
@@ -884,7 +883,7 @@ export const CHARACTER_ITEM_PROP = () => ({
 });
 
 export const SCENE_WRITE_DESCRIPTION =
-  '씬 여러 개의 내용을 통째로 씁니다 — scene_read(names)의 items 를 고쳐 그대로 넣으세요(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됩니다. 생성 씬: slots(열마다 조각 객체 목록 — 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null=비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 두 type 공통 resolution. 조각·캐릭터의 id 는 읽은 그대로 두고 새 것에는 쓰지 마세요. meta·이미지는 바꾸지 않습니다(와도 무시). 글 한 칸만 고칠 때는 scene_prompt_edit.';
+  '씬 여러 개의 내용을 통째로 씀. scene_read(names)의 items를 편집해 그대로 넣을 것(name·revision 필수, 한 호출 = 한 type). 적은 칸만 바뀌고 그 칸은 준 값 전체가 됨. 생성 씬: slots(열마다 조각 객체 목록, 목록에 없는 조각은 사라짐), sceneUC, sceneCharacterUC, sceneCharacterPrompts(빈 배열 = 전부 비움), sceneCharacterPromptMode(base·mix·scene), sceneSeed(null = 비움). 변형 씬(type: inpaint): slots(조합을 쓰는 씬만), preset. 두 type 공통 resolution. 조각·캐릭터의 id는 읽은 그대로 두고 새것에는 쓰지 말 것. meta·이미지는 바꾸지 않음(와도 무시). 글 한 칸만 편집할 때는 scene_prompt_edit.';
 
 export const SCENE_WRITE_DEF: ActionDef<SceneWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_write',

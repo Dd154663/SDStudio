@@ -166,7 +166,7 @@ beforeEach(() => resetIssuedRevisionsForTest());
 afterEach(() => flushSceneFieldEdit());
 
 describe('입력 검사', () => {
-  test('delete: preset 은 workflow·list_revision·names, character_preset 은 workflow 없이', () => {
+  test('delete: preset은 workflow·list_revision·names, character_preset은 workflow 없이', () => {
     expect(SCENE_DELETE_DEF.parse({ target: 'preset', list_revision: 'r1.a.b', names: ['둘째'] })).toEqual({ target: 'preset', listRevision: 'r1.a.b', names: ['둘째'] });
     expect(SCENE_DELETE_DEF.parse({ target: 'preset', workflow: 'SDImageGen', list_revision: 'r1.a.b', names: ['둘째'] })).toEqual({
       target: 'preset',
@@ -186,7 +186,7 @@ describe('입력 검사', () => {
     expect((SCENE_DELETE_DEF.inputSchema as any).properties.target.enum).toEqual(['scene', 'project', 'piece', 'image', 'preset', 'character_preset']);
   });
 
-  test('trash_restore: items 는 id 만, on_conflict 는 rename·skip(덮어쓰기 없음)', () => {
+  test('trash_restore: items는 id만, on_conflict는 rename·skip(덮어쓰기 없음)', () => {
     expect(TRASH_RESTORE_DEF.parse({ target: 'preset', items: [{ id: 'st-1' }] })).toEqual({ target: 'preset', ids: ['st-1'] });
     expect(TRASH_RESTORE_DEF.parse({ target: 'character_preset', items: [{ id: 'st-1' }], on_conflict: 'skip' })).toEqual({
       target: 'character_preset',
@@ -198,7 +198,7 @@ describe('입력 검사', () => {
     expect(() => TRASH_RESTORE_DEF.parse({ target: 'preset', items: [{ id: '' }] })).toThrow('id');
   });
 
-  test('preset_read: trash 는 name 없이, 캐릭터 프리셋 휴지통은 workflow 없이, offset·limit 은 trash 와만', () => {
+  test('preset_read: trash는 name 없이, 캐릭터 프리셋 휴지통은 workflow 없이, offset·limit은 trash 와만', () => {
     expect(parsePresetDetailRequest({ trash: true })).toEqual({ mode: 'trash', kind: 'preset', workflow: undefined, offset: 0, limit: 30 });
     expect(parsePresetDetailRequest({ trash: true, characterPresets: true, limit: 5, offset: 2 })).toEqual({
       mode: 'trash',
@@ -253,7 +253,7 @@ describe('delete — 사전 세팅', () => {
     expect(presetBinForAgent(s)).toHaveLength(0);
   });
 
-  test('마지막 하나·없는 이름·두 번은 아무것도 지우지 않고 사유를 모두(계획 모드는 refused 와 함께 미리보기)', async () => {
+  test('마지막 하나·없는 이름·두 번은 아무것도 지우지 않고 사유를 모두(계획 모드는 refused와 함께 미리보기)', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const rev = await listRev(deps);
@@ -306,7 +306,7 @@ describe('delete — 사전 세팅', () => {
 });
 
 describe('delete — 캐릭터 프리셋', () => {
-  test('적용 중이어도 지우고 모든 작업 종류의 적용을 풀어 released 로 알림, 되돌리면 적용까지', async () => {
+  test('적용 중이어도 지우고 모든 작업 종류의 적용을 풀어 released로 알림, 되돌리면 적용까지', async () => {
     const s = makeSession();
     applyA(s);
     const service = makeService();
@@ -344,7 +344,7 @@ describe('delete — 캐릭터 프리셋', () => {
   });
 });
 
-describe('trash_restore·preset_read 의 trash', () => {
+describe('trash_restore·preset_read의 trash', () => {
   async function trashOne(deps: AgentReadDeps, target: 'preset' | 'character_preset', name: string): Promise<string> {
     const rev = target === 'preset' ? await listRev(deps) : await charRev(deps);
     const r = await call(deps, 'delete', { target, list_revision: rev, names: [name] });
@@ -389,7 +389,7 @@ describe('trash_restore·preset_read 의 trash', () => {
     expect(text(gone)).toContain(PRESET_BRING_BACK_GONE_REASON);
   });
 
-  test('캐릭터 프리셋은 적용이 풀린 채 돌아온다는 알림, 다른 종류의 id 는 거부, 확인 창 글', async () => {
+  test('캐릭터 프리셋은 적용이 풀린 채 돌아온다는 알림, 다른 종류의 id는 거부, 확인 창 글', async () => {
     const s = makeSession();
     applyA(s);
     const deps = depsWith(makeService());
@@ -403,7 +403,7 @@ describe('trash_restore·preset_read 의 trash', () => {
     expect(r.isError).toBeFalsy();
     expect(data(r).results[0]).toMatchObject({ id, name: 'A', status: 'restored', as: 'A' });
     expect(data(r).notes).toEqual([CHARACTER_PRESET_RESTORED_NOTE]);
-    expect(CHARACTER_PRESET_RESTORED_NOTE).toContain('character_preset_write 의 apply');
+    expect(CHARACTER_PRESET_RESTORED_NOTE).toContain('character_preset_write의 apply');
     expect(charNames(s)).toEqual(['A', 'B']);
     expect(s.presetShareds.get('SDImageGen').characterPrompts).toHaveLength(0);
     expect(data(r).revision).toBe(await charRev(deps));

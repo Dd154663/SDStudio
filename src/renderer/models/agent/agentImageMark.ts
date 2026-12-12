@@ -49,8 +49,8 @@ export interface ImageMarkInput {
 
 export const IMAGE_MARK_NOTHING = (w: string) => `${w}: favorite 또는 bookmark 중 하나 이상을 주세요.`;
 export const IMAGE_MARK_BOOKMARK_ONE = (w: string) =>
-  `${w}: bookmark: true 는 names 에 파일 하나만 넣어 부르세요(이미지 북마크는 씬마다 한 장).`;
-export const IMAGE_MARK_NAMES_NEEDED = (w: string) => `${w}: names(파일 이름)가 필요합니다(bookmark: false 만 줄 때는 생략 가능).`;
+  `${w}: bookmark: true는 names에 파일 하나만 넣어 부르세요(이미지 북마크는 씬마다 한 장).`;
+export const IMAGE_MARK_NAMES_NEEDED = (w: string) => `${w}: names(파일 이름)가 필요합니다(bookmark: false만 줄 때는 생략 가능).`;
 
 export function parseImageMark(args: unknown): ImageMarkInput {
   const obj = readArgs(args, ['type', 'items']);
@@ -60,10 +60,10 @@ export function parseImageMark(args: unknown): ImageMarkInput {
     const o = readItemArgs(raw, w, ['scene', 'names', 'favorite', 'bookmark']);
     const scene = o.scene;
     if (typeof scene !== 'string' || scene.length === 0 || scene.length > SCENE_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`${w}: scene 은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+      throw new ActionInputError(`${w}: scene은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
     }
     for (const k of ['favorite', 'bookmark'] as const) {
-      if (o[k] !== undefined && typeof o[k] !== 'boolean') throw new ActionInputError(`${w}: ${k} 는 true 또는 false 여야 합니다.`);
+      if (o[k] !== undefined && typeof o[k] !== 'boolean') throw new ActionInputError(`${w}: ${k}는 true 또는 false여야 합니다.`);
     }
     const favorite = o.favorite as boolean | undefined;
     const bookmark = o.bookmark as boolean | undefined;
@@ -72,7 +72,7 @@ export function parseImageMark(args: unknown): ImageMarkInput {
     if (o.names !== undefined) {
       names = itemArray(o, 'names', IMAGE_MARK_NAMES_MAX).map((n, k) => {
         if (typeof n !== 'string' || n.length === 0 || n.length > IMAGE_NAME_MAX_LENGTH) {
-          throw new ActionInputError(`${w}.names[${k}] 는 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
+          throw new ActionInputError(`${w}.names[${k}]는 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
         }
         return n;
       });
@@ -87,18 +87,18 @@ export function parseImageMark(args: unknown): ImageMarkInput {
 
 export const IMAGE_MARK_PREPARE_HEAD = '조건에 맞지 않는 항목이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무). 항목별 사유:';
 export const IMAGE_MARK_NOT_LISTED =
-  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_read 의 images: true 로 파일 이름을 확인하세요.';
+  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_read의 images: true로 파일 이름을 확인하세요.';
 export const IMAGE_MARK_TWICE = '같은 씬을 한 호출에 두 번 넣었습니다(한 항목에 모으세요).';
 export const IMAGE_MARK_BOOKMARK_BLOCKED =
-  'SDStudio 가 시작할 때 북마크 파일(bookmarks.json)을 읽지 못해 저장이 막혀 있어 이미지 북마크를 바꾸지 않습니다(기존 파일 보호). 사용자에게 SDStudio 를 다시 시작해 달라고 하세요.';
+  'SDStudio가 시작할 때 북마크 파일(bookmarks.json)을 읽지 못해 저장이 막혀 있어 이미지 북마크를 바꾸지 않습니다(기존 파일 보호). 사용자에게 SDStudio를 다시 시작해 달라고 하세요.';
 export const IMAGE_MARK_BOOKMARK_UNKNOWN =
-  '북마크 파일(bookmarks.json)의 저장 상태를 확인할 수 없어 이미지 북마크를 바꾸지 않습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '북마크 파일(bookmarks.json)의 저장 상태를 확인할 수 없어 이미지 북마크를 바꾸지 않습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 export const IMAGE_MARK_SHARED_NOTE =
-  '이미지 북마크는 씬 이름 하나에 하나라, 같은 이름의 생성 씬과 변형 씬은 이미지 북마크를 함께 씁니다(sharedBookmark 의 씬).';
+  '이미지 북마크는 씬 이름 하나에 하나라, 같은 이름의 생성 씬과 변형 씬은 이미지 북마크를 함께 씁니다(sharedBookmark의 씬).';
 export const IMAGE_MARK_UNDO_NOTE = '되돌리기 한 번으로 이 호출이 바꾼 즐겨찾기·이미지 북마크 전부가 돌아옵니다.';
 
 function notFoundReason(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read로 이름을 확인하세요.`;
 }
 
 interface MarkTarget {
@@ -282,7 +282,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageMarkInput) {
 }
 
 export const IMAGE_MARK_DESCRIPTION =
-  '생성 이미지의 즐겨찾기와 이미지 북마크를 절대값으로 정합니다(뒤집기 아님, 씬 여러 개를 한 번에, 되돌리기 한 번). items: [{ scene, names(파일 이름 — scene_read 의 images: true 나 image_view 로 확인), favorite(true 지정·false 해제), bookmark(true = names 의 파일 하나를 그 씬의 이미지 북마크로, false = 풂 — names 생략 가능) }]. revision 대신 파일이 지금 그 씬의 이미지 목록에 있는지 대조합니다. 씬 북마크(scene_manage)·프로젝트 즐겨찾기(project_manage)와는 다르고, 순위·이미지 순서는 바꾸지 않습니다.';
+  '생성 이미지의 즐겨찾기와 이미지 북마크를 절대값으로 지정(뒤집기 아님, 씬 여러 개를 한 번에). items: [{ scene, names(파일 이름, scene_read의 images: true나 image_view로 확인), favorite(true 지정·false 해제), bookmark(true = names의 파일 하나를 그 씬의 이미지 북마크로, false = 해제 — 이때 names 생략 가능) }]. revision 대신 파일이 지금 그 씬의 이미지 목록에 있는지 대조. 씬 북마크(scene_manage)·프로젝트 즐겨찾기(project_manage)와는 별개, 순위·이미지 순서는 바꾸지 않음.';
 
 export const IMAGE_MARK_DEF: ActionDef<ImageMarkInput, AgentToolResult, AgentReadDeps> = {
   name: 'image_mark',

@@ -198,9 +198,9 @@ describe('정의와 권한', () => {
       'op remove',
       '이 도구로 넣은 예약만',
       `${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류`,
-      '사용자가 SDStudio 에서 승인해야 들어갑니다',
-      '다시 부르지 말고 사용자에게 알리세요',
-      '생성은 시작하지 않습니다',
+      '사용자가 SDStudio에서 승인해야 들어감',
+      '다시 부르지 말고 사용자에게 알릴 것',
+      '생성은 시작하지 않음',
     ]) {
       expect(QUEUE_EDIT_DESCRIPTION).toContain(p);
     }
@@ -210,7 +210,7 @@ describe('정의와 권한', () => {
     expect(JSON.stringify(QUEUE_EDIT_DEF.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
 
-  test('권한 표 — 계획 = 미리보기, 편집 자동·자동 = 바로, 확인 = 묻기(MCP 에서는 거부). Anlas(생성 시작)는 그대로', () => {
+  test('권한 표 — 계획 = 미리보기, 편집 자동·자동 = 바로, 확인 = 묻기(MCP에서는 거부). Anlas(생성 시작)는 그대로', () => {
     expect(permissionKindOf('reserve')).toBe('reserve');
     expect(agentModeDecision('plan', 'reserve')).toBe('preview');
     expect(agentModeDecision('edit-auto', 'reserve', 'mcp')).toBe('allow');
@@ -221,7 +221,7 @@ describe('정의와 권한', () => {
     expect(AGENT_MODE_TABLE.plan.anlas).toBe('deny');
   });
 
-  test('생성(generate) 종류의 도구는 queue_run 하나뿐(시작 도구 묶음) — queue_edit 은 reserve 그대로', () => {
+  test('생성(generate) 종류의 도구는 queue_run 하나뿐(시작 도구 묶음) — queue_edit은 reserve 그대로', () => {
     expect(AGENT_ACTIONS.defs.filter((d) => d.kind === 'generate').map((d) => d.name)).toEqual(['queue_run']);
     expect(AGENT_ACTIONS.find('queue_edit')?.kind).toBe('reserve');
   });
@@ -237,9 +237,9 @@ describe('입력 오류 — 아무것도 넣지 않고 사유를 모두', () => 
     expect(r.isError).toBe(true);
     const t = text(r);
     expect(t).toContain(QUEUE_INPUT_HEAD);
-    expect(t).toContain('scenes 와 all 은 함께 쓸 수 없습니다');
-    expect(t).toContain('count 는 1~99');
-    expect(t).toContain("filter 는 'empty' 또는 'no-favorites'");
+    expect(t).toContain('scenes와 all은 함께 쓸 수 없습니다');
+    expect(t).toContain('count는 1~99');
+    expect(t).toContain("filter는 'empty' 또는 'no-favorites'");
     expect(calls.reserve).toEqual([]);
   });
 
@@ -250,12 +250,12 @@ describe('입력 오류 — 아무것도 넣지 않고 사유를 모두', () => 
     expect(t1).toContain('scenes(씬 이름 목록) 또는 all: true 중 하나가 필요합니다');
     expect(t1).toContain('count(씬마다 넣을 장 수');
     expect(text(await call(deps, { op: 'add', type: 'inpaint', all: true, count: 1, preset: '기본' }))).toContain(
-      'preset 은 생성 씬(type scene)에만',
+      'preset은 생성 씬(type scene)에만',
     );
-    expect(text(await call(deps, { op: 'remove', all: true, count: 2 }))).toContain("count 는 op 'add' 에서만");
+    expect(text(await call(deps, { op: 'remove', all: true, count: 2 }))).toContain("count는 op 'add'에서만");
     // 없앤 confirm_large 는 모르는 인자로 거절된다
     expect((await call(deps, { op: 'add', all: true, count: 1, confirm_large: true })).isError).toBe(true);
-    expect(text(await call(deps, { op: 'add', all: true, count: 1.5 }))).toContain('count 는 1~99');
+    expect(text(await call(deps, { op: 'add', all: true, count: 1.5 }))).toContain('count는 1~99');
   });
 
   test('없는 씬·없는 사전 세팅·보조 창을 모두 적고 넣지 않는다', async () => {
@@ -314,7 +314,7 @@ describe('씬마다 거르기 — 그 씬만 사유와 함께 빼고 나머지�
   });
 
   // 캐릭터 레퍼런스는 경고·거절 사유가 아니다(사용자 결정 2026-11-25·2026-12-06) — 큐가 돌아도 받고, 장당 숫자만 알린다
-  test('레퍼런스만 쓰는 씬은 큐가 돌아도 넣는다 — cost 칸에 장당 Anlas 만', async () => {
+  test('레퍼런스만 쓰는 씬은 큐가 돌아도 넣는다 — cost 칸에 장당 Anlas만', async () => {
     const s = sessionOf([scene('레퍼런스')]);
     const { port, calls } = fakePort({
       running: true,
@@ -575,7 +575,7 @@ describe('빼기 — 자기 몫만', () => {
 // ── 읽기 칸 ──
 
 describe('읽기 칸', () => {
-  test('scene_read — queued·queuedByAgent 는 0 이면 싣지 않는다', async () => {
+  test('scene_read — queued·queuedByAgent는 0이면 싣지 않는다', async () => {
     const { port } = fakePort({ agentOf: { a: 2 } });
     const { deps } = makeDeps(sessionOf([scene('a'), scene('b')]), port, {
       sceneQueueRemain: (_s, sc) => (sc.name === 'a' ? 5 : 0),
@@ -652,7 +652,7 @@ describe('읽기 칸', () => {
 import { AGENT_ACTIVITY_TEXT, createAgentActivityNotifier } from '../agentActivity';
 
 describe('알림(notice 칸)', () => {
-  test('notice 가 있으면 「고쳤습니다 … 되돌리기」 대신 그 문구 한 건(단추 없음, 「N건 고쳤습니다」에 세지 않음)', () => {
+  test('notice가 있으면 「고쳤습니다 … 되돌리기」 대신 그 문구 한 건(단추 없음, 「N건 고쳤습니다」에 세지 않음)', () => {
     const notes: { text: string; action?: unknown }[] = [];
     const n = createAgentActivityNotifier({
       attended: () => true,

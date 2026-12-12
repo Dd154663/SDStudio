@@ -144,7 +144,7 @@ export function agentModeDenyReason(
   const to = modesAllowing(kind, connection);
   const tail =
     to.length > 0
-      ? ` 하려면 사용자가 SDStudio 에서 권한 모드를 ${to.map((m) => `「${AGENT_MODE_INFO[m].label}」`).join('·')}(으)로 바꾸면 됩니다 — 도구로는 바꿀 수 없으니 사용자에게 알려 주세요.`
-      : ' 실행하려면 사용자가 SDStudio 에서 권한 모드를 바꿔야 합니다.';
+      ? ` 하려면 사용자가 SDStudio에서 권한 모드를 ${to.map((m) => `「${AGENT_MODE_INFO[m].label}」`).join('·')}(으)로 바꾸면 됩니다 — 도구로는 바꿀 수 없으니 사용자에게 알려 주세요.`
+      : ' 실행하려면 사용자가 SDStudio에서 권한 모드를 바꿔야 합니다.';
   return head + tail;
 }

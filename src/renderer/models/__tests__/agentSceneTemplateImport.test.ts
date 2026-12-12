@@ -163,7 +163,7 @@ beforeEach(() => {
 });
 afterEach(() => flushSceneFieldEdit());
 
-describe('scene_manage 의 add_from — 원본이 씬 템플릿', () => {
+describe('scene_manage의 add_from — 원본이 씬 템플릿', () => {
   test('설명 ≤ 600자(예산 테스트와 같은 상한), 스키마에 project·names·on_conflict(옛 op·template 없음)', () => {
     expect(SCENE_ARRANGE_DESCRIPTION.length).toBeLessThanOrEqual(600);
     const def = AGENT_ACTIONS.find('scene_manage')!;
@@ -206,7 +206,7 @@ describe('scene_manage 의 add_from — 원본이 씬 템플릿', () => {
     expect(Array.from(trash.keys()).sort()).toEqual(['A_1', 'X']);
   });
 
-  test('skip: 같은 이름(대소문자만 달라도)은 넣지 않고 skipped 에, number 는 대소문자만 다른 이름에도 번호', async () => {
+  test('skip: 같은 이름(대소문자만 달라도)은 넣지 않고 skipped에, number는 대소문자만 다른 이름에도 번호', async () => {
     const s = makeSession('c', 'A');
     const tpl = makeTemplate('T', 'C', 'A', 'Y');
     const { ops } = fakeStructure();
@@ -301,9 +301,9 @@ describe('scene_manage 의 add_from — 원본이 씬 템플릿', () => {
     const r2 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from', project: 'T', on_conflict: 'overwrite' }] });
     expect(text(r2)).toMatch(/on_conflict/);
     const r3 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from' }] });
-    expect(text(r3)).toMatch(/project 가 필요/);
+    expect(text(r3)).toMatch(/project가 필요/);
     const r4 = await call(deps, { list_revision: 'x', ops: [{ op: 'add', name: 'N', project: 'T' }] });
-    expect(text(r4)).toMatch(/project 를 쓰지 않습니다/);
+    expect(text(r4)).toMatch(/project를 쓰지 않습니다/);
     // 옛 op 이름은 별칭 없이 입력 오류
     const r5 = await call(deps, { list_revision: 'x', ops: [{ op: 'add_from_template', template: 'T' }] });
     expect(r5.isError).toBe(true);
@@ -368,8 +368,8 @@ async function listRevOf(deps: AgentReadDeps, type: 'scene' | 'inpaint'): Promis
   return data(await runAgentTool('scene_read', { type, limit: 100 }, deps)).listRevision;
 }
 
-describe('scene_manage 의 add_from — 원본이 일반 프로젝트(묶음 6 갈래 B)', () => {
-  test('생성 씬: names 로 고른 씬만 원본 순서로 끝에, 겹침은 번호, 결과 이미지 제외, 되돌리기 1항목(다른 프로젝트 이름표)', async () => {
+describe('scene_manage의 add_from — 원본이 일반 프로젝트(묶음 6 갈래 B)', () => {
+  test('생성 씬: names로 고른 씬만 원본 순서로 끝에, 겹침은 번호, 결과 이미지 제외, 되돌리기 1항목(다른 프로젝트 이름표)', async () => {
     const s = makeSession('A');
     const src = makeProject('원본', ['X', 'A', 'Y']);
     const service = makeService();
@@ -403,7 +403,7 @@ describe('scene_manage 의 add_from — 원본이 일반 프로젝트(묶음 6 �
     expect(Array.from(trash.keys()).sort()).toEqual(['A_1', 'X']);
   });
 
-  test('skip 과 names 생략(= 전부)', async () => {
+  test('skip과 names 생략(= 전부)', async () => {
     const s = makeSession('A');
     const { ops } = fakeStructure();
     const deps = depsWith(makeService(), ops, projectLoader({ 원본: makeProject('원본', ['X', 'A']) }, []) as any);
@@ -413,7 +413,7 @@ describe('scene_manage 의 add_from — 원본이 일반 프로젝트(묶음 6 �
     expect(data(r).ops[0]).toMatchObject({ added: ['X'], skipped: ['A'] });
   });
 
-  test('names 에 원본에 없는 이름이 하나라도 있으면 전부 거부(아무것도 바꾸지 않음), names 겹침은 입력 오류', async () => {
+  test('names에 원본에 없는 이름이 하나라도 있으면 전부 거부(아무것도 바꾸지 않음), names 겹침은 입력 오류', async () => {
     const s = makeSession('A');
     const service = makeService();
     const { ops } = fakeStructure();

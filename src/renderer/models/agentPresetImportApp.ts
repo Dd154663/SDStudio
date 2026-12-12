@@ -71,7 +71,7 @@ export async function instantiateGlobalStylePresetsForAgent(
 ): Promise<AgentStylePresetImportOutcome> {
   const target = workflowType as GlobalPresetType;
   if (!TARGET_TYPES.includes(target) || FROZEN_TYPES.includes(target)) {
-    return { items: ids.map((id) => ({ id, ok: false as const, reason: `작업 종류 「${workflowType}」 로는 불러오지 않습니다.` })), changed: false };
+    return { items: ids.map((id) => ({ id, ok: false as const, reason: `작업 종류 「${workflowType}」로는 불러오지 않습니다.` })), changed: false };
   }
   const label = (names: readonly string[]) => UNDO_TEXT.agentStylePresetFromGlobal(names);
   const rec = beginPresetListRecord(

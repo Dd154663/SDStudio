@@ -39,7 +39,6 @@ import {
   SLOT_INDEX_MAX,
   styleReport,
   textOf,
-  UNDO_HINT,
   WRITE_EDITS_MAX,
   withCharacterPart,
   WRITE_TEXT_MAX_LENGTH,
@@ -111,16 +110,16 @@ export function parseSceneEdit(args: unknown): SceneEditInput {
     const revision = itemString(o, 'revision', where, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const target = o.target;
     if (typeof target !== 'string' || !(SCENE_EDIT_TARGETS as readonly string[]).includes(target)) {
-      throw new ActionInputError(`${where}: target 은 ${SCENE_EDIT_TARGETS.join('·')} 중 하나여야 합니다.`);
+      throw new ActionInputError(`${where}: target은 ${SCENE_EDIT_TARGETS.join('·')} 중 하나여야 합니다.`);
     }
     const t = target as SceneEditTarget;
     const needs = TARGET_NEEDS[t];
     for (const k of DETAIL_KEYS) {
-      if (needs.includes(k) && o[k] === undefined) throw new ActionInputError(`${where}: target '${t}' 에는 ${k} 가 필요합니다.`);
-      if (!needs.includes(k) && o[k] !== undefined) throw new ActionInputError(`${where}: target '${t}' 에는 ${k} 를 쓰지 않습니다.`);
+      if (needs.includes(k) && o[k] === undefined) throw new ActionInputError(`${where}: target '${t}'에는 ${k}가 필요합니다.`);
+      if (!needs.includes(k) && o[k] !== undefined) throw new ActionInputError(`${where}: target '${t}'에는 ${k}를 쓰지 않습니다.`);
     }
     if (o.enabled !== undefined && typeof o.enabled !== 'boolean') {
-      throw new ActionInputError(`${where}: enabled 는 true 또는 false 여야 합니다.`);
+      throw new ActionInputError(`${where}: enabled는 true 또는 false여야 합니다.`);
     }
     const item: SceneEditItem = {
       at,
@@ -137,12 +136,12 @@ export function parseSceneEdit(args: unknown): SceneEditInput {
     };
     const key = sceneKeyOf(type, name);
     if (key in revisions && revisions[key] !== revision) {
-      throw new ActionInputError(`${where}: 같은 씬(「${name}」)의 항목은 같은 revision 이어야 합니다.`);
+      throw new ActionInputError(`${where}: 같은 씬(「${name}」)의 항목은 같은 revision이어야 합니다.`);
     }
     revisions[key] = revision;
     const spot = [key, t, item.column, item.row, item.index, item.field].join('|');
     if (spot in spots) {
-      throw new ActionInputError(`${where}: edits[${spots[spot]}] 와 같은 자리를 고칩니다 — 한 항목으로 합치세요.`);
+      throw new ActionInputError(`${where}: edits[${spots[spot]}]와 같은 자리를 편집합니다 — 한 항목으로 합치세요.`);
     }
     spots[spot] = at;
     return item;
@@ -173,11 +172,11 @@ interface ScenePlan {
 }
 
 export const EMPTY_COMBO_REASON =
-  '이 씬의 조합에 조각이 없습니다 — 조각을 새로 만드는 것은 이 도구가 하지 않습니다. scene_slots_edit 의 op \'create_first_piece\' 로 첫 조각(열 0·행 0)을 만든 뒤 그 결과의 revision 으로 다시 고치세요.';
+  '이 씬의 조합에 조각이 없습니다 — 조각을 새로 만드는 것은 이 도구가 하지 않습니다. scene_slots_edit의 op \'create_first_piece\'로 첫 조각(열 0·행 0)을 만든 뒤 그 결과의 revision으로 다시 편집하세요.';
 export const NOT_COMBO_VARIANT_REASON =
-  '이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — target \'preset_field\', field \'prompt\' 로 프롬프트를 고치세요.';
+  '이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — target \'preset_field\', field \'prompt\'로 프롬프트를 편집하세요.';
 export const COMBO_MIDDLE_REASON =
-  '조합 모드 변형 씬의 중간 프롬프트(preset.prompt)는 첫 조각과 함께 보관됩니다 — target \'piece_prompt\', column 0, row 0 으로 고치세요.';
+  '조합 모드 변형 씬의 중간 프롬프트(preset.prompt)는 첫 조각과 함께 보관됩니다 — target \'piece_prompt\', column 0, row 0으로 편집하세요.';
 
 function fieldNameOf(item: SceneEditItem): string {
   const pos = `(${item.column},${item.row})`;
@@ -215,8 +214,8 @@ function pieceAt(scene: AgentSceneView, item: SceneEditItem): AgentPieceView | s
   const slots = scene.slots ?? [];
   const col = item.column as number;
   const row = item.row as number;
-  if (col >= slots.length) return `열 ${col} 이 없습니다(이 씬의 조합 열 ${slots.length}개, 0부터).`;
-  if (row >= slots[col].length) return `열 ${col} 에 행 ${row} 가 없습니다(그 열의 조각 ${slots[col].length}개, 0부터).`;
+  if (col >= slots.length) return `열 ${col}이 없습니다(이 씬의 조합 열 ${slots.length}개, 0부터).`;
+  if (row >= slots[col].length) return `열 ${col}에 행 ${row}가 없습니다(그 열의 조각 ${slots[col].length}개, 0부터).`;
   return slots[col][row];
 }
 
@@ -292,22 +291,22 @@ function generationChange(scene: AgentSceneView, item: SceneEditItem): SceneChan
     case 'character_negative': {
       const list: any[] = Array.isArray(s.sceneCharacterPrompts) ? s.sceneCharacterPrompts : [];
       const index = item.index as number;
-      if (index >= list.length) return `씬 캐릭터 ${index} 가 없습니다(씬 캐릭터 프롬프트 ${list.length}개, 0부터).`;
+      if (index >= list.length) return `씬 캐릭터 ${index}가 없습니다(씬 캐릭터 프롬프트 ${list.length}개, 0부터).`;
       const part = item.target === 'character_prompt' ? 'prompt' : 'uc';
       return change(item, scene, textOf(list[index]?.[part]), item.text as string, { scene: ['sceneCharacterPrompts'] }, () => {
         s.sceneCharacterPrompts = withCharacterPart(s.sceneCharacterPrompts ?? [], index, part, item.text as string);
       });
     }
     default:
-      return '생성 씬에는 씬 고유 사전 세팅이 없습니다 — 사전 세팅의 프롬프트는 preset_edit 로 고치세요.';
+      return '생성 씬에는 씬 고유 사전 세팅이 없습니다 — 사전 세팅의 프롬프트는 preset_edit로 편집하세요.';
   }
 }
 
 function variantChange(scene: AgentSceneView, item: SceneEditItem, deps: AgentReadDeps): SceneChange | string {
   const preset = scene.preset as any;
-  if (!preset || typeof preset !== 'object') return '이 변형 씬에는 사전 세팅이 없어 고칠 수 없습니다.';
+  if (!preset || typeof preset !== 'object') return '이 변형 씬에는 사전 세팅이 없어 편집할 수 없습니다.';
   const def = deps.workflowDef(scene.workflowType ?? '');
-  if (!def) return `작업 종류 「${scene.workflowType ?? ''}」 를 알 수 없어 고칠 수 없습니다.`;
+  if (!def) return `작업 종류 「${scene.workflowType ?? ''}」를 알 수 없어 편집할 수 없습니다.`;
   const combo = isComboVariant(scene);
   switch (item.target) {
     case 'piece_prompt':
@@ -329,7 +328,7 @@ function variantChange(scene: AgentSceneView, item: SceneEditItem, deps: AgentRe
       const field = item.field as string;
       if (promptVarKind(def, 'preset', field) !== 'text') {
         const fields = def.presetVars.filter((v) => promptVarKind(def, 'preset', v.name) === 'text').map((v) => v.name);
-        return `「${field}」 은 이 작업 종류(${def.title})의 프롬프트 칸이 아닙니다(프롬프트 칸: ${fields.join(', ') || '없음'}).`;
+        return `「${field}」은 이 작업 종류(${def.title})의 프롬프트 칸이 아닙니다(프롬프트 칸: ${fields.join(', ') || '없음'}).`;
       }
       if (combo && field === 'prompt') return COMBO_MIDDLE_REASON;
       return change(item, scene, textOf(preset[field]), item.text as string, { preset: [field] }, () => {
@@ -343,14 +342,14 @@ function variantChange(scene: AgentSceneView, item: SceneEditItem, deps: AgentRe
       }
       const list: any[] = Array.isArray(preset.characterPrompts) ? preset.characterPrompts : [];
       const index = item.index as number;
-      if (index >= list.length) return `캐릭터 ${index} 가 없습니다(이 씬 사전 세팅의 캐릭터 프롬프트 ${list.length}개, 0부터).`;
+      if (index >= list.length) return `캐릭터 ${index}가 없습니다(이 씬 사전 세팅의 캐릭터 프롬프트 ${list.length}개, 0부터).`;
       const part = item.target === 'character_prompt' ? 'prompt' : 'uc';
       return change(item, scene, textOf(list[index]?.[part]), item.text as string, { preset: ['characterPrompts'] }, () => {
         preset.characterPrompts = withCharacterPart(preset.characterPrompts ?? [], index, part, item.text as string);
       });
     }
     default:
-      return '변형 씬에는 이 칸이 없습니다 — 네거티브는 target \'preset_field\', field \'uc\' 로 고치세요.';
+      return '변형 씬에는 이 칸이 없습니다 — 네거티브는 target \'preset_field\', field \'uc\'로 편집하세요.';
   }
 }
 
@@ -373,7 +372,7 @@ export function prepareSceneEdit(
     const label = `「${it.name}」(${sceneKindWord(it.type)} 씬)`;
     if (!scene) {
       sceneByKey[key] = null;
-      addProblem(label, `이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요.`);
+      addProblem(label, `이 프로젝트(${session.name})에 없습니다. scene_read로 이름을 확인하세요.`);
       continue;
     }
     const current = revisionOfScene(session, scene);
@@ -496,7 +495,7 @@ function reportSceneEdit(
     unchangedCount: plan.changes.length - live.length,
     undo:
       live.length > 0 && deps.writer
-        ? { label: deps.writer.undoLabels.sceneEdit(names), note: UNDO_HINT }
+        ? { label: deps.writer.undoLabels.sceneEdit(names) }
         : { label: null, note: '바뀐 값이 없어 되돌리기 기록도 없습니다.' },
     scenes: sceneRefs(plan.session, plan),
     styleCheck: styleReport(style),
@@ -580,7 +579,7 @@ export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentRea
   name: 'scene_prompt_edit',
   title: '씬 프롬프트 편집',
   description:
-    '씬 프롬프트의 글(text)과 조각 켬끔(piece_enabled 의 enabled)을 고칩니다(revision 과 자리는 scene_read 의 names 에서). text 는 그 칸의 새 글 전체입니다(덧붙이기 아님 — 읽은 글을 고쳐서 넣으세요). 조합을 쓰지 않는 변형 씬의 프롬프트·네거티브는 preset_field(field = prompt·uc). 열·조각 구조는 scene_slots_edit, 여러 씬에 같은 말 넣기는 prompt_insert.',
+    '씬 프롬프트의 글(text)과 조각 켬끔(piece_enabled의 enabled) 편집. revision과 자리는 scene_read의 names에서. text = 그 칸의 새 글 전체(덧붙이기 아님, 읽은 글을 편집해서 넣을 것). 조합을 쓰지 않는 변형 씬의 프롬프트·네거티브는 target preset_field(field = prompt·uc). 열·조각 구조는 scene_slots_edit, 여러 씬에 같은 말 넣기는 prompt_insert.',
   kind: 'edit',
   inputSchema: {
     type: 'object',
@@ -598,7 +597,7 @@ export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentRea
             target: {
               type: 'string',
               enum: [...SCENE_EDIT_TARGETS],
-              description: 'piece_* = column·row(+enabled, piece_character 는 +index), character_* = index, preset_field = field',
+              description: 'piece_* = column·row(+enabled, piece_character는 +index), character_* = index, preset_field = field',
             },
             column: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX },
             row: { type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX },

@@ -57,7 +57,6 @@ import {
   REVISION_OTHER_PROJECT,
   sizedPreview,
   sizedResult,
-  UNDO_HINT,
   WRITE_EDITS_MAX,
   writerAvailable,
 } from './agentWriteShared';
@@ -98,7 +97,7 @@ export const PRESET_IMPORT_MAX = 20;
 /** import_global 의 id 글자 수 상한 */
 export const PRESET_GLOBAL_ID_MAX_LENGTH = 200;
 export const PRESET_IMPORT_ALONE =
-  'import_global 은 혼자 씁니다 — ops 는 빼고, 불러온 뒤 결과의 imported[].name(프로젝트 안 이름)으로 다시 부르세요.';
+  'import_global은 혼자 씁니다 — ops는 빼고, 불러온 뒤 결과의 imported[].name(프로젝트 안 이름)으로 다시 부르세요.';
 
 type OpKey = 'name' | 'new_name' | 'names';
 const OP_KEYS: readonly OpKey[] = ['name', 'new_name', 'names'];
@@ -123,36 +122,36 @@ export function parsePresetArrange(args: unknown): PresetArrangeInput {
   if (obj.import_global !== undefined) {
     const raw = obj.import_global;
     if (!Array.isArray(raw) || raw.length === 0) {
-      throw new ActionInputError('import_global 은 글로벌 사전 세팅 id 1개 이상의 배열이어야 합니다(project_list 의 stylePresets 의 id).');
+      throw new ActionInputError('import_global은 글로벌 사전 세팅 id 1개 이상의 배열이어야 합니다(project_list의 stylePresets의 id).');
     }
-    if (raw.length > PRESET_IMPORT_MAX) throw new ActionInputError(`import_global 은 한 번에 ${PRESET_IMPORT_MAX}개까지입니다. 나눠서 부르세요.`);
+    if (raw.length > PRESET_IMPORT_MAX) throw new ActionInputError(`import_global은 한 번에 ${PRESET_IMPORT_MAX}개까지입니다. 나눠서 부르세요.`);
     const globalIds = raw.map((v: unknown, i: number) => {
       if (typeof v !== 'string' || v.length === 0 || v.length > PRESET_GLOBAL_ID_MAX_LENGTH) {
-        throw new ActionInputError(`import_global[${i}] 는 project_list 의 stylePresets 에 있는 id(1~${PRESET_GLOBAL_ID_MAX_LENGTH}자)여야 합니다.`);
+        throw new ActionInputError(`import_global[${i}]는 project_list의 stylePresets에 있는 id(1~${PRESET_GLOBAL_ID_MAX_LENGTH}자)여야 합니다.`);
       }
       return v;
     });
     const dup = globalIds.find((v, i) => globalIds.indexOf(v) !== i);
-    if (dup !== undefined) throw new ActionInputError(`import_global 에 「${dup}」 를 두 번 넣었습니다.`);
+    if (dup !== undefined) throw new ActionInputError(`import_global에 「${dup}」를 두 번 넣었습니다.`);
     if (obj.ops !== undefined) throw new ActionInputError(PRESET_IMPORT_ALONE);
     return { workflow, listRevision, ops: [], globalIds };
   }
-  if (obj.ops === undefined) throw new ActionInputError('ops 를 넣으세요(글로벌 사전 세팅 불러오기는 import_global 하나만).');
+  if (obj.ops === undefined) throw new ActionInputError('ops를 넣으세요(글로벌 사전 세팅 불러오기는 import_global 하나만).');
   const list = itemArray(obj, 'ops', WRITE_EDITS_MAX);
   const ops = list.map((raw, at): PresetArrangeOp => {
     const w = `ops[${at}]`;
     const o = readItemArgs(raw, w, ['op', ...OP_KEYS]);
     const op = o.op;
     if (typeof op !== 'string' || !(PRESET_ARRANGE_OP_NAMES as readonly string[]).includes(op)) {
-      throw new ActionInputError(`${w}: op 는 ${PRESET_ARRANGE_OP_NAMES.join('·')} 중 하나여야 합니다.`);
+      throw new ActionInputError(`${w}: op는 ${PRESET_ARRANGE_OP_NAMES.join('·')} 중 하나여야 합니다.`);
     }
     const n = op as PresetArrangeOpName;
     const needs = OP_NEEDS[n];
     const optional = OP_OPTIONAL[n] ?? [];
     for (const k of OP_KEYS) {
-      if (needs.includes(k) && o[k] === undefined) throw new ActionInputError(`${w}: op '${n}' 에는 ${k} 가 필요합니다.`);
+      if (needs.includes(k) && o[k] === undefined) throw new ActionInputError(`${w}: op '${n}'에는 ${k}가 필요합니다.`);
       if (!needs.includes(k) && !optional.includes(k) && o[k] !== undefined) {
-        throw new ActionInputError(`${w}: op '${n}' 에는 ${k} 를 쓰지 않습니다.`);
+        throw new ActionInputError(`${w}: op '${n}'에는 ${k}를 쓰지 않습니다.`);
       }
     }
     const str = (k: OpKey) => itemString(o, k, w, PRESET_NAME_MAX_LENGTH, { nonEmpty: true });
@@ -210,34 +209,34 @@ interface PresetArrangePlan {
 }
 
 export const DUPLICATE_CARDS_REASON =
-  '이 작업 종류는 SDStudio 화면이 그림체 카드 줄(이지 모드)로 보여 주는데, 그 화면에는 그림체 복제가 없어 이 도구로도 복제하지 않습니다. add 로 새로 만든 뒤 preset_edit 로 프롬프트 칸을 채우세요.';
+  '이 작업 종류는 SDStudio 화면이 그림체 카드 줄(이지 모드)로 보여 주는데, 그 화면에는 그림체 복제가 없어 이 도구로도 복제하지 않습니다. add로 새로 만든 뒤 preset_edit로 프롬프트 칸을 채우세요.';
 
 export function selectOtherWorkflowReason(selected: string | undefined, target: string): string {
   return selected
-    ? `지금 고른 작업 종류는 「${selected}」 입니다 — 다른 작업 종류(「${target}」)의 프리셋을 고르면 작업 종류(작업모드)가 바뀌어 이 도구로는 하지 않습니다. 지금 고른 작업 종류의 프리셋만 고를 수 있습니다.`
-    : '지금 고른 작업 종류가 없어 고르지 않았습니다 — SDStudio 에서 사전 세팅 편집기를 한 번 열면 작업 종류가 정해집니다.';
+    ? `지금 선택한 작업 종류는 「${selected}」입니다 — 다른 작업 종류(「${target}」)의 프리셋을 선택하면 작업 종류(작업모드)가 바뀌어 이 도구로는 하지 않습니다. 지금 선택한 작업 종류의 프리셋만 선택할 수 있습니다.`
+    : '지금 선택한 작업 종류가 없어 선택하지 않았습니다 — SDStudio에서 사전 세팅 편집기를 한 번 열면 작업 종류가 정해집니다.';
 }
 
 export function noPresetListReason(title: string): string {
-  return `「${title}」 은 이 프로젝트에 프리셋 목록이 아직 없습니다 — SDStudio 에서 그 작업 종류의 사전 세팅 편집기를 열면 처음 프리셋이 생깁니다. 그 뒤에 다시 읽고(preset_read) 고치세요.`;
+  return `「${title}」은 이 프로젝트에 프리셋 목록이 아직 없습니다 — SDStudio에서 그 작업 종류의 사전 세팅 편집기를 열면 처음 프리셋이 생깁니다. 그 뒤에 다시 읽고(preset_read) 편집하세요.`;
 }
 
 export function noPanelReason(title: string): string {
-  return `「${title}」 은 SDStudio 화면에 사전 세팅 목록 칸이 없는 작업 종류라 이 도구로 고치지 않습니다.`;
+  return `「${title}」은 SDStudio 화면에 사전 세팅 목록 칸이 없는 작업 종류라 이 도구로 편집하지 않습니다.`;
 }
 
 export const PRESET_ORDER_PROBLEM = (title: string, detail: string) =>
-  `order 의 names 는 「${title}」 의 프리셋 이름 전부(앞 연산이 만들거나 바꾼 이름은 그 뒤 이름)를 한 번씩 넣은 새 순서여야 합니다 — ${detail}. preset_read 의 presetNames 를 고쳐서 넣으세요.`;
+  `order의 names는 「${title}」의 프리셋 이름 전부(앞 연산이 만들거나 바꾼 이름은 그 뒤 이름)를 한 번씩 넣은 새 순서여야 합니다 — ${detail}. preset_read의 presetNames를 편집해서 넣으세요.`;
 
 type GlobalRef = { id: string; name: string };
 
 function notFound(session: AgentSessionView, title: string, name: string, globals?: readonly GlobalRef[]): string {
-  const base = `「${title}」 에 「${name}」 프리셋이 (그 연산 직전의) 목록에 없습니다(프로젝트 ${session.name}).`;
+  const base = `「${title}」에 「${name}」 프리셋이 (그 연산 직전의) 목록에 없습니다(프로젝트 ${session.name}).`;
   // 이미 읽혀 있는 글로벌 사전 세팅의 이름·id 와 맞으면 import_global 을 알린다(읽기를 부르지 않음)
   const g = globals?.find((x) => x.name === name || x.id === name);
   return g
-    ? `${base} 글로벌 사전 세팅 「${g.name}」(id ${g.id})과 맞습니다 — 글로벌 사전 세팅은 import_global 에 id 를 넣어 먼저 프로젝트로 불러오세요.`
-    : `${base} preset_read 의 presetNames 로 이름을 확인하세요.`;
+    ? `${base} 글로벌 사전 세팅 「${g.name}」(id ${g.id})과 맞습니다 — 글로벌 사전 세팅은 import_global에 id를 넣어 먼저 프로젝트로 불러오세요.`
+    : `${base} preset_read의 presetNames로 이름을 확인하세요.`;
 }
 
 /** 새 이름 검사 — 화면과 같은 validateName(presetNameRules). 통과면 null. */
@@ -308,7 +307,7 @@ export function preparePresetArrange(
       const name = op.newName !== undefined ? op.newName.trim() : presetCopyName(op.name, list);
       const problem = presetNameProblem(name, kind, list);
       if (problem) {
-        return fail(at, op, op.newName !== undefined ? problem : `자동으로 정한 새 이름 「${name}」: ${problem} new_name 으로 이름을 정해 주세요.`);
+        return fail(at, op, op.newName !== undefined ? problem : `자동으로 정한 새 이름 「${name}」: ${problem} new_name으로 이름을 정해 주세요.`);
       }
       list = list.concat([{ name }]);
       steps = steps.concat([{ kind: 'duplicate', from: op.name, name }]);
@@ -460,7 +459,7 @@ function reportPresetArrange(deps: AgentReadDeps, plan: PresetArrangePlan, extra
     listRevision: presetListRevisionOf(plan.session),
     undo:
       plan.changed && deps.writer
-        ? { label: labelOf(deps, plan), note: UNDO_HINT }
+        ? { label: labelOf(deps, plan) }
         : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
     ...(extra.savedNow ? { savedNow: true } : {}),
   };
@@ -516,11 +515,11 @@ type StyleGlobalsLoad = { ok: true; globals: AgentGlobalStylePresetList } | { ok
 export const PRESET_GLOBALS_UNREADABLE = '글로벌 사전 세팅 목록을 읽지 못해 불러오지 않았습니다(읽기 실패 — 사용자에게 알려 주세요).';
 
 export function presetImportFrozenReason(title: string): string {
-  return `「${title}」 작업 종류로는 글로벌 사전 세팅을 불러오지 않습니다 — workflow 를 다른 작업 종류로 주세요.`;
+  return `「${title}」 작업 종류로는 글로벌 사전 세팅을 불러오지 않습니다 — workflow를 다른 작업 종류로 주세요.`;
 }
 
 export function presetImportUnsupportedReason(title: string): string {
-  return `「${title}」 은 글로벌 사전 세팅을 받지 않는 작업 종류라 불러오지 않습니다.`;
+  return `「${title}」은 글로벌 사전 세팅을 받지 않는 작업 종류라 불러오지 않습니다.`;
 }
 
 async function loadStyleGlobals(deps: AgentReadDeps): Promise<StyleGlobalsLoad> {
@@ -573,7 +572,7 @@ export function preparePresetImport(
     problems = problems.concat([
       {
         item: 'import_global',
-        reason: `모르는 글로벌 사전 세팅 id ${unknown.map((x) => `「${x}」`).join(', ')} — 아래 globalStylePresets 의 id 를 그대로 넣으세요`,
+        reason: `모르는 글로벌 사전 세팅 id ${unknown.map((x) => `「${x}」`).join(', ')} — 아래 globalStylePresets의 id를 그대로 넣으세요`,
       },
     ]);
   }
@@ -635,10 +634,10 @@ function globalCopySteps(ctx: ActionContext<AgentReadDeps>, input: PresetArrange
       workflow: plan.workflow,
       workflowTitle: plan.workflowTitle,
       imported,
-      ...(failed.length > 0 ? { failed, note: '일부를 불러오지 못했습니다 — 앞의 항목은 이미 들어갔습니다(failed 의 사유를 보고 다시 부르세요).' } : {}),
+      ...(failed.length > 0 ? { failed, note: '일부를 불러오지 못했습니다 — 앞의 항목은 이미 들어갔습니다(failed의 사유를 보고 다시 부르세요).' } : {}),
       selected: selectedView(plan.session),
       listRevision: presetListRevisionOf(plan.session),
-      undo: { label: fromGlobalLabel(imported.map((x) => x.name)), note: `${UNDO_HINT} 복사한 대표 이미지 파일은 되돌려도 남습니다.` },
+      undo: { label: fromGlobalLabel(imported.map((x) => x.name)), note: '복사한 대표 이미지 파일은 되돌려도 남습니다.' },
       ...(savedNow ? { savedNow: true } : {}),
     };
     return sizedResult({ ...base, presetNames: presetNamesNow(plan) }, () => ({ ...base, failed: undefined, failedCount: failed.length }));
@@ -650,7 +649,7 @@ function globalCopySteps(ctx: ActionContext<AgentReadDeps>, input: PresetArrange
       sizedPreview({
         ok: true,
         preview: true,
-        note: `${PREVIEW_NOTE} name 은 지금 목록 기준으로 붙을 이름입니다(겹치면 뒤에 숫자). 불러온 것은 고르지 않습니다.`,
+        note: `${PREVIEW_NOTE} name은 지금 목록 기준으로 붙을 이름입니다(겹치면 뒤에 숫자). 불러온 것은 선택하지 않습니다.`,
         project: plan.session.name,
         workflow: plan.workflow,
         workflowTitle: plan.workflowTitle,
@@ -698,7 +697,7 @@ async function runPresetArrange(input: PresetArrangeInput, ctx: ActionContext<Ag
 const NAME_PROP = () => ({ type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH });
 
 export const PRESET_ARRANGE_DESCRIPTION =
-  '사전 세팅(그림체 프리셋) 목록을 차례로 바꿉니다(list_revision = preset_read 의 listRevision; 글은 preset_edit·삭제는 delete). 글로벌 사전 세팅 복사 = import_global(project_list 의 stylePresets id, ops 없이). ops: add(name) / duplicate(name, new_name? — 끝에, 고른 것은 그대로) / rename(name, new_name) / select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만) / order(names — 사전 세팅 이름 전부를 새 순서로).';
+  '사전 세팅(그림체 프리셋) 목록 편집(ops를 순서대로 적용). list_revision = preset_read의 listRevision.\nadd(name)\nduplicate(name, new_name?): 끝에, 선택은 그대로\nrename(name, new_name)\nselect(name): 생성 그림체가 바뀌니 사용자가 바랄 때만\norder(names): 사전 세팅 이름 전부를 새 순서로\nimport_global(ops 없이 혼자): 글로벌 사전 세팅을 이 프로젝트에 복사. project_list의 stylePresets id\n글 편집은 preset_edit, 삭제는 delete.';
 
 export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, AgentReadDeps> = {
   name: 'preset_manage',

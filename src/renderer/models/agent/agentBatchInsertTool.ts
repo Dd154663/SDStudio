@@ -32,7 +32,6 @@ import {
   sizedResult,
   SLOT_INDEX_MAX,
   styleReport,
-  UNDO_HINT,
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentBatchInsertCounts, AgentBatchInsertOptions, Prepared, WriteProblem } from './agentWriteShared';
@@ -60,7 +59,7 @@ export function parseBatchInsert(args: unknown): BatchInsertInput {
     const name = itemString(o, 'name', where, SCENE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const revision = itemString(o, 'revision', where, REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const key = sceneKeyOf(type, name);
-    if (key in seen) throw new ActionInputError(`${where}: scenes[${seen[key]}] 와 같은 씬입니다.`);
+    if (key in seen) throw new ActionInputError(`${where}: scenes[${seen[key]}]와 같은 씬입니다.`);
     seen[key] = at;
     return { type, name, revision };
   });
@@ -68,14 +67,14 @@ export function parseBatchInsert(args: unknown): BatchInsertInput {
   if (!text.trim()) throw new ActionInputError('text(넣을 말)가 비었습니다.');
   const position = obj.position === undefined ? 'append' : obj.position;
   if (position !== 'prepend' && position !== 'append') {
-    throw new ActionInputError("position 은 'prepend'(앞) 또는 'append'(뒤)여야 합니다.");
+    throw new ActionInputError("position은 'prepend'(앞) 또는 'append'(뒤)여야 합니다.");
   }
   const slot = obj.slot === undefined ? 'all' : obj.slot;
   if (slot !== 'all' && slot !== 'column' && slot !== 'new-column') {
-    throw new ActionInputError("slot 은 'all'·'column'·'new-column' 중 하나여야 합니다.");
+    throw new ActionInputError("slot은 'all'·'column'·'new-column' 중 하나여야 합니다.");
   }
   const column = itemInt(obj, 'column', '입력', SLOT_INDEX_MAX, slot === 'column');
-  if (slot !== 'column' && column !== undefined) throw new ActionInputError("column 은 slot 'column' 일 때만 씁니다.");
+  if (slot !== 'column' && column !== undefined) throw new ActionInputError("column은 slot 'column'일 때만 씁니다.");
   return { scenes, text, position, slot, column };
 }
 
@@ -112,7 +111,7 @@ export function prepareBatchInsert(
     const label = `「${it.name}」(${sceneKindWord(it.type)} 씬)`;
     const scene = findScene(session, it.type, it.name);
     if (!scene) {
-      problems = problems.concat([{ item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요.` }]);
+      problems = problems.concat([{ item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_read로 이름을 확인하세요.` }]);
       continue;
     }
     const current = revisionOfScene(session, scene);
@@ -139,8 +138,8 @@ export function prepareBatchInsert(
           item: '대상',
           reason:
             input.slot === 'column'
-              ? `열 ${input.column} 이 있는 씬이 없습니다(scene_read 의 names 로 읽은 slots 로 열 수를 확인하세요).`
-              : '고른 씬에 조각이 없습니다 — slot \'new-column\' 으로 새 열을 만들 수 있습니다.',
+              ? `열 ${input.column}이 있는 씬이 없습니다(scene_read의 names로 읽은 slots로 열 수를 확인하세요).`
+              : '선택한 씬에 조각이 없습니다 — slot \'new-column\'으로 새 열을 만들 수 있습니다.',
         },
       ]),
     };
@@ -201,7 +200,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: BatchInsertInput) {
         insert: insertView(input),
         counts,
         summary: writer ? writer.batchInsertSummary(counts, plan.opts.slotTarget, plan.opts.position, 'done') : '',
-        undo: writer ? { label: writer.undoLabels.batchInsert(plan.scenes.length), note: UNDO_HINT } : { label: null },
+        undo: writer ? { label: writer.undoLabels.batchInsert(plan.scenes.length) } : { label: null },
         scenes: sceneRefs(session, plan.scenes),
         styleCheck: styleReport(style),
         ...(extra.savedNow ? { savedNow: true } : {}),
@@ -228,7 +227,7 @@ export const BATCH_INSERT_DEF: ActionDef<BatchInsertInput, AgentToolResult, Agen
   name: 'prompt_insert',
   title: '일괄 삽입',
   description:
-    '여러 씬의 프롬프트 앞(position: prepend)이나 뒤(append, 기본)에 같은 말을 쉼표로 이어 넣습니다(씬마다 scene_read 의 revision). slot: all(기본) = 모든 조각, column = 그 열만(column 에 번호), new-column = 새 열을 끝에. 조합을 쓰지 않는 변형 씬은 프롬프트에 바로.',
+    '여러 씬의 프롬프트 앞(position: prepend)이나 뒤(append, 기본)에 같은 말을 쉼표로 이어 넣음. revision은 씬마다 scene_read의 것. slot: all(기본) = 모든 조각, column = 그 열만(column에 번호, 0부터), new-column = 새 열을 끝에. 조합을 쓰지 않는 변형 씬은 프롬프트에 바로.',
   kind: 'edit',
   inputSchema: {
     type: 'object',

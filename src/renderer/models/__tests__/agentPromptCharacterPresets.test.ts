@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe('prompt_search — scope character_presets', () => {
-  test('세 칸을 찾고 고치는 도구는 character_preset_write, 번호 = preset_read 의 캐릭터 프리셋 번호, all 에도 들어감, 요약', async () => {
+  test('세 칸을 찾고 고치는 도구는 character_preset_write, 번호 = preset_read의 캐릭터 프리셋 번호, all에도 들어감, 요약', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const d = await search(deps, { query: 'smile', scope: 'character_presets' });
@@ -217,7 +217,7 @@ describe('prompt_replace — scope character_presets', () => {
     expect(service.entries(s).past).toHaveLength(pastBefore + 1);
   });
 
-  test('관리 창 열림·순차 생성 중: 캐릭터 프리셋에 바꿀 곳이 있으면 거부(같은 사유 글), dry_run 은 conflicts 로, 없으면 통과', async () => {
+  test('관리 창 열림·순차 생성 중: 캐릭터 프리셋에 바꿀 곳이 있으면 거부(같은 사유 글), dry_run은 conflicts로, 없으면 통과', async () => {
     const { s, a } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -244,7 +244,7 @@ describe('prompt_replace — scope character_presets', () => {
     expect(scoped.isError).toBeFalsy();
   });
 
-  test('scope character_presets 만·확인 창 글·설명', async () => {
+  test('scope character_presets만·확인 창 글·설명', async () => {
     const { s, a, cb } = makeSession();
     const service = makeService();
     const deps = depsWith(service);

@@ -71,7 +71,7 @@ import { IMAGE_NAME_MAX_LENGTH } from './agentImageView';
 // ── 공용: 휴지통 읽기 ──
 
 export const SCENE_BIN_UNAVAILABLE =
-  '이 창에서 씬 휴지통을 읽을 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서 씬 휴지통을 읽을 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 export function sceneBinReadFailed(e: unknown): string {
   const msg = e instanceof Error && e.message ? e.message : String(e);
   return `씬 휴지통을 읽지 못해 실행하지 않았습니다(${msg}). 잠시 뒤 다시 시도하고, 계속 같으면 사용자에게 알려 주세요.`;
@@ -111,7 +111,7 @@ export interface BinListInput {
 /** scene_read 의 trash: true 갈래의 칸(type·offset·limit) — obj 는 scene_read 의 parse 가 readArgs 로 이미 읽은 입력. */
 export function parseBinListFields(obj: Record<string, unknown>): BinListInput {
   const t = obj.type;
-  if (t !== undefined && t !== 'scene' && t !== 'inpaint') throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+  if (t !== undefined && t !== 'scene' && t !== 'inpaint') throw new ActionInputError("type은 'scene' 또는 'inpaint'여야 합니다.");
   return {
     type: t as 'scene' | 'inpaint' | undefined,
     offset: optInt(obj, 'offset', 0, 0, 1_000_000),
@@ -143,7 +143,7 @@ export async function binListRead(input: BinListInput, deps: AgentReadDeps): Pro
     nextOffset,
     listRevision: binnedSceneListRevision(session, read.items),
     items,
-    note: `name 은 휴지통 안 이름(되살리면 이 이름이 됩니다 — 지울 때 휴지통에 같은 이름이 있었으면 originalName 과 다름). ${SCENE_BIN_KEEP_NOTE} 되살리려면 trash_restore 에 name 과 revision 을 그대로 넣으세요.`,
+    note: `name은 휴지통 안 이름(되살리면 이 이름이 됩니다 — 지울 때 휴지통에 같은 이름이 있었으면 originalName과 다름). ${SCENE_BIN_KEEP_NOTE} 되살리려면 trash_restore에 name과 revision을 그대로 넣으세요.`,
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);
   return result;
@@ -165,7 +165,7 @@ export interface BringBackInput {
 /** trash_restore 의 입력 — 씬 갈래(target 생략·'scene'), 프로젝트 갈래(target: 'project'), 조각 갈래(target: 'piece') */
 export type TrashRestoreInput = BringBackInput | ProjectBringBackInput | PieceBringBackInput | ImageBringBackInput | PresetBringBackInput;
 
-export const BRING_BACK_NEW_NAME_PROJECT_ONLY = "newName 은 프로젝트를 되살릴 때만 씁니다(target: 'project').";
+export const BRING_BACK_NEW_NAME_PROJECT_ONLY = "newName은 프로젝트를 되살릴 때만 씁니다(target: 'project').";
 
 /** trash_restore 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
 export function parseBringBackRequest(args: unknown): TrashRestoreInput {
@@ -210,17 +210,17 @@ export const BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 시작하지 않았습니다(되살린 씬 없음). 항목별 사유:';
 export const BRING_BACK_TWICE_REASON = '같은 휴지통 항목을 한 호출에 두 번 넣었습니다.';
 export const BRING_BACK_GONE_REASON =
-  '지금 씬 휴지통에 그 이름이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_read 의 trash: true 로 다시 읽으세요.';
+  '지금 씬 휴지통에 그 이름이 없습니다(이미 되살렸거나, 사용자가 영구 삭제·비우기를 했거나, 보존 기간이 지나 지워졌을 수 있음). scene_read의 trash: true로 다시 읽으세요.';
 export const BRING_BACK_CHANGED_REASON =
-  '휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름의 씬을 다시 지웠을 수 있음) — scene_read 의 trash: true 로 다시 읽고 새 revision 으로 정하세요.';
+  '휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름의 씬을 다시 지웠을 수 있음) — scene_read의 trash: true로 다시 읽고 새 revision으로 정하세요.';
 export const BRING_BACK_BLOCKED_REASON =
   '다른 SDStudio 창이 이 프로젝트를 쓰고 있어(다른 창 잠금) 되살리지 못했습니다. 그 창을 닫거나 그 창에서 되살리게 하세요.';
 export const BRING_BACK_SKIPPED_REASON = '앞 항목이 실패해 시작하지 않았습니다(휴지통에 그대로).';
 export const BRING_BACK_UNDO_NOTE =
-  '되살리기마다 SDStudio 의 되돌리기 한 번씩입니다(되돌리면 그 씬이 다시 휴지통으로 갑니다).';
+  '되살리기마다 SDStudio의 되돌리기 한 번씩입니다(되돌리면 그 씬이 다시 휴지통으로 갑니다).';
 
 export function bringBackTakenReason(type: 'scene' | 'inpaint', name: string): string {
-  return `같은 이름의 ${sceneKindWord(type)} 씬 「${name}」이(가) 이미 있어 되살리지 않습니다(합치지 않음) — 사용자에게 그 씬의 이름을 먼저 바꿔 달라고 하거나 scene_rename 으로 바꾼 뒤 다시 시도하세요.`;
+  return `같은 이름의 ${sceneKindWord(type)} 씬 「${name}」이(가) 이미 있어 되살리지 않습니다(합치지 않음) — 사용자에게 그 씬의 이름을 먼저 바꿔 달라고 하거나 scene_rename으로 바꾼 뒤 다시 시도하세요.`;
 }
 
 interface BringBackTarget {

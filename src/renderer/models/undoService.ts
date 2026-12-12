@@ -381,13 +381,13 @@ export const UNDO_TEXT = {
   agentImageAttachPreset: (name: string) => `에이전트: 캐릭터 프리셋 이미지 붙이기: ${name}`,
   agentReferenceAdd: (count: number) => `에이전트: 레퍼런스 추가 ${count}장`,
   // image_attach 의 edit_references 만 있는 호출(붙이는 것 없이 이미 붙은 레퍼런스의 종류·세기·켬끔 고치기)
-  agentReferenceEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스 고치기: ${name}`,
+  agentReferenceEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스 편집: ${name}`,
   agentReferenceEdit: (count: number) => `에이전트: 레퍼런스 값 변경 ${count}개`,
   // image_attach 의 바이브(2026-12-10 — add_vibes·edit_vibes). 캐릭터 프리셋에 붙이기는 위 agentImageAttachPreset 그대로
   agentVibeAdd: (count: number) => `에이전트: 바이브 추가 ${count}장`,
   agentImageAddShared: (refs: number, vibes: number) => `에이전트: 레퍼런스 ${refs}장·바이브 ${vibes}장 추가`,
-  agentVibeEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 바이브 고치기: ${name}`,
-  agentImageEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스·바이브 고치기: ${name}`,
+  agentVibeEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 바이브 편집: ${name}`,
+  agentImageEditPreset: (name: string) => `에이전트: 캐릭터 프리셋 레퍼런스·바이브 편집: ${name}`,
   agentVibeEdit: (count: number) => `에이전트: 바이브 값 변경 ${count}개`,
   agentImageValueEdit: (count: number) => `에이전트: 레퍼런스·바이브 값 변경 ${count}개`,
   // image_attach 의 빼기(2026-12-12 — remove_references·remove_vibes, 붙이는 것 없이 뺄 때). what = 레퍼런스·바이브·레퍼런스·바이브
@@ -421,7 +421,7 @@ export const UNDO_TEXT = {
   agentPresetAdd: (name: string) => `에이전트: 프리셋 추가: ${name}`,
   agentPresetDuplicate: (from: string, to: string) => `에이전트: 프리셋 복제: ${from} → ${to}`,
   agentPresetRename: (from: string, to: string) => `에이전트: 프리셋 이름 변경: ${from} → ${to}`,
-  agentPresetSelect: (name: string) => `에이전트: 프리셋 고르기: ${name}`,
+  agentPresetSelect: (name: string) => `에이전트: 프리셋 선택: ${name}`,
   // preset_manage 의 order(그 작업 종류 프리셋 이름 전부를 새 순서로) 하나만 바뀐 호출. title = 작업 종류 이름
   agentPresetOrder: (title: string) => `에이전트: 사전 세팅 순서 바꾸기(${title})`,
   // piece_edit 의 order(그 그룹 조각 이름 전부를 새 순서로) 하나만 바뀐 호출

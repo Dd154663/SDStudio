@@ -126,7 +126,7 @@ export function assignVariantAttachForAgent(
     if (it.focus && !presetSupportsFocus(scene.preset)) return { ok: false, reason: 'gone' };
     const r = it.image ? resolutionForImageSize(it.image.width, it.image.height) : undefined;
     if (it.image && !r) {
-      return { ok: false, reason: 'failed', detail: `이미지 크기 ${it.image.width}×${it.image.height} 로 해상도를 정하지 못했습니다` };
+      return { ok: false, reason: 'failed', detail: `이미지 크기 ${it.image.width}×${it.image.height}로 해상도를 정하지 못했습니다` };
     }
     scenes.push(scene);
     resolutions.push(r);

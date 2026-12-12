@@ -20,37 +20,37 @@ import type { AgentProjectOpenOutcome, AgentProjectOpenRefusal, AgentReadDeps } 
 export const PROJECT_OPEN_SCREEN_UNCHANGED = '화면은 그대로입니다(이 창의 프로젝트를 바꾸지 않았습니다).';
 
 export const PROJECT_OPEN_UNAVAILABLE =
-  `이 창에서는 프로젝트를 바꿀 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요. ${PROJECT_OPEN_SCREEN_UNCHANGED}`;
+  `이 창에서는 프로젝트를 바꿀 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요. ${PROJECT_OPEN_SCREEN_UNCHANGED}`;
 
 /** 거부 사유 → 문구(앞 문장 — 끝에 PROJECT_OPEN_SCREEN_UNCHANGED 를 붙인다) */
 const REFUSAL_TEXT: Readonly<Record<AgentProjectOpenRefusal, (name: string, detail?: string) => string>> = {
   'in-progress': () => '다른 project_open 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요.',
   'not-found': (name) =>
-    `프로젝트 「${name}」 이 작업 공간 목록에 없습니다 — project_list 로 다시 읽고 name 을 그대로 넣으세요.`,
+    `프로젝트 「${name}」이 작업 공간 목록에 없습니다 — project_list로 다시 읽고 name을 그대로 넣으세요.`,
   internal: (name) =>
-    `「${name}」 은 SDStudio 가 내부에서 쓰는 프로젝트(퀵 생성 전용)라 열지 않았습니다 — 사람의 프로젝트 목록에도 나오지 않습니다.`,
+    `「${name}」은 SDStudio가 내부에서 쓰는 프로젝트(퀵 생성 전용)라 열지 않았습니다 — 사용자의 프로젝트 목록에도 나오지 않습니다.`,
   busy: () =>
-    '그 프로젝트(또는 지금 이 창의 프로젝트)가 이름 변경·이동·삭제·불러오기 중이라 프로젝트를 바꾸지 않았습니다 — 잠시 뒤 project_list 로 다시 읽고 시도하세요.',
+    '그 프로젝트(또는 지금 이 창의 프로젝트)가 이름 변경·이동·삭제·불러오기 중이라 프로젝트를 바꾸지 않았습니다 — 잠시 뒤 project_list로 다시 읽고 시도하세요.',
   dialog: () =>
-    'SDStudio 에 확인 창(또는 선택 창)이 떠 있어 프로젝트를 바꾸지 않았습니다 — 사용자가 그 창에 답한 뒤 다시 시도하세요.',
+    'SDStudio에 확인 창(또는 선택 창)이 떠 있어 프로젝트를 바꾸지 않았습니다 — 사용자가 그 창에 답한 뒤 다시 시도하세요.',
   progress: () =>
-    'SDStudio 에 진행 창(백업·내보내기·복구 등)이 떠 있어 프로젝트를 바꾸지 않았습니다 — 그 작업이 끝난 뒤 다시 시도하세요.',
+    'SDStudio에 진행 창(백업·내보내기·복구 등)이 떠 있어 프로젝트를 바꾸지 않았습니다 — 그 작업이 끝난 뒤 다시 시도하세요.',
   'scene-editor': () =>
-    'SDStudio 에 씬 편집 창(또는 인페인트 편집 창)이 열려 있어 프로젝트를 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.',
+    'SDStudio에 씬 편집 창(또는 인페인트 편집 창)이 열려 있어 프로젝트를 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.',
   'large-editor': () =>
-    'SDStudio 에 프롬프트 「크게 편집」 창이 열려 있어 프로젝트를 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.',
+    'SDStudio에 프롬프트 「크게 편집」 창이 열려 있어 프로젝트를 바꾸지 않았습니다 — 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.',
   typing: () =>
     '글 입력 칸에 커서가 있습니다 — 사용자가 입력을 마치고 다른 곳을 눌러야 합니다. 그래서 프로젝트를 바꾸지 않았습니다.',
   cycling: () =>
-    'SDStudio 에서 사이클(순차) 생성이 진행 중이거나 일시정지돼 있어 프로젝트를 바꾸지 않았습니다(바꾸면 그 생성이 취소됩니다) — 끝난 뒤 다시 시도하세요.',
+    'SDStudio에서 사이클(순차) 생성이 진행 중이거나 일시정지돼 있어 프로젝트를 바꾸지 않았습니다(바꾸면 그 생성이 취소됩니다) — 끝난 뒤 다시 시도하세요.',
   'other-window': (name) =>
-    `프로젝트 「${name}」 은 다른 SDStudio 창에 열려 있어 이 창에서 열지 않았습니다 — 사용자에게 그 창에서 작업하거나 그 창을 닫아 달라고 알려 주세요.`,
+    `프로젝트 「${name}」은 다른 SDStudio 창에 열려 있어 이 창에서 열지 않았습니다 — 사용자에게 그 창에서 작업하거나 그 창을 닫아 달라고 알려 주세요.`,
   'lock-failed': (name, detail) =>
-    `프로젝트 「${name}」 의 잠금을 얻지 못해 열지 않았습니다${detail ? `(${detail})` : ''} — 다른 창이 막 열었을 수 있습니다. 잠시 뒤 project_list 로 확인하세요.`,
+    `프로젝트 「${name}」의 잠금을 얻지 못해 열지 않았습니다${detail ? `(${detail})` : ''} — 다른 창이 막 열었을 수 있습니다. 잠시 뒤 project_list로 확인하세요.`,
   'load-failed': (name, detail) =>
-    `프로젝트 「${name}」 을 불러오지 못해 열지 않았습니다${detail ? `(${detail})` : ''} — 저장소 문제일 수 있으니 사용자에게 알려 주세요.`,
+    `프로젝트 「${name}」을 불러오지 못해 열지 않았습니다${detail ? `(${detail})` : ''} — 저장소 문제일 수 있으니 사용자에게 알려 주세요.`,
   switched: () =>
-    '기다리는 사이 사용자가 이 창의 프로젝트를 직접 바꿔서 열지 않았습니다 — project_list 로 지금 열린 프로젝트를 확인하세요.',
+    '기다리는 사이 사용자가 이 창의 프로젝트를 직접 바꿔서 열지 않았습니다 — project_list로 지금 열린 프로젝트를 확인하세요.',
   cancelled: () => CONFIRM_CANCELLED,
 };
 
@@ -61,10 +61,10 @@ export function projectOpenRefusalText(refusal: AgentProjectOpenRefusal, name: s
 }
 
 export const PROJECT_OPEN_NOTE =
-  '이제 다른 도구들은 모두 이 프로젝트에 작용합니다. 이전 프로젝트에서 받은 revision 은 쓸 수 없습니다(새로 읽으세요). ' +
-  '이전 프로젝트에서 한 편집의 되돌리기는 그 프로젝트를 다시 연 뒤에만 됩니다. project_overview 로 이 프로젝트의 내용을 읽으세요(SDStudio 가 열면서 정리하는 값이 있을 수 있으니 열고 나서 읽으세요).';
+  '이제 다른 도구들은 모두 이 프로젝트에 작용합니다. 이전 프로젝트에서 받은 revision은 쓸 수 없습니다(새로 읽으세요). ' +
+  '이전 프로젝트에서 한 편집의 되돌리기는 그 프로젝트를 다시 연 뒤에만 됩니다. project_overview로 이 프로젝트의 내용을 읽으세요(SDStudio가 열면서 정리하는 값이 있을 수 있으니 열고 나서 읽으세요).';
 export const PROJECT_OPEN_ALREADY_NOTE =
-  '이미 이 창에 열린 프로젝트라 아무것도 하지 않았습니다. project_overview 로 내용을 읽으세요.';
+  '이미 이 창에 열린 프로젝트라 아무것도 하지 않았습니다. project_overview로 내용을 읽으세요.';
 export function projectOpenRefreshNote(reason: string): string {
   return `프로젝트는 열었지만 이미지 목록을 새로 읽지 못했습니다(${reason}) — 이미지 수가 잠시 실제와 다를 수 있습니다.`;
 }
@@ -77,7 +77,7 @@ export function parseProjectOpen(args: unknown): ProjectOpenInput {
   const obj = readArgs(args, ['name']);
   const name = obj.name;
   if (typeof name !== 'string' || name.length === 0 || name.length > PROJECT_NAME_MAX_LENGTH) {
-    throw new ActionInputError(`name 은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list 의 name 그대로).`);
+    throw new ActionInputError(`name은 1~${PROJECT_NAME_MAX_LENGTH}자의 문자열이어야 합니다(project_list의 name 그대로).`);
   }
   return { name };
 }

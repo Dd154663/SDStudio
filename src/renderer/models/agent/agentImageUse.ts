@@ -78,20 +78,20 @@ export type ImageUseInput = ImageUseCopyInput | ImageUseVariantInput;
 const COPY_KEYS = ['op', 'type', 'scene', 'names', 'to', 'to_type'];
 const VARIANT_KEYS = ['op', 'list_revision', 'type', 'workflow', 'prompt_layout', 'items'];
 
-export const IMAGE_USE_MASK_I2I = (w: string) => `${w}: mask 는 workflow: 'inpaint' 에서만 씁니다(i2i 는 마스크 없음).`;
-export const IMAGE_USE_NAME_PATH = (w: string) => `${w} 는 경로가 아닌 파일 이름만 받습니다(/ 와 \\ 없이 — scene_read 의 images 그대로).`;
+export const IMAGE_USE_MASK_I2I = (w: string) => `${w}: mask는 workflow: 'inpaint'에서만 씁니다(i2i는 마스크 없음).`;
+export const IMAGE_USE_NAME_PATH = (w: string) => `${w}는 경로가 아닌 파일 이름만 받습니다(/ 와 \\ 없이 — scene_read의 images 그대로).`;
 
 function sceneName(o: Record<string, unknown>, key: string, where: string): string {
   const v = o[key];
   if (typeof v !== 'string' || v.length === 0 || v.length > SCENE_NAME_MAX_LENGTH) {
-    throw new ActionInputError(`${where}: ${key} 는 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+    throw new ActionInputError(`${where}: ${key}는 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
   }
   return v;
 }
 
 function fileName(v: unknown, where: string): string {
   if (typeof v !== 'string' || v.length === 0 || v.length > IMAGE_NAME_MAX_LENGTH) {
-    throw new ActionInputError(`${where} 는 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
+    throw new ActionInputError(`${where}는 1~${IMAGE_NAME_MAX_LENGTH}자의 이미지 파일 이름이어야 합니다.`);
   }
   if (/[\\/]/.test(v)) throw new ActionInputError(IMAGE_USE_NAME_PATH(where));
   return v;
@@ -100,17 +100,17 @@ function fileName(v: unknown, where: string): string {
 function sceneTypeAt(obj: Record<string, unknown>, key: string): SceneType {
   const v = obj[key];
   if (v === undefined) return 'scene';
-  if (v !== 'scene' && v !== 'inpaint') throw new ActionInputError(`${key} 는 'scene' 또는 'inpaint' 여야 합니다.`);
+  if (v !== 'scene' && v !== 'inpaint') throw new ActionInputError(`${key}는 'scene' 또는 'inpaint'여야 합니다.`);
   return v;
 }
 
 export function parseImageUse(args: unknown): ImageUseInput {
   const all = readArgs(args, Array.from(new Set(COPY_KEYS.concat(VARIANT_KEYS))));
   const op = all.op;
-  if (op !== 'copy' && op !== 'new_variant') throw new ActionInputError("op 는 'copy' 또는 'new_variant' 여야 합니다.");
+  if (op !== 'copy' && op !== 'new_variant') throw new ActionInputError("op는 'copy' 또는 'new_variant'여야 합니다.");
   const allowed = op === 'copy' ? COPY_KEYS : VARIANT_KEYS;
   const stray = Object.keys(all).filter((k) => !allowed.includes(k));
-  if (stray.length > 0) throw new ActionInputError(`op ${op} 에는 ${stray.join(', ')} 를 쓰지 않습니다 — 받는 입력: ${allowed.join(', ')}`);
+  if (stray.length > 0) throw new ActionInputError(`op ${op}에는 ${stray.join(', ')}를 쓰지 않습니다 — 받는 입력: ${allowed.join(', ')}`);
   const type = sceneTypeOf(all);
   if (op === 'copy') {
     const names = itemArray(all, 'names', IMAGE_USE_NAMES_MAX).map((n, i) => fileName(n, `names[${i}]`));
@@ -120,11 +120,11 @@ export function parseImageUse(args: unknown): ImageUseInput {
   const listRevision = itemString(all, 'list_revision', 'new_variant', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
   const workflow = all.workflow;
   if (workflow !== 'i2i' && workflow !== 'inpaint') {
-    throw new ActionInputError("workflow 는 'i2i' 또는 'inpaint' 여야 합니다(이미지 미러·이미지 수정 변형 씬은 만들지 않습니다).");
+    throw new ActionInputError("workflow는 'i2i' 또는 'inpaint'여야 합니다(이미지 미러·이미지 수정 변형 씬은 만들지 않습니다).");
   }
   const lay = all.prompt_layout ?? 'single';
   if (lay !== 'single' && lay !== 'shared' && lay !== 'snapshot') {
-    throw new ActionInputError("prompt_layout 은 'single'·'shared'·'snapshot' 중 하나여야 합니다.");
+    throw new ActionInputError("prompt_layout은 'single'·'shared'·'snapshot' 중 하나여야 합니다.");
   }
   const items = itemArray(all, 'items', IMAGE_USE_ITEMS_MAX).map((raw, at): ImageUseVariantItem => {
     const w = `items[${at}]`;
@@ -140,10 +140,10 @@ export function parseImageUse(args: unknown): ImageUseInput {
 // ── 준비(동기 — 두 번 불린다) ──
 
 export const IMAGE_USE_NOT_LISTED =
-  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_read 의 images: true 로 파일 이름을 확인하세요.';
+  '지금 그 씬의 이미지 목록에 없습니다(지웠거나 이름이 다름). scene_read의 images: true로 파일 이름을 확인하세요.';
 
 function notFoundReason(session: AgentSessionView, type: SceneType): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read로 이름을 확인하세요.`;
 }
 
 function outputsOf(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView): readonly string[] {
@@ -266,9 +266,9 @@ export const IMAGE_USE_RECHECK_HEAD = '읽는 사이 상태가 바뀌어 아무�
 export const IMAGE_USE_STORE_HEAD = '첨부 파일 저장 중 오류가 나 변형 씬을 만들지 않았습니다:';
 export const IMAGE_USE_ASSIGN_HEAD = '변형 씬을 등록하지 못했습니다:';
 export const IMAGE_USE_NO_SETUP =
-  '현재 생성 설정(사전 세팅)을 찾을 수 없어 조합 모드(shared·snapshot)를 만들 수 없습니다 — 이미지생성 쪽에서 사전 세팅을 고르게 하거나 prompt_layout: single 로 부르세요.';
+  '현재 생성 설정(사전 세팅)을 찾을 수 없어 조합 모드(shared·snapshot)를 만들 수 없습니다 — 이미지생성 쪽에서 사전 세팅을 선택하게 하거나 prompt_layout: single로 부르세요.';
 export const IMAGE_USE_NO_MASK_NOTE =
-  '마스크가 없어 이대로는 생성되지 않음 — image_attach 로 영역을 주거나 사람이 편집기에서 그려야 함.';
+  '마스크가 없어 이대로는 생성되지 않음 — image_attach로 영역을 주거나 사용자가 편집기에서 그려야 함.';
 
 function readReason(out: Extract<AgentVariantReadOutcome, { ok: false }>): string {
   if (out.reason === 'no-setup') return IMAGE_USE_NO_SETUP;
@@ -398,7 +398,7 @@ function variantNotes(done: readonly VariantDone[], input: ImageUseVariantInput)
   const fromCurrent = done.some((d) => d.read.fromCurrent);
   return [
     ...(inherited && input.layout !== 'single'
-      ? ['원본이 조합 모드 변형 씬인 항목은 prompt_layout 을 쓰지 않고 그 조합을 물려받았습니다(inherited).']
+      ? ['원본이 조합 모드 변형 씬인 항목은 prompt_layout을 쓰지 않고 그 조합을 물려받았습니다(inherited).']
       : inherited
         ? ['원본이 조합 모드 변형 씬인 항목은 그 조합을 물려받았습니다(inherited).']
         : []),
@@ -506,7 +506,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageUseInput) {
 }
 
 export const IMAGE_USE_DESCRIPTION =
-  "생성 이미지로 새것을 만듭니다(되돌리기 한 번). names·name = scene_read 의 images 파일 이름. copy: scene 의 names 를 to 씬에 새 이름으로 복사(to 생략 = 같은 씬에 복제). new_variant: items 의 이미지마다 새 변형 씬(이름 = 씬 이름+번호, 해상도·프롬프트 = 그 이미지). list_revision = scene_read(type inpaint)의 listRevision. prompt_layout: single(기본)·shared·snapshot = 조합 모드(원본이 조합 변형 씬이면 승계). mask(inpaint 만): rects = 칠할 사각형 [{x,y,w,h}], 이미지 크기에 대한 0~1 비율(왼쪽 위 기준).";
+  '생성 이미지로 새것 만들기. names·name = scene_read의 images 파일 이름. copy: scene의 names를 to 씬에 새 이름으로 복사(to 생략 = 같은 씬에 복제). new_variant: items의 이미지마다 새 변형 씬(이름 = 씬 이름+번호, 해상도·프롬프트 = 그 이미지). workflow(i2i·inpaint) 필수, list_revision = scene_read(type: inpaint)의 listRevision. prompt_layout: single(기본)·shared·snapshot = 조합 모드(원본이 조합 변형 씬이면 승계). mask(workflow: inpaint만): rects = 칠할 사각형 [{x,y,w,h}], 이미지 크기에 대한 0~1 비율(왼쪽 위 기준). 있는 변형 씬의 이미지·마스크 변경은 inpaint_image.';
 
 export const IMAGE_USE_DEF: ActionDef<ImageUseInput, AgentToolResult, AgentReadDeps> = {
   name: 'image_derive',

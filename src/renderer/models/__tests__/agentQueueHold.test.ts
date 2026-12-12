@@ -162,7 +162,7 @@ describe('보류함 — 한 번에 한 건', () => {
     expect(hold.current()?.id).toBe('hold-1000-1');
   });
 
-  test('queue_edit 과 이어 붙이면 — 같은 요청은 같은 보류, 다른 초과 요청은 거절, 300 이하는 통과', async () => {
+  test('queue_edit과 이어 붙이면 — 같은 요청은 같은 보류, 다른 초과 요청은 거절, 300 이하는 통과', async () => {
     const s = sessionOf('P', [scene('큰', 310), scene('다른큰', 320), scene('작은', 3)]);
     const q = fakeQueue();
     const { deps, recorded } = makeDeps(() => s, q.port);

@@ -123,10 +123,10 @@ export interface AgentCreatedBatchNotice {
 
 export const AGENT_ACTIVITY_TEXT = {
   undoButton: '되돌리기',
-  single: (what: string) => `에이전트가 고쳤습니다 — ${what}`,
-  singleNoButton: (what: string) => `에이전트가 고쳤습니다 — ${what}. 아래 되돌리기 버튼으로 되돌릴 수 있습니다.`,
+  single: (what: string) => `에이전트가 편집했습니다 — ${what}`,
+  singleNoButton: (what: string) => `에이전트가 편집했습니다 — ${what}. 아래 되돌리기 버튼으로 되돌릴 수 있습니다.`,
   many: (count: number) =>
-    `에이전트가 ${count}건 고쳤습니다 — 환경설정 → 에이전트 → 권한의 「최근 한 일」에서 볼 수 있고, 아래 되돌리기 버튼으로 차례대로 되돌릴 수 있습니다.`,
+    `에이전트가 ${count}건 편집했습니다 — 환경설정 → 에이전트 → 권한의 「최근 한 일」에서 볼 수 있고, 아래 되돌리기 버튼으로 차례대로 되돌릴 수 있습니다.`,
   notTop:
     '그 뒤에 다른 편집이 있어 여기서는 되돌리지 않았습니다. 아래 되돌리기 버튼으로 차례대로 되돌릴 수 있습니다.',
   alreadyUndone: '이미 되돌린 편집이라 여기서는 다시 되돌리지 않았습니다.',

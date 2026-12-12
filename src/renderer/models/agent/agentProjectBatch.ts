@@ -185,10 +185,10 @@ export function projectBatchLabel(count: number, newFolder?: string): string {
 // ── 문구 ──
 
 export const PROJECT_BATCH_NOT_OPENED_NOTE =
-  '만든 프로젝트는 자동으로 열지 않았습니다(이 창의 프로젝트는 그대로) — 내용을 고치려면 project_open 으로 연 뒤 다른 도구를 쓰세요. ' +
-  '이 만들기는 되돌리기 기록이 없습니다. 지우려면 사용자가 SDStudio 에서 프로젝트를 삭제하고(휴지통에 30일 남음), 새 폴더·폴더 전용 템플릿 사본도 사용자가 지워야 합니다.';
+  '만든 프로젝트는 자동으로 열지 않았습니다(이 창의 프로젝트는 그대로) — 내용을 편집하려면 project_open으로 연 뒤 다른 도구를 쓰세요. ' +
+  '이 만들기는 되돌리기 기록이 없습니다. 지우려면 사용자가 SDStudio에서 프로젝트를 삭제하고(휴지통에 30일 남음), 새 폴더·폴더 전용 템플릿 사본도 사용자가 지워야 합니다.';
 export const PROJECT_BATCH_BASE_NOTE =
-  '베이스 템플릿에 든 캐릭터 프리셋과 씬은 쓰지 않고 축(캐릭터 프리셋·씬 템플릿)으로 대신합니다 — 사람의 「일괄 생성」과 같습니다.';
+  '베이스 템플릿에 든 캐릭터 프리셋과 씬은 쓰지 않고 축(캐릭터 프리셋·씬 템플릿)으로 대신합니다 — 사용자의 「일괄 생성」과 같습니다.';
 export const PROJECT_BATCH_NAMES_NOTE =
   '이름은 실행할 때 그때의 목록(대소문자 무시·이미 등록된 프로젝트 폴더 포함)으로 다시 정하므로 여기 보인 것과 달라질 수 있습니다(뒤에 _1·_2).';
 
@@ -214,23 +214,23 @@ export function projectBatchRefusalText(refusal: AgentBatchRefusal, detail?: str
     case 'cancelled':
       return CONFIRM_CANCELLED;
     case 'not-writable':
-      return `SDStudio 가 ${storesText(detail)}을 지금 저장할 수 없는 상태라(읽기 실패 또는 다른 창과의 쓰기 충돌) 폴더·템플릿 사본·프로젝트를 하나도 만들지 않았습니다 — 사용자에게 알려 주세요(SDStudio 를 다시 켜면 풀릴 수 있음).`;
+      return `SDStudio가 ${storesText(detail)}을 지금 저장할 수 없는 상태라(읽기 실패 또는 다른 창과의 쓰기 충돌) 폴더·템플릿 사본·프로젝트를 하나도 만들지 않았습니다 — 사용자에게 알려 주세요(SDStudio를 다시 켜면 풀릴 수 있음).`;
     case 'confirm-declined':
       return '폴더 기본 템플릿 지정 목록을 지금 저장할 수 없어 폴더·템플릿 사본·프로젝트를 하나도 만들지 않았습니다 — SDStudio 화면에 안내가 떴을 수 있으니 사용자에게 알려 주세요.';
     case 'rescan-failed':
       return `프로젝트 목록을 다시 훑지 못해(같은 이름을 확인할 수 없음) 만들지 않았습니다${d} — 저장소 문제일 수 있으니 사용자에게 알려 주세요. ${PROJECT_MAKE_NOTHING}`;
     case 'folder-exists':
-      return `새로 만들 폴더가 이제 있습니다${d}(대소문자만 다른 폴더 포함 — 다른 창이 막 만들었을 수 있음) — 이미 있는 폴더에 만들려면 newFolder 대신 folder 를 쓰세요(그 폴더 자신에 기본 템플릿이 있어야 함). ${PROJECT_MAKE_NOTHING}`;
+      return `새로 만들 폴더가 이제 있습니다${d}(대소문자만 다른 폴더 포함 — 다른 창이 막 만들었을 수 있음) — 이미 있는 폴더에 만들려면 newFolder 대신 folder를 쓰세요(그 폴더 자신에 기본 템플릿이 있어야 함). ${PROJECT_MAKE_NOTHING}`;
     case 'bad-folder':
       return `새 폴더 이름이 규칙에 맞지 않습니다${d}. ${PROJECT_MAKE_NOTHING}`;
     case 'folder-missing':
-      return `대상 폴더가 없어져 만들지 않았습니다${d} — project_list 로 다시 읽으세요. ${PROJECT_MAKE_NOTHING}`;
+      return `대상 폴더가 없어져 만들지 않았습니다${d} — project_list로 다시 읽으세요. ${PROJECT_MAKE_NOTHING}`;
     case 'template-missing':
-      return `쓸 프로젝트 템플릿을 찾지 못해 만들지 않았습니다${d} — project_list 로 다시 읽으세요. ${PROJECT_MAKE_NOTHING}`;
+      return `쓸 프로젝트 템플릿을 찾지 못해 만들지 않았습니다${d} — project_list로 다시 읽으세요. ${PROJECT_MAKE_NOTHING}`;
     case 'template-changed':
       return `대상 폴더의 기본 템플릿 지정이 준비한 뒤 바뀌어 만들지 않았습니다${d} — 다시 불러 주세요. ${PROJECT_MAKE_NOTHING}`;
     case 'unexpected':
-      return `여러 개 만들기 도중 예기치 못한 오류가 났습니다${d} — 일부 폴더·템플릿 사본·프로젝트가 이미 만들어졌을 수 있습니다. 따로 정리하지 않았으니 사용자에게 알려 주고, project_list 로 다시 확인하세요.`;
+      return `여러 개 만들기 도중 예기치 못한 오류가 났습니다${d} — 일부 폴더·템플릿 사본·프로젝트가 이미 만들어졌을 수 있습니다. 따로 정리하지 않았으니 사용자에게 알려 주고, project_list로 다시 확인하세요.`;
     default:
       return `여러 개 만들기를 하지 않았습니다. ${PROJECT_MAKE_NOTHING}`;
   }
@@ -239,7 +239,7 @@ export function projectBatchRefusalText(refusal: AgentBatchRefusal, detail?: str
 const SETUP_STEP_TEXT: Record<AgentBatchSetupStep, string> = {
   folder: '새 폴더 만들기',
   'template-copy': '폴더 전용 템플릿 사본 만들기',
-  'template-fill': '고른 템플릿의 내용을 사본에 복사하기',
+  'template-fill': '선택한 템플릿의 내용을 사본에 복사하기',
   assign: '사본을 폴더 기본 템플릿으로 지정하기',
 };
 
@@ -262,17 +262,17 @@ function stringList(obj: Record<string, unknown>, key: string, maxLength: number
   const v = obj[key];
   if (v === undefined) return [];
   if (!Array.isArray(v) || v.length > PROJECT_BATCH_AXIS_MAX) {
-    throw new ActionInputError(`${key} 는 ${what}의 배열(최대 ${PROJECT_BATCH_AXIS_MAX}개)이어야 합니다.`);
+    throw new ActionInputError(`${key}는 ${what}의 배열(최대 ${PROJECT_BATCH_AXIS_MAX}개)이어야 합니다.`);
   }
   for (const x of v) {
     if (typeof x !== 'string' || x.length === 0 || x.length > maxLength) {
-      throw new ActionInputError(`${key} 의 값은 1~${maxLength}자의 문자열이어야 합니다(${what}).`);
+      throw new ActionInputError(`${key}의 값은 1~${maxLength}자의 문자열이어야 합니다(${what}).`);
     }
   }
   const list = v as string[];
   const dup = list.filter((x, i) => list.indexOf(x) !== i);
   if (dup.length > 0) {
-    throw new ActionInputError(`${key} 에 같은 값을 두 번 넣었습니다: ${Array.from(new Set(dup)).map((x) => `「${x}」`).join(', ')}.`);
+    throw new ActionInputError(`${key}에 같은 값을 두 번 넣었습니다: ${Array.from(new Set(dup)).map((x) => `「${x}」`).join(', ')}.`);
   }
   return list.slice();
 }
@@ -281,11 +281,11 @@ function folderArg(obj: Record<string, unknown>, key: string): string | undefine
   const v = obj[key];
   if (v === undefined) return undefined;
   if (typeof v !== 'string' || v.length > PROJECT_FOLDER_MAX_LENGTH) {
-    throw new ActionInputError(`${key} 는 ${PROJECT_FOLDER_MAX_LENGTH}자 이하의 문자열이어야 합니다.`);
+    throw new ActionInputError(`${key}는 ${PROJECT_FOLDER_MAX_LENGTH}자 이하의 문자열이어야 합니다.`);
   }
   if (v.length === 0) {
     throw new ActionInputError(
-      `${key} 에 최상위(빈 글자)는 넣을 수 없습니다 — 여러 개 만들기는 폴더 기본 템플릿을 베이스로 쓰므로 폴더가 필요합니다(이미 있는 폴더는 folder, 새 폴더는 newFolder + template).`,
+      `${key}에 최상위(빈 글자)는 넣을 수 없습니다 — 여러 개 만들기는 폴더 기본 템플릿을 베이스로 쓰므로 폴더가 필요합니다(이미 있는 폴더는 folder, 새 폴더는 newFolder + template).`,
     );
   }
   return v;
@@ -302,15 +302,15 @@ export function parseProjectBatchCreate(args: unknown): ProjectBatchCreateInput 
   }
   const template = obj.template;
   if (template !== undefined && (typeof template !== 'string' || template.length === 0 || template.length > PROJECT_BATCH_ID_MAX_LENGTH)) {
-    throw new ActionInputError(`template 은 project_list 의 projectTemplates 에 있는 id(1~${PROJECT_BATCH_ID_MAX_LENGTH}자)여야 합니다.`);
+    throw new ActionInputError(`template은 project_list의 projectTemplates에 있는 id(1~${PROJECT_BATCH_ID_MAX_LENGTH}자)여야 합니다.`);
   }
   if (folder !== undefined && template !== undefined) {
     throw new ActionInputError(
-      '이미 있는 폴더(folder)에는 template 을 넣을 수 없습니다 — 그 폴더 자신의 기본 템플릿을 쓰고, 이미 있는 폴더의 기본 템플릿은 바꾸지 않습니다. 다른 템플릿으로 만들려면 newFolder + template 으로 새 폴더에 만드세요.',
+      '이미 있는 폴더(folder)에는 template을 넣을 수 없습니다 — 그 폴더 자신의 기본 템플릿을 쓰고, 이미 있는 폴더의 기본 템플릿은 바꾸지 않습니다. 다른 템플릿으로 만들려면 newFolder + template으로 새 폴더에 만드세요.',
     );
   }
   if (newFolder !== undefined && template === undefined) {
-    throw new ActionInputError('newFolder 에는 template(project_list 의 projectTemplates 의 id)이 필요합니다 — 그 템플릿의 내용으로 새 폴더의 기본 템플릿을 만듭니다.');
+    throw new ActionInputError('newFolder에는 template(project_list의 projectTemplates의 id)이 필요합니다 — 그 템플릿의 내용으로 새 폴더의 기본 템플릿을 만듭니다.');
   }
   const characterPresets = stringList(obj, 'characterPresets', PROJECT_BATCH_ID_MAX_LENGTH, '전역 캐릭터 프리셋 id');
   const sceneTemplates = stringList(obj, 'sceneTemplates', PROJECT_NAME_MAX_LENGTH, '씬 템플릿 이름');
@@ -321,7 +321,7 @@ export function parseProjectBatchCreate(args: unknown): ProjectBatchCreateInput 
   }
   const sub = obj.subfolderByCharacter;
   if (sub !== undefined && typeof sub !== 'boolean') {
-    throw new ActionInputError('subfolderByCharacter 는 true 또는 false 여야 합니다(빼면 true).');
+    throw new ActionInputError('subfolderByCharacter는 true 또는 false여야 합니다(빼면 true).');
   }
   return {
     ...(folder !== undefined ? { folder } : {}),
@@ -372,7 +372,7 @@ function readSnapshot(deps: AgentReadDeps): SnapRead {
     return { ok: false, result: toolError(`프로젝트 목록을 읽지 못해 실행하지 않았습니다(${errText(e)}). ${PROJECT_MAKE_NOTHING}`) };
   }
   if (snap.listState === 'loading') {
-    return { ok: false, result: toolError(`SDStudio 가 아직 프로젝트 목록을 처음 읽는 중입니다. 잠시 뒤 다시 부르세요. ${PROJECT_MAKE_NOTHING}`) };
+    return { ok: false, result: toolError(`SDStudio가 아직 프로젝트 목록을 처음 읽는 중입니다. 잠시 뒤 다시 부르세요. ${PROJECT_MAKE_NOTHING}`) };
   }
   return { ok: true, snap };
 }
@@ -432,7 +432,7 @@ async function prepareBatch(input: ProjectBatchCreateInput, deps: AgentReadDeps,
   }
   if (input.characterPresets.length > 0 && !info.characterPresets.loaded) {
     return no(
-      `전역 캐릭터 프리셋 목록을 읽지 못해 실행하지 않았습니다(읽기 실패 — 사용자에게 알려 주세요). characterPresets 를 빼면 씬 템플릿 축만으로 만들 수 있습니다. ${PROJECT_MAKE_NOTHING}`,
+      `전역 캐릭터 프리셋 목록을 읽지 못해 실행하지 않았습니다(읽기 실패 — 사용자에게 알려 주세요). characterPresets를 빼면 씬 템플릿 축만으로 만들 수 있습니다. ${PROJECT_MAKE_NOTHING}`,
     );
   }
 
@@ -442,10 +442,10 @@ async function prepareBatch(input: ProjectBatchCreateInput, deps: AgentReadDeps,
   if (unknownPresets.length > 0 || unknownScenes.length > 0) {
     const parts = [
       ...(unknownPresets.length > 0
-        ? [`모르는 전역 캐릭터 프리셋 id ${unknownPresets.map((x) => `「${x}」`).join(', ')} — 아래 characterPresets 의 id 를 그대로 넣으세요`]
+        ? [`모르는 전역 캐릭터 프리셋 id ${unknownPresets.map((x) => `「${x}」`).join(', ')} — 아래 characterPresets의 id를 그대로 넣으세요`]
         : []),
       ...(unknownScenes.length > 0
-        ? [`모르는 씬 템플릿 ${unknownScenes.map((x) => `「${x}」`).join(', ')} — 아래 sceneTemplates 의 이름을 그대로 넣으세요`]
+        ? [`모르는 씬 템플릿 ${unknownScenes.map((x) => `「${x}」`).join(', ')} — 아래 sceneTemplates의 이름을 그대로 넣으세요`]
         : []),
     ];
     return {
@@ -473,23 +473,23 @@ async function prepareBatch(input: ProjectBatchCreateInput, deps: AgentReadDeps,
     const ft = info.folderTemplate;
     if (!ft || !ft.assigned) {
       return no(
-        `폴더 「${input.folder}」 자신에게 기본 템플릿이 지정돼 있지 않아 만들지 않았습니다(상위 폴더의 기본 템플릿은 쓰지 않습니다) — 사용자가 SDStudio 에서 그 폴더의 기본 템플릿을 지정하거나, newFolder + template 으로 새 폴더에 만드세요. ${PROJECT_MAKE_NOTHING}`,
+        `폴더 「${input.folder}」 자신에게 기본 템플릿이 지정돼 있지 않아 만들지 않았습니다(상위 폴더의 기본 템플릿은 쓰지 않습니다) — 사용자가 SDStudio에서 그 폴더의 기본 템플릿을 지정하거나, newFolder + template으로 새 폴더에 만드세요. ${PROJECT_MAKE_NOTHING}`,
       );
     }
     if (!ft.template) {
-      return no(`폴더 「${input.folder}」 의 기본 템플릿 지정은 있지만 그 템플릿이 없어져 만들지 않았습니다 — 사용자에게 알려 주세요. ${PROJECT_MAKE_NOTHING}`);
+      return no(`폴더 「${input.folder}」의 기본 템플릿 지정은 있지만 그 템플릿이 없어져 만들지 않았습니다 — 사용자에게 알려 주세요. ${PROJECT_MAKE_NOTHING}`);
     }
     target = { kind: 'existing', folder: input.folder, template: { id: ft.template.id, name: ft.template.name } };
   } else {
     if (!info.projectTemplates.loaded) {
-      return no(`프로젝트 템플릿 목록을 읽지 못해 template 을 쓸 수 없습니다 — 사용자에게 알려 주세요. ${PROJECT_MAKE_NOTHING}`);
+      return no(`프로젝트 템플릿 목록을 읽지 못해 template을 쓸 수 없습니다 — 사용자에게 알려 주세요. ${PROJECT_MAKE_NOTHING}`);
     }
     const hit = info.projectTemplates.list.find((t) => t.id === input.template);
     if (!hit) {
       return {
         ok: false,
         result: {
-          ...toolError(`프로젝트 템플릿 id 「${input.template}」 가 없습니다 — 아래 projectTemplates 의 id 를 그대로 넣으세요. ${PROJECT_MAKE_NOTHING}`),
+          ...toolError(`프로젝트 템플릿 id 「${input.template}」가 없습니다 — 아래 projectTemplates의 id를 그대로 넣으세요. ${PROJECT_MAKE_NOTHING}`),
           structuredContent: { ok: false, changed: false, projectTemplates: info.projectTemplates.list.map((t) => ({ id: t.id, name: t.name })) },
         },
       };
@@ -561,7 +561,7 @@ async function prepareBatch(input: ProjectBatchCreateInput, deps: AgentReadDeps,
     const lines = subProblems.concat(nameProblems).map((s) => `· ${s}`);
     const hint =
       subProblems.length > 0
-        ? ' 하위 폴더 이름이 문제면 subfolderByCharacter: false 로 하위 폴더 없이 대상 폴더에 바로 만들 수 있습니다.'
+        ? ' 하위 폴더 이름이 문제면 subfolderByCharacter: false로 하위 폴더 없이 대상 폴더에 바로 만들 수 있습니다.'
         : ' 이름은 축의 이름(캐릭터 프리셋 이름·씬 템플릿 이름)에서 자동으로 정해지므로, 걸린 조합을 빼고 다시 부르세요.';
     return no(`다음 조합이 규칙에 맞지 않아 하나도 만들지 않았습니다:\n${lines.join('\n')}\n${hint.trim()} ${PROJECT_MAKE_NOTHING}`);
   }
@@ -611,7 +611,7 @@ function previewBatch(plan: BatchPlan): AgentToolResult {
     note: [
       `${PREVIEW_NOTE} ${PROJECT_MAKE_NOTHING}`,
       t.kind === 'new'
-        ? `실행하면 새 폴더 「${t.folder}」를 만들고, 폴더 전용 템플릿 사본 「${t.copyName}」(이름이 겹치면 SDStudio 가 뒤에 번호를 붙임)에 템플릿 「${t.source.name}」의 내용을 복사해 그 폴더의 기본 템플릿으로 지정한 뒤 그 안에 만듭니다.`
+        ? `실행하면 새 폴더 「${t.folder}」를 만들고, 폴더 전용 템플릿 사본 「${t.copyName}」(이름이 겹치면 SDStudio가 뒤에 번호를 붙임)에 템플릿 「${t.source.name}」의 내용을 복사해 그 폴더의 기본 템플릿으로 지정한 뒤 그 안에 만듭니다.`
         : `베이스는 폴더 「${t.folder}」의 기본 템플릿 「${t.template.name}」입니다.`,
       PROJECT_BATCH_BASE_NOTE,
       PROJECT_BATCH_NAMES_NOTE,
@@ -653,17 +653,17 @@ function reportBatch(plan: BatchPlan, outcome: AgentBatchCreateOutcome | null, d
     : [
         made < requested ? `${requested}개 중 ${made}개를 만들었습니다(일부만 만듦 — 전부 아니면 전무가 아님).` : `${made}개를 모두 만들었습니다.`,
         ...(outcome.failed.length > 0
-          ? [`실패 ${outcome.failed.length}개는 failed 에 사유가 있습니다(실패한 것이 반쯤 남았을 수 있으니 project_list 로 확인하세요 — 따로 정리하지 않았습니다).`]
+          ? [`실패 ${outcome.failed.length}개는 failed에 사유가 있습니다(실패한 것이 반쯤 남았을 수 있으니 project_list로 확인하세요 — 따로 정리하지 않았습니다).`]
           : []),
         ...(outcome.stoppedForTime
           ? [
-              `시간 여유(약 ${Math.round(PROJECT_BATCH_TIME_BUDGET_MS / 1000)}초)를 넘겨 남은 ${outcome.notStarted.length}개는 시작하지 않았습니다 — notStarted 의 characterPreset(id)·sceneTemplate 으로 다시 부르세요(남은 것이 모든 짝이 아니면 characterPreset 하나씩 나눠서)` +
-                (plan.target.kind === 'new' ? `(새 폴더는 이미 만들어졌으니 다음에는 folder: 「${plan.target.folder}」 로).` : '.'),
+              `시간 여유(약 ${Math.round(PROJECT_BATCH_TIME_BUDGET_MS / 1000)}초)를 넘겨 남은 ${outcome.notStarted.length}개는 시작하지 않았습니다 — notStarted의 characterPreset(id)·sceneTemplate으로 다시 부르세요(남은 것이 모든 짝이 아니면 characterPreset 하나씩 나눠서)` +
+                (plan.target.kind === 'new' ? `(새 폴더는 이미 만들어졌으니 다음에는 folder: 「${plan.target.folder}」로).` : '.'),
             ]
           : []),
         ...(outcome.cancelled ? [`호출이 취소되어 남은 ${outcome.notStarted.length}개는 시작하지 않았습니다(이미 만든 것은 남아 있음).`] : []),
         ...(outcome.created.some((c) => c.moveError !== undefined)
-          ? ['일부 프로젝트는 폴더로 옮기지 못해 최상위에 있습니다(created 의 moveError).']
+          ? ['일부 프로젝트는 폴더로 옮기지 못해 최상위에 있습니다(created의 moveError).']
           : []),
         PROJECT_BATCH_BASE_NOTE,
         PROJECT_BATCH_NOT_OPENED_NOTE,

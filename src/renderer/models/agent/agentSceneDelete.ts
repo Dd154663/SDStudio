@@ -82,8 +82,8 @@ export type SceneDeleteInput = SceneBinInput | ProjectBinInput | PieceBinInput |
 export const SCENE_DELETE_TARGETS = ['scene', 'project', 'piece', 'image', 'preset', 'character_preset'] as const;
 
 export const SCENE_DELETE_TARGET_BAD =
-  "target 은 'scene'·'project'·'piece'·'image'·'preset'·'character_preset' 중 하나여야 합니다(생략 = 'scene').";
-export const SCENE_DELETE_GROUP_PIECE_ONLY = "group 은 조각을 지울 때만 씁니다(target: 'piece').";
+  "target은 'scene'·'project'·'piece'·'image'·'preset'·'character_preset' 중 하나여야 합니다(생략 = 'scene').";
+export const SCENE_DELETE_GROUP_PIECE_ONLY = "group은 조각을 지울 때만 씁니다(target: 'piece').";
 
 /** delete 의 parse — target 으로 갈래를 고른다(값을 더하기 쉽게 갈래마다 따로 읽음) */
 export function parseBinRequest(args: unknown): SceneDeleteInput {
@@ -110,13 +110,13 @@ export function parseSceneBin(args: unknown): SceneBinInput {
 function sceneBinFields(obj: Record<string, unknown>): SceneBinInput {
   const typeRaw = obj.type;
   if (typeRaw !== undefined && typeRaw !== 'scene' && typeRaw !== 'inpaint') {
-    throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+    throw new ActionInputError("type은 'scene' 또는 'inpaint'여야 합니다.");
   }
   const type = (typeRaw ?? 'scene') as 'scene' | 'inpaint';
   const listRevision = itemString(obj, 'list_revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
   const names = itemArray(obj, 'names', SCENE_DELETE_MAX).map((raw, at) => {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > SCENE_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`names[${at}] 는 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+      throw new ActionInputError(`names[${at}]는 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
     }
     return raw;
   });
@@ -129,19 +129,19 @@ export const SCENE_BIN_PREPARE_HEAD =
   '조건에 맞지 않는 씬이 있어 아무것도 지우지 않았습니다(휴지통으로 보낸 씬 없음). 씬별 사유:';
 export const SCENE_BIN_TWICE_REASON = '같은 씬을 한 호출에 두 번 넣었습니다.';
 export const SCENE_BIN_QUEUE_UNKNOWN_REASON =
-  '이 창에서 예약 상태를 확인할 수 없어 지우지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서 예약 상태를 확인할 수 없어 지우지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 export const SCENE_BIN_BLOCKED_REASON =
   '다른 SDStudio 창이 이 프로젝트를 쓰고 있어(다른 창 잠금) 지우지 못했습니다. 그 창을 닫거나 그 창에서 지우게 하세요.';
 export const SCENE_BIN_GONE_REASON = '그사이 그 씬이 없어지거나 이름이 바뀌어 지우지 않았습니다. 다시 읽고 정하세요.';
 export const SCENE_BIN_SKIPPED_REASON = '앞 씬이 실패해 시작하지 않았습니다(그대로 있음).';
 export const SCENE_BIN_RESTORE_HINT =
-  '되살리려면 trash_restore 도구(결과의 trash 의 name·revision 그대로) 또는 SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추 — 이 호출이 지운 씬 전부가 한 번에 돌아옵니다)를 쓰세요.';
+  '되살리려면 trash_restore 도구(결과의 trash의 name·revision 그대로) 또는 SDStudio의 되돌리기(Ctrl+Z 또는 되돌리기 버튼 — 이 호출이 지운 씬 전부가 한 번에 돌아옵니다)를 쓰세요.';
 /** 씬 휴지통의 보존 일수(models/trash/trashTypes.SCENE_RETENTION_DAYS 와 같은 값 — 테스트가 대조) */
 export const SCENE_BIN_RETENTION_DAYS = 14;
 // 2026-12-12 — 에이전트가 넣은 것도 사람이 넣은 것과 같이 자동 정리된다(확인 창 없음).
-export const SCENE_BIN_RETENTION_NOTE = `씬 휴지통의 씬은 넣은 지 ${SCENE_BIN_RETENTION_DAYS}일이 지나면 SDStudio 가 이미지와 함께 자동으로 영구 삭제합니다(사람이 넣은 것과 같음). 그 전에는 trash_restore 로 되살릴 수 있습니다.`;
+export const SCENE_BIN_RETENTION_NOTE = `씬 휴지통의 씬은 넣은 지 ${SCENE_BIN_RETENTION_DAYS}일이 지나면 SDStudio가 이미지와 함께 자동으로 영구 삭제합니다(사용자가 넣은 것과 같음). 그 전에는 trash_restore로 되살릴 수 있습니다.`;
 export const SCENE_BIN_PARTIAL_NOTE =
-  '앞에서 휴지통으로 보낸 씬은 그대로 휴지통에 있습니다(되돌리기 한 번이나 trash_restore 로 되살릴 수 있음).';
+  '앞에서 휴지통으로 보낸 씬은 그대로 휴지통에 있습니다(되돌리기 한 번이나 trash_restore로 되살릴 수 있음).';
 export const SCENE_BIN_PREVIEW_REFUSED_NOTE =
   '실제로 부르면 거부될 씬(refused)이 하나라도 있을 때는 아무것도 지우지 않습니다 — 그 씬을 빼고 부르거나 사유를 해결한 뒤 부르세요.';
 
@@ -150,7 +150,7 @@ export function sceneBinQueueReason(count: number): string {
 }
 
 function notFoundReason(session: AgentSessionView, type: 'scene' | 'inpaint'): string {
-  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`;
+  return `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read로 이름을 확인하세요.`;
 }
 
 // ── 3. 준비(전부 검사) ──

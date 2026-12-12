@@ -78,7 +78,7 @@ const put = (name: string, mime: string) => {
   mockFiles[outputImagePath(session, scene, name)] = `data:${mime};base64,QUJD`;
 };
 
-test('한 장 보기: WebP 를 읽어 그리고, 놓기는 한 번(자기 자신을 다시 부르지 않음)', async () => {
+test('한 장 보기: WebP를 읽어 그리고, 놓기는 한 번(자기 자신을 다시 부르지 않음)', async () => {
   put('1.webp', 'image/webp');
   const res = await agentImageViewPort.renderSingle(session, { kind: 'output', scene, name: '1.webp' }, 512);
   expect(res).toEqual({ data: 'SkVQRw==', width: 350, height: 512 });

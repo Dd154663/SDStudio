@@ -255,7 +255,7 @@ describe('piece_list', () => {
     }
   });
 
-  test('전역만은 열린 프로젝트 없이도, project·all 은 프로젝트 필요', async () => {
+  test('전역만은 열린 프로젝트 없이도, project·all은 프로젝트 필요', async () => {
     makeSession();
     appStateMock.curSession = undefined;
     const g = data(await run('piece_list', { scope: 'global' }));
@@ -264,7 +264,7 @@ describe('piece_list', () => {
     expect((await run('piece_list', {})).content[0].text).toMatch(/열린 프로젝트가 없습니다/);
   });
 
-  test('크기 상한 — 자르지 않고 limit 을 줄이라는 오류, 조각 하나가 넘으면 다음 offset 안내', async () => {
+  test('크기 상한 — 자르지 않고 limit을 줄이라는 오류, 조각 하나가 넘으면 다음 offset 안내', async () => {
     const { s } = makeSession();
     s.library = new Map([
       [
@@ -278,16 +278,16 @@ describe('piece_list', () => {
     ]);
     const r = await run('piece_list', { scope: 'project', limit: 30 });
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toMatch(/limit 을 \d+ 이하로 줄여/);
+    expect(r.content[0].text).toMatch(/limit을 \d+ 이하로 줄여/);
     s.library = new Map([
       ['huge', PieceLibrary.fromJSON({ version: 1, name: 'huge', pieces: [{ name: 'h', prompt: 'y'.repeat(AGENT_RESULT_MAX_BYTES + 10) }] })],
     ]);
-    expect((await run('piece_list', { scope: 'project' })).content[0].text).toMatch(/offset 1 부터/);
+    expect((await run('piece_list', { scope: 'project' })).content[0].text).toMatch(/offset 1부터/);
   });
 });
 
-describe('씬 상세(scene_read 의 names — 옛 scene_detail) 보강 칸·scene_read 개정 번호', () => {
-  test('조합 정보·없는 조각·개정 번호(scene_read 와 같은 값)', async () => {
+describe('씬 상세(scene_read의 names — 옛 scene_detail) 보강 칸·scene_read 개정 번호', () => {
+  test('조합 정보·없는 조각·개정 번호(scene_read와 같은 값)', async () => {
     const { sc } = makeSession();
     sc.slots[0][1].prompt = 'cry, <nope.x>';
     const d = data(await run('scene_read', { names: ['S'] })).items[0];
@@ -320,7 +320,7 @@ describe('씬 상세(scene_read 의 names — 옛 scene_detail) 보강 칸·scen
   });
 });
 
-describe('프롬프트 미리보기(scene_read 의 names 하나 + preview — 옛 prompt_preview)', () => {
+describe('프롬프트 미리보기(scene_read의 names 하나 + preview — 옛 prompt_preview)', () => {
   test('생성 경로와 같은 글(상위 → 추가 → 중간 → 하위, 조각 펼침, 캐릭터, 네거티브)', async () => {
     const { s, sc, preset } = makeSession();
     const r = await run('scene_read', { names: ['S'], preview: true });
@@ -512,7 +512,7 @@ describe('목록 단위 개정 번호(A4 파트 1 — 읽기 결과에 칸 추�
 });
 
 describe('읽기 전용(실제 MobX 객체)', () => {
-  test('대조: spy 가 이 환경에서 실제 변경을 잡는다', () => {
+  test('대조: spy가 이 환경에서 실제 변경을 잡는다', () => {
     const { s, sc } = makeSession();
     const changes: string[] = [];
     const dispose = spy((ev: any) => {

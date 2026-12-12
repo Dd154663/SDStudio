@@ -436,7 +436,7 @@ function pureHarness(opts: { info?: AgentProjectTemplateInfo; outcome?: AgentPro
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 
 describe('project_create — 정의', () => {
-  test('등록 검사·종류·범위·annotations(create 의 값)', () => {
+  test('등록 검사·종류·범위·annotations(create의 값)', () => {
     expect(() => validateActionDef(PROJECT_CREATE_DEF as any)).not.toThrow();
     for (const d of [PROJECT_CREATE_DEF]) {
       expect({ kind: d.kind, scope: d.scope, humanConfirm: d.humanConfirm, recovery: d.recovery }).toEqual({
@@ -448,10 +448,7 @@ describe('project_create — 정의', () => {
       expect(annotationsForDef(d as any)).toEqual(annotationsForKind('create'));
     }
     const tools = endpointToolList(AGENT_ACTIONS as any, 'desktop').tools.map((t: any) => t.name);
-    // 그 뒤에 묶음 3 의 폴더 정리(복제는 source 인자 — 2026-12-04 통폐합 1군)
-    // 그 뒤에 생성 씬 내용 통째로 쓰기(맨 뒤)
-    // 묶음 4 — 맨 뒤에 queue_edit
-    expect(tools.slice(-14)).toEqual(['project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
+    expect(tools).toContain('project_create');
     // image_derive 를 더해 32
     expect(AGENT_ACTIONS.defs).toHaveLength(33);
     // 만들기·복제 모두 받는 평평한 스키마 — name 은 만들기에서만 필수라 required 에 두지 않는다(parse 가 본다)
@@ -487,7 +484,7 @@ describe('project_create — 정의', () => {
     }
   });
 
-  test('폴더 기본 템플릿은 template 을 뺐을 때 자동으로(상속 표시)', async () => {
+  test('폴더 기본 템플릿은 template을 뺐을 때 자동으로(상속 표시)', async () => {
     const h = pureHarness({ info: { loaded: true, templates: [], folderDefault: { id: 'f1', name: '폴더 틀', folder: '폴더' } } });
     await h.call('project_create', { name: 'C', folder: '폴더' }, 'edit-auto');
     expect(h.calls[0][1].template).toEqual({ source: 'folder-default', id: 'f1', name: '폴더 틀', folder: '폴더' });
@@ -513,7 +510,7 @@ describe('project_create — 정의', () => {
     expect(h.calls).toEqual([]);
   });
 
-  test('폴더 이동 실패는 성공 결과에 folderMoveFailed 와 사유', async () => {
+  test('폴더 이동 실패는 성공 결과에 folderMoveFailed와 사유', async () => {
     const h = pureHarness({ outcome: { ok: true, changed: true, name: 'C', folder: '', moveError: '대상 폴더가 없습니다.' } });
     const d = data(await h.call('project_create', { name: 'C', folder: '폴더' }, 'auto'));
     expect(d).toMatchObject({ created: { name: 'C', folder: '' }, folderMoveFailed: true, folderMoveError: '대상 폴더가 없습니다.' });
@@ -533,19 +530,19 @@ describe('project_create — 정의', () => {
   });
 });
 
-describe('project_create 의 인자 조합(2026-12-04 통폐합 1군)', () => {
-  test('source 없이 name 없음·source 와 folder/template 동시·source 없이 includeImages 는 입력 오류(실행기 부르지 않음)', async () => {
+describe('project_create의 인자 조합(2026-12-04 통폐합 1군)', () => {
+  test('source 없이 name 없음·source와 folder/template 동시·source 없이 includeImages는 입력 오류(실행기 부르지 않음)', async () => {
     const h = pureHarness();
     const cases: [unknown, RegExp][] = [
-      [{}, /name 은 1~300자/],
-      [{ folder: '폴더' }, /name 은 1~300자/],
-      [{ source: 'A', folder: '폴더' }, /source\(복제\)와 folder 는 함께 쓸 수 없습니다/],
-      [{ source: 'A', folder: '' }, /source\(복제\)와 folder 는 함께 쓸 수 없습니다/],
-      [{ source: 'A', template: 't1' }, /source\(복제\)와 template 은 함께 쓸 수 없습니다/],
-      [{ name: 'C', includeImages: true }, /includeImages 는 source\(복제할 프로젝트\)와 함께만/],
-      [{ name: 'C', includeImages: false }, /includeImages 는 source\(복제할 프로젝트\)와 함께만/],
-      [{ source: 'A', includeImages: 'yes' }, /includeImages 는 true 또는 false/],
-      [{ source: '' }, /source 는 1~300자/],
+      [{}, /name은 1~300자/],
+      [{ folder: '폴더' }, /name은 1~300자/],
+      [{ source: 'A', folder: '폴더' }, /source\(복제\)와 folder는 함께 쓸 수 없습니다/],
+      [{ source: 'A', folder: '' }, /source\(복제\)와 folder는 함께 쓸 수 없습니다/],
+      [{ source: 'A', template: 't1' }, /source\(복제\)와 template은 함께 쓸 수 없습니다/],
+      [{ name: 'C', includeImages: true }, /includeImages는 source\(복제할 프로젝트\)와 함께만/],
+      [{ name: 'C', includeImages: false }, /includeImages는 source\(복제할 프로젝트\)와 함께만/],
+      [{ source: 'A', includeImages: 'yes' }, /includeImages는 true 또는 false/],
+      [{ source: '' }, /source는 1~300자/],
     ];
     for (const mode of ['plan', 'auto'] as const) {
       for (const [args, re] of cases) {
@@ -557,21 +554,21 @@ describe('project_create 의 인자 조합(2026-12-04 통폐합 1군)', () => {
     expect(h.recorded).toEqual([]);
   });
 
-  test('source 가 있으면 name 은 선택(빼면 「원본 이름 복사본」), 주면 그 이름으로', async () => {
+  test('source가 있으면 name은 선택(빼면 「원본 이름 복사본」), 주면 그 이름으로', async () => {
     const h = pureHarness();
     expect(data(await h.call('project_create', { source: 'A' }, 'plan'))).toMatchObject({ wouldCreate: { name: 'A 복사본' }, nameSuggested: true });
     expect(data(await h.call('project_create', { source: 'A', name: '새 이름' }, 'plan'))).toMatchObject({ wouldCreate: { name: '새 이름' }, nameSuggested: false });
     expect(data(await h.call('project_create', { source: 'A', includeImages: false }, 'plan'))).toMatchObject({ images: false });
   });
 
-  test('옛 이름 project_duplicate 는 모르는 도구(별칭 없음)', async () => {
+  test('옛 이름 project_duplicate는 모르는 도구(별칭 없음)', async () => {
     const h = pureHarness();
     expect(await h.call('project_duplicate', { source: 'A' }, 'auto')).toEqual({ content: [{ type: 'text', text: 'Unknown tool: project_duplicate' }], isError: true });
     expect(AGENT_ACTIONS.find('project_duplicate')).toBeUndefined();
   });
 });
 
-describe('project_create 의 source(복제 — 옛 project_duplicate) — 정의', () => {
+describe('project_create의 source(복제 — 옛 project_duplicate) — 정의', () => {
   test('계획 모드 = 미리보기(이미지 미포함·제안 이름), 실행기 부르지 않음', async () => {
     const h = pureHarness();
     const d = data(await h.call('project_create', { source: 'A' }, 'plan'));

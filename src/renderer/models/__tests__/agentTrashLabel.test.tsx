@@ -109,7 +109,7 @@ describe('이미지 휴지통 — 에이전트가 넣은 이미지의 표시', (
     expect(container.querySelector('button')).toBeNull();
   });
 
-  test('결과 보기 휴지통 탭·검수 휴지통 — byAgent 로 이름표, 안내는 보통 안내 하나(소스 검사)', () => {
+  test('결과 보기 휴지통 탭·검수 휴지통 — byAgent로 이름표, 안내는 보통 안내 하나(소스 검사)', () => {
     const rv = readComponent('ResultViewer.tsx');
     expect(rv).toContain('{item.byAgent && <AgentTrashThumbBadge />}');
     expect(rv).not.toContain('imageTrashNoticeText');
@@ -122,7 +122,7 @@ describe('이미지 휴지통 — 에이전트가 넣은 이미지의 표시', (
 });
 
 describe('에이전트 전용 30일 확인 창은 걷어 냄(2026-12-12)', () => {
-  test('App 이 마운트하지 않는다(소스 검사)', () => {
+  test('App이 마운트하지 않는다(소스 검사)', () => {
     expect(readComponent('App.tsx')).not.toContain('ExpiredAgentTrashDialog');
   });
 });

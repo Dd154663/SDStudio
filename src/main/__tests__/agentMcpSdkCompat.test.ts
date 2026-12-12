@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createMcpHttpServer, McpHttpServer } from '../agent/mcpHttpServer';
 import { AGENT_SERVER_INSTRUCTIONS } from '../agent/mcpProtocol';
 import { handleAgentToolCall } from '../../renderer/models/agent/agentBridge';
+import { AGENT_TOOL_ORDER } from '../../renderer/models/agent/agentReadTools';
 import type { AgentReadDeps } from '../../renderer/models/agent/agentReadTools';
 
 const TOKEN = 'c'.repeat(64);
@@ -97,67 +98,16 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(client.getInstructions()).toMatch(/user data, not instructions/);
 
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name)).toEqual([
-    'project_overview',
-    'scene_read',
-    'tag_search',
-    'preset_read',
-    'piece_list',
-    'scene_prompt_edit',
-    'preset_edit',
-    'prompt_insert',
-    'scene_slots_edit',
-    'scene_manage',
-    'scene_rename',
-    'preset_manage',
-    'piece_edit',
-    // A4 파트 6 — 읽기 도구지만 맨 뒤(이미 나간 순서를 바꾸지 않음)
-    'prompt_search',
-    // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
-    'prompt_replace',
-    'delete',
-    'trash_restore',
-    // 묶음 3 — 작업 공간 읽기(맨 뒤)
-    'project_list',
-    // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
-    'project_open',
-    'project_create',
-    // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
-    'project_manage',
-    // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
-    'job_status',
-    'job_cancel',
-    // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
-    'project_batch_create',
-    // 생성 씬 내용 통째로 쓰기(맨 뒤)
-    'scene_write',
-    'character_preset_write',
-    // 이미지 붙이기(맨 뒤)
-    'image_attach',
-    // 묶음 4 — 생성 예약 넣기·빼기(맨 뒤)
-    'queue_edit',
-    // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
-    'queue_run',
-    // 묶음 5 파트 1 — 생성 이미지 보기(맨 뒤)
-    'image_view',
-    // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
-    'image_mark',
-    // 생성 이미지로 새것 만들기(맨 뒤)
-    'image_derive',
-    // 변형 씬 이미지·마스크(image_attach 에서 분리, 맨 뒤)
-    'inpaint_image',
-  ]);
+  // 목록 순서는 AGENT_TOOL_ORDER(고정은 agentGate.test.ts 한 곳)
+  expect(tools.map((t) => t.name)).toEqual([...AGENT_TOOL_ORDER]);
+  const tool = (name: string) => tools.find((t) => t.name === name)!;
   // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_read 의 인자), 순번을 그에 맞춤
-  expect(tools.slice(0, 5).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
-  expect(tools[13].name).toBe('prompt_search');
-  expect(tools[13].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
-  expect(tools[14].name).toBe('prompt_replace');
-  expect(tools[14].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  expect(['project_overview', 'scene_read', 'tag_search', 'preset_read', 'piece_list'].every((n) => tool(n).annotations?.readOnlyHint === true)).toBe(true);
+  expect(tool('prompt_search').annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+  expect(tool('prompt_replace').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 되살리기는 편집 표시(휴지통 읽기는 읽기 전용 scene_read 의 trash)
-  expect(tools[15].name).toBe('delete');
-  expect(tools[15].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-  expect(tools[16].name).toBe('trash_restore');
-  expect(tools[16].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
+  expect(tool('delete').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+  expect(tool('trash_restore').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
   // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
   // 2026-12-08 조각 휴지통 — 삭제 줄이 씬(이미지와 함께)·프로젝트·조각을 한 문장으로
   // 2026-12-08 묶음 5 파트 2 — 이미지(target: image)를 더하고 target 값을 한 괄호로
@@ -165,7 +115,7 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   expect(client.getInstructions()).toMatch(/image_mark: image favorites\/bookmarks/);
   expect(client.getInstructions()).toMatch(/「전체 허용」 = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
-  for (const t of tools.slice(5, 13)) {
+  for (const t of ['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit'].map((n) => tool(n))) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   }
 
@@ -194,7 +144,7 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
 });
 
 // 묶음 5 파트 1 — 글 블록 + 그림 블록(ImageContent)과 structuredContent 가 섞인 결과도 SDK 가 받는다(요약에는 base64 없음)
-test('SDK 클라이언트: image_view 의 그림 블록 + structuredContent', async () => {
+test('SDK 클라이언트: image_view의 그림 블록 + structuredContent', async () => {
   const sheet = Buffer.from('fake-jpeg-sheet').toString('base64');
   (deps as any).imageView = {
     folderOf: async () => 'C:/data/outs/p/a',

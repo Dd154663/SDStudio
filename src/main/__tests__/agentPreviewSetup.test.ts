@@ -84,7 +84,7 @@ function fakeWindow(id: number): FakeWin {
 }
 
 describe('숨김 스위치', () => {
-  test('정확히 1 일 때만', () => {
+  test('정확히 1일 때만', () => {
     expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: '1' })).toBe(true);
     expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: ' 1 ' })).toBe(true);
     expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: 'true' })).toBe(false);
@@ -93,7 +93,7 @@ describe('숨김 스위치', () => {
     expect(isAgentPreviewEnabled(undefined)).toBe(false);
   });
 
-  test('스위치 없음 — 서버를 열지 않고·파일을 만들지 않고·리스너를 걸지 않고 IPC 는 「없음」만', async () => {
+  test('스위치 없음 — 서버를 열지 않고·파일을 만들지 않고·리스너를 걸지 않고 IPC는 「없음」만', async () => {
     // 저장된 상태가 「켜짐」이어도 열지 않는다
     const file = path.join(dir, 'agent-connection.json');
     await writeConnectionRecord(file, { version: 1, enabled: true, token: generateAgentToken() });
@@ -192,7 +192,7 @@ describe('도구 호출 전달', () => {
     expect(await relay.call('tools/list', {})).toEqual({ ok: false, unavailable: NO_WINDOW_MESSAGE });
   });
 
-  test('id 로 짝 맞춤·다른 창의 응답은 무시·시간 초과', async () => {
+  test('id로 짝 맞춤·다른 창의 응답은 무시·시간 초과', async () => {
     jest.useFakeTimers();
     try {
       const sent: any[] = [];
@@ -271,7 +271,7 @@ describe('스위치 있음 — 켜기·끄기·토큰·부팅 복원', () => {
     await handle.shutdown();
   });
 
-  test('저장된 상태가 켜짐이면 부팅 때 연다, will-quit 에 닫는다', async () => {
+  test('저장된 상태가 켜짐이면 부팅 때 연다, will-quit에 닫는다', async () => {
     const file = path.join(dir, 'agent-connection.json');
     await writeConnectionRecord(file, { version: 1, enabled: true, token: generateAgentToken() });
     const { ipc, app, handle } = setup(file);
@@ -364,7 +364,7 @@ describe('공용 상수', () => {
     );
   });
 
-  test('main.ts 는 배선 한 번만(스위치 판정은 agent 모듈 안)', async () => {
+  test('main.ts는 배선 한 번만(스위치 판정은 agent 모듈 안)', async () => {
     const src = await fs.readFile(path.join(__dirname, '..', 'main.ts'), 'utf-8');
     const code = src.replace(/\/\/[^\n]*/g, '');
     expect(code.match(/setupAgentPreview\(/g)).toHaveLength(1);

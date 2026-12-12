@@ -218,7 +218,7 @@ afterEach(() => {
 });
 
 describe('prompt_replace — 두 단계와 한 묶음', () => {
-  test('dry_run: 아무것도 안 바꾸고 몇 곳·범위별 수·표본, 수는 prompt_search 의 고칠 수 있는 건수와 같음', async () => {
+  test('dry_run: 아무것도 안 바꾸고 몇 곳·범위별 수·표본, 수는 prompt_search의 고칠 수 있는 건수와 같음', async () => {
     const { s } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -278,7 +278,7 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
     const label = '에이전트: 모두 바꾸기: smile → grin (9곳)';
     expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
     expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
-    expect(d.undo).toEqual({ label, note: expect.stringContaining('되돌리기') });
+    expect(d.undo).toEqual({ label });
     // 기록·알림
     expect(recs).toHaveLength(1);
     expect(recs[0]).toMatchObject({ tool: 'prompt_replace', label, changedCount: 9 });
@@ -304,7 +304,7 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
     expect(snapshot(s)).toBe(before);
   });
 
-  test('expected_matches 가 지금 수와 다르면 아무것도 바꾸지 않고 지금 수를 답함, 없으면 입력 오류', async () => {
+  test('expected_matches가 지금 수와 다르면 아무것도 바꾸지 않고 지금 수를 답함, 없으면 입력 오류', async () => {
     const { s } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -321,7 +321,7 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('계획 모드: dry_run 이 아니어도 미리보기만(preview: true), 바뀌지 않음', async () => {
+  test('계획 모드: dry_run이 아니어도 미리보기만(preview: true), 바뀌지 않음', async () => {
     const { s } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -389,7 +389,7 @@ describe('두 일치 방식의 바꾸는 규칙', () => {
     expect(r.count).toBe(3);
   });
 
-  test('실제 칸에서 — tag 결과가 찾기의 건수와 같고 decorations 가 남음', async () => {
+  test('실제 칸에서 — tag 결과가 찾기의 건수와 같고 decorations가 남음', async () => {
     const { s, a } = makeSession();
     a.sceneCharacterUC = '1.2::Smile::, {{smile}}, [smile], smiley face, artist:smile, ##smile##, {smile|cry}, {a, smile|b}';
     const service = makeService();
@@ -418,7 +418,7 @@ describe('두 일치 방식의 바꾸는 규칙', () => {
     expect((a.sceneCharacterPrompts[0] as any).prompt).toBe('grin');
   });
 
-  test('comments 입력(A4 파트 8) — fieldReplacerOf: 생략은 처음 값 그대로, true 면 tag 도 주석 안, false 면 text 도 주석 밖만', () => {
+  test('comments 입력(A4 파트 8) — fieldReplacerOf: 생략은 처음 값 그대로, true면 tag도 주석 안, false면 text도 주석 밖만', () => {
     const t = 'smile, ##smile, old##, Smile';
     expect(fieldReplacerOf('smile', 'tag', 'grin', false)(t)).toEqual(fieldReplacerOf('smile', 'tag', 'grin')(t));
     expect(fieldReplacerOf('smile', 'text', 'grin', true)(t)).toEqual(fieldReplacerOf('smile', 'text', 'grin')(t));
@@ -426,7 +426,7 @@ describe('두 일치 방식의 바꾸는 규칙', () => {
     expect(fieldReplacerOf('smile', 'text', 'grin', false)(t).text).toBe('grin, ##smile, old##, grin');
   });
 
-  test('comments 입력 — 실제 칸에서 dry_run 의 수 = prompt_search(같은 comments)의 고칠 수 있는 건수, 바꾼 뒤 다시 찾으면 0', async () => {
+  test('comments 입력 — 실제 칸에서 dry_run의 수 = prompt_search(같은 comments)의 고칠 수 있는 건수, 바꾼 뒤 다시 찾으면 0', async () => {
     const { a } = makeSession();
     a.sceneCharacterUC = 'smile, ##smile, old##, frown';
     const service = makeService();
@@ -458,7 +458,7 @@ describe('두 일치 방식의 바꾸는 규칙', () => {
 });
 
 describe('범위', () => {
-  test('scope·type·scenes 로 좁히기, 없는 씬 이름은 거부, scenes 와 다른 scope 는 입력 오류', async () => {
+  test('scope·type·scenes로 좁히기, 없는 씬 이름은 거부, scenes와 다른 scope는 입력 오류', async () => {
     const { s, a, single, preset } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -523,7 +523,7 @@ describe('범위', () => {
 });
 
 describe('사람과의 충돌·작성 방식·겹친 태그', () => {
-  test('편집 창에 열린 씬이 대상에 있으면 전부 거부하고 걸린 대상을 모두 답함(dry_run 은 conflicts 로 알림)', async () => {
+  test('편집 창에 열린 씬이 대상에 있으면 전부 거부하고 걸린 대상을 모두 답함(dry_run은 conflicts로 알림)', async () => {
     const { s, a, single } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -548,7 +548,7 @@ describe('사람과의 충돌·작성 방식·겹친 태그', () => {
     offB();
   });
 
-  test('작성 방식 엄격: 사전에 없는 replacement 면 전부 거부, 있으면 통과', async () => {
+  test('작성 방식 엄격: 사전에 없는 replacement면 전부 거부, 있으면 통과', async () => {
     const { s } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -576,7 +576,7 @@ describe('사람과의 충돌·작성 방식·겹친 태그', () => {
 });
 
 describe('입력·설명·확인 창 글', () => {
-  test('replacement 검사 — 비움·tag 의 쉼표·장식·같은 말', async () => {
+  test('replacement 검사 — 비움·tag의 쉼표·장식·같은 말', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const bad = async (args: Record<string, unknown>) => text(await replace(deps, { query: 'smile', dry_run: true, ...args }));
@@ -593,13 +593,13 @@ describe('입력·설명·확인 창 글', () => {
   test('설명 — 범위·두 방식·두 단계·못 바꾸는 것(전부 아니면 전무·되돌리기·권한 모드는 서버 안내문)', () => {
     const d = PROMPT_REPLACE_DESCRIPTION;
     for (const phrase of [
-      '씬·프로젝트 사전 세팅·조각·캐릭터 프리셋에서',
-      '장식은 두고 이름만(replacement 는 태그 하나)',
-      '지우기는 못 함',
+      'scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋 — 전역 조각·글로벌 프리셋 제외)',
+      '장식은 두고 이름만 바꿈(replacement는 태그 하나)',
+      '지우기는 불가',
       'dry_run: true',
       'expected_matches',
       '전역 조각·글로벌 프리셋 제외',
-      'scenes = 그 씬들만',
+      'scenes를 주면 그 씬들만',
     ]) {
       expect(d).toContain(phrase);
     }

@@ -52,7 +52,6 @@ import {
   sizedPreview,
   sizedResult,
   styleReport,
-  UNDO_HINT,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
@@ -133,11 +132,11 @@ export function orderListProblem(names: readonly string[], current: readonly str
 /** order 의 names 읽기(문자열 1~maxLength 자 배열, 1~max 개) */
 export function readOrderNames(o: Record<string, unknown>, where: string, maxLength: number, max: number): string[] {
   const v = o.names;
-  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${where}: names 는 1개 이상의 이름 배열이어야 합니다.`);
-  if (v.length > max) throw new ActionInputError(`${where}: names 는 ${max}개까지입니다.`);
+  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${where}: names는 1개 이상의 이름 배열이어야 합니다.`);
+  if (v.length > max) throw new ActionInputError(`${where}: names는 ${max}개까지입니다.`);
   return v.map((n, i) => {
     if (typeof n !== 'string' || n.length === 0 || n.length > maxLength) {
-      throw new ActionInputError(`${where}: names[${i}] 는 1~${maxLength}자의 이름이어야 합니다.`);
+      throw new ActionInputError(`${where}: names[${i}]는 1~${maxLength}자의 이름이어야 합니다.`);
     }
     return n;
   });
@@ -149,10 +148,10 @@ const refOf = (group: string, name: string) => `<${group}.${name}>`;
 // ── 1. 입력 검증 ──
 
 export const NEED_LIBRARY_REVISION =
-  "op 'add_group' 이 있으면 library_revision(piece_list 의 libraryRevision)이 필요합니다.";
+  "op 'add_group'이 있으면 library_revision(piece_list의 libraryRevision)이 필요합니다.";
 
 export const TO_GLOBAL_ALONE =
-  "op 'to_global' 은 다른 종류의 op 와 한 호출에 섞을 수 없습니다(되돌리기 기록이 전역과 이 프로젝트로 나뉨) — to_global 만 따로 부르세요.";
+  "op 'to_global'은 다른 종류의 op와 한 호출에 섞을 수 없습니다(되돌리기 기록이 전역과 이 프로젝트로 나뉨) — to_global만 따로 부르세요.";
 
 export function parsePieceEdit(args: unknown): PieceEditInput {
   const obj = readArgs(args, ['library_revision', 'ops']);
@@ -166,13 +165,13 @@ export function parsePieceEdit(args: unknown): PieceEditInput {
     const o = readItemArgs(raw, w, ['op', 'group', ...OP_KEYS]);
     const op = o.op;
     if (typeof op !== 'string' || !(PIECE_EDIT_OP_NAMES as readonly string[]).includes(op)) {
-      throw new ActionInputError(`${w}: op 는 ${PIECE_EDIT_OP_NAMES.join('·')} 중 하나여야 합니다.`);
+      throw new ActionInputError(`${w}: op는 ${PIECE_EDIT_OP_NAMES.join('·')} 중 하나여야 합니다.`);
     }
     const n = op as PieceEditOpName;
     for (const k of OP_KEYS) {
-      if (OP_NEEDS[n].includes(k) && o[k] === undefined) throw new ActionInputError(`${w}: op '${n}' 에는 ${k} 가 필요합니다.`);
+      if (OP_NEEDS[n].includes(k) && o[k] === undefined) throw new ActionInputError(`${w}: op '${n}'에는 ${k}가 필요합니다.`);
       if (!OP_NEEDS[n].includes(k) && !OP_OPTIONAL[n].includes(k) && o[k] !== undefined) {
-        throw new ActionInputError(`${w}: op '${n}' 에는 ${k} 를 쓰지 않습니다.`);
+        throw new ActionInputError(`${w}: op '${n}'에는 ${k}를 쓰지 않습니다.`);
       }
     }
     const group = itemString(o, 'group', w, PIECE_GROUP_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
@@ -185,15 +184,15 @@ export function parsePieceEdit(args: unknown): PieceEditInput {
     const revisionOf = (rev: string | undefined, key: string = group, required = true) => {
       const fresh = created.includes(key);
       if (fresh && rev !== undefined) {
-        throw new ActionInputError(`${w}: 「${key}」 은 이 호출의 앞 연산(add_group 등)에서 만드는 그룹이라 revision 을 쓰지 않습니다.`);
+        throw new ActionInputError(`${w}: 「${key}」은 이 호출의 앞 연산(add_group 등)에서 만드는 그룹이라 revision을 쓰지 않습니다.`);
       }
       if (required && !fresh && rev === undefined) {
-        throw new ActionInputError(`${w}: op '${n}' 에는 그 그룹의 revision(piece_list 의 groups[].revision)이 필요합니다.`);
+        throw new ActionInputError(`${w}: op '${n}'에는 그 그룹의 revision(piece_list의 groups[].revision)이 필요합니다.`);
       }
       if (rev !== undefined) {
         const seen = revisions.find(([g]) => g === key);
         if (seen && seen[1] !== rev) {
-          throw new ActionInputError(`${w}: 같은 그룹 「${key}」 을 건드리는 연산은 같은 revision 을 씁니다(앞 연산과 다름).`);
+          throw new ActionInputError(`${w}: 같은 그룹 「${key}」을 건드리는 연산은 같은 revision을 씁니다(앞 연산과 다름).`);
         }
         if (!seen) revisions = revisions.concat([[key, rev]]);
       }
@@ -227,10 +226,10 @@ export function parsePieceEdit(args: unknown): PieceEditInput {
     const name = itemString(o, 'name', w, PIECE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
     const text = itemString(o, 'text', w, WRITE_TEXT_MAX_LENGTH);
     const multi = o.multi;
-    if (multi !== undefined && typeof multi !== 'boolean') throw new ActionInputError(`${w}: multi 는 true 또는 false 여야 합니다.`);
+    if (multi !== undefined && typeof multi !== 'boolean') throw new ActionInputError(`${w}: multi는 true 또는 false여야 합니다.`);
     const revision = itemString(o, 'revision', w, REVISION_MAX_LENGTH, { nonEmpty: true });
     if (n === 'edit_piece' && text === undefined && multi === undefined) {
-      throw new ActionInputError(`${w}: op 'edit_piece' 에는 text 또는 multi 중 하나 이상이 필요합니다.`);
+      throw new ActionInputError(`${w}: op 'edit_piece'에는 text 또는 multi 중 하나 이상이 필요합니다.`);
     }
     revisionOf(revision);
     return {
@@ -317,48 +316,48 @@ interface PieceEditPlan {
 }
 
 export const GLOBAL_GROUP_REASON = (group: string) =>
-  `「${group}」 은 이 프로젝트에 없는 전역 조각 그룹입니다 — 이 도구는 이 프로젝트의 조각만 고칩니다(전역 그룹을 이 프로젝트로 가져오려면 op import_global). 전역 조각(모든 프로젝트 공용)은 SDStudio 화면의 프롬프트조각 편집 창(「전역」)에서 고쳐 달라고 사용자에게 알려 주세요.`;
+  `「${group}」은 이 프로젝트에 없는 전역 조각 그룹입니다 — 이 도구는 이 프로젝트의 조각만 편집합니다(전역 그룹을 이 프로젝트로 가져오려면 op import_global). 전역 조각(모든 프로젝트 공용)은 SDStudio 화면의 프롬프트조각 편집 창(「전역」)에서 편집해 달라고 사용자에게 알려 주세요.`;
 
 export const GLOBAL_PIECE_REASON = (group: string, name: string) =>
-  `${refOf(group, name)} 는 이 프로젝트가 아니라 전역 조각입니다(이 프로젝트의 「${group}」 그룹에는 「${name}」 조각이 없음) — 이 도구는 이 프로젝트의 조각만 고칩니다. 전역 조각은 SDStudio 화면의 프롬프트조각 편집 창(「전역」)에서 고쳐 달라고 사용자에게 알려 주세요.`;
+  `${refOf(group, name)}는 이 프로젝트가 아니라 전역 조각입니다(이 프로젝트의 「${group}」 그룹에는 「${name}」 조각이 없음) — 이 도구는 이 프로젝트의 조각만 편집합니다. 전역 조각은 SDStudio 화면의 프롬프트조각 편집 창(「전역」)에서 편집해 달라고 사용자에게 알려 주세요.`;
 
 function groupNotFound(session: AgentSessionView, group: string): string {
-  return `「${group}」 조각 그룹이 이 프로젝트(${session.name})에 (그 연산 직전에) 없습니다. piece_list(scope project)로 그룹 이름을 확인하거나, 먼저 add_group 으로 만드세요.`;
+  return `「${group}」 조각 그룹이 이 프로젝트(${session.name})에 (그 연산 직전에) 없습니다. piece_list(scope project)로 그룹 이름을 확인하거나, 먼저 add_group으로 만드세요.`;
 }
 
 function pieceNotFound(group: string, name: string): string {
-  return `「${group}」 그룹에 「${name}」 조각이 (그 연산 직전에) 없습니다. piece_list 로 조각 이름을 확인하세요(새로 만들려면 add_piece).`;
+  return `「${group}」 그룹에 「${name}」 조각이 (그 연산 직전에) 없습니다. piece_list로 조각 이름을 확인하세요(새로 만들려면 add_piece).`;
 }
 
 export const SHADOW_GLOBAL_NOTE = (refs: readonly string[]) =>
   `${refs.join(', ')}: 같은 <그룹.이름> 의 전역 조각이 있어, 이제 프롬프트에서는 이 프로젝트의 조각이 먼저 쓰입니다 — 그 전역 조각을 쓰던 이 프로젝트의 씬은 새 조각의 글로 바뀝니다.`;
 
 export const ALSO_IN_GLOBAL_NOTE = (refs: readonly string[]) =>
-  `${refs.join(', ')}: 같은 <그룹.이름> 이 전역에도 있지만 프롬프트에서는 이 프로젝트의 것이 먼저 쓰입니다(고친 글이 쓰임 — 전역 조각은 그대로).`;
+  `${refs.join(', ')}: 같은 <그룹.이름> 이 전역에도 있지만 프롬프트에서는 이 프로젝트의 것이 먼저 쓰입니다(편집한 글이 쓰임 — 전역 조각은 그대로).`;
 
 export const PIECE_ORDER_DUPLICATE_NAMES = (group: string, dup: readonly string[]) =>
-  `「${group}」 그룹에 같은 이름의 조각이 여럿 있어(${listedNames(dup)}) 이름으로 순서를 정할 수 없습니다. SDStudio 의 프롬프트조각 편집 창에서 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
+  `「${group}」 그룹에 같은 이름의 조각이 여럿 있어(${listedNames(dup)}) 이름으로 순서를 정할 수 없습니다. SDStudio의 프롬프트조각 편집 창에서 이름을 다르게 바꾼 뒤 다시 읽고 시도하세요.`;
 
 export const PIECE_ORDER_PROBLEM = (group: string, detail: string) =>
-  `order 의 names 는 「${group}」 그룹의 조각 이름 전부를 한 번씩 넣은 새 순서여야 합니다(그 연산 직전 기준) — ${detail}. piece_list 의 순서를 고쳐서 넣으세요.`;
+  `order의 names는 「${group}」 그룹의 조각 이름 전부를 한 번씩 넣은 새 순서여야 합니다(그 연산 직전 기준) — ${detail}. piece_list의 순서를 편집해서 넣으세요.`;
 
 export const GLOBAL_PIECES_UNREADABLE =
-  '전역 조각 파일을 읽지 못한 상태라(SDStudio 가 전역 조각 쓰기를 막음) 전역과의 그룹 복사를 하지 않았습니다. 사용자에게 전역 조각 파일 상태를 확인해 달라고 알려 주세요.';
+  '전역 조각 파일을 읽지 못한 상태라(SDStudio가 전역 조각 쓰기를 막음) 전역과의 그룹 복사를 하지 않았습니다. 사용자에게 전역 조각 파일 상태를 확인해 달라고 알려 주세요.';
 
-export const GLOBAL_COPY_UNAVAILABLE = '이 SDStudio 에서는 조각 그룹을 전역으로 복사할 수 없습니다.';
+export const GLOBAL_COPY_UNAVAILABLE = '이 SDStudio에서는 조각 그룹을 전역으로 복사할 수 없습니다.';
 
 export const GLOBAL_SOURCE_MISSING = (group: string) =>
   `전역에 「${group}」 조각 그룹이 (그 연산 직전에) 없습니다. piece_list(scope global)로 그룹 이름을 확인하세요.`;
 
 export const COPY_NEED_GROUP_REVISION = (group: string) =>
-  `이 프로젝트에 같은 이름의 「${group}」 그룹이 있어 그 그룹에 없는 조각만 더합니다 — 그 그룹의 revision(piece_list 의 groups[].revision)이 필요합니다.`;
+  `이 프로젝트에 같은 이름의 「${group}」 그룹이 있어 그 그룹에 없는 조각만 더합니다 — 그 그룹의 revision(piece_list의 groups[].revision)이 필요합니다.`;
 
 export const COPY_NEED_LIBRARY_REVISION = (group: string) =>
-  `이 프로젝트에 「${group}」 그룹이 없어 새 그룹으로 복사합니다 — revision 대신 최상위 library_revision(piece_list 의 libraryRevision)이 필요합니다.`;
+  `이 프로젝트에 「${group}」 그룹이 없어 새 그룹으로 복사합니다 — revision 대신 최상위 library_revision(piece_list의 libraryRevision)이 필요합니다.`;
 
 /** import_global 뒤의 알림 — 불러온 사본이 먼저 쓰이고 전역을 고쳐도 반영되지 않음(가려짐 알림과 같은 말투) */
 export const IMPORT_GLOBAL_NOTE = (groups: readonly string[]) =>
-  `${groups.map((g) => `「${g}」`).join(', ')}: 불러온 조각은 이 프로젝트의 사본입니다 — 프롬프트에서는 같은 <그룹.이름> 의 전역 조각보다 이 프로젝트의 것이 먼저 쓰이고, 앞으로 전역 조각을 고쳐도 이 프로젝트에는 반영되지 않습니다.`;
+  `${groups.map((g) => `「${g}」`).join(', ')}: 불러온 조각은 이 프로젝트의 사본입니다 — 프롬프트에서는 같은 <그룹.이름> 의 전역 조각보다 이 프로젝트의 것이 먼저 쓰이고, 앞으로 전역 조각을 편집해도 이 프로젝트에는 반영되지 않습니다.`;
 
 /** to_global 뒤의 알림 */
 export const TO_GLOBAL_NOTE = (groups: readonly string[]) =>
@@ -392,7 +391,7 @@ export function piecesToAdd(
 }
 
 export const PIECE_TEXT_NOTE =
-  '조각의 글을 고치면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision 은 그대로입니다 — 결과는 scene_read 의 preview 로 확인할 수 있음).';
+  '조각의 글을 편집하면 그 조각을 쓰는 모든 씬의 프롬프트가 함께 바뀝니다(씬의 revision은 그대로입니다 — 결과는 scene_read의 preview로 확인할 수 있음).';
 
 /** 전역 조각 Map 에 그 그룹·조각이 있는가(piece_list 의 alsoInGlobal 과 같은 판정) */
 function globalHas(global: ReadonlyMap<string, AgentPieceLibraryView>, group: string, name?: string): boolean {
@@ -791,7 +790,7 @@ function reportPieceEdit(
     ...(plan.notes.length > 0 ? { notes: plan.notes } : {}),
     undo:
       plan.changed && deps.writer
-        ? { label: labelOf(deps, plan), note: UNDO_HINT }
+        ? { label: labelOf(deps, plan) }
         : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
     styleCheck: styleReport(style),
     ...(extra.savedNow ? { savedNow: true } : {}),
@@ -828,8 +827,9 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
 // ── 4. 행동 정의 ──
 
 export const PIECE_EDIT_DESCRIPTION =
-  '이 프로젝트의 프롬프트 조각을 고칩니다(이름 변경·전역 편집 못 함, 삭제는 delete). ops: add_group(group — 최상위 library_revision = piece_list 의 libraryRevision 필요) / add_piece(group, name, text?, multi?) / edit_piece(group, name, text·multi — text 는 통째로) / order(group, names — 그 그룹 조각 이름 전부를 새 순서로) / import_global·to_global(group, new_name? — 전역에서·전역으로 그룹 복사, 같은 이름 그룹엔 없는 조각만 더함, to_global 단독). 있던 그룹은 op 에 revision(piece_list 의 groups[].revision), 방금 만든 그룹은 생략(import_global 의 새 그룹은 library_revision). 글을 고치면 그 조각을 쓰는 모든 씬이 바뀝니다. ' +
-  PIECE_WHEN_TO_CREATE;
+  '이 프로젝트의 프롬프트 조각 편집(ops를 순서대로 적용). 있던 그룹은 op마다 revision(piece_list의 groups[].revision), 방금 만든 그룹은 생략.\nadd_group(group): 최상위 library_revision(piece_list의 libraryRevision) 필요\nadd_piece(group, name, text?, multi?)\nedit_piece(group, name, text·multi): text = 새 글 전체. 글을 바꾸면 그 조각을 쓰는 모든 씬이 바뀜\norder(group, names): 그 그룹 조각 이름 전부를 새 순서로\nimport_global·to_global(group, new_name?): 전역에서·전역으로 그룹 복사, 같은 이름 그룹에는 없는 조각만 더함. to_global은 혼자만, import_global로 새 그룹이 생기면 library_revision\n' +
+  PIECE_WHEN_TO_CREATE +
+  ' 이름 변경·전역 조각 편집은 불가, 삭제는 delete.';
 
 export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'piece_edit',

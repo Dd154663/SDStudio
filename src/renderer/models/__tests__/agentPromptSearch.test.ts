@@ -291,7 +291,7 @@ describe('prompt_search — 범위와 결과', () => {
     expect(globalStyle.revision).toBe(groups.find((g: any) => g.scope === 'global').revision);
   });
 
-  test('scope·type 으로 좁히기', async () => {
+  test('scope·type으로 좁히기', async () => {
     makeSession();
     const scenes = data(await search({ query: 'smile', scope: 'scenes' }));
     expect(Object.keys(scenes.summary)).toEqual(['scenes']);
@@ -309,7 +309,7 @@ describe('prompt_search — 범위와 결과', () => {
     ]);
   });
 
-  test('한 칸에 여러 번 = 횟수와 첫 곳의 문맥(짧게), text 와 tag 의 횟수 차이', async () => {
+  test('한 칸에 여러 번 = 횟수와 첫 곳의 문맥(짧게), text와 tag의 횟수 차이', async () => {
     const { a } = makeSession();
     a.sceneUC = `${'x'.repeat(50)}, smile, cat smile, SMILE, ${'y'.repeat(50)}`;
     const t = (await allItems({ query: 'smile', scope: 'scenes' })).find((it) => it.where.target === 'scene_negative');
@@ -354,7 +354,7 @@ describe('두 일치 방식', () => {
     expect(await tagHits('artist: Foo_Bar', 'artist:foo bar')).toBe(1);
   });
 
-  test('주석 — text 는 주석 안도 찾고 표시, tag 는 주석을 걷은 구획만(생성에 쓰이는 것)', async () => {
+  test('주석 — text는 주석 안도 찾고 표시, tag는 주석을 걷은 구획만(생성에 쓰이는 것)', async () => {
     const { a } = makeSession();
     a.sceneCharacterUC = 'smile, ##smile, frown##, frown';
     const t = (await allItems({ query: 'smile', scope: 'scenes' })).find((it) => it.where.target === 'scene_character_negative');
@@ -372,7 +372,7 @@ describe('두 일치 방식', () => {
     ).toBe(false);
   });
 
-  test('comments 입력(A4 파트 8) — 생략은 처음 값 그대로, true 면 tag 도 주석 안, false 면 text 도 주석 밖만', async () => {
+  test('comments 입력(A4 파트 8) — 생략은 처음 값 그대로, true면 tag도 주석 안, false면 text도 주석 밖만', async () => {
     const { a } = makeSession();
     a.sceneCharacterUC = 'smile, ##smile, frown##, frown';
     const field = async (args: Record<string, unknown>) =>
@@ -393,7 +393,7 @@ describe('두 일치 방식', () => {
     expect(text(bad)).toContain('comments');
   });
 
-  test('tag 의 문맥은 같은 글자가 앞의 다른 태그 안에 있어도 그 구획을 가리킨다', async () => {
+  test('tag의 문맥은 같은 글자가 앞의 다른 태그 안에 있어도 그 구획을 가리킨다', async () => {
     const { a } = makeSession();
     a.sceneCharacterUC = 'smiley face, ##smile##, smile';
     const g = (await allItems({ query: 'smile', match: 'tag', scope: 'scenes' })).find(
@@ -403,7 +403,7 @@ describe('두 일치 방식', () => {
     expect(g.context).toEqual({ before: 'smiley face, ##smile##, ', match: 'smile', after: '' });
   });
 
-  test('조각 참조 — text 는 글자 그대로, tag 는 참조만 있는 구획(장식은 벗김)', async () => {
+  test('조각 참조 — text는 글자 그대로, tag는 참조만 있는 구획(장식은 벗김)', async () => {
     const { a, b } = makeSession();
     b.slots[0][0].prompt = '1.2::<style.main>::, <style.main2>';
     a.sceneCharacterUC = '<style.main> smile';
@@ -423,7 +423,7 @@ describe('두 일치 방식', () => {
 });
 
 describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
-  test('offset·limit·nextOffset(scene_read 와 같은 방식)', async () => {
+  test('offset·limit·nextOffset(scene_read와 같은 방식)', async () => {
     makeSession();
     const all = await allItems({ query: 'smile' });
     const first = data(await search({ query: 'smile', limit: 5 }));
@@ -440,7 +440,7 @@ describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
     expect(beyond.total).toBe(17);
   });
 
-  test('결과가 상한을 넘으면 자르지 않고 limit 을 줄이라는 오류', async () => {
+  test('결과가 상한을 넘으면 자르지 않고 limit을 줄이라는 오류', async () => {
     const { s } = makeSession();
     for (let i = 0; i < 100; i++) {
       const sc = new Scene();
@@ -450,7 +450,7 @@ describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
     }
     const big = await search({ query: 'needle', limit: 100 });
     expect(big.isError).toBe(true);
-    expect(text(big)).toMatch(/limit 을 \d+ 이하로 줄여 같은 offset\(0\)부터/);
+    expect(text(big)).toMatch(/limit을 \d+ 이하로 줄여 같은 offset\(0\)부터/);
     const ok = await search({ query: 'needle', limit: 20 });
     expect(ok.isError).toBeFalsy();
     expect(data(ok).total).toBe(100);
@@ -499,8 +499,8 @@ describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
   });
 });
 
-describe('찾는 범위 = scene_prompt_edit 가 고칠 수 있는 칸(한 벌)', () => {
-  test('target 목록에서 자동으로: 글 칸 target 은 모두 덮이고(생성·변형 합쳐), 찾은 자리는 모두 scene_prompt_edit(계획 모드)가 받는다', async () => {
+describe('찾는 범위 = scene_prompt_edit가 고칠 수 있는 칸(한 벌)', () => {
+  test('target 목록에서 자동으로: 글 칸 target은 모두 덮이고(생성·변형 합쳐), 찾은 자리는 모두 scene_prompt_edit(계획 모드)가 받는다', async () => {
     const { s, a, mirror, single } = makeSession();
     // 모든 글 칸에 같은 표식
     const N = 'needle';
@@ -555,7 +555,7 @@ describe('찾는 범위 = scene_prompt_edit 가 고칠 수 있는 칸(한 벌)',
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('빈 조합: 생성 씬([[]]·[])은 조각 자리가 없고, 조합 변형의 빈 조합은 preset.prompt 를 첫 조각(0,0)으로', async () => {
+  test('빈 조합: 생성 씬([[]]·[])은 조각 자리가 없고, 조합 변형의 빈 조합은 preset.prompt를 첫 조각(0,0)으로', async () => {
     const { s, mirror, empty } = makeSession();
     empty.sceneUC = 'zz';
     mirror.slots = [];
@@ -626,7 +626,7 @@ describe('왕복 — 찾은 자리·번호를 그대로 쓰기 도구에', () =>
     expect(s.extraPrompt).toBe('day');
   });
 
-  test('프로젝트 조각(piece_edit) — 전역·가려진 조각은 tool 이 null', async () => {
+  test('프로젝트 조각(piece_edit) — 전역·가려진 조각은 tool이 null', async () => {
     const { s } = makeSession();
     const deps = depsWith(makeService());
     const items = await allItems({ query: 'smile', scope: 'pieces' }, deps);
@@ -705,11 +705,11 @@ describe('읽기 전용·비용', () => {
 describe('설명', () => {
   test('범위·두 방식·쓰기 도구에 넣는 법·tag_search 와의 차이(쪽 나누기는 서버 안내문)', () => {
     const d = PROMPT_SEARCH_DESCRIPTION;
-    expect(d).toContain('프롬프트 칸(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋)');
+    expect(d).toContain('scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋)');
     expect(d).toContain('text(기본) = 부분 일치');
     expect(d).toContain('tag = 쉼표로 나눈 구획이 통째로 같음');
     expect(d).toContain('tag_search');
-    expect(d).toContain('where·revision 은 쓰기 도구 입력 그대로');
+    expect(d).toContain('where·revision은 쓰기 도구 입력에 그대로 사용');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_read, preset_read, piece_list, tag_search, prompt_search');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('continue from nextOffset');

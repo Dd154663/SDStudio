@@ -219,7 +219,7 @@ afterEach(() => {
 describe('image_attach — 입력 검증', () => {
   test('거부: 둘 다 없음·대표 이미지만 공용·빈 배열·9장·긴 경로·같은 경로 두 번(대소문자·구분자 무시)·모르는 키', () => {
     expect(() => parseImageAttach({ revision: 'r' })).toThrow('하나 이상');
-    expect(() => parseImageAttach({ revision: 'r', representative_image: 'C:\\a.png' })).toThrow('character_preset 과 함께');
+    expect(() => parseImageAttach({ revision: 'r', representative_image: 'C:\\a.png' })).toThrow('character_preset과 함께');
     expect(() => parseImageAttach({ revision: 'r', add_references: [] })).toThrow('1개 이상');
     expect(() => parseImageAttach({ revision: 'r', add_references: Array.from({ length: 9 }, (_, i) => `C:\\${i}.png`) })).toThrow('8개까지');
     expect(() => parseImageAttach({ revision: 'r', add_references: ['C:\\' + 'a'.repeat(1000) + '.png'] })).toThrow('1~1000자');
@@ -227,7 +227,7 @@ describe('image_attach — 입력 검증', () => {
     expect(() => parseImageAttach({ revision: 'r', add_references: [3] })).toThrow('{ path, referenceType?, strength? }');
     expect(() => parseImageAttach({ revision: 'r', add_references: [{}] })).toThrow('add_references[0].path');
     // type 은 생성 이미지의 씬 종류(2026-12-10) — 경로와 함께 주면 referenceType 으로 안내
-    expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', type: 'style' }] })).toThrow('referenceType 에 넣으세요');
+    expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', type: 'style' }] })).toThrow('referenceType에 넣으세요');
     expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', kind: 'style' }] })).toThrow('모르는 칸 「kind」');
     expect(() => parseImageAttach({ revision: 'r', add_references: [{ path: 'C:\\a.png', referenceType: '의상' }] })).toThrow(
       'character·style·character&style·costume',
@@ -278,13 +278,9 @@ describe('image_attach — 입력 검증', () => {
     ).toEqual([{ path: 'c:/pics/A.PNG' }, { path: 'C:\\Pics\\a.png', referenceType: 'costume' }]);
   });
 
-  test('정의: 이름·종류·되돌리기·예외 없음·스키마·설명 길이·상한이 main 의 천장과 같음', () => {
+  test('정의: 이름·종류·되돌리기·예외 없음·스키마·설명 길이·상한이 main의 천장과 같음', () => {
     expect(IMAGE_ATTACH_DEF).toMatchObject({ name: 'image_attach', title: '이미지 붙이기', kind: 'edit', humanConfirm: false, recovery: 'undo' });
     expect((IMAGE_ATTACH_DEF as any).exception).toBeUndefined();
-    // 묶음 4 — 맨 뒤에 queue_edit
-    // 뒤에 도구가 더 붙어도(image_derive 등) image_attach 바로 뒤는 queue_edit
-    const names = AGENT_ACTIONS.defs.map((d) => d.name);
-    expect(names[names.indexOf('image_attach') + 1]).toBe('queue_edit');
     const schema = IMAGE_ATTACH_DEF.inputSchema as any;
     expect(schema.additionalProperties).toBe(false);
     // 변형 씬 갈래를 inpaint_image 로 떼어 낸 뒤(2026-12-12) revision 은 다시 스키마의 최상위 필수
@@ -320,7 +316,7 @@ describe('image_attach — 입력 검증', () => {
     expect(Object.keys(schema.properties.edit_vibes.items.properties)).toEqual(['index', 'strength', 'info']);
     for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(item.properties.referenceType.enum).toEqual(['character', 'style', 'character&style', 'costume']);
-    for (const phrase of ['원본은 그대로', '절대 경로', 'PNG·JPEG·WebP', '20MB', '{scene, name, type?}', 'scene_read 의 images', 'preset_read(characterPresets: true)', '공용 설정', '뒤에 더하고', '대표 이미지를 바꿈', 'edit_references(종류·세기·켬끔)', 'edit_vibes(세기·정보 추출)', 'remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음)']) {
+    for (const phrase of ['원본은 그대로', '절대 경로', 'PNG·JPEG·WebP', '20MB', '{scene, name, type?}', 'scene_read의 images', 'preset_read(characterPresets: true)', '공용 설정', '뒤에 더하고', '대표 이미지 교체', 'edit_references(종류·강도·켬끔)', 'edit_vibes(강도·정보 추출)', 'remove_references·remove_vibes는 목록에서만 뺌(파일은 남음)']) {
       expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     }
     expect(IMAGE_ATTACH_MAX_BYTES).toBe(EXTERNAL_IMAGE_MAX_BYTES_CEILING);
@@ -383,7 +379,7 @@ describe('image_attach — 캐릭터 프리셋', () => {
     expect(json(s)).toBe(after);
   });
 
-  test('적용 중인 프리셋이면 notes 에 적용분 안내, 모델이 레퍼런스를 받지 않아도 프리셋 안 레퍼런스는 막지 않음', async () => {
+  test('적용 중인 프리셋이면 notes에 적용분 안내, 모델이 레퍼런스를 받지 않아도 프리셋 안 레퍼런스는 막지 않음', async () => {
     const { s, a } = makeSession();
     appStateMock.applyCharacterPresetToSession(s, 'SDImageGen', a, 'character');
     const service = makeService();
@@ -483,7 +479,7 @@ describe('image_attach — 캐릭터 프리셋', () => {
     const service = makeService();
     const one = depsWith(service, {
       read: async (p) => {
-        b.characterPrompt = '사람이 고침';
+        b.characterPrompt = '사용자가 고침';
         return okRead(p);
       },
     });
@@ -570,7 +566,7 @@ describe('image_attach — 공용 설정 레퍼런스', () => {
     const service = makeService();
     const before = json(s);
     for (const [model, phrase] of [
-      [V5M, 'V5 Full(High)·Curated 에서만'],
+      [V5M, 'V5 Full(High)·Curated에서만'],
       [V4, 'V4 계열'],
     ] as const) {
       const { deps, reads } = depsWith(service, { model });
@@ -643,7 +639,7 @@ describe('image_attach — 공용 설정 레퍼런스', () => {
     });
     expect(strong.isError).toBe(true);
     expect(text(strong)).toContain('add_references[1].strength');
-    expect(text(strong)).toContain('세기 상한 2 를 넘습니다');
+    expect(text(strong)).toContain('강도 상한 2를 넘습니다');
     // 상한 그대로는 통과
     const edge = await call(deps, { revision: await presetRev(deps), add_references: [{ path: 'C:\\r.png', strength: 2 }] }, 'plan');
     expect(edge.isError).toBeFalsy();
@@ -689,7 +685,7 @@ describe('image_attach — edit_references 입력', () => {
     expect(p([{ index: 0, fidelity: 1 }])).toThrow('모르는 칸 「fidelity」');
     for (const bad of [-1, 1.5, '0', undefined]) expect(p([{ index: bad, enabled: true }])).toThrow('0 이상의 정수');
     expect(p([{ index: 0, enabled: 'yes' }])).toThrow('true·false');
-    expect(p([{ index: 0 }])).toThrow('고칠 칸이 없습니다');
+    expect(p([{ index: 0 }])).toThrow('편집할 칸이 없습니다');
     expect(p([{ index: 0, strength: -0.5 }])).toThrow('0 이상의 수');
     expect(p([{ index: 0, referenceType: '의상' }])).toThrow('character·style·character&style·costume');
     expect(p([{ index: 1, enabled: true }, { index: 1, strength: 1 }])).toThrow('같은 index(1)를 두 번');
@@ -728,7 +724,7 @@ describe('image_attach — edit_references 적용', () => {
     expect(ref).toMatchObject({ path: 'ref_a.png', referenceType: 'style', strength: 3.2, enabled: true });
     expect(ref.preferSameOutfit).toBeUndefined();
     const label = UNDO_TEXT.agentReferenceEditPreset('A');
-    expect(label).toBe('에이전트: 캐릭터 프리셋 레퍼런스 고치기: A');
+    expect(label).toBe('에이전트: 캐릭터 프리셋 레퍼런스 편집: A');
     expect(service.entries(s).past.map((x) => x.label)).toEqual([label]);
     expect(data(r)).toMatchObject({
       ok: true,
@@ -749,7 +745,7 @@ describe('image_attach — edit_references 적용', () => {
     expect(s.characterPresets.get('A')!.characterReferences[0].preferSameOutfit).toBe(true);
   });
 
-  test('공용 설정: 고치기 + 붙이기가 한 호출 = 되돌리기 1항목, index 는 더하기 전 목록, fromPreset 항목의 세기는 고침', async () => {
+  test('공용 설정: 고치기 + 붙이기가 한 호출 = 되돌리기 1항목, index는 더하기 전 목록, fromPreset 항목의 세기는 고침', async () => {
     const { s } = makeSession();
     const service = makeService();
     const { deps } = depsWith(service);
@@ -819,11 +815,11 @@ describe('image_attach — edit_references 적용', () => {
     const t = text(r);
     expect(t).toContain(ALL_OR_NOTHING_HEAD);
     expect(t).toContain('edit_references[0].enabled');
-    expect(t).toContain('character_preset_write 의 unapply');
+    expect(t).toContain('character_preset_write의 unapply');
     expect(t).toContain('edit_references[0].referenceType');
     expect(t).toContain('의상(costume) 레퍼런스를 받지 않습니다');
     expect(t).toContain('edit_references[0].strength');
-    expect(t).toContain('세기 상한 2 를 넘습니다');
+    expect(t).toContain('강도 상한 2를 넘습니다');
     expect(t).toContain('edit_references[1].index');
     expect(t).toContain('지금 1개(0~0)');
     // 캐릭터 프리셋의 빈 목록

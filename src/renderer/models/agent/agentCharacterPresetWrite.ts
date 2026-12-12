@@ -50,7 +50,6 @@ import {
   sizedPreview,
   sizedResult,
   styleReport,
-  UNDO_HINT,
   WRITE_TEXT_MAX_LENGTH,
 } from './agentWriteShared';
 import type {
@@ -99,14 +98,14 @@ const fieldMax = (f: AgentCharacterPresetTextField) =>
 // ── 문구 ──
 
 export const CHARACTER_PRESET_MANAGER_OPEN =
-  'SDStudio 에서 캐릭터 프리셋 관리 창이 열려 있어 고치지 않았습니다(창의 편집 폼이 저장할 때 에이전트가 고친 것을 덮을 수 있음). 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.';
+  'SDStudio에서 캐릭터 프리셋 관리 창이 열려 있어 편집하지 않았습니다(창의 편집 폼이 저장할 때 에이전트가 편집한 것을 덮을 수 있음). 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.';
 export const CHARACTER_PRESET_CYCLING =
-  'SDStudio 에서 캐릭터 프리셋 순차 생성이 도는 중이라(일시정지 포함) 캐릭터 프리셋을 고치지 않았습니다(도는 동안 적용 상태를 바꿔 끼우고, 끝날 때 시작 전으로 되돌립니다). 순차 생성이 끝난 뒤 다시 읽고 시도하세요.';
+  'SDStudio에서 캐릭터 프리셋 순차 생성이 도는 중이라(일시정지 포함) 캐릭터 프리셋을 편집하지 않았습니다(도는 동안 적용 상태를 바꿔 끼우고, 끝날 때 시작 전으로 되돌립니다). 순차 생성이 끝난 뒤 다시 읽고 시도하세요.';
 export const CHARACTER_PRESET_NO_WORKFLOW =
-  '지금 고른 작업 종류가 없어 적용·해제하지 않았습니다 — SDStudio 에서 사전 세팅 편집기를 한 번 열면 작업 종류가 정해집니다.';
+  '지금 선택한 작업 종류가 없어 적용·해제하지 않았습니다 — SDStudio에서 사전 세팅 편집기를 한 번 열면 작업 종류가 정해집니다.';
 export const CHARACTER_PRESET_INTEGER_NAME =
   '숫자만으로 된 이름(정수 꼴 — 「1」·「12」 등)은 쓰지 않습니다. 프로젝트를 저장할 때 이 이름이 객체 키가 되는데 정수 꼴 키는 늘 맨 앞으로 몰려, 다시 열면 순서가 바뀝니다. 글자를 섞어 주세요(예: 「1번」).';
-export const CHARACTER_PRESET_APPLIED_NOTE = '적용 중인 프리셋입니다 — 반영하려면 apply 에 넣어 다시 부르세요';
+export const CHARACTER_PRESET_APPLIED_NOTE = '적용 중인 프리셋입니다 — 반영하려면 apply에 넣어 다시 부르세요';
 export const CHARACTER_PRESET_EMPTY_APPLY_NOTE =
   '캐릭터 프롬프트·캐릭터 네거티브·바이브·레퍼런스가 모두 비어 있어 적용해도 실리는 항목이 없습니다(적용 중으로 표시되지 않음)';
 
@@ -127,7 +126,7 @@ export function characterPresetOrderProblem(names: readonly string[], current: r
     ...(unknown.length > 0 ? [`없는 이름: ${listed(unknown)}`] : []),
     ...(missing.length > 0 ? [`빠진 이름: ${listed(missing)}`] : []),
   ];
-  return `order 는 캐릭터 프리셋 이름 전부(같은 호출에서 만들거나 바꾼 이름 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. preset_read(characterPresets: true)의 순서를 고쳐서 넣으세요.`;
+  return `order는 캐릭터 프리셋 이름 전부(같은 호출에서 만들거나 바꾼 이름 포함)를 한 번씩 넣은 순서여야 합니다 — ${parts.join(' / ')}. preset_read(characterPresets: true)의 순서를 편집해서 넣으세요.`;
 }
 
 /** 새 이름 검사(만들기·이름 변경). self = 이름을 바꾸는 그 프리셋(자기 자신과는 겹침으로 보지 않음). 통과면 null. */
@@ -141,7 +140,7 @@ export function characterPresetNameProblem(
   if (/^(0|[1-9][0-9]*)$/.test(name)) return CHARACTER_PRESET_INTEGER_NAME;
   const lower = name.toLowerCase();
   const caseOnly = list.find((x) => x !== self && x.name !== name && x.name.toLowerCase() === lower);
-  if (caseOnly) return `대소문자만 다른 캐릭터 프리셋 「${caseOnly.name}」 이 이미 있습니다 — 헷갈리지 않게 다른 이름을 쓰세요.`;
+  if (caseOnly) return `대소문자만 다른 캐릭터 프리셋 「${caseOnly.name}」이 이미 있습니다 — 헷갈리지 않게 다른 이름을 쓰세요.`;
   return validateName(name, {
     kind: 'characterPreset',
     // 대소문자만 다른 이름도 겹침(화면의 저장은 같은 이름만 막지만, 에이전트는 헷갈리는 이름을 만들지 않는다)
@@ -299,7 +298,7 @@ export function characterPresetsDetail(session: AgentSessionView): AgentToolResu
     ...(notIncluded.length > 0
       ? {
           notIncluded,
-          note: `결과가 커서 프리셋 ${notIncluded.length}개의 내용은 싣지 않았습니다(notIncluded — 이름만). revision 은 목록 전체 기준이라 그대로 쓸 수 있습니다.`,
+          note: `결과가 커서 프리셋 ${notIncluded.length}개의 내용은 싣지 않았습니다(notIncluded — 이름만). revision은 목록 전체 기준이라 그대로 쓸 수 있습니다.`,
         }
       : {}),
   }).result;
@@ -330,18 +329,18 @@ export const CHARACTER_PRESET_IMPORT_MAX = 20;
 /** import_global 의 id 글자 수 상한 */
 export const CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH = 200;
 export const CHARACTER_PRESET_IMPORT_ALONE =
-  'import_global 은 혼자 씁니다 — presets·order·apply·unapply 는 빼고, 불러온 뒤 결과의 imported[].name(프로젝트 안 이름)으로 다시 부르세요.';
+  'import_global은 혼자 씁니다 — presets·order·apply·unapply는 빼고, 불러온 뒤 결과의 imported[].name(프로젝트 안 이름)으로 다시 부르세요.';
 
 const ITEM_KEYS = ['name', 'new_name', 'copy_from', ...CHARACTER_PRESET_TEXT_FIELDS];
 
 function nameList(obj: Record<string, unknown>, key: string, max: number): string[] | undefined {
   const v = obj[key];
   if (v === undefined) return undefined;
-  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${key} 는 이름 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).`);
-  if (v.length > max) throw new ActionInputError(`${key} 는 한 번에 ${max}개까지입니다.`);
+  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${key}는 이름 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).`);
+  if (v.length > max) throw new ActionInputError(`${key}는 한 번에 ${max}개까지입니다.`);
   return v.map((n: unknown, i: number) => {
     if (typeof n !== 'string' || n.length === 0 || n.length > CHARACTER_PRESET_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`${key}[${i}] 는 1~${CHARACTER_PRESET_NAME_MAX_LENGTH}자의 프리셋 이름이어야 합니다.`);
+      throw new ActionInputError(`${key}[${i}]는 1~${CHARACTER_PRESET_NAME_MAX_LENGTH}자의 프리셋 이름이어야 합니다.`);
     }
     return n;
   });
@@ -353,17 +352,17 @@ export function parseCharacterPresetWrite(args: unknown): CharacterPresetWriteIn
   if (obj.import_global !== undefined) {
     const raw = obj.import_global;
     if (!Array.isArray(raw) || raw.length === 0) {
-      throw new ActionInputError('import_global 은 글로벌 캐릭터 프리셋 id 1개 이상의 배열이어야 합니다(project_list 의 characterPresets 의 id).');
+      throw new ActionInputError('import_global은 글로벌 캐릭터 프리셋 id 1개 이상의 배열이어야 합니다(project_list의 characterPresets의 id).');
     }
-    if (raw.length > CHARACTER_PRESET_IMPORT_MAX) throw new ActionInputError(`import_global 은 한 번에 ${CHARACTER_PRESET_IMPORT_MAX}개까지입니다. 나눠서 부르세요.`);
+    if (raw.length > CHARACTER_PRESET_IMPORT_MAX) throw new ActionInputError(`import_global은 한 번에 ${CHARACTER_PRESET_IMPORT_MAX}개까지입니다. 나눠서 부르세요.`);
     const globalIds = raw.map((v: unknown, i: number) => {
       if (typeof v !== 'string' || v.length === 0 || v.length > CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH) {
-        throw new ActionInputError(`import_global[${i}] 는 project_list 의 characterPresets 에 있는 id(1~${CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH}자)여야 합니다.`);
+        throw new ActionInputError(`import_global[${i}]는 project_list의 characterPresets에 있는 id(1~${CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH}자)여야 합니다.`);
       }
       return v;
     });
     const dup = globalIds.find((v, i) => globalIds.indexOf(v) !== i);
-    if (dup !== undefined) throw new ActionInputError(`import_global 에 「${dup}」 를 두 번 넣었습니다.`);
+    if (dup !== undefined) throw new ActionInputError(`import_global에 「${dup}」를 두 번 넣었습니다.`);
     if (obj.presets !== undefined || obj.order !== undefined || obj.apply !== undefined || obj.unapply !== undefined) {
       throw new ActionInputError(CHARACTER_PRESET_IMPORT_ALONE);
     }
@@ -372,9 +371,9 @@ export function parseCharacterPresetWrite(args: unknown): CharacterPresetWriteIn
   let presets: CharacterPresetItemInput[] = [];
   if (obj.presets !== undefined) {
     const list = obj.presets;
-    if (!Array.isArray(list) || list.length === 0) throw new ActionInputError('presets 는 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).');
+    if (!Array.isArray(list) || list.length === 0) throw new ActionInputError('presets는 1개 이상의 배열이어야 합니다(필요 없으면 빼세요).');
     if (list.length > CHARACTER_PRESET_ITEMS_MAX) {
-      throw new ActionInputError(`presets 는 한 번에 ${CHARACTER_PRESET_ITEMS_MAX}개까지입니다. 나눠서 부르세요.`);
+      throw new ActionInputError(`presets는 한 번에 ${CHARACTER_PRESET_ITEMS_MAX}개까지입니다. 나눠서 부르세요.`);
     }
     presets = list.map((raw, at): CharacterPresetItemInput => {
       const where = `presets[${at}]`;
@@ -401,7 +400,7 @@ export function parseCharacterPresetWrite(args: unknown): CharacterPresetWriteIn
   const unapply = nameList(obj, 'unapply', CHARACTER_PRESET_APPLY_MAX) ?? [];
   for (const [key, list] of [['apply', apply], ['unapply', unapply]] as const) {
     const dup = list.find((n, i) => list.indexOf(n) !== i);
-    if (dup !== undefined) throw new ActionInputError(`${key} 에 「${dup}」 를 두 번 넣었습니다.`);
+    if (dup !== undefined) throw new ActionInputError(`${key}에 「${dup}」를 두 번 넣었습니다.`);
   }
   if (presets.length === 0 && order === undefined && apply.length === 0 && unapply.length === 0) {
     throw new ActionInputError('presets·order·apply·unapply 중 하나 이상을 넣으세요(글로벌 불러오기는 import_global 하나만).');
@@ -514,7 +513,7 @@ export function planCharacterPresetWrite(
     const existing = list.find((x) => x.name === it.name);
     if (existing) {
       if (it.copyFrom !== undefined) {
-        problem(where, `이미 있는 이름에는 copy_from 을 쓰지 않습니다 — 복제하려면 name 에 없는 새 이름을, 고치려면 copy_from 을 빼세요.`);
+        problem(where, `이미 있는 이름에는 copy_from을 쓰지 않습니다 — 복제하려면 name에 없는 새 이름을, 편집하려면 copy_from을 빼세요.`);
         continue;
       }
       const renaming = it.newName !== undefined && it.newName !== it.name;
@@ -563,7 +562,7 @@ export function planCharacterPresetWrite(
     }
     // 없는 이름 = 새로 만들기
     if (it.newName !== undefined) {
-      problem(where, '없는 프리셋에는 new_name 을 쓰지 않습니다 — 새로 만들 때는 name 이 새 이름입니다(이름을 바꾸려면 name 에 지금 이름을).');
+      problem(where, '없는 프리셋에는 new_name을 쓰지 않습니다 — 새로 만들 때는 name이 새 이름입니다(이름을 바꾸려면 name에 지금 이름을).');
       continue;
     }
     const bad = characterPresetNameProblem(it.name, list);
@@ -581,7 +580,7 @@ export function planCharacterPresetWrite(
           where,
           `copy_from 「${it.copyFrom}」 프리셋이 (그 항목 직전의) 목록에 없습니다. ` +
             (global
-              ? `글로벌 캐릭터 프리셋 「${global.name}」(id ${global.id})과 맞습니다 — 글로벌 프리셋은 import_global 에 id 를 넣어 먼저 프로젝트로 불러오세요.`
+              ? `글로벌 캐릭터 프리셋 「${global.name}」(id ${global.id})과 맞습니다 — 글로벌 프리셋은 import_global에 id를 넣어 먼저 프로젝트로 불러오세요.`
               : 'preset_read(characterPresets: true)로 이름을 확인하세요.'),
         );
         continue;
@@ -628,14 +627,14 @@ export function planCharacterPresetWrite(
 
   // 적용·해제 — 지금 고른 작업 종류에, 끝 이름 기준
   const overlap = input.apply.filter((n) => input.unapply.includes(n));
-  for (const n of overlap) problem(`apply·unapply 「${n}」`, '같은 이름을 apply 와 unapply 에 함께 넣었습니다 — 하나만 넣으세요.');
+  for (const n of overlap) problem(`apply·unapply 「${n}」`, '같은 이름을 apply와 unapply에 함께 넣었습니다 — 하나만 넣으세요.');
   if ((input.apply.length > 0 || input.unapply.length > 0) && !snap.workflow) problem('apply·unapply', CHARACTER_PRESET_NO_WORKFLOW);
   let appliedNow: string[] = [];
   let notes: string[] = [];
   for (const n of input.apply) {
     if (overlap.includes(n)) continue;
     if (!finalNames.includes(n)) {
-      problem(`apply 「${n}」`, '그 이름의 캐릭터 프리셋이 (presets·order 를 마친 뒤의) 목록에 없습니다.');
+      problem(`apply 「${n}」`, '그 이름의 캐릭터 프리셋이 (presets·order를 마친 뒤의) 목록에 없습니다.');
       continue;
     }
     appliedNow = appliedNow.concat([n]);
@@ -654,7 +653,7 @@ export function planCharacterPresetWrite(
       steps = steps.concat([{ kind: 'unapply', name: n }]);
       touch(n);
     } else if (finalNames.includes(n)) {
-      notes = notes.concat([`「${n}」 은 적용 중이 아니어서 그대로 둡니다(unapply 바뀐 것 없음).`]);
+      notes = notes.concat([`「${n}」은 적용 중이 아니어서 그대로 둡니다(unapply 바뀐 것 없음).`]);
     } else {
       problem(`unapply 「${n}」`, '그 이름의 캐릭터 프리셋이 없고 적용 중인 항목도 없습니다.');
     }
@@ -703,7 +702,7 @@ function labelOf(deps: AgentReadDeps, plan: CharacterPresetWritePlan): string {
   return deps.writer?.undoLabels.characterPresetWrite?.(plan.touched) ?? '';
 }
 
-const FAILED_HEAD = '캐릭터 프리셋을 고치지 못해 아무것도 바꾸지 않았습니다(시작 전 상태로 되돌림).';
+const FAILED_HEAD = '캐릭터 프리셋을 편집하지 못해 아무것도 바꾸지 않았습니다(시작 전 상태로 되돌림).';
 
 function runOutcomeText(o: { reason: string; detail?: string }): string {
   switch (o.reason) {
@@ -712,7 +711,7 @@ function runOutcomeText(o: { reason: string; detail?: string }): string {
     case 'no-workflow':
       return CHARACTER_PRESET_NO_WORKFLOW;
     case 'shrank':
-      return '실행 중 있던 캐릭터 프리셋이 사라져 통째로 되돌렸습니다(이 도구는 프리셋을 지우지 않습니다). SDStudio 의 문제이니 사용자에게 알려 주세요.';
+      return '실행 중 있던 캐릭터 프리셋이 사라져 통째로 되돌렸습니다(이 도구는 프리셋을 지우지 않습니다). SDStudio의 문제이니 사용자에게 알려 주세요.';
     default:
       return `실행 중 오류: ${o.detail ?? '알 수 없음'}`;
   }
@@ -751,7 +750,7 @@ function reportCharacterPresetWrite(
     revision: characterPresetRevisionOf(plan.session),
     undo:
       changed && deps.writer
-        ? { label: labelOf(deps, plan), note: UNDO_HINT }
+        ? { label: labelOf(deps, plan) }
         : { label: null, note: '바뀐 값이 없어 되돌리기 기록도 없습니다.' },
     styleCheck: styleReport(style),
     ...(plan.notes.length > 0 ? { notes: plan.notes } : {}),
@@ -863,7 +862,7 @@ export function prepareCharacterPresetImport(
     problems = problems.concat([
       {
         item: 'import_global',
-        reason: `모르는 글로벌 캐릭터 프리셋 id ${unknown.map((x) => `「${x}」`).join(', ')} — 아래 globalCharacterPresets 의 id 를 그대로 넣으세요`,
+        reason: `모르는 글로벌 캐릭터 프리셋 id ${unknown.map((x) => `「${x}」`).join(', ')} — 아래 globalCharacterPresets의 id를 그대로 넣으세요`,
       },
     ]);
   }
@@ -922,10 +921,10 @@ function globalCopySteps(ctx: ActionContext<AgentReadDeps>, input: CharacterPres
         ok: true,
         project: plan.session.name,
         imported,
-        ...(failed.length > 0 ? { failed, note: '일부를 불러오지 못했습니다 — 앞의 항목은 이미 들어갔습니다(failed 의 사유를 보고 다시 부르세요).' } : {}),
+        ...(failed.length > 0 ? { failed, note: '일부를 불러오지 못했습니다 — 앞의 항목은 이미 들어갔습니다(failed의 사유를 보고 다시 부르세요).' } : {}),
         revision: characterPresetRevisionOf(plan.session),
         undo: changed
-          ? { label: fromGlobalLabel(outcome ? okNames(outcome) : []), note: `${UNDO_HINT} 복사한 이미지 파일은 되돌려도 남습니다.` }
+          ? { label: fromGlobalLabel(outcome ? okNames(outcome) : []), note: '복사한 이미지 파일은 되돌려도 남습니다.' }
           : { label: null, note: '바뀐 값이 없어 되돌리기 기록도 없습니다.' },
         ...(savedNow ? { savedNow: true } : {}),
       },
@@ -939,7 +938,7 @@ function globalCopySteps(ctx: ActionContext<AgentReadDeps>, input: CharacterPres
       sizedPreview({
         ok: true,
         preview: true,
-        note: `${PREVIEW_NOTE} added 의 이름은 겹치면 「이름 (글로벌)」처럼 바뀝니다.`,
+        note: `${PREVIEW_NOTE} added의 이름은 겹치면 「이름 (글로벌)」처럼 바뀝니다.`,
         project: plan.session.name,
         imported: plan.items.map((it) => ({ id: it.id, name: it.name ?? it.globalName, status: it.status })),
         revision: plan.revision,
@@ -1006,7 +1005,7 @@ const NAMES_PROP = (max: number, description?: string) =>
 const TEXT_PROP = (max: number, description?: string) => withDescription({ type: 'string', maxLength: max }, description);
 
 export const CHARACTER_PRESET_WRITE_DESCRIPTION =
-  '이 프로젝트의 캐릭터 프리셋을 만들고 고칩니다(revision 과 지금 목록 = preset_read 의 characterPresets: true). presets 에 없는 프리셋은 그대로 둡니다(삭제는 delete). 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply 에는 presets 를 마친 뒤의 이름(new_name 을 줬으면 새 이름)을 씁니다. 적용 중인 프리셋을 고쳤으면 apply 에 다시 넣어야 반영됩니다. 레퍼런스·바이브·대표 이미지는 image_attach 로 다룹니다. 글로벌 프리셋은 import_global 로 이 프로젝트에 복사합니다.';
+  '이 프로젝트의 캐릭터 프리셋 만들기·편집. revision과 지금 목록 = preset_read의 characterPresets: true. presets에 없는 프리셋은 그대로 둠. 처리 순서: presets(적힌 차례) → order → apply → unapply. order·apply·unapply에는 presets를 마친 뒤의 이름(new_name을 줬으면 새 이름)을 쓸 것. 적용 중인 프리셋을 편집했으면 apply에 다시 넣어야 반영됨. import_global = 글로벌 프리셋을 이 프로젝트에 복사. 레퍼런스·바이브·대표 이미지는 image_attach, 삭제는 delete.';
 
 export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, AgentToolResult, AgentReadDeps> = {
   name: 'character_preset_write',
@@ -1029,14 +1028,14 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
             copy_from: NAME_PROP('새로 만들 때만. 그 프리셋을 복제(바이브·레퍼런스·대표 이미지 포함)한 뒤 적은 칸으로 덮음.'),
             characterPrompt: TEXT_PROP(WRITE_TEXT_MAX_LENGTH),
             characterUC: TEXT_PROP(WRITE_TEXT_MAX_LENGTH),
-            backgroundPrompt: TEXT_PROP(WRITE_TEXT_MAX_LENGTH, '배경 프롬프트. 보관만 되고 apply 에는 실리지 않음.'),
+            backgroundPrompt: TEXT_PROP(WRITE_TEXT_MAX_LENGTH, '배경 프롬프트. 보관만 되고 apply에는 실리지 않음.'),
             filenamePrefix: TEXT_PROP(
               CHARACTER_PRESET_AFFIX_MAX_LENGTH,
-              '내보내는 이미지 파일 이름 앞에 붙는 글. 구분자는 앱이 넣으니 끝에 _ 를 붙이지 않음(마지막으로 적용한 프리셋의 것이 쓰임).',
+              '내보내는 이미지 파일 이름 앞에 붙는 글. 구분자는 앱이 넣으니 끝에 _를 붙이지 않음(마지막으로 적용한 프리셋의 것이 쓰임).',
             ),
             filenameSuffix: TEXT_PROP(
               CHARACTER_PRESET_AFFIX_MAX_LENGTH,
-              '내보내는 이미지 파일 이름 뒤에 붙는 글. 구분자는 앱이 넣으니 앞에 _ 를 붙이지 않음(마지막으로 적용한 프리셋의 것이 쓰임).',
+              '내보내는 이미지 파일 이름 뒤에 붙는 글. 구분자는 앱이 넣으니 앞에 _를 붙이지 않음(마지막으로 적용한 프리셋의 것이 쓰임).',
             ),
           },
           required: ['name'],
@@ -1046,7 +1045,7 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
       order: NAMES_PROP(CHARACTER_PRESET_ORDER_MAX, '프리셋 이름 전부를 새 순서로.'),
       apply: NAMES_PROP(
         CHARACTER_PRESET_APPLY_MAX,
-        '지금 고른 작업 종류에 적용(캐릭터 프롬프트·UC 와 그 프리셋의 바이브·레퍼런스가 실림).',
+        '지금 선택한 작업 종류에 적용(캐릭터 프롬프트·UC와 그 프리셋의 바이브·레퍼런스가 실림).',
       ),
       unapply: NAMES_PROP(CHARACTER_PRESET_APPLY_MAX, '그 프리셋으로 적용된 항목만 뺌.'),
       import_global: {
@@ -1054,7 +1053,7 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
         minItems: 1,
         maxItems: CHARACTER_PRESET_IMPORT_MAX,
         items: { type: 'string', minLength: 1, maxLength: CHARACTER_PRESET_GLOBAL_ID_MAX_LENGTH },
-        description: 'project_list 의 characterPresets id(혼자만).',
+        description: 'project_list의 characterPresets id(혼자만).',
       },
     },
     required: ['revision'],

@@ -225,7 +225,7 @@ export function optInt(obj: Record<string, unknown>, key: string, def: number, m
   const v = obj[key];
   if (v === undefined) return def;
   if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
-    throw new ActionInputError(`${key} 는 ${min}~${max} 사이의 정수여야 합니다.`);
+    throw new ActionInputError(`${key}는 ${min}~${max} 사이의 정수여야 합니다.`);
   }
   return v;
 }
@@ -234,7 +234,7 @@ export function optString(obj: Record<string, unknown>, key: string, maxLength: 
   const v = obj[key];
   if (v === undefined) return undefined;
   if (typeof v !== 'string' || v.length > maxLength) {
-    throw new ActionInputError(`${key} 는 ${maxLength}자 이하의 문자열이어야 합니다.`);
+    throw new ActionInputError(`${key}는 ${maxLength}자 이하의 문자열이어야 합니다.`);
   }
   return v;
 }
@@ -257,66 +257,66 @@ export function validateActionDef(def: AnyActionDef<unknown>): void {
   const where = `행동 정의 「${String((def as any)?.name)}」`;
   if (!def || typeof def !== 'object') throw new ActionRegistryError('행동 정의가 객체가 아닙니다.');
   if (typeof def.name !== 'string' || !NAME_PATTERN.test(def.name)) {
-    throw new ActionRegistryError(`${where}: name 은 영문 소문자·숫자·밑줄이어야 합니다.`);
+    throw new ActionRegistryError(`${where}: name은 영문 소문자·숫자·밑줄이어야 합니다.`);
   }
-  if (typeof def.title !== 'string' || !def.title.trim()) throw new ActionRegistryError(`${where}: title 이 비었습니다.`);
+  if (typeof def.title !== 'string' || !def.title.trim()) throw new ActionRegistryError(`${where}: title이 비었습니다.`);
   if (typeof def.description !== 'string' || !def.description.trim()) {
-    throw new ActionRegistryError(`${where}: description 이 비었습니다.`);
+    throw new ActionRegistryError(`${where}: description이 비었습니다.`);
   }
-  if (!ACTION_KINDS.includes(def.kind)) throw new ActionRegistryError(`${where}: kind 가 없거나 알 수 없습니다.`);
-  if (typeof def.humanConfirm !== 'boolean') throw new ActionRegistryError(`${where}: humanConfirm 이 없습니다.`);
+  if (!ACTION_KINDS.includes(def.kind)) throw new ActionRegistryError(`${where}: kind가 없거나 알 수 없습니다.`);
+  if (typeof def.humanConfirm !== 'boolean') throw new ActionRegistryError(`${where}: humanConfirm이 없습니다.`);
   if (typeof def.recovery === 'string') {
     if (!ACTION_RECOVERIES.includes(def.recovery)) {
-      throw new ActionRegistryError(`${where}: recovery 를 알 수 없습니다.`);
+      throw new ActionRegistryError(`${where}: recovery를 알 수 없습니다.`);
     }
     if (def.recovery === 'none-needed' && !RECOVERY_NONE_NEEDED_KINDS.includes(def.kind)) {
-      throw new ActionRegistryError(`${where}: none-needed 는 read·generate·reserve 종류에만 쓸 수 있습니다.`);
+      throw new ActionRegistryError(`${where}: none-needed는 read·generate·reserve 종류에만 쓸 수 있습니다.`);
     }
   } else if (typeof def.recovery !== 'function') {
-    throw new ActionRegistryError(`${where}: recovery 가 없습니다.`);
+    throw new ActionRegistryError(`${where}: recovery가 없습니다.`);
   }
   if (def.scope !== undefined && typeof def.scope !== 'function' && !ACTION_SCOPES.includes(def.scope)) {
-    throw new ActionRegistryError(`${where}: scope 는 'project' 또는 'workspace', 또는 입력에 따라 그 둘 중 하나를 내는 함수여야 합니다.`);
+    throw new ActionRegistryError(`${where}: scope는 'project' 또는 'workspace', 또는 입력에 따라 그 둘 중 하나를 내는 함수여야 합니다.`);
   }
   if (def.scope === 'workspace' && def.targetScenes !== undefined) {
     // 작업 공간 범위는 「편집 중인 씬」 판정을 하지 않는다 — 씬을 건드리는 정의는 열린 프로젝트 범위여야 한다.
     // (scope 가 함수인 정의는 targetScenes 를 둘 수 있다 — 관문은 그 입력의 범위가 project 일 때만 targetScenes 를 본다.)
-    throw new ActionRegistryError(`${where}: 작업 공간(workspace) 범위에는 targetScenes 를 둘 수 없습니다.`);
+    throw new ActionRegistryError(`${where}: 작업 공간(workspace) 범위에는 targetScenes를 둘 수 없습니다.`);
   }
   if (def.annotations !== undefined) {
     const a = def.annotations as unknown;
     if (!a || typeof a !== 'object' || Array.isArray(a)) {
-      throw new ActionRegistryError(`${where}: annotations 는 객체여야 합니다.`);
+      throw new ActionRegistryError(`${where}: annotations는 객체여야 합니다.`);
     }
     for (const [key, value] of Object.entries(a as Record<string, unknown>)) {
       if (!Object.prototype.hasOwnProperty.call(ACTION_ANNOTATION_CAUTIOUS, key)) {
-        throw new ActionRegistryError(`${where}: annotations 의 「${key}」 를 알 수 없습니다.`);
+        throw new ActionRegistryError(`${where}: annotations의 「${key}」를 알 수 없습니다.`);
       }
       if (value !== ACTION_ANNOTATION_CAUTIOUS[key as ActionAnnotationKey]) {
         throw new ActionRegistryError(
-          `${where}: annotations 의 ${key} 는 조심스러운 쪽(${String(ACTION_ANNOTATION_CAUTIOUS[key as ActionAnnotationKey])})으로만 덮어쓸 수 있습니다.`,
+          `${where}: annotations의 ${key}는 조심스러운 쪽(${String(ACTION_ANNOTATION_CAUTIOUS[key as ActionAnnotationKey])})으로만 덮어쓸 수 있습니다.`,
         );
       }
     }
   }
   if (def.exception !== undefined && !Object.prototype.hasOwnProperty.call(ACTION_EXCEPTION_LABELS, def.exception)) {
-    throw new ActionRegistryError(`${where}: exception 을 알 수 없습니다.`);
+    throw new ActionRegistryError(`${where}: exception을 알 수 없습니다.`);
   }
   for (const fn of ['parse', 'available', 'describe', 'run'] as const) {
-    if (typeof def[fn] !== 'function') throw new ActionRegistryError(`${where}: ${fn} 가 없습니다.`);
+    if (typeof def[fn] !== 'function') throw new ActionRegistryError(`${where}: ${fn}가 없습니다.`);
   }
   if (def.targetScenes !== undefined && typeof def.targetScenes !== 'function') {
-    throw new ActionRegistryError(`${where}: targetScenes 는 함수여야 합니다.`);
+    throw new ActionRegistryError(`${where}: targetScenes는 함수여야 합니다.`);
   }
   if (def.preview !== undefined && typeof def.preview !== 'function') {
-    throw new ActionRegistryError(`${where}: preview 는 함수여야 합니다.`);
+    throw new ActionRegistryError(`${where}: preview는 함수여야 합니다.`);
   }
   const schema = def.inputSchema;
   if (!schema || schema.type !== 'object' || schema.additionalProperties !== false) {
-    throw new ActionRegistryError(`${where}: inputSchema 는 type object·additionalProperties false 여야 합니다.`);
+    throw new ActionRegistryError(`${where}: inputSchema는 type object·additionalProperties false여야 합니다.`);
   }
   if (FORBIDDEN_SCHEMA_WORDS.test(JSON.stringify(schema))) {
-    throw new ActionRegistryError(`${where}: inputSchema 는 평평해야 합니다($ref·oneOf·anyOf·allOf·nullable 금지).`);
+    throw new ActionRegistryError(`${where}: inputSchema는 평평해야 합니다($ref·oneOf·anyOf·allOf·nullable 금지).`);
   }
 }
 
@@ -325,7 +325,7 @@ export function createActionRegistry<D>(defs: readonly AnyActionDef<D>[]): Actio
   const seen = new Set<string>();
   for (const def of defs) {
     validateActionDef(def as AnyActionDef<unknown>);
-    if (seen.has(def.name)) throw new ActionRegistryError(`행동 이름 「${def.name}」 이 두 번 등록됐습니다.`);
+    if (seen.has(def.name)) throw new ActionRegistryError(`행동 이름 「${def.name}」이 두 번 등록됐습니다.`);
     seen.add(def.name);
   }
   const frozen = Object.freeze([...defs]);

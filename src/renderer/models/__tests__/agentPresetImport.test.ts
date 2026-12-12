@@ -156,7 +156,7 @@ afterEach(() => {
 });
 
 describe('import_global — 입력 검증', () => {
-  test('혼자만·id 배열·겹침·상한, 옛 모양(ops 만) 호출은 그대로', () => {
+  test('혼자만·id 배열·겹침·상한, 옛 모양(ops만) 호출은 그대로', () => {
     expect(parsePresetArrange({ list_revision: 'r', import_global: ['g1', 'g2'] })).toEqual({
       workflow: undefined,
       listRevision: 'r',
@@ -169,7 +169,7 @@ describe('import_global — 입력 검증', () => {
     expect(() => parsePresetArrange({ list_revision: 'r', import_global: 'g1' })).toThrow(/id 1개 이상/);
     expect(() => parsePresetArrange({ list_revision: 'r', import_global: ['g1', 'g1'] })).toThrow(/두 번/);
     expect(() => parsePresetArrange({ list_revision: 'r', import_global: Array.from({ length: 21 }, (_, i) => `g${i}`) })).toThrow(/20개까지/);
-    expect(() => parsePresetArrange({ list_revision: 'r', import_global: [''] })).toThrow(/stylePresets 에 있는 id/);
+    expect(() => parsePresetArrange({ list_revision: 'r', import_global: [''] })).toThrow(/stylePresets에 있는 id/);
     expect(() => parsePresetArrange({ import_global: ['g1'] })).toThrow(/list_revision/);
     expect(() => parsePresetArrange({ list_revision: 'r' })).toThrow(/import_global 하나만/);
     expect(parsePresetArrange({ list_revision: 'r', ops: [{ op: 'select', name: 'A' }] })).toEqual({
@@ -185,7 +185,7 @@ describe('import_global — 입력 검증', () => {
 });
 
 describe('import_global — 실행', () => {
-  test('적용: 이름이 겹치면 뒤에 숫자, 결과 imported·새 listRevision, 선택 불변, 되돌리기 1항목, 이름 그대로 preset_read·ops 에', async () => {
+  test('적용: 이름이 겹치면 뒤에 숫자, 결과 imported·새 listRevision, 선택 불변, 되돌리기 1항목, 이름 그대로 preset_read·ops에', async () => {
     const s = makeSession();
     setGlobals([G('g1', '수채화'), G('g2', '유화')]);
     const service = makeService();
@@ -304,7 +304,7 @@ describe('import_global — 실행', () => {
     ]);
   });
 
-  test('일부 실패: 실패 항목은 failed 에 사유와 함께, 성공한 것만 들어감(1항목). 전부 실패면 거부·기록 없음', async () => {
+  test('일부 실패: 실패 항목은 failed에 사유와 함께, 성공한 것만 들어감(1항목). 전부 실패면 거부·기록 없음', async () => {
     const s = makeSession();
     setGlobals([G('g1', '파스텔'), G('g2', '유화')], { fail: ['g2'] });
     const service = makeService();
@@ -339,7 +339,7 @@ describe('import_global — 실행', () => {
   });
 });
 
-describe('ops 의 이름이 글로벌 사전 세팅과 맞을 때', () => {
+describe('ops의 이름이 글로벌 사전 세팅과 맞을 때', () => {
   test('목록이 이미 읽혀 있으면 사유에 import_global 안내, 안 읽혔으면 지금 사유 그대로(읽기를 부르지 않음)', async () => {
     makeSession();
     setGlobals([G('g9', '파스텔')]);
@@ -348,11 +348,11 @@ describe('ops 의 이름이 글로벌 사전 세팅과 맞을 때', () => {
     for (const name of ['파스텔', 'g9']) {
       const r = await call(deps, { list_revision: rev, ops: [{ op: 'duplicate', name }] });
       expect(r.isError).toBe(true);
-      expect(text(r)).toMatch(/import_global 에 id 를/);
+      expect(text(r)).toMatch(/import_global에 id를/);
       expect(text(r)).toMatch(/g9/);
     }
     let r = await call(deps, { list_revision: rev, ops: [{ op: 'select', name: '없음' }] });
-    expect(text(r)).toMatch(/presetNames 로 이름을 확인하세요/);
+    expect(text(r)).toMatch(/presetNames로 이름을 확인하세요/);
     setGlobals([G('g9', '파스텔')], { loaded: false });
     r = await call(deps, { list_revision: rev, ops: [{ op: 'select', name: '파스텔' }] });
     expect(text(r)).not.toMatch(/import_global/);

@@ -74,7 +74,7 @@ export function encodeJpeg(canvas: AgentImageCanvas, quality: number): string {
   const url = canvas.toDataURL('image/jpeg', quality);
   const comma = url.indexOf(',');
   const base64 = comma >= 0 ? url.slice(comma + 1) : '';
-  if (!url.startsWith('data:image/jpeg') || !base64) throw new Error('JPEG 를 만들 수 없습니다');
+  if (!url.startsWith('data:image/jpeg') || !base64) throw new Error('JPEG를 만들 수 없습니다');
   return base64;
 }
 

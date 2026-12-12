@@ -314,7 +314,7 @@ describe('scene_slots_edit — 연산 각각', () => {
 });
 
 describe('scene_slots_edit — 되돌리기·전부 아니면 전무·개정 번호', () => {
-  test('한 호출 = 되돌리기 1항목(「에이전트: 조합 편집: A」), 한 번에 toJSON 이 처음과 같다, 새 번호 = 읽기 도구의 번호', async () => {
+  test('한 호출 = 되돌리기 1항목(「에이전트: 조합 편집: A」), 한 번에 toJSON이 처음과 같다, 새 번호 = 읽기 도구의 번호', async () => {
     const { service } = harness();
     const { s } = makeSession();
     const deps = depsWith(service);
@@ -348,11 +348,11 @@ describe('scene_slots_edit — 되돌리기·전부 아니면 전무·개정 번
     const ra = await revOf(deps, 'scene', 'A');
     const cases: [unknown[], string, RegExp][] = [
       [[{ op: 'add_column' }, { op: 'remove_piece', column: 0, row: 0 }, { op: 'add_column' }], 'ops[1](2번째 연산) remove_piece', /첫 조각/],
-      [[{ op: 'remove_piece', column: 1, row: 0 }, { op: 'add_piece', column: 1 }], 'ops[1](2번째 연산) add_piece', /열 1 이 없습니다\(그 연산 직전 조합 열 1개/],
-      [[{ op: 'duplicate_piece', column: 0, row: 5 }], 'ops[0](1번째 연산) duplicate_piece', /행 5 가 없습니다/],
-      [[{ op: 'move_piece', column: 0, row: 0, to_column: 1, to_row: 1 }], 'ops[0](1번째 연산) move_piece', /열 1 에 행 1 가 없습니다/],
+      [[{ op: 'remove_piece', column: 1, row: 0 }, { op: 'add_piece', column: 1 }], 'ops[1](2번째 연산) add_piece', /열 1이 없습니다\(그 연산 직전 조합 열 1개/],
+      [[{ op: 'duplicate_piece', column: 0, row: 5 }], 'ops[0](1번째 연산) duplicate_piece', /행 5가 없습니다/],
+      [[{ op: 'move_piece', column: 0, row: 0, to_column: 1, to_row: 1 }], 'ops[0](1번째 연산) move_piece', /열 1에 행 1가 없습니다/],
       [[{ op: 'move_piece', column: 0, row: 1, to_column: 0, to_row: 1 }], 'ops[0](1번째 연산) move_piece', /같습니다/],
-      [[{ op: 'remove_character_slot', column: 0, row: 0, index: 3 }], 'ops[0](1번째 연산) remove_character_slot', /캐릭터 칸 3 가 없습니다/],
+      [[{ op: 'remove_character_slot', column: 0, row: 0, index: 3 }], 'ops[0](1번째 연산) remove_character_slot', /캐릭터 칸 3가 없습니다/],
     ];
     for (const [ops, item, reason] of cases) {
       const r = await call(deps, { name: 'A', revision: ra, ops });
@@ -370,15 +370,15 @@ describe('scene_slots_edit — 되돌리기·전부 아니면 전무·개정 번
     const { s, a } = makeSession();
     const deps = depsWith(service);
     const ra = await revOf(deps, 'scene', 'A');
-    a.slots[0][0].prompt = '사람이 고침';
+    a.slots[0][0].prompt = '사용자가 고침';
     const r = await call(deps, { name: 'A', revision: ra, ops: [{ op: 'add_column' }] });
     expect(data(r).problems[0].reason).toBe(REVISION_CHANGED);
     expect(a.slots).toHaveLength(2);
-    expect(text(await call(deps, { name: 'A', revision: ra, ops: [{ op: 'explode' }] }))).toContain('op 는');
-    expect(text(await call(deps, { name: 'A', revision: ra, ops: [{ op: 'add_piece' }] }))).toContain('column 가 필요합니다');
-    expect(text(await call(deps, { name: 'A', revision: ra, ops: [{ op: 'add_column', column: 0 }] }))).toContain('column 를 쓰지 않습니다');
+    expect(text(await call(deps, { name: 'A', revision: ra, ops: [{ op: 'explode' }] }))).toContain('op는');
+    expect(text(await call(deps, { name: 'A', revision: ra, ops: [{ op: 'add_piece' }] }))).toContain('column가 필요합니다');
+    expect(text(await call(deps, { name: 'A', revision: ra, ops: [{ op: 'add_column', column: 0 }] }))).toContain('column를 쓰지 않습니다');
     expect(text(await call(deps, { name: 'A', revision: ra, ops: [{ op: 'remove_piece', column: 0, row: 1, text: 'x' }] }))).toContain(
-      'text 를 쓰지 않습니다',
+      'text를 쓰지 않습니다',
     );
     expect(service.entries(s).past).toHaveLength(0);
   });
@@ -432,7 +432,7 @@ describe('scene_slots_edit — 빈 조합·첫 조각', () => {
     await service.undo(s);
     expect(emptyCol.slots.map((c) => c.length)).toEqual([0]);
     // 조각이 생긴 뒤에는 scene_prompt_edit 로 첫 조각의 글을 고친다(빈 조합 거부 문구가 scene_slots_edit 를 가리킴)
-    expect(EMPTY_COMBO_REASON).toContain("scene_slots_edit 의 op 'create_first_piece'");
+    expect(EMPTY_COMBO_REASON).toContain("scene_slots_edit의 op 'create_first_piece'");
     const r3 = await call(
       deps,
       { edits: [{ name: 'E', revision: await revOf(deps, 'scene', 'E'), target: 'piece_prompt', column: 0, row: 0, text: 'grin' }] },
@@ -588,7 +588,7 @@ describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도�
   /** SceneEditor 가 하는 대로: editSlots(= editSceneFields(['slots'])) 안에서 comboSlotOps 함수를 부른다 */
   const makeSlotPiece = (init: SlotPieceInit) => PromptPiece.fromJSON({ ...init, id: uuidv4() });
 
-  test('같은 일을 화면 경로(되돌리기 1항목씩)와 scene_slots_edit(1항목)로 하면 slots 가 같다', async () => {
+  test('같은 일을 화면 경로(되돌리기 1항목씩)와 scene_slots_edit(1항목)로 하면 slots가 같다', async () => {
     const { service } = harness();
     const { s } = makeSession();
     const deps = depsWith(service);
@@ -659,7 +659,7 @@ describe('확인 창 글·도구 정의', () => {
           '· 새 열(3번째)에 조각 추가 (빈 조각)',
           '· 외 1건',
         ].join('\n'),
-        '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
+        '허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
       ].join('\n\n'),
     );
     const first = buildAgentConfirmText({ tool: 'scene_slots_edit', summary: 's', preview: { firstPieceCreated: true, ops: [] }, seconds: 45 });
@@ -699,9 +699,9 @@ describe('확인 창 글·도구 정의', () => {
     expect(def.kind).toBe('edit');
     expect(def.description).toBe(COMBO_EDIT_DESCRIPTION);
     // 2026-12-05 설명 다시 보기 — 개정 번호의 출처, 연산마다 쓰는 칸, 열이 사라지는 조건(앞 연산 뒤 기준은 서버 안내문의 공통 규칙)
-    expect(def.description).toContain('revision = scene_read 의 names');
+    expect(def.description).toContain('revision = scene_read의 names');
     expect(def.description).toContain('add_piece(column, text?)');
-    expect(def.description).toContain('열의 마지막 조각을 지우면 열도 사라집니다');
+    expect(def.description).toContain('열의 마지막 조각을 지우면 열도 사라짐');
     expect(def.description).toContain('글·켬끔은 scene_prompt_edit');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');

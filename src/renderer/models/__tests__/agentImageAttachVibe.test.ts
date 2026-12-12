@@ -234,13 +234,13 @@ describe('입력 — 생성 이미지 출처', () => {
 
 describe('입력 — 바이브', () => {
   test('범위 밖 값·장수 상한·고칠 칸 없음·켬끔 없음·같은 index 두 번·빈 배열', () => {
-    expect(() => parseImageAttach({ revision: 'r', add_vibes: [{ path: 'C:\\a.png', strength: 1.5 }] })).toThrow('add_vibes[0].strength 는 0~1');
-    expect(() => parseImageAttach({ revision: 'r', add_vibes: [{ path: 'C:\\a.png', info: -0.1 }] })).toThrow('add_vibes[0].info 는 0~1');
+    expect(() => parseImageAttach({ revision: 'r', add_vibes: [{ path: 'C:\\a.png', strength: 1.5 }] })).toThrow('add_vibes[0].strength는 0~1');
+    expect(() => parseImageAttach({ revision: 'r', add_vibes: [{ path: 'C:\\a.png', info: -0.1 }] })).toThrow('add_vibes[0].info는 0~1');
     expect(() =>
       parseImageAttach({ revision: 'r', add_vibes: Array.from({ length: IMAGE_ATTACH_VIBES_MAX + 1 }, (_, i) => `C:\\${i}.png`) }),
     ).toThrow(`${IMAGE_ATTACH_VIBES_MAX}개까지`);
     expect(() => parseImageAttach({ revision: 'r', add_vibes: [] })).toThrow('1개 이상');
-    expect(() => parseImageAttach({ revision: 'r', edit_vibes: [{ index: 0 }] })).toThrow('고칠 칸이 없습니다');
+    expect(() => parseImageAttach({ revision: 'r', edit_vibes: [{ index: 0 }] })).toThrow('편집할 칸이 없습니다');
     expect(() => parseImageAttach({ revision: 'r', edit_vibes: [{ index: 0, enabled: false }] })).toThrow('켬끔이 없고');
     expect(() => parseImageAttach({ revision: 'r', edit_vibes: [{ index: 0, strength: 2 }] })).toThrow('0~1');
     expect(() => parseImageAttach({ revision: 'r', edit_vibes: [{ index: 0, strength: 0.1 }, { index: 0, info: 0.2 }] })).toThrow('같은 index(0)');
@@ -253,7 +253,7 @@ describe('입력 — 바이브', () => {
     expect(VIBE_NEW_DEFAULTS).toEqual({ info: 1, strength: 0.6 });
   });
 
-  test('화면 잠금 판정(vibeLockReason): V5 계열은 바이브 없음, V4.5 는 켜진 레퍼런스가 있으면 잠김, V4 는 열림', () => {
+  test('화면 잠금 판정(vibeLockReason): V5 계열은 바이브 없음, V4.5는 켜진 레퍼런스가 있으면 잠김, V4는 열림', () => {
     expect(vibeLockReason(ModelVersion.V5, 0)).toBe('no-vibe');
     expect(vibeLockReason(ModelVersion.V4_5, 1)).toBe('references');
     expect(vibeLockReason(ModelVersion.V4_5Curated, 2)).toBe('references');
@@ -283,7 +283,7 @@ describe('입력 — 바이브', () => {
     for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['{scene, name, type?}', 'add_vibes', 'edit_vibes(세기·정보 추출)', 'remove_references·remove_vibes 는 목록에서만 뺍니다(파일은 남음)']) expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
+    for (const phrase of ['{scene, name, type?}', 'add_vibes', 'edit_vibes(강도·정보 추출)', 'remove_references·remove_vibes는 목록에서만 뺌(파일은 남음)']) expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     // 비용은 사실 한 줄 — 숫자를 지어내지 않는다
     expect(IMAGE_ATTACH_VIBE_NOTE).not.toMatch(/\d/);
   });
@@ -499,7 +499,7 @@ describe('바이브 — 공용 설정', () => {
     expect(canonicalString({ vibes: [{ path: 'x', info: 0.4, strength: 0.5 }] })).not.toBe(canonicalString({ vibes: [{ path: 'x', info: 0.9, strength: 0.5 }] }));
   });
 
-  test('모델 잠금(화면 VibeButton 과 같음): 바이브를 받지 않는 모델·V4.5 의 켜진 레퍼런스(이 호출로 더하는 것까지) — 파일을 읽지 않음', async () => {
+  test('모델 잠금(화면 VibeButton과 같음): 바이브를 받지 않는 모델·V4.5의 켜진 레퍼런스(이 호출로 더하는 것까지) — 파일을 읽지 않음', async () => {
     const { s, shared } = makeSession();
     const service = makeService();
     const before = json(s);

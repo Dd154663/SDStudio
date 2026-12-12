@@ -370,7 +370,7 @@ describe('delete — 휴지통으로·되돌리기 한 번·기록', () => {
   });
 });
 
-describe('씬 휴지통 목록(scene_read 의 trash: true — 옛 trash_list)', () => {
+describe('씬 휴지통 목록(scene_read의 trash: true — 옛 trash_list)', () => {
   test('최근 것 먼저·쪽 나누기·종류 거르기·에이전트 표시·원래 이름, 읽지 못하면 오류', async () => {
     makeSession();
     const deps = depsWith(makeService(), fakeStructure().ops);

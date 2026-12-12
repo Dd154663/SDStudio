@@ -28,24 +28,24 @@ const unit = (v: unknown): v is number => typeof v === 'number' && Number.isFini
 
 /** { rects: [{x,y,w,h}] } 읽기 — 모양이 틀리면 ActionInputError. where = 오류 문구의 자리(예: items[0].mask). */
 export function parseMaskRects(raw: unknown, where: string): AgentRatioRect[] {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ActionInputError(`${where} 는 { rects: [...] } 객체여야 합니다.`);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ActionInputError(`${where}는 { rects: [...] } 객체여야 합니다.`);
   const obj = raw as Record<string, unknown>;
   const extra = Object.keys(obj).filter((k) => k !== 'rects');
-  if (extra.length > 0) throw new ActionInputError(`${where}: 모르는 키 ${extra.join(', ')} — rects 만 받습니다.`);
+  if (extra.length > 0) throw new ActionInputError(`${where}: 모르는 키 ${extra.join(', ')} — rects만 받습니다.`);
   const rects = obj.rects;
   if (!Array.isArray(rects) || rects.length === 0 || rects.length > MASK_RECTS_MAX) {
-    throw new ActionInputError(`${where}.rects 는 1~${MASK_RECTS_MAX}개의 사각형 배열이어야 합니다.`);
+    throw new ActionInputError(`${where}.rects는 1~${MASK_RECTS_MAX}개의 사각형 배열이어야 합니다.`);
   }
   return rects.map((r, i) => {
     const w = `${where}.rects[${i}]`;
-    if (!r || typeof r !== 'object' || Array.isArray(r)) throw new ActionInputError(`${w} 는 { x, y, w, h } 객체여야 합니다.`);
+    if (!r || typeof r !== 'object' || Array.isArray(r)) throw new ActionInputError(`${w}는 { x, y, w, h } 객체여야 합니다.`);
     const o = r as Record<string, unknown>;
     const bad = Object.keys(o).filter((k) => !['x', 'y', 'w', 'h'].includes(k));
-    if (bad.length > 0) throw new ActionInputError(`${w}: 모르는 키 ${bad.join(', ')} — x, y, w, h 만 받습니다.`);
+    if (bad.length > 0) throw new ActionInputError(`${w}: 모르는 키 ${bad.join(', ')} — x, y, w, h만 받습니다.`);
     if (!unit(o.x) || !unit(o.y) || !unit(o.w) || !unit(o.h)) {
-      throw new ActionInputError(`${w}: x, y, w, h 는 모두 0~1 사이의 수(이미지 너비·높이에 대한 비율)여야 합니다.`);
+      throw new ActionInputError(`${w}: x, y, w, h는 모두 0~1 사이의 수(이미지 너비·높이에 대한 비율)여야 합니다.`);
     }
-    if (o.w === 0 || o.h === 0) throw new ActionInputError(`${w}: w, h 는 0 보다 커야 합니다.`);
+    if (o.w === 0 || o.h === 0) throw new ActionInputError(`${w}: w, h는 0보다 커야 합니다.`);
     return { x: o.x, y: o.y, w: o.w, h: o.h };
   });
 }

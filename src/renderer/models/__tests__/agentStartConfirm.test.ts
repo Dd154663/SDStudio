@@ -269,7 +269,7 @@ describe('확인하지 않은 에이전트 예약이 있을 때', () => {
     cleanup(s);
   });
 
-  test('확인 대기 중 run() 을 여러 번 불러도 창은 하나, 답이 오면 한 번만 시작', async () => {
+  test('확인 대기 중 run()을 여러 번 불러도 창은 하나, 답이 오면 한 번만 시작', async () => {
     const { s, runInternal } = service();
     const { handler, answer } = deferredConfirm();
     s.setAgentStartConfirm(handler);
@@ -380,7 +380,7 @@ describe('확인하지 않은 에이전트 예약이 있을 때', () => {
     cleanup(s);
   });
 
-  test('보조 창의 run() 은 판정 없이 호스트에 위임한다(판정은 호스트에서)', () => {
+  test('보조 창의 run()은 판정 없이 호스트에 위임한다(판정은 호스트에서)', () => {
     const { s, runInternal } = service();
     const { handler } = deferredConfirm();
     s.setAgentStartConfirm(handler);
@@ -492,7 +492,7 @@ describe('보조 창의 유료 목록(B)', () => {
   const paid = (task: any): CostItem[] =>
     task.params.scene.name.startsWith('p') ? [{ scene: task.params.scene.name, text: '씬 해상도가 큼' }] : [];
 
-  test('호스트 창의 calculateCost 는 종전과 같은 값(전체 목록)', () => {
+  test('호스트 창의 calculateCost는 종전과 같은 값(전체 목록)', () => {
     const { s } = service([makeHandler(paid)]);
     for (let i = 0; i < 12; i++) s.addTaskLocal(param({ name: 'p' + i, type: 'scene' }), 1);
     s.addTaskLocal(param({ name: 'free', type: 'scene' }), 1);
@@ -500,7 +500,7 @@ describe('보조 창의 유료 목록(B)', () => {
     cleanup(s);
   });
 
-  test('미러에 앞 10줄을 싣고, 보조 창의 calculateCost 는 그 목록을 돌려준다', () => {
+  test('미러에 앞 10줄을 싣고, 보조 창의 calculateCost는 그 목록을 돌려준다', () => {
     const host = service([makeHandler(paid)]).s;
     host.addTaskLocal(param({ name: 'free', type: 'scene' }), 1);
     for (let i = 0; i < 12; i++) host.addTaskLocal(param({ name: 'p' + i, type: 'scene' }), 1);

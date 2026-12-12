@@ -245,7 +245,7 @@ describe('앱 쪽 — 시작(startDeepDuplicateForAgent)', () => {
     await flush();
   });
 
-  test('소스 검사: 「재스캔 뒤 같은 동기 구간」 표시와 서비스 호출 사이에 await 가 없다', () => {
+  test('소스 검사: 「재스캔 뒤 같은 동기 구간」 표시와 서비스 호출 사이에 await가 없다', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'agentProjectDeepCopyApp.ts'), 'utf8');
     const start = src.indexOf('// ── 재스캔 뒤 같은 동기 구간');
     const end = src.indexOf('// ── 동기 구간 끝 ──');
@@ -315,7 +315,7 @@ describe('앱 쪽 — 시작(startDeepDuplicateForAgent)', () => {
     expect(agentProjectMakingNow()).toBe(false);
   });
 
-  test('진행 중이면 다른 만들기·복제 호출은 in-progress 로, 다른 이미지 포함 복제는 job-running 으로 거절된다', async () => {
+  test('진행 중이면 다른 만들기·복제 호출은 in-progress로, 다른 이미지 포함 복제는 job-running으로 거절된다', async () => {
     const out = started(await startDeepDuplicateForAgent(req()));
     expect(await startDeepDuplicateForAgent(req({ name: 'X' }))).toMatchObject({ refusal: 'job-running', detail: out.jobId });
     const { duplicateProjectForAgent } = jest.requireActual('../agentProjectCreateApp');
@@ -372,7 +372,7 @@ describe('앱 쪽 — 시작(startDeepDuplicateForAgent)', () => {
     expect(mockBackend.deleteDir).not.toHaveBeenCalled();
   });
 
-  test('끝맺음 — job_cancel 로 온 중단도 진행 창에 보인다(다음 파일 사이에서)', async () => {
+  test('끝맺음 — job_cancel로 온 중단도 진행 창에 보인다(다음 파일 사이에서)', async () => {
     const out = started(await startDeepDuplicateForAgent(req()));
     requestAgentJobCancel(out.jobId);
     expect(mockState.hooks.shouldCancel()).toBe(true);
@@ -404,7 +404,7 @@ describe('앱 쪽 — 시작(startDeepDuplicateForAgent)', () => {
     expect(agentProjectMakingNow()).toBe(false);
   });
 
-  test('시작한 호출의 취소 신호가 뒤늦게 abort 돼도 복사는 이어진다(작업이 ctx.signal 에 묶이지 않음)', async () => {
+  test('시작한 호출의 취소 신호가 뒤늦게 abort 돼도 복사는 이어진다(작업이 ctx.signal에 묶이지 않음)', async () => {
     const ctl = new AbortController();
     const out = started(await startDeepDuplicateForAgent(req(), ctl.signal));
     ctl.abort();
@@ -503,10 +503,10 @@ function pureHarness(opts: {
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 const textOf = (r: any) => r.content[0].text as string;
 
-describe('project_create 의 source + includeImages — 정의', () => {
+describe('project_create의 source + includeImages — 정의', () => {
   beforeEach(() => resetAgentJobsForTest());
 
-  test('입력: includeImages 는 불리언만, false·빼면 종전 그대로(이미지 미포함 실행기)', async () => {
+  test('입력: includeImages는 불리언만, false·빼면 종전 그대로(이미지 미포함 실행기)', async () => {
     const h = pureHarness();
     expect(textOf(await h.call({ source: 'A', includeImages: 'yes' }, 'auto'))).toContain('includeImages');
     const d = data(await h.call({ source: 'A', includeImages: false }, 'auto'));

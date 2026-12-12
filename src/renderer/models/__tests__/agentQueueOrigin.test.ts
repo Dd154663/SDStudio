@@ -127,7 +127,7 @@ describe('출처 칸', () => {
     cleanup(service);
   });
 
-  test('출처 agent 로 넣은 예약은 작업에 출처가 남고 집계·조회에 잡힌다', async () => {
+  test('출처 agent로 넣은 예약은 작업에 출처가 남고 집계·조회에 잡힌다', async () => {
     const service = new TaskQueueService([makeHandler()]);
     await service.addTask(param(sessionP, sceneA), 2);
     await service.addTask(param(sessionP, sceneA, 'agent'), 3);
@@ -285,7 +285,7 @@ describe('보조 창', () => {
     expect(delegateTask).not.toHaveBeenCalled();
   });
 
-  test('사람 예약은 종전처럼 위임하고 payload 에 출처 칸이 없다', async () => {
+  test('사람 예약은 종전처럼 위임하고 payload에 출처 칸이 없다', async () => {
     const service = new TaskQueueService([makeHandler()]);
     service.isGenerationHost = false;
     await service.addTask(param(sessionP, sceneA), 2);
@@ -297,7 +297,7 @@ describe('보조 창', () => {
 describe('예약 함수의 출처 전달', () => {
   const snapshot = { schemaVersion: 1 } as any;
 
-  test('queueScene: 출처를 주면 queueWorkflow 에 넘기고, 안 주면 인자 모양이 종전과 같다', async () => {
+  test('queueScene: 출처를 주면 queueWorkflow에 넘기고, 안 주면 인자 모양이 종전과 같다', async () => {
     const spy = jest.spyOn(taskQueueModule, 'queueWorkflow').mockResolvedValue(undefined);
     const session = { selectedWorkflow: { type: 'SDImageGen' } } as any;
     await queueScene(session, sceneA, 2, snapshot);
@@ -306,7 +306,7 @@ describe('예약 함수의 출처 전달', () => {
     expect(spy.mock.calls[1]).toEqual([session, session.selectedWorkflow, sceneA, 2, snapshot, 'agent']);
   });
 
-  test('queueScene: 변형 씬(I2I)은 queueI2IWorkflow 에 출처를 넘긴다', async () => {
+  test('queueScene: 변형 씬(I2I)은 queueI2IWorkflow에 출처를 넘긴다', async () => {
     const spy = jest.spyOn(taskQueueModule, 'queueI2IWorkflow').mockResolvedValue(1);
     const scene = { name: 'v', type: 'inpaint', workflowType: 'SDI2I', preset: {} } as any;
     await queueScene({} as any, scene, 1, snapshot, undefined, 'agent');

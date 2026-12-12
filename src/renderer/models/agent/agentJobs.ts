@@ -80,19 +80,19 @@ export interface AgentJobsPort {
 // ── 문구 ──
 
 export const JOBS_UNAVAILABLE =
-  '이 창에서는 긴 작업을 읽을 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서는 긴 작업을 읽을 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 
 export function jobUnknownText(jobId: string): string {
-  return `작업 번호 「${jobId}」 를 찾지 못했습니다 — 번호를 그대로 넣었는지 확인하세요. SDStudio 를 다시 켜면 작업 기록이 사라지고(파일에 남기지 않음), 끝난 작업은 최근 20건만 남습니다. jobId 를 빼고 job_status 를 부르면 남아 있는 작업 목록을 봅니다.`;
+  return `작업 번호 「${jobId}」를 찾지 못했습니다 — 번호를 그대로 넣었는지 확인하세요. SDStudio를 다시 켜면 작업 기록이 사라지고(파일에 남기지 않음), 끝난 작업은 최근 20건만 남습니다. jobId를 빼고 job_status를 부르면 남아 있는 작업 목록을 봅니다.`;
 }
 
 export const JOB_CANCEL_REQUESTED_NOTE =
-  '중단을 요청했습니다 — 작업은 파일과 파일 사이에서 멈추고, 이번에 만든 것을 되감습니다. 실제로 멈췄는지는 job_status 로 확인하세요(status 가 cancelled 가 될 때까지 — 중단 직전에 끝났으면 done).';
+  '중단을 요청했습니다 — 작업은 파일과 파일 사이에서 멈추고, 이번에 만든 것을 되감습니다. 실제로 멈췄는지는 job_status로 확인하세요(status가 cancelled가 될 때까지 — 중단 직전에 끝났으면 done).';
 export const JOB_CANCEL_ALREADY_NOTE = '이미 끝난 작업이라 아무것도 하지 않았습니다. 아래 기록이 그 결과입니다.';
 export const JOB_LIST_NOTE =
   '이 SDStudio 창에서 시작한 긴 작업 기록입니다(진행 중 먼저, 그다음 최근 순). 앱을 다시 켜면 사라지고, 끝난 작업은 최근 20건만 남습니다.';
 export const JOB_RUNNING_NOTE =
-  '아직 진행 중입니다 — 잠시 뒤 job_status 를 다시 부르세요(waitSeconds 최대 30초로 기다릴 수 있음).';
+  '아직 진행 중입니다 — 잠시 뒤 job_status를 다시 부르세요(waitSeconds 최대 30초로 기다릴 수 있음).';
 
 /** 종류별 안내(모르는 종류는 일반 문구) */
 function kindNote(rec: AgentJobRecord): string {
@@ -130,11 +130,11 @@ export interface JobStatusInput {
 function parseJobId(obj: Record<string, unknown>, required: boolean): string | undefined {
   const v = obj.jobId;
   if (v === undefined) {
-    if (required) throw new ActionInputError('jobId 가 필요합니다(작업을 시작한 도구의 결과에 있는 job.id 그대로).');
+    if (required) throw new ActionInputError('jobId가 필요합니다(작업을 시작한 도구의 결과에 있는 job.id 그대로).');
     return undefined;
   }
   if (typeof v !== 'string' || v.length === 0 || v.length > JOB_ID_MAX_LENGTH) {
-    throw new ActionInputError(`jobId 는 1~${JOB_ID_MAX_LENGTH}자의 문자열이어야 합니다(작업을 시작한 도구의 결과에 있는 job.id 그대로).`);
+    throw new ActionInputError(`jobId는 1~${JOB_ID_MAX_LENGTH}자의 문자열이어야 합니다(작업을 시작한 도구의 결과에 있는 job.id 그대로).`);
   }
   return v;
 }
@@ -145,10 +145,10 @@ export function parseJobStatus(args: unknown): JobStatusInput {
   const w = obj.waitSeconds;
   if (w !== undefined) {
     if (jobId === undefined) {
-      throw new ActionInputError('waitSeconds 는 jobId 와 함께만 씁니다(목록은 기다리지 않고 바로 답합니다).');
+      throw new ActionInputError('waitSeconds는 jobId와 함께만 씁니다(목록은 기다리지 않고 바로 답합니다).');
     }
     if (typeof w !== 'number' || !Number.isInteger(w) || w < 0 || w > JOB_WAIT_MAX_SECONDS) {
-      throw new ActionInputError(`waitSeconds 는 0~${JOB_WAIT_MAX_SECONDS} 사이의 정수여야 합니다.`);
+      throw new ActionInputError(`waitSeconds는 0~${JOB_WAIT_MAX_SECONDS} 사이의 정수여야 합니다.`);
     }
   }
   return { jobId, waitSeconds: typeof w === 'number' ? w : 0 };

@@ -118,11 +118,11 @@ const RECOVERY_OF: Record<'read' | 'edit' | 'delete' | 'create', ActionRecovery>
   create: 'trash',
 };
 
-describe('행동 종류 create 와 권한 종류(1-1 의 함정)', () => {
+describe('행동 종류 create와 권한 종류(1-1의 함정)', () => {
   /** 권한 종류가 없어도(null) 되는 종류 — 이 목록 밖의 종류가 null 이면 실패한다. 늘리려면 이유를 적고 관문(judge)도 함께 본다. */
   const NULL_OK: readonly ActionKind[] = ['read'];
 
-  test('모든 행동 종류를 돌며: 목록 안은 null, 목록 밖은 null 이 아님', () => {
+  test('모든 행동 종류를 돌며: 목록 안은 null, 목록 밖은 null이 아님', () => {
     expect(ACTION_KINDS).toContain('create');
     for (const kind of ACTION_KINDS) {
       if (NULL_OK.includes(kind)) expect({ kind, perm: permissionKindOf(kind) }).toEqual({ kind, perm: null });
@@ -134,14 +134,14 @@ describe('행동 종류 create 와 권한 종류(1-1 의 함정)', () => {
     expect(permissionKindOf('create')).toBe('edit');
   });
 
-  test('read 가 아닌데 권한 종류가 없는 종류(정의 오류)는 허용이 아니라 금지 — 쓰기 재료가 없어도 그 사유가 먼저', () => {
+  test('read가 아닌데 권한 종류가 없는 종류(정의 오류)는 허용이 아니라 금지 — 쓰기 재료가 없어도 그 사유가 먼저', () => {
     const bogus = fakeDef({ kind: 'bogus' as ActionKind });
     for (const mode of ['plan', 'edit-auto', 'auto', 'confirm'] as const) {
       expect(judge(bogus, input, ctxOf(), mode)).toEqual({ verdict: 'forbidden', reason: CLOSED_REASON_BAD_KIND });
     }
   });
 
-  test('create 는 「복원 불필요」 종류가 아니다', () => {
+  test('create는 「복원 불필요」 종류가 아니다', () => {
     expect(RECOVERY_NONE_NEEDED_KINDS).not.toContain('create');
   });
 });
@@ -186,7 +186,7 @@ describe('판정표 — 모드 3 × 종류(create·edit·delete·read) × 범위
     }
   }
 
-  test('scope 를 적지 않은 정의 = project(기존 정의 그대로)', () => {
+  test('scope를 적지 않은 정의 = project(기존 정의 그대로)', () => {
     expect(actionScopeOf(fakeDef())).toBe('project');
     expect(actionScopeOf(fakeDef({ scope: 'workspace' }))).toBe('workspace');
     // 적지 않은 정의와 project 를 적은 정의는 모든 쓰기 재료에서 같은 판정
@@ -270,7 +270,7 @@ describe('작업 공간 범위가 여전히 막는 것 / 막지 않는 것', () 
     });
   });
 
-  test('등록 검사: scope 함수는 통과하고 targetScenes 와 함께 둘 수 있다(고정값 workspace 와는 여전히 함께 못 둠)', () => {
+  test('등록 검사: scope 함수는 통과하고 targetScenes와 함께 둘 수 있다(고정값 workspace 와는 여전히 함께 못 둠)', () => {
     expect(() =>
       validateActionDef(fakeDef({ scope: () => 'workspace', targetScenes: (i) => targetScenes(i) }) as any),
     ).not.toThrow();
@@ -280,7 +280,7 @@ describe('작업 공간 범위가 여전히 막는 것 / 막지 않는 것', () 
     expect(() => validateActionDef(fakeDef({ scope: 42 as any }) as any)).toThrow(/scope/);
   });
 
-  test('read 는 범위와 무관하게 쓰기 재료를 보지 않는다(project_open 자리 — 방법 A)', () => {
+  test('read는 범위와 무관하게 쓰기 재료를 보지 않는다(project_open 자리 — 방법 A)', () => {
     for (const [, write] of rows) {
       expect(judge(fakeDef({ kind: 'read', recovery: 'none-needed', scope: 'workspace' }), input, ctxOf(write), 'plan')).toEqual({
         verdict: 'allow',
@@ -298,7 +298,7 @@ describe('작업 공간 범위가 여전히 막는 것 / 막지 않는 것', () 
     expect(blockedForWorkspaceWrite(okWrite)).toBeNull();
   });
 
-  test('닫힘·available 은 작업 공간 범위도 먼저 거친다', () => {
+  test('닫힘·available은 작업 공간 범위도 먼저 거친다', () => {
     expect(judge(fakeDef({ kind: 'create', recovery: 'none', scope: 'workspace' }), input, ctxOf(), 'auto')).toEqual({
       verdict: 'forbidden',
       reason: CLOSED_REASON_RECOVERY_NONE,
@@ -318,7 +318,7 @@ describe('닫힘 규칙·등록 검사 — create', () => {
     ['확인 있음 + undo = 닫힘', { humanConfirm: true, recovery: 'undo' }, CLOSED_REASON_CONFIRM_UNDO, CLOSED_REASON_CONFIRM_UNDO],
     ['none = 닫힘', { humanConfirm: false, recovery: 'none' }, CLOSED_REASON_RECOVERY_NONE, CLOSED_REASON_RECOVERY_NONE],
     ['none-needed = 정의 오류', { humanConfirm: false, recovery: 'none-needed' }, CLOSED_REASON_BAD_RECOVERY, CLOSED_REASON_BAD_RECOVERY],
-    ['os-trash = Android 에서 닫힘', { humanConfirm: false, recovery: 'os-trash' }, null, CLOSED_REASON_ANDROID_OS_TRASH],
+    ['os-trash = Android에서 닫힘', { humanConfirm: false, recovery: 'os-trash' }, null, CLOSED_REASON_ANDROID_OS_TRASH],
   ];
   test.each(rows)('%s', (_n, over, pc, android) => {
     const def = fakeDef({ kind: 'create', ...over });
@@ -326,12 +326,12 @@ describe('닫힘 규칙·등록 검사 — create', () => {
     expect(closedReasonFor(def, def.recovery as ActionRecovery, 'android')).toBe(android);
   });
 
-  test('등록 검사: create + none-needed 는 거부, create + trash 는 통과', () => {
+  test('등록 검사: create + none-needed는 거부, create + trash는 통과', () => {
     expect(() => validateActionDef(fakeDef({ kind: 'create', recovery: 'none-needed' }) as any)).toThrow(ActionRegistryError);
     expect(() => validateActionDef(fakeDef({ kind: 'create', recovery: 'trash' }) as any)).not.toThrow();
   });
 
-  test('등록 검사: scope 는 project·workspace 만, 작업 공간 범위에는 targetScenes 를 둘 수 없음', () => {
+  test('등록 검사: scope는 project·workspace만, 작업 공간 범위에는 targetScenes를 둘 수 없음', () => {
     expect(() => validateActionDef(fakeDef({ scope: 'project' }) as any)).not.toThrow();
     expect(() => validateActionDef(fakeDef({ scope: 'workspace' }) as any)).not.toThrow();
     expect(() => validateActionDef(fakeDef({ scope: 'global' as any }) as any)).toThrow(/scope/);
@@ -340,7 +340,7 @@ describe('닫힘 규칙·등록 검사 — create', () => {
     ).toThrow(/targetScenes/);
   });
 
-  test('등록 검사: annotations 는 아는 칸·조심스러운 값만', () => {
+  test('등록 검사: annotations는 아는 칸·조심스러운 값만', () => {
     expect(() => validateActionDef(fakeDef({ kind: 'read', recovery: 'none-needed', annotations: { readOnlyHint: false } }) as any)).not.toThrow();
     expect(() => validateActionDef(fakeDef({ annotations: { ...ACTION_ANNOTATION_CAUTIOUS } }) as any)).not.toThrow();
     // 덜 조심스러운 쪽으로는 덮을 수 없다(예: 쓰기 도구를 읽기 전용으로, 삭제를 파괴적이지 않다고)
@@ -356,7 +356,7 @@ describe('닫힘 규칙·등록 검사 — create', () => {
 });
 
 describe('접속점 — create 노출·annotations 덮어쓰기', () => {
-  test('여는 종류에 create, create 의 annotations = 읽기 전용 아님·파괴적 아님·멱등 아님', () => {
+  test('여는 종류에 create, create의 annotations = 읽기 전용 아님·파괴적 아님·멱등 아님', () => {
     expect(AGENT_ENDPOINT_KINDS).toContain('create');
     expect(annotationsForKind('create')).toEqual({
       readOnlyHint: false,
@@ -366,7 +366,7 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     });
   });
 
-  test('목록: create 정의가 나오고(시작 도구 묶음부터 generate 도 — 거르기는 정의의 available·권한 표), 덮어쓴 read 정의는 readOnlyHint false(칸 순서는 종류의 값 그대로)', () => {
+  test('목록: create 정의가 나오고(시작 도구 묶음부터 generate도 — 거르기는 정의의 available·권한 표), 덮어쓴 read 정의는 readOnlyHint false(칸 순서는 종류의 값 그대로)', () => {
     const reg = createActionRegistry<unknown>([
       fakeDef({ name: 'fake_read', kind: 'read', recovery: 'none-needed' }),
       fakeDef({ name: 'fake_open', kind: 'read', recovery: 'none-needed', scope: 'workspace', annotations: { readOnlyHint: false } }),
@@ -387,11 +387,11 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     expect(tools[2].annotations).toEqual({ ...annotationsForKind('create'), title: '가짜' });
   });
 
-  test('칸이 없는 정의의 annotations 는 종류의 값과 같다', () => {
+  test('칸이 없는 정의의 annotations는 종류의 값과 같다', () => {
     for (const kind of ACTION_KINDS) expect(annotationsForDef({ kind })).toEqual(annotationsForKind(kind));
   });
 
-  test('실제 등록부: scope 칸은 project_list·project_open·project_create(복제는 source 인자 — 통폐합 1군)·project_manage(묶음 3 — workspace)와 job_status·job_cancel(파트 3-6)·project_batch_create 만, annotations 칸은 project_open·job_cancel(읽기 전용 표시 끔)만, create 종류 정의는 만들기 둘(project_create·project_batch_create)만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
+  test('실제 등록부: scope 칸은 project_list·project_open·project_create(복제는 source 인자 — 통폐합 1군)·project_manage(묶음 3 — workspace)와 job_status·job_cancel(파트 3-6)·project_batch_create만, annotations 칸은 project_open·job_cancel(읽기 전용 표시 끔)만, create 종류 정의는 만들기 둘(project_create·project_batch_create)만(폴더 정리는 edit — 기존 도구의 판정·표시 그대로)', () => {
     // 시작 도구 묶음 — queue_run(큐 전체 — 열린 프로젝트와 무관)도 workspace
     const workspace = ['project_list', 'project_open', 'project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'queue_run'];
     // image_derive(생성 이미지로 복제·복사·새 변형 씬 — 열린 프로젝트 범위의 만들기, 2026-12-10)
@@ -421,7 +421,7 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     }
   });
 
-  test('create 의 계획 모드 = 정의의 preview(run 은 불리지 않음), 편집 자동(MCP) = run', async () => {
+  test('create의 계획 모드 = 정의의 preview(run은 불리지 않음), 편집 자동(MCP) = run', async () => {
     const preview = jest.fn(async () => ({ content: [{ type: 'text' as const, text: 'preview' }] }));
     const run = jest.fn(async () => ({ content: [{ type: 'text' as const, text: 'run' }] }));
     const reg = createActionRegistry<unknown>([
@@ -730,13 +730,13 @@ describe('세션 없는 활동 기록·알림(작업 공간 범위)', () => {
     expect(item).toEqual({ id: 1, at: 42, project: 'P', tool: 'scene_manage', label: 'x', changedCount: 3, targets: ['a'] });
   });
 
-  test('되돌리기 항목 id 가 없으면 단추 없는 알림(문구 틀은 프로젝트 기록과 같음)', () => {
+  test('되돌리기 항목 id가 없으면 단추 없는 알림(문구 틀은 프로젝트 기록과 같음)', () => {
     const h = notifierHarness();
     h.notifier.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 프로젝트 만들기: A' });
     expect(h.notes).toEqual([{ text: AGENT_ACTIVITY_TEXT.singleNoButton('프로젝트 만들기: A') }]);
   });
 
-  test('전역 항목 id 가 있으면 단추 — 그 항목이 다음 차례면 열린 프로젝트가 없어도 보통 되돌리기 한 번', () => {
+  test('전역 항목 id가 있으면 단추 — 그 항목이 다음 차례면 열린 프로젝트가 없어도 보통 되돌리기 한 번', () => {
     const h = notifierHarness();
     h.global.past.push({ id: 7, seq: 10, label: 'L' });
     h.notifier.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 폴더', undoEntryId: 7 });

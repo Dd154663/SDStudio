@@ -67,7 +67,7 @@ describe('정규화 직렬화', () => {
     expect(canonicalString({ x: 'data:image/png;base64,AAAA' })).toBe(canonicalString({ x: 'data:image/png;base64,BBBB' }));
   });
 
-  test('cyrb53 는 정해진 값(구현이 바뀌면 배포된 개정 번호와 어긋난다)', () => {
+  test('cyrb53는 정해진 값(구현이 바뀌면 배포된 개정 번호와 어긋난다)', () => {
     expect(cyrb53('SDStudio')).toBe(658250039618329);
     expect(cyrb53('a')).toBe(7929297801672961);
     expect(cyrb53('a')).not.toBe(cyrb53('b'));
@@ -102,7 +102,7 @@ describe('씬 개정 번호', () => {
     expect(rev(scene({ sceneCharacterPromptMode: 'mix' }))).not.toBe(base);
   });
 
-  test('meta·이미지 필드·이미지 수·조각 id 는 지문에 들지 않는다', () => {
+  test('meta·이미지 필드·이미지 수·조각 id는 지문에 들지 않는다', () => {
     const base = rev(scene());
     expect(
       rev(
@@ -122,7 +122,7 @@ describe('씬 개정 번호', () => {
     expect(rev(s)).toBe(base);
   });
 
-  test('enabled 없음과 true 는 같다(생성 규칙 — false 만 꺼짐)', () => {
+  test('enabled 없음과 true는 같다(생성 규칙 — false만 꺼짐)', () => {
     const a = scene();
     const b = scene();
     (b.slots as any)[0][1].enabled = true;
@@ -165,7 +165,7 @@ describe('씬 개정 번호', () => {
     expect(rev(obs as any)).toBe(rev(plain));
   });
 
-  test('프로젝트가 다르면 프로젝트 부분이 다르고 값 부분은 같다, id 가 없으면 이름으로', () => {
+  test('프로젝트가 다르면 프로젝트 부분이 다르고 값 부분은 같다, id가 없으면 이름으로', () => {
     const a = sceneRevision({ id: 'uuid-1', name: 'A' }, scene()).split('.');
     const b = sceneRevision({ id: 'uuid-2', name: 'A' }, scene()).split('.');
     expect(a[1]).not.toBe(b[1]);
@@ -233,7 +233,7 @@ describe('목록 단위 개정 번호(A4 파트 1)', () => {
     expect(presetListRevision(project, { lists, selected: undefined })).not.toBe(base);
   });
 
-  test('조각 그룹 — 이름·글·multi 의 순서, multi 는 undefined = false, 전역은 고정 프로젝트 부분, 라이브러리는 그룹 이름 목록', () => {
+  test('조각 그룹 — 이름·글·multi의 순서, multi는 undefined = false, 전역은 고정 프로젝트 부분, 라이브러리는 그룹 이름 목록', () => {
     const lib = { pieces: [{ name: 'a', prompt: 'x' }, { name: 'b', prompt: 'y', multi: true }] };
     const r = pieceGroupRevision(project, 'project', 'g', lib);
     expect(pieceGroupRevision(project, 'project', 'g', { pieces: [{ name: 'a', prompt: 'x', multi: false }, lib.pieces[1]] })).toBe(r);

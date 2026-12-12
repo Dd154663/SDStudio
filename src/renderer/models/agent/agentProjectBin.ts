@@ -123,7 +123,7 @@ export interface ProjectBringBackInput {
   items: ProjectBringBackItem[];
 }
 
-export const PROJECT_BIN_TYPE_SCENE_ONLY = "type 은 씬을 지울 때만 씁니다 — target: 'project' 에는 넣지 마세요.";
+export const PROJECT_BIN_TYPE_SCENE_ONLY = "type은 씬을 지울 때만 씁니다 — target: 'project'에는 넣지 마세요.";
 
 /** delete 의 target: 'project' 갈래 — obj 는 delete 의 parse 가 readArgs 로 이미 읽은 입력 */
 export function parseProjectBinFields(obj: Record<string, unknown>, max: number): ProjectBinInput {
@@ -131,7 +131,7 @@ export function parseProjectBinFields(obj: Record<string, unknown>, max: number)
   const listRevision = itemString(obj, 'list_revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
   const names = itemArray(obj, 'names', max).map((raw, at) => {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > PROJECT_NAME_MAX_LENGTH) {
-      throw new ActionInputError(`names[${at}] 는 1~${PROJECT_NAME_MAX_LENGTH}자의 프로젝트 이름이어야 합니다(project_list 의 name 그대로).`);
+      throw new ActionInputError(`names[${at}]는 1~${PROJECT_NAME_MAX_LENGTH}자의 프로젝트 이름이어야 합니다(project_list의 name 그대로).`);
     }
     return raw;
   });
@@ -149,30 +149,30 @@ export function parseProjectBringBackItem(o: Record<string, unknown>, where: str
 // ── 문구 ──
 
 export const PROJECT_BIN_WRITER_UNAVAILABLE =
-  '이 창에서는 프로젝트를 휴지통으로 보내거나 되살릴 수 없어 실행하지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요. 아무것도 바꾸지 않았습니다.';
+  '이 창에서는 프로젝트를 휴지통으로 보내거나 되살릴 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요. 아무것도 바꾸지 않았습니다.';
 export const PROJECT_BIN_PREPARE_HEAD =
   '조건에 맞지 않는 프로젝트가 있어 아무것도 지우지 않았습니다(휴지통으로 보낸 프로젝트 없음). 프로젝트별 사유:';
 export const PROJECT_BIN_REVISION_CHANGED =
-  '프로젝트 목록이 읽은 뒤 바뀌었습니다(사용자가 프로젝트·폴더를 만들거나 옮기거나 지웠을 수 있음) — project_list 로 다시 읽고 새 listRevision 으로 정하세요.';
+  '프로젝트 목록이 읽은 뒤 바뀌었습니다(사용자가 프로젝트·폴더를 만들거나 옮기거나 지웠을 수 있음) — project_list로 다시 읽고 새 listRevision으로 정하세요.';
 export const PROJECT_BIN_REVISION_MALFORMED =
-  "target: 'project' 의 list_revision 은 project_list 가 준 listRevision 이어야 합니다 — project_list 를 불러 그대로 넣으세요.";
+  "target: 'project'의 list_revision은 project_list가 준 listRevision이어야 합니다 — project_list를 불러 그대로 넣으세요.";
 export const PROJECT_BIN_TWICE_REASON = '같은 프로젝트를 한 호출에 두 번 넣었습니다.';
-export const PROJECT_BIN_NOT_FOUND = '작업 공간 목록에 없습니다 — project_list 의 name 을 그대로 넣으세요.';
+export const PROJECT_BIN_NOT_FOUND = '작업 공간 목록에 없습니다 — project_list의 name을 그대로 넣으세요.';
 export const PROJECT_BIN_TEMPLATES_UNKNOWN =
-  '숨김 지정 목록을 읽지 못한 상태라 SDStudio 가 내부에서 쓰는 프로젝트인지 확인할 수 없어 지우지 않습니다. 사용자에게 알려 주세요.';
+  '숨김 지정 목록을 읽지 못한 상태라 SDStudio가 내부에서 쓰는 프로젝트인지 확인할 수 없어 지우지 않습니다. 사용자에게 알려 주세요.';
 export const PROJECT_BIN_INTERNAL =
-  'SDStudio 가 내부에서 쓰는 숨김 프로젝트(퀵 생성 전용)라 지우지 않습니다(사람의 프로젝트 목록에도 없음).';
+  'SDStudio가 내부에서 쓰는 숨김 프로젝트(퀵 생성 전용)라 지우지 않습니다(사용자의 프로젝트 목록에도 없음).';
 export const PROJECT_BIN_OPEN_HERE =
-  '지금 이 창에 열려 있는 프로젝트라 지우지 않았습니다 — project_open 으로 다른 프로젝트를 연 뒤 다시 시도하거나, 사용자에게 화면에서 지워 달라고 하세요.';
+  '지금 이 창에 열려 있는 프로젝트라 지우지 않았습니다 — project_open으로 다른 프로젝트를 연 뒤 다시 시도하거나, 사용자에게 화면에서 지워 달라고 하세요.';
 export const PROJECT_BIN_OTHER_WINDOW =
   '다른 SDStudio 창에 열려 있어 지우지 않았습니다 — 사용자에게 그 창을 닫아 달라고 알려 주세요.';
 export const PROJECT_BIN_LOCK_UNKNOWN =
   '다른 SDStudio 창에 열려 있는지 확인하지 못해 지우지 않았습니다. 잠시 뒤 다시 시도하고, 계속 같으면 사용자에게 알려 주세요.';
 export const PROJECT_BIN_BUSY = '이름 변경·이동·삭제·불러오기 중입니다 — 잠시 뒤 다시 시도하세요.';
 export const PROJECT_BIN_QUEUE_UNKNOWN =
-  '이 창에서 예약 상태를 확인할 수 없어 지우지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서 예약 상태를 확인할 수 없어 지우지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 export const PROJECT_BIN_LEGACY_SAME_NAME =
-  '프로젝트 휴지통에 같은 이름의 옛 항목이 있어 지우지 않았습니다(이 저장소 배치에서는 지우면 그 옛 항목이 영구 삭제됩니다) — 휴지통의 같은 이름 항목을 먼저 되살리거나 사람이 정리해야 합니다.';
+  '프로젝트 휴지통에 같은 이름의 옛 항목이 있어 지우지 않았습니다(이 저장소 배치에서는 지우면 그 옛 항목이 영구 삭제됩니다) — 휴지통의 같은 이름 항목을 먼저 되살리거나 사용자가 정리해야 합니다.';
 export const PROJECT_BIN_LEGACY_UNKNOWN =
   '프로젝트 휴지통에 같은 이름의 옛 항목이 있는지 확인하지 못해 지우지 않았습니다(이 저장소 배치에서는 있으면 영구 삭제됩니다). 잠시 뒤 다시 시도하고, 계속 같으면 사용자에게 알려 주세요.';
 export const PROJECT_BIN_NOT_REMOVED = '휴지통으로 옮겨지지 않았습니다(목록에 그대로 있음 — 다른 창에 열렸을 수 있음).';
@@ -181,15 +181,15 @@ export const PROJECT_BIN_IN_PROGRESS =
   '다른 프로젝트 휴지통 보내기·되살리기 호출이 아직 진행 중이라 실행하지 않았습니다. 그 호출이 끝난 뒤 다시 부르세요. 아무것도 바꾸지 않았습니다.';
 export const PROJECT_BIN_STOPPED = '중단되었습니다.';
 export const PROJECT_BIN_RESTORE_HINT =
-  "되살리려면 trash_restore 에 target: 'project' 와 결과의 trash 의 name·revision 을 그대로 넣거나, SDStudio 의 되돌리기(Ctrl+Z 또는 알림의 되돌리기 단추 — 이 호출이 지운 프로젝트 전부가 한 번에 돌아옵니다)를 쓰세요.";
+  "되살리려면 trash_restore에 target: 'project'와 결과의 trash의 name·revision을 그대로 넣거나, SDStudio의 되돌리기(Ctrl+Z 또는 알림의 되돌리기 버튼 — 이 호출이 지운 프로젝트 전부가 한 번에 돌아옵니다)를 쓰세요.";
 export const PROJECT_BIN_PARTIAL_NOTE =
-  '앞에서 휴지통으로 보낸 프로젝트는 그대로 프로젝트 휴지통에 있습니다(되돌리기 한 번이나 trash_restore 로 되살릴 수 있음).';
+  '앞에서 휴지통으로 보낸 프로젝트는 그대로 프로젝트 휴지통에 있습니다(되돌리기 한 번이나 trash_restore로 되살릴 수 있음).';
 export const PROJECT_BIN_PREVIEW_REFUSED_NOTE =
   '실제로 부르면 거부될 프로젝트(refused)가 하나라도 있을 때는 아무것도 지우지 않습니다 — 그 프로젝트를 빼고 부르거나 사유를 해결한 뒤 부르세요.';
 export const PROJECT_BIN_TRASH_NOT_FOUND_NOTE =
-  '휴지통 기록을 찾지 못한 항목은 trash 에 name 만 있습니다 — project_list 의 trash: true 로 다시 읽어 revision 을 얻으세요.';
+  '휴지통 기록을 찾지 못한 항목은 trash에 name만 있습니다 — project_list의 trash: true로 다시 읽어 revision을 얻으세요.';
 export const PROJECT_UNDO_LINK_MISSING =
-  '(알림에 되돌리기 단추를 잇지 못했습니다 — SDStudio 의 되돌리기 단추·Ctrl+Z 로 되돌릴 수 있습니다.)';
+  '(알림에 되돌리기 버튼를 잇지 못했습니다 — SDStudio의 되돌리기 버튼·Ctrl+Z로 되돌릴 수 있습니다.)';
 
 /** remain = 남은 장 수(0 이면 지금 생성 중인 것만 있음) */
 export function projectBinQueueReason(remain: number): string {
@@ -201,32 +201,32 @@ export const PROJECT_BRING_BACK_PREPARE_HEAD =
   '조건에 맞지 않는 항목이 있어 아무것도 시작하지 않았습니다(되살린 프로젝트 없음). 항목별 사유:';
 export const PROJECT_BRING_BACK_TWICE_REASON = '같은 휴지통 기록을 한 호출에 두 번 넣었습니다.';
 export const PROJECT_BRING_BACK_GONE_REASON =
-  "프로젝트 휴지통에 그 이름이 없습니다(이미 되살렸거나, 사용자가 영구 삭제했을 수 있음) — project_list 의 trash: true 로 다시 읽으세요.";
+  "프로젝트 휴지통에 그 이름이 없습니다(이미 되살렸거나, 사용자가 영구 삭제했을 수 있음) — project_list의 trash: true로 다시 읽으세요.";
 export const PROJECT_BRING_BACK_CHANGED_REASON =
-  "프로젝트 휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름을 다시 지웠을 수 있음) — project_list 의 trash: true 로 다시 읽고 새 revision 으로 정하세요.";
+  "프로젝트 휴지통의 그 이름이 읽은 뒤 다른 기록이 됐습니다(되살린 뒤 같은 이름을 다시 지웠을 수 있음) — project_list의 trash: true로 다시 읽고 새 revision으로 정하세요.";
 export const PROJECT_BRING_BACK_MALFORMED =
-  "revision 이 프로젝트 휴지통 기록의 번호가 아닙니다 — project_list 의 trash: true 나 delete 의 target: 'project' 결과의 revision 을 그대로 넣으세요.";
+  "revision이 프로젝트 휴지통 기록의 번호가 아닙니다 — project_list의 trash: true나 delete의 target: 'project' 결과의 revision을 그대로 넣으세요.";
 export const PROJECT_BRING_BACK_LAST_READ_AMBIGUOUS =
-  '프로젝트 휴지통에 같은 이름의 기록이 여럿이라 "last_read" 로는 고를 수 없습니다 — project_list 의 trash: true 가 준 그 기록의 revision 을 그대로 넣으세요.';
+  '프로젝트 휴지통에 같은 이름의 기록이 여럿이라 "last_read"로는 선택할 수 없습니다 — project_list의 trash: true가 준 그 기록의 revision을 그대로 넣으세요.';
 export const PROJECT_BRING_BACK_LEGACY_NEW_NAME =
-  '이 저장소 배치에서는 새 이름으로 되살릴 수 없습니다 — newName 을 빼세요(같은 이름의 프로젝트가 있으면 사람이 화면에서 정리해야 합니다).';
+  '이 저장소 배치에서는 새 이름으로 되살릴 수 없습니다 — newName을 빼세요(같은 이름의 프로젝트가 있으면 사용자가 화면에서 정리해야 합니다).';
 export const PROJECT_BRING_BACK_LEGACY_TAKEN =
-  '같은 이름의 프로젝트가 이미 있어 되살리지 않습니다(이 저장소 배치에서는 새 이름으로 되살릴 수 없음) — 사람이 화면에서 지금 있는 프로젝트의 이름을 바꾸거나 정리해야 합니다.';
+  '같은 이름의 프로젝트가 이미 있어 되살리지 않습니다(이 저장소 배치에서는 새 이름으로 되살릴 수 없음) — 사용자가 화면에서 지금 있는 프로젝트의 이름을 바꾸거나 정리해야 합니다.';
 export const PROJECT_BRING_BACK_SAME_FINAL = '다른 항목과 되살릴 이름(newName 또는 name)이 같습니다.';
 export const PROJECT_BRING_BACK_SKIPPED_REASON = '앞 항목이 실패해 시작하지 않았습니다(휴지통에 그대로).';
 export const PROJECT_BRING_BACK_NOT_OPENED_NOTE =
-  '되살린 프로젝트는 열지 않았습니다(이 창의 프로젝트는 그대로) — 내용을 고치려면 project_open 으로 연 뒤 다른 도구를 쓰세요.';
+  '되살린 프로젝트는 열지 않았습니다(이 창의 프로젝트는 그대로) — 내용을 편집하려면 project_open으로 연 뒤 다른 도구를 쓰세요.';
 export const PROJECT_BRING_BACK_UNDO_NOTE =
-  'SDStudio 의 되돌리기 한 번(Ctrl+Z 또는 알림의 되돌리기 단추)으로 이 호출이 되살린 프로젝트 전부가 다시 휴지통으로 갑니다.';
+  'SDStudio의 되돌리기 한 번(Ctrl+Z 또는 알림의 되돌리기 버튼)으로 이 호출이 되살린 프로젝트 전부가 다시 휴지통으로 갑니다.';
 
 export function projectBringBackTakenReason(final: string, viaNewName: boolean): string {
   return viaNewName
-    ? `되살릴 이름 「${final}」 의 프로젝트가 이미 있습니다(대소문자만 다른 이름 포함) — newName 으로 다른 이름을 주세요.`
-    : `같은 이름의 프로젝트 「${final}」 가 이미 있어 되살리지 않습니다(합치지 않음) — newName 으로 다른 이름을 주세요.`;
+    ? `되살릴 이름 「${final}」의 프로젝트가 이미 있습니다(대소문자만 다른 이름 포함) — newName으로 다른 이름을 주세요.`
+    : `같은 이름의 프로젝트 「${final}」가 이미 있어 되살리지 않습니다(합치지 않음) — newName으로 다른 이름을 주세요.`;
 }
 
 export function projectNameBadReason(final: string, why: string): string {
-  return `「${final}」 는 프로젝트 이름으로 쓸 수 없습니다(${why}).`;
+  return `「${final}」는 프로젝트 이름으로 쓸 수 없습니다(${why}).`;
 }
 
 const SIDECAR_WORDS: Record<string, string> = {
@@ -252,7 +252,7 @@ function readSnapshot(deps: AgentReadDeps): SnapRead {
     return { ok: false, result: toolError(`프로젝트 목록을 읽지 못해 실행하지 않았습니다(${errText(e)}). 아무것도 바꾸지 않았습니다.`) };
   }
   if (snap.listState === 'loading') {
-    return { ok: false, result: toolError('SDStudio 가 아직 프로젝트 목록을 처음 읽는 중입니다. 잠시 뒤 다시 부르세요. 아무것도 바꾸지 않았습니다.') };
+    return { ok: false, result: toolError('SDStudio가 아직 프로젝트 목록을 처음 읽는 중입니다. 잠시 뒤 다시 부르세요. 아무것도 바꾸지 않았습니다.') };
   }
   return { ok: true, snap };
 }
@@ -507,7 +507,7 @@ function binSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectBinInput, pre
       deps.writer!.binProjects!({ targets: plan.targets, label: plan.label, recheck: (name) => binRecheckNow(deps, name) }, ctx.signal),
     report: (plan: ProjectBinPlan, extra: { outcome: AgentProjectBinOutcome | null }) => reportProjectBin(plan, deps, extra.outcome),
     reportFailure: (_plan: ProjectBinPlan, error: unknown) =>
-      toolError(`프로젝트를 휴지통으로 보내는 중 오류가 났습니다(${errText(error)}). 일부가 옮겨졌을 수 있습니다 — project_list 로 다시 확인하세요. ${PROJECT_BIN_PARTIAL_NOTE}`),
+      toolError(`프로젝트를 휴지통으로 보내는 중 오류가 났습니다(${errText(error)}). 일부가 옮겨졌을 수 있습니다 — project_list로 다시 확인하세요. ${PROJECT_BIN_PARTIAL_NOTE}`),
     mayHaveChangedOnFailure: () => true,
     activity: (plan: ProjectBinPlan, outcome: AgentProjectBinOutcome) => {
       const done = outcome.results.filter((r) => r.status === 'done').map((r) => r.name);
@@ -686,7 +686,7 @@ function reportProjectBringBack(plan: ProjectBringBackPlan, deps: AgentReadDeps,
   const notes = [
     ...(restored > 0 ? [PROJECT_BRING_BACK_NOT_OPENED_NOTE] : []),
     ...(failed > 0 ? [WRITE_EACH_TARGET_NOTE] : []),
-    ...(lostAny ? ['notRestored 는 프로젝트는 돌아왔지만 함께 되살리지 못한 딸린 값입니다(사용자에게 알려 주세요).'] : []),
+    ...(lostAny ? ['notRestored는 프로젝트는 돌아왔지만 함께 되살리지 못한 딸린 값입니다(사용자에게 알려 주세요).'] : []),
     ...(restored > 0 && outcome?.undoEntryId === undefined ? [PROJECT_UNDO_LINK_MISSING] : []),
   ];
   const data = {
@@ -731,7 +731,7 @@ function bringBackSteps(ctx: ActionContext<AgentReadDeps>, input: ProjectBringBa
       ),
     report: (plan: ProjectBringBackPlan, extra: { outcome: AgentProjectBringBackOutcome | null }) => reportProjectBringBack(plan, deps, extra.outcome),
     reportFailure: (_plan: ProjectBringBackPlan, error: unknown) =>
-      toolError(`프로젝트를 되살리는 중 오류가 났습니다(${errText(error)}). 일부가 되살아났을 수 있습니다 — project_list 로 다시 확인하세요.`),
+      toolError(`프로젝트를 되살리는 중 오류가 났습니다(${errText(error)}). 일부가 되살아났을 수 있습니다 — project_list로 다시 확인하세요.`),
     mayHaveChangedOnFailure: () => true,
     activity: (plan: ProjectBringBackPlan, outcome: AgentProjectBringBackOutcome) => {
       const done = outcome.results.filter((r) => r.status === 'done').map((r) => r.restoredAs ?? r.name);

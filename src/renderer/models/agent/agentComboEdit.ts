@@ -49,7 +49,6 @@ import {
   SLOT_INDEX_MAX,
   styleReport,
   textOf,
-  UNDO_HINT,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
   writerAvailable,
@@ -132,7 +131,7 @@ export function parseComboEdit(args: unknown): ComboEditInput {
   const where = '입력';
   const typeRaw = obj.type;
   if (typeRaw !== undefined && typeRaw !== 'scene' && typeRaw !== 'inpaint') {
-    throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+    throw new ActionInputError("type은 'scene' 또는 'inpaint'여야 합니다.");
   }
   const type = (typeRaw ?? 'scene') as 'scene' | 'inpaint';
   const name = itemString(obj, 'name', where, SCENE_NAME_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
@@ -143,15 +142,15 @@ export function parseComboEdit(args: unknown): ComboEditInput {
     const o = readItemArgs(raw, w, ['op', ...OP_KEYS]);
     const op = o.op;
     if (typeof op !== 'string' || !(COMBO_SLOT_OP_NAMES as readonly string[]).includes(op)) {
-      throw new ActionInputError(`${w}: op 는 ${COMBO_SLOT_OP_NAMES.join('·')} 중 하나여야 합니다.`);
+      throw new ActionInputError(`${w}: op는 ${COMBO_SLOT_OP_NAMES.join('·')} 중 하나여야 합니다.`);
     }
     const n = op as ComboSlotOpName;
     const needs = OP_NEEDS[n];
     const optional = OP_OPTIONAL[n] ?? [];
     for (const k of OP_KEYS) {
-      if (needs.includes(k) && o[k] === undefined) throw new ActionInputError(`${w}: op '${n}' 에는 ${k} 가 필요합니다.`);
+      if (needs.includes(k) && o[k] === undefined) throw new ActionInputError(`${w}: op '${n}'에는 ${k}가 필요합니다.`);
       if (!needs.includes(k) && !optional.includes(k) && o[k] !== undefined) {
-        throw new ActionInputError(`${w}: op '${n}' 에는 ${k} 를 쓰지 않습니다.`);
+        throw new ActionInputError(`${w}: op '${n}'에는 ${k}를 쓰지 않습니다.`);
       }
     }
     return toOp(n, o, w);
@@ -223,20 +222,20 @@ interface ComboPlan {
 }
 
 export const NOT_COMBO_VARIANT_COMBO_REASON =
-  "이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — 고칠 조합 구조가 없습니다. 프롬프트는 scene_prompt_edit 의 target 'preset_field'(field 'prompt')로 고치세요.";
+  "이 변형 씬은 조합을 쓰지 않습니다(단일 프롬프트) — 편집할 조합 구조가 없습니다. 프롬프트는 scene_prompt_edit의 target 'preset_field'(field 'prompt')로 편집하세요.";
 
 export function comboProblemText(p: ComboSlotOpProblem): string {
   switch (p.code) {
     case 'no-column':
-      return `열 ${p.column} 이 없습니다(그 연산 직전 조합 열 ${p.columns}개, 0부터).`;
+      return `열 ${p.column}이 없습니다(그 연산 직전 조합 열 ${p.columns}개, 0부터).`;
     case 'no-row':
-      return `열 ${p.column} 에 행 ${p.row} 가 없습니다(그 연산 직전 그 열의 조각 ${p.rows}개, 0부터).`;
+      return `열 ${p.column}에 행 ${p.row}가 없습니다(그 연산 직전 그 열의 조각 ${p.rows}개, 0부터).`;
     case 'first-piece':
       return '첫 조각(열 0·행 0)은 지울 수 없습니다 — 편집 창의 중간 프롬프트와 연동됩니다(SDStudio 화면과 같은 규칙).';
     case 'same-place':
       return '옮길 자리가 지금 자리와 같습니다.';
     default:
-      return `그 조각에 캐릭터 칸 ${p.index} 가 없습니다(캐릭터 칸 ${p.count}개, 0부터).`;
+      return `그 조각에 캐릭터 칸 ${p.index}가 없습니다(캐릭터 칸 ${p.count}개, 0부터).`;
   }
 }
 
@@ -267,7 +266,7 @@ export function prepareComboEdit(
     return {
       ok: false,
       result: refusal(ALL_OR_NOTHING_HEAD, [
-        { item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_read 로 이름을 확인하세요.` },
+        { item: label, reason: `이 프로젝트(${session.name})에 없습니다. scene_read로 이름을 확인하세요.` },
       ]),
     };
   }
@@ -400,7 +399,7 @@ function reportComboEdit(
     changedCount: count,
     undo:
       plan.changed && deps.writer
-        ? { label: deps.writer.undoLabels.comboEdit(plan.scene.name), note: UNDO_HINT }
+        ? { label: deps.writer.undoLabels.comboEdit(plan.scene.name) }
         : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
     combination: combinationSummary(deps, plan.scene, plan.scene.slots ?? []),
     styleCheck: styleReport(style),
@@ -441,7 +440,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ComboEditInput) {
 const INDEX_PROP = () => ({ type: 'integer', minimum: 0, maximum: SLOT_INDEX_MAX });
 
 export const COMBO_EDIT_DESCRIPTION =
-  '씬 하나의 조합 구조(열·조각)를 순서대로 고칩니다(revision = scene_read 의 names; 글·켬끔은 scene_prompt_edit). ops: create_first_piece / add_column(text?) / add_piece(column, text?) / 그 밖은 column·row + move_piece: to_column·to_row(조각이 있는 자리에 끼움), rename_piece: piece_name, remove_character_slot: index. 열의 마지막 조각을 지우면 열도 사라집니다.';
+  '씬 하나의 조합 구조(열·조각) 편집(ops를 순서대로 적용). revision = scene_read의 names. 자리(column·row·index)는 0부터.\ncreate_first_piece\nadd_column(text?)\nadd_piece(column, text?)\n그 밖은 column·row와 함께:\nduplicate_piece\nremove_piece: 열의 마지막 조각을 지우면 열도 사라짐\nmove_piece(to_column, to_row): 조각이 있는 자리에 끼움\nrename_piece(piece_name)\nadd_character_slot\nremove_character_slot(index)\n글·켬끔은 scene_prompt_edit.';
 
 export const COMBO_EDIT_DEF: ActionDef<ComboEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_slots_edit',

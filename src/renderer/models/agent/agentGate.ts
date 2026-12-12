@@ -32,35 +32,35 @@ import {
 // ── 닫힘 사유(사람이 읽을 한 문장) ──
 
 export const CLOSED_REASON_RECOVERY_NONE =
-  '이 작업은 되살릴 방법이 없어 에이전트가 할 수 없습니다. 사용자가 SDStudio 에서 직접 해야 합니다.';
+  '이 작업은 되살릴 방법이 없어 에이전트가 할 수 없습니다. 사용자가 SDStudio에서 직접 해야 합니다.';
 export const CLOSED_REASON_CONFIRM_UNDO =
-  '이 작업은 사람이 할 때도 확인 창이 뜨는데 되살릴 방법(되돌리기)이 앱을 끄면 사라져 에이전트가 할 수 없습니다. 사용자가 SDStudio 에서 직접 해야 합니다.';
+  '이 작업은 사용자가 할 때도 확인 창이 뜨는데 되살릴 방법(되돌리기)이 앱을 끄면 사라져 에이전트가 할 수 없습니다. 사용자가 SDStudio에서 직접 해야 합니다.';
 export const CLOSED_REASON_ANDROID_OS_TRASH =
   '이 기기(Android)에서는 이 작업을 되살릴 방법이 없어 에이전트가 할 수 없습니다. 사용자가 직접 해야 합니다.';
 export const CLOSED_REASON_BAD_RECOVERY =
-  '이 작업의 정의가 잘못돼(되살릴 방법 표시 오류) 실행하지 않았습니다. SDStudio 의 문제이니 사용자에게 알려 주세요.';
+  '이 작업의 정의가 잘못돼(되살릴 방법 표시 오류) 실행하지 않았습니다. SDStudio의 문제이니 사용자에게 알려 주세요.';
 /** read 가 아닌데 권한 종류가 없는 행동 종류(permissionKindOf 가 null) — 허용으로 흘리지 않는다(묶음 3 파트 3-2). */
 export const CLOSED_REASON_BAD_KIND =
-  '이 작업의 정의가 잘못돼(종류 표시 오류) 실행하지 않았습니다. SDStudio 의 문제이니 사용자에게 알려 주세요.';
+  '이 작업의 정의가 잘못돼(종류 표시 오류) 실행하지 않았습니다. SDStudio의 문제이니 사용자에게 알려 주세요.';
 
 export function closedReasonException(exception: keyof typeof ACTION_EXCEPTION_LABELS): string {
-  return `이 작업은 예외 영역(${ACTION_EXCEPTION_LABELS[exception]})이라 에이전트가 할 수 없습니다. 사용자가 SDStudio 에서 직접 해야 합니다.`;
+  return `이 작업은 예외 영역(${ACTION_EXCEPTION_LABELS[exception]})이라 에이전트가 할 수 없습니다. 사용자가 SDStudio에서 직접 해야 합니다.`;
 }
 
 // ── 쓰기 불가 사유 ──
 
-export const WRITE_REASON_UNKNOWN = '지금 프로젝트를 고쳐도 되는지 확인하지 못해 실행하지 않았습니다. 잠시 뒤 다시 시도하세요.';
+export const WRITE_REASON_UNKNOWN = '지금 프로젝트를 편집해도 되는지 확인하지 못해 실행하지 않았습니다. 잠시 뒤 다시 시도하세요.';
 export const WRITE_REASON_NO_PROJECT =
   '열린 프로젝트가 없어 실행하지 않았습니다. SDStudio 창에서 프로젝트를 먼저 열어 달라고 사용자에게 알려 주세요.';
-export const WRITE_REASON_MIRROR = '이 프로젝트는 읽기 전용(미러)으로 열려 있어 고칠 수 없습니다.';
+export const WRITE_REASON_MIRROR = '이 프로젝트는 읽기 전용(미러)으로 열려 있어 편집할 수 없습니다.';
 export const WRITE_REASON_LOCK =
-  '이 프로젝트를 다른 SDStudio 창이 쓰고 있어(잠금) 이 창에서는 고칠 수 없습니다. 사용자에게 그 창을 닫거나 이 창에서 다시 열어 달라고 알려 주세요.';
+  '이 프로젝트를 다른 SDStudio 창이 쓰고 있어(잠금) 이 창에서는 편집할 수 없습니다. 사용자에게 그 창을 닫거나 이 창에서 다시 열어 달라고 알려 주세요.';
 /** 잠금을 아무 창도 잡지 않았을 때(프로젝트를 연 직후 잠금을 잡기 전의 잠깐) — readiness 의 lockFree 가 true 일 때만. */
 export const WRITE_REASON_LOCK_PENDING =
-  '이 창이 프로젝트 잠금을 아직 잡지 않아(프로젝트를 연 직후일 수 있음) 실행하지 않았습니다. 잠시 뒤 다시 시도하세요. 계속 같으면 사용자에게 SDStudio 에서 프로젝트를 다시 열어 달라고 알려 주세요.';
+  '이 창이 프로젝트 잠금을 아직 잡지 않아(프로젝트를 연 직후일 수 있음) 실행하지 않았습니다. 잠시 뒤 다시 시도하세요. 계속 같으면 사용자에게 SDStudio에서 프로젝트를 다시 열어 달라고 알려 주세요.';
 export const WRITE_REASON_BUSY = '프로젝트가 지금 다른 작업(저장·이동 등)으로 바빠 실행하지 않았습니다. 잠시 뒤 다시 시도하세요.';
 export function editingSceneReason(name: string): string {
-  return `SDStudio 에서 「${name}」 씬의 편집 창이 열려 있어 고치지 않았습니다. 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.`;
+  return `SDStudio에서 「${name}」 씬의 편집 창이 열려 있어 편집하지 않았습니다. 사용자에게 그 창을 닫아 달라고 한 뒤 다시 시도하세요.`;
 }
 
 // ── 열림/닫힘 ──

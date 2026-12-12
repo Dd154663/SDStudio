@@ -70,7 +70,6 @@ import {
   sizedPreview,
   sizedResult,
   styleReport,
-  UNDO_HINT,
   writerAvailable,
 } from './agentWriteShared';
 import type {
@@ -119,10 +118,10 @@ export interface PromptReplaceInput {
 }
 
 export const NEED_EXPECTED_MATCHES =
-  "실제로 바꾸려면 expected_matches(바꿀 곳의 수)가 필요합니다. 먼저 dry_run: true 로 불러 결과의 matches 를 확인한 뒤 그 수를 expected_matches 에 넣어 다시 부르세요.";
+  "실제로 바꾸려면 expected_matches(바꿀 곳의 수)가 필요합니다. 먼저 dry_run: true로 불러 결과의 matches를 확인한 뒤 그 수를 expected_matches에 넣어 다시 부르세요.";
 
 export const TAG_REPLACEMENT_ONE_TAG =
-  "match 'tag' 의 replacement 는 태그 하나 또는 <그룹.이름> 조각 참조 하나여야 합니다 — 쉼표·줄바꿈·가중치(1.2::)·괄호({ } [ ])·##주석##·| 없이 이름만 쓰세요(장식은 바꾸는 자리의 것을 그대로 둡니다). 글자 그대로 바꾸려면 match 'text'.";
+  "match 'tag'의 replacement는 태그 하나 또는 <그룹.이름> 조각 참조 하나여야 합니다 — 쉼표·줄바꿈·가중치(1.2::)·괄호({ } [ ])·##주석##·| 없이 이름만 쓰세요(장식은 바꾸는 자리의 것을 그대로 둡니다). 글자 그대로 바꾸려면 match 'text'.";
 
 /** tag 방식의 replacement 검사 — 태그 하나(장식 없는 이름) 또는 조각 참조 하나. 통과면 null. */
 function tagReplacementProblem(rep: string): string | null {
@@ -139,7 +138,7 @@ export function parsePromptReplace(args: unknown): PromptReplaceInput {
   // 씬 이름으로 좁히면 씬만 바꾼다(scope 생략 = 'scenes'). 다른 scope 와 함께 쓰면 입력 오류.
   const scenesRaw = obj.scenes;
   if (scenesRaw !== undefined && obj.scope !== undefined && obj.scope !== 'scenes') {
-    throw new ActionInputError("scenes(씬 이름 좁히기)를 쓰면 씬만 바꿉니다 — scope 를 생략하거나 'scenes' 로 쓰세요.");
+    throw new ActionInputError("scenes(씬 이름 좁히기)를 쓰면 씬만 바꿉니다 — scope를 생략하거나 'scenes'로 쓰세요.");
   }
   // 찾는 말·일치 방식·범위 검사는 prompt_search 와 같은 함수(규칙 한 벌)
   const found = parsePromptSearch({
@@ -154,31 +153,31 @@ export function parsePromptReplace(args: unknown): PromptReplaceInput {
     throw new ActionInputError(`replacement(바꿀 말)는 1~${PROMPT_REPLACE_TEXT_MAX_LENGTH}자의 문자열이어야 합니다.`);
   }
   if (!replacement.trim()) {
-    throw new ActionInputError('replacement 는 비울 수 없습니다 — 지우기는 이 도구의 일이 아닙니다(쉼표 구조가 바뀜). 지우려면 scene_prompt_edit 등으로 칸의 새 글을 쓰세요.');
+    throw new ActionInputError('replacement는 비울 수 없습니다 — 지우기는 이 도구의 일이 아닙니다(쉼표 구조가 바뀜). 지우려면 scene_prompt_edit 등으로 칸의 새 글을 쓰세요.');
   }
   if (found.match === 'tag') {
     const problem = tagReplacementProblem(replacement);
     if (problem) throw new ActionInputError(problem);
   }
-  if (replacement === found.query) throw new ActionInputError('replacement 가 query 와 같습니다 — 바뀌는 것이 없습니다.');
+  if (replacement === found.query) throw new ActionInputError('replacement가 query와 같습니다 — 바뀌는 것이 없습니다.');
   let scenes: string[] | undefined;
   if (scenesRaw !== undefined) {
-    if (!Array.isArray(scenesRaw) || scenesRaw.length === 0) throw new ActionInputError('scenes 는 1개 이상의 씬 이름 배열이어야 합니다.');
+    if (!Array.isArray(scenesRaw) || scenesRaw.length === 0) throw new ActionInputError('scenes는 1개 이상의 씬 이름 배열이어야 합니다.');
     if (scenesRaw.length > PROMPT_REPLACE_SCENES_MAX) {
-      throw new ActionInputError(`scenes 는 한 번에 ${PROMPT_REPLACE_SCENES_MAX}개까지입니다.`);
+      throw new ActionInputError(`scenes는 한 번에 ${PROMPT_REPLACE_SCENES_MAX}개까지입니다.`);
     }
     for (const n of scenesRaw) {
       if (typeof n !== 'string' || n.length === 0 || n.length > SCENE_NAME_MAX_LENGTH) {
-        throw new ActionInputError(`scenes 의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
+        throw new ActionInputError(`scenes의 항목은 1~${SCENE_NAME_MAX_LENGTH}자의 씬 이름이어야 합니다.`);
       }
     }
     scenes = (scenesRaw as string[]).filter((n, i, all) => all.indexOf(n) === i);
   }
   const dryRun = obj.dry_run;
-  if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new ActionInputError('dry_run 은 true 또는 false 여야 합니다.');
+  if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new ActionInputError('dry_run은 true 또는 false여야 합니다.');
   const expected = obj.expected_matches;
   if (expected !== undefined && (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 0 || expected > 1_000_000)) {
-    throw new ActionInputError('expected_matches 는 0 이상의 정수여야 합니다.');
+    throw new ActionInputError('expected_matches는 0 이상의 정수여야 합니다.');
   }
   if (dryRun !== true && expected === undefined) throw new ActionInputError(NEED_EXPECTED_MATCHES);
   return {
@@ -326,20 +325,20 @@ interface ReplacePlan {
 }
 
 export const CHARACTER_PRESET_NO_WRITER =
-  '이 SDStudio 에서는 캐릭터 프리셋을 바꿀 수 없습니다 — scope 를 좁혀(캐릭터 프리셋 제외) 다시 부르세요.';
+  '이 SDStudio에서는 캐릭터 프리셋을 바꿀 수 없습니다 — scope를 좁혀(캐릭터 프리셋 제외) 다시 부르세요.';
 
 export const NOT_FOUND_SCENES = (names: readonly string[], type: string | undefined) =>
-  `이 프로젝트에 없는 씬: ${names.map((n) => `「${n}」`).join(', ')}${type ? `(${type === 'scene' ? '생성' : '변형'} 씬에서 찾음)` : ''}. scene_read 로 이름을 확인하세요.`;
+  `이 프로젝트에 없는 씬: ${names.map((n) => `「${n}」`).join(', ')}${type ? `(${type === 'scene' ? '생성' : '변형'} 씬에서 찾음)` : ''}. scene_read로 이름을 확인하세요.`;
 export const TOO_MANY_FIELDS = (n: number) =>
-  `바꿀 칸이 ${n}개로 한 호출의 상한(${PROMPT_REPLACE_FIELDS_MAX}칸)을 넘습니다 — scope·type·scenes 로 범위를 좁혀 나눠 부르세요. 아무것도 바꾸지 않았습니다.`;
+  `바꿀 칸이 ${n}개로 한 호출의 상한(${PROMPT_REPLACE_FIELDS_MAX}칸)을 넘습니다 — scope·type·scenes로 범위를 좁혀 나눠 부르세요. 아무것도 바꾸지 않았습니다.`;
 export const EXPECTED_MISMATCH_HEAD =
-  '바꿀 곳의 수가 expected_matches 와 달라 아무것도 바꾸지 않았습니다(미리 본 뒤 사용자가 고쳤거나 범위가 달라졌을 수 있음).';
+  '바꿀 곳의 수가 expected_matches와 달라 아무것도 바꾸지 않았습니다(미리 본 뒤 사용자가 편집했거나 범위가 달라졌을 수 있음).';
 export const SHAPE_REFUSED_HEAD = '깔끔하게 바꿀 수 없는 곳이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무).';
 export const CHARACTER_PRESET_REAPPLY_NOTE =
-  '캐릭터 프리셋의 글을 바꿨습니다 — 지금 적용 중인 프리셋은 character_preset_write 의 apply 로 다시 적용해야 생성에 반영됩니다(적용된 사본은 그대로).';
+  '캐릭터 프리셋의 글을 바꿨습니다 — 지금 적용 중인 프리셋은 character_preset_write의 apply로 다시 적용해야 생성에 반영됩니다(적용된 사본은 그대로).';
 
 export const CONFLICT_HEAD =
-  '사용자가 SDStudio 에서 편집 중인 대상이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무). 아래를 사용자에게 알리고, 닫거나 입력을 마친 뒤 다시 시도하세요.';
+  '사용자가 SDStudio에서 편집 중인 대상이 있어 아무것도 바꾸지 않았습니다(전부 아니면 전무). 아래를 사용자에게 알리고, 닫거나 입력을 마친 뒤 다시 시도하세요.';
 
 function capProblems(problems: readonly WriteProblem[]): WriteProblem[] {
   if (problems.length <= PROBLEMS_MAX) return [...problems];
@@ -415,7 +414,7 @@ export function preparePromptReplace(
       [
         {
           item: 'expected_matches',
-          reason: `지금 바꿀 곳은 ${count}곳입니다(받은 값 ${input.expectedMatches}). dry_run: true 로 다시 확인한 뒤 그 수로 부르세요.`,
+          reason: `지금 바꿀 곳은 ${count}곳입니다(받은 값 ${input.expectedMatches}). dry_run: true로 다시 확인한 뒤 그 수로 부르세요.`,
         },
       ],
       { currentMatches: count },
@@ -561,11 +560,11 @@ function duplicatesView(plan: ReplacePlan, max: number) {
   return {
     duplicates: all.slice(0, max),
     ...(all.length > max ? { duplicatesMore: all.length - max } : {}),
-    duplicatesNote: '바꾼 뒤 같은 태그가 한 칸에 둘 이상 있습니다(자동으로 지우지 않았습니다). 하나만 남기려면 그 칸을 scene_prompt_edit 등으로 고치세요.',
+    duplicatesNote: '바꾼 뒤 같은 태그가 한 칸에 둘 이상 있습니다(자동으로 지우지 않았습니다). 하나만 남기려면 그 칸을 scene_prompt_edit 등으로 편집하세요.',
   };
 }
 
-const SKIPPED_NOTE = '전역 조각·가려진 조각(같은 <그룹.이름> 의 앞 조각에 가려짐)은 이 도구가 고치지 않아 그대로 둡니다.';
+const SKIPPED_NOTE = '전역 조각·가려진 조각(같은 <그룹.이름> 의 앞 조각에 가려짐)은 이 도구가 편집하지 않아 그대로 둡니다.';
 
 function headOf(plan: ReplacePlan) {
   const { input } = plan;
@@ -603,8 +602,8 @@ function previewReplace(plan: ReplacePlan, style: PromptStyleCheckResult, dryRun
     ...(plan.conflicts.length > 0 ? { conflicts: plan.conflicts } : {}),
     ...(plan.count > 0
       ? {
-          next: `실제로 바꾸려면 같은 입력에 dry_run 없이 expected_matches: ${plan.count} 를 넣어 다시 부르세요.${
-            plan.conflicts.length > 0 ? ' 지금은 conflicts 의 사유로 거부됩니다 — 먼저 사용자에게 알리세요.' : ''
+          next: `실제로 바꾸려면 같은 입력에 dry_run 없이 expected_matches: ${plan.count}를 넣어 다시 부르세요.${
+            plan.conflicts.length > 0 ? ' 지금은 conflicts의 사유로 거부됩니다 — 먼저 사용자에게 알리세요.' : ''
           }`,
         }
       : {}),
@@ -662,7 +661,7 @@ function reportReplace(deps: AgentReadDeps, plan: ReplacePlan, style: PromptStyl
     ...(changed && plan.characterPresets.length > 0 ? { characterPresetNote: CHARACTER_PRESET_REAPPLY_NOTE } : {}),
     undo:
       changed && deps.writer
-        ? { label: labelOf(deps, plan), note: UNDO_HINT }
+        ? { label: labelOf(deps, plan) }
         : { label: null, note: '바뀐 것이 없어 되돌리기 기록도 없습니다.' },
     styleCheck: styleReport(style),
     ...(extra.savedNow ? { savedNow: true } : {}),
@@ -743,7 +742,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: PromptReplaceInput, pre
 // ── 6. 행동 정의 ──
 
 export const PROMPT_REPLACE_DESCRIPTION =
-  '어떤 말을 다른 말로 모두 바꿉니다(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋에서, 전역 조각·글로벌 프리셋 제외; 지우기는 못 함). match: text(기본) = 부분 일치, tag = 쉼표 구획이 통째로 같을 때 장식은 두고 이름만(replacement 는 태그 하나). 먼저 dry_run: true 로 matches 를 받아 expected_matches 에 넣어 부르세요. scenes = 그 씬들만.';
+  '어떤 말을 다른 말로 모두 바꿈(지우기는 불가). scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋 — 전역 조각·글로벌 프리셋 제외), type 생략 = 생성·변형 씬 모두, scenes를 주면 그 씬들만. match: text(기본) = 부분 일치, tag = 쉼표 구획이 통째로 같을 때 장식은 두고 이름만 바꿈(replacement는 태그 하나). 먼저 dry_run: true로 matches를 받아 expected_matches에 넣어 부를 것.';
 
 export const PROMPT_REPLACE_DEF: ActionDef<PromptReplaceInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_replace',

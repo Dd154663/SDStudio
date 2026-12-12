@@ -86,7 +86,7 @@ function recordedKeys(): string[] {
   return keys;
 }
 
-/** 이름이 Recorded 가 아닌 기록 입구에서 뺄 순수 도우미(기록하지 않음) */
+/** 이름이 Recorded가 아닌 기록 입구에서 뺄 순수 도우미(기록하지 않음) */
 const UNDO_ENTRY_NOT_RECORDING = new Set(['editTargetId']);
 
 function undoEntryKeys(): string[] {
@@ -162,8 +162,8 @@ describe('에이전트 빠짐 테스트 — 화면 동작·기록 함수의 분�
       expect({ kind, enough: keys.length >= MIN_COUNTS[kind] }).toEqual({ kind, enough: true });
       expect({ kind, dup: keys.filter((k, i) => keys.indexOf(k) !== i) }).toEqual({ kind, dup: [] });
     }
-    // 메뉴는 ContextMenuType 의 다섯 종류 모두에서 모인다(경계로 나누기가 깨지지 않게)
-    // (ContextMenuType 은 models/types.ts 의 열거형 — 그 파일은 무거운 index 를 끌어와 소스로 읽는다)
+    // 메뉴는 ContextMenuType의 다섯 종류 모두에서 모인다(경계로 나누기가 깨지지 않게)
+    // (ContextMenuType은 models/types.ts의 열거형 — 그 파일은 무거운 index를 끌어와 소스로 읽는다)
     const enumSrc = read(path.join(MODELS, 'types.ts'));
     const enumBody = /export enum ContextMenuType \{([\s\S]*?)\}/.exec(enumSrc)![1];
     const members = Array.from(enumBody.matchAll(/^\s*(\w+)\s*=/gm)).map((x) => x[1]);
@@ -172,14 +172,14 @@ describe('에이전트 빠짐 테스트 — 화면 동작·기록 함수의 분�
     expect(Array.from(kinds).sort()).toEqual(members.sort());
     // hidden= 이 붙은 항목도 잡는다(종전 수집 정규식이 놓친 모양)
     expect(menuKeys()).toContain('menu:GallaryImage:open-grid');
-    // batchInsert.ts 의 기록 함수도
+    // batchInsert.ts의 기록 함수도
     expect(recordedKeys()).toContain('recorded:applyBatchInsertRecorded');
   });
 
   test('① 수집된 키는 모두 분류표에 있다', () => {
     const missing = allCollected().filter((k) => !(k in table));
     const message = missing.map(
-      (k) => `새 동작 \`${k}\` 를 분류표(__tests__/fixtures/agentCoverage.json)에 넣으세요 — 에이전트에게 열 것인지, 왜 안 여는지.`,
+      (k) => `새 동작 \`${k}\`를 분류표(__tests__/fixtures/agentCoverage.json)에 넣으세요 — 에이전트에게 열 것인지, 왜 안 여는지.`,
     );
     expect(message).toEqual([]);
   });
@@ -187,10 +187,10 @@ describe('에이전트 빠짐 테스트 — 화면 동작·기록 함수의 분�
   test('② 분류표의 키는 모두 수집된다(사라진 동작의 낡은 줄 방지)', () => {
     const collected = new Set(allCollected());
     const stale = Object.keys(table).filter((k) => !collected.has(k));
-    expect(stale.map((k) => `분류표의 \`${k}\` 는 더 이상 없는 동작입니다 — 줄을 지우세요.`)).toEqual([]);
+    expect(stale.map((k) => `분류표의 \`${k}\`는 더 이상 없는 동작입니다 — 줄을 지우세요.`)).toEqual([]);
   });
 
-  test('③ 값의 모양 — 하나만, 허용 값, excluded 는 이유(note), by 의 도구는 실제 등록부에 있다', () => {
+  test('③ 값의 모양 — 하나만, 허용 값, excluded는 이유(note), by의 도구는 실제 등록부에 있다', () => {
     const names = new Set(AGENT_ACTIONS.defs.map((d) => d.name));
     const problems: string[] = [];
     for (const [key, v] of Object.entries(table)) {
@@ -203,15 +203,15 @@ describe('에이전트 빠짐 테스트 — 화면 동작·기록 함수의 분�
       for (const k of Object.keys(v)) if (!allowedKeys.has(k)) problems.push(`${key}: 모르는 칸 ${k}`);
       if ('by' in v) {
         if (!names.has(v.by)) problems.push(`${key}: 등록부에 없는 도구 ${v.by}`);
-        if ('partial' in v && v.partial !== true) problems.push(`${key}: partial 은 true 만`);
-      } else if ('partial' in (v as object)) problems.push(`${key}: partial 은 by 에만`);
+        if ('partial' in v && v.partial !== true) problems.push(`${key}: partial은 true만`);
+      } else if ('partial' in (v as object)) problems.push(`${key}: partial은 by에만`);
       if ('planned' in v && !(PLANNED as readonly string[]).includes(v.planned)) problems.push(`${key}: planned ${v.planned}`);
       if ('later' in v && !(LATER as readonly string[]).includes(v.later)) problems.push(`${key}: later ${v.later}`);
       if ('excluded' in v) {
         if (!(EXCLUDED as readonly string[]).includes(v.excluded)) problems.push(`${key}: excluded ${v.excluded}`);
-        if (typeof v.note !== 'string' || !v.note.trim()) problems.push(`${key}: excluded 는 note(이유)가 필요`);
+        if (typeof v.note !== 'string' || !v.note.trim()) problems.push(`${key}: excluded는 note(이유)가 필요`);
       }
-      if ('note' in v && typeof v.note !== 'string') problems.push(`${key}: note 는 글`);
+      if ('note' in v && typeof v.note !== 'string') problems.push(`${key}: note는 글`);
     }
     expect(problems).toEqual([]);
   });

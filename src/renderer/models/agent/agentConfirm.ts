@@ -14,20 +14,20 @@ export const AGENT_CONFIRM_TIMEOUT_SEC = Math.round(AGENT_CONFIRM_TIMEOUT_MS / 1
 // ── 답의 문구(모델이 읽음) ──
 
 export const CONFIRM_DENIED =
-  '사용자가 SDStudio 의 확인 창에서 거부했습니다. 아무것도 바뀌지 않았습니다. 같은 요청을 되풀이하지 말고 사용자에게 어떻게 할지 물어보세요.';
+  '사용자가 SDStudio의 확인 창에서 거부했습니다. 아무것도 바뀌지 않았습니다. 같은 요청을 되풀이하지 말고 사용자에게 어떻게 할지 물어보세요.';
 
 export function confirmTimeoutText(seconds: number = AGENT_CONFIRM_TIMEOUT_SEC): string {
   return `사용자가 ${seconds}초 안에 답하지 않아 실행하지 않았습니다(아무것도 바뀌지 않음). 사용자에게 SDStudio 창의 확인 창에 답해 달라고 알려 주세요.`;
 }
 
 export const CONFIRM_BUSY =
-  'SDStudio 에 다른 창(확인 창·진행 창 또는 다른 에이전트 확인)이 열려 있어 물어볼 수 없었습니다. 아무것도 바뀌지 않았습니다. 잠시 뒤 다시 시도하세요.';
+  'SDStudio에 다른 창(확인 창·진행 창 또는 다른 에이전트 확인)이 열려 있어 물어볼 수 없었습니다. 아무것도 바뀌지 않았습니다. 잠시 뒤 다시 시도하세요.';
 
 export const CONFIRM_CANCELLED = '호출이 취소되어 실행하지 않았습니다(아무것도 바뀌지 않음).';
 
 /** 확인 실행기가 연결돼 있지 않을 때(테스트·실행기 없음) — 확인 없이 실행하지 않는다. */
 export const CONFIRM_UNAVAILABLE =
-  '지금 권한 모드가 「확인」인데 이 창에서는 확인 창을 띄울 수 없어 실행하지 않았습니다(아무것도 바뀌지 않음). SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '지금 권한 모드가 「확인」인데 이 창에서는 확인 창을 띄울 수 없어 실행하지 않았습니다(아무것도 바뀌지 않음). SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 
 // ── 확인 창의 글 ──
 
@@ -37,7 +37,7 @@ export const CONFIRM_TEXT = {
   deny: '거부',
   noChange: '바뀌는 칸이 없습니다(새 값이 지금 값과 같음).',
   foot: (seconds: number) =>
-    `허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. ${seconds}초 안에 답하지 않으면 거부됩니다.`,
+    `허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. ${seconds}초 안에 답하지 않으면 거부됩니다.`,
   /** scene_rename 이 둘 이상일 때 줄 끝에 덧붙임(끝 문장의 「되돌리기 한 번」은 이름 변경 하나 기준) */
   renameEach: '· 이름은 하나씩 차례로 바뀌고(이미지 폴더도 옮겨짐), 되돌리기도 이름 변경마다 한 번씩입니다.',
 } as const;
@@ -437,8 +437,8 @@ function presetArrangeOpLine(v: any): string {
       return `${sceneNameOf(v.name)} → ${sceneNameOf(v.new_name)}로 이름 변경`;
     case 'select':
       return typeof v?.current === 'string'
-        ? `${sceneNameOf(v.name)} 고르기(지금 ${sceneNameOf(v.current)})`
-        : `${sceneNameOf(v.name)} 고르기`;
+        ? `${sceneNameOf(v.name)} 선택(지금 ${sceneNameOf(v.current)})`
+        : `${sceneNameOf(v.name)} 선택`;
     case 'order':
       return '프리셋 순서 바꾸기';
     default:

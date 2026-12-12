@@ -49,7 +49,7 @@ import { touchVariantEdit } from '../variantSceneUndo';
 import { registerEditingScene, resetEditingScenesForTest } from '../sceneEditingRegistry';
 import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
-import { AGENT_ACTIONS, AgentReadDeps, listAgentTools, runAgentTool } from '../agent/agentReadTools';
+import { AGENT_ACTIONS, AGENT_TOOL_ORDER, AgentReadDeps, listAgentTools, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
 import { handleAgentToolCall, startAgentBridge, stopAgentBridgeForTest } from '../agent/agentBridge';
 import {
@@ -334,7 +334,7 @@ describe('scene_prompt_edit — 되돌리기 1항목', () => {
     expect(a.sceneUC).toBe('human');
   });
 
-  test('범위 고정: 프롬프트 글자 말고 해상도·시드·이미지 필드·meta·조각 id 는 그대로', async () => {
+  test('범위 고정: 프롬프트 글자 말고 해상도·시드·이미지 필드·meta·조각 id는 그대로', async () => {
     const { service } = harness();
     const { a, mirror } = makeSession();
     const deps = depsWith(service);
@@ -385,16 +385,16 @@ describe('scene_prompt_edit — 전부 아니면 전무·개정 번호', () => {
     const { s, a } = makeSession();
     const deps = depsWith(service);
     const ra = await revOf(deps, 'scene', 'A');
-    a.sceneUC = '사람이 고침';
+    a.sceneUC = '사용자가 고침';
     const r1 = await call(deps, 'scene_prompt_edit', { edits: [{ name: 'A', revision: ra, target: 'scene_negative', text: 'x' }] });
     expect(r1.isError).toBe(true);
     expect(data(r1).problems[0].reason).toBe(REVISION_CHANGED);
-    expect(a.sceneUC).toBe('사람이 고침');
+    expect(a.sceneUC).toBe('사용자가 고침');
     const fresh = await revOf(deps, 'scene', 'A');
     s.id = 'other-project';
     const r2 = await call(deps, 'scene_prompt_edit', { edits: [{ name: 'A', revision: fresh, target: 'scene_negative', text: 'x' }] });
     expect(data(r2).problems[0].reason).toBe(REVISION_OTHER_PROJECT);
-    expect(a.sceneUC).toBe('사람이 고침');
+    expect(a.sceneUC).toBe('사용자가 고침');
     expect(service.entries(s).past).toHaveLength(0);
   });
 
@@ -418,7 +418,7 @@ describe('scene_prompt_edit — 전부 아니면 전무·개정 번호', () => {
     });
     expect(text(dup)).toContain('같은 자리');
     const extra = await call(deps, 'scene_prompt_edit', { edits: [{ name: 'A', revision: ra, target: 'scene_negative', text: 'x', column: 0 }] });
-    expect(text(extra)).toContain('column 를 쓰지 않습니다');
+    expect(text(extra)).toContain('column를 쓰지 않습니다');
     const many = await call(deps, 'scene_prompt_edit', {
       edits: Array.from({ length: 51 }, (_, i) => ({ name: 'A', revision: ra, target: 'piece_prompt', column: 0, row: i, text: 'x' })),
     });
@@ -427,7 +427,7 @@ describe('scene_prompt_edit — 전부 아니면 전무·개정 번호', () => {
 });
 
 describe('scene_prompt_edit — 변형 씬', () => {
-  test('조합 변형(미러) 첫 조각 = preset.prompt 와 함께, 생성 씬과 섞어도 1항목', async () => {
+  test('조합 변형(미러) 첫 조각 = preset.prompt와 함께, 생성 씬과 섞어도 1항목', async () => {
     const { service } = harness();
     const { s, a, mirror } = makeSession();
     const deps = depsWith(service);
@@ -449,7 +449,7 @@ describe('scene_prompt_edit — 변형 씬', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('단일 변형(I2I)은 preset_field 로, 조각 대상·조합 변형의 preset.prompt 직접 편집·씬 네거티브는 거부', async () => {
+  test('단일 변형(I2I)은 preset_field로, 조각 대상·조합 변형의 preset.prompt 직접 편집·씬 네거티브는 거부', async () => {
     const { service } = harness();
     const { s, single } = makeSession();
     const deps = depsWith(service);
@@ -485,7 +485,7 @@ describe('scene_prompt_edit — 변형 씬', () => {
 });
 
 describe('계획 모드 미리보기', () => {
-  test('scene_prompt_edit·preset_edit·prompt_insert 가 전/후를 답하고 값·되돌리기 기록은 그대로(MobX spy 변경 0)', async () => {
+  test('scene_prompt_edit·preset_edit·prompt_insert가 전/후를 답하고 값·되돌리기 기록은 그대로(MobX spy 변경 0)', async () => {
     const { service } = harness();
     const { s } = makeSession();
     const deps = depsWith(service);
@@ -533,7 +533,7 @@ describe('관문·접속점', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('대입 직전 동기 재확인: 사람이 그 씬에서 입력 중(열린 편집 세션)·미러·busy 면 거부, 다른 씬에서 입력 중이면 통과', async () => {
+  test('대입 직전 동기 재확인: 사람이 그 씬에서 입력 중(열린 편집 세션)·미러·busy면 거부, 다른 씬에서 입력 중이면 통과', async () => {
     const { service } = harness();
     const { s, a, b } = makeSession();
     const deps = depsWith(service);
@@ -559,63 +559,16 @@ describe('관문·접속점', () => {
     expect(a.sceneUC).toBe('blurry');
   });
 
-  test('접속점 목록 = 읽기 다섯 → 쓰기 도구(A3 파트 3 — 2026-12-04 통폐합 1군 뒤 순번), 쓰기 표시는 읽기 전용 아님', () => {
+  test('접속점 목록 = AGENT_TOOL_ORDER, 쓰기 표시는 읽기 전용 아님', () => {
     const tools = listAgentTools().tools;
-    expect(tools.map((t) => t.name)).toEqual([
-      'project_overview',
-      'scene_read',
-      'tag_search',
-      'preset_read',
-      'piece_list',
-      'scene_prompt_edit',
-      'preset_edit',
-      'prompt_insert',
-      'scene_slots_edit',
-      'scene_manage',
-      'scene_rename',
-      'preset_manage',
-      'piece_edit',
-      // A4 파트 6 — 읽기 도구지만 맨 뒤
-      'prompt_search',
-      // A4 파트 7 — 모두 바꾸기(쓰기)도 맨 뒤
-      'prompt_replace',
-      'delete',
-      'trash_restore',
-      // 묶음 3 — 작업 공간 읽기(맨 뒤)
-      'project_list',
-      // 묶음 3 — 이 창의 프로젝트 바꾸기(맨 뒤)
-      'project_open',
-      'project_create',
-      // 묶음 3 — 프로젝트 폴더 정리(맨 뒤)
-      'project_manage',
-      // 묶음 3 파트 3-6 — 긴 작업 상태·중단(맨 뒤)
-      'job_status',
-      'job_cancel',
-      // 묶음 3 파트 3-7 — 여러 개 만들기(맨 뒤)
-      'project_batch_create',
-      // 생성 씬 내용 통째로 쓰기(맨 뒤)
-      'scene_write',
-      'character_preset_write',
-      // 이미지 붙이기(맨 뒤)
-      'image_attach',
-      // 묶음 4 — 생성 예약 넣기·빼기(맨 뒤)
-      'queue_edit',
-      // 시작 도구 묶음 — 생성 시작·멈춤(맨 뒤)
-      'queue_run',
-      // 묶음 5 파트 1 — 생성 이미지 보기(읽기지만 맨 뒤)
-      'image_view',
-      // 묶음 5 파트 2 — 이미지 즐겨찾기·북마크(맨 뒤)
-      'image_mark',
-      // 생성 이미지로 새것 만들기(맨 뒤)
-      'image_derive',
-      // 변형 씬 이미지·마스크(image_attach 에서 분리, 맨 뒤)
-      'inpaint_image',
-    ]);
-    for (const t of tools.slice(5, 13)) expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
-    expect(tools[13].name).toBe('prompt_search');
-    expect(tools[13].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
-    expect(tools[14].name).toBe('prompt_replace');
-    expect(tools[14].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    const tool = (name: string) => tools.find((t) => t.name === name)!;
+    // 목록 순서는 AGENT_TOOL_ORDER(고정은 agentGate.test.ts 한 곳)
+    expect(tools.map((t) => t.name)).toEqual([...AGENT_TOOL_ORDER]);
+    for (const n of ['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit']) {
+      expect(tool(n).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    }
+    expect(tool('prompt_search').annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(tool('prompt_replace').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
   });
 
   test('도구 정의: 평평한 스키마·targetScenes·접속점에 열면 edit 표시', () => {
@@ -717,7 +670,7 @@ describe('다리 — 요청의 context(권한 모드·작성 방식, A3 파트 3
     }
   });
 
-  test('작성 방식이 문맥에 들어간다: strict 에서 모르는 태그는 거부, natural 이면 대조 없이 고침', async () => {
+  test('작성 방식이 문맥에 들어간다: strict에서 모르는 태그는 거부, natural이면 대조 없이 고침', async () => {
     const { service } = harness();
     const { s, a } = makeSession();
     const deps = depsWith(service);
@@ -742,7 +695,7 @@ describe('다리 — 요청의 context(권한 모드·작성 방식, A3 파트 3
     expect(a.slots[0][0].prompt).toBe('smile, made up tag');
   });
 
-  test('쓰기 종류일 때만 readiness 를 모은다(읽기 호출은 모으지 않음)', async () => {
+  test('쓰기 종류일 때만 readiness를 모은다(읽기 호출은 모으지 않음)', async () => {
     const { service } = harness();
     makeSession();
     const deps = depsWith(service);
@@ -754,7 +707,7 @@ describe('다리 — 요청의 context(권한 모드·작성 방식, A3 파트 3
     expect(readiness).toHaveBeenCalledTimes(1);
   });
 
-  test('readiness 가 미러·잠금 없음(남의 것 / 아직 잡지 않음)·편집 창 씬이면 거부(값·기록 그대로)', async () => {
+  test('readiness가 미러·잠금 없음(남의 것 / 아직 잡지 않음)·편집 창 씬이면 거부(값·기록 그대로)', async () => {
     const { service } = harness();
     const { s, a } = makeSession();
     const deps = depsWith(service);
@@ -862,7 +815,7 @@ describe('작성 방식 검사', () => {
 });
 
 describe('preset_edit', () => {
-  test('그림체·공용·추가 프롬프트·캐릭터 칸 = 1항목, 되돌리기 한 번으로 전부, 새 번호 = preset_read 의 번호', async () => {
+  test('그림체·공용·추가 프롬프트·캐릭터 칸 = 1항목, 되돌리기 한 번으로 전부, 새 번호 = preset_read의 번호', async () => {
     const { service } = harness();
     const { s, preset } = makeSession();
     const deps = depsWith(service);
@@ -896,10 +849,10 @@ describe('preset_edit', () => {
     const deps = depsWith(service);
     const rp = await presetRev(deps);
     const notPrompt = await call(deps, 'preset_edit', { revision: rp, edits: [{ source: 'preset', field: 'steps', text: '10' }] });
-    expect(data(notPrompt).problems[0].reason).toContain('고칠 수 있는 프롬프트 칸이 아닙니다');
+    expect(data(notPrompt).problems[0].reason).toContain('편집할 수 있는 프롬프트 칸이 아닙니다');
     const variant = await call(deps, 'preset_edit', { workflow: 'SDI2I', revision: rp, edits: [{ source: 'preset', field: 'prompt', text: 'x' }] });
     expect(text(variant)).toContain('변형 작업 종류');
-    preset.backPrompt = '사람이 고침';
+    preset.backPrompt = '사용자가 고침';
     const stale = await call(deps, 'preset_edit', { revision: rp, edits: [{ source: 'preset', field: 'frontPrompt', text: 'x' }] });
     expect(data(stale).problems[0].reason).toBe(REVISION_CHANGED);
     // 사전 세팅 입력 칸에서 입력 중(편집 세션 — 추가 프롬프트) → preset_edit 거부
@@ -1039,7 +992,7 @@ describe('쓰기 충돌 — 편집 창에 열린 씬·입력 중인 곳(A3 파�
     expect(service.entries(s).past).toHaveLength(0);
   };
 
-  test('편집 창에 열린 씬이 대상이면 거부(값·되돌리기 기록 그대로), 다른 씬·preset_edit 는 통과', async () => {
+  test('편집 창에 열린 씬이 대상이면 거부(값·되돌리기 기록 그대로), 다른 씬·preset_edit는 통과', async () => {
     const { service } = harness();
     const { s, a, b } = makeSession();
     const deps = depsWith(service);
@@ -1148,7 +1101,7 @@ describe('쓰기 충돌 — 편집 창에 열린 씬·입력 중인 곳(A3 파�
     expect(p.isError).toBeFalsy();
   });
 
-  test('입력 중 좁히기: 사전 세팅 입력 중 → preset_edit 만 거부, 씬 쓰기는 통과', async () => {
+  test('입력 중 좁히기: 사전 세팅 입력 중 → preset_edit만 거부, 씬 쓰기는 통과', async () => {
     const { service } = harness();
     const { s, preset, a } = makeSession();
     const deps = depsWith(service);
@@ -1274,7 +1227,7 @@ describe('A3 파트 4 — 「에이전트가 한 일」 기록', () => {
     expect(recs).toEqual([]);
   });
 
-  test('preset_edit·prompt_insert 도 한 건씩(도구 이름·이름표·바뀐 수·대상)', async () => {
+  test('preset_edit·prompt_insert도 한 건씩(도구 이름·이름표·바뀐 수·대상)', async () => {
     const { service } = harness();
     const { s } = makeSession();
     const recs: AgentActivityRecord[] = [];
@@ -1398,7 +1351,7 @@ describe('A3 파트 4 — 고친 직후 알림과 되돌리기 단추(실제 Und
     await edit('agent');
     expect(notes).toHaveLength(1);
     expect(notes[0].text).toBe(AGENT_ACTIVITY_TEXT.single('씬 프롬프트 편집: A'));
-    expect(notes[0].text).toBe('에이전트가 고쳤습니다 — 씬 프롬프트 편집: A');
+    expect(notes[0].text).toBe('에이전트가 편집했습니다 — 씬 프롬프트 편집: A');
     expect(notes[0].action!.label).toBe('되돌리기');
     notes[0].action!.run();
     await tick();
@@ -1437,7 +1390,7 @@ describe('A3 파트 4 — 고친 직후 알림과 되돌리기 단추(실제 Und
     state.attend!();
     expect(notes).toHaveLength(2);
     expect(notes[1].text).toBe(AGENT_ACTIVITY_TEXT.many(3));
-    expect(notes[1].text).toContain('에이전트가 3건 고쳤습니다');
+    expect(notes[1].text).toContain('에이전트가 3건 편집했습니다');
     expect(notes[1].action).toBeUndefined();
     expect(notifier.pendingCount()).toBe(0);
   });
@@ -1466,7 +1419,7 @@ describe('A3 파트 4 — 고친 직후 알림과 되돌리기 단추(실제 Und
     expect(b.sceneUC).toBe('typing');
   });
 
-  test('같은 이름표가 연달아 있어도 항목 id 로 정확히 판정', async () => {
+  test('같은 이름표가 연달아 있어도 항목 id로 정확히 판정', async () => {
     const { s, a, notes, edit, service } = setup();
     await edit('first');
     await edit('second');
@@ -1534,7 +1487,7 @@ describe('확인 모드(ask) — 실제 쓰기 도구로(A3 파트 5)', () => {
         '연결된 도구(에이전트)가 다음을 하려고 합니다.',
         '씬 1개의 프롬프트 1곳 편집',
         '· 「A」 씬 네거티브 — 「blurry」 → 「x」',
-        '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
+        '허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
       ].join('\n\n'),
     );
   });
@@ -1569,7 +1522,7 @@ describe('확인 모드(ask) — 실제 쓰기 도구로(A3 파트 5)', () => {
     expect(recs).toEqual([]);
   });
 
-  test('경합: 「허용」 뒤 run 의 작성 방식 검사(await) 도중 main 의 취소가 오면 동기 구간에서 멈춘다(고치지 않음)', async () => {
+  test('경합: 「허용」 뒤 run의 작성 방식 검사(await) 도중 main의 취소가 오면 동기 구간에서 멈춘다(고치지 않음)', async () => {
     const { service } = harness();
     const { s, a } = makeSession();
     const recs: AgentActivityRecord[] = [];
@@ -1622,7 +1575,7 @@ describe('확인 모드(ask) — 실제 쓰기 도구로(A3 파트 5)', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('preset_edit·prompt_insert 도 묻고, 허용이면 고친다(글에 바뀔 내용)', async () => {
+  test('preset_edit·prompt_insert도 묻고, 허용이면 고친다(글에 바뀔 내용)', async () => {
     const { service } = harness();
     const { s, preset, a, b } = makeSession();
     const deps = depsWith(service);
@@ -1688,7 +1641,7 @@ describe('확인 창 글 — 바뀐 부분이 보이게(describeTextChange, 2026
 });
 
 describe('확인 창 글 만들기(buildAgentConfirmText — 순수)', () => {
-  const foot = '허용하면 바로 고치고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.';
+  const foot = '허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.';
   test('scene_prompt_edit: 5줄까지, 나머지는 「외 N건」, 긴 글은 말줄임, 꺾쇠·따옴표는 글자 그대로', () => {
     const changes = Array.from({ length: 7 }, (_, i) => ({
       type: i === 6 ? 'inpaint' : 'scene',
@@ -1781,10 +1734,10 @@ describe('확인 창 글 만들기(buildAgentConfirmText — 순수)', () => {
   });
 });
 
-describe('다리 — main 의 취소 채널(A3 파트 5)', () => {
+describe('다리 — main의 취소 채널(A3 파트 5)', () => {
   afterEach(() => stopAgentBridgeForTest());
 
-  test('확인 대기 중 취소가 오면 확인 실행기의 signal 이 abort 되고 「취소」로 답한다(값 그대로), 답한 뒤의 늦은 취소는 무해', async () => {
+  test('확인 대기 중 취소가 오면 확인 실행기의 signal이 abort 되고 「취소」로 답한다(값 그대로), 답한 뒤의 늦은 취소는 무해', async () => {
     const { service } = harness();
     const { s, a } = makeSession();
     let onCall: any;
@@ -1852,10 +1805,10 @@ describe('개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
     expect(r2.isError).toBeFalsy();
     expect(a.sceneUC).toBe('y');
     // 사람이 고치면 지금 번호를 내준 적이 없다
-    a.sceneUC = '사람이 고침';
+    a.sceneUC = '사용자가 고침';
     const r3 = await call(deps, 'scene_prompt_edit', { edits: [{ name: 'A', revision: 'last_read', target: 'scene_negative', text: 'z' }] });
     expect(data(r3).problems[0].reason).toBe(REVISION_UNREAD);
-    expect(a.sceneUC).toBe('사람이 고침');
+    expect(a.sceneUC).toBe('사용자가 고침');
     // 긴 번호는 종전과 같다
     const fresh = await revOf(deps, 'scene', 'A');
     const r4 = await call(deps, 'scene_prompt_edit', { edits: [{ name: 'A', revision: fresh, target: 'scene_negative', text: 'w' }] });
@@ -1863,7 +1816,7 @@ describe('개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
     expect(a.sceneUC).toBe('w');
   });
 
-  test('preset_edit — preset_read 을 읽은 뒤 "last_read" 로 통과, 읽기 전엔 거절', async () => {
+  test('preset_edit — preset_read을 읽은 뒤 "last_read"로 통과, 읽기 전엔 거절', async () => {
     const { service } = harness();
     const { preset } = makeSession();
     const deps = depsWith(service);

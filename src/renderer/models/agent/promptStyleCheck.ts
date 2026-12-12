@@ -381,7 +381,7 @@ export function summarizePromptStyleCheck(
     add(`작성 방식: ${info.label} — 태그 사전과 대조하지 않았습니다.`);
   } else if (!result.ok) {
     add(
-      `작성 방식: ${info.label} — 사전에 없는 말이나 별칭이 있어 쓰지 않았습니다. 대표 태그로 바꾸거나 tag_search 로 찾은 뒤 다시 시도하세요.`,
+      `작성 방식: ${info.label} — 사전에 없는 말이나 별칭이 있어 쓰지 않았습니다. 대표 태그로 바꾸거나 tag_search로 찾은 뒤 다시 시도하세요.`,
     );
   } else if (unknownCount === 0 && aliasCount === 0) {
     add(
@@ -414,7 +414,7 @@ export function summarizePromptStyleCheck(
   }
   if (sdNotes.length > 0) {
     add(
-      `다른 생성기의 가중치 문법 ${sdNotes.length}개 — NovelAI 는 (tag:1.2) 를 가중치로 읽지 않습니다. 1.2::tag:: 를 쓰세요: ${sdNotes
+      `다른 생성기의 가중치 문법 ${sdNotes.length}개 — NovelAI는 (tag:1.2)를 가중치로 읽지 않습니다. 1.2::tag:: 를 쓰세요: ${sdNotes
         .map((n) => tag(n) + n.text)
         .join(', ')}`,
     );

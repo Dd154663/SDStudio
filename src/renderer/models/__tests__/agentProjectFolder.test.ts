@@ -310,7 +310,7 @@ const text = (r: any): string => r.content.map((c: any) => c.text).join('\n');
 beforeEach(() => resetAgentProjectFolderForTest());
 
 describe('project_manage — 정의', () => {
-  test('등록 검사·종류 edit·범위 workspace·확인 없음·undo·annotations(edit 의 값), 등록부 맨 뒤', () => {
+  test('등록 검사·종류 edit·범위 workspace·확인 없음·undo·annotations(edit의 값), 등록부 맨 뒤', () => {
     expect(() => validateActionDef(PROJECT_FOLDER_DEF as any)).not.toThrow();
     const d = PROJECT_FOLDER_DEF;
     expect({ kind: d.kind, scope: d.scope, humanConfirm: d.humanConfirm }).toEqual({
@@ -327,9 +327,6 @@ describe('project_manage — 정의', () => {
     expect(annotationsForDef(d as any)).toEqual(annotationsForKind('edit'));
     expect((d.inputSchema as any).required).toEqual(['revision', 'ops']);
     expect(JSON.stringify(d.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-    // 그 뒤에 묶음 3 파트 3-6 의 긴 작업 도구 둘
-    // 묶음 4 — 맨 뒤에 queue_edit
-    expect(AGENT_ACTIONS.defs.slice(-13).map((x) => x.name)).toEqual(['project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
   });
 
   test('입력 검사: 모르는 op·칸, 빈 ops, 상한 초과', () => {
@@ -377,7 +374,7 @@ describe('project_manage — 정의', () => {
 const d = () => PROJECT_FOLDER_DEF;
 
 describe('project_manage — 준비(전부 아니면 전무)', () => {
-  test('다른 revision 이면 전부 거절(실행기 안 부름) — 바뀐 경우·모양이 다른 경우', async () => {
+  test('다른 revision이면 전부 거절(실행기 안 부름) — 바뀐 경우·모양이 다른 경우', async () => {
     const h = harness();
     const r1 = await h.call({ revision: 'r1.zzzz.yyyy', ops: [{ op: 'create', path: 'New' }] });
     expect(r1.isError).toBe(true);
@@ -421,8 +418,8 @@ describe('project_manage — 준비(전부 아니면 전무)', () => {
     const t = text(r);
     expect(t).toContain('아무것도 바꾸지 않았습니다');
     for (const phrase of [
-      '「Nope」 가 작업 공간 목록에 없습니다',
-      '폴더 「Ghost」 가 없습니다',
+      '「Nope」가 작업 공간 목록에 없습니다',
+      '폴더 「Ghost」가 없습니다',
       '내부에서 쓰는 프로젝트',
       '숨김 씬 템플릿',
       '불러오기 중',
@@ -725,7 +722,7 @@ describe('project_manage — 실행', () => {
 describe('project_manage — 개정 번호의 대체 값 "last_read"(2026-12-08)', () => {
   beforeEach(() => resetIssuedRevisionsForTest());
 
-  test('읽기 전엔 거절(실행기 안 부름), 지금 listRevision 을 내준 뒤엔 통과, 결과의 새 번호로 이어서 통과, 사람이 바꾸면 거절', async () => {
+  test('읽기 전엔 거절(실행기 안 부름), 지금 listRevision을 내준 뒤엔 통과, 결과의 새 번호로 이어서 통과, 사람이 바꾸면 거절', async () => {
     const h = harness();
     const r0 = await h.call({ revision: 'last_read', ops: [{ op: 'create', path: 'New' }] });
     expect(r0.isError).toBe(true);
@@ -751,7 +748,7 @@ describe('project_manage — 개정 번호의 대체 값 "last_read"(2026-12-08)
 // ── 묶음 6(2026-12-12) — rename(프로젝트·숨김 씬 템플릿·폴더)·duplicate(폴더, 이미지 없이) ──
 
 describe('project_manage — rename·duplicate 입력', () => {
-  test('rename 은 project·folder 중 정확히 하나, 폴더 name 에 "/" 거절, duplicate 는 혼자만', () => {
+  test('rename은 project·folder 중 정확히 하나, 폴더 name에 "/" 거절, duplicate는 혼자만', () => {
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'rename', name: 'x' }] })).toThrow('정확히 하나');
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'rename', project: 'A', folder: 'Work', name: 'x' }] })).toThrow('정확히 하나');
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'rename', project: 'A' }] })).toThrow('name');
@@ -805,7 +802,7 @@ describe('project_manage — rename(프로젝트)', () => {
     });
     expect(r.isError).toBe(true);
     const t = text(r);
-    for (const phrase of ['내부에서 쓰는 프로젝트', '불러오기 중', '「Nope」 가 작업 공간 목록에 없습니다']) expect(t).toContain(phrase);
+    for (const phrase of ['내부에서 쓰는 프로젝트', '불러오기 중', '「Nope」가 작업 공간 목록에 없습니다']) expect(t).toContain(phrase);
     expect(h2.writer.applyProjectFolder).not.toHaveBeenCalled();
   });
 
@@ -907,7 +904,7 @@ describe('project_manage — rename(폴더)', () => {
     });
     const t = text(r);
     expect(t).toContain('프로젝트 「C」');
-    expect(t).toContain('폴더 「Ghost」 가 없습니다');
+    expect(t).toContain('폴더 「Ghost」가 없습니다');
     const r2 = await h.call({ revision: h.rev(), ops: [{ op: 'rename', folder: 'Old', name: 'old' }] });
     expect(text(r2)).toContain('대소문자만 바꾸는');
     const r3 = await h.call({ revision: h.rev(), ops: [{ op: 'rename', folder: 'Work', name: 'Job' }] });
@@ -962,7 +959,7 @@ describe('project_manage — duplicate(폴더 복제, 이미지 없이)', () => 
     expect(h.state.making).toBe(false);
   });
 
-  test('빠진 프로젝트(서비스가 삼킨 실패)는 missingProjects 와 안내, 도중 실패면 만든 것을 적고 failed', async () => {
+  test('빠진 프로젝트(서비스가 삼킨 실패)는 missingProjects와 안내, 도중 실패면 만든 것을 적고 failed', async () => {
     const h = harness();
     h.store.folderMap.B = 'Work';
     h.store.cloneSkip.add('B');
@@ -988,7 +985,7 @@ describe('project_manage — duplicate(폴더 복제, 이미지 없이)', () => 
     h.store.folders = ['Work', 'Old', 'Empty', 'HidF'];
     h.store.folderMap.Hid = 'HidF';
     const t = async (ops: unknown[]) => text(await h.call({ revision: h.rev(), ops }));
-    expect(await t([{ op: 'duplicate', folder: 'Ghost' }])).toContain('폴더 「Ghost」 가 없습니다');
+    expect(await t([{ op: 'duplicate', folder: 'Ghost' }])).toContain('폴더 「Ghost」가 없습니다');
     expect(await t([{ op: 'duplicate', folder: 'Empty' }])).toContain('복제할 프로젝트가 없습니다');
     expect(await t([{ op: 'duplicate', folder: 'HidF' }])).toContain('숨김 프로젝트');
     expect(await t([{ op: 'duplicate', folder: 'Work', name: 'Old' }])).not.toContain('"ok":true');
@@ -1056,7 +1053,7 @@ function eraseHarness(o: HarnessOpts = {}) {
 }
 
 describe('project_manage — 빈 폴더 지우기(delete, 2026-12-12)', () => {
-  test('입력 검사·되살릴 길(undo, duplicate 가 없으면)·설명 문구와 길이', () => {
+  test('입력 검사·되살릴 길(undo, duplicate가 없으면)·설명 문구와 길이', () => {
     expect(d().parse({ revision: 'r', ops: [{ op: 'delete', folder: 'Old' }] })).toMatchObject({ ops: [{ op: 'delete', folder: 'Old' }] });
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'delete' }] })).toThrow('folder');
     expect(() => d().parse({ revision: 'r', ops: [{ op: 'delete', folder: '' }] })).toThrow('folder');
@@ -1091,7 +1088,7 @@ describe('project_manage — 빈 폴더 지우기(delete, 2026-12-12)', () => {
     expect(h.store.folderColors.Old).toBe('#22c55e');
   });
 
-  test('앞 op 의 move 로 비운 폴더를 같은 호출에서 지움 — 묶음 1항목, 되돌리기 한 번에 폴더·색·프로젝트 자리 전부', async () => {
+  test('앞 op의 move로 비운 폴더를 같은 호출에서 지움 — 묶음 1항목, 되돌리기 한 번에 폴더·색·프로젝트 자리 전부', async () => {
     const h = eraseHarness();
     const before = h.store.ops().getOrderedFolders();
     const r = await h.call({
@@ -1131,7 +1128,7 @@ describe('project_manage — 빈 폴더 지우기(delete, 2026-12-12)', () => {
     });
     expect(r.isError).toBe(true);
     const t = text(r);
-    for (const phrase of ['프로젝트 「A」 가 들어 있습니다 — 먼저 move 로', '숨김 프로젝트', '하위 폴더 「Tree/Leaf」', '폴더 「Ghost」 가 없습니다', '두 번 지우려']) {
+    for (const phrase of ['프로젝트 「A」가 들어 있습니다 — 먼저 move로', '숨김 프로젝트', '하위 폴더 「Tree/Leaf」', '폴더 「Ghost」가 없습니다', '두 번 지우려']) {
       expect(t).toContain(phrase);
     }
     expect(h.writer.applyProjectFolder).not.toHaveBeenCalled();
@@ -1165,7 +1162,7 @@ describe('project_manage — 빈 폴더 지우기(delete, 2026-12-12)', () => {
     expect(h.writer.applyProjectFolder).toHaveBeenCalledTimes(1);
   });
 
-  test('실행 직전 재확인 — 준비 뒤 프로젝트가 들어오거나 템플릿이 지정되면 그 op 는 실패(기록 함수 안 부름)', async () => {
+  test('실행 직전 재확인 — 준비 뒤 프로젝트가 들어오거나 템플릿이 지정되면 그 op는 실패(기록 함수 안 부름)', async () => {
     const h = eraseHarness();
     const real = h.writer.applyProjectFolder as jest.Mock;
     const inner = real.getMockImplementation()!;

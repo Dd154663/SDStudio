@@ -565,11 +565,11 @@ export type ImageViewInput =
 const InputError = ActionInputError;
 
 function stringList(v: unknown, key: string, max: number, maxLength: number): string[] {
-  if (!Array.isArray(v) || v.length === 0) throw new InputError(`${key} 는 1개 이상의 이름 배열이어야 합니다.`);
-  if (v.length > max) throw new InputError(`${key} 는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
+  if (!Array.isArray(v) || v.length === 0) throw new InputError(`${key}는 1개 이상의 이름 배열이어야 합니다.`);
+  if (v.length > max) throw new InputError(`${key}는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
   for (const x of v) {
     if (typeof x !== 'string' || x.length === 0 || x.length > maxLength) {
-      throw new InputError(`${key} 의 항목은 1~${maxLength}자의 이름이어야 합니다.`);
+      throw new InputError(`${key}의 항목은 1~${maxLength}자의 이름이어야 합니다.`);
     }
   }
   return (v as string[]).filter((n, i, all) => all.indexOf(n) === i);
@@ -579,7 +579,7 @@ function enumOf<T extends string>(obj: Record<string, unknown>, key: string, all
   const v = obj[key];
   if (v === undefined) return def;
   if (typeof v !== 'string' || !(allowed as readonly string[]).includes(v)) {
-    throw new InputError(`${key} 는 ${allowed.join('·')} 중 하나여야 합니다.`);
+    throw new InputError(`${key}는 ${allowed.join('·')} 중 하나여야 합니다.`);
   }
   return v as T;
 }
@@ -587,22 +587,22 @@ function enumOf<T extends string>(obj: Record<string, unknown>, key: string, all
 function choiceOf(obj: Record<string, unknown>, key: string, allowed: readonly number[], def: number): number {
   const v = obj[key];
   if (v === undefined) return def;
-  if (typeof v !== 'number' || !allowed.includes(v)) throw new InputError(`${key} 는 ${allowed.join('·')} 중 하나여야 합니다.`);
+  if (typeof v !== 'number' || !allowed.includes(v)) throw new InputError(`${key}는 ${allowed.join('·')} 중 하나여야 합니다.`);
   return v;
 }
 
 function parseReference(v: unknown): ImageViewReferenceInput {
   const obj = readArgs(v, ['scene', 'name', 'character_preset', 'attached', 'index']);
-  if (typeof v !== 'object' || v === null) throw new InputError('reference 는 객체여야 합니다.');
+  if (typeof v !== 'object' || v === null) throw new InputError('reference는 객체여야 합니다.');
   if (obj.attached !== undefined) {
     if (obj.scene !== undefined || obj.name !== undefined || obj.character_preset !== undefined) throw new InputError(REFERENCE_ONE_OF);
     return { attached: enumOf(obj, 'attached', IMAGE_VIEW_ATTACHED_KINDS, 'reference'), index: optInt(obj, 'index', 0, 0, 999) };
   }
-  if (obj.index !== undefined) throw new InputError('reference.index 는 attached 와 함께 씁니다.');
+  if (obj.index !== undefined) throw new InputError('reference.index는 attached와 함께 씁니다.');
   const text = (key: string, max: number) => {
     const x = obj[key];
     if (x === undefined) return undefined;
-    if (typeof x !== 'string' || x.length === 0 || x.length > max) throw new InputError(`reference.${key} 는 1~${max}자여야 합니다.`);
+    if (typeof x !== 'string' || x.length === 0 || x.length > max) throw new InputError(`reference.${key}는 1~${max}자여야 합니다.`);
     return x;
   };
   const preset = text('character_preset', SCENE_NAME_MAX_LENGTH);
@@ -617,9 +617,9 @@ function parseReference(v: unknown): ImageViewReferenceInput {
 }
 
 const REFERENCE_ONE_OF =
-  'reference 는 {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index?}(공용 설정에 붙은 이미지) 중 하나만 씁니다.';
+  'reference는 {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index?}(공용 설정에 붙은 이미지) 중 하나만 씁니다.';
 /** 붙은 것이 없을 때 — 다음에 할 일을 알려 준다(사용자 지시 2026-12-09: 없으면 에이전트가 생성 이미지에서 고름, 보통 default 씬) */
-const ATTACHED_FALLBACK = '생성 이미지에서 기준을 직접 골라 reference: {scene, name} 으로 주세요(보통 default 씬).';
+const ATTACHED_FALLBACK = '생성 이미지에서 기준을 직접 선택해 reference: {scene, name}으로 주세요(보통 default 씬).';
 const ATTACHED_LABEL: Record<ImageViewAttachedKind, string> = { reference: '캐릭터 레퍼런스', vibe: '바이브' };
 const ATTACHED_VAR_TYPE: Record<ImageViewAttachedKind, string> = { reference: 'characterReferences', vibe: 'vibeSet' };
 
@@ -638,7 +638,7 @@ export function attachedImagesOf(deps: AgentReadDeps, session: AgentSessionView,
   return Array.isArray(list) ? list : [];
 }
 
-const notWith = (a: string, mode: string) => new InputError(`${a} 는 mode ${mode} 에서 쓰지 않습니다.`);
+const notWith = (a: string, mode: string) => new InputError(`${a}는 mode ${mode}에서 쓰지 않습니다.`);
 
 export function parseImageView(args: unknown): ImageViewInput {
   const obj = readArgs(args, ['scenes', 'type', 'mode', 'pick', 'names', 'count', 'all', 'per_sheet', 'offset', 'size', 'reference']);
@@ -653,11 +653,11 @@ export function parseImageView(args: unknown): ImageViewInput {
   }
   const scenes = stringList(obj.scenes, 'scenes', IMAGE_VIEW_SCENES_MAX, SCENE_NAME_MAX_LENGTH);
   const oneScene = () => {
-    if (scenes.length !== 1) throw new InputError('names 로 고를 때는 scenes 에 씬 하나만 넣으세요.');
+    if (scenes.length !== 1) throw new InputError('names로 선택할 때는 scenes에 씬 하나만 넣으세요.');
   };
   if (mode !== 'sheet') {
     for (const k of ['pick', 'count', 'all', 'per_sheet', 'offset', 'reference']) if (obj[k] !== undefined) throw notWith(k, mode);
-    if (obj.names === undefined) throw new InputError(`mode ${mode} 는 names(파일 이름)가 필요합니다.`);
+    if (obj.names === undefined) throw new InputError(`mode ${mode}는 names(파일 이름)가 필요합니다.`);
     oneScene();
     if (mode === 'single') {
       const names = stringList(obj.names, 'names', IMAGE_SINGLE.max, IMAGE_NAME_MAX_LENGTH);
@@ -668,17 +668,17 @@ export function parseImageView(args: unknown): ImageViewInput {
   }
   if (obj.size !== undefined) throw notWith('size', mode);
   const all = obj.all;
-  if (all !== undefined && typeof all !== 'boolean') throw new InputError('all 은 true 또는 false 여야 합니다.');
+  if (all !== undefined && typeof all !== 'boolean') throw new InputError('all은 true 또는 false여야 합니다.');
   const cells = choiceOf(obj, 'per_sheet', IMAGE_SHEET.cellChoices, IMAGE_SHEET.defaultCells);
   const offset = optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
   const reference = obj.reference !== undefined ? parseReference(obj.reference) : undefined;
   if (obj.names !== undefined) {
-    for (const k of ['pick', 'count', 'all']) if (obj[k] !== undefined) throw new InputError(`names 와 ${k} 는 함께 쓸 수 없습니다.`);
+    for (const k of ['pick', 'count', 'all']) if (obj[k] !== undefined) throw new InputError(`names와 ${k}는 함께 쓸 수 없습니다.`);
     oneScene();
     const names = stringList(obj.names, 'names', IMAGE_VIEW_NAMES_MAX, IMAGE_NAME_MAX_LENGTH);
     return { mode, type, scenes, pick: 'recent', names, count: undefined, cells, offset, ...(reference ? { reference } : {}) };
   }
-  if (all === true && obj.count !== undefined) throw new InputError('count 와 all 은 함께 쓸 수 없습니다.');
+  if (all === true && obj.count !== undefined) throw new InputError('count와 all은 함께 쓸 수 없습니다.');
   const pick = enumOf(obj, 'pick', IMAGE_PICKS, 'recent');
   const count = all === true ? undefined : optInt(obj, 'count', IMAGE_VIEW_COUNT_DEFAULT, 1, IMAGE_VIEW_COUNT_MAX);
   return { mode, type, scenes, pick, count, cells, offset, ...(reference ? { reference } : {}) };
@@ -744,21 +744,21 @@ function referenceOf(
     const item = list[ref.index] as { path?: unknown } | undefined;
     const path = item && typeof item.path === 'string' ? item.path : '';
     if (!path) {
-      throw new InputError(`reference: 붙은 ${label}는 ${list.length}개입니다(index 0~${list.length - 1}) — index ${ref.index} 에는 이미지가 없습니다.`);
+      throw new InputError(`reference: 붙은 ${label}는 ${list.length}개입니다(index 0~${list.length - 1}) — index ${ref.index}에는 이미지가 없습니다.`);
     }
     return { source: { kind: 'attached', list: ref.attached, path }, view: { attached: ref.attached, index: ref.index, of: list.length } };
   }
   if ('character_preset' in ref) {
     const preset = session.characterPresets?.get(ref.character_preset);
-    if (!preset) throw new InputError(`reference: 캐릭터 프리셋 「${ref.character_preset}」 이(가) 이 프로젝트에 없습니다.`);
+    if (!preset) throw new InputError(`reference: 캐릭터 프리셋 「${ref.character_preset}」이(가) 이 프로젝트에 없습니다.`);
     const has = !!preset.representativeImage || (preset.characterReferences?.length ?? 0) > 0 || (preset.vibes?.length ?? 0) > 0;
-    if (!has) throw new InputError(`reference: 캐릭터 프리셋 「${ref.character_preset}」 에 이미지가 없습니다.`);
+    if (!has) throw new InputError(`reference: 캐릭터 프리셋 「${ref.character_preset}」에 이미지가 없습니다.`);
     return { source: { kind: 'character_preset', name: ref.character_preset }, view: { character_preset: ref.character_preset } };
   }
   const scene = sceneMapOf(session, type).get(ref.scene);
-  if (!scene) throw new InputError(`reference: 씬 「${ref.scene}」 이(가) 없습니다(type ${type}).`);
+  if (!scene) throw new InputError(`reference: 씬 「${ref.scene}」이(가) 없습니다(type ${type}).`);
   if (!deps.getOutputs(session, scene).includes(ref.name)) {
-    throw new InputError(`reference: 씬 「${ref.scene}」 에 이미지 「${ref.name}」 이(가) 없습니다.`);
+    throw new InputError(`reference: 씬 「${ref.scene}」에 이미지 「${ref.name}」이(가) 없습니다.`);
   }
   return { source: { kind: 'output', scene, name: ref.name }, view: { scene: ref.scene, name: ref.name } };
 }
@@ -876,7 +876,7 @@ type ImageViewNamedInput = Extract<ImageViewInput, { mode: 'single' | 'info' }>;
 async function namedRun(input: ImageViewNamedInput, deps: AgentReadDeps, port: AgentImageViewPort, signal?: AbortSignal): Promise<AgentToolResult> {
   const session = sessionOf(deps);
   const scene = sceneMapOf(session, input.type).get(input.scenes[0]);
-  if (!scene) throw new InputError(`씬 「${input.scenes[0]}」 이(가) 없습니다(type ${input.type}).`);
+  if (!scene) throw new InputError(`씬 「${input.scenes[0]}」이(가) 없습니다(type ${input.type}).`);
   const { picked, notFound } = pickedOf(deps, session, scene, { names: input.names, pick: 'recent', count: undefined });
   const now = () => port.now?.() ?? Date.now();
   const started = now();
@@ -944,11 +944,11 @@ async function namedRun(input: ImageViewNamedInput, deps: AgentReadDeps, port: A
 
 // ── 6. image_view 의 mode source(변형 씬의 원본 + 마스크·Focused 겹침) ──
 
-const SOURCE_TYPE_ONLY = 'mode source 는 변형 씬만 봅니다 — type 을 생략하거나 inpaint 로 주세요.';
+const SOURCE_TYPE_ONLY = 'mode source는 변형 씬만 봅니다 — type을 생략하거나 inpaint로 주세요.';
 /** 마스크를 쓰는 작업 종류(인페인트·미러 — 미러의 원본은 좌우 합성 캔버스, 마스크는 같은 크기). I2I·이미지 수정 등은 원본만 */
 export const SOURCE_MASK_WORKFLOWS: readonly string[] = [INPAINT_COMBO_WORKFLOW, MIRROR_WORKFLOW];
 export const SOURCE_LEGEND =
-  '그림 안 표시: 반투명 파랑 = 마스크의 칠한 곳(사람 편집기와 같은 색), 빨간 실선 = Focused 상자, 빨간 점선 = 그 안의 다시 그릴 곳. 좌표·크기는 원본 픽셀.';
+  '그림 안 표시: 반투명 파랑 = 마스크의 칠한 곳(편집기와 같은 색), 빨간 실선 = Focused 상자, 빨간 점선 = 그 안의 다시 그릴 곳. 좌표·크기는 원본 픽셀.';
 export const SOURCE_NO_PRESET = '사전 세팅이 없는 변형 씬입니다.';
 export const SOURCE_NO_IMAGE = '원본 이미지가 없습니다(이 작업 종류의 사전 세팅에 원본 이미지가 비어 있음).';
 export const SOURCE_UNREADABLE = '원본 이미지 파일을 읽지 못했습니다.';
@@ -977,7 +977,7 @@ export function sourcePlanOf(deps: AgentReadDeps, session: AgentSessionView, nam
     return {
       ok: false,
       reason: session.scenes.has(name)
-        ? '변형 씬 목록에 없습니다(같은 이름의 생성 씬은 있음 — mode source 는 변형 씬만 봅니다).'
+        ? '변형 씬 목록에 없습니다(같은 이름의 생성 씬은 있음 — mode source는 변형 씬만 봅니다).'
         : '이 프로젝트의 변형 씬에 없습니다. scene_read(type: inpaint)로 이름을 확인하세요.',
     };
   }
@@ -1102,11 +1102,11 @@ async function imageViewRun(input: ImageViewInput, deps: AgentReadDeps, signal?:
 }
 
 export const IMAGE_VIEW_DESCRIPTION =
-  '열린 프로젝트의 생성 이미지를 봅니다. mode sheet(기본): 번호 붙은 칸에 여러 장을 모은 시트, 한 호출 시트 4장까지(더 있으면 nextOffset 을 offset 으로). pick recent·favorites·non_favorites 또는 names(씬 하나), 씬마다 count 장(기본 12)이나 all, per_sheet 6·12·24(시트당 최대 칸 — 적을수록 선명, 넘치면 고르게 나눔), reference = 시트마다 첫 칸 REF 의 기준 이미지: {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index}(공용 설정에 붙은 캐릭터 레퍼런스·바이브). 사용자가 기준을 안 줬으면 붙은 것을 쓰거나 생성 이미지에서 직접 고르세요(보통 default 씬). 씬이 여럿이면 칸마다 씬 이름. single: names(8장까지) 한 장씩 size px. info: 그림 없이 생성 설정만. 시트로 먼저 보고, single 은 사용자가 자세히 보라고 했거나 시트로 부족할 때만(작은 칸은 손·눈 등 세부가 안 보임). 칸 번호는 그 호출에서만 통하니 파일 이름으로 가리키세요.';
+  '열린 프로젝트의 생성 이미지 보기. 시트로 먼저 보고, single은 사용자가 자세히 보라고 했거나 시트로 부족할 때만(작은 칸은 손·눈 등 세부가 안 보임).\nsheet(기본): 번호 붙은 칸에 여러 장을 모은 시트, 한 호출에 4장까지(더 있으면 nextOffset을 offset으로). pick(생략 = recent) 또는 names(씬 하나), 씬마다 count장(기본 12)이나 all. per_sheet = 시트당 최대 칸(적을수록 선명, 넘치면 고르게 나눔). 씬이 여럿이면 칸마다 씬 이름. 칸 번호는 그 호출에서만 통하니 파일 이름으로 가리킬 것\nreference(sheet만): 시트마다 첫 칸 REF의 기준 이미지. {scene, name}(생성 이미지)·{character_preset}·{attached: reference|vibe, index}(공용 설정에 붙은 캐릭터 레퍼런스·바이브). 사용자가 기준을 주지 않았으면 붙은 것을 쓰거나 생성 이미지에서 직접 선택(보통 default 씬)\nsingle: names(8장까지)를 한 장씩 size px로\ninfo: 그림 없이 생성 설정만';
 
 /** mode 속성 설명(도구 설명 600자가 차서 새 모드는 여기에 — 100자 이하) */
 export const IMAGE_VIEW_SOURCE_NOTE =
-  'source: 변형 씬(scenes 8개까지) 원본에 마스크(파랑)·Focused(실선 상자, 점선 다시 그릴 곳)를 겹친 그림, 마스크 범위·비율. size 는 single 대로';
+  'source: 변형 씬(scenes 8개까지) 원본에 마스크(파랑)·Focused(실선 상자, 점선 다시 그릴 곳)를 겹친 그림, 마스크 범위·비율. size는 single 대로';
 
 const NAME_LIST = { type: 'array', minItems: 1, items: { type: 'string', minLength: 1, maxLength: IMAGE_NAME_MAX_LENGTH } };
 

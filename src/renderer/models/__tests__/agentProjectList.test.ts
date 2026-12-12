@@ -205,7 +205,7 @@ describe('project_list — 도구', () => {
     ]);
     expect(r.listRevision).toMatch(/^r1\.[0-9a-z]+\.[0-9a-z]+$/);
     expect(r.note).toContain('20초');
-    expect(r.note).toContain('보이지 않습니다');
+    expect(r.note).toContain('보이지 않음');
     expect(r.note).toContain('휴지통');
     expect(r.note).toContain('이름순');
   });
@@ -290,7 +290,7 @@ describe('project_list — 도구', () => {
     );
   });
 
-  test('잠금 조회는 돌려줄 쪽의 이름에만, 던지면 그 항목만 null 로 계속', async () => {
+  test('잠금 조회는 돌려줄 쪽의 이름에만, 던지면 그 항목만 null로 계속', async () => {
     const ask = jest.fn(async (n: string) => {
       if (n === 'b') throw new Error('IPC 실패');
       return n === 'a';
@@ -307,7 +307,7 @@ describe('project_list — 도구', () => {
     expect(ask.mock.calls.map((c) => c[0])).toEqual(['b']);
   });
 
-  test('크기 상한을 넘으면 자르지 않고 limit 을 줄이라는 오류', async () => {
+  test('크기 상한을 넘으면 자르지 않고 limit을 줄이라는 오류', async () => {
     const long = 'n'.repeat(250);
     const names = Array.from({ length: 300 }, (_, i) => `${long}${i}`);
     const r = await runAgentTool('project_list' as any, { limit: 300 }, depsOf(snapshot({ names, folderOf: {} })));
@@ -464,7 +464,7 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
     expect(mockSession.getOrderedFolders).toHaveBeenCalled();
   });
 
-  test('전역 캐릭터 프리셋 — 읽혀 있을 때만 id·이름·폴더를 싣고, 읽기 실패·읽다 던짐은 빈 목록 + 미로드(load 는 부르지 않음)', () => {
+  test('전역 캐릭터 프리셋 — 읽혀 있을 때만 id·이름·폴더를 싣고, 읽기 실패·읽다 던짐은 빈 목록 + 미로드(load는 부르지 않음)', () => {
     mockState.charLoaded = true;
     mockState.charList = [{ id: 'c1', name: '갑', folder: '팀' }, { id: 'c2', name: '을', folder: '', prompt: '비밀 내용' }, { id: 3, name: '깨짐' }];
     expect(readAgentProjectList()).toMatchObject({
@@ -483,7 +483,7 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
     expect(mockCharPresets.load).not.toHaveBeenCalled();
   });
 
-  test('글로벌 사전 세팅 — 읽혀 있을 때만 id·이름을 싣고(내용·원본 작업 종류는 싣지 않음), 읽기 실패·읽다 던짐은 빈 목록 + 미로드(load 는 부르지 않음)', () => {
+  test('글로벌 사전 세팅 — 읽혀 있을 때만 id·이름을 싣고(내용·원본 작업 종류는 싣지 않음), 읽기 실패·읽다 던짐은 빈 목록 + 미로드(load는 부르지 않음)', () => {
     mockState.styleLoaded = true;
     mockState.styleList = [
       { id: 's1', name: '수채화', workflowType: 'SDImageGen', preset: { frontPrompt: '비밀 내용' } },
@@ -511,7 +511,7 @@ describe('앱 쪽 스냅숏(models/agentProjectListApp.ts)', () => {
     expect(readAgentProjectList().listState).toBe('error');
   });
 
-  test('다른 창 잠금 = locked && !mine, 조회 실패는 그대로 던진다(도구가 null 로)', async () => {
+  test('다른 창 잠금 = locked && !mine, 조회 실패는 그대로 던진다(도구가 null로)', async () => {
     mockLock.mockResolvedValueOnce({ locked: true, mine: false });
     expect(await projectOpenInOtherWindow('p1')).toBe(true);
     mockLock.mockResolvedValueOnce({ locked: true, mine: true });

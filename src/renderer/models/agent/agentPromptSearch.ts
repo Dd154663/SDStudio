@@ -105,9 +105,9 @@ function tagMatcher(q: TagQuery, comments: boolean): Matcher {
 }
 
 export const TAG_QUERY_ONE_SEGMENT =
-  "match 'tag' 의 query 는 구획 하나(태그 하나 또는 <그룹.이름> 조각 참조 하나)여야 합니다 — 쉼표·줄바꿈을 넣지 마세요. 글 일부를 찾으려면 match 'text'.";
+  "match 'tag'의 query는 구획 하나(태그 하나 또는 <그룹.이름> 조각 참조 하나)여야 합니다 — 쉼표·줄바꿈을 넣지 마세요. 글 일부를 찾으려면 match 'text'.";
 export const TAG_QUERY_NOT_TAG =
-  "query 를 태그 하나로 읽을 수 없습니다(비었거나 {a|b} 같은 무작위·| 가 든 말). 글자 그대로 찾으려면 match 'text' 를 쓰세요.";
+  "query를 태그 하나로 읽을 수 없습니다(비었거나 {a|b} 같은 무작위·| 가 든 말). 글자 그대로 찾으려면 match 'text'를 쓰세요.";
 
 /**
  * tag 방식의 찾는 말(A4 파트 7 — prompt_search 와 prompt_replace 가 함께 쓴다): 구획 단어 하나(같은 단어 판정 same) 또는
@@ -143,20 +143,20 @@ export function parsePromptSearch(args: unknown): PromptSearchInput {
     throw new ActionInputError(`query(찾을 말)는 1~${PROMPT_SEARCH_QUERY_MAX_LENGTH}자여야 합니다(공백만은 안 됨).`);
   }
   const match = obj.match === undefined ? 'text' : obj.match;
-  if (!(MATCHES as readonly unknown[]).includes(match)) throw new ActionInputError("match 는 'text' 또는 'tag' 여야 합니다.");
+  if (!(MATCHES as readonly unknown[]).includes(match)) throw new ActionInputError("match는 'text' 또는 'tag'여야 합니다.");
   const scope = obj.scope === undefined ? 'all' : obj.scope;
   if (!(SCOPES as readonly unknown[]).includes(scope)) {
-    throw new ActionInputError(`scope 는 ${SCOPES.map((x) => `'${x}'`).join('·')} 중 하나여야 합니다.`);
+    throw new ActionInputError(`scope는 ${SCOPES.map((x) => `'${x}'`).join('·')} 중 하나여야 합니다.`);
   }
   const type = obj.type;
   if (type !== undefined && type !== 'scene' && type !== 'inpaint') {
-    throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+    throw new ActionInputError("type은 'scene' 또는 'inpaint'여야 합니다.");
   }
   if (type !== undefined && scope !== 'all' && scope !== 'scenes') {
-    throw new ActionInputError("type 은 씬을 찾을 때(scope 'all'·'scenes')만 씁니다.");
+    throw new ActionInputError("type은 씬을 찾을 때(scope 'all'·'scenes')만 씁니다.");
   }
   const comments = obj.comments;
-  if (comments !== undefined && typeof comments !== 'boolean') throw new ActionInputError('comments 는 true 또는 false 여야 합니다.');
+  if (comments !== undefined && typeof comments !== 'boolean') throw new ActionInputError('comments는 true 또는 false여야 합니다.');
   // tag 방식의 query 검사(구획 하나·태그로 읽힘)는 여기서 — 실행 전에 입력 오류로
   matcherOf(query, match as PromptSearchMatch, comments);
   return {
@@ -501,7 +501,7 @@ function itemOf(h: Hit) {
 const distinct = (list: readonly string[]) => list.filter((x, i) => list.indexOf(x) === i).length;
 
 export const PROMPT_SEARCH_NOTE =
-  "where 는 tool 에 적힌 쓰기 도구의 입력과 같은 말입니다(scene_prompt_edit = edits 항목의 type·name·target·column·row·index·field, preset_edit = workflow·name(= presetName, null 이면 생략)·edits 항목의 source·field·index·part, piece_edit = edit_piece 의 group·name, character_preset_write = presets 항목의 name·그 칸). revision 을 그대로 넣고 text 에 그 칸의 새 글 전체를 쓰세요 — context 는 찾은 곳 앞뒤 일부일 뿐이라 새 글을 만들려면 scene_read(names)·preset_read·piece_list 로 칸 전체를 읽으세요. count = 그 칸에서 찾은 횟수(context 는 첫 곳). tool 이 null 이면 고칠 도구가 없습니다(전역 조각·가려진 조각).";
+  'where = tool에 적힌 쓰기 도구의 입력(scene_prompt_edit: edits 항목의 type·name·target·column·row·index·field / preset_edit: workflow·name(= presetName, null이면 생략)과 edits 항목의 source·field·index·part / piece_edit: edit_piece의 group·name / character_preset_write: presets 항목의 name과 그 칸). revision은 그대로 넣고 text에는 그 칸의 새 글 전체를 쓸 것. context는 찾은 곳 앞뒤 일부이니 칸 전체는 scene_read(names)·preset_read·piece_list로 읽을 것. count = 그 칸에서 찾은 횟수(context는 첫 곳). tool이 null이면 편집할 도구 없음(전역 조각·가려진 조각).';
 
 /** 찾는 범위(prompt_search 의 scope·type + prompt_replace 의 씬 이름 좁히기) */
 export interface PromptHitRange {
@@ -561,18 +561,18 @@ export async function promptSearch(input: PromptSearchInput, deps: AgentReadDeps
 }
 
 export const PROMPT_SEARCH_EMPTY_NOTE =
-  "찾지 못했습니다. match 'tag' 는 구획 하나가 통째로 같아야 걸립니다 — 글 일부로 찾으려면 match 'text'. 태그 사전에서 태그를 찾는 것은 tag_search 입니다.";
+  "찾지 못했습니다. match 'tag'는 구획 하나가 통째로 같아야 걸립니다 — 글 일부로 찾으려면 match 'text'. 태그 사전에서 태그를 찾는 것은 tag_search입니다.";
 
 // ── 5. 행동 정의 ──
 
 /** comments 입력 칸(두 도구 공용) */
 export const COMMENTS_INPUT_SCHEMA = {
   type: 'boolean',
-  description: "##주석## 안도 볼지. 생략 = 'text' 는 봄·'tag' 는 안 봄.",
+  description: "##주석## 안도 볼지. 생략 = 'text'는 봄·'tag'는 안 봄.",
 } as const;
 
 export const PROMPT_SEARCH_DESCRIPTION =
-  "어떤 말이 쓰인 프롬프트 칸(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋)을 찾습니다. match: text(기본) = 부분 일치, tag = 쉼표로 나눈 구획이 통째로 같음(가중치·괄호·밑줄 무시). 결과의 where·revision 은 쓰기 도구 입력 그대로 씁니다. 모두 바꾸기는 prompt_replace, 태그 사전은 tag_search.";
+  '어떤 말이 쓰인 프롬프트 칸 찾기. scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋), type 생략 = 생성·변형 씬 모두. match: text(기본) = 부분 일치, tag = 쉼표로 나눈 구획이 통째로 같음(가중치·괄호·밑줄 무시). 결과의 where·revision은 쓰기 도구 입력에 그대로 사용. 모두 바꾸기는 prompt_replace, 태그 사전은 tag_search.';
 
 export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_search',

@@ -148,7 +148,7 @@ afterEach(() => {
 });
 
 describe('preset_manage — 연산 각각', () => {
-  test('add: 화면의 추가와 같은 처음 값(buildPreset)으로 맨 끝에, 선택은 바꾸지 않음, 결과의 revision 으로 preset_edit 를 이어서', async () => {
+  test('add: 화면의 추가와 같은 처음 값(buildPreset)으로 맨 끝에, 선택은 바꾸지 않음, 결과의 revision으로 preset_edit를 이어서', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'add', name: '  수채화 ' }] });
@@ -176,7 +176,7 @@ describe('preset_manage — 연산 각각', () => {
     expect(added.frontPrompt).toBe('watercolor');
   });
 
-  test('duplicate: 화면 「그림체 복제」와 같은 이름 규칙(「X 복사본」→「(2)」)·맨 끝·값 그대로(대표 이미지 파일 이름 포함), new_name 도 받음, 선택 불변', async () => {
+  test('duplicate: 화면 「그림체 복제」와 같은 이름 규칙(「X 복사본」→「(2)」)·맨 끝·값 그대로(대표 이미지 파일 이름 포함), new_name도 받음, 선택 불변', async () => {
     const s = makeSession();
     const deps = depsWith(makeService());
     const before = json(s.presets.get(GEN)![1]);
@@ -332,7 +332,7 @@ describe('preset_manage — 되돌리기·전부 아니면 전무·대조', () =
     expect(names(s)).toEqual(['A', 'B', 'H']);
   });
 
-  test('작업 종류별: 변형 작업 종류는 거부(preset_read 과 같은 문구), 이지 모드(그림체 카드)는 「그림체」 이름 규칙·복제 거부, 다른 작업 종류의 고르기는 거부', async () => {
+  test('작업 종류별: 변형 작업 종류는 거부(preset_read과 같은 문구), 이지 모드(그림체 카드)는 「그림체」 이름 규칙·복제 거부, 다른 작업 종류의 고르기는 거부', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -412,7 +412,7 @@ describe('preset_manage — 계획 모드·입력 중·확인 창 글', () => {
     expect(d.listRevision).toBe(rev);
   });
 
-  test('사전 세팅 칸에서 입력 중이면 거부(preset_edit 와 같은 문구), 씬 칸에서 입력 중이면 통과', async () => {
+  test('사전 세팅 칸에서 입력 중이면 거부(preset_edit와 같은 문구), 씬 칸에서 입력 중이면 통과', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -439,25 +439,25 @@ describe('preset_manage — 계획 모드·입력 중·확인 창 글', () => {
     expect(t).toContain('· 프리셋 추가 「x」');
     expect(t).toContain('· 「a」 복제 → 「a 복사본」');
     expect(t).toContain('· 「a」 → 「b」로 이름 변경');
-    expect(t).toContain('· 「a」 고르기(지금 「b」)');
+    expect(t).toContain('· 「a」 선택(지금 「b」)');
     expect(t).toContain('· 프리셋 추가 「y」');
     expect(t).not.toContain('「z」');
     expect(t).toContain('· 외 1건');
     expect(t).not.toContain('「c」');
   });
 
-  test('설명: 읽기 → listRevision, 고르기의 뜻, add·duplicate 는 선택 불변, 못 하는 것, 공통 규칙은 서버 안내문, 금지 낱말 없음', () => {
+  test('설명: 읽기 → listRevision, 고르기의 뜻, add·duplicate는 선택 불변, 못 하는 것, 공통 규칙은 서버 안내문, 금지 낱말 없음', () => {
     const def = AGENT_ACTIONS.find('preset_manage')!;
     expect(def.description).toBe(PRESET_ARRANGE_DESCRIPTION);
     expect(def.kind).toBe('edit');
-    expect(def.description).toContain('list_revision = preset_read 의 listRevision');
+    expect(def.description).toContain('list_revision = preset_read의 listRevision');
     expect(def.description).toContain('preset_edit');
-    expect(def.description).toContain('select(name — 생성 그림체가 바뀌니 사용자가 바랄 때만)');
-    expect(def.description).toContain('duplicate(name, new_name? — 끝에, 고른 것은 그대로)');
+    expect(def.description).toContain('select(name): 생성 그림체가 바뀌니 사용자가 바랄 때만');
+    expect(def.description).toContain('duplicate(name, new_name?): 끝에, 선택은 그대로');
     expect(def.description).toContain('rename(name, new_name)');
     // 2026-12-12 사전 세팅 휴지통 — 사전 세팅 삭제는 delete 의 target: preset 으로 열림
     expect(def.description).toContain('삭제는 delete');
-    expect(def.description).toContain('order(names — 사전 세팅 이름 전부를 새 순서로)');
+    expect(def.description).toContain('order(names): 사전 세팅 이름 전부를 새 순서로');
     // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
@@ -467,7 +467,7 @@ describe('preset_manage — 계획 모드·입력 중·확인 창 글', () => {
   });
 });
 
-describe('preset_manage — 1초 병합(selectWorkflowRecorded 의 병합 키)이 사람의 고르기와 합쳐지지 않는다', () => {
+describe('preset_manage — 1초 병합(selectWorkflowRecorded의 병합 키)이 사람의 고르기와 합쳐지지 않는다', () => {
   test('대조: 묶음 밖에서 1초 안에 두 번 고르면 한 항목으로 합쳐진다(병합 키가 실제로 동작함)', () => {
     const s = makeSession();
     const clock = { now: 1000 };
@@ -555,7 +555,7 @@ describe('preset_manage — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐
       [[{ op: 'add', name: 'N' }], '에이전트: 프리셋 추가: N'],
       [[{ op: 'duplicate', name: 'B' }], '에이전트: 프리셋 복제: B → B 복사본'],
       [[{ op: 'rename', name: 'A', new_name: 'A1' }], '에이전트: 프리셋 이름 변경: A → A1'],
-      [[{ op: 'select', name: 'B' }], '에이전트: 프리셋 고르기: B'],
+      [[{ op: 'select', name: 'B' }], '에이전트: 프리셋 선택: B'],
       // A 는 이미 고른 것(바뀌지 않음) — 실제로 바뀐 것은 추가 하나
       [[{ op: 'select', name: 'A' }, { op: 'add', name: 'N' }], '에이전트: 프리셋 추가: N'],
       [[{ op: 'add', name: 'N' }, { op: 'select', name: 'N' }], '에이전트: 사전 세팅 구성 편집 2건(이미지 생성)'],
@@ -576,7 +576,7 @@ describe('preset_manage — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐
   });
 });
 describe('preset_manage — order(사전 세팅 순서, 빈 곳 메우기 1차)', () => {
-  test('입력: op 만 필수(name 은 order 가 아닐 때 연산 안에서 검사), names 는 1개 이상 이름 배열', async () => {
+  test('입력: op만 필수(name은 order가 아닐 때 연산 안에서 검사), names는 1개 이상 이름 배열', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const rev = await listRev(deps);
@@ -587,7 +587,7 @@ describe('preset_manage — order(사전 세팅 순서, 빈 곳 메우기 1차)'
     expect(text(noName)).toContain('name');
     const empty = await call(deps, { list_revision: rev, ops: [{ op: 'order', names: [] }] });
     expect(empty.isError).toBe(true);
-    expect(text(empty)).toContain('names 는 1개 이상의 이름 배열');
+    expect(text(empty)).toContain('names는 1개 이상의 이름 배열');
   });
 
   test('바꾸기: 화면의 순서 바꾸기(editPresetList + movePreset)와 같은 값, 선택 불변, 한 호출 = 1항목, 되돌리기', async () => {
@@ -629,7 +629,7 @@ describe('preset_manage — order(사전 세팅 순서, 빈 곳 메우기 1차)'
     expect(sel(s)).toEqual({ workflowType: GEN, presetName: 'A' });
   });
 
-  test('이름표: order 하나면 「사전 세팅 순서 바꾸기(작업 종류 이름)」, rename 뒤 order 는 바뀐 이름으로', async () => {
+  test('이름표: order 하나면 「사전 세팅 순서 바꾸기(작업 종류 이름)」, rename 뒤 order는 바뀐 이름으로', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);

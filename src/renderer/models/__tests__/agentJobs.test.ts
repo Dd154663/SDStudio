@@ -64,7 +64,7 @@ describe('등록부 — 수명', () => {
     expect(job.finished()).toBe(true);
   });
 
-  test('같은 종류는 동시에 하나(진행 중 번호를 돌려줌), 다른 종류·exclusive false 는 시작된다, 끝나면 다시 시작 가능', () => {
+  test('같은 종류는 동시에 하나(진행 중 번호를 돌려줌), 다른 종류·exclusive false는 시작된다, 끝나면 다시 시작 가능', () => {
     const a = startOk();
     expect(startAgentJob('project_create')).toEqual({ ok: false, runningJobId: a.jobId });
     expect(runningAgentJob('project_create')?.jobId).toBe(a.jobId);
@@ -110,7 +110,7 @@ describe('등록부 — 수명', () => {
     expect(listAgentJobs().map((r) => r.jobId)).toEqual([b.jobId, c.jobId, a.jobId]);
   });
 
-  test('중단 요청 — 진행 중이면 표시를 세움(작업이 shouldCancel 로 읽음), 끝났으면 아무것도 안 함, 모르는 번호', () => {
+  test('중단 요청 — 진행 중이면 표시를 세움(작업이 shouldCancel로 읽음), 끝났으면 아무것도 안 함, 모르는 번호', () => {
     const job = startOk();
     expect(job.shouldCancel()).toBe(false);
     const r = requestAgentJobCancel(job.jobId);
@@ -140,7 +140,7 @@ describe('등록부 — 기다리기', () => {
     expect(r).toMatchObject({ timedOut: true, record: { status: 'running' } });
   });
 
-  test('신호가 abort 되면 그만 기다린다(timedOut false), 이미 abort 면 바로', async () => {
+  test('신호가 abort 되면 그만 기다린다(timedOut false), 이미 abort면 바로', async () => {
     const job = startOk();
     const ctl = new AbortController();
     const w = waitAgentJob(job.jobId, 5000, ctl.signal);
@@ -188,7 +188,7 @@ const call = (name: string, args: unknown, mode: 'plan' | 'edit-auto' | 'auto' |
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 
 describe('job_status·job_cancel — 정의', () => {
-  test('등록 검사·종류 read·범위 workspace·확인 없음, job_cancel 만 읽기 전용 표시 끔', () => {
+  test('등록 검사·종류 read·범위 workspace·확인 없음, job_cancel만 읽기 전용 표시 끔', () => {
     for (const d of [JOB_STATUS_DEF, JOB_CANCEL_DEF]) {
       expect(() => validateActionDef(d as any)).not.toThrow();
       expect({ kind: d.kind, scope: d.scope, humanConfirm: d.humanConfirm, recovery: d.recovery }).toEqual({
@@ -205,7 +205,7 @@ describe('job_status·job_cancel — 정의', () => {
     expect((JOB_CANCEL_DEF.inputSchema as any).required).toEqual(['jobId']);
   });
 
-  test('입력 오류: waitSeconds 범위·정수, jobId 없이 waitSeconds(0 이어도), 빈 jobId, 모르는 칸, job_cancel 의 jobId 필수', () => {
+  test('입력 오류: waitSeconds 범위·정수, jobId 없이 waitSeconds(0 이어도), 빈 jobId, 모르는 칸, job_cancel의 jobId 필수', () => {
     for (const bad of [{ jobId: 'j', waitSeconds: 31 }, { jobId: 'j', waitSeconds: -1 }, { jobId: 'j', waitSeconds: 1.5 }, { waitSeconds: 0 }, { jobId: '' }, { x: 1 }]) {
       expect(() => parseJobStatus(bad)).toThrow(ActionInputError);
     }
@@ -242,7 +242,7 @@ describe('job_status·job_cancel — 정의', () => {
     expect(none.content[0].text).toBe(JOBS_UNAVAILABLE);
   });
 
-  test('job_status — waitSeconds 로 기다리다 끝나면 끝난 기록(timedOut false), 결과·사유를 싣는다', async () => {
+  test('job_status — waitSeconds로 기다리다 끝나면 끝난 기록(timedOut false), 결과·사유를 싣는다', async () => {
     const job = startOk();
     setTimeout(() => job.finish('done', { result: { created: { name: 'A 복사본', folder: '' } } }), 5);
     const r = data(await call('job_status', { jobId: job.jobId, waitSeconds: 5 }));
@@ -266,7 +266,7 @@ describe('job_status·job_cancel — 정의', () => {
     expect(r).toMatchObject({ timedOut: false, job: { status: 'running' } });
   });
 
-  test('job_cancel — 진행 중이면 중단 표시(cancelRequested true, job_status 로 확인 안내), 끝났으면 false 와 기록', async () => {
+  test('job_cancel — 진행 중이면 중단 표시(cancelRequested true, job_status로 확인 안내), 끝났으면 false와 기록', async () => {
     const job = startOk();
     const r = data(await call('job_cancel', { jobId: job.jobId }, 'plan'));
     expect(r).toMatchObject({ cancelRequested: true, job: { status: 'running', cancelRequested: true } });

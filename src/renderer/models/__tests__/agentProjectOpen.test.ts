@@ -250,7 +250,7 @@ describe('앱 쪽 전환(models/agentProjectOpenApp.ts)', () => {
     ['열린 입력 세션', () => (mockOwner = { kind: 'workflow' }), 'typing'],
     ['사이클 실행 중', () => (mockState.cycling = 'running'), 'cycling'],
     ['사이클 일시정지', () => (mockState.cycling = 'paused'), 'cycling'],
-  ])('사람이 일하는 중이면 거부하고 화면 그대로: %s', async (_n, setUp, expected) => {
+  ])('사용자가 일하는 중이면 거부하고 화면 그대로: %s', async (_n, setUp, expected) => {
     setUp();
     expect(projectOpenBlocker()).toBe(expected);
     const r = await openProjectForAgent('B');
@@ -295,7 +295,7 @@ describe('앱 쪽 전환(models/agentProjectOpenApp.ts)', () => {
     expect((await openProjectForAgent('B')).ok).toBe(true);
   });
 
-  test('get 이 없는 값·던짐 = 거부 + 선점한 잠금 해제', async () => {
+  test('get이 없는 값·던짐 = 거부 + 선점한 잠금 해제', async () => {
     mockState.onGet = () => undefined;
     expect(refusal(await openProjectForAgent('B'))).toBe('load-failed');
     expect(mockLog).toEqual(['query:B', 'acquire:B', 'get:B', 'release:B']);
@@ -388,7 +388,7 @@ describe('앱 쪽 전환(models/agentProjectOpenApp.ts)', () => {
     expect(app.curSession).toEqual({ name: 'B' });
   });
 
-  test('실제 배선(agentRuntimeDeps) — openProject 에 이 함수, 도구까지 이어진다', async () => {
+  test('실제 배선(agentRuntimeDeps) — openProject에 이 함수, 도구까지 이어진다', async () => {
     const deps = agentRuntimeDeps();
     expect(deps.openProject).toBe(openProjectForAgent);
     const r = await runAgentTool('project_open' as any, { name: 'B' }, deps);
@@ -405,7 +405,7 @@ function depsWith(openProject?: AgentReadDeps['openProject']): AgentReadDeps {
 }
 
 describe('project_open — 정의와 관문', () => {
-  test('read·workspace·확인 없음·none-needed·readOnlyHint 만 끔 — 등록 검사 통과, 모든 권한 모드에서 관문 허용(쓰기 재료 없이)', () => {
+  test('read·workspace·확인 없음·none-needed·readOnlyHint만 끔 — 등록 검사 통과, 모든 권한 모드에서 관문 허용(쓰기 재료 없이)', () => {
     expect({
       kind: PROJECT_OPEN_DEF.kind,
       scope: PROJECT_OPEN_DEF.scope,
@@ -420,14 +420,9 @@ describe('project_open — 정의와 관문', () => {
     }
   });
 
-  test('접속점 목록: project_list 바로 뒤(그 뒤는 묶음 3 파트 3-5a 의 만들기 — 복제는 source 인자), annotations = read 의 값에 readOnlyHint false', () => {
+  test('접속점 목록에 있음, annotations = read의 값에 readOnlyHint false', () => {
     const tools = listAgentTools().tools;
-    // 묶음 4 — 맨 뒤에 queue_edit, 시작 도구 묶음 — 그 뒤에 queue_run 이 더해져 두 칸 앞
-    // image_derive 가 맨 뒤에 붙어 한 칸 더 앞
-    const t = tools[tools.length - 15];
-    // 그 뒤 = 만들기(복제 포함 — 통폐합 1군)와 묶음 3 의 폴더 정리, 파트 3-6 의 긴 작업 도구 둘, 여러 개 만들기
-    expect(tools.slice(-14).map((x) => x.name)).toEqual(['project_create', 'project_manage', 'job_status', 'job_cancel', 'project_batch_create', 'scene_write', 'character_preset_write', 'image_attach', 'queue_edit', 'queue_run', 'image_view', 'image_mark', 'image_derive', 'inpaint_image']);
-    expect(t.name).toBe('project_open');
+    const t = tools.find((x) => x.name === 'project_open')!;
     expect(t.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 열기' });
     expect(JSON.stringify(t.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
@@ -455,7 +450,7 @@ describe('project_open — 정의와 관문', () => {
     expect(PROJECT_OPEN_UNAVAILABLE).toContain(PROJECT_OPEN_SCREEN_UNCHANGED);
   });
 
-  test('성공 결과 — opened·previous·alreadyOpen·sceneTemplate·note(이전 revision·되돌리기·project_overview), 이미지 읽기 실패는 note 에', async () => {
+  test('성공 결과 — opened·previous·alreadyOpen·sceneTemplate·note(이전 revision·되돌리기·project_overview), 이미지 읽기 실패는 note에', async () => {
     const r = await runAgentTool(
       'project_open' as any,
       { name: 'B' },
@@ -503,9 +498,9 @@ describe('project_open — 정의와 관문', () => {
       texts.add(text);
     }
     expect(texts.size).toBe(reasons.length);
-    expect(projectOpenRefusalText('dialog', 'B')).toContain('SDStudio 에 확인 창');
+    expect(projectOpenRefusalText('dialog', 'B')).toContain('SDStudio에 확인 창');
     expect(projectOpenRefusalText('typing', 'B')).toContain('글 입력 칸에 커서가 있습니다 — 사용자가 입력을 마치고 다른 곳을 눌러야 합니다');
-    expect(projectOpenRefusalText('not-found', 'B')).toContain('project_list 로 다시 읽');
+    expect(projectOpenRefusalText('not-found', 'B')).toContain('project_list로 다시 읽');
     const thrown = await runAgentTool(
       'project_open' as any,
       { name: 'B' },

@@ -216,7 +216,7 @@ describe('앱 쪽 — 씬 템플릿 만들기(makeSceneTemplateForAgent)', () =>
     expect(mockSession.add).not.toHaveBeenCalled();
   });
 
-  test('지정 실패(false·던짐)면 만든 것은 남기고 designated false 로 사실대로', async () => {
+  test('지정 실패(false·던짐)면 만든 것은 남기고 designated false로 사실대로', async () => {
     mockState.designateResult = false;
     expect(await makeSceneTemplateForAgent({ name: 'T1' })).toEqual({ ok: true, changed: true, name: 'T1', folder: '', designated: false });
     mockState.designateThrows = true;
@@ -300,7 +300,7 @@ describe('앱 쪽 — 씬 가져오기 재료(loadSceneImportForAgent)', () => {
     expect(sourceRefusalText({ ok: false, refusal: 'template-inpaint' })).toContain('변형 씬');
   });
 
-  test('다른 창에 열린 원본(씬 템플릿·일반 프로젝트)은 불러오지 않는다(get 을 부르지 않음), 잠금을 모르면 불러오기 실패로', async () => {
+  test('다른 창에 열린 원본(씬 템플릿·일반 프로젝트)은 불러오지 않는다(get을 부르지 않음), 잠금을 모르면 불러오기 실패로', async () => {
     mockState.sceneTemplates = ['tpl'];
     mockState.names = ['A', 'B', 'tpl'];
     mockState.sessions = { tpl: tplSession([{ name: 'X' }]) };
@@ -411,23 +411,24 @@ function pureHarness(opts: { outcome?: AgentProjectMakeOutcome; elsewhere?: bool
 
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 
-describe('project_create 의 sceneTemplate — 정의', () => {
-  test('설명 글자 수 ≤ 300, 스키마에 sceneTemplate(boolean)', () => {
-    expect(PROJECT_CREATE_DESCRIPTION.length).toBeLessThanOrEqual(300);
+describe('project_create의 sceneTemplate — 정의', () => {
+  test('설명 글자 수 ≤ 600(2026-12-12 — 씬 템플릿으로 새 프로젝트를 채우는 길을 적으면서 공통 상한으로), 스키마에 sceneTemplate(boolean)', () => {
+    expect(PROJECT_CREATE_DESCRIPTION.length).toBeLessThanOrEqual(600);
+    expect(PROJECT_CREATE_DESCRIPTION).toContain('scene_manage의 add_from');
     expect((PROJECT_CREATE_DEF.inputSchema as any).properties.sceneTemplate).toEqual({ type: 'boolean' });
   });
 
   test('인자 조합 — folder·template·includeImages: true 동시, 원본 없이 name 없음, 원본 없이 includeImages: false, 잘못된 형은 입력 오류', async () => {
     const h = pureHarness();
     const cases: [unknown, RegExp][] = [
-      [{ sceneTemplate: true, name: 'T', folder: '폴더' }, /sceneTemplate 과 folder/],
-      [{ sceneTemplate: true, source: 'A', folder: '' }, /sceneTemplate 과 folder/],
-      [{ sceneTemplate: true, name: 'T', template: 't1' }, /sceneTemplate 과 template/],
+      [{ sceneTemplate: true, name: 'T', folder: '폴더' }, /sceneTemplate과 folder/],
+      [{ sceneTemplate: true, source: 'A', folder: '' }, /sceneTemplate과 folder/],
+      [{ sceneTemplate: true, name: 'T', template: 't1' }, /sceneTemplate과 template/],
       [{ sceneTemplate: true, source: 'A', includeImages: true }, /includeImages: true/],
-      [{ sceneTemplate: true, name: 'T', includeImages: false }, /includeImages 는 source/],
-      [{ sceneTemplate: true }, /빈 씬 템플릿은 name 이 필요/],
-      [{ sceneTemplate: 'yes', name: 'T' }, /sceneTemplate 은 true 또는 false/],
-      [{ sceneTemplate: true, source: '' }, /source 는 1~300자/],
+      [{ sceneTemplate: true, name: 'T', includeImages: false }, /includeImages는 source/],
+      [{ sceneTemplate: true }, /빈 씬 템플릿은 name이 필요/],
+      [{ sceneTemplate: 'yes', name: 'T' }, /sceneTemplate은 true 또는 false/],
+      [{ sceneTemplate: true, source: '' }, /source는 1~300자/],
     ];
     for (const mode of ['plan', 'auto'] as const) {
       for (const [args, re] of cases) {
@@ -438,7 +439,7 @@ describe('project_create 의 sceneTemplate — 정의', () => {
     expect(h.calls).toEqual([]);
   });
 
-  test('sceneTemplate: false 는 없는 것과 같다(보통 만들기·복제 — 씬 템플릿 원본은 여전히 hidden-template 거부)', async () => {
+  test('sceneTemplate: false는 없는 것과 같다(보통 만들기·복제 — 씬 템플릿 원본은 여전히 hidden-template 거부)', async () => {
     const h = pureHarness();
     await h.call({ sceneTemplate: false, name: 'C' }, 'auto');
     await h.call({ sceneTemplate: false, source: 'A', includeImages: false }, 'auto');

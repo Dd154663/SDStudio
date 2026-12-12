@@ -272,7 +272,7 @@ beforeEach(() => resetAgentProjectTrashForTest());
 // ── 정의·입력 ──
 
 describe('정의 — 범위가 입력에 따름, 옛 모양 그대로', () => {
-  test('등록 검사 통과, scope 함수(씬 project·프로젝트 workspace), 프로젝트 대상의 targetScenes 는 빈 목록', () => {
+  test('등록 검사 통과, scope 함수(씬 project·프로젝트 workspace), 프로젝트 대상의 targetScenes는 빈 목록', () => {
     expect(() => validateActionDef(SCENE_DELETE_DEF as any)).not.toThrow();
     expect(() => validateActionDef(TRASH_RESTORE_DEF as any)).not.toThrow();
     const sd = SCENE_DELETE_DEF.parse({ target: 'project', list_revision: 'r1.a.b', names: ['A'] });
@@ -406,7 +406,7 @@ describe('delete target: project — 준비(전부 검사)', () => {
     expect(h.past()[h.past().length - 1].label).toBe('에이전트: 씬 템플릿 삭제: Tpl');
   });
 
-  test('list_revision 이 다르면 전부 거절(바뀜·모양 다름)', async () => {
+  test('list_revision이 다르면 전부 거절(바뀜·모양 다름)', async () => {
     const h = harness();
     const old = h.rev();
     h.store.projects = h.store.projects.concat(['New']);
@@ -465,7 +465,7 @@ describe('delete target: project — 준비(전부 검사)', () => {
 });
 
 describe('delete target: project — 실행', () => {
-  test('차례로 휴지통으로, 결과의 trash.revision 으로 바로 되살릴 수 있고, 되돌리기 한 번에 전부 돌아옴, 알림의 되돌리기 단추', async () => {
+  test('차례로 휴지통으로, 결과의 trash.revision으로 바로 되살릴 수 있고, 되돌리기 한 번에 전부 돌아옴, 알림의 되돌리기 단추', async () => {
     const h = harness();
     const r = await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A', 'B'] });
     expect(r.isError).toBeFalsy();
@@ -493,7 +493,7 @@ describe('delete target: project — 실행', () => {
     expect(h.store.bin).toEqual([]);
   });
 
-  test('결과의 revision 을 trash_restore 에 그대로 넣으면 되살아난다', async () => {
+  test('결과의 revision을 trash_restore에 그대로 넣으면 되살아난다', async () => {
     const h = harness();
     const d = data(await h.call('delete', { target: 'project', list_revision: h.rev(), names: ['A'] }));
     const rr = await h.call('trash_restore', { target: 'project', items: [{ name: d.results[0].trash.name, revision: d.results[0].trash.revision }] });
@@ -589,7 +589,7 @@ describe('trash_restore target: project', () => {
     expect(t).toContain(`items[3] 「B」: ${projectBringBackTakenReason('B', false)}`);
     expect(h.bringRuns).toHaveLength(0);
     const r1 = await h.call('trash_restore', { target: 'project', items: [{ name: 'B', revision: binnedProjectRevision(eB), newName: 'bad/name' }] });
-    expect(text(r1)).toMatch(/items\[0\] 「B」: 「bad\/name」 는 프로젝트 이름으로 쓸 수 없습니다/);
+    expect(text(r1)).toMatch(/items\[0\] 「B」: 「bad\/name」는 프로젝트 이름으로 쓸 수 없습니다/);
     const r2 = await h.call('trash_restore', {
       target: 'project',
       items: [
@@ -610,7 +610,7 @@ describe('trash_restore target: project', () => {
     expect(text(r4)).toContain(projectBringBackTakenReason('c', true));
   });
 
-  test('신 배치: 같은 이름 활성이 있으면 newName 으로 되살림(열지 않음), 되돌리기 한 번에 다시 휴지통으로', async () => {
+  test('신 배치: 같은 이름 활성이 있으면 newName으로 되살림(열지 않음), 되돌리기 한 번에 다시 휴지통으로', async () => {
     const h = harness();
     const eA = await binned(h, 'A');
     h.store.projects = h.store.projects.concat(['A']);
@@ -629,7 +629,7 @@ describe('trash_restore target: project', () => {
     expect(h.store.bin.map((e) => e.name)).toEqual(['A2']);
   });
 
-  test('구 배치: 같은 이름 활성이 있으면 반드시 거부(서비스를 부르지 않음), newName 도 거부', async () => {
+  test('구 배치: 같은 이름 활성이 있으면 반드시 거부(서비스를 부르지 않음), newName도 거부', async () => {
     const h = harness({ workspace: false });
     const eA = await binned(h, 'A');
     h.store.projects = h.store.projects.concat(['A']);
@@ -755,7 +755,7 @@ describe('앱 쪽 읽기 — readProjectBinForAgent', () => {
 describe('개정 번호의 대체 값 "last_read"(2026-12-08) — 프로젝트 삭제·복원', () => {
   beforeEach(() => resetIssuedRevisionsForTest());
 
-  test('delete 의 list_revision — 읽기 전엔 거절, project_list 뒤엔 통과, 결과의 trash.revision 으로 trash_restore 가 "last_read" 로 통과', async () => {
+  test('delete의 list_revision — 읽기 전엔 거절, project_list 뒤엔 통과, 결과의 trash.revision으로 trash_restore가 "last_read"로 통과', async () => {
     const h = harness();
     const r0 = await h.call('delete', { target: 'project', list_revision: 'last_read', names: ['A'] });
     expect(r0.isError).toBe(true);
@@ -770,7 +770,7 @@ describe('개정 번호의 대체 값 "last_read"(2026-12-08) — 프로젝트 �
     expect(data(rr).results[0]).toMatchObject({ name: 'A', status: 'restored', restoredAs: 'A' });
   });
 
-  test('trash_restore — 휴지통 기록을 읽지 않았으면 거절, 같은 이름 기록이 여럿이면 "last_read" 로는 고르지 않음(긴 번호는 그대로)', async () => {
+  test('trash_restore — 휴지통 기록을 읽지 않았으면 거절, 같은 이름 기록이 여럿이면 "last_read"로는 고르지 않음(긴 번호는 그대로)', async () => {
     const h = harness();
     h.store.bin = [{ name: 'Z', deletedAt: 1, dir: 'Z-1' }];
     const r0 = await h.call('trash_restore', { target: 'project', items: [{ name: 'Z', revision: 'last_read' }] });

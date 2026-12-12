@@ -204,8 +204,8 @@ describe('입력', () => {
     const p = (extra: Record<string, unknown>) => () => parseImageAttach({ revision: 'r', ...extra });
     expect(p({ remove_references: [1, 1] })).toThrow('같은 번호(1)');
     expect(p({ remove_vibes: [0, { index: 0 }] })).toThrow('같은 번호(0)');
-    expect(p({ edit_references: [{ index: 2, enabled: false }], remove_references: [2] })).toThrow('edit_references 와 remove_references');
-    expect(p({ edit_vibes: [{ index: 0, info: 0.5 }], remove_vibes: [0] })).toThrow('edit_vibes 와 remove_vibes');
+    expect(p({ edit_references: [{ index: 2, enabled: false }], remove_references: [2] })).toThrow('edit_references와 remove_references');
+    expect(p({ edit_vibes: [{ index: 0, info: 0.5 }], remove_vibes: [0] })).toThrow('edit_vibes와 remove_vibes');
     expect(p({ remove_references: [-1] })).toThrow('remove_references[0]');
     expect(p({ remove_references: [0.5] })).toThrow('0 이상의 정수');
     expect(p({ remove_vibes: ['0'] })).toThrow('remove_vibes[0]');
@@ -216,7 +216,7 @@ describe('입력', () => {
   test('설명: 빼기 문장이 있고 「빼지는 못합니다」는 없음, 600자 이하', () => {
     expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
     expect(IMAGE_ATTACH_DESCRIPTION).not.toContain('빼지는 못합니다');
-    for (const phrase of ['remove_references·remove_vibes', '파일은 남음', '고치기→빼기→더하기', '같은 번호를 고치고 빼면 거부']) {
+    for (const phrase of ['remove_references·remove_vibes', '파일은 남음', '편집 → 빼기 → 더하기 순', '같은 번호를 편집하고 빼면 거부']) {
       expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
     }
   });
@@ -420,16 +420,16 @@ describe('대입(assignAttachedImagesForAgent)·이름표', () => {
 // ── 5. 대표 이미지 비우기(2026-12-12 — clear_representative_image) ──
 
 describe('대표 이미지 비우기(clear_representative_image)', () => {
-  test('입력: true 만, representative_image 와 함께 거부, 캐릭터 프리셋 전용, 이것만 있는 호출 통과', () => {
+  test('입력: true만, representative_image와 함께 거부, 캐릭터 프리셋 전용, 이것만 있는 호출 통과', () => {
     expect(parseImageAttach({ revision: 'r', character_preset: 'A', clear_representative_image: true })).toMatchObject({
       characterPreset: 'A',
       clearRepresentativeImage: true,
     });
     const p = (extra: Record<string, unknown>) => () => parseImageAttach({ revision: 'r', ...extra });
-    expect(p({ character_preset: 'A', clear_representative_image: false })).toThrow('true 만');
-    expect(p({ character_preset: 'A', clear_representative_image: 'yes' })).toThrow('true 만');
+    expect(p({ character_preset: 'A', clear_representative_image: false })).toThrow('true만');
+    expect(p({ character_preset: 'A', clear_representative_image: 'yes' })).toThrow('true만');
     expect(p({ character_preset: 'A', clear_representative_image: true, representative_image: 'C:\\x.png' })).toThrow('함께 쓰지 않습니다');
-    expect(p({ clear_representative_image: true })).toThrow('character_preset 과 함께만');
+    expect(p({ clear_representative_image: true })).toThrow('character_preset과 함께만');
     // 아무 칸도 없을 때의 안내는 그대로(앞 부분) + 비우기 안내
     expect(p({ character_preset: 'A' })).toThrow('representative_image·add_references·edit_references·remove_references·add_vibes·edit_vibes·remove_vibes 중 하나 이상을 넣으세요');
     // 스키마 설명은 100자 이하, 도구 설명은 그대로 600자 이하

@@ -357,7 +357,7 @@ describe('앱 쪽 — 여러 개 만들기(batchCreateProjectsForAgent)', () => 
     expect(mockProjectTemplates.create).not.toHaveBeenCalled();
   });
 
-  test('setUpNewBatchFolder: 원본이 폴더 전용 사본이거나 없으면 거부, 덮는 대상 id 를 인자로 받지 않는다', async () => {
+  test('setUpNewBatchFolder: 원본이 폴더 전용 사본이거나 없으면 거부, 덮는 대상 id를 인자로 받지 않는다', async () => {
     expect(await setUpNewBatchFolder('새', 'f1')).toEqual({ ok: false, refusal: 'template-missing', detail: 'f1' });
     expect(await setUpNewBatchFolder('새', 'gone')).toEqual({ ok: false, refusal: 'template-missing', detail: 'gone' });
     expect(setUpNewBatchFolder.length).toBe(2);
@@ -408,7 +408,7 @@ describe('앱 쪽 — 여러 개 만들기(batchCreateProjectsForAgent)', () => 
     expect(out.changed).toBe(true);
   });
 
-  test('취소·시간 여유 — 다음 항목을 시작하지 않고 notStarted 에 id·이름으로', async () => {
+  test('취소·시간 여유 — 다음 항목을 시작하지 않고 notStarted에 id·이름으로', async () => {
     const items = [
       { baseName: '갑_씬1', charPresetId: 'c1', charPresetName: '갑', sceneTemplateName: '씬1' },
       { baseName: '을_씬1', charPresetId: 'c2', charPresetName: '을', sceneTemplateName: '씬1' },
@@ -455,7 +455,7 @@ describe('앱 쪽 — 여러 개 만들기(batchCreateProjectsForAgent)', () => 
     expect(agentProjectMakingNow()).toBe(false);
   });
 
-  test('항목 동기 구간(이름 정하기 → 검사 → 서비스 시작)과 새 폴더 준비의 첫 동기 구간 사이에 await 가 없다(소스 대조)', () => {
+  test('항목 동기 구간(이름 정하기 → 검사 → 서비스 시작)과 새 폴더 준비의 첫 동기 구간 사이에 await가 없다(소스 대조)', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'agentProjectBatchApp.ts'), 'utf8');
     // 주석은 빼고 코드만 본다(설명 주석에 「await 없음」이라는 말이 있다)
     const between = (a: string, b: string) => {
@@ -585,7 +585,7 @@ function pureHarness(opts: { info?: AgentBatchAxisInfo; outcome?: (req: AgentBat
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 
 describe('project_batch_create — 정의', () => {
-  test('등록 검사·종류 create·범위 workspace·확인 없음·trash, annotations 는 create 의 값', () => {
+  test('등록 검사·종류 create·범위 workspace·확인 없음·trash, annotations는 create의 값', () => {
     expect(() => validateActionDef(PROJECT_BATCH_CREATE_DEF as any)).not.toThrow();
     const d = PROJECT_BATCH_CREATE_DEF;
     expect({ kind: d.kind, scope: d.scope, humanConfirm: d.humanConfirm, recovery: d.recovery }).toEqual({
@@ -599,7 +599,7 @@ describe('project_batch_create — 정의', () => {
     expect(d.description).toContain('sceneTemplate');
   });
 
-  test('입력 오류 — folder/newFolder 정확히 하나, folder + template 불가, newFolder 는 template 필수, 최상위 불가, 축 둘 다 비면 불가, 중복 불가', () => {
+  test('입력 오류 — folder/newFolder 정확히 하나, folder + template 불가, newFolder는 template 필수, 최상위 불가, 축 둘 다 비면 불가, 중복 불가', () => {
     const p = (args: unknown) => () => PROJECT_BATCH_CREATE_DEF.parse(args);
     const axes = { sceneTemplates: ['씬1'] };
     for (const bad of [
@@ -693,7 +693,7 @@ describe('project_batch_create — 정의', () => {
     expect(h.writer.batchCreateProjects).not.toHaveBeenCalled();
   });
 
-  test('모르는 캐릭터 프리셋 id·씬 템플릿·템플릿 id 는 고를 수 있는 목록과 함께 거부', async () => {
+  test('모르는 캐릭터 프리셋 id·씬 템플릿·템플릿 id는 고를 수 있는 목록과 함께 거부', async () => {
     const h = pureHarness();
     const r = await h.call({ folder: '폴더', characterPresets: ['zz'], sceneTemplates: ['없음'] });
     expect(r.isError).toBe(true);

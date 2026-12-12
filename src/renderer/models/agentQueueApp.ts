@@ -58,7 +58,7 @@ function factsOf(
 ): GenerationCostFacts {
   if (scene.type === 'scene') {
     const flow = session.selectedWorkflow;
-    if (!flow) throw new Error('고른 작업 종류가 없습니다');
+    if (!flow) throw new Error('선택한 작업 종류가 없습니다');
     const [, preset, shared] = session.getCommonSetup({ workflowType: flow.workflowType, presetName });
     if (!preset) throw new Error('사전 세팅을 찾지 못했습니다');
     return generationCostFacts({

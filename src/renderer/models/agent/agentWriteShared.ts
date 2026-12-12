@@ -1280,24 +1280,24 @@ export interface AgentAppliedRecord extends AgentAppliedActivity {
 }
 
 export const NO_WRITER =
-  '이 창에는 쓰기 실행기가 연결돼 있지 않아 실행하지 않았습니다. SDStudio 의 문제이니 사용자에게 알려 주세요.';
+  '이 창에는 쓰기 실행기가 연결돼 있지 않아 실행하지 않았습니다. SDStudio의 문제이니 사용자에게 알려 주세요.';
 
 /** 입력 중인 곳을 가릴 수 없을 때(전부 거부) */
 export const HUMAN_TYPING =
-  '사용자가 지금 SDStudio 의 프롬프트 입력 칸에서 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
+  '사용자가 지금 SDStudio의 프롬프트 입력 칸에서 입력 중이라(입력 칸에 초점이 있음) 편집하지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
 
 /** 고칠 씬의 입력 칸에서 입력 중일 때 */
 export function humanTypingSceneReason(name: string): string {
-  return `사용자가 지금 SDStudio 에서 「${name}」 씬의 프롬프트 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.`;
+  return `사용자가 지금 SDStudio에서 「${name}」 씬의 프롬프트 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 편집하지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.`;
 }
 
 /** 프로젝트 사전 세팅의 입력 칸에서 입력 중일 때(preset_edit) */
 export const HUMAN_TYPING_PRESET =
-  '사용자가 지금 SDStudio 에서 사전 세팅(그림체·공용 설정·추가 프롬프트)의 프롬프트 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
+  '사용자가 지금 SDStudio에서 사전 세팅(그림체·공용 설정·추가 프롬프트)의 프롬프트 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 편집하지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
 
 /** 조각 편집 창의 입력 칸에서 입력 중일 때(piece_edit — A4 파트 5) */
 export const HUMAN_TYPING_PIECE =
-  '사용자가 지금 SDStudio 의 프롬프트조각 편집 창에서 조각 글 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 고치지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
+  '사용자가 지금 SDStudio의 프롬프트조각 편집 창에서 조각 글 입력 칸에 입력 중이라(입력 칸에 초점이 있음) 편집하지 않았습니다. 입력을 마치고 입력 칸 밖을 한 번 누른 뒤 다시 시도해 달라고 알려 주세요.';
 
 const sameScene = (a: AgentSceneRef, b: AgentSceneRef) => a.type === b.type && a.name === b.name;
 
@@ -1353,7 +1353,7 @@ export function requireWriteSession(deps: AgentReadDeps): AgentSessionView {
 
 export function readItemArgs(item: unknown, where: string, allowed: readonly string[]): Record<string, unknown> {
   if (!item || typeof item !== 'object' || Array.isArray(item)) {
-    throw new ActionInputError(`${where} 는 객체여야 합니다.`);
+    throw new ActionInputError(`${where}는 객체여야 합니다.`);
   }
   const obj = item as Record<string, unknown>;
   for (const key of Object.keys(obj)) {
@@ -1373,13 +1373,13 @@ export function itemString(
 ): string | undefined {
   const v = obj[key];
   if (v === undefined) {
-    if (opts.required) throw new ActionInputError(`${where}: ${key} 가 필요합니다.`);
+    if (opts.required) throw new ActionInputError(`${where}: ${key}가 필요합니다.`);
     return undefined;
   }
   if (typeof v !== 'string' || v.length > maxLength) {
-    throw new ActionInputError(`${where}: ${key} 는 ${maxLength}자 이하의 문자열이어야 합니다.`);
+    throw new ActionInputError(`${where}: ${key}는 ${maxLength}자 이하의 문자열이어야 합니다.`);
   }
-  if (opts.nonEmpty && v.length === 0) throw new ActionInputError(`${where}: ${key} 가 비었습니다.`);
+  if (opts.nonEmpty && v.length === 0) throw new ActionInputError(`${where}: ${key}가 비었습니다.`);
   return v;
 }
 
@@ -1392,11 +1392,11 @@ export function itemInt(
 ): number | undefined {
   const v = obj[key];
   if (v === undefined) {
-    if (required) throw new ActionInputError(`${where}: ${key} 가 필요합니다.`);
+    if (required) throw new ActionInputError(`${where}: ${key}가 필요합니다.`);
     return undefined;
   }
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) {
-    throw new ActionInputError(`${where}: ${key} 는 0~${max} 사이의 정수여야 합니다.`);
+    throw new ActionInputError(`${where}: ${key}는 0~${max} 사이의 정수여야 합니다.`);
   }
   return v;
 }
@@ -1404,14 +1404,14 @@ export function itemInt(
 export function itemSceneType(obj: Record<string, unknown>, where: string): 'scene' | 'inpaint' {
   const v = obj.type;
   if (v === undefined) return 'scene';
-  if (v !== 'scene' && v !== 'inpaint') throw new ActionInputError(`${where}: type 은 'scene' 또는 'inpaint' 여야 합니다.`);
+  if (v !== 'scene' && v !== 'inpaint') throw new ActionInputError(`${where}: type은 'scene' 또는 'inpaint'여야 합니다.`);
   return v;
 }
 
 export function itemArray(obj: Record<string, unknown>, key: string, max: number): unknown[] {
   const v = obj[key];
-  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${key} 는 1개 이상의 배열이어야 합니다.`);
-  if (v.length > max) throw new ActionInputError(`${key} 는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
+  if (!Array.isArray(v) || v.length === 0) throw new ActionInputError(`${key}는 1개 이상의 배열이어야 합니다.`);
+  if (v.length > max) throw new ActionInputError(`${key}는 한 번에 ${max}개까지입니다. 나눠서 부르세요.`);
   return v;
 }
 
@@ -1441,10 +1441,10 @@ export function findScene(
 // ── 개정 번호 대조 ──
 
 export const REVISION_OTHER_PROJECT =
-  '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_read·preset_read) 고칠 내용을 정하세요.';
+  '다른 프로젝트가 열려 있습니다 — 지금 SDStudio 창에 열린 프로젝트에서 다시 읽은 뒤(scene_read·preset_read) 편집할 내용을 정하세요.';
 export const REVISION_CHANGED =
-  '읽은 뒤 바뀌었습니다(사용자가 고쳤거나 다른 편집이 있었음) — 다시 읽고 새 revision 으로 고칠 내용을 다시 정하세요.';
-export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — "last_read" 를 넣거나 읽기 도구가 준 revision 을 그대로 넣으세요.';
+  '읽은 뒤 바뀌었습니다(사용자가 편집했거나 다른 편집이 있었음) — 다시 읽고 새 revision으로 편집할 내용을 다시 정하세요.';
+export const REVISION_MALFORMED = 'revision 모양이 다릅니다 — "last_read"를 넣거나 읽기 도구가 준 revision을 그대로 넣으세요.';
 /** "last_read" 인데 지금 번호를 내준 적이 없을 때(항목 번호 — agentRevision.compareRevision 의 unread) */
 export const REVISION_UNREAD = '이 대상을 아직 읽지 않았거나 읽은 뒤 바뀌었습니다 — 다시 읽은 뒤 부르세요.';
 
@@ -1453,9 +1453,9 @@ export const REVISION_UNREAD = '이 대상을 아직 읽지 않았거나 읽은 
  * 바뀌었을 때. 항목 번호의 문구(REVISION_CHANGED)와 구분된다.
  */
 export const REVISION_LIST_CHANGED =
-  '목록이 읽은 뒤 바뀌었습니다(사용자가 항목을 더하거나 지우거나 순서·이름·고른 것을 바꿨을 수 있음) — 목록을 다시 읽고(scene_read·preset_read·piece_list) 새 listRevision(조각 그룹은 groups 의 revision·libraryRevision)으로 고칠 내용을 다시 정하세요.';
+  '목록이 읽은 뒤 바뀌었습니다(사용자가 항목을 더하거나 지우거나 순서·이름·선택한 것을 바꿨을 수 있음) — 목록을 다시 읽고(scene_read·preset_read·piece_list) 새 listRevision(조각 그룹은 groups의 revision·libraryRevision)으로 편집할 내용을 다시 정하세요.';
 export const REVISION_LIST_MALFORMED =
-  '목록 번호의 모양이 다릅니다 — "last_read" 를 넣거나 읽기 도구가 준 listRevision(조각 그룹은 groups 의 revision·libraryRevision)을 그대로 넣으세요.';
+  '목록 번호의 모양이 다릅니다 — "last_read"를 넣거나 읽기 도구가 준 listRevision(조각 그룹은 groups의 revision·libraryRevision)을 그대로 넣으세요.';
 /** "last_read" 인데 지금 목록 번호를 내준 적이 없을 때(목록 단위 번호 — compareRevision 의 unread) */
 export const REVISION_LIST_UNREAD = '이 목록을 아직 읽지 않았거나 읽은 뒤 바뀌었습니다 — 목록을 다시 읽은 뒤 부르세요.';
 
@@ -1518,15 +1518,14 @@ export function sizedPreview(data: Record<string, unknown>): AgentToolResult {
     content: [
       {
         type: 'text',
-        text: `미리보기가 약 ${Math.ceil(full.bytes / 1000)}KB 로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. 편집 항목을 나눠 다시 부르세요. (Preview too large.)`,
+        text: `미리보기가 약 ${Math.ceil(full.bytes / 1000)}KB로 상한(${AGENT_RESULT_MAX_BYTES / 1000}KB)을 넘어 보내지 않았습니다. 편집 항목을 나눠 다시 부르세요. (Preview too large.)`,
       },
     ],
     isError: true,
   };
 }
 
-export const UNDO_HINT ='SDStudio 의 되돌리기(Ctrl+Z 또는 되돌리기 단추) 한 번으로 이 호출이 고친 것 전부가 원래대로 돌아갑니다.';
-export const PREVIEW_NOTE = '계획 모드 — 고치지 않았습니다. 아래는 바뀔 내용입니다.';
+export const PREVIEW_NOTE = '권한 모드 「계획」 — 바꾸지 않았습니다. 아래는 바뀔 내용입니다.';
 
 // ── 작성 방식 검사 ──
 

@@ -168,7 +168,7 @@ afterEach(() => nowSpy.mockRestore());
 afterAll(() => setWorkspaceLayoutActive(false));
 
 describe('① 출처 없는 호출 = 예전과 같은 결과', () => {
-  test('이미지: meta 는 지금 시각, 표시 파일·색인 키를 만들지 않는다', async () => {
+  test('이미지: meta는 지금 시각, 표시 파일·색인 키를 만들지 않는다', async () => {
     files.set('outs/P/S/a.png', 'A');
     const svc = await loaded();
     const sess = makeSession('P', [makeScene('S')]);
@@ -385,7 +385,7 @@ describe('③ 자동 정리 — 이미지(만료 = meta 값 + 3일 하나)', () 
     expect(files.has('outs/P/S/.trash/a.png')).toBe(false);
   });
 
-  test('고아 입양: meta 에서 빠진 표시 파일은 지금 시각이 아니라 표시의 metaAt 으로 다시 등록(옛 형식은 뒤로 민 값 그대로)', async () => {
+  test('고아 입양: meta에서 빠진 표시 파일은 지금 시각이 아니라 표시의 metaAt으로 다시 등록(옛 형식은 뒤로 민 값 그대로)', async () => {
     activeProject('P');
     oldFormatImage('a.png', T0);
     oldFormatImage('b.png', T0);
@@ -637,7 +637,7 @@ describe('⑤ 표시 정리·이관', () => {
     expect(files.has(MARK)).toBe(false);
   });
 
-  test('옛 색인 키(agentImageScenes)가 든 trash.json 은 읽고 다시 쓸 때 그 키를 버린다', async () => {
+  test('옛 색인 키(agentImageScenes)가 든 trash.json은 읽고 다시 쓸 때 그 키를 버린다', async () => {
     files.set(
       'trash.json',
       JSON.stringify({ scenes: {}, projects: {}, agentImageScenes: [{ project: 'P', root: 'outs', scene: 'S', first: 1 }] }),
@@ -734,7 +734,7 @@ describe('⑥ 되돌리기 기록기가 출처를 실어 나른다', () => {
     expect(calls[2][2]).toEqual(AGENT);
   });
 
-  test('이미지: 출처가 없으면 opts 에 origin 칸이 없고, 있으면 실린다', async () => {
+  test('이미지: 출처가 없으면 opts에 origin 칸이 없고, 있으면 실린다', async () => {
     const sc: any = { ...makeScene('S'), imageMap: ['a.png'], mains: [], game: undefined, round: undefined };
     const sess = makeSession('P', [sc]);
     const seen: any[] = [];

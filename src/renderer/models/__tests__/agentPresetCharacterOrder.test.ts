@@ -134,7 +134,7 @@ afterEach(() => {
 });
 
 describe('preset_read — 기본 캐릭터 order', () => {
-  test('order 가 없는 옛 프로젝트 = 그림체 → 공용 순서, order 가 있으면 그 순서(화면의 getOrderedBaseCharacterPrompts 와 같음)', async () => {
+  test('order가 없는 옛 프로젝트 = 그림체 → 공용 순서, order가 있으면 그 순서(화면의 getOrderedBaseCharacterPrompts와 같음)', async () => {
     const deps = depsWith(makeService());
     const { preset, shared } = makeSession();
     expect(await screenOrder(deps)).toEqual([
@@ -150,7 +150,7 @@ describe('preset_read — 기본 캐릭터 order', () => {
 });
 
 describe('preset_edit — character_order', () => {
-  test('입력: edits 와 character_order 중 하나는 필요, source 는 preset·shared, index 는 정수', async () => {
+  test('입력: edits와 character_order 중 하나는 필요, source는 preset·shared, index는 정수', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const rev = (await detail(deps)).revision;
@@ -158,13 +158,13 @@ describe('preset_edit — character_order', () => {
     expect(none.isError).toBe(true);
     expect(text(none)).toContain(NEED_EDITS_OR_ORDER);
     const badSrc = await call(deps, { revision: rev, character_order: [{ source: 'session', index: 0 }] });
-    expect(text(badSrc)).toContain("character_order[0]: source 는 'preset' 또는 'shared'");
+    expect(text(badSrc)).toContain("character_order[0]: source는 'preset' 또는 'shared'");
     const badIdx = await call(deps, { revision: rev, character_order: [{ source: 'preset' }] });
     expect(badIdx.isError).toBe(true);
     expect(text(badIdx)).toContain('character_order[0]');
   });
 
-  test('바꾸기: 화면의 reorderBaseCharacterPrompts 와 같은 값, 한 호출 = 1항목, 되돌리기 한 번에 처음과 같음, 읽기의 order 도 새 순서', async () => {
+  test('바꾸기: 화면의 reorderBaseCharacterPrompts와 같은 값, 한 호출 = 1항목, 되돌리기 한 번에 처음과 같음, 읽기의 order도 새 순서', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset, shared } = makeSession();
@@ -247,7 +247,7 @@ describe('preset_edit — character_order', () => {
     });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain(ALL_OR_NOTHING_HEAD);
-    expect(text(r)).toContain('기본 캐릭터 전부를 {source, index} 로 한 번씩');
+    expect(text(r)).toContain('기본 캐릭터 전부를 {source, index}로 한 번씩');
     expect(text(r)).toContain('두 번 넣은 것: 「preset:0」');
     expect(text(r)).toContain('없는 것: 「shared:3」');
     expect(text(r)).toContain('빠진 것: 「preset:1」, 「shared:0」');
@@ -260,7 +260,7 @@ describe('preset_edit — character_order', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('계획 모드는 불변·바뀔 순서만, 확인 창 글, 옛 모양(edits 만)은 그대로, 설명', async () => {
+  test('계획 모드는 불변·바뀔 순서만, 확인 창 글, 옛 모양(edits만)은 그대로, 설명', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset } = makeSession();

@@ -96,7 +96,7 @@ describe('미승인 에이전트 예약의 Anlas 판정', () => {
     ]);
   });
 
-  test('캐릭터 레퍼런스만 쓰는 예약은 거절 사유가 아니다(usesAnlas 는 크기·스텝만, 유료 목록에도 레퍼런스 없음)', async () => {
+  test('캐릭터 레퍼런스만 쓰는 예약은 거절 사유가 아니다(usesAnlas는 크기·스텝만, 유료 목록에도 레퍼런스 없음)', async () => {
     const { port } = setup([task({ scene: 'ref', origin: 'agent', facts: facts({ refs: 3 }) })]);
     expect(await port.unconfirmedAnlas()).toEqual([]);
   });
@@ -113,7 +113,7 @@ describe('미승인 에이전트 예약의 Anlas 판정', () => {
 });
 
 describe('장 수와 사람 예약의 Anlas', () => {
-  test('total·agent·human 과 humanAnlas(사람이 넣었거나 승인한 예약 가운데 Anlas — 사실 없음·레퍼런스만은 세지 않음)', async () => {
+  test('total·agent·human과 humanAnlas(사람이 넣었거나 승인한 예약 가운데 Anlas — 사실 없음·레퍼런스만은 세지 않음)', async () => {
     const { port } = setup([
       task({ total: 4, done: 1, facts: facts({ steps: 40 }) }), // 사람 Anlas 3
       task({ total: 2, facts: facts({ refs: 2 }) }), // 사람, 레퍼런스만 — 세지 않음
@@ -138,7 +138,7 @@ describe('그 밖의 창 메서드', () => {
     expect(await setup([], { refreshOpus: () => Promise.reject(new Error('x')) }).port.opusSubscribed()).toBeUndefined();
   });
 
-  test('순환 생성 = running·paused 면 진행 중', () => {
+  test('순환 생성 = running·paused면 진행 중', () => {
     for (const [st, active] of [['idle', false], ['completed', false], ['running', true], ['paused', true]] as const) {
       expect(setup([], { cyclingState: () => st }).port.cyclingActive()).toBe(active);
     }

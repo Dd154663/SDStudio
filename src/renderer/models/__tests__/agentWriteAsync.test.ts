@@ -209,7 +209,7 @@ describe('executeAsyncWrite — 순서', () => {
     }
   });
 
-  test('계획 모드는 서비스를 부르지 않는다, 바뀌는 것이 없으면 부르지 않고 outcome null 로 답한다(기록 없음)', async () => {
+  test('계획 모드는 서비스를 부르지 않는다, 바뀌는 것이 없으면 부르지 않고 outcome null로 답한다(기록 없음)', async () => {
     const h = harness();
     const service = jest.fn(async () => ({ changed: true, value: 'v' }));
     expect(textOf(await executeAsyncWrite(h.ctx, steps(h, service), true))).toBe('preview');
@@ -261,7 +261,7 @@ describe('executeAsyncWrite — 실패', () => {
     }
   });
 
-  test('applyAsync 가 async 가 아닌 함수로 바로 던져도 같은 실패 길(reportFailure)', async () => {
+  test('applyAsync가 async가 아닌 함수로 바로 던져도 같은 실패 길(reportFailure)', async () => {
     const h = harness();
     const s = steps(h, async () => ({ changed: true, value: 'v' }));
     s.applyAsync = () => {
@@ -337,7 +337,7 @@ describe('applyEachInOrder — 대상 하나씩', () => {
     ]);
   });
 
-  test('실패하면 그 뒤는 시작하지 않는다(skipped) — stopAfterFailure false 면 계속', async () => {
+  test('실패하면 그 뒤는 시작하지 않는다(skipped) — stopAfterFailure false면 계속', async () => {
     const run = async (t: string) => {
       if (t === 'b') throw new Error('b 실패');
       return t;
@@ -349,7 +349,7 @@ describe('applyEachInOrder — 대상 하나씩', () => {
     expect(continued.map((x) => x.status)).toEqual(['done', 'failed', 'done']);
   });
 
-  test('applyAsync 에서 쓰면 대상별 결과를 모아 답한다(일부 실패 — 앞의 것은 바뀐 채, 기록은 바뀐 것이 있을 때만)', async () => {
+  test('applyAsync에서 쓰면 대상별 결과를 모아 답한다(일부 실패 — 앞의 것은 바뀐 채, 기록은 바뀐 것이 있을 때만)', async () => {
     const h = harness();
     interface Each extends AsyncWriteOutcome {
       value: string;

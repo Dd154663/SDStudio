@@ -115,17 +115,15 @@ describe('정의', () => {
     expect(QUEUE_RUN_DEF.preview).toBeUndefined();
     expect(Object.keys((QUEUE_RUN_DEF.inputSchema as any).properties)).toEqual(['op']);
     expect(QUEUE_RUN_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['생성 맡기기', '「전체 허용」', '도구로는 켤 수 없음', '사람이 넣은 예약과 함께', 'Anlas', '한도', '이 도구로 시작한 생성만', 'project_overview 의 queue']) {
+    for (const phrase of ['생성 맡기기', '「전체 허용」', '도구로는 켤 수 없음', '사용자가 넣은 예약과 함께', 'Anlas', '한도', '이 도구로 시작한 생성만', 'project_overview의 queue']) {
       expect(QUEUE_RUN_DESCRIPTION).toContain(phrase);
     }
-    // 묶음 5 파트 1·2 — 그 뒤에 image_view·image_mark, 그 뒤 image_derive 가 붙어 세 칸 앞
-    expect(AGENT_ACTIONS.defs[AGENT_ACTIONS.defs.length - 5].name).toBe('queue_run');
   });
 
-  test('입력: op 는 start·stop 만, 다른 칸은 거절', async () => {
+  test('입력: op는 start·stop만, 다른 칸은 거절', async () => {
     const { port } = fakePort();
-    expect(text(await call(port, {}, on()))).toContain("op 는 'start' 또는 'stop'");
-    expect(text(await call(port, { op: 'go' }, on()))).toContain("op 는 'start' 또는 'stop'");
+    expect(text(await call(port, {}, on()))).toContain("op는 'start' 또는 'stop'");
+    expect(text(await call(port, { op: 'go' }, on()))).toContain("op는 'start' 또는 'stop'");
     expect(text(await call(port, { op: 'start', scope: 'anlas' }, on()))).toContain('알 수 없는 입력 「scope」');
   });
 });
@@ -173,7 +171,7 @@ describe('관문 — 스위치·모드', () => {
     expect(r.isError).toBeFalsy();
   });
 
-  test('다리: context 의 generation 은 main 이 채운 칸만 — 인자로 넣은 스위치는 알 수 없는 입력', async () => {
+  test('다리: context의 generation은 main이 채운 칸만 — 인자로 넣은 스위치는 알 수 없는 입력', async () => {
     const { port, calls } = fakePort();
     const base = { id: '1', method: 'tools/call' as const };
     const off = await handleAgentToolCall({ ...base, params: { name: 'queue_run', arguments: { op: 'start' } }, context: { permissionMode: 'auto', connection: 'mcp' } } as any, depsOf(port));
@@ -192,7 +190,7 @@ describe('start — 거절 가지', () => {
     ['보조 창', { host: false }, QUEUE_RUN_NOT_HOST],
     ['이미 돎', { running: true }, QUEUE_RUN_RUNNING],
     ['큐 빔', { remaining: 0 }, QUEUE_RUN_EMPTY],
-    ['사람의 시작 확인 창', { confirmPending: true }, QUEUE_RUN_CONFIRM_PENDING],
+    ['사용자의 시작 확인 창', { confirmPending: true }, QUEUE_RUN_CONFIRM_PENDING],
     ['순환 생성 진행·멈춤', { cycling: true }, QUEUE_RUN_CYCLING],
     ['한도를 다 씀', { state: { running: false, byAgent: false, used: 500 } }, queueRunLimitUsedReason(500, 500)],
   ];
@@ -231,7 +229,7 @@ describe('start — 거절 가지', () => {
 });
 
 describe('start — 범위와 미승인 에이전트 예약', () => {
-  test('free: 미승인 에이전트 예약에 Anlas 가 들면 거절 — 씬·사유 목록, 구독 조회 없음', async () => {
+  test('free: 미승인 에이전트 예약에 Anlas가 들면 거절 — 씬·사유 목록, 구독 조회 없음', async () => {
     const blocks = [
       { scene: 'a', reasons: ['스탭 수 28개 초과'] },
       { scene: 'b', reasons: ['비용을 판정하지 못함'] },
@@ -246,7 +244,7 @@ describe('start — 범위와 미승인 에이전트 예약', () => {
   });
 
   test('목록이 많으면 앞 20개 + 「외 n개」', async () => {
-    const blocks = Array.from({ length: 25 }, (_, i) => ({ scene: `s${i}`, reasons: ['크기·스텝 때문에 Anlas 가 듦'] }));
+    const blocks = Array.from({ length: 25 }, (_, i) => ({ scene: `s${i}`, reasons: ['크기·스텝 때문에 Anlas가 듦'] }));
     const { port } = fakePort({ unconfirmed: true, blocks });
     const r = await call(port, { op: 'start' }, on('purchased'));
     expect(data(r).problems).toHaveLength(QUEUE_RUN_ANLAS_LIST_MAX + 1);
@@ -254,7 +252,7 @@ describe('start — 범위와 미승인 에이전트 예약', () => {
     expect(text(r)).toContain('「추가 충전 할당까지」');
   });
 
-  test('free·purchased: Anlas 가 없으면 구독 조회 한 번 — 확인 못 함·구독 아님은 거절, 구독이면 시작', async () => {
+  test('free·purchased: Anlas가 없으면 구독 조회 한 번 — 확인 못 함·구독 아님은 거절, 구독이면 시작', async () => {
     for (const scope of ['free', 'purchased'] as const) {
       for (const [opus, reason] of [
         [undefined, QUEUE_RUN_OPUS_UNCONFIRMED],
@@ -299,7 +297,7 @@ describe('start — 범위와 미승인 에이전트 예약', () => {
     expect(data(r).images).toEqual(images);
     expect(data(r).notes).toContain(queueRunHumanAnlasNote(5));
     expect(calls.record).toEqual([{ label: '에이전트: 생성 시작(예약 12장)', notice: queueRunStartedNotice(12, 5) }]);
-    expect(queueRunStartedNotice(12, 5)).toBe('에이전트가 생성을 시작했습니다(예약 12장). Anlas 가 드는 예약 5장 포함.');
+    expect(queueRunStartedNotice(12, 5)).toBe('에이전트가 생성을 시작했습니다(예약 12장). Anlas가 드는 예약 5장 포함.');
     expect(queueRunStartedNotice(3, 0)).toBe('에이전트가 생성을 시작했습니다(예약 3장).');
   });
 
@@ -312,7 +310,7 @@ describe('start — 범위와 미승인 에이전트 예약', () => {
       images: { total: 10, agent: 4, human: 6, humanAnlas: 0 },
       scope: 'purchased',
       limit: { limit: 500, used: 120, remaining: 380 },
-      notes: [QUEUE_RUN_IN_FLIGHT_NOTE, QUEUE_RUN_STOP_RULE_NOTE, '진행은 project_overview 의 queue 로 확인하세요.'],
+      notes: [QUEUE_RUN_IN_FLIGHT_NOTE, QUEUE_RUN_STOP_RULE_NOTE, '진행은 project_overview의 queue로 확인하세요.'],
     });
   });
 });
@@ -342,7 +340,7 @@ describe('stop', () => {
   });
 });
 
-describe('읽기 칸 — project_overview 의 queue.agentRun', () => {
+describe('읽기 칸 — project_overview의 queue.agentRun', () => {
   const session = { name: 'P', scenes: new Map(), inpaints: new Map() } as unknown as AgentSessionView;
   function overviewDeps(port?: AgentQueueRunPort): AgentReadDeps {
     return {

@@ -220,7 +220,7 @@ afterEach(() => {
 // ── 1. 정의·입력 ──
 
 describe('inpaint_image — 정의·입력', () => {
-  test('스키마: scenes 항목 칸·설명 100자 이하·$ref 없음, 도구 설명 600자 이하, image_attach 에는 variant 칸이 없음, 대상 워크플로우는 화면 「일괄 이미지 첨부」와 같음', () => {
+  test('스키마: scenes 항목 칸·설명 100자 이하·$ref 없음, 도구 설명 600자 이하, image_attach에는 variant 칸이 없음, 대상 워크플로우는 화면 「일괄 이미지 첨부」와 같음', () => {
     const v = (INPAINT_IMAGE_DEF.inputSchema as any).properties.scenes;
     expect((INPAINT_IMAGE_DEF.inputSchema as any).required).toEqual(['scenes']);
     expect(Object.keys((INPAINT_IMAGE_DEF.inputSchema as any).properties)).toEqual(['scenes']);
@@ -274,7 +274,7 @@ describe('inpaint_image — 정의·입력', () => {
 // ── 2. 준비 거부 ──
 
 describe('inpaint_image — 준비 거부(파일을 읽지 않고 아무것도 바뀌지 않음)', () => {
-  test('개정 번호·미러 씬 image·I2I 에 mask/focus·원본 없는 씬 mask·영역 없는 켜기 — 사유를 모두 모음', async () => {
+  test('개정 번호·미러 씬 image·I2I에 mask/focus·원본 없는 씬 mask·영역 없는 켜기 — 사유를 모두 모음', async () => {
     const { s, inp, i2i, mirror, empty } = makeSession();
     const service = makeService();
     const { deps, reads } = depsWith(service);
@@ -341,7 +341,7 @@ describe('inpaint_image — 준비 거부(파일을 읽지 않고 아무것도 �
 // ── 3. 실제 객체·실행기 ──
 
 describe('inpaint_image — 원본 이미지', () => {
-  test('image 만: 새 파일·해상도 = 이미지 크기·크기가 다른 마스크 참조 비움(결과에 적음)·Focused 맞춤·강도 그대로, 되돌리기 1항목·한 번에 복원', async () => {
+  test('image만: 새 파일·해상도 = 이미지 크기·크기가 다른 마스크 참조 비움(결과에 적음)·Focused 맞춤·강도 그대로, 되돌리기 1항목·한 번에 복원', async () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const recs: AgentActivityRecord[] = [];
@@ -435,7 +435,7 @@ describe('inpaint_image — 마스크·Focused', () => {
     expect(labels(service, s)).toHaveLength(1);
   });
 
-  test('mask 만: 지금 원본 크기 기준, 경로만 바뀜(옛 파일은 남음 — 저장 말고 다른 파일 함수 없음)', async () => {
+  test('mask만: 지금 원본 크기 기준, 경로만 바뀜(옛 파일은 남음 — 저장 말고 다른 파일 함수 없음)', async () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const { deps, reads } = depsWith(service);
@@ -449,7 +449,7 @@ describe('inpaint_image — 마스크·Focused', () => {
     expect(inp.preset.mask).toBe('mask_old.png');
   });
 
-  test('focus: 준 비율 = 다시 그릴 곳 — 사방에 맥락 여백을 더한 사각형을 넣고 켬, 상한을 넘으면 한도를 적어 거부(조용히 줄이지 않음), {enabled:false} 는 사각형을 남기고 끔', async () => {
+  test('focus: 준 비율 = 다시 그릴 곳 — 사방에 맥락 여백을 더한 사각형을 넣고 켬, 상한을 넘으면 한도를 적어 거부(조용히 줄이지 않음), {enabled:false}는 사각형을 남기고 끔', async () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const { deps } = depsWith(service);
@@ -479,7 +479,7 @@ describe('inpaint_image — 마스크·Focused', () => {
     expect(labels(service, s)).toHaveLength(2);
   });
 
-  test('focus 와 mask 에 같은 비율을 주면 다시 그릴 곳 = 마스크(사용자 실기 2026-12-11), 맥락 여백 값을 따름, 이미지 가장자리는 줄어든 곳을 사실 한 줄로', async () => {
+  test('focus와 mask에 같은 비율을 주면 다시 그릴 곳 = 마스크(사용자 실기 2026-12-11), 맥락 여백 값을 따름, 이미지 가장자리는 줄어든 곳을 사실 한 줄로', async () => {
     // 실기의 값 — 832×1216 에서 얼굴 사각형
     const face = { x: 0.33, y: 0.19, w: 0.37, h: 0.22 };
     const maskPx = ratioRectToPixels(face, 832, 1216);
@@ -497,7 +497,7 @@ describe('inpaint_image — 마스크·Focused', () => {
     expect(data(r).notes).toEqual([focusEdgeNote('P', 48, { x: 0, y: 0, w: 200, h: 304 }, { x: 48, y: 48, w: 152, h: 256 }), MASK_VIEW_HINT]);
   });
 
-  test('mask 가 Focused 안쪽과 하나도 겹치지 않으면 사실 한 줄(거부 아님), 겹치면 없음', async () => {
+  test('mask가 Focused 안쪽과 하나도 겹치지 않으면 사실 한 줄(거부 아님), 겹치면 없음', async () => {
     const { s, inp } = makeSession();
     const service = makeService();
     const { deps } = depsWith(service);
@@ -516,7 +516,7 @@ describe('inpaint_image — 마스크·Focused', () => {
 });
 
 describe('inpaint_image — 묶음·재확인', () => {
-  test('여러 씬 한 호출 = 되돌리기 1항목, 한 번에 전부 복원("last_read" 로)', async () => {
+  test('여러 씬 한 호출 = 되돌리기 1항목, 한 번에 전부 복원("last_read"로)', async () => {
     const { s, inp, i2i } = makeSession();
     const service = makeService();
     const { deps } = depsWith(service);
@@ -546,7 +546,7 @@ describe('inpaint_image — 묶음·재확인', () => {
     const service = makeService();
     const { deps } = depsWith(service);
     storeHook = () => {
-      inp.preset.prompt = '사람이 고침';
+      inp.preset.prompt = '사용자가 고침';
     };
     const r = await call(deps, { scenes: [{ scene: 'P', revision: rev(s, inp), image: 'C:\\new.png' }] });
     expect(r.isError).toBe(true);

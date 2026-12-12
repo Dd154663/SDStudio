@@ -72,7 +72,7 @@ export function parseSceneRename(args: unknown): SceneRenameInput {
   const obj = readArgs(args, ['type', 'list_revision', 'items']);
   const typeRaw = obj.type;
   if (typeRaw !== undefined && typeRaw !== 'scene' && typeRaw !== 'inpaint') {
-    throw new ActionInputError("type 은 'scene' 또는 'inpaint' 여야 합니다.");
+    throw new ActionInputError("type은 'scene' 또는 'inpaint'여야 합니다.");
   }
   const type = (typeRaw ?? 'scene') as 'scene' | 'inpaint';
   const listRevision = itemString(obj, 'list_revision', '입력', REVISION_MAX_LENGTH, { required: true, nonEmpty: true }) as string;
@@ -111,7 +111,7 @@ export const RENAME_PREPARE_HEAD =
 export const RENAME_SAME_NAME_REASON = '새 이름이 지금 이름과 같습니다.';
 export const RENAME_TWICE_REASON = '같은 씬을 한 호출에서 두 번 바꿀 수 없습니다.';
 export const RENAME_QUEUE_UNKNOWN_REASON =
-  '이 창에서 예약 상태를 확인할 수 없어 바꾸지 않았습니다. SDStudio 의 문제일 수 있으니 사용자에게 알려 주세요.';
+  '이 창에서 예약 상태를 확인할 수 없어 바꾸지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 export const RENAME_CASE_ONLY_REASON =
   '대소문자·끝의 점/공백만 바꾸는 이름 변경은 하지 않습니다 — Windows·공용 저장소는 같은 이미지 폴더로 보아 폴더 이동이 플랫폼마다 다르게 됩니다. SDStudio 화면에서 바꾸게 하세요.';
 export const RENAME_BLOCKED_REASON =
@@ -128,7 +128,7 @@ export function renameFolderClashReason(newName: string, other: string): string 
 }
 
 export function renameInCallClashReason(newName: string, otherAt: number): string {
-  return `같은 호출의 items[${otherAt}] 도 「${newName}」(또는 대소문자·끝의 점/공백만 다른 이름)으로 바꾸려 합니다 — 한 이름에 두 씬을 바꿀 수 없습니다.`;
+  return `같은 호출의 items[${otherAt}]도 「${newName}」(또는 대소문자·끝의 점/공백만 다른 이름)으로 바꾸려 합니다 — 한 이름에 두 씬을 바꿀 수 없습니다.`;
 }
 
 /**
@@ -139,7 +139,7 @@ export function renameInCallClashReason(newName: string, otherAt: number): strin
  */
 export function renameVariantFolderReason(variant: string, which: 'old' | 'new'): string {
   return which === 'old'
-    ? `같은 이름의 변형 씬 「${variant}」이(가) 있습니다 — 생성 씬의 이름을 바꾸면 그 변형 씬의 이미지 폴더까지 새 이름으로 딸려 가므로 바꾸지 않았습니다. 사용자에게 알리고, 필요하면 SDStudio 에서 변형 씬의 이름을 먼저 바꿔 달라고 하세요.`
+    ? `같은 이름의 변형 씬 「${variant}」이(가) 있습니다 — 생성 씬의 이름을 바꾸면 그 변형 씬의 이미지 폴더까지 새 이름으로 딸려 가므로 바꾸지 않았습니다. 사용자에게 알리고, 필요하면 SDStudio에서 변형 씬의 이름을 먼저 바꿔 달라고 하세요.`
     : `새 이름과 같은 이름의 변형 씬 「${variant}」이(가) 있습니다 — 이미지 폴더가 부딪히므로 바꾸지 않았습니다. 다른 이름을 쓰세요.`;
 }
 
@@ -218,7 +218,7 @@ export function prepareSceneRename(session: AgentSessionView, deps: AgentReadDep
     const label = `items[${at}] 「${it.name}」`;
     const scene = findScene(session, type, it.name);
     if (!scene) {
-      add(label, `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read 로 이름을 확인하세요.`);
+      add(label, `이 프로젝트(${session.name})의 ${sceneKindWord(type)} 씬 목록에 없습니다. scene_read로 이름을 확인하세요.`);
       return;
     }
     if (seen.includes(it.name)) {
@@ -348,7 +348,7 @@ function renamedOf(outcome: RenameOutcome | null): RenameTarget[] {
 }
 
 export const RENAME_UNDO_NOTE =
-  '이름 변경마다 SDStudio 의 되돌리기 한 번씩입니다(바꾼 수만큼 되돌리면 모두 원래 이름 — 폴더도 다시 옮겨집니다).';
+  '이름 변경마다 SDStudio의 되돌리기 한 번씩입니다(바꾼 수만큼 되돌리면 모두 원래 이름 — 폴더도 다시 옮겨집니다).';
 
 function reportSceneRename(
   ctx: ActionContext<AgentReadDeps>,
@@ -441,7 +441,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: SceneRenameInput) {
 // ── 4. 행동 정의 ──
 
 export const SCENE_RENAME_DESCRIPTION =
-  '씬 이름을 바꿉니다(한 종류, 하나씩 차례로). 그 씬의 이미지 폴더도 새 이름으로 옮겨집니다. 먼저 scene_read 로 읽어 listRevision 과 씬별 revision 을 받으세요.';
+  '씬 이름 변경(한 종류, 하나씩 차례로). 그 씬의 이미지 폴더도 새 이름으로 옮김. listRevision과 씬별 revision은 먼저 scene_read로 읽을 것.';
 
 export const SCENE_RENAME_DEF: ActionDef<SceneRenameInput, AgentToolResult, AgentReadDeps> = {
   name: 'scene_rename',

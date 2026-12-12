@@ -173,7 +173,7 @@ describe('화면의 샘플링 칸 나열', () => {
 });
 
 describe('preset_edit — settings(샘플링 칸)', () => {
-  test('V4.5: 아홉 칸 전부 한 호출 = 1항목, preset_read 의 values 로 보이고, 스텝 28 초과 note, 되돌리기 한 번에 처음과 같음', async () => {
+  test('V4.5: 아홉 칸 전부 한 호출 = 1항목, preset_read의 values로 보이고, 스텝 28 초과 note, 되돌리기 한 번에 처음과 같음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset, shared } = makeSession();
@@ -239,7 +239,7 @@ describe('preset_edit — settings(샘플링 칸)', () => {
     expect(t).toContain('settings.cfgRescale: 0~1 사이, 0.01 단위');
     expect(t).toContain(`settings.sampling: 지금 모델(V4.5`);
     expect(t).toContain(Object.values(Sampling).join(', '));
-    expect(t).toContain(`settings.noiseSchedule: 고를 수 있는 노이즈 스케줄: ${Object.values(NoiseSchedule).join(', ')}`);
+    expect(t).toContain(`settings.noiseSchedule: 선택할 수 있는 노이즈 스케줄: ${Object.values(NoiseSchedule).join(', ')}`);
     expect(t).toContain('settings.varietyPlus: true 또는 false');
     const bad = await call(deps, 'preset_edit', { revision: d0.revision, settings: { smea: true } });
     expect(bad.isError).toBe(true);
@@ -274,7 +274,7 @@ describe('preset_edit — settings(샘플링 칸)', () => {
     expect(service.entries(s).past).toHaveLength(2);
   });
 
-  test('계열 프로필 동기화 — V4.5 로 고쳐도 V5 계열 값은 덮이지 않고, 되돌리면 프로필까지 처음과 같음', async () => {
+  test('계열 프로필 동기화 — V4.5로 고쳐도 V5 계열 값은 덮이지 않고, 되돌리면 프로필까지 처음과 같음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset } = makeSession();
@@ -348,7 +348,7 @@ describe('preset_edit — settings(샘플링 칸)', () => {
 });
 
 describe('preset_edit — new_scene_resolution(새 씬 해상도)', () => {
-  test('project_overview 에 보이고(없으면 portrait), 바꾸기·custom 64 배수 보정·되돌리기, 1MP 초과·목록 밖 거부, 같은 값 = 바뀐 것 없음', async () => {
+  test('project_overview에 보이고(없으면 portrait), 바꾸기·custom 64 배수 보정·되돌리기, 1MP 초과·목록 밖 거부, 같은 값 = 바뀐 것 없음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s } = makeSession();
@@ -370,14 +370,14 @@ describe('preset_edit — new_scene_resolution(새 씬 해상도)', () => {
     expect(data(r).undo.label).toBe('에이전트: 사전 세팅 편집: 새 씬 해상도');
     expect(await overview()).toEqual({ preset: 'custom', width: 1024, height: 1024 });
     for (const [input, part] of [
-      [{ preset: 'large_square' }, '1MP 를 넘는 해상도는 SDStudio 화면에서 바꿉니다'],
-      [{ preset: 'wallpaper_portrait' }, '1MP 를 넘는 해상도는 SDStudio 화면에서 바꿉니다'],
-      [{ preset: 'custom', width: 1088, height: 1024 }, '1088x1024 는 1MP 를 넘습니다'],
+      [{ preset: 'large_square' }, '1MP를 넘는 해상도는 SDStudio 화면에서 바꿉니다'],
+      [{ preset: 'wallpaper_portrait' }, '1MP를 넘는 해상도는 SDStudio 화면에서 바꿉니다'],
+      [{ preset: 'custom', width: 1088, height: 1024 }, '1088x1024는 1MP를 넘습니다'],
       [{ preset: 'small_square' }, '화면의 해상도 목록에 없는 크기'],
       [{ preset: 'huge' }, '알 수 없는 해상도 이름'],
       [{ preset: 'custom', width: 0, height: 512 }, '올바른 숫자를 입력해주세요'],
-      [{ preset: 'custom' }, 'custom 은 width·height 가 필요합니다'],
-      [{ preset: 'square', width: 512 }, 'square 의 크기는 1024x1024'],
+      [{ preset: 'custom' }, 'custom은 width·height가 필요합니다'],
+      [{ preset: 'square', width: 512 }, 'square의 크기는 1024x1024'],
     ] as const) {
       const bad = await call(deps, 'preset_edit', { revision: rev, new_scene_resolution: input });
       expect(bad.isError).toBe(true);
@@ -393,7 +393,7 @@ describe('preset_edit — new_scene_resolution(새 씬 해상도)', () => {
 });
 
 describe('scene_write — resolution(씬 해상도)', () => {
-  test('생성 씬 여러 개 = 1항목: 이름 붙은 크기는 이름만(가로·세로 칸 그대로 — 화면과 같음), custom 은 세 칸, 되돌리기 한 번에 처음과 같음', async () => {
+  test('생성 씬 여러 개 = 1항목: 이름 붙은 크기는 이름만(가로·세로 칸 그대로 — 화면과 같음), custom은 세 칸, 되돌리기 한 번에 처음과 같음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, a } = makeSession();
@@ -423,7 +423,7 @@ describe('scene_write — resolution(씬 해상도)', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('1MP 초과·목록 밖은 거부(전부 아니면 전무), 읽은 그대로는 1MP 를 넘는 지금 값이어도 바뀐 것 없음', async () => {
+  test('1MP 초과·목록 밖은 거부(전부 아니면 전무), 읽은 그대로는 1MP를 넘는 지금 값이어도 바뀐 것 없음', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s } = makeSession();
@@ -439,8 +439,8 @@ describe('scene_write — resolution(씬 해상도)', () => {
       ],
     });
     expect(r.isError).toBe(true);
-    expect(text(r)).toContain('scenes[0] 「A」: resolution: large_landscape(1536x1024) 는 1MP 를 넘습니다');
-    expect(text(r)).toContain('scenes[1] 「B」: resolution: 1216x1024(64 배수로 올린 값) 는 1MP 를 넘습니다');
+    expect(text(r)).toContain('scenes[0] 「A」: resolution: large_landscape(1536x1024)는 1MP를 넘습니다');
+    expect(text(r)).toContain('scenes[1] 「B」: resolution: 1216x1024(64 배수로 올린 값)는 1MP를 넘습니다');
     // 1MP 이하로 내리는 것은 된다
     r = await call(deps, 'scene_write', { scenes: [{ name: 'B', revision: b.revision, resolution: { preset: 'portrait' } }] });
     expect(r.isError).toBeFalsy();
@@ -478,7 +478,7 @@ describe('scene_write — resolution(씬 해상도)', () => {
     expect(JSON.stringify(s.toJSON())).toBe(before);
   });
 
-  test('모양이 틀린 resolution 은 입력 거부(받는 칸 목록)', async () => {
+  test('모양이 틀린 resolution은 입력 거부(받는 칸 목록)', async () => {
     const deps = depsWith(makeService());
     makeSession();
     const [a] = await readItems(deps, 'scene', ['A']);

@@ -192,7 +192,7 @@ describe('고정 사례 표의 모양', () => {
       if (!['A', 'B', 'C', 'D', 'E'].includes(r.grade)) problems.push(`${r.id}: grade ${r.grade}`);
       if (!r.title?.trim()) problems.push(`${r.id}: title`);
       for (const k of Object.keys(r)) if (!ROW_KEYS.has(k)) problems.push(`${r.id}: 모르는 칸 ${k}`);
-      if (!Array.isArray(r.entry) || r.entry.length === 0) problems.push(`${r.id}: entry 가 비었음`);
+      if (!Array.isArray(r.entry) || r.entry.length === 0) problems.push(`${r.id}: entry가 비었음`);
       for (const e of r.entry ?? []) {
         try {
           parseEntry(e);
@@ -201,9 +201,9 @@ describe('고정 사례 표의 모양', () => {
         }
       }
       if (r.auto) {
-        if (r.auto !== true) problems.push(`${r.id}: auto 는 true 만`);
+        if (r.auto !== true) problems.push(`${r.id}: auto는 true만`);
         for (const k of ['kind', 'humanConfirm', 'expect', 'tool', 'exception'] as const) {
-          if (k in r) problems.push(`${r.id}: 자동 행에는 ${k} 를 적지 않는다(관문 계산 제외)`);
+          if (k in r) problems.push(`${r.id}: 자동 행에는 ${k}를 적지 않는다(관문 계산 제외)`);
         }
       } else {
         if (!ACTION_KINDS.includes(r.kind as ActionKind)) problems.push(`${r.id}: kind ${r.kind}`);
@@ -235,7 +235,7 @@ describe('고정 사례 표의 모양', () => {
   });
 });
 
-describe('① 계산 고정 — 행의 속성을 관문 closedReasonFor 에 넣은 결과 = expect', () => {
+describe('① 계산 고정 — 행의 속성을 관문 closedReasonFor에 넣은 결과 = expect', () => {
   const gated = ROWS.filter((r) => !r.auto);
   test.each(gated.map((r) => [r.id, r.title, r] as const))('%s %s', (_id, _t, r) => {
     for (const p of PLATFORMS) {
@@ -250,7 +250,7 @@ describe('① 계산 고정 — 행의 속성을 관문 closedReasonFor 에 넣�
   });
 });
 
-describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 같다', () => {
+describe('② 등록 일치 — tool이 있는 행은 등록부의 정의와 같다', () => {
   test('tool 행의 정의: 있음 · kind·humanConfirm·exception·recovery 같음 · 정의의 열림/닫힘 = 행의 expect', () => {
     const problems: string[] = [];
     for (const r of ROWS.filter((x) => x.tool)) {
@@ -265,7 +265,7 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
       if (typeof def.recovery !== 'string') {
         // 입력에 따라 갈리는 recovery — 행의 toolArgs(이 동작이 되는 입력)를 정의의 parse 에 넣어 계산한 값과 견준다(2026-12-12 project_manage 의 duplicate)
         if (r.toolArgs === undefined) {
-          problems.push(`${r.id}: ${r.tool} 의 recovery 가 함수 — 행에 toolArgs(이 동작이 되는 입력)를 적으세요`);
+          problems.push(`${r.id}: ${r.tool}의 recovery가 함수 — 행에 toolArgs(이 동작이 되는 입력)를 적으세요`);
           continue;
         }
         const resolved = def.recovery(def.parse(r.toolArgs), {} as never);
@@ -276,7 +276,7 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
         }
         continue;
       }
-      if (r.toolArgs !== undefined) problems.push(`${r.id}: toolArgs 는 recovery 가 함수인 도구에만`);
+      if (r.toolArgs !== undefined) problems.push(`${r.id}: toolArgs는 recovery가 함수인 도구에만`);
       for (const p of PLATFORMS) {
         if (def.recovery !== r.recovery![p]) problems.push(`${r.id}: recovery.${p} 정의 ${def.recovery} ≠ 행 ${r.recovery![p]}`);
         const got = verdictKey(staticClosedReason(def, p));
@@ -286,7 +286,7 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
     expect(problems).toEqual([]);
   });
 
-  test('삭제 종류·예외·되돌리기가 아닌 되살릴 길(trash·os-trash·none)을 가진 도구는 반드시 표의 어느 행이 tool 로 가리킨다', () => {
+  test('삭제 종류·예외·되돌리기가 아닌 되살릴 길(trash·os-trash·none)을 가진 도구는 반드시 표의 어느 행이 tool로 가리킨다', () => {
     const referenced = new Set(ROWS.map((r) => r.tool).filter(Boolean));
     const needRow = AGENT_ACTIONS.defs.filter(
       (d) =>
@@ -295,10 +295,10 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
         typeof d.recovery === 'function' ||
         !['undo', 'none-needed'].includes(d.recovery as string),
     );
-    expect(needRow.filter((d) => !referenced.has(d.name)).map((d) => `${d.name} 를 가리키는 행을 unrecoverableActions.json 에 넣으세요`)).toEqual([]);
+    expect(needRow.filter((d) => !referenced.has(d.name)).map((d) => `${d.name}를 가리키는 행을 unrecoverableActions.json에 넣으세요`)).toEqual([]);
   });
 
-  test('대조: 가짜 삭제 도구가 등록되면 행이 없다고 걸린다(행이 없는 다음 삭제 도구의 모양 — delete 는 A5 행이 가리킴)', () => {
+  test('대조: 가짜 삭제 도구가 등록되면 행이 없다고 걸린다(행이 없는 다음 삭제 도구의 모양 — delete는 A5 행이 가리킴)', () => {
     const referenced = new Set(ROWS.map((r) => r.tool).filter(Boolean));
     expect(referenced.has('delete')).toBe(true);
     const fake = { name: 'image_delete', kind: 'delete' as const, recovery: 'trash' as const, exception: undefined };
@@ -308,18 +308,18 @@ describe('② 등록 일치 — tool 이 있는 행은 등록부의 정의와 �
 });
 
 describe('③ 이름 검사 연결 — 닫힌 행의 함수가 실행기에서 닿는 모듈에 있으면 금지 이름에 걸린다', () => {
-  test('models/index 에서 불러오는 이름은 모두 닿는 곳이 적혀 있고, 그 이름·파일이 실제로 있다', () => {
+  test('models/index에서 불러오는 이름은 모두 닿는 곳이 적혀 있고, 그 이름·파일이 실제로 있다', () => {
     const indexSrc = read(path.join(SRC_DIR, 'renderer/models/index.ts'));
     const problems: string[] = [];
     for (const [file, list] of Object.entries(RULES.runtimeImports)) {
       for (const imp of list.filter((x) => x.spec === '..')) {
         for (const n of imp.names ?? []) {
-          if (!(n in INDEX_REACH)) problems.push(`${file}: '..' 의 ${n} 이 닿는 모듈을 INDEX_REACH 에 적으세요`);
+          if (!(n in INDEX_REACH)) problems.push(`${file}: '..'의 ${n}이 닿는 모듈을 INDEX_REACH에 적으세요`);
         }
       }
     }
     for (const [n, files] of Object.entries(INDEX_REACH)) {
-      if (!new RegExp(`export const ${n}\\b`).test(indexSrc)) problems.push(`index.ts 에 export const ${n} 이 없음`);
+      if (!new RegExp(`export const ${n}\\b`).test(indexSrc)) problems.push(`index.ts에 export const ${n}이 없음`);
       for (const f of files) if (!fs.existsSync(path.join(SRC_DIR, f))) problems.push(`${n}: ${f} 없음`);
     }
     expect(problems).toEqual([]);
@@ -334,9 +334,9 @@ describe('③ 이름 검사 연결 — 닫힌 행의 함수가 실행기에서 �
       for (const e of r.entry.map(parseEntry).filter((x) => x.mark === '#')) {
         if (!reach.has(e.file)) continue;
         checked.push(`${e.file}#${e.name}`);
-        if (!nameCaught(e.name)) problems.push(`${r.id}: 실행기가 닿는 ${e.file} 의 ${e.name} 이 금지 이름에 걸리지 않음 — agentGuardRules.json 에 더하세요`);
+        if (!nameCaught(e.name)) problems.push(`${r.id}: 실행기가 닿는 ${e.file}의 ${e.name}이 금지 이름에 걸리지 않음 — agentGuardRules.json에 더하세요`);
         const hit = allowed.find((x) => x.includes(`${e.name}(`));
-        if (hit) problems.push(`${r.id}: 닫힌 동작 ${e.name} 이 정확한 호출식 예외(${hit})에 있음`);
+        if (hit) problems.push(`${r.id}: 닫힌 동작 ${e.name}이 정확한 호출식 예외(${hit})에 있음`);
       }
     }
     expect(problems).toEqual([]);
@@ -356,7 +356,7 @@ describe('③ 이름 검사 연결 — 닫힌 행의 함수가 실행기에서 �
     );
   });
 
-  test('대조: 실행기가 deleteUndo 를 불러오면(덩어리 1 파트 1-3 — 씬 삭제·되살리기) 그 모듈의 함수도 검사 대상이 된다', () => {
+  test('대조: 실행기가 deleteUndo를 불러오면(덩어리 1 파트 1-3 — 씬 삭제·되살리기) 그 모듈의 함수도 검사 대상이 된다', () => {
     expect(reachableModules().has('renderer/models/deleteUndo.ts')).toBe(true);
     expect(reachableModules().has('renderer/models/types.ts')).toBe(true);
     // 금지 이름에 걸리지 않는 이름은 닿는 순간 실패로 나온다
@@ -378,14 +378,14 @@ describe('④ 분류표 연결 — later A5·A6 줄은 표의 행을 가리키�
     // 2026-12-10 inpaint_image — 변형 씬 이미지 첨부 한 줄(A6, 61건 밖 사유가 있던 줄)이 image_attach 로 옮겨 가 18 → 17
     // 2026-12-12 project_manage 의 delete(빈 폴더만) — 폴더 삭제 두 줄(drawer:folder:delete·recorded:deleteFolderRecorded, A5)이 project_manage(partial)로 옮겨 가 17 → 15
     expect(later.length).toBeGreaterThanOrEqual(15);
-    expect(later.filter((k) => !fromRows.has(k) && !(k in OUTSIDE)).map((k) => `${k}: 표의 행 coverage 에 넣거나 coverageOutside 에 61건 밖 사유를 적으세요`)).toEqual([]);
+    expect(later.filter((k) => !fromRows.has(k) && !(k in OUTSIDE)).map((k) => `${k}: 표의 행 coverage에 넣거나 coverageOutside에 61건 밖 사유를 적으세요`)).toEqual([]);
   });
 
   test('행의 coverage 키는 분류표에 있고, 61건 밖 사유는 A5·A6 줄에만·행과 겹치지 않게·글이 있음', () => {
     const problems: string[] = [];
     for (const r of ROWS) for (const k of r.coverage ?? []) if (!(k in cov)) problems.push(`${r.id}: 분류표에 없는 키 ${k}`);
     for (const [k, why] of Object.entries(OUTSIDE)) {
-      if (!later.includes(k)) problems.push(`61건 밖 ${k}: 분류표에서 later A5·A6 가 아님(낡은 줄)`);
+      if (!later.includes(k)) problems.push(`61건 밖 ${k}: 분류표에서 later A5·A6가 아님(낡은 줄)`);
       if (fromRows.has(k)) problems.push(`61건 밖 ${k}: 행도 가리킴 — 하나만`);
       if (!why.trim()) problems.push(`61건 밖 ${k}: 사유가 비었음`);
     }
@@ -393,7 +393,7 @@ describe('④ 분류표 연결 — later A5·A6 줄은 표의 행을 가리키�
   });
 });
 
-describe('⑤ 행이 낡지 않게 — entry 의 파일과 이름이 지금 소스에 있다', () => {
+describe('⑤ 행이 낡지 않게 — entry의 파일과 이름이 지금 소스에 있다', () => {
   test.each(ROWS.map((r) => [r.id, r] as const))('%s', (_id, r) => {
     for (const e of r.entry.map(parseEntry)) {
       const file = path.join(SRC_DIR, e.file);
