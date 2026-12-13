@@ -1,6 +1,6 @@
 // AI 에이전트 A0 — main 에서 온 도구 호출을 받아 등록부의 도구(읽기·A3 파트 3 부터 쓰기)로 돌리고 답을 돌려보내는 다리.
 //
-// 등록 조건: PC(isMobile 아님) + main 이 「있음」(숨김 스위치 SDSTUDIO_AGENT_PREVIEW=1)일 때만 리스너를 건다.
+// 등록 조건: PC(isMobile 아님) + main 이 「있음」(끄는 스위치 SDSTUDIO_AGENT_PREVIEW=0 으로 끄지 않았을 때)일 때만 리스너를 건다.
 // 스위치가 없으면 상태 조회 한 번(main 이 「없음」을 답함) 말고는 아무것도 하지 않는다. Android·웹은 상태 조회도 하지 않는다.
 
 import type {

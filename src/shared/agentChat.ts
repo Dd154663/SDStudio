@@ -7,7 +7,7 @@
 // - 요청은 main·네이티브가 보낸다. 주소는 프로필에 저장된 baseUrl 로만 계산하고(렌더러가 주소를 주지 않는다),
 //   인증 헤더는 다리가 붙인다. 렌더러가 넘긴 헤더 가운데 허용 목록에 없는 것은 버린다.
 // - 키는 제공자 종류·주소와 한 묶음이다. 종류나 주소를 바꾸면 키는 지워지고 다시 입력해야 한다.
-// - 숨김 스위치(shared/agentPreview.ts)가 없으면 기능이 「없다」(상태 조회가 null).
+// - 끄는 스위치(shared/agentPreview.ts)로 꺼 두면 기능이 「없다」(상태 조회가 null).
 // 순수 값·함수만 둔다(main·렌더러 공용).
 
 import type { AgentChatPresetId } from './agentChatPresets';

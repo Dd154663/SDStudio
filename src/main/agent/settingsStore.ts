@@ -5,7 +5,7 @@
 // 데이터 루트 밖이라 전체 백업·설정 동기화(config.json)·내보내기에 걸리지 않는다. config.json 에 넣지 않는다.
 // 1회성 유일 경로라 PersistenceService 를 거치지 않고 tmp → rename 원자 쓰기(connectionStore 와 같은 함수).
 // 없거나 깨졌거나 모르는 값이면 처음 값(edit-auto·guided)으로 읽는다 — 아직 닫힌 auto 도 처음 값. 앱을 막지 않는다.
-// 숨김 스위치가 없으면 setupAgentPreview 가 이 파일을 읽지도 만들지도 않는다.
+// 기능을 꺼 두면(끄는 스위치) setupAgentPreview 가 이 파일을 읽지도 만들지도 않는다.
 
 import { promises as fs } from 'fs';
 import {

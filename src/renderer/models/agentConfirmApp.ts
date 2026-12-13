@@ -1,7 +1,7 @@
 // AI 에이전트 A3 파트 5 — 확인 모드(ask)의 확인 창을 실제 앱에 잇는 곳(models/agent 의 순수 파일은 확인 창을 모른다).
 //
 // 부르는 쪽은 에이전트 접속점의 실행기(agentEndpoint 의 confirmThenRun) 하나 — agentRuntime.ts 가 deps.confirm 으로 넣는다.
-// 숨김 스위치가 없으면 접속점이 없어 부르는 길이 없다. 모바일(Android)은 MCP 길이 없어 마찬가지.
+// 기능을 꺼 두면(끄는 스위치) 접속점이 없어 부르는 길이 없다. 모바일(Android)은 MCP 길이 없어 마찬가지.
 //   · 창 = appState.confirmAsync(기존 확인 창) — 단추 「허용」/「거부」, requireClick(Enter 로 눌리지 않음), danger 없음
 //     (되돌릴 수 있는 편집 — 기존 확인 창의 중립 색). 글은 글자로만 그려진다(ConfirmWindow 의 text).
 //   · 닫기 = confirmAsync 의 closeSignal — 기다리는 시간(AGENT_CONFIRM_TIMEOUT_MS)이 지나거나 호출이 취소되면(요청의 signal) 창을 빼고 거부로.

@@ -1,4 +1,4 @@
-// 환경설정 「에이전트」 탭의 「API」 구획(PC 전용, 숨김 스위치 뒤) — 앱 안 대화가 쓸 API 프로필.
+// 환경설정 「에이전트」 탭의 「API」 구획(PC 전용) — 앱 안 대화가 쓸 API 프로필. 지시문은 「작성 규칙」 구획에 있다(2026-12-13 정비).
 // 프로필 = 이름·종류·주소·모델 + 키 + 호출 상세 설정. 키는 저장하는 순간 main 으로 넘어가 암호화되고, 화면으로 돌아오지 않는다
 // (「등록됨 / 없음」만 보인다 — 다시 보기·복사 없음, 교체·삭제만). 요청 형식·주소가 바뀌면 키를 다시 입력해야 한다.
 // 「종류」는 프리셋(shared/agentChatPresets.ts)이다: 고르면 요청 형식·주소·추천 모델이 채워진다. 「커스텀」만 요청 형식을 직접 고른다.
@@ -9,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { backend } from '../models';
 import { appState } from '../models/AppService';
 import {
-  AGENT_CHAT_CONVERSATION_MAX,
   AGENT_CHAT_DEFAULT_BASE_URL,
   AGENT_CHAT_DEFAULT_MODEL,
   AGENT_CHAT_DEFAULT_OPTIONS,
@@ -39,13 +38,12 @@ import { agentChatWindow, pingAgentChatProfile } from '../models/agentChat/chatA
 import { parseAgentChatModelList, type AgentChatModelItem } from '../models/agentChat/modelList';
 import { resolveAgentChatPrice } from '../models/agentChat/cost';
 import { deleteConfirmText } from '../models/deleteFlowRules';
-import ConfigAgentChatInstructions from './ConfigAgentChatInstructions';
 import { SettingField, SettingGroup } from './SettingControls';
 
 export const AGENT_CHAT_SECTION_TEXT = {
   section: 'API',
   profilesGroup: 'API 프로필',
-  intro: '앱 안 대화에서 쓸 API입니다. 요금은 등록한 키의 계정에 청구됩니다.',
+  intro: 'SDStudio 안에서 에이전트와 대화할 때 쓸 API를 등록합니다. 요금은 등록한 키의 계정에 청구됩니다.',
   empty: '등록한 프로필이 없습니다.',
   add: '프로필 추가',
   edit: '편집',
@@ -108,9 +106,8 @@ export const AGENT_CHAT_SECTION_TEXT = {
   testOk: (text: string) => `응답을 받았습니다${text ? `: ${text}` : '.'}`,
   testFail: (message: string) => `연결하지 못했습니다: ${message}`,
   testNote: '짧은 글 하나를 보내 응답이 오는지 확인합니다(토큰을 조금 씁니다).',
-  chatGroup: '대화',
-  openChat: '대화 창 열기',
-  chatNote: `지금 대화 창은 임시 화면입니다. 대화는 이 PC의 앱 설정 폴더에 최근 ${AGENT_CHAT_CONVERSATION_MAX}개까지 저장되며, 대화 창의 「목록」에서 다시 열 수 있습니다.`,
+  openChat: '대화 열기',
+  openChatNeedsProfile: '프로필을 먼저 등록해 주세요.',
   presetLabel: {
     claude: 'Claude',
     openai: 'OpenAI',
@@ -802,7 +799,7 @@ const ConfigAgentChatSection = () => {
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="px-3 py-1 text-sm back-sky rounded clickable disabled:opacity-50"
+          className="px-3 py-1.5 text-sm back-sky rounded clickable disabled:opacity-50"
           disabled={busy}
           onClick={() => void onSave()}
           data-agent-chat-save
@@ -826,7 +823,19 @@ const ConfigAgentChatSection = () => {
     <div data-agent-chat-section="">
       <SettingGroup title={T.profilesGroup}>
         <SettingField className="space-y-2">
-          <p className="text-xs text-muted">{T.intro}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted min-w-0 flex-1">{T.intro}</p>
+            <button
+              type="button"
+              className="btn flex-none px-3 py-1.5 text-sm back-gray rounded disabled:opacity-50"
+              disabled={state.profiles.length === 0}
+              title={state.profiles.length === 0 ? T.openChatNeedsProfile : undefined}
+              onClick={() => agentChatWindow.show()}
+              data-agent-chat-open
+            >
+              {T.openChat}
+            </button>
+          </div>
           {state.keyStorage === 'memory-only' && (
             <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-memory-only="">
               {T.memoryOnly}
@@ -889,21 +898,6 @@ const ConfigAgentChatSection = () => {
             </button>
           )}
           {state.profiles.length > 0 && <p className="text-xs text-faint">{T.testNote}</p>}
-        </SettingField>
-      </SettingGroup>
-      <ConfigAgentChatInstructions state={state} onState={setState} />
-      <SettingGroup title={T.chatGroup}>
-        <SettingField className="space-y-1">
-          <button
-            type="button"
-            className="btn px-3 py-1.5 text-sm back-gray rounded disabled:opacity-50"
-            disabled={state.profiles.length === 0}
-            onClick={() => agentChatWindow.show()}
-            data-agent-chat-open
-          >
-            {T.openChat}
-          </button>
-          <p className="text-xs text-faint">{T.chatNote}</p>
         </SettingField>
       </SettingGroup>
     </div>

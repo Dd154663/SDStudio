@@ -133,6 +133,7 @@ export const AGENT_ACTIVITY_TEXT = {
   gone: '되돌리기 기록에서 그 편집을 찾을 수 없어 되돌리지 않았습니다.',
   otherProject: '다른 프로젝트가 열려 있어 여기서는 되돌리지 않았습니다.',
   recentGroup: '최근 한 일',
+  recentFold: (n: number) => `${n}건 보기`,
   recentNote: '이 목록은 앱을 켜 둔 동안만 남습니다. 되돌리기는 아래 되돌리기 버튼(Ctrl+Z)로 합니다.',
   changed: (count: number) => `${count}곳`,
   /** 만들기 종류(project_create — 만들기·복제)의 한 건짜리 알림 — 되돌리기가 없으므로 단추·안내 없음 */

@@ -30,7 +30,10 @@ jest.mock('../agentChat/systemPrompt', () => ({
 
 import ConfigAgentChatSection, { AGENT_CHAT_SECTION_TEXT } from '../../componenets/ConfigAgentChatSection';
 import { AgentChatWindow, AGENT_CHAT_WINDOW_TEXT } from '../../componenets/AgentChatWindow';
-import { AGENT_CHAT_INSTRUCTIONS_TEXT } from '../../componenets/ConfigAgentChatInstructions';
+import {
+  AGENT_CHAT_INSTRUCTIONS_TEXT,
+  ConfigAgentChatInstructionsLoader,
+} from '../../componenets/ConfigAgentChatInstructions';
 import { agentChatSession, agentChatWindow } from '../agentChat/chatApp';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -538,7 +541,7 @@ describe('환경설정 「지시문」 묶음', () => {
       ...ONE,
       instructions: { ...AGENT_CHAT_DEFAULT_INSTRUCTIONS, ...input },
     }));
-    await act(async () => root.render(<ConfigAgentChatSection />));
+    await act(async () => root.render(<ConfigAgentChatInstructionsLoader />));
     await flush();
     const extra = q('[data-agent-chat-extra-instructions]') as HTMLTextAreaElement;
     expect(extra.value).toBe('');
@@ -572,7 +575,7 @@ describe('환경설정 「지시문」 묶음', () => {
       };
       return cur;
     });
-    await act(async () => root.render(<ConfigAgentChatSection />));
+    await act(async () => root.render(<ConfigAgentChatInstructionsLoader />));
     await flush();
     const text = q('[data-agent-chat-custom-text]') as HTMLTextAreaElement;
     await act(async () => Simulate.change(text, { target: { value: 'MY PROMPT' } } as any));
@@ -596,7 +599,7 @@ describe('환경설정 「지시문」 묶음', () => {
       instructions: { extra: '', custom: 'OLD EDIT', customBase: 'mark-older' },
     }));
     mockBackend.agentChatSaveInstructions = jest.fn(async () => ONE);
-    await act(async () => root.render(<ConfigAgentChatSection />));
+    await act(async () => root.render(<ConfigAgentChatInstructionsLoader />));
     await flush();
     expect(q('[data-agent-chat-custom-base-changed]')!.textContent).toBe(AGENT_CHAT_INSTRUCTIONS_TEXT.baseChanged);
     const text = q('[data-agent-chat-custom-text]') as HTMLTextAreaElement;

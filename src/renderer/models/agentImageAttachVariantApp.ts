@@ -2,7 +2,7 @@
 // 파일·저장·기록 함수·앱 상태를 모른다).
 //
 // 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 variantAttachInspect·variantAttachStoreImage·variantAttachStoreMask·variantAttachAssign
-// 넷뿐. 숨김 스위치가 없으면 접속점이 없어 부르는 길이 없다.
+// 넷뿐. 기능을 꺼 두면(끄는 스위치) 접속점이 없어 부르는 길이 없다.
 // · 살피기(inspectVariantForAgent): 새 이미지가 지금 원본 파일과 같은 내용인가(variantImageSame.currentImageMatches — 같으면 새 파일을 만들지
 //   않는다, 「결과 이미지를 원본으로」와 같은 규칙), 기존 마스크 판정(화면 「일괄 이미지 첨부」와 같은 attachMaskDecision — 마스크 파일 크기와 새
 //   이미지 크기 비교), 지금 원본 크기(readVibeImageSize — 영역 비율을 픽셀로 바꿀 기준). 읽기만.

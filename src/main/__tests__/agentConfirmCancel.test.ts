@@ -349,7 +349,7 @@ describe('main 배선 — 끊김이 창에 취소 채널로 나간다 · 깜박�
 
   test('스위치가 없으면 깜박임 채널은 아무 일도 하지 않는다', async () => {
     const away = fakeWindow(51, false);
-    const { ipc } = setup([away.win], {});
+    const { ipc } = setup([away.win], { [AGENT_PREVIEW_ENV]: '0' });
     expect(await ipc.call(AGENT_CHANNEL.attention, { sender: away.wc }, true)).toBe(false);
     expect(away.win.flashFrame).not.toHaveBeenCalled();
   });

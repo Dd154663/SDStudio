@@ -183,7 +183,7 @@ describe('IPC', () => {
       app: { on: jest.fn() } as any,
       BrowserWindow: { getAllWindows: () => [], getFocusedWindow: () => null },
       log: { info: () => {}, warn: () => {} },
-      env: {},
+      env: { [AGENT_PREVIEW_ENV]: '0' },
       appVersion: '5.9.0',
       stateFilePath: stateFile,
       stdioBridge: bridge,

@@ -229,7 +229,7 @@ export abstract class Backend {
     options?: CheckWritableOptions,
   ): Promise<CheckWritableResult>;
   // ─── AI 에이전트 A0 — 읽기 전용 MCP 실험(shared/agentPreview.ts) ───
-  // PC = main IPC. 숨김 스위치(SDSTUDIO_AGENT_PREVIEW=1)가 없으면 main 이 「없음」(available:false)·null 만 답한다.
+  // PC = main IPC. 끄는 스위치(SDSTUDIO_AGENT_PREVIEW=0)로 꺼 두면 main 이 「없음」(available:false)·null 만 답한다.
   // Android 는 MCP 길이 없다(PC 전용) — 던지지 않고 「없음」을 돌려주는 의도된 no-op.
   abstract agentStatus(): Promise<AgentStatus>;
   abstract agentSetEnabled(enabled: boolean): Promise<AgentStatus>;

@@ -453,7 +453,7 @@ if (devNaiApiBase) {
 }
 ipcMain.handle(DEV_NAI_API_BASE_CHANNEL, async () => devNaiApiBase);
 
-// AI 에이전트 A0 — 읽기 전용 MCP 실험(src/main/agent). 환경 변수 SDSTUDIO_AGENT_PREVIEW=1 이 없으면 접속점을 열지 않고
+// AI 에이전트 A0 — 읽기 전용 MCP 실험(src/main/agent). 환경 변수 SDSTUDIO_AGENT_PREVIEW=0 으로 꺼 두면 접속점을 열지 않고
 // IPC 는 「없음」만 답한다(shared/agentPreview.ts). 상태 파일은 데이터 루트 밖 userData(google-drive-auth.json 과 같은 자리).
 setupAgentPreview({
   ipcMain,

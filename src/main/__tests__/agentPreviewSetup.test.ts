@@ -83,14 +83,13 @@ function fakeWindow(id: number): FakeWin {
   return { win, sent, wc };
 }
 
-describe('숨김 스위치', () => {
-  test('정확히 1일 때만', () => {
-    expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: '1' })).toBe(true);
-    expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: ' 1 ' })).toBe(true);
-    expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: 'true' })).toBe(false);
+describe('끄는 스위치', () => {
+  test('정확히 0일 때만 꺼지고, 값이 없으면 켜짐', () => {
     expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: '0' })).toBe(false);
-    expect(isAgentPreviewEnabled({})).toBe(false);
-    expect(isAgentPreviewEnabled(undefined)).toBe(false);
+    expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: ' 0 ' })).toBe(false);
+    expect(isAgentPreviewEnabled({ [AGENT_PREVIEW_ENV]: '1' })).toBe(true);
+    expect(isAgentPreviewEnabled({})).toBe(true);
+    expect(isAgentPreviewEnabled(undefined)).toBe(true);
   });
 
   test('스위치 없음 — 서버를 열지 않고·파일을 만들지 않고·리스너를 걸지 않고 IPC는 「없음」만', async () => {
@@ -106,7 +105,7 @@ describe('숨김 스위치', () => {
       app: app.app,
       BrowserWindow: { getAllWindows: () => [], getFocusedWindow: () => null },
       log: quietLog,
-      env: {},
+      env: { [AGENT_PREVIEW_ENV]: '0' },
       appVersion: '1',
       stateFilePath: file,
       port: 0,

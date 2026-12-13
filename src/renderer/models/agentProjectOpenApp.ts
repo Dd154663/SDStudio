@@ -1,6 +1,6 @@
 // AI 에이전트 묶음 3 — project_open(이 창의 프로젝트 바꾸기)을 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스 이름을 모른다).
 //
-// 부르는 쪽은 agentRuntime.ts 의 deps.openProject 하나. 숨김 스위치가 없으면 접속점이 없어 부르는 길이 없다.
+// 부르는 쪽은 agentRuntime.ts 의 deps.openProject 하나. 기능을 꺼 두면(끄는 스위치) 접속점이 없어 부르는 길이 없다.
 // 흐름(사람의 전환 경로 — SessionSelect·ProjectDrawer·ProjectBrowser 의 get → 대입 → 최근 목록 — 에 앞뒤 확인을 더함):
 //   ① 동시에 두 번이면 두 번째 거부 ② 이름이 목록(메모리 list — 재스캔 없음)에 없으면 거부 ③ 이미 이 창의 프로젝트면 아무것도 안 함
 //   ④ 내부 프로젝트(숨김인데 씬 템플릿이 아님) 거부·「사람이 일하는 중」(projectOpenBlocker — 동기)·대상과 이 창 프로젝트의 리소스 바쁨 ⑤ 다른 창 잠금 조회 ⑥ 잠금 선점(이 뒤로 포기하면 해제 — 사람이 그 사이 직접 열었으면 두고)

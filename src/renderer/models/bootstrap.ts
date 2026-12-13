@@ -441,7 +441,7 @@ export async function bootstrapApp(): Promise<void> {
   Promise.resolve(backgroundKeepAliveService.start()).catch(() => {});
   // 모바일 권한 안내(알림/배터리) — 메인 UI 위에 순차 모달, '확인' 시에만 시스템 창
   runMobilePermissionOnboarding().catch(() => {});
-  // AI 에이전트 A0(읽기 전용 MCP 실험) — 숨김 스위치가 있을 때만 도구 호출 리스너를 건다(models/agent). PC 전용.
+  // AI 에이전트 A0(읽기 전용 MCP 실험) — 기능이 있을 때만 도구 호출 리스너를 건다(models/agent). PC 전용.
   startAgentRuntime().catch(() => {});
 }
 

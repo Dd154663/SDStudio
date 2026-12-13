@@ -1,7 +1,7 @@
 // AI 에이전트 앱 안 대화 — IPC 등록. handle 채널은 AGENT_CHAT_CHANNEL 의 열다섯 개뿐이다(키를 돌려주는 채널은 없다).
 // streamChunk 는 main → 렌더러 송신 전용(요청을 보낸 창의 webContents 에만, 파괴됐으면 보내지 않음).
 //
-// 숨김 스위치가 없으면: 파일을 읽지도 쓰지도 않고, state·saveProfile·deleteProfile·setActive·saveInstructions·
+// 기능을 꺼 두면(끄는 스위치): 파일을 읽지도 쓰지도 않고, state·saveProfile·deleteProfile·setActive·saveInstructions·
 // conversationList·conversationLoad·conversationDelete·attachmentLoad 는 null, request·models·conversationSave 는 unavailable,
 // attachmentSave·attachmentCopy 는 false, cancel 은 아무것도 하지 않는다.
 // 붙인 이미지의 원본은 대화를 따라간다: 대화를 지우거나 상한을 넘어 정리되면 그 대화의 원본 폴더도 지운다.

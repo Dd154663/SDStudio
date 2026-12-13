@@ -118,7 +118,7 @@ const ALL = Object.values(AGENT_CHAT_CHANNEL)
   .sort();
 
 test('스위치 없음: 열다섯 채널이 null·unavailable·false·무동작, 파일을 읽지 않음', async () => {
-  const s = setup({});
+  const s = setup({ [AGENT_PREVIEW_ENV]: '0' });
   expect(Array.from(s.handlers.keys()).sort()).toEqual(ALL);
   expect(await s.call(AGENT_CHAT_CHANNEL.state)).toBeNull();
   expect(await s.call(AGENT_CHAT_CHANNEL.saveProfile, undefined, { name: 'a' })).toBeNull();

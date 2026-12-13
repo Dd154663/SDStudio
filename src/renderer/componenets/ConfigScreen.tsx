@@ -809,7 +809,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     onScroll: updateTabScrollHint,
   } = useHScrollHint<HTMLDivElement>();
 
-  // 「에이전트」 탭(PC 전용, 숨김 스위치 SDSTUDIO_AGENT_PREVIEW=1 — 2026-11-28): 화면이 열릴 때 한 번 조회해
+  // 「에이전트」 탭(PC 전용. 2026-12-13 부터 일반 사용자에게 열림, 끄는 스위치 SDSTUDIO_AGENT_PREVIEW=0): 화면이 열릴 때 한 번 조회해
   // available 일 때만 탭을 끼운다. 조회 실패·기능 없음(구 backend·Android)은 「없음」.
   const [agentTabAvailable, setAgentTabAvailable] = useState(false);
   useEffect(() => {
@@ -1286,7 +1286,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     { key: 'personal', label: '커스텀', icon: <FaSlidersH size={14} /> },
     // 복구는 모바일 전용 탭(데스크탑은 '저장경로' 탭 안에 동일 기능 존재)
     ...(mobileMode ? [{ key: 'recovery', label: '복구', icon: <FaWrench size={14} /> }] : []),
-    // 에이전트(PC 전용, 숨김 스위치가 있을 때만 — 위 agentTabAvailable). 자리 = 커스텀 뒤·단축키 앞.
+    // 에이전트(PC 전용, 기능이 있을 때만 — 위 agentTabAvailable). 자리 = 커스텀 뒤·단축키 앞.
     ...(!mobileMode && agentTabAvailable ? [{ key: 'agent', label: '에이전트', icon: <FaRobot size={14} /> }] : []),
     ...(!mobileMode ? [{ key: 'keybindings', label: '단축키', icon: <FaKeyboard size={14} /> }] : []),
   ];

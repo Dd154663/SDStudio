@@ -1,4 +1,4 @@
-// 환경설정 「에이전트」 탭 「API」 구획의 「지시문」 묶음(PC 전용, 숨김 스위치 뒤) — 앱 안 대화의 시스템 프롬프트 편집.
+// 환경설정 「에이전트」 탭 「작성 규칙」 구획의 「지시문」 묶음(PC 전용) — 앱 안 대화(API)의 시스템 프롬프트 편집.
 // 2026-12-13 사용자 결정:
 // · 기본 = 「추가 지시」 — 기본 안내문은 그대로 두고 그 뒤에 붙는 글(모든 프로필·대화 공통).
 // · 고급(기본 접힘) = 안내문 전체 편집 — 함부로 고치면 문제가 생길 수 있음을 밝히고, 「기본값으로 초기화」를 함께 둔다.
@@ -18,6 +18,7 @@ import { SettingField, SettingGroup } from './SettingControls';
 
 export const AGENT_CHAT_INSTRUCTIONS_TEXT = {
   group: '지시문',
+  scopeNote: 'API 대화에만 적용됩니다. MCP로 연결한 도구에는 전해지지 않습니다.',
   extraLabel: '추가 지시',
   extraNote:
     '모델에게 늘 전할 말을 적습니다(예: 응답 말투, 자주 쓰는 태그 규칙). 기본 안내문 뒤에 붙으며, 모든 프로필과 대화에 적용됩니다.',
@@ -110,6 +111,9 @@ const ConfigAgentChatInstructions = ({ state, onState }: Props) => {
   return (
     <SettingGroup title={T.group}>
       <SettingField className="space-y-2">
+        <p className="text-xs text-muted" data-agent-chat-instructions-scope="">
+          {T.scopeNote}
+        </p>
         <label className="block text-xs text-muted">
           {T.extraLabel}
           <textarea
@@ -186,5 +190,24 @@ const ConfigAgentChatInstructions = ({ state, onState }: Props) => {
     </SettingGroup>
   );
 };
+
+/** 스스로 상태를 읽어 그리는 껍데기(「작성 규칙」 구획이 쓴다). 앱 안 대화가 없으면 그리지 않는다 */
+export function ConfigAgentChatInstructionsLoader() {
+  const [state, setState] = useState<AgentChatState | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve()
+      .then(() => backend.agentChatState())
+      .then((st) => {
+        if (alive) setState(st ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!state) return null;
+  return <ConfigAgentChatInstructions state={state} onState={setState} />;
+}
 
 export default ConfigAgentChatInstructions;

@@ -1,7 +1,7 @@
 // AI 에이전트 앱 안 대화 — main.ts 가 부르는 한 줄짜리 진입점. electron 실물(safeStorage·net.fetch·userData)을 붙인다.
 // 키 보관 파일은 userData/agent-chat.json, 대화는 userData/agent-chat-conversations/<id>.json, 대화에 붙인 이미지의 원본은
 // userData/agent-chat-attachments/<id>/(모두 데이터 루트 밖).
-// 숨김 스위치가 없으면 파일을 건드리지 않는다.
+// 기능을 꺼 두면(끄는 스위치) 파일을 건드리지 않는다.
 
 import path from 'path';
 import { randomBytes } from 'crypto';

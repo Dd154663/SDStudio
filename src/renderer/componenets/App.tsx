@@ -575,7 +575,7 @@ export const App = observer(() => {
     });
   }, []);
 
-  // 「에이전트」 탭(앱 안 대화의 대화형 화면 — PC 전용, 숨김 스위치 뒤): 상태 조회가 되는 앱에서만 탭을 끼운다.
+  // 「에이전트」 탭(앱 안 대화의 대화형 화면 — PC 전용): 상태 조회가 되는 앱에서만 탭을 끼운다.
   // 맨 끝에 붙이므로 다른 탭의 순서와 탭 단축키(tab-N)의 뜻은 바뀌지 않는다.
   const [agentChatTab, setAgentChatTab] = useState(false);
   useEffect(() => {
@@ -1109,7 +1109,7 @@ export const App = observer(() => {
         )}
         {/* 퀵 메뉴 — 플로팅 진입 버튼 + 오버레이 (트랙2 ① P3) */}
         <QuickMenu />
-        {/* 앱 안 대화 — 임시 대화 창(숨김 스위치 뒤, PC). 열림 상태는 models/agentChat/chatApp */}
+        {/* 앱 안 대화 — 임시 대화 창(PC). 열림 상태는 models/agentChat/chatApp */}
         <AgentChatWindow />
         {appState.characterPresetsOpen && appState.curSession && (
           <CharacterPresetFloatEditor

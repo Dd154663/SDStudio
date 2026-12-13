@@ -214,7 +214,7 @@ describe('조회·변경 IPC', () => {
   test('스위치 없음 → 설정 파일을 읽지도 만들지도 않고 null만', async () => {
     const state = path.join(dir, 'agent-connection.json');
     const settingsFile = path.join(dir, AGENT_SETTINGS_FILE);
-    const { ipc, handle } = setup(state, {});
+    const { ipc, handle } = setup(state, { [AGENT_PREVIEW_ENV]: '0' });
     await handle.ready;
     expect(await ipc.call(AGENT_CHANNEL.settings)).toBeNull();
     expect(await ipc.call(AGENT_CHANNEL.setSettings, {}, { permissionMode: 'plan' })).toBeNull();

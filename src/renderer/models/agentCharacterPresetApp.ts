@@ -1,7 +1,7 @@
 // AI 에이전트 — character_preset_write(프로젝트 캐릭터 프리셋 쓰기)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 기록 함수·앱 상태를 모른다).
 //
 // 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 applyCharacterPresetWrite·characterPresetBlockNow·replaceAcross(모두 바꾸기의 캐릭터 프리셋
-// 글 칸 — replaceCharacterPresetTextsForAgent)뿐. 숨김 스위치가 없으면 접속점이 없어
+// 글 칸 — replaceCharacterPresetTextsForAgent)뿐. 기능을 꺼 두면(끄는 스위치) 접속점이 없어
 // 부르는 길이 없다.
 // · 기록: 닫혀 있는 기록 함수 editCharacterPresets(로컬 캐릭터 프리셋 + 공용 설정의 캐릭터 항목을 통째 보관·복원 — 표 C5 의 「삭제」 때문에
 //   에이전트 폴더에서는 금지 이름)를 **이 파일에서만** 부른다(2026-12-05 사용자 결정 4). 이 파일에는 삭제 함수를 두지 않고, 같은 기록 안에서

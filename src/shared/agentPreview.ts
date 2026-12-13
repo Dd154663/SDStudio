@@ -1,20 +1,22 @@
-// AI 에이전트 A0 — 읽기 전용 MCP 실험의 숨김 스위치·상수·IPC 계약 단일 출처(2026-11-27, 플랜 2026-11-27-agent-a0-readonly-mcp).
+// AI 에이전트 A0 — MCP 연결의 끄는 스위치·상수·IPC 계약 단일 출처(2026-11-27, 플랜 2026-11-27-agent-a0-readonly-mcp).
 //
-// 숨김 스위치: PC 에서 환경 변수 `SDSTUDIO_AGENT_PREVIEW=1` 을 주고 앱을 띄웠을 때만 기능이 「있다」
-// (선례 = naiEndpoints.ts 의 SDSTUDIO_NAI_API_BASE). 스위치가 없으면 main 은 접속점을 열지 않고 아래 IPC 는
-// 「없음」 상태만 답하며, 렌더러는 도구 호출 리스너를 등록하지 않고 환경설정 구역도 그리지 않는다.
+// 스위치(2026-12-13 사용자 결정: 에이전트를 일반 사용자에게 연다): PC 에서는 기능이 처음부터 「있다」. 환경 변수
+// `SDSTUDIO_AGENT_PREVIEW=0` 을 주고 앱을 띄우면 끈다(문제가 생겼을 때 통째로 끄는 길. 그 전에는 `=1` 일 때만 켜지는 숨김 스위치였다).
+// 기능이 「있다」고 해서 접속점이 열리는 것은 아니다. 접속점은 사용자가 설정 화면에서 「연결 켜기」를 켰을 때만 연다.
+// 꺼 두면 main 은 접속점을 열지 않고 아래 IPC 는 「없음」 상태만 답하며, 렌더러는 도구 호출 리스너를 등록하지 않고
+// 환경설정 구역도 그리지 않는다.
 // webpack EnvironmentPlugin 목록에 넣지 않는다(실행 시점 process.env 를 main 이 읽어야 한다).
 // 순수 값·함수만 둔다(main·렌더러 공용, jest agentPreview 계열 테스트).
 
 import type { AgentConnectionKind, AgentGenerationContext, AgentProjectScope, AgentSettings } from './agentSettings';
 
-/** 숨김 스위치 환경 변수 이름(PC main 프로세스가 부팅 때 읽는다). */
+/** 끄는 스위치의 환경 변수 이름(PC main 프로세스가 부팅 때 읽는다). */
 export const AGENT_PREVIEW_ENV = 'SDSTUDIO_AGENT_PREVIEW';
 
-/** 스위치 판정 — 값이 정확히 `1`(앞뒤 공백 허용)일 때만 켜짐. */
+/** 기능이 있는가. 값이 정확히 `0`(앞뒤 공백 허용)일 때만 꺼짐, 그 밖(값 없음 포함)은 켜짐. */
 export function isAgentPreviewEnabled(env: Record<string, string | undefined> | undefined): boolean {
   const raw = env?.[AGENT_PREVIEW_ENV];
-  return typeof raw === 'string' && raw.trim() === '1';
+  return !(typeof raw === 'string' && raw.trim() === '0');
 }
 
 /**
@@ -98,7 +100,7 @@ export const AGENT_CHANNEL = {
 export type AgentServerState = 'off' | 'on' | 'error';
 
 export interface AgentStatus {
-  /** 숨김 스위치가 켜져 기능이 존재하는가. false 면 나머지 값은 의미 없음. */
+  /** 기능이 존재하는가(끄는 스위치로 끄지 않았는가). false 면 나머지 값은 의미 없음. */
   available: boolean;
   /** 사용자가 켜 두었는가(저장된 값). */
   enabled: boolean;

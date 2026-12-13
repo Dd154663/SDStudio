@@ -1,6 +1,6 @@
 // AI 에이전트 A3 파트 4 — 「에이전트가 한 일」 기록·알림을 실제 앱에 잇는 곳(agentActivity.ts 는 주입받은 것만 쓴다).
 //
-// 부르는 쪽은 쓰기 실행기(models/agent/agentWriteRuntime.ts 의 recordApplied) 하나 — 숨김 스위치가 없으면 접속점이 없어
+// 부르는 쪽은 쓰기 실행기(models/agent/agentWriteRuntime.ts 의 recordApplied) 하나 — 기능을 꺼 두면(끄는 스위치) 접속점이 없어
 // 이 함수를 부르는 길이 없다(기록·알림 없음). 모바일(Android)은 MCP 길이 없어 마찬가지.
 //   · 알림 = appState.pushMessage(문구, 'info', 단추) — 기존 토스트에 선택 단추 하나
 //   · 창을 보고 있는가 = 창이 보이고(document.hidden 아님) 초점이 있음(document.hasFocus) — 사용자가 Claude 창에 있으면 아니오

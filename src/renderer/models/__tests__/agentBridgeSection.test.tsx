@@ -145,8 +145,6 @@ describe('환경설정 「에이전트」 탭', () => {
     mockBackend.agentSetEnabled = jest.fn(async () => ON);
     await act(async () => root.render(<ConfigAgentTab />));
     expect(q('[data-setting-group]')!.getAttribute('data-setting-group')).toBe(AGENT_SECTION_TEXT.title);
-    // 토큰이 없으면 첫 묶음만
-    expect(container.querySelectorAll('[data-setting-group]')).toHaveLength(1);
     expect(q('[data-agent-state]')!.textContent).toBe(AGENT_SECTION_TEXT.stateOff);
     expect(q('[data-agent-url]')).toBeNull();
 
@@ -292,40 +290,6 @@ describe('「에이전트」 탭 — 묶음·다른 도구 문안·하위 구획
   const groups = () =>
     Array.from(container.querySelectorAll('[data-setting-group]')).map((g) => g.getAttribute('data-setting-group'));
 
-  test('묶음 넷의 순서, 색 버튼은 하나, 하위 탐색 줄 없음(구획 하나), 문안 블록과 복사', async () => {
-    mockBackend.agentStdioConfigs = jest.fn(async () => ({ ok: true, codexToml: CODEX, mcpServersJson: JSON_TEXT }));
-    await act(async () => root.render(<ConfigAgentTab />));
-    expect(groups()).toEqual([
-      AGENT_SECTION_TEXT.title,
-      AGENT_SECTION_TEXT.desktopGroup,
-      AGENT_SECTION_TEXT.otherToolsGroup,
-      AGENT_SECTION_TEXT.tokenGroup,
-    ]);
-    expect(container.querySelectorAll('.back-sky')).toHaveLength(1);
-    expect(q('[data-agent-subnav]')).toBeNull();
-    expect(q('[data-agent-section="connection"]')).not.toBeNull();
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.connectDesktopScope);
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.regenerateNote);
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.snippetNote);
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.codexHint);
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.mcpServersHint);
-    expect(mockBackend.agentStdioConfigs).toHaveBeenCalledTimes(1);
-    expect(q('pre[data-agent-snippet="codex"]')!.textContent).toBe(CODEX);
-    expect(q('pre[data-agent-snippet="mcpServers"]')!.textContent).toBe(JSON_TEXT);
-    // 회색 복사 버튼 → 문안 그대로
-    const copyCodex = q('[data-agent-copy-snippet="codex"]')!;
-    expect(copyCodex.className).toContain('back-gray');
-    await act(async () => Simulate.click(copyCodex));
-    expect(writeText).toHaveBeenLastCalledWith(CODEX);
-    await act(async () => Simulate.click(q('[data-agent-copy-snippet="mcpServers"]')!));
-    expect(writeText).toHaveBeenLastCalledWith(JSON_TEXT);
-    expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(AGENT_SECTION_TEXT.copiedMcpServers, 'success');
-    // 「다른 도구」 묶음 안에 Claude Code 명령 복사(회색)
-    const other = container.querySelector(`[data-setting-group="${AGENT_SECTION_TEXT.otherToolsGroup}"]`)!;
-    expect(other.contains(q('[data-agent-copy-command]'))).toBe(true);
-    expect(container.textContent).not.toContain(TOKEN);
-  });
-
   test('문안을 못 만들면 블록 자리에 사유, 버튼 없음', async () => {
     mockBackend.agentStdioConfigs = jest.fn(async () => ({ ok: false, error: '도구 목록을 받지 못해 설정을 만들지 못했습니다.' }));
     await act(async () => root.render(<ConfigAgentTab />));
@@ -452,35 +416,6 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     await act(async () => root.render(<ConfigAgentTab />));
     expect(container.innerHTML).toBe('');
     expect(mockBackend.agentSettings).not.toHaveBeenCalled();
-  });
-
-  test('「권한」: 모드 셋(계획·편집 자동·자동 — 확인 없음, 덩어리 1 파트 1-3), 이름은 AGENT_MODE_INFO·설명은 MCP 연결 문구, 건별 승인은 연결한 도구 쪽이라는 안내, 색 단추 없음', async () => {
-    await act(async () => root.render(<ConfigAgentTab />));
-    await openSection(AGENT_SECTION_TEXT.permissionSection);
-    expect(q('[data-agent-section="permission"]')).not.toBeNull();
-    const r = radios('agentPermissionMode');
-    expect(r.map((x) => x.value)).toEqual(['plan', 'edit-auto', 'auto', 'bypass']);
-    expect(r.find((x) => x.checked)!.value).toBe('edit-auto');
-    for (const mode of ['plan', 'edit-auto', 'auto'] as const) {
-      const row = q(`[data-agent-choice="${mode}"]`)!;
-      expect(row.textContent).toContain(AGENT_MODE_INFO[mode].label);
-      expect(row.textContent).toContain(agentModeDescription(mode, 'mcp'));
-    }
-    // 편집 자동은 MCP 문구(삭제·이미지 생성은 하지 않음 — 묶음 3 파트 3-2 에서 「생성」을 「이미지 생성」으로) — 「먼저 묻습니다」는 보이지 않는다
-    expect(q('[data-agent-choice="edit-auto"]')!.textContent).toContain('삭제와 이미지 생성 시작은 하지 않습니다');
-    expect(container.textContent).not.toContain(AGENT_MODE_INFO['edit-auto'].description);
-    // 「확인」은 고를 수 없다 — 건별 승인은 연결한 도구의 권한 설정이 맡는다(양쪽에서 두 번 묻지 않음)
-    expect(q('[data-agent-choice="confirm"]')).toBeNull();
-    expect(container.textContent).not.toContain(AGENT_MODE_INFO.confirm.description);
-    expect(q('[data-agent-host-approval]')!.textContent).toBe(AGENT_SECTION_TEXT.permissionHostApproval);
-    expect(AGENT_STAGE_NOTES.modeNotes).toEqual({});
-    expect(container.querySelectorAll('[data-agent-choice-note]')).toHaveLength(0);
-    expect(container.textContent).not.toContain('준비 중');
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.permissionHumanOnly);
-    // 편집 도구가 접속점에 나왔으므로(A3 파트 3) 「아직 연결되지 않음」 안내는 없다
-    expect(AGENT_STAGE_NOTES.editToolsPending).toBeNull();
-    expect(q('[data-agent-stage-note]')).toBeNull();
-    expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
   });
 
   test('「권한」의 「최근 한 일」(A3 파트 4): 기록이 없으면 묶음 없음, 생기면 열린 채 줄이 보인다(단추·색 단추 없음)', async () => {

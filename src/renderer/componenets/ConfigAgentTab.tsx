@@ -1,4 +1,5 @@
-// 환경설정 「에이전트」 탭(PC 전용, 숨김 스위치 SDSTUDIO_AGENT_PREVIEW=1 로 띄운 앱에서만 — 2026-11-28).
+// 환경설정 「에이전트」 탭(PC 전용. 2026-12-13 부터 일반 사용자에게 열림. 끄는 스위치는 shared/agentPreview.ts).
+// 하위 구획(2026-12-13 정비, 사용자 결정): MCP(외부 도구 연결) / API(앱 안 대화의 프로필) / 권한(두 방법 공통) / 작성 규칙(작성 방식과 지시문).
 // 종전 「시스템」 탭 끝의 「에이전트 연결(실험)」 구역(ConfigAgentSection)을 옮겨 왔다. ConfigScreen 이 상태 조회로
 // available 일 때만 탭을 끼우고, 이 컴포넌트도 「없음」이면 아무것도 그리지 않는다(DOM 없음).
 // 탭 본문 = 하위 구획 배열(AGENT_TAB_SECTIONS 꼴의 { key, label, render }). 둘 이상이면 맨 위에 .seg-group 하위 탐색,
@@ -44,6 +45,7 @@ import { confirmAgentBypass } from '../models/agentBypassConfirm';
 import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
 import ConfigAgentChatSection, { AGENT_CHAT_SECTION_TEXT } from './ConfigAgentChatSection';
+import { ConfigAgentChatInstructionsLoader } from './ConfigAgentChatInstructions';
 import {
   AGENT_ACTIVITY_MAX,
   AGENT_ACTIVITY_TEXT,
@@ -55,11 +57,14 @@ import type { AgentActivityLog } from '../models/agentActivity';
 
 export const AGENT_SECTION_TEXT = {
   tabLabel: '에이전트',
-  connectionSection: '연결',
-  title: '에이전트 연결',
+  // 탭 머리(2026-12-13 정비): 구획 이름은 사용자 결정으로 도구 이름 그대로(MCP, API)
+  tabIntro:
+    '에이전트는 AI가 프로젝트를 읽고 편집과 관리를 돕는 기능입니다. Claude 같은 외부 AI 도구를 붙이려면 「MCP」를, SDStudio 안에서 바로 대화하려면 「API」를 쓰세요.',
+  connectionSection: 'MCP',
+  title: 'MCP 연결',
   description:
-    '외부 AI 도구(Claude Code 등)를 이 PC의 SDStudio에 연결해 지금 창에 열린 프로젝트를 읽고 편집·관리할 수 있게 합니다. 할 수 있는 범위는 「권한」에서 정합니다. 편집은 되돌리기로 되돌릴 수 있고, 삭제한 것은 휴지통으로 갑니다.',
-  switchLabel: '에이전트 연결 켜기',
+    'Claude 데스크톱이나 Claude Code 같은 외부 AI 도구를 이 PC의 SDStudio에 연결합니다. 연결한 도구는 지금 창에 열린 프로젝트를 읽고, 「권한」에서 허용한 범위 안에서 편집하고 관리합니다.',
+  switchLabel: 'MCP 연결 켜기',
   firstEnableConfirm:
     '연결한 도구가 이 창에 열린 프로젝트의 내용(씬 이름·프롬프트·축소된 이미지 등)을 읽어 그 도구의 AI 제공자에게 보냅니다.\n' +
     '이용 약관을 위반하면 연결한 도구의 계정이 제재를 받을 수 있습니다.\n' +
@@ -77,17 +82,17 @@ export const AGENT_SECTION_TEXT = {
   desktopGroup: 'Claude 데스크톱',
   connectDesktop: 'Claude 데스크톱에 연결',
   connectDesktopNote:
-    '확장 파일을 만들어 엽니다. Claude 데스크톱의 설치 창에서 설치를 누르세요. 토큰을 붙여 넣을 필요가 없습니다.',
-  connectDesktopScope: '설치하면 Claude 데스크톱의 일반 대화와 Code 탭 양쪽에서 쓸 수 있습니다.',
+    '확장 파일을 만들어 엽니다. Claude 데스크톱의 설치 창에서 설치를 누르면 일반 대화와 Code 탭에서 모두 쓸 수 있습니다.',
   desktopOpened: (filePath: string) =>
     `Claude 데스크톱 확장 파일을 만들어 열었습니다(${filePath}). Claude 데스크톱의 설치 창에서 설치를 누르세요.`,
   desktopNotOpened: (filePath: string) =>
     `Claude 데스크톱 확장 파일을 만들었습니다(${filePath}). 파일을 Claude 데스크톱의 설정 > 확장 프로그램 창에 끌어다 놓으세요.`,
   desktopFailed: 'Claude 데스크톱 확장 파일을 만들지 못했습니다.',
-  otherToolsGroup: '다른 도구',
+  claudeCodeGroup: 'Claude Code',
+  otherToolsGroup: '그 밖의 도구',
   codexTitle: 'Codex',
   codexHint: '~/.codex/config.toml에 붙여 넣고 Codex를 다시 시작하세요.',
-  mcpServersTitle: '그 밖의 도구(mcpServers 형식)',
+  mcpServersTitle: 'mcpServers 형식',
   mcpServersHint: 'Cursor·Gemini CLI·Antigravity 등의 MCP 설정에 붙여 넣으세요.',
   snippetNote:
     '이 설정에는 토큰이 들어 있지 않습니다. SDStudio를 다른 폴더로 옮기거나 다시 설치했다면 다시 복사하세요.',
@@ -96,22 +101,25 @@ export const AGENT_SECTION_TEXT = {
   copy: '복사',
   copiedCodex: 'Codex 설정을 복사했습니다.',
   copiedMcpServers: 'mcpServers 설정을 복사했습니다.',
-  copyCommand: 'Claude Code 연결 명령 복사',
+  copyCommand: '연결 명령 복사',
   commandNote: '터미널에 붙여 넣어 실행하세요. 토큰이 들어 있으니 다른 사람에게 보여 주지 마세요.',
-  tokenGroup: '접속 토큰',
+  tokenFold: '주소와 접속 토큰',
   token: '접속 토큰',
   copyToken: '토큰 복사',
   regenerate: '토큰 다시 만들기',
   regenerateNote:
-    '토큰을 다시 만들면 Claude Code 명령으로 연결한 것만 끊깁니다. 확장이나 위의 설정 복사로 연결한 도구는 그대로 유지됩니다.',
+    '토큰을 다시 만들면 Claude Code 명령으로 연결한 것만 끊깁니다. 확장이나 설정 복사로 연결한 도구는 그대로 유지됩니다.',
   copiedToken: '접속 토큰을 복사했습니다.',
   copiedCommand: 'Claude Code 연결 명령을 복사했습니다.',
   copyFailed: '복사하지 못했습니다.',
   actionFailed: '에이전트 연결 설정을 바꾸지 못했습니다.',
   permissionSection: '권한',
-  promptSection: '프롬프트',
+  promptSection: '작성 규칙',
   permissionGroup: '권한 모드',
-  permissionHumanOnly: '권한 모드는 여기에서만 바꿀 수 있고, 연결된 도구는 바꿀 수 없습니다.',
+  permissionCommon: '이 구획의 설정은 MCP 연결과 API 대화에 똑같이 적용됩니다. 에이전트는 이 설정을 바꿀 수 없습니다.',
+  permissionMcpDiffers: (text: string) => `MCP 연결에서는 ${text}`,
+  mcpNotesGroup: '알아 둘 것',
+  more: '자세히',
   // 2026-11-30 사용자 결정: MCP 연결에서는 건별 승인을 연결한 도구가 맡는다(양쪽에서 두 번 묻지 않음). 「확인」 모드는 꺼 둔 것 —
   // 앱 안 API 연결이 생기면 그 연결에서만 고를 수 있게 다시 연다(shared/agentSettings.ts).
   permissionHostApproval:
@@ -130,12 +138,11 @@ export const AGENT_SECTION_TEXT = {
   } as Readonly<Record<AgentProjectScope, string>>,
   projectScopeNote:
     '「폴더」와 「프로젝트」에서는 프로젝트를 열지 않은 동안 어떤 프로젝트도 보여 주지 않고, 에이전트가 프로젝트를 지우거나 되살리지 못합니다. 씬 템플릿과 글로벌 프리셋 같은 공용 자료는 그대로 씁니다. 「권한 무시」 모드에서도 이 범위는 지켜집니다.',
-  projectScopeHumanOnly: '열람 범위는 여기에서만 바꿀 수 있고, 연결된 도구는 바꿀 수 없습니다.',
   projectScopeLimit:
     '이 설정은 SDStudio의 도구에만 적용됩니다. 컴퓨터의 파일을 직접 읽는 AI 앱은 SDStudio를 거치지 않고 저장 폴더를 읽을 수 있습니다.',
   promptGroup: '프롬프트 작성 방식',
   promptStyleNote:
-    '에이전트가 새로 쓴 부분의 표기만 검사합니다. 프롬프트 내용은 제한하지 않습니다.',
+    '에이전트가 새로 쓴 부분의 표기만 검사하며, 프롬프트 내용은 제한하지 않습니다. MCP 연결과 API 대화에 똑같이 적용됩니다.',
   settingsFailed: '에이전트 설정을 바꾸지 못했습니다.',
   // ── 「권한」 구획의 「생성 맡기기」(시작 도구 묶음 파트 2, 2026-12-06 — 사용자가 본 초안 그대로) ──
   generationGroup: '생성 맡기기',
@@ -249,7 +256,8 @@ export function showAgentSubNav(sections: readonly AgentTabSection[]): boolean {
 
 /** 하위 구획 틀: 둘 이상이면 맨 위 .seg-group 택일 줄 + 고른 구획, 하나면 그 구획만. */
 export function AgentTabSections({ sections }: { sections: readonly AgentTabSection[] }) {
-  const [activeKey, setActiveKey] = useState(sections[0]?.key);
+  // 고르기 전에는 맨 앞 구획을 따른다(구획이 늦게 끼어도 처음 열리는 것은 맨 앞)
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const active = sections.find((s) => s.key === activeKey) ?? sections[0];
   if (!active) return null;
   return (
@@ -333,16 +341,20 @@ function AgentChoiceList<T extends string>({
 }
 
 /**
- * 「권한」 구획에 보일 모드 — 고를 수 있는 셋(계획·편집 자동·자동 — 「확인」은 꺼 둠), 이름은 AGENT_MODE_INFO.
- * 설명은 MCP 연결의 문구(agentModeDescription(mode, 'mcp') — 지금 연결은 MCP 하나뿐, 편집 자동의 삭제·이미지 생성은 묻지 않고 하지 않음).
+ * 「권한」 구획에 보일 모드. 이름과 설명은 AGENT_MODE_INFO(두 입구 공통의 글)이고, MCP 연결에서 뜻이 다른 모드
+ * (AGENT_MODE_MCP_DESCRIPTIONS)는 그 차이를 아래 한 줄로 붙인다.
  */
 export function agentPermissionChoices(): AgentChoice<AgentPermissionMode>[] {
-  return AGENT_SELECTABLE_PERMISSION_MODES.map((mode) => ({
-    value: mode,
-    label: AGENT_MODE_INFO[mode].label,
-    description: agentModeDescription(mode, 'mcp'),
-    note: AGENT_STAGE_NOTES.modeNotes[mode],
-  }));
+  return AGENT_SELECTABLE_PERMISSION_MODES.map((mode) => {
+    const common = agentModeDescription(mode);
+    const mcp = agentModeDescription(mode, 'mcp');
+    return {
+      value: mode,
+      label: AGENT_MODE_INFO[mode].label,
+      description: common,
+      note: AGENT_STAGE_NOTES.modeNotes[mode] ?? (mcp !== common ? AGENT_SECTION_TEXT.permissionMcpDiffers(mcp) : undefined),
+    };
+  });
 }
 
 /** 「생성 맡기기」의 범위 셋 — 이름은 부스트 「참여 범위」와 같은 BOOST_SCOPE_LABEL, 설명은 AGENT_SECTION_TEXT. */
@@ -363,7 +375,7 @@ export function agentProjectScopeChoices(): AgentChoice<AgentProjectScope>[] {
   }));
 }
 
-/** 「프롬프트」 구획에 보일 작성 방식 — 이름·설명은 PROMPT_STYLE_MODES. */
+/** 「작성 규칙」 구획에 보일 작성 방식 — 이름·설명은 PROMPT_STYLE_MODES. */
 export function promptStyleChoices(): AgentChoice<PromptStyleMode>[] {
   return PROMPT_STYLE_MODES.map((m) => ({ value: m.mode, label: m.label, description: m.description }));
 }
@@ -380,7 +392,12 @@ export const AgentRecentActivity = observer(({ log = agentActivityLog }: { log?:
   if (items.length === 0) return null;
   return (
     <SettingGroup title={AGENT_ACTIVITY_TEXT.recentGroup}>
-      <SettingField className="space-y-2">
+      <SettingField>
+        <details data-agent-activity-fold="">
+          <summary className="cursor-pointer text-xs text-muted select-none">
+            {AGENT_ACTIVITY_TEXT.recentFold(Math.min(items.length, AGENT_ACTIVITY_MAX))}
+          </summary>
+          <div className="mt-2 space-y-2">
         <ul className="max-h-64 overflow-y-auto space-y-1 m-0 p-0 list-none" data-agent-activity-list="">
           {items.slice(0, AGENT_ACTIVITY_MAX).map((it) => (
             <li
@@ -397,6 +414,8 @@ export const AgentRecentActivity = observer(({ log = agentActivityLog }: { log?:
           ))}
         </ul>
         <p className="text-xs text-faint">{AGENT_ACTIVITY_TEXT.recentNote}</p>
+          </div>
+        </details>
       </SettingField>
     </SettingGroup>
   );
@@ -404,7 +423,20 @@ export const AgentRecentActivity = observer(({ log = agentActivityLog }: { log?:
 
 // ─── 「연결」 구획 ───
 
-const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded';
+/** 줄 안의 보조 버튼 */
+const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
+/** 묶음의 주 동작 버튼 */
+const GROUP_BTN = 'btn text-sm back-gray px-3 py-1.5 rounded disabled:opacity-50';
+
+/** 접어 둔 보충 설명 한 덩어리 */
+function MoreNote({ children }: { children: ReactNode }) {
+  return (
+    <details className="text-xs" data-agent-more="">
+      <summary className="cursor-pointer select-none text-faint">{AGENT_SECTION_TEXT.more}</summary>
+      <p className="mt-1 text-muted">{children}</p>
+    </details>
+  );
+}
 
 function SnippetBlock({
   name,
@@ -493,6 +525,8 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
 
   // 앱 안 대화 — 기능이 있을 때만 「API」 구획을 낸다(조회 실패·없음·옛 backend 면 내지 않음).
   const [chatAvailable, setChatAvailable] = useState(false);
+  // 조회가 끝나기 전에는 구획을 그리지 않는다(맨 앞 구획이 바뀌며 깜박이지 않게)
+  const [chatChecked, setChatChecked] = useState(false);
   useEffect(() => {
     if (!available) return;
     let alive = true;
@@ -501,7 +535,10 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
       .then((s) => {
         if (alive) setChatAvailable(!!s);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => {
+        if (alive) setChatChecked(true);
+      });
     return () => {
       alive = false;
     };
@@ -684,19 +721,6 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
           label={AGENT_SECTION_TEXT.switchLabel}
           description={<span data-agent-state={status.state}>{stateText}</span>}
         />
-        {info && (
-          <SettingField>
-            <div className="text-sm gray-label">
-              {AGENT_SECTION_TEXT.address}
-              <code
-                className="ml-2 text-xs font-mono rounded bg-[var(--c-zone)] px-1.5 py-0.5 break-all"
-                data-agent-url
-              >
-                {info.url}
-              </code>
-            </div>
-          </SettingField>
-        )}
       </SettingGroup>
       {info && (
         <>
@@ -712,11 +736,58 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
                 {AGENT_SECTION_TEXT.connectDesktop}
               </button>
               <p className="text-xs text-faint">{AGENT_SECTION_TEXT.connectDesktopNote}</p>
-              <p className="text-xs text-faint">{AGENT_SECTION_TEXT.connectDesktopScope}</p>
+            </SettingField>
+          </SettingGroup>
+          <SettingGroup title={AGENT_SECTION_TEXT.claudeCodeGroup}>
+            <SettingField className="space-y-2">
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  className={GROUP_BTN}
+                  data-agent-copy-command
+                  onClick={() =>
+                    void copyText(claudeCodeAddCommand(info.url, info.token), AGENT_SECTION_TEXT.copiedCommand)
+                  }
+                >
+                  {AGENT_SECTION_TEXT.copyCommand}
+                </button>
+                <p className="text-xs text-faint">{AGENT_SECTION_TEXT.commandNote}</p>
+              </div>
+              <details className="rounded border line-color px-2 py-1" data-agent-token-fold="">
+                <summary className="cursor-pointer text-xs text-muted select-none">{AGENT_SECTION_TEXT.tokenFold}</summary>
+                <div className="mt-2 space-y-2">
+                  <div className="text-sm gray-label">
+                    {AGENT_SECTION_TEXT.address}
+                    <code
+                      className="ml-2 text-xs font-mono rounded bg-[var(--c-zone)] px-1.5 py-0.5 break-all"
+                      data-agent-url
+                    >
+                      {info.url}
+                    </code>
+                  </div>
+                  <div className="text-sm gray-label flex items-center gap-2 flex-wrap">
+                    <span>{AGENT_SECTION_TEXT.token}</span>
+                    <code className="text-xs font-mono rounded bg-[var(--c-zone)] px-1.5 py-0.5" data-agent-token-masked>
+                      {maskAgentToken(info.token)}
+                    </code>
+                    <button
+                      type="button"
+                      className={GRAY_BTN}
+                      onClick={() => void copyText(info.token, AGENT_SECTION_TEXT.copiedToken)}
+                    >
+                      {AGENT_SECTION_TEXT.copyToken}
+                    </button>
+                    <button type="button" className={GRAY_BTN} disabled={busy} onClick={() => void onRegenerate()}>
+                      {AGENT_SECTION_TEXT.regenerate}
+                    </button>
+                  </div>
+                  <p className="text-xs text-faint">{AGENT_SECTION_TEXT.regenerateNote}</p>
+                </div>
+              </details>
             </SettingField>
           </SettingGroup>
           <SettingGroup title={AGENT_SECTION_TEXT.otherToolsGroup}>
-            <SettingField className="space-y-3">
+            <SettingField>
               <div data-agent-snippets="">
                 {snippets?.ok ? (
                   <div className="space-y-3">
@@ -744,49 +815,20 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
                   <p className="text-xs text-faint">{AGENT_SECTION_TEXT.snippetLoading}</p>
                 )}
               </div>
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  className={GRAY_BTN}
-                  data-agent-copy-command
-                  onClick={() =>
-                    void copyText(claudeCodeAddCommand(info.url, info.token), AGENT_SECTION_TEXT.copiedCommand)
-                  }
-                >
-                  {AGENT_SECTION_TEXT.copyCommand}
-                </button>
-                <p className="text-xs text-faint">{AGENT_SECTION_TEXT.commandNote}</p>
-              </div>
-            </SettingField>
-          </SettingGroup>
-          <SettingGroup title={AGENT_SECTION_TEXT.tokenGroup}>
-            <SettingField className="space-y-1">
-              <div className="text-sm gray-label flex items-center gap-2 flex-wrap">
-                <span>{AGENT_SECTION_TEXT.token}</span>
-                <code className="text-xs font-mono rounded bg-[var(--c-zone)] px-1.5 py-0.5" data-agent-token-masked>
-                  {maskAgentToken(info.token)}
-                </code>
-                <button
-                  type="button"
-                  className={GRAY_BTN}
-                  onClick={() => void copyText(info.token, AGENT_SECTION_TEXT.copiedToken)}
-                >
-                  {AGENT_SECTION_TEXT.copyToken}
-                </button>
-                <button
-                  type="button"
-                  className={GRAY_BTN + ' disabled:opacity-50'}
-                  disabled={busy}
-                  onClick={() => void onRegenerate()}
-                >
-                  {AGENT_SECTION_TEXT.regenerate}
-                </button>
-              </div>
-              <p className="text-xs text-faint">{AGENT_SECTION_TEXT.regenerateNote}</p>
             </SettingField>
           </SettingGroup>
         </>
       )}
+      <SettingGroup title={AGENT_SECTION_TEXT.mcpNotesGroup}>
+        <SettingField className="space-y-1">
+          <p className="text-xs text-muted" data-agent-host-approval="">
+            {AGENT_SECTION_TEXT.permissionHostApproval}
+          </p>
+          <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-image-view-note="">
+            {AGENT_SECTION_TEXT.permissionImageViewNote}
+          </p>
+        </SettingField>
+      </SettingGroup>
     </>
   );
 
@@ -824,7 +866,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
             disabled={settingsBusy}
             onChange={(generationScope) => void changeGeneration(cur, { generationScope })}
           />
-          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.generationScopeNote}</p>
+          <MoreNote>{AGENT_SECTION_TEXT.generationScopeNote}</MoreNote>
         </SettingField>
         <SettingField className="space-y-1">
           <div className="flex items-center gap-2">
@@ -844,7 +886,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
-              className="w-20 text-sm text-center border rounded px-1 py-1 back-gray"
+              className="gray-input w-20 text-sm text-center"
               data-agent-generation-limit=""
             />
             <span className="text-sm text-muted">{AGENT_SECTION_TEXT.generationLimitUnit}</span>
@@ -877,8 +919,11 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
 
   const renderPermission = (cur: AgentSettings) => (
     <>
+      <p className="text-xs text-muted" data-agent-permission-common="">
+        {AGENT_SECTION_TEXT.permissionCommon}
+      </p>
       <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
-        <SettingField className="space-y-2">
+        <SettingField>
           <AgentChoiceList
             name="agentPermissionMode"
             legend={AGENT_SECTION_TEXT.permissionGroup}
@@ -887,18 +932,6 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
             disabled={settingsBusy}
             onChange={(permissionMode) => void changePermissionMode(permissionMode)}
           />
-          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.permissionHumanOnly}</p>
-          <p className="text-xs text-muted" data-agent-host-approval="">
-            {AGENT_SECTION_TEXT.permissionHostApproval}
-          </p>
-          <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-image-view-note="">
-            {AGENT_SECTION_TEXT.permissionImageViewNote}
-          </p>
-          {AGENT_STAGE_NOTES.editToolsPending && (
-            <p className="text-xs text-faint" data-agent-stage-note="">
-              {AGENT_STAGE_NOTES.editToolsPending}
-            </p>
-          )}
         </SettingField>
       </SettingGroup>
       <SettingGroup title={AGENT_SECTION_TEXT.projectScopeGroup}>
@@ -911,9 +944,8 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
             disabled={settingsBusy}
             onChange={(projectScope) => void changeSettings({ projectScope })}
           />
-          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.projectScopeNote}</p>
-          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.projectScopeHumanOnly}</p>
           <p className="text-xs text-amber-600 dark:text-amber-400">{AGENT_SECTION_TEXT.projectScopeLimit}</p>
+          <MoreNote>{AGENT_SECTION_TEXT.projectScopeNote}</MoreNote>
         </SettingField>
       </SettingGroup>
       {renderGeneration(cur)}
@@ -922,38 +954,45 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
   );
 
   const renderPrompt = (cur: AgentSettings) => (
-    <SettingGroup title={AGENT_SECTION_TEXT.promptGroup}>
-      <SettingField className="space-y-2">
-        <AgentChoiceList
-          name="agentPromptStyle"
-          legend={AGENT_SECTION_TEXT.promptGroup}
-          choices={promptStyleChoices()}
-          value={cur.promptStyle}
-          disabled={settingsBusy}
-          onChange={(promptStyle) => void changeSettings({ promptStyle })}
-        />
-        <p className="text-xs text-muted">{AGENT_SECTION_TEXT.promptStyleNote}</p>
-      </SettingField>
-    </SettingGroup>
+    <>
+      <SettingGroup title={AGENT_SECTION_TEXT.promptGroup}>
+        <SettingField className="space-y-2">
+          <AgentChoiceList
+            name="agentPromptStyle"
+            legend={AGENT_SECTION_TEXT.promptGroup}
+            choices={promptStyleChoices()}
+            value={cur.promptStyle}
+            disabled={settingsBusy}
+            onChange={(promptStyle) => void changeSettings({ promptStyle })}
+          />
+          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.promptStyleNote}</p>
+        </SettingField>
+      </SettingGroup>
+      {chatAvailable && <ConfigAgentChatInstructionsLoader />}
+    </>
   );
 
+  // 구획 순서(2026-12-13 사용자 결정): MCP, API, 권한, 작성 규칙. 처음 열리는 구획은 맨 앞의 MCP.
   const sections: AgentTabSection[] = [
     { key: 'connection', label: AGENT_SECTION_TEXT.connectionSection, render: renderConnection },
+    // API 대화의 프로필(기능이 있을 때만 구획을 낸다)
+    ...(chatAvailable
+      ? [{ key: 'api', label: AGENT_CHAT_SECTION_TEXT.section, render: () => <ConfigAgentChatSection /> }]
+      : []),
     ...(settings
       ? [
           { key: 'permission', label: AGENT_SECTION_TEXT.permissionSection, render: () => renderPermission(settings) },
           { key: 'prompt', label: AGENT_SECTION_TEXT.promptSection, render: () => renderPrompt(settings) },
         ]
       : []),
-    // 앱 안 대화의 API 프로필(기능이 있을 때만 구획을 낸다)
-    ...(chatAvailable
-      ? [{ key: 'api', label: AGENT_CHAT_SECTION_TEXT.section, render: () => <ConfigAgentChatSection /> }]
-      : []),
   ];
 
   return (
     <div data-agent-tab="">
-      <AgentTabSections sections={sections} />
+      <p className="text-xs text-muted mb-3" data-agent-tab-intro="">
+        {AGENT_SECTION_TEXT.tabIntro}
+      </p>
+      {chatChecked && <AgentTabSections sections={sections} />}
     </div>
   );
 };

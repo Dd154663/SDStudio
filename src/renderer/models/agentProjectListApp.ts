@@ -1,6 +1,6 @@
 // AI 에이전트 묶음 3 — project_list(작업 공간 읽기)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 서비스 이름을 모른다).
 //
-// 부르는 쪽은 agentRuntime.ts 의 deps(projectList·projectOpenElsewhere) 하나. 숨김 스위치가 없으면 접속점이 없어 부르는 길이 없다.
+// 부르는 쪽은 agentRuntime.ts 의 deps(projectList·projectOpenElsewhere) 하나. 기능을 꺼 두면(끄는 스위치) 접속점이 없어 부르는 길이 없다.
 // **메모리에 이미 있는 값만 읽는다**: 프로젝트 목록(list)·폴더 배치(folderMap)·폴더(getOrderedFolders — 사람 화면과 같은 순서)·폴더 색·
 // 즐겨찾기·목록 상태(listState)·씬 템플릿/숨김 지정·폴더 기본 템플릿(지정과 그 템플릿 이름)·최근 연 목록(localStorage)·이 창의 프로젝트.
 // 부르지 않는 것: 목록 재스캔(update·refreshList 류), 프로젝트 로드(get — 마이그레이션·.bak 쓰기 부수효과), 지연 로드(ensureLoaded),

@@ -1,7 +1,7 @@
 // AI 에이전트 — preset_manage 의 import_global(글로벌 사전 세팅을 지금 프로젝트로 복사)을 실제 앱에 잇는 곳(models/agent 의 순수 파일은
 // 서비스 이름을 모른다).
 //
-// 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 stylePresetGlobals·instantiateGlobalStylePresets 뿐. 숨김 스위치가 없으면 접속점이 없어
+// 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 stylePresetGlobals·instantiateGlobalStylePresets 뿐. 기능을 꺼 두면(끄는 스위치) 접속점이 없어
 // 부르는 길이 없다.
 // · 목록 읽기(stylePresetGlobalsForAgent): 안 읽혔으면 load(agentCharacterPresetApp 의 글로벌 캐릭터 목록과 같은 방식) — id·이름만, 쓰기 없음.
 // · 복사(instantiateGlobalStylePresetsForAgent): 화면 GlobalPresetTab.handleBulkImportToSession(여러 개 「프로젝트로 복사」)과 같은 길 —

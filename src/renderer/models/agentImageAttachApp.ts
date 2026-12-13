@@ -1,6 +1,6 @@
 // AI 에이전트 — image_attach(이미지 붙이기)를 실제 앱에 잇는 곳(models/agent 의 순수 파일은 파일·저장·기록 함수·앱 상태를 모른다).
 //
-// 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 imageAttachModel·imageAttachRead·imageAttachStore·imageAttachAssign 넷뿐. 숨김 스위치가
+// 부르는 쪽은 실행기(agent/agentWriteRuntime.ts)의 imageAttachModel·imageAttachRead·imageAttachStore·imageAttachAssign 넷뿐. 기능을 꺼 두어(끄는 스위치)
 // 없으면 접속점이 없어 부르는 길이 없다.
 // · 모델(referenceModelForAgent): 사전 세팅 편집기와 같은 조회 — normalizeModelVersion(getConfig().modelVersion), 못 읽으면 V4.5.
 //   레퍼런스를 받는가는 referenceEditorSpec(화면의 레퍼런스 버튼 잠금과 같은 판정).

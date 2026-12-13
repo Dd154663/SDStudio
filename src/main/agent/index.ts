@@ -1,9 +1,9 @@
 // AI 에이전트 A0 — 읽기 전용 MCP 실험의 main 쪽 배선(2026-11-27, 플랜 2026-11-27-agent-a0-readonly-mcp).
 //
-// main.ts 는 setupAgentPreview(...) 한 줄만 부른다. 숨김 스위치(SDSTUDIO_AGENT_PREVIEW=1)가 없으면:
+// main.ts 는 setupAgentPreview(...) 한 줄만 부른다. 끄는 스위치(SDSTUDIO_AGENT_PREVIEW=0)로 꺼 두면:
 //   접속점을 절대 열지 않고, 상태 파일을 읽지도 쓰지도 않으며, 앱 수명 주기 리스너를 걸지 않는다.
 //   IPC 는 「없음」 상태(AGENT_UNAVAILABLE_STATUS / null)만 답한다.
-// 스위치가 있으면: 저장된 상태가 「켜짐」일 때 부팅 중 접속점을 연다. 종료·모든 창 닫힘 때 닫고, (macOS 에서) 창이 다시
+// 끄지 않았으면(기본): 저장된 상태가 「켜짐」일 때 부팅 중 접속점을 연다. 종료·모든 창 닫힘 때 닫고, (macOS 에서) 창이 다시
 //   생기면 다시 연다. 포트가 사용 중이면 다른 포트로 바꾸지 않고 상태에 사유를 싣는다.
 
 import path from 'path';
@@ -92,7 +92,7 @@ export interface AgentPreviewDeps {
 }
 
 export const DESKTOP_EXTENSION_UNAVAILABLE =
-  '이 실행에서는 Claude 데스크톱 확장을 만들 수 없습니다(SDSTUDIO_AGENT_PREVIEW=1로 실행한 PC 앱에서만).';
+  '이 실행에서는 에이전트 기능을 꺼 두어 Claude 데스크톱 확장을 만들 수 없습니다.';
 
 export interface AgentPreviewHandle {
   available: boolean;
