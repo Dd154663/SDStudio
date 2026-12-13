@@ -78,6 +78,9 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   costUnknown: '비용 모름(가격 미등록)',
   usage: (input: number, cached: number, output: number) =>
     `새 입력 ${input.toLocaleString()} · 캐시 ${cached.toLocaleString()} · 출력 ${output.toLocaleString()}`,
+  turnCache: (hit: boolean, percent: string) => `방금 대화: 캐시 ${hit ? 'Y' : 'N'}(${percent})`,
+  turnCacheTip: (input: number, cacheRead: number) =>
+    `방금 대화(마지막으로 보낸 글 한 번): 입력 ${input.toLocaleString()}토큰 가운데 ${cacheRead.toLocaleString()}토큰을 캐시에서 읽었습니다. 제공자가 응답에 알려 준 값입니다.`,
   usageTip: (p: { input: number; cacheRead: number; cacheWrite: number; output: number }) =>
     `새 입력 ${p.input.toLocaleString()} · 캐시 읽기 ${p.cacheRead.toLocaleString()} · 캐시 쓰기 ${p.cacheWrite.toLocaleString()} · 출력 ${p.output.toLocaleString()} 토큰`,
   costTip: (p: { input: string; cacheRead: string; cacheWrite: string; output: string }) =>
@@ -99,6 +102,12 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   undoTurnBlocked: (count: number, reason: string) => `이 답변의 편집 ${count}건: ${reason}`,
   undoTurnPlain: (count: number) => `되돌리기 기록이 없는 일 ${count}건(만들기, 예약 등)은 되돌릴 수 없습니다.`,
 } as const;
+
+/** 캐시율 글 — 읽은 것이 있는데 반올림하면 0 이 되는 경우는 「1% 미만」. */
+export function agentChatCacheRateText(hit: boolean, rate: number): string {
+  const percent = Math.round(rate * 100);
+  return hit && percent < 1 ? '1% 미만' : `${percent}%`;
+}
 
 export const AGENT_CHAT_UNDO_BLOCK_TEXT: Record<TurnUndoBlock, string> = {
   'other-project': '편집한 프로젝트가 지금 열려 있지 않아 되돌릴 수 없습니다.',
@@ -780,6 +789,11 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
         })
       : '');
 
+  const turnCache = session.turnCache;
+  const lineTip = [session.hasUsage ? usageTip : '', turnCache ? T.turnCacheTip(turnCache.input, turnCache.cacheRead) : '']
+    .filter(Boolean)
+    .join('\n');
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // 한글 조합 중의 Enter 는 보내지 않는다
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -849,7 +863,7 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
             )}
           </div>
         </div>
-        <div className="mt-1 min-h-[1rem] truncate px-1.5 text-xs text-faint" title={session.hasUsage ? usageTip : undefined} data-agent-chat-usage="">
+        <div className="mt-1 min-h-[1rem] truncate px-1.5 text-xs text-faint" title={lineTip || undefined} data-agent-chat-usage="">
           {session.hasUsage && (
             <>
               {costText && (
@@ -860,6 +874,12 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
               )}
               {T.usage(usage.inputTokens, cacheRead + cacheWrite, usage.outputTokens)}
             </>
+          )}
+          {turnCache && (
+            <span data-agent-chat-turn-cache={turnCache.hit ? 'Y' : 'N'}>
+              {session.hasUsage ? ' · ' : ''}
+              {T.turnCache(turnCache.hit, agentChatCacheRateText(turnCache.hit, turnCache.rate))}
+            </span>
           )}
         </div>
       </div>

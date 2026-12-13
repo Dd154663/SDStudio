@@ -26,7 +26,7 @@ jest.mock('../agentChat/systemPrompt', () => ({
 }));
 
 import { AgentChatTab } from '../../componenets/AgentChatTab';
-import { AGENT_CHAT_WINDOW_TEXT } from '../../componenets/AgentChatParts';
+import { AGENT_CHAT_WINDOW_TEXT, agentChatCacheRateText } from '../../componenets/AgentChatParts';
 import { AgentChatWindow } from '../../componenets/AgentChatWindow';
 import { agentChatControls, agentChatSession, agentChatWindow } from '../agentChat/chatApp';
 import { AGENT_CHAT_DEFAULT_OPTIONS } from '../../../shared/agentChat';
@@ -474,5 +474,41 @@ describe('입력 칸 아래 줄', () => {
     const win = q('[data-agent-chat-window]')!;
     expect(win.querySelector('[data-agent-chat-profile]')).not.toBeNull();
     expect(win.querySelector('[data-agent-chat-mode]')).not.toBeNull();
+  });
+});
+
+describe('방금 대화의 캐시 표시', () => {
+  const setTurn = (u: Record<string, number> | null) =>
+    act(async () =>
+      runInAction(() => {
+        (agentChatSession as any).turnUsage = u;
+      }),
+    );
+
+  test('사용량 줄 끝에 캐시 성공 여부(Y/N)와 캐시율이 붙는다. 방금 대화가 없으면 없다', async () => {
+    await act(async () => root.render(<AgentChatTab isActive />));
+    await flush();
+    expect(q('[data-agent-chat-turn-cache]')).toBeNull();
+
+    await setTurn({ inputTokens: 190, outputTokens: 5, totalTokens: 1005, cacheReadTokens: 810 });
+    const mark = q('[data-agent-chat-usage] [data-agent-chat-turn-cache]')!;
+    expect(mark.getAttribute('data-agent-chat-turn-cache')).toBe('Y');
+    expect(mark.textContent).toBe(T.turnCache(true, '81%'));
+    expect(mark.textContent).toBe('방금 대화: 캐시 Y(81%)');
+    expect(q('[data-agent-chat-usage]')!.getAttribute('title')).toContain(T.turnCacheTip(1000, 810));
+
+    await setTurn({ inputTokens: 500, outputTokens: 5, totalTokens: 505 });
+    expect(q('[data-agent-chat-turn-cache]')!.getAttribute('data-agent-chat-turn-cache')).toBe('N');
+    expect(q('[data-agent-chat-turn-cache]')!.textContent).toBe('방금 대화: 캐시 N(0%)');
+
+    await setTurn(null);
+    expect(q('[data-agent-chat-turn-cache]')).toBeNull();
+  });
+
+  test('캐시율 글: 읽은 것이 있는데 0 으로 반올림되면 「1% 미만」', () => {
+    expect(agentChatCacheRateText(true, 0.004)).toBe('1% 미만');
+    expect(agentChatCacheRateText(false, 0)).toBe('0%');
+    expect(agentChatCacheRateText(true, 0.806)).toBe('81%');
+    expect(agentChatCacheRateText(true, 1)).toBe('100%');
   });
 });

@@ -312,6 +312,11 @@ export class AgentChatSession {
   resume: ChatResume = null;
   /** 이 대화의 누적 사용량. inputTokens 는 캐시 몫을 뺀 새 입력이다. */
   usage: TurnUsage = emptyUsage();
+  /**
+   * 방금 대화(마지막으로 보낸 글 한 번 — 그 글에 답하느라 일어난 모델 호출 전부)의 사용량. 화면의 캐시 성공 여부·캐시율에 쓴다.
+   * 저장하지 않는다: 저장된 대화를 열거나 새 대화로 넘어가면 비운다. 「계속」·「다시 시도」는 같은 글의 이어짐이라 더한다.
+   */
+  turnUsage: TurnUsage | null = null;
   /** 이 대화의 예상 비용(달러) — 가격을 아는 호출만 더한다 */
   cost: AgentChatCost = emptyCost();
   /** 가격을 몰라 비용에 넣지 못한 호출이 있다 */
@@ -423,8 +428,22 @@ export class AgentChatSession {
     this.model = null;
   }
 
+  /**
+   * 방금 대화의 캐시 — hit = 캐시에서 읽은 입력이 있었나, rate = 입력 전체(새 입력 + 캐시 읽기 + 캐시 쓰기) 가운데 캐시에서 읽은 몫(0~1).
+   * 수치는 제공자가 응답에 실어 준 사용량 그대로다. 아직 호출이 없거나 입력이 0 이면 null.
+   */
+  get turnCache(): { hit: boolean; rate: number; input: number; cacheRead: number } | null {
+    const u = this.turnUsage;
+    if (!u) return null;
+    const cacheRead = u.cacheReadTokens ?? 0;
+    const input = u.inputTokens + cacheRead + (u.cacheWriteTokens ?? 0);
+    if (input <= 0) return null;
+    return { hit: cacheRead > 0, rate: cacheRead / input, input, cacheRead };
+  }
+
   private clearTotals(): void {
     this.usage = emptyUsage();
+    this.turnUsage = null;
     this.cost = emptyCost();
     this.costUnknown = false;
   }
@@ -503,6 +522,7 @@ export class AgentChatSession {
         for (const e of saved.entries) this.push(e);
         this.messages = saved.messages;
         this.usage = saved.usage;
+        this.turnUsage = null;
         this.cost = saved.cost;
         this.costUnknown = saved.costUnknown;
         this.provider = saved.provider;
@@ -746,8 +766,15 @@ export class AgentChatSession {
       const p = profile;
       const price = resolveAgentChatPrice(p.model, p.options?.price);
       let usageSeen = false;
+      let turnOpened = false;
       const addCall = (u: TurnUsage) => {
         addUsage(this.usage, u);
+        // 새 글이면 방금 대화의 사용량을 새로 세고, 「계속」·「다시 시도」면 이어서 더한다
+        if (!turnOpened) {
+          turnOpened = true;
+          if (userText !== null || !this.turnUsage) this.turnUsage = emptyUsage();
+        }
+        if (this.turnUsage) addUsage(this.turnUsage, u);
         const callInput = u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
         if (callInput > 0) this.lastInput = callInput;
         if (!this.longNoticed && callInput >= AGENT_CHAT_LONG_INPUT_TOKENS) {

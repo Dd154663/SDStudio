@@ -322,3 +322,67 @@ describe('AgentChatSession: 도구 줄의 상세', () => {
     expect((old.entries[2] as any).thumbs.every((t: string) => t === THUMB)).toBe(true);
   });
 });
+
+describe('AgentChatSession: 방금 대화의 캐시', () => {
+  const call = (input: number, cacheRead = 0, cacheWrite = 0) => ({
+    inputTokens: input,
+    outputTokens: 10,
+    totalTokens: input + cacheRead + cacheWrite + 10,
+    ...(cacheRead ? { cacheReadTokens: cacheRead } : {}),
+    ...(cacheWrite ? { cacheWriteTokens: cacheWrite } : {}),
+  });
+
+  test('글 한 번에 일어난 호출만 더해 캐시 성공 여부와 캐시율을 낸다. 다음 글에서 새로 센다', async () => {
+    const script: ReturnType<typeof call>[][] = [
+      [call(1000, 0, 500), call(200, 1300)],
+      [call(900)],
+      [call(999, 1)],
+    ];
+    let turn = 0;
+    const session = make((opts) => {
+      for (const u of script[turn]) opts.onEvent?.({ type: 'usage', usage: u, total: u });
+      turn += 1;
+      return { status: 'done', text: '끝', usage: USAGE, modelCalls: 2 };
+    });
+    expect(session.turnCache).toBeNull();
+
+    // 첫 글: 입력 3,000(새 1,200 + 읽기 1,300 + 쓰기 500) 가운데 1,300 을 읽음
+    await session.send('하나');
+    expect(session.turnCache).toEqual({ hit: true, rate: 1300 / 3000, input: 3000, cacheRead: 1300 });
+    // 둘째 글: 읽은 것이 없다. 앞 글의 수치가 섞이지 않는다
+    await session.send('둘');
+    expect(session.turnCache).toEqual({ hit: false, rate: 0, input: 900, cacheRead: 0 });
+    // 대화 전체의 합계는 그대로 쌓인다
+    expect(session.usage.cacheReadTokens).toBe(1300);
+    await session.send('셋');
+    expect(session.turnCache).toMatchObject({ hit: true, input: 1000, cacheRead: 1 });
+
+    session.reset();
+    expect(session.turnCache).toBeNull();
+  });
+
+  test('호출마다의 사용량을 못 받으면 턴 합계로 센다. 「계속」은 같은 글에 이어서 더하고, 저장된 대화를 열면 비운다', async () => {
+    const { store } = memoryStore();
+    let n = 0;
+    const session = make(
+      () => {
+        n += 1;
+        return n === 1
+          ? { status: 'limit', text: '', usage: call(400, 600), modelCalls: 20 }
+          : { status: 'done', text: '끝', usage: call(100, 900), modelCalls: 1 };
+      },
+      { store, newId: () => 'c-cache-0001' },
+    );
+    await session.send('길게');
+    expect(session.turnCache).toMatchObject({ hit: true, input: 1000, cacheRead: 600 });
+    expect(session.resume).toBe('continue');
+    await session.resumeTurn();
+    expect(session.turnCache).toEqual({ hit: true, rate: 0.75, input: 2000, cacheRead: 1500 });
+
+    await session.whenSaved();
+    session.reset();
+    expect(await session.openConversation('c-cache-0001')).toBe(true);
+    expect(session.usage.cacheReadTokens).toBe(1500);
+    expect(session.turnCache).toBeNull();
+  });
+});
