@@ -894,7 +894,8 @@ export type AgentImageReadOutcome =
         | 'unsupported'
         | 'not-image'
         | 'decode-failed'
-        | 'empty-size';
+        | 'empty-size'
+        | 'scope';
       bytes?: number;
     };
 

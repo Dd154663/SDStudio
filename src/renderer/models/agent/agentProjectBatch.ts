@@ -26,6 +26,7 @@ import {
   PROJECT_NAME_MAX_LENGTH,
 } from './agentToolDefs';
 import { projectFolderMissing, snapshotListRevision } from './agentProjectList';
+import { folderScopeMissing, PROJECT_SCOPE_NO_CREATE, projectScopeFrom, scopeAllowsCreating, scopeAllowsFolder } from './agentProjectScope';
 import { agentProjectNameProblem, PROJECT_MAKE_NOTHING, PROJECT_MAKE_UNAVAILABLE, sameProjectName } from './agentProjectCreate';
 import type { AgentProjectTemplateRef } from './agentProjectCreate';
 import { agentFolderPathProblem } from './agentProjectFolder';
@@ -405,6 +406,14 @@ async function prepareBatch(input: ProjectBatchCreateInput, deps: AgentReadDeps,
   if (!read.ok) return read;
   const snap = read.snap;
   const folderPaths = snap.folders.map((f) => f.path);
+
+  // ── 열람 범위(agentProjectScope.ts): 놓일 폴더가 범위 안이어야 한다 ──
+  const scope = projectScopeFrom(deps, snap);
+  if (scope) {
+    if (!scopeAllowsCreating(scope)) return no(PROJECT_SCOPE_NO_CREATE);
+    const place = input.newFolder !== undefined ? input.newFolder : input.folder !== undefined ? input.folder : '';
+    if (!scopeAllowsFolder(scope, place)) return no(`${folderScopeMissing(place)} ${PROJECT_MAKE_NOTHING}`);
+  }
 
   // ── 대상 폴더(메모리 목록 — 앱 쪽이 재스캔 뒤 다시 본다) ──
   if (input.folder !== undefined && !folderPaths.includes(input.folder)) {

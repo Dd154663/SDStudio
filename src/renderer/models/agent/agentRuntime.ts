@@ -79,6 +79,7 @@ export function agentRuntimeDeps(): AgentReadDeps {
     sceneBin: (session) => trashService.getDeletedScenes(session.name),
     // 묶음 3 — 작업 공간 스냅숏(메모리 값만 — 목록 재스캔·프로젝트 로드·저장 없음)과 다른 창 잠금 조회(읽기만)
     projectList: readAgentProjectList,
+    dataRoot: () => backend.getDataRoot(),
     projectOpenElsewhere: projectOpenInOtherWindow,
     // 휴지통이 있는 삭제 1단계 — 프로젝트 휴지통 기록(사람의 프로젝트 휴지통 화면과 같은 조회, 읽기만). 폴더 밖 models/agentProjectTrashApp.ts
     projectBin: readProjectBinForAgent,

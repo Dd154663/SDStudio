@@ -65,7 +65,15 @@ import {
   writerAvailable,
 } from './agentWriteShared';
 import type { AgentArrangeLabelOp, AgentArrangeStep, AgentSceneAttachmentCopy, AgentSceneImportScenes, Prepared } from './agentWriteShared';
-import type { AgentReadDeps, AgentSceneBookmarkView, AgentSceneView, AgentSeedGroupView, AgentSessionView } from './agentReadTools';
+import type {
+  AgentProjectListSnapshot,
+  AgentReadDeps,
+  AgentSceneBookmarkView,
+  AgentSceneView,
+  AgentSeedGroupView,
+  AgentSessionView,
+} from './agentReadTools';
+import { projectScopeFrom, projectScopeMissing, scopeAllowsSource } from './agentProjectScope';
 import type { PromptFieldEdit, PromptStyleCheckResult } from './promptStyleCheck';
 
 export const SCENE_ARRANGE_OP_NAMES = [
@@ -871,7 +879,23 @@ async function loadSources(ctx: ActionContext<AgentReadDeps>, input: SceneArrang
   }
   let problems: { item: string; reason: string }[] = [];
   let loaded: [string, Extract<AgentSceneImportScenes, { ok: true }>][] = [];
+  // 열람 범위(agentProjectScope.ts): 범위 밖 프로젝트는 원본으로 읽지 않는다(씬 템플릿은 어느 단계에서나 재료). 목록을 못 읽으면 막는다
+  let outside: string[] = [];
+  if (ctx.deps.projectScopeLevel) {
+    let snap: AgentProjectListSnapshot | undefined;
+    try {
+      snap = ctx.deps.projectList?.();
+    } catch {
+      snap = undefined;
+    }
+    const scope = snap ? projectScopeFrom(ctx.deps, snap) : null;
+    outside = names.filter((n) => !snap || (scope !== null && n !== session.name && !scopeAllowsSource(scope, snap, n)));
+  }
   for (const name of names) {
+    if (outside.includes(name)) {
+      problems = problems.concat([{ item: `원본 「${name}」`, reason: projectScopeMissing(name) }]);
+      continue;
+    }
     let r: AgentSceneImportScenes;
     try {
       r = await writer.sceneImportScenes(name, input.type, session);

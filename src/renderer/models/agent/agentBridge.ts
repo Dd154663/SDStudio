@@ -21,8 +21,10 @@ import {
   normalizeAgentGenerationContext,
   runtimeAgentPermissionMode,
 } from '../../../shared/agentSettings';
-import type { AgentConnectionKind, AgentGenerationContext } from '../../../shared/agentSettings';
+import { normalizeAgentProjectScope } from '../../../shared/agentSettings';
+import type { AgentConnectionKind, AgentGenerationContext, AgentProjectScope } from '../../../shared/agentSettings';
 import { humanIgnoringContext } from './agentHumanIgnore';
+import { projectScopedDeps } from './agentProjectScope';
 import type { AgentPermissionMode } from './agentPermission';
 import { AGENT_ACTIONS } from './agentReadTools';
 import type { AgentReadDeps } from './agentReadTools';
@@ -50,6 +52,8 @@ export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>
   connection?: AgentConnectionKind;
   /** 생성 맡기기(시작 도구 묶음 2026-12-06) — main 이 실은 칸이 객체일 때만(칸마다 정규화), 아니면 없음(= 스위치 꺼짐) */
   generation?: AgentGenerationContext;
+  /** 프로젝트 열람 범위(2026-12-13). 칸이 없거나 모르는 값이면 전체 */
+  projectScope: AgentProjectScope;
 } {
   const raw: unknown = request.context;
   const c = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -60,6 +64,7 @@ export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>
     promptStyle: normalizePromptStyleMode(c.promptStyle),
     ...(connection ? { connection } : {}),
     ...(generation ? { generation } : {}),
+    projectScope: normalizeAgentProjectScope(c.projectScope),
   };
 }
 
@@ -87,11 +92,12 @@ export async function handleAgentToolCall(
     }
     // 쓰기 종류만 쓰기 가능 판정 재료를 모은다(잠금 조회가 비동기 — 읽기 호출마다 하지 않는다).
     const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
-    const { mode, promptStyle, connection, generation } = contextSettingsOf(request);
+    const { mode, promptStyle, connection, generation, projectScope } = contextSettingsOf(request);
     // 「권한 무시」 모드면 사람 쪽 재료를 「없음」으로 바꿔 끼운다(삭제 종류는 그대로 — agentHumanIgnore.ts). 두 입구가 모두 여기를 지난다.
+    // 프로젝트 열람 범위는 권한 모드와 따로 끼운다(「권한 무시」도 넘지 못한다. agentProjectScope.ts)
     const ctx = humanIgnoringContext(def.kind, mode, {
       platform,
-      deps,
+      deps: projectScopedDeps(deps, projectScope),
       ...(write ? { write } : {}),
       promptStyle,
       ...(connection ? { connection } : {}),

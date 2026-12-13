@@ -13,6 +13,7 @@
 // 2026-12-04 통폐합 1군: 씬 상세(names)·프롬프트 미리보기(names 하나 + preview)·씬 휴지통 목록(trash)은 scene_read 의 인자다.
 
 import type { WordTag } from '../Tags';
+import type { AgentProjectScope } from '../../../shared/agentSettings';
 import { isComboVariant } from '../comboMode';
 import { autocompleteTagCategory, trimAutocompleteWord } from '../promptAutocomplete';
 import { resolutionMap } from '../../backends/imageGen';
@@ -453,6 +454,10 @@ export interface AgentReadDeps {
    * 없으면 project_list 는 실행하지 않는다.
    */
   projectList?(): AgentProjectListSnapshot;
+  /** 그 호출의 프로젝트 열람 범위 단계(다리가 끼운다. 없으면 전체). 판정은 agentProjectScope.ts */
+  projectScopeLevel?(): AgentProjectScope;
+  /** 지금 실행의 저장 폴더 절대 경로(열람 범위가 제한된 동안 그 안쪽 경로의 이미지 읽기를 막는 데만 쓴다) */
+  dataRoot?(): Promise<string>;
   /**
    * 묶음 3 — 그 프로젝트가 다른 SDStudio 창에 열려 있는가(잠금 조회 locked && !mine — 읽기만). project_list 가 돌려줄 쪽의
    * 이름에만 부른다. 던지면 그 항목은 「모름」(null). 없으면 모두 null.
@@ -680,7 +685,8 @@ async function projectOverview(
       running: q.running,
       remainingTotal: Math.max(0, q.total - q.done),
       remainingThisProject: q.projectRemains[session.name] ?? 0,
-      runningProject: q.runningProject,
+      // 열람 범위가 제한된 동안에는 다른 프로젝트의 이름을 싣지 않는다(지금 프로젝트가 아니면 null)
+      runningProject: deps.projectScopeLevel && q.runningProject !== session.name ? null : q.runningProject,
       // 묶음 4 — 큐 전체에서 에이전트(queue_edit)가 넣은 몫의 남은 장 수
       agentRemaining: agentRemainingOfQueue(deps),
       // 시작 도구 묶음 파트 4 — 300장을 넘어 사용자의 승인을 기다리는 보류(큐에 아직 없음). 없으면 null

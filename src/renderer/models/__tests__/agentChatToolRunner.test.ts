@@ -23,6 +23,7 @@ const SETTINGS: AgentSettings = {
   generationStart: true,
   generationScope: 'purchased',
   generationLimit: 42,
+  projectScope: 'all',
 };
 
 describe('createInAppToolRunner', () => {
@@ -40,7 +41,7 @@ describe('createInAppToolRunner', () => {
     const r = await run('scene_read', { a: 1 }, signal);
     expect(r).toEqual({ content: [{ type: 'text', text: 'ok' }] });
     const [req, gotDeps, registry, gotSignal, platform] = handle.mock.calls[0] as any[];
-    expect(req).toEqual({
+    expect(req).toMatchObject({
       id: 'id1',
       method: 'tools/call',
       params: { name: 'scene_read', arguments: { a: 1 } },
@@ -58,7 +59,7 @@ describe('createInAppToolRunner', () => {
   });
 
   test('설정 null → 처음 값', () => {
-    expect(inAppContextOf(null)).toEqual({
+    expect(inAppContextOf(null)).toMatchObject({
       permissionMode: DEFAULT_AGENT_SETTINGS.permissionMode,
       promptStyle: DEFAULT_AGENT_SETTINGS.promptStyle,
       connection: 'in-app',

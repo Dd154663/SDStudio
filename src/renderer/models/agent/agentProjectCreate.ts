@@ -17,6 +17,16 @@ import { okResult } from './agentReadShared';
 import { CONFIRM_CANCELLED } from './agentConfirm';
 import { PROJECT_FOLDER_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from './agentToolDefs';
 import { projectFolderMissing, snapshotListRevision } from './agentProjectList';
+import {
+  folderScopeMissing,
+  PROJECT_SCOPE_NO_CREATE,
+  projectScopeFrom,
+  projectScopeMissing,
+  scopeAllowsCreating,
+  scopeAllowsFolder,
+  scopeAllowsProject,
+  scopeAllowsSource,
+} from './agentProjectScope';
 import { executeWorkspaceWrite, PREVIEW_NOTE, writerAvailable } from './agentWriteShared';
 import type { AgentWriteOps, WorkspacePrepared } from './agentWriteShared';
 import type { AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
@@ -379,6 +389,9 @@ async function prepareCreate(input: ProjectCreateInput, deps: AgentReadDeps): Pr
   const read = readSnapshot(deps);
   if (!read.ok) return read;
   const snap = read.snap;
+  const scope = projectScopeFrom(deps, snap);
+  if (scope && !scopeAllowsCreating(scope)) return no(PROJECT_SCOPE_NO_CREATE);
+  if (scope && !scopeAllowsFolder(scope, input.folder)) return no(`${folderScopeMissing(input.folder)} ${PROJECT_MAKE_NOTHING}`);
   const problem = agentProjectNameProblem(input.name, snap.names);
   if (problem) return no(`${problem} ${PROJECT_MAKE_NOTHING}`);
   if (!folderHas(snap, input.folder)) return no(`${projectFolderMissing(input.folder)} ${PROJECT_MAKE_NOTHING}`);
@@ -582,6 +595,13 @@ async function prepareDuplicate(
   const read = readSnapshot(deps);
   if (!read.ok) return read;
   const snap = read.snap;
+  // 열람 범위: 사본은 원본의 폴더에 놓인다. 지금 프로젝트 하나로 제한된 범위에서는 사본이 범위 밖이 되므로 만들지 않는다
+  const scope = projectScopeFrom(deps, snap);
+  if (scope && !scopeAllowsCreating(scope)) return no(PROJECT_SCOPE_NO_CREATE);
+  if (scope && !scopeAllowsProject(scope, snap, input.source)) return no(`${projectScopeMissing(input.source)} ${PROJECT_MAKE_NOTHING}`);
+  if (scope && !scopeAllowsFolder(scope, typeof snap.folderOf[input.source] === 'string' ? (snap.folderOf[input.source] as string) : '')) {
+    return no(PROJECT_SCOPE_NO_CREATE);
+  }
   const bad = sourceProblem(input.source, snap, writer);
   if (bad) return { ok: false, result: bad };
   // 다른 창에 열림(읽기만 — 앱 쪽이 시작 전에 다시 본다). 모르면 앱 쪽에 맡긴다.
@@ -706,6 +726,11 @@ async function prepareSceneTemplate(input: ProjectSceneTemplateInput, deps: Agen
   const read = readSnapshot(deps);
   if (!read.ok) return read;
   const snap = read.snap;
+  const scope = projectScopeFrom(deps, snap);
+  if (scope && !scopeAllowsCreating(scope)) return no(PROJECT_SCOPE_NO_CREATE);
+  if (scope && input.source !== undefined && !scopeAllowsSource(scope, snap, input.source)) {
+    return no(`${projectScopeMissing(input.source)} ${PROJECT_MAKE_NOTHING}`);
+  }
   if (snap.templatesUnavailable) return no(TEMPLATES_UNAVAILABLE_TEXT);
   if (input.source !== undefined) {
     const bad = templateSourceProblem(input.source, snap, writer);

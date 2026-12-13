@@ -29,6 +29,16 @@ import {
   PROJECT_NAME_MAX_LENGTH,
 } from './agentToolDefs';
 import { snapshotListRevision } from './agentProjectList';
+import {
+  folderScopeMissing,
+  PROJECT_SCOPE_NO_CREATE,
+  projectScopeFrom,
+  projectScopeMissing,
+  scopeAllowsCreating,
+  scopeAllowsFolder,
+  scopeAllowsProject,
+} from './agentProjectScope';
+import type { ProjectScope } from './agentProjectScope';
 import { agentProjectNameProblem, sameProjectName } from './agentProjectCreate';
 import { DEEP_DUPLICATE_JOB_KIND } from './agentProjectDeepCopy';
 import { suggestFolderCopyName } from '../copyName';
@@ -580,6 +590,36 @@ const opItem = (i: number, o: AgentFolderOp): string => {
   }
 };
 
+/**
+ * 열람 범위(agentProjectScope.ts)에서 그 조작을 할 수 없는 사유(되면 null). 조작에 적힌 프로젝트와 폴더가 모두 범위 안이어야 한다.
+ * 최상위 폴더 자신의 복제는 사본이 범위 밖(최상위)에 놓이므로 하지 않는다.
+ */
+function scopeOpProblem(o: AgentFolderOp, scope: ProjectScope, snap: AgentProjectListSnapshot): string | null {
+  const proj = (n: string) => (scopeAllowsProject(scope, snap, n) ? null : projectScopeMissing(n));
+  const dir = (p: string) => (scopeAllowsFolder(scope, p) ? null : folderScopeMissing(p));
+  const first = (list: (string | null)[]) => list.find((x) => x !== null) ?? null;
+  switch (o.op) {
+    case 'create':
+      return scopeAllowsCreating(scope) ? dir(o.path) : PROJECT_SCOPE_NO_CREATE;
+    case 'move':
+      return first(o.projects.map(proj).concat([dir(o.folder)]));
+    case 'color':
+    case 'delete':
+      return dir(o.folder);
+    case 'order':
+      return first(o.folders.map(dir));
+    case 'favorite':
+      return proj(o.project);
+    case 'rename':
+      return o.target === 'project' ? proj(o.from) : dir(o.from);
+    case 'duplicate':
+      if (o.folder === scope.root) return `폴더 「${o.folder}」의 사본은 최상위에 놓여 지금 열람 범위 밖이 되므로 만들지 않습니다.`;
+      return dir(o.folder);
+    default:
+      return null;
+  }
+}
+
 /** 사람의 프로젝트 목록에 있는 프로젝트인가(숨김·템플릿 지정을 못 읽음·바쁨) — 문제(없으면 null). names = 같은 호출의 앞 조작까지 반영한 목록 */
 function projectProblem(name: string, snap: AgentProjectListSnapshot, writer: AgentWriteOps, names: readonly string[] = snap.names): string | null {
   if (!names.includes(name)) return `프로젝트 「${name}」가 작업 공간 목록에 없습니다 — project_list의 name을 그대로 넣으세요.`;
@@ -664,12 +704,18 @@ async function prepareFolder(input: ProjectFolderInput, deps: AgentReadDeps): Pr
   let erased: string[] = [];
   let templateTargets: { at: number; folder: string; origin: string }[] = [];
   const deepJob = input.ops.some((o) => o.op === 'rename' && o.target === 'project') ? deepCopyJobRunning(deps) : undefined;
+  // 열람 범위(조작마다 대상이 범위 안인지 먼저 본다. 이름 겹침 판정은 아래에서 전체 목록으로 그대로 한다)
+  const scope = projectScopeFrom(deps, snap);
 
   input.ops.forEach((o, at) => {
     const item = opItem(at, o);
     const fail = (reason: string) => {
       problems = problems.concat([{ item, reason }]);
     };
+    if (scope) {
+      const out = scopeOpProblem(o, scope, { ...vsnap(), folderOf });
+      if (out) return fail(out);
+    }
     const side = sidecarOf(o.op);
     if (side && sidecar && sidecar[side]) return fail(sidecarBlockedReason(side));
     if (o.op === 'create') {

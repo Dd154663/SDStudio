@@ -21,6 +21,7 @@ import { okResult } from './agentReadShared';
 import { binnedProjectRevision, compareRevision, LAST_READ_REVISION } from './agentRevision';
 import { PROJECT_NAME_MAX_LENGTH } from './agentToolDefs';
 import { PROJECT_BIN_RETENTION_NOTE, readProjectBin, snapshotListRevision } from './agentProjectList';
+import { PROJECT_SCOPE_NO_BIN, projectScopeFrom } from './agentProjectScope';
 import { agentProjectNameProblem, sameProjectName } from './agentProjectCreate';
 import {
   executeWorkspaceWrite,
@@ -331,6 +332,8 @@ async function prepareProjectBin(
   const read = readSnapshot(deps);
   if (!read.ok) return read;
   const snap = read.snap;
+  // 열람 범위가 제한된 동안에는 프로젝트를 지우지 않는다(agentProjectScope.ts)
+  if (projectScopeFrom(deps, snap)) return { ok: false, result: toolError(PROJECT_SCOPE_NO_BIN) };
   const current = snapshotListRevision(snap);
   const m = compareRevision(input.listRevision, current);
   if (m !== 'same') {
@@ -563,6 +566,8 @@ async function prepareProjectBringBack(input: ProjectBringBackInput, deps: Agent
   const read = readSnapshot(deps);
   if (!read.ok) return read;
   const snap = read.snap;
+  // 열람 범위가 제한된 동안에는 프로젝트를 되살리지 않는다(휴지통 기록에 원래 폴더가 없어 범위를 가릴 수 없다)
+  if (projectScopeFrom(deps, snap)) return { ok: false, result: toolError(PROJECT_SCOPE_NO_BIN) };
   const bin = await readProjectBin(deps);
   if (!bin.ok) return { ok: false, result: refusal(bin.reason, []) };
   const legacy = writer.projectStorageLayout!() !== 'workspace';

@@ -24,6 +24,7 @@ import {
 } from '../../shared/agentPreview';
 import type {
   AgentGenerationScope,
+  AgentProjectScope,
   AgentSettings,
   AgentSettingsPatch,
   AgentPermissionMode,
@@ -33,6 +34,7 @@ import {
   AGENT_GENERATION_LIMIT_DEFAULT,
   AGENT_GENERATION_LIMIT_MAX,
   AGENT_GENERATION_SCOPES,
+  AGENT_PROJECT_SCOPES,
   agentModeIgnoresHuman,
   isAgentFullPermissionMode,
   isAgentGenerationLimit,
@@ -117,6 +119,20 @@ export const AGENT_SECTION_TEXT = {
   // 2026-12-08 사용자 결정(묶음 5 결정 3 가) — 안내만(스위치·설정값 없음)
   permissionImageViewNote:
     'MCP로 연결한 대화는 공식 앱을 통하기 때문에 대화 내역과 에이전트가 읽은 이미지는 저장 및 로깅될 수 있습니다.',
+  // ── 「권한」 구획의 「프로젝트 열람 범위」(2026-12-13 사용자 결정. 판정은 models/agent/agentProjectScope.ts) ──
+  projectScopeGroup: '프로젝트 열람 범위',
+  projectScopeLabel: { all: '전체', folder: '폴더', project: '프로젝트' } as Readonly<Record<AgentProjectScope, string>>,
+  projectScopeHint: {
+    all: '에이전트가 모든 프로젝트를 보고 다룹니다.',
+    folder:
+      '지금 프로젝트가 속한 최상위 폴더 안의 프로젝트만 보고 다룹니다. 폴더에 없는 프로젝트를 열었다면 그 프로젝트 하나만 허용합니다.',
+    project: '지금 열린 프로젝트 하나만 보고 다룹니다.',
+  } as Readonly<Record<AgentProjectScope, string>>,
+  projectScopeNote:
+    '「폴더」와 「프로젝트」에서는 프로젝트를 열지 않은 동안 어떤 프로젝트도 보여 주지 않고, 에이전트가 프로젝트를 지우거나 되살리지 못합니다. 씬 템플릿과 글로벌 프리셋 같은 공용 자료는 그대로 씁니다. 「권한 무시」 모드에서도 이 범위는 지켜집니다.',
+  projectScopeHumanOnly: '열람 범위는 여기에서만 바꿀 수 있고, 연결된 도구는 바꿀 수 없습니다.',
+  projectScopeLimit:
+    '이 설정은 SDStudio의 도구에만 적용됩니다. 컴퓨터의 파일을 직접 읽는 AI 앱은 SDStudio를 거치지 않고 저장 폴더를 읽을 수 있습니다.',
   promptGroup: '프롬프트 작성 방식',
   promptStyleNote:
     '에이전트가 새로 쓴 부분의 표기만 검사합니다. 프롬프트 내용은 제한하지 않습니다.',
@@ -335,6 +351,15 @@ export function agentGenerationScopeChoices(): AgentChoice<AgentGenerationScope>
     value: scope,
     label: BOOST_SCOPE_LABEL[scope],
     description: AGENT_SECTION_TEXT.generationScopeHint[scope],
+  }));
+}
+
+/** 「프로젝트 열람 범위」의 세 단계. */
+export function agentProjectScopeChoices(): AgentChoice<AgentProjectScope>[] {
+  return AGENT_PROJECT_SCOPES.map((scope) => ({
+    value: scope,
+    label: AGENT_SECTION_TEXT.projectScopeLabel[scope],
+    description: AGENT_SECTION_TEXT.projectScopeHint[scope],
   }));
 }
 
@@ -874,6 +899,21 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
               {AGENT_STAGE_NOTES.editToolsPending}
             </p>
           )}
+        </SettingField>
+      </SettingGroup>
+      <SettingGroup title={AGENT_SECTION_TEXT.projectScopeGroup}>
+        <SettingField className="space-y-2">
+          <AgentChoiceList
+            name="agentProjectScope"
+            legend={AGENT_SECTION_TEXT.projectScopeGroup}
+            choices={agentProjectScopeChoices()}
+            value={cur.projectScope}
+            disabled={settingsBusy}
+            onChange={(projectScope) => void changeSettings({ projectScope })}
+          />
+          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.projectScopeNote}</p>
+          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.projectScopeHumanOnly}</p>
+          <p className="text-xs text-amber-600 dark:text-amber-400">{AGENT_SECTION_TEXT.projectScopeLimit}</p>
         </SettingField>
       </SettingGroup>
       {renderGeneration(cur)}

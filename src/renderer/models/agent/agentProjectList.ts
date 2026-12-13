@@ -20,6 +20,7 @@ import {
   PROJECT_LIST_MAX_LIMIT,
 } from './agentToolDefs';
 import type { AgentBinnedProjectView, AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
+import { PROJECT_SCOPE_NO_BIN, projectScopeFrom, projectScopeNote, scopedSnapshot } from './agentProjectScope';
 
 export const PROJECT_LIST_UNAVAILABLE =
   '이 창에서 프로젝트 목록을 읽을 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
@@ -196,17 +197,23 @@ async function projectBinListRead(input: ProjectListInput, deps: AgentReadDeps):
 }
 
 async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
-  if (input.trash) return projectBinListRead(input, deps);
   const read = readSnapshot(deps);
+  // 열람 범위가 제한된 동안에는 프로젝트 휴지통을 읽지 않는다(목록을 못 읽어 범위를 모르면 막는다)
+  if (input.trash) {
+    if (deps.projectScopeLevel && (!read.ok || projectScopeFrom(deps, read.snap))) return toolError(PROJECT_SCOPE_NO_BIN);
+    return projectBinListRead(input, deps);
+  }
   if (!read.ok) return toolError(read.reason);
-  const snap = read.snap;
-  if (snap.listState === 'loading') return toolError(PROJECT_LIST_LOADING);
+  if (read.snap.listState === 'loading') return toolError(PROJECT_LIST_LOADING);
+  // 열람 범위(agentProjectScope.ts): 범위 밖은 싣지 않는다. listRevision 은 쓰기 도구와 같은 값이어야 하므로 전체 목록으로 계산한다
+  const scope = projectScopeFrom(deps, read.snap);
+  const snap = scope ? scopedSnapshot(read.snap, scope) : read.snap;
 
   const names = Array.from(new Set(snap.names));
   const favorites = new Set(snap.favorites);
   const placed = names.map((name) => ({ name, folder: folderText(snap.folderOf[name]), favorite: favorites.has(name) }));
   const folderPaths = snap.folders.map((f) => f.path);
-  const listRevision = snapshotListRevision(snap);
+  const listRevision = snapshotListRevision(read.snap);
 
   if (input.folder !== undefined && input.folder !== '' && !folderPaths.includes(input.folder)) {
     return toolError(projectFolderMissing(input.folder));
@@ -251,6 +258,7 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
     ...(typeof f.color === 'string' && f.color ? { color: f.color } : {}),
   }));
   const notes = [
+    ...(scope ? [projectScopeNote(scope)] : []),
     PROJECT_LIST_NOTE,
     ...(snap.listState === 'error' ? [PROJECT_LIST_ERROR_NOTE] : []),
     ...(snap.templatesUnavailable ? [PROJECT_LIST_TEMPLATES_NOTE] : []),

@@ -60,6 +60,7 @@ export function inAppContextOf(settings: AgentSettings | null): AgentToolCallCon
     promptStyle: s.promptStyle,
     connection: 'in-app',
     generation: agentGenerationContextOf(s),
+    projectScope: s.projectScope,
   };
 }
 

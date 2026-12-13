@@ -176,6 +176,7 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
       promptStyle: settings.promptStyle,
       connection: 'mcp' as const,
       generation: agentGenerationContextOf(settings),
+      projectScope: settings.projectScope,
     }),
     pickTarget: () => {
       const focused = deps.BrowserWindow.getFocusedWindow();

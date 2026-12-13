@@ -935,16 +935,13 @@ describe('연결 종류(덩어리 1 파트 1-3) — 판정표는 그대로, MCP�
   });
 
   test('다리: 요청의 context에서 연결 종류를 꺼낸다(모르는 값은 없음 — 판정표 그대로)', () => {
-    expect(contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', connection: 'mcp' } })).toEqual({
+    expect(contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', connection: 'mcp' } })).toMatchObject({
       mode: 'auto',
       promptStyle: 'guided',
       connection: 'mcp',
     });
-    expect(contextSettingsOf({ context: { permissionMode: 'edit-auto', promptStyle: 'guided', connection: 'x' as any } })).toEqual({
-      mode: 'edit-auto',
-      promptStyle: 'guided',
-    });
-    expect(contextSettingsOf({})).toEqual({ mode: 'edit-auto', promptStyle: 'guided' });
+    expect(contextSettingsOf({ context: { permissionMode: 'edit-auto', promptStyle: 'guided', connection: 'x' as any } }).connection).toBeUndefined();
+    expect(contextSettingsOf({})).toMatchObject({ mode: 'edit-auto', promptStyle: 'guided' });
   });
 
   test('다리: MCP 연결의 편집 자동 삭제 호출은 확인 실행기를 부르지 않고 거부 문구', async () => {

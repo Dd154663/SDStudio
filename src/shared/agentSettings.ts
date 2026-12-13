@@ -156,6 +156,23 @@ export function normalizeAgentGenerationContext(v: unknown): AgentGenerationCont
   };
 }
 
+// ── 프로젝트 열람 범위(2026-12-13 사용자 결정) ──
+//
+// 에이전트가 볼 수 있는 프로젝트의 범위. 사람이 설정 화면에서만 바꾼다(에이전트는 못 바꾼다). 두 입구(MCP 연결·앱 안 대화) 공통이고,
+// 권한 모드와 따로 본다(「권한 무시」도 이 범위를 넘지 못한다). 판정은 렌더러 models/agent/agentProjectScope.ts 한 곳.
+//   all = 제한 없음(처음 값) / folder = 지금 프로젝트가 속한 최상위 폴더 묶음 안만(폴더에 없으면 그 프로젝트 하나) /
+//   project = 지금 열린 프로젝트 하나만. folder·project 는 프로젝트를 열지 않은 상태면 아무 프로젝트도 볼 수 없다.
+export type AgentProjectScope = 'all' | 'folder' | 'project';
+export const AGENT_PROJECT_SCOPES: readonly AgentProjectScope[] = ['all', 'folder', 'project'];
+export const DEFAULT_AGENT_PROJECT_SCOPE: AgentProjectScope = 'all';
+export function isAgentProjectScope(v: unknown): v is AgentProjectScope {
+  return typeof v === 'string' && (AGENT_PROJECT_SCOPES as readonly string[]).includes(v);
+}
+/** 모르는 값(옛 파일·옛 요청 포함)은 처음 값(전체). */
+export function normalizeAgentProjectScope(v: unknown): AgentProjectScope {
+  return isAgentProjectScope(v) ? v : DEFAULT_AGENT_PROJECT_SCOPE;
+}
+
 // ── 저장되는 설정 ──
 
 /** userData 안 파일 이름(데이터 루트 밖). */
@@ -170,6 +187,8 @@ export interface AgentSettings {
   generationScope: AgentGenerationScope;
   /** 에이전트가 시작한 생성의 장수 한도(정수, 처음 값 500, 0 = 없음) */
   generationLimit: number;
+  /** 에이전트의 프로젝트 열람 범위(처음 값 all) */
+  projectScope: AgentProjectScope;
 }
 
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({
@@ -178,6 +197,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({
   generationStart: false,
   generationScope: DEFAULT_AGENT_GENERATION_SCOPE,
   generationLimit: AGENT_GENERATION_LIMIT_DEFAULT,
+  projectScope: DEFAULT_AGENT_PROJECT_SCOPE,
 }) as AgentSettings;
 
 /** 파일에 적는(그리고 파일에서 읽어 쓰는) 모양 — 「권한 무시」는 저장하지 않고 auto 로 내린다(앱을 다시 켜면 「전체 허용」). */
@@ -205,6 +225,7 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     generationStart: o.generationStart === true,
     generationScope: normalizeAgentGenerationScope(o.generationScope),
     generationLimit: normalizeAgentGenerationLimit(o.generationLimit),
+    projectScope: normalizeAgentProjectScope(o.projectScope),
   };
 }
 
@@ -215,6 +236,7 @@ const AGENT_SETTINGS_PATCH_KEYS: readonly string[] = [
   'generationStart',
   'generationScope',
   'generationLimit',
+  'projectScope',
 ];
 
 /**
@@ -246,6 +268,10 @@ export function applyAgentSettingsPatch(current: AgentSettings, patch: unknown):
   if ('generationLimit' in p) {
     if (!isAgentGenerationLimit(p.generationLimit)) return null;
     next.generationLimit = p.generationLimit;
+  }
+  if ('projectScope' in p) {
+    if (!isAgentProjectScope(p.projectScope)) return null;
+    next.projectScope = p.projectScope;
   }
   return next;
 }

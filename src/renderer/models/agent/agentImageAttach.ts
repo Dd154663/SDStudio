@@ -91,6 +91,7 @@ import type {
 } from './agentWriteShared';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
 import { MASK_RECTS_MAX } from './agentMaskRects';
+import { PROJECT_SCOPE_PATH_REASON } from './agentProjectScope';
 import { attachedNameOfFile, attachedNameOfOutput } from '../attachedImageName';
 import {
   describeImageAttachVariant,
@@ -163,6 +164,8 @@ export function imageReadReasonText(out: Extract<AgentImageReadOutcome, { ok: fa
   if (output && out.reason === 'missing') return '그 씬의 이미지 폴더에 그 파일이 없습니다(그사이 지워졌을 수 있음). 이미지 목록을 다시 읽으세요.';
   if (output && out.reason === 'not-image') return '내용이 PNG·JPEG·WebP 이미지가 아닙니다.';
   switch (out.reason) {
+    case 'scope':
+      return PROJECT_SCOPE_PATH_REASON;
     case 'not-absolute':
       return 'PC의 절대 경로가 아닙니다(예: C:\\Users\\이름\\Pictures\\a.png).';
     case 'network':

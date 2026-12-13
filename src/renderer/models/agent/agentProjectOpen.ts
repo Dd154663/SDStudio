@@ -13,6 +13,7 @@ import type { AgentToolResult } from './agentEndpoint';
 import { toolError } from './agentEndpoint';
 import { okResult } from './agentReadShared';
 import { CONFIRM_CANCELLED } from './agentConfirm';
+import { projectScopeFrom, projectScopeMissing, scopeAllowsProject } from './agentProjectScope';
 import { PROJECT_NAME_MAX_LENGTH, PROJECT_OPEN_DESCRIPTION } from './agentToolDefs';
 import type { AgentProjectOpenOutcome, AgentProjectOpenRefusal, AgentReadDeps } from './agentReadTools';
 
@@ -85,6 +86,18 @@ export function parseProjectOpen(args: unknown): ProjectOpenInput {
 async function projectOpenRun(input: ProjectOpenInput, ctx: ActionContext<AgentReadDeps>): Promise<AgentToolResult> {
   const open = ctx.deps.openProject;
   if (!open) return toolError(PROJECT_OPEN_UNAVAILABLE);
+  // 열람 범위(agentProjectScope.ts): 범위 밖 이름은 열지 않는다. 목록을 못 읽어 범위를 모르면 막는다
+  if (ctx.deps.projectScopeLevel) {
+    let allowed = true;
+    try {
+      const snap = ctx.deps.projectList?.();
+      const scope = snap ? projectScopeFrom(ctx.deps, snap) : null;
+      allowed = !!snap && (!scope || scopeAllowsProject(scope, snap, input.name));
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) return toolError(`${projectScopeMissing(input.name)} ${PROJECT_OPEN_SCREEN_UNCHANGED}`);
+  }
   let outcome: AgentProjectOpenOutcome;
   try {
     outcome = await open(input.name, ctx.signal);

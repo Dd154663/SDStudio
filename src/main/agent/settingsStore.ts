@@ -33,7 +33,7 @@ export function decodeAgentSettings(text: string): { settings: AgentSettings; co
   const settings = persistedAgentSettings(normalizeAgentSettings(json));
   const raw = json as Record<string, unknown>;
   // 생성 맡기기 세 칸(2026-12-06 추가)은 칸이 없으면 옛 파일 — 처음 값으로 읽되 깨짐으로 보지 않는다. 있는데 틀리면 깨짐.
-  const laterKeyBad = (['generationStart', 'generationScope', 'generationLimit'] as const).some(
+  const laterKeyBad = (['generationStart', 'generationScope', 'generationLimit', 'projectScope'] as const).some(
     (k) => k in raw && raw[k] !== settings[k],
   );
   const corrupted =
@@ -67,6 +67,7 @@ export async function writeAgentSettings(filePath: string, settings: AgentSettin
       generationStart: clean.generationStart,
       generationScope: clean.generationScope,
       generationLimit: clean.generationLimit,
+      projectScope: clean.projectScope,
     }),
   );
 }

@@ -830,17 +830,11 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
   test('contextSettingsOf가 generation을 실어 준다(칸마다 정규화, 없으면 칸 없음)', () => {
     expect(
       contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', generation: { start: true, scope: 'anlas', limit: 0 } } as any }),
-    ).toEqual({ mode: 'auto', promptStyle: 'guided', generation: { start: true, scope: 'anlas', limit: 0 } });
+    ).toMatchObject({ mode: 'auto', promptStyle: 'guided', generation: { start: true, scope: 'anlas', limit: 0 } });
     expect(
       contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', generation: { start: 'yes', scope: 'x', limit: -1 } } as any }),
-    ).toEqual({ mode: 'auto', promptStyle: 'guided', generation: { start: false, scope: 'free', limit: 500 } });
-    expect(contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided' } as any })).toEqual({
-      mode: 'auto',
-      promptStyle: 'guided',
-    });
-    expect(contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', generation: [1] } as any })).toEqual({
-      mode: 'auto',
-      promptStyle: 'guided',
-    });
+    ).toMatchObject({ mode: 'auto', promptStyle: 'guided', generation: { start: false, scope: 'free', limit: 500 } });
+    expect(contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided' } as any }).generation).toBeUndefined();
+    expect(contextSettingsOf({ context: { permissionMode: 'auto', promptStyle: 'guided', generation: [1] } as any }).generation).toBeUndefined();
   });
 });

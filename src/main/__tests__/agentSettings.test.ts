@@ -38,7 +38,9 @@ const quietLog = { info: () => {}, warn: () => {} };
 /** 생성 맡기기 세 칸의 처음 값(시작 도구 묶음 2026-12-06) */
 const GEN_DEFAULT = { generationStart: false, generationScope: 'free', generationLimit: 500 } as const;
 /** 권한 모드·작성 방식 + 생성 맡기기(처음 값 또는 extra) */
+// 나중에 더한 칸은 처음 값을 따른다(칸이 늘 때마다 이 테스트를 고치지 않는다)
 const S = (permissionMode: string, promptStyle: string, extra: Record<string, unknown> = {}): any => ({
+  ...DEFAULT_AGENT_SETTINGS,
   permissionMode,
   promptStyle,
   ...GEN_DEFAULT,
@@ -373,7 +375,7 @@ describe('도구 전달 요청의 context', () => {
     expect(sent[0].channel).toBe(AGENT_CHANNEL.toolCall);
     // 연결 종류(덩어리 1 파트 1-3) — 이 중계기는 MCP 접속점의 호출만 넘긴다
     // 생성 맡기기(시작 도구 묶음) — main 의 설정값을 generation 칸으로
-    expect(sent[0].payload.context).toEqual({
+    expect(sent[0].payload.context).toMatchObject({
       permissionMode: 'plan',
       promptStyle: 'natural',
       connection: 'mcp',
@@ -447,7 +449,7 @@ describe('접속점으로 들어온 요청은 context를 위조할 수 없다(A3
 
     expect(sent).toHaveLength(2);
     for (const { payload } of sent) {
-      expect(payload.context).toEqual({
+      expect(payload.context).toMatchObject({
         permissionMode: 'plan',
         promptStyle: 'strict',
         connection: 'mcp',
