@@ -406,7 +406,7 @@ export const VibeEditor = observer(({ disabled }: VibeEditorProps) => {
                   <div className="flex-none flex ml-auto mt-auto min-w-0 max-w-full">
                     {isPresetActive && vibe.fromPreset ? (
                       <Tooltip
-                        content={`"${vibe.fromPreset}" 프리셋 해제 — 연결된 캐릭터 프롬프트/레퍼런스 함께 제거`}
+                        content={`"${vibe.fromPreset}" 프리셋 해제(연결된 캐릭터 프롬프트·레퍼런스 함께 제거)`}
                       >
                         <button
                           className="round-button back-gray h-8 px-3 text-xs max-w-full truncate"

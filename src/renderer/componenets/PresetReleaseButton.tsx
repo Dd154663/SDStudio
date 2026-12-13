@@ -13,7 +13,7 @@ export const PresetReleaseButton = ({ presetName }: { presetName: string }) => {
   const { rowRef, stage } = useProjectBarStage(true);
   const mode = labelModeOf(stage);
   return (
-    <Tooltip content={`${presetName} 프리셋 해제 — 연결된 바이브/레퍼런스 함께 제거`}>
+    <Tooltip content={`${presetName} 프리셋 해제(연결된 바이브·레퍼런스 함께 제거)`}>
       <button
         ref={(el) => {
           rowRef.current = (el?.closest('[data-release-row]') as HTMLElement | null) ?? null;

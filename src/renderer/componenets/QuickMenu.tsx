@@ -26,7 +26,7 @@ import { ActionIcon, ActionIconById } from './ActionIcon';
 // id → 아이콘은 아이콘 의미 사전(models/iconDictionary.ts) 단일 출처 — 툴바·V2 칸과 같은 아이콘.
 // 사전에 없는 id 는 번개(quick-export 와 같은 모양)로 대신한다. 라벨은 uiLayout name 단일 출처.
 
-const EMPTY_GUIDE = '퀵 메뉴가 비어 있습니다 — 환경설정 → 툴바에서 구성하세요';
+const EMPTY_GUIDE = '퀵 메뉴가 비어 있습니다. 환경설정 → 툴바에서 구성하세요.';
 
 // 플로팅 버튼 위치 기억(기기 개인화 — 키 바인딩과 같은 localStorage 저장).
 // 저장 형식 = 버튼 중심의 뷰포트 비율 {xr, yr} (0~1) — 창 크기 변화에도 상대 위치 유지.
@@ -148,7 +148,7 @@ export const QuickMenu = observer(() => {
   return (
     <>
       {!fabHidden && (
-        <Tooltip content={isMobile ? '퀵 메뉴' : '퀵 메뉴 (Ctrl+K) — 길게 눌러 이동'}>
+        <Tooltip content={isMobile ? '퀵 메뉴' : '퀵 메뉴 (Ctrl+K, 길게 눌러 이동)'}>
           <button
             ref={btnRef}
             className={

@@ -437,7 +437,7 @@ describe('runInternal — 재시도별 타임아웃·대기', () => {
     service.addTaskLocal(makeParam(), 1);
     await service.runInternal(run());
     expect(waits).toEqual([60000, 60000, 60000, 60000, 72000]);
-    expect((service as any).taskLogs.some((l: any) => /요청 제한 \(429\) - 60초 대기 후 재시도/.test(l.message))).toBe(true);
+    expect((service as any).taskLogs.some((l: any) => /요청 제한 \(429\), 60초 대기 후 재시도/.test(l.message))).toBe(true);
     cleanup(service);
   });
 
@@ -568,7 +568,7 @@ describe('재시도 횟수·연속 실패 정지·409·업스케일 타임아웃
     expect(handler.handleTask).toHaveBeenCalledTimes(NAI_MAX_TRIES);
     const messages = service.taskLogs.map((l) => l.message);
     expect(messages.some((m) => m.endsWith(' [10/10]'))).toBe(true);
-    expect(messages).toContain('10회 재시도 실패 - 건너뜀');
+    expect(messages).toContain('10회 재시도 실패(건너뜀)');
     expect(service.consecutiveTaskFailures).toBe(1);
     cleanup(service);
   });
@@ -772,7 +772,7 @@ describe('재시도 횟수·연속 실패 정지·409·업스케일 타임아웃
     );
     expect(
       service.taskLogs.some(
-        (l) => l.level === 'warn' && l.message === '이전 요청 처리 중 (409) - 30초 대기 후 재시도 [1/10]',
+        (l) => l.level === 'warn' && l.message === '이전 요청 처리 중 (409), 30초 대기 후 재시도 [1/10]',
       ),
     ).toBe(true);
     expect(service.queue.isEmpty()).toBe(true);

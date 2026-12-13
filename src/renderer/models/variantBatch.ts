@@ -174,7 +174,7 @@ export function strengthBatchResultText(r: {
   failed: readonly string[];
 }): string {
   const noise =
-    r.noise !== undefined && r.noiseChanged > 0 ? `(노이즈 ${r.noise} — I2I ${r.noiseChanged}개)` : '';
+    r.noise !== undefined && r.noiseChanged > 0 ? `(노이즈 ${r.noise}, I2I ${r.noiseChanged}개)` : '';
   const skipped = r.skipped > 0 ? ` · 건너뜀 ${r.skipped}개` : '';
   return `${r.changed}개 씬의 강도를 ${r.strength}(으)로 바꿨습니다${noise}${skipped}${failedTail(r.failed)}`;
 }

@@ -54,7 +54,7 @@ export const FULL_BACKUP_RESULT_TEXT = {
   failed: (names: readonly string[]) =>
     `가져오지 못한 프로젝트: ${FULL_BACKUP_RESULT_TEXT.names(names)}`,
   overwriteFailed: (names: readonly string[]) =>
-    `덮어쓰려다 가져오지 못한 프로젝트: ${FULL_BACKUP_RESULT_TEXT.names(names)} — 기존 프로젝트는 이미 지워졌습니다.`,
+    `덮어쓰려다 가져오지 못한 프로젝트: ${FULL_BACKUP_RESULT_TEXT.names(names)}. 기존 프로젝트는 이미 지워졌습니다.`,
   item: (kind: FullBackupLibraryKind, count?: number) =>
     typeof count === 'number'
       ? `${FULL_BACKUP_LIBRARY_LABEL[kind]} ${count}개`

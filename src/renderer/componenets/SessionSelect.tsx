@@ -498,7 +498,7 @@ const SessionSelect = observer(({ variant = 'bar', side = 'left', mobileLead }: 
   const isMirrorCur =
     !!appState.curSession && sessionService.isMirror(appState.curSession.name);
   const mirrorTooltip =
-    '읽기 전용 미러 — 열람·비교·생성 예약·이미지 즐겨찾기·삭제만 가능하고, 그 외 편집은 저장되지 않습니다.';
+    '읽기 전용 미러: 열람·비교·생성 예약·이미지 즐겨찾기·삭제만 가능하고, 그 외 편집은 저장되지 않습니다.';
 
   // 프로젝트 사이드 바(세로 스택) — bar 와 동일한 레지스트리 해석 결과(toolbarLayout)를
   // 세로로 렌더한다: 인라인/⋯메뉴/숨김·순서 커스터마이징과 편집 모드 드래그 재배열까지

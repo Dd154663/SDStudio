@@ -1780,7 +1780,7 @@ export class AppState {
           text:
             `${result.deleted}개의 이미지가 영구 삭제되었습니다.` +
             (result.failed > 0
-              ? `\n${result.failed}개는 삭제하지 못했습니다 — 잠시 후 다시 시도해주세요.`
+              ? `\n${result.failed}개는 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.`
               : ''),
         });
       },

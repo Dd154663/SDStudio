@@ -328,7 +328,7 @@ const CustomizationTab = ({
         </p>
         {presets.length === 0 ? (
           <div className="text-xs text-faint">
-            저장된 프리셋이 없습니다 — 색을 꾸민 뒤 "현재 구성 저장"을 누르세요.
+            저장된 프리셋이 없습니다. 색을 꾸민 뒤 "현재 구성 저장"을 누르세요.
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -503,7 +503,7 @@ const CustomizationTab = ({
           id="cfgUnifyButtons"
           checked={unify}
           onChange={(checked) => patch({ unifyButtons: checked })}
-          label="버튼 색 통합 — 강조 / 일반 / 위험 3색으로 단순화"
+          label="버튼 색 통합(강조·일반·위험 3색으로 단순화)"
           description={
             unify ? undefined : '색별로 따로 지정합니다. 비워 두면 기본 테마 색을 씁니다.'
           }

@@ -217,7 +217,7 @@ describe('P4 강도·노이즈 규칙', () => {
   test('토스트', () => {
     expect(
       strengthBatchResultText({ changed: 3, strength: 0.4, noise: 0.2, noiseChanged: 1, skipped: 1, failed: [] }),
-    ).toBe('3개 씬의 강도를 0.4(으)로 바꿨습니다(노이즈 0.2 — I2I 1개) · 건너뜀 1개');
+    ).toBe('3개 씬의 강도를 0.4(으)로 바꿨습니다(노이즈 0.2, I2I 1개) · 건너뜀 1개');
   });
 });
 

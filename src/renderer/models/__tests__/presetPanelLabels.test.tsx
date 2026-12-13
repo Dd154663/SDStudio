@@ -204,7 +204,7 @@ describe('프리셋 해제 버튼', () => {
     const label = screen.getByText('해제');
     expect(label.className).not.toMatch(/invisible/);
     const btn = screen.getByRole('button', {
-      name: /소녀 프리셋 해제 — 연결된 바이브\/레퍼런스 함께 제거/,
+      name: /소녀 프리셋 해제\(연결된 바이브·레퍼런스 함께 제거\)/,
     });
     expect(btn.className).toMatch(/inline-flex/);
     act(() => btn.click());

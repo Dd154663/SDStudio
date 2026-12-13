@@ -50,7 +50,7 @@ export const layoutTemplates: LayoutTemplateMeta[] = [
   {
     id: 'classic',
     name: '클래식',
-    description: '하단 가로 바 — 처음부터 쓰던 기본 배치.',
+    description: '하단 가로 바(처음부터 쓰던 기본 배치).',
     bottomBar: 'bottom',
     genControl: 'docked',
     mobileAllowed: true,

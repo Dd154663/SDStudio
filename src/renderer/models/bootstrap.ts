@@ -59,7 +59,7 @@ export async function bootstrapApp(): Promise<void> {
   reaction(
     () => appState.curSession?.name,
     (name) => {
-      document.title = name ? `SDStudio — ${name}` : 'SDStudio';
+      document.title = name ? `SDStudio · ${name}` : 'SDStudio';
     },
     { fireImmediately: true },
   );
@@ -147,7 +147,7 @@ export async function bootstrapApp(): Promise<void> {
             if (seq !== lockSeq) return; // 로드 대기 중 전환 — 결과 폐기
             if (fresh) appState.curSession = fresh;
             appState.pushMessage(
-              '읽기 전용 미러로 열었습니다 — 즐겨찾기·삭제·생성 외 편집은 저장되지 않습니다',
+              '읽기 전용 미러로 열었습니다. 즐겨찾기·삭제·생성 외 편집은 저장되지 않습니다.',
             );
             return;
           }

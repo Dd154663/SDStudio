@@ -207,7 +207,7 @@ const BatchInsertBody = observer(() => {
       </div>
       {onlySingle && (
         <div className="text-xs text-faint" data-batch-insert-single-note="">
-          고른 씬이 모두 단일 프롬프트 변형이라 「열 n만」「새 열로 추가」는 쓸 수 없습니다 — 프롬프트 앞/뒤에 삽입합니다.
+          선택한 씬이 모두 단일 프롬프트 변형이라 「열 n만」「새 열로 추가」는 쓸 수 없습니다. 프롬프트 앞/뒤에 삽입합니다.
         </div>
       )}
       {!onlySingle && counts.singlePrompt > 0 && (

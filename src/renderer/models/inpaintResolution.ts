@@ -160,7 +160,7 @@ export const IMAGE_RESOLUTION_TEXT = {
   mismatch: (image: { width: number; height: number }, scene: { width?: number; height?: number }) =>
     `이미지 크기(${image.width}x${image.height})와 씬 해상도(${scene.width ?? '?'}x${scene.height ?? '?'})가 다릅니다.`,
   paid: (width: number, height: number) =>
-    `씬 해상도를 이미지 크기 ${width}x${height}로 맞췄습니다 — 1MP(1024x1024)를 넘어 생성 시 Anlas를 소모합니다 (유료).`,
+    `씬 해상도를 이미지 크기 ${width}x${height}로 맞췄습니다. 1MP(1024x1024)를 넘어 생성 시 Anlas를 소모합니다(유료).`,
 } as const;
 
 /** 1MP 초과면 Anlas 안내 문구, 아니면 undefined(토스트는 호출부가 띄운다 — 생성 흐름을 막지 않음). */

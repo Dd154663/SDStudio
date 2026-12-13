@@ -160,7 +160,7 @@ export class SessionService extends ResourceSyncService<Session> {
       this.#mirrorEditWarned.add(name);
       try {
         getAppState().pushMessage(
-          '읽기 전용 미러 — 즐겨찾기·삭제·생성 외 편집은 저장되지 않습니다',
+          '읽기 전용 미러: 즐겨찾기·삭제·생성 외 편집은 저장되지 않습니다',
         );
       } catch (e) {}
     }
@@ -2072,7 +2072,7 @@ export class SessionService extends ResourceSyncService<Session> {
 
     this.addSystemLog(
       'error',
-      `데이터 유실 의심(세션 붕괴) — "${name}" 자동 저장 차단(세션 ${presentCount}개 / 누락: ${missing.join(', ')})`,
+      `데이터 유실 의심(세션 붕괴): "${name}" 자동 저장 차단(세션 ${presentCount}개 / 누락: ${missing.join(', ')})`,
     );
     return 'skip';
   }

@@ -53,7 +53,7 @@ const ChoicePanel = observer(() => {
     return (
       <GateShell>
         <div className="text-lg font-semibold text-red-500 dark:text-red-400">
-          {skipStep === 1 ? '백업 없이 진행 — 확인' : '백업 없이 진행 — 마지막 확인'}
+          {skipStep === 1 ? '백업 없이 진행(확인)' : '백업 없이 진행(마지막 확인)'}
         </div>
         <div className="text-sm text-sub whitespace-pre-line leading-relaxed">
           {skipStep === 1
@@ -122,7 +122,7 @@ const ChoicePanel = observer(() => {
           className="w-full px-4 py-2 rounded back-red clickable"
           onClick={() => setSkipStep(1)}
         >
-          백업 없이 계속 (주의 — 복구 불가)
+          백업 없이 계속 (주의: 복구 불가)
         </button>
         <button
           className="w-full px-4 py-2 rounded back-gray clickable"

@@ -2149,7 +2149,7 @@ const SceneEditor = observer(({ scene, onClosed, onDeleted, initialTab }: Props)
                 className="mt-1 ml-3 text-xs text-red-500 dark:text-red-400 break-words"
                 data-preview-char-warn=""
               >
-                캐릭터 프롬프트 미반영: {unreflectedLine(chars)} — 대응하는 캐릭터가 없거나 꺼져 있어 생성에 반영되지 않습니다
+                캐릭터 프롬프트 미반영: {unreflectedLine(chars)}. 대응하는 캐릭터가 없거나 꺼져 있어 생성에 반영되지 않습니다
               </div>
             )}
           </div>

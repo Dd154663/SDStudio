@@ -20,17 +20,17 @@ const menuOptions = [
 const formatOptions = [
   { value: 'normal' as const, label: '(씬이름).(번호).(원본 확장자)' },
   { value: 'prefix' as const, label: '(캐릭터).(씬이름).(번호)' },
-  { value: 'prefix_ask' as const, label: '(캐릭터).(씬이름).(번호) - 이름 직접 입력' },
+  { value: 'prefix_ask' as const, label: '(캐릭터).(씬이름).(번호) (이름 직접 입력)' },
 ];
 
 const filenamePatternOptions = [
-  { value: 'scene' as const, label: '(씬이름) — 기본' },
+  { value: 'scene' as const, label: '(씬이름) (기본)' },
   { value: 'project.scene' as const, label: '(프로젝트).(씬이름)' },
   { value: 'folder.project.scene' as const, label: '(폴더).(프로젝트).(씬이름)' },
 ];
 
 const outputModeOptions = [
-  { value: 'tar' as const, label: 'tar 압축파일 — 기본' },
+  { value: 'tar' as const, label: 'tar 압축파일(기본)' },
   { value: 'zip' as const, label: 'zip 압축파일' },
   { value: 'files' as const, label: '개별 이미지 파일 (무압축)' },
 ];

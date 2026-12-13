@@ -171,7 +171,7 @@ export function activeFocusSpec(task: Task): FocusedInpaintSpec | undefined {
 }
 
 export const FOCUSED_COMPOSE_FAILED_TEXT =
-  'Focused 합성 실패 — 서버 결과 원본을 저장했습니다';
+  'Focused 합성 실패. 서버 결과 원본을 저장했습니다';
 
 // 생성 완료 처리 (W6 P3). 위임 태스크(호스트에서 실행 중)면 완료를 원 창에 브리지하고
 // 호스트 자기 세션은 건드리지 않는다(imageMap 미갱신 → dirty/저장 없음). 로컬 태스크

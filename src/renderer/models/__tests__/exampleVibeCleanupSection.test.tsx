@@ -83,7 +83,7 @@ test('검사 결과 — 프로젝트별 목록·사용 중 배지, 정리 → �
   await act(async () => Simulate.click(q('[data-example-vibe-scan]')!));
   expect(q('[data-example-vibe-summary]')!.textContent).toBe('프로젝트 1개 · 파일 1개 · 총 1.1 MB');
   expect(container.querySelectorAll('[data-example-vibe-item]').length).toBe(2);
-  expect(q('[data-example-vibe-item="b.png"] [data-example-vibe-referenced]')!.textContent).toBe('사용 중 — 제외');
+  expect(q('[data-example-vibe-item="b.png"] [data-example-vibe-referenced]')!.textContent).toBe('사용 중(제외)');
   expect(q('[data-example-vibe-item="a.png"] [data-example-vibe-referenced]')).toBeNull();
   const btn = q('[data-example-vibe-clean]') as HTMLButtonElement;
   expect(btn.textContent).toBe('휴지통으로 이동');

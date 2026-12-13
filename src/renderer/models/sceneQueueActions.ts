@@ -522,7 +522,7 @@ export const queueProjectForGeneration = async (name: string) => {
   const { queued, failed } = await queueAllScenesOfSession(session, samples);
   const parts = [`씬 ${queued}개 × ${samples}장 예약됨`];
   if (failed > 0) parts.push(`실패 ${failed}개`);
-  appState.pushMessage(`"${name}" — ${parts.join(' · ')}`);
+  appState.pushMessage(`"${name}": ${parts.join(' · ')}`);
 };
 
 // 폴더(서브폴더 포함) 안 모든 프로젝트에 "모든 씬 예약 추가"를 실행하는
@@ -598,7 +598,7 @@ export const queueFolderProjectsForGeneration = async (folder: string) => {
       if (failed.length > 0) {
         parts.push(`문제 발생 ${failed.length}개 (${failed.join(', ')})`);
       }
-      appState.pushMessage(`일괄 생성 예약 완료 — ${parts.join(' · ')}`);
+      appState.pushMessage(`일괄 생성 예약 완료(${parts.join(' · ')})`);
     },
   });
 };
@@ -695,7 +695,7 @@ export const applyArtistPrefixBatch = async (
   const where = results.map((r) => `${r.field.label} ${r.changed}개`).join(', ');
   appState.pushDialog({
     type: 'confirm',
-    text: `작가 태그의 artist: 접두를 전환합니다 — ${what}.\n(${where})`,
+    text: `작가 태그의 artist: 접두를 전환합니다(${what}).\n(${where})`,
     callback: async () => {
       // 되돌리기(U3b): 바뀐 칸 전부 = 1항목(그림체·공용 설정 프롬프트·캐릭터 프롬프트 배열·추가 프롬프트)
       editWorkflowFields(
@@ -714,7 +714,7 @@ export const applyArtistPrefixBatch = async (
         () => results.forEach((r) => r.field.set(r.text)),
       );
       sessionService.markDirty(session.name);
-      appState.pushMessage(`artist: 접두를 전환했습니다 — ${what}.`);
+      appState.pushMessage(`artist: 접두를 전환했습니다(${what}).`);
     },
   });
 };
@@ -819,7 +819,7 @@ export const queueArtistSample = async (
   if (wasEmpty && !taskQueueService.isRunning()) taskQueueService.run();
   appState.pushMessage(
     wasEmpty
-      ? `「${name}」 샘플 1장 생성 시작 — 완료되면 카드에 저장됩니다.`
+      ? `「${name}」 샘플 1장 생성을 시작합니다. 완료되면 카드에 저장됩니다.`
       : `「${name}」 샘플 1장을 예약했습니다(큐 실행 시 생성·저장).`,
   );
   return true;

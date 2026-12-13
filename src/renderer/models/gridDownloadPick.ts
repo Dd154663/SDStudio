@@ -19,7 +19,7 @@ export const GRID_PICK_TEXT = {
   folderUnset: '미지정 (다운로드할 때 폴더를 고릅니다)',
   folderChange: '바꾸기',
   folderReset: '기본값으로',
-  folderTemporary: '이번 다운로드에만 적용 — 환경설정의 저장 폴더는 그대로입니다',
+  folderTemporary: '이번 다운로드에만 적용됩니다. 환경설정의 저장 폴더는 그대로입니다.',
   mobileFolder: '기기의 다운로드 폴더에 저장됩니다',
   previewLabel: '파일명 미리보기',
   previewEmpty: '고른 이미지가 없습니다',

@@ -114,7 +114,7 @@ const SaveLocationGate = observer(() => {
       <div className="text-sm text-sub whitespace-pre-line leading-relaxed">
         {`지정한 저장 위치에 접근할 수 없어(${fb.code}) 임시로 기본 위치에서 실행 중입니다.\n\n` +
           `지정 위치: ${fb.attempted}\n\n` +
-          `기존 프로젝트는 사라진 것이 아닙니다 — 위 위치에 그대로 있습니다. ` +
+          `기존 프로젝트는 사라진 것이 아닙니다. 위 위치에 그대로 있습니다. ` +
           `지금 화면의 프로젝트 목록은 기본 위치 기준이라 비어 보이거나 다르게 보일 수 있습니다.\n\n` +
           `외장/네트워크 드라이브라면 연결·로그인 상태를 확인한 뒤 앱을 다시 시작해주세요.`}
       </div>

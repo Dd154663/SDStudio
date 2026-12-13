@@ -104,7 +104,7 @@ const SceneQuickPromptModal = observer(
         <FloatView priority={2} onEscape={() => setShowFull(false)}>
           <div className="w-full h-full flex flex-col overflow-hidden">
             <div className="flex-none px-3 py-2 border-b line-color font-bold text-default">
-              🧩 씬 {scene.name} — 조합 에디터
+              🧩 씬 {scene.name} · 조합 에디터
             </div>
             <div className="flex-1 min-h-0 overflow-hidden">
               {/* 조각 캐릭터란 기준 = 씬 편집 창과 같은 해석(선택 워크플로우의 프리셋·공유, 2026-10-07) */}
@@ -153,7 +153,7 @@ const SceneQuickPromptModal = observer(
           >
             <div className="flex-none flex items-center gap-1 px-2.5 py-1.5 border-b line-color">
               <span className="text-sm font-semibold text-default truncate">
-                ✏️ {scene.name} — {location}
+                ✏️ {scene.name} · {location}
               </span>
               <span className="ml-auto flex-none flex items-center gap-0.5">
                 <Tooltip content={"조합 펼치기 (조각 " + pieceCount + "개)"}>
@@ -188,7 +188,7 @@ const SceneQuickPromptModal = observer(
       <ModalOverlay
         isOpen
         onClose={onClose}
-        title={`✏️ ${scene.name} — 중간 프롬프트 (${location})`}
+        title={`✏️ ${scene.name} · 중간 프롬프트 (${location})`}
         // m(내용 높이·최대 85vh — 모바일/앵커 없음 폴백, 2026-11-15 묶음 C-4)
         size="m"
       >

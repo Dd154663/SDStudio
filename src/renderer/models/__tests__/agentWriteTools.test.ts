@@ -1351,7 +1351,7 @@ describe('A3 파트 4 — 고친 직후 알림과 되돌리기 단추(실제 Und
     await edit('agent');
     expect(notes).toHaveLength(1);
     expect(notes[0].text).toBe(AGENT_ACTIVITY_TEXT.single('씬 프롬프트 편집: A'));
-    expect(notes[0].text).toBe('에이전트가 편집했습니다 — 씬 프롬프트 편집: A');
+    expect(notes[0].text).toBe('에이전트가 편집했습니다: 씬 프롬프트 편집: A');
     expect(notes[0].action!.label).toBe('되돌리기');
     notes[0].action!.run();
     await tick();

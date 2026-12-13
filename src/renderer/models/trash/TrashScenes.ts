@@ -102,7 +102,7 @@ export class TrashScenes extends TrashImages {
         throw fail(
           '이미지 폴더를 옮기지 못했습니다(파일 잠금·권한 등). 잠시 뒤 다시 시도해 주세요.' +
             (partial
-              ? ` 일부 이미지가 휴지통 폴더(.trash/${slot})에 복사됐을 수 있습니다 — 원래 폴더는 그대로 남아 있습니다.`
+              ? ` 일부 이미지가 휴지통 폴더(.trash/${slot})에 복사됐을 수 있습니다. 원래 폴더는 그대로 남아 있습니다.`
               : '') +
             (stuck.length ? ` 되돌리지 못한 파일: ${stuck.join(', ')}` : ''),
         );
@@ -369,7 +369,7 @@ export class TrashScenes extends TrashImages {
         throw fail(
           '이미지 폴더를 옮기지 못했습니다(파일 잠금·권한 등). 잠시 뒤 다시 시도해 주세요.' +
             (partial
-              ? ' 일부 이미지가 원래 위치에 복사됐을 수 있습니다 — 휴지통 쪽 폴더는 그대로 남아 있습니다.'
+              ? ' 일부 이미지가 원래 위치에 복사됐을 수 있습니다. 휴지통 쪽 폴더는 그대로 남아 있습니다.'
               : '') +
             stuckLine(stuck),
         );

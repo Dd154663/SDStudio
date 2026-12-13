@@ -112,7 +112,7 @@ export const BatchCreatePanel = observer(
   }: {
     templateId: string;
     // 폴더 호스트(FolderTemplateModal)의 폴더 경로. 없으면 전역 템플릿 호스트 —
-    // "대상 폴더 — 새로 생성" 입력 섹션이 뜨고, 실행 시 폴더+로컬 사본을
+    // "대상 폴더(새로 생성)" 입력 섹션이 뜨고, 실행 시 폴더+로컬 사본을
     // 만들어 지정한 뒤 배치한다 (R3 스펙 3항).
     batchFolder?: string;
     // 실행 완료(성공/부분 실패/취소 무관) 통지 — 폴더 호스트가 전파 확인
@@ -294,7 +294,7 @@ export const BatchCreatePanel = observer(
         const parts = [`성공 ${res.created.length}개`];
         if (res.failed.length > 0) parts.push(`실패 ${res.failed.length}개`);
         if (res.cancelled) parts.push('취소됨');
-        appState.pushMessage(`일괄 생성 완료 — ${parts.join(' · ')}`);
+        appState.pushMessage(`일괄 생성 완료(${parts.join(' · ')})`);
       } catch (e: any) {
         appState.pushMessage(e?.message || '일괄 생성에 실패했습니다.');
       } finally {
@@ -340,7 +340,7 @@ export const BatchCreatePanel = observer(
         }
         if (sessionService.folderList.includes(name)) {
           appState.pushMessage(
-            `"${name}" 폴더가 이미 있습니다 — 해당 폴더의 기본 템플릿에서 일괄 생성을 사용해주세요.`,
+            `"${name}" 폴더가 이미 있습니다. 해당 폴더의 기본 템플릿에서 일괄 생성을 사용해 주세요.`,
           );
           return;
         }
@@ -362,7 +362,7 @@ export const BatchCreatePanel = observer(
       if (!isPromptFilled()) {
         appState.pushDialog({
           type: 'confirm',
-          text: '프롬프트(상위/하위)가 비어 있습니다.\n자식 프로젝트가 프롬프트 없이 생성됩니다 — 그래도 계속할까요?\n(위 프롬프트 섹션에서 바로 채울 수 있습니다)',
+          text: '프롬프트(상위/하위)가 비어 있습니다.\n자식 프로젝트가 프롬프트 없이 생성됩니다. 그래도 계속할까요?\n(위 프롬프트 섹션에서 바로 채울 수 있습니다)',
           callback: confirmCount,
         });
       } else {
@@ -437,7 +437,7 @@ export const BatchCreatePanel = observer(
         {!batchFolder && (
           <div className={sectionCls}>
             <span className="text-sm font-semibold text-default">
-              대상 폴더 — 새로 생성
+              대상 폴더(새로 생성)
             </span>
             <input
               type="text"
@@ -456,7 +456,7 @@ export const BatchCreatePanel = observer(
             <div className="text-xs text-faint">
               실행하면 이 이름의 폴더를 만들고, 현재 템플릿의 사본을 폴더 기본
               템플릿으로 지정한 뒤 그 안에 생성합니다(전역 원본과는 무관).
-              이미 있는 폴더에는 만들 수 없습니다 — 해당 폴더의 기본 템플릿에서
+              이미 있는 폴더에는 만들 수 없습니다. 해당 폴더의 기본 템플릿에서
               일괄 생성을 사용해주세요.
             </div>
           </div>
@@ -475,7 +475,7 @@ export const BatchCreatePanel = observer(
         <div className={sectionCls}>
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-default flex-1">
-              캐릭터 축 — 전역 캐릭터 프리셋 ({selectedChars.size}개 선택)
+              캐릭터 축: 전역 캐릭터 프리셋 ({selectedChars.size}개 선택)
             </span>
             {visibleChars.length > 0 && (
               <button className="text-xs btn-link" onClick={toggleAllChars}>
@@ -500,7 +500,7 @@ export const BatchCreatePanel = observer(
           />
           {entries.length === 0 ? (
             <div className="text-xs text-faint">
-              전역 캐릭터 프리셋이 없습니다 — 캐릭터 축 없이 씬 축만으로도
+              전역 캐릭터 프리셋이 없습니다. 캐릭터 축 없이 씬 축만으로도
               생성할 수 있습니다.
             </div>
           ) : (
@@ -540,7 +540,7 @@ export const BatchCreatePanel = observer(
         <div className={sectionCls}>
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-default flex-1">
-              씬 축 — 씬 템플릿 ({selectedScenes.size}개 선택)
+              씬 축: 씬 템플릿 ({selectedScenes.size}개 선택)
             </span>
             {sceneTemplates.length > 0 && (
               <button className="text-xs btn-link" onClick={toggleAllScenes}>
@@ -552,7 +552,7 @@ export const BatchCreatePanel = observer(
           </div>
           {sceneTemplates.length === 0 ? (
             <div className="text-xs text-faint">
-              지정된 씬 템플릿이 없습니다 — 선택하지 않으면 자식은 기본 빈 씬
+              지정된 씬 템플릿이 없습니다. 선택하지 않으면 자식은 기본 빈 씬
               1개로 시작합니다.
             </div>
           ) : (
@@ -598,7 +598,7 @@ export const BatchCreatePanel = observer(
         {/* 미리보기 */}
         <div className={sectionCls}>
           <span className="text-sm font-semibold text-default">
-            미리보기 — {combos.length}개 생성
+            미리보기: {combos.length}개 생성
             <span className="text-xs text-muted font-normal ml-1.5">
               (이름 규칙: &#123;캐릭터&#125;_&#123;씬템플릿&#125;, 중복 시 _n)
             </span>
@@ -636,7 +636,7 @@ export const BatchCreatePanel = observer(
             <div className="text-xs text-red-500 dark:text-red-400">
               {result.failed.map((f, i) => (
                 <div key={i} className="truncate">
-                  실패: {f.name} — {f.error}
+                  실패: {f.name} ({f.error})
                 </div>
               ))}
             </div>

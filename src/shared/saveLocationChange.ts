@@ -66,7 +66,7 @@ export const SAVE_LOCATION_CHANGE_TEXT = {
     '그 폴더의 쓰기 권한(읽기 전용 속성·보안 프로그램·다른 사용자 소유 등)을 먼저 확인해 주세요.',
   // 보류 상태(「나중에 재시작」) — 설정 화면 저장 경로 줄·화면 위 한 줄 안내.
   pendingNotice: (previousRoot: string) =>
-    `아직 이전 위치(${previousRoot || '확인 불가'})에 저장 중입니다 — 재시작하면 새 위치가 적용됩니다.`,
+    `아직 이전 위치(${previousRoot || '확인 불가'})에 저장 중입니다. 재시작하면 새 위치가 적용됩니다.`,
   pendingNextRootLabel: '다음 부팅부터 쓸 위치',
   // 부팅 후 1회 안내 — 데이터 루트 안의 일부 폴더에 쓸 수 없음(폴백하지 않음).
   bootSubdirWarning: (failedPath: string, code: string) =>

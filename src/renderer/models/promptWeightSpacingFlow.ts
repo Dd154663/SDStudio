@@ -55,7 +55,7 @@ export const WEIGHT_SPACING_TEXT = {
   disable: '다시 알리지 않음(기능 끄기)',
   skippedToast: '이번 세션에는 가중치 숫자 태그 공백 보정을 하지 않습니다. 입력한 그대로 보냅니다.',
   disabledToast:
-    '가중치 숫자 태그 공백 보정을 껐습니다. 환경설정 - 커스텀 탭에서 다시 켤 수 있습니다.',
+    '가중치 숫자 태그 공백 보정을 껐습니다. 환경설정 → 커스텀 탭에서 다시 켤 수 있습니다.',
   disableFailed: (msg: string) => `설정을 저장하지 못했습니다: ${msg}`,
 };
 

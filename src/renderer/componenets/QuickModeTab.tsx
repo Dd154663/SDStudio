@@ -605,9 +605,9 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
           onContextMenu={(e) => e.preventDefault()}
         >
           {autoOn
-            ? '자동 생성 중 — 탭하여 중지'
+            ? '자동 생성 중(탭하여 중지)'
             : busy
-              ? `생성 중${progressText ? ' ' + progressText : ''} — 탭하여 취소`
+              ? `생성 중${progressText ? ' ' + progressText : ''}(탭하여 취소)`
               : '생성 (길게 눌러 자동)'}
         </button>
         {/* 장수 — 일반 생성 개수 입력과 같은 칸·같은 판정(models/sampleCount), 값은 퀵 생성 전용 */}

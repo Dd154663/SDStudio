@@ -111,7 +111,7 @@ const QuickMenuEditor = ({
       {/* 순서 목록(2026-11-19 UI 정돈 시범 ③): ▲▼✕ 글자 → 아이콘 버튼(.setting-icon-btn, 제거는 hover 때 위험색). 이름·동작 불변. */}
       <div className="rounded-md border line-color divide-y divide-[var(--c-line)] mb-2" data-quick-menu-list="">
         {list.filter((id) => candidates.some((a) => a.id === id)).length === 0 && (
-          <div className="text-xs text-muted p-2">비어 있음 — 아래에서 추가하세요</div>
+          <div className="text-xs text-muted p-2">비어 있습니다. 아래에서 추가하세요.</div>
         )}
         {list.map((id) =>
           candidates.some((a) => a.id === id) ? (

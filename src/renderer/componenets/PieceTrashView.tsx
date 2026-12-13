@@ -57,7 +57,7 @@ export const PIECE_TRASH_VIEW_TEXT = {
   restored: (n: number) => `조각 ${n}개를 복원했습니다.`,
   nothingRestored: '복원한 조각이 없습니다.',
   renamed: (list: string) =>
-    `새 이름으로 복원: ${list} — 이름이 바뀌어 씬의 <그룹.조각> 참조와는 이어지지 않습니다.`,
+    `새 이름으로 복원: ${list}. 이름이 바뀌어 씬의 <그룹.조각> 참조와는 이어지지 않습니다.`,
   filled: (n: number) => `같은 이름의 빈 조각 ${n}개에 내용을 채웠습니다.`,
   overwritten: (n: number) => `덮어쓴 기존 조각 ${n}개는 휴지통으로 옮겼습니다.`,
   skipped: (n: number) => `건너뛴 조각 ${n}개는 휴지통에 남겨 두었습니다.`,

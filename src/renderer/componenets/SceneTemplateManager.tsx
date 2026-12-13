@@ -318,7 +318,7 @@ const SceneTemplateManager = observer(({ onClose }: { onClose: () => void }) => 
         </div>
       ) : templates.length === 0 ? (
         <EmptyState className="py-16">
-          씬 템플릿이 없습니다 — 위 버튼으로 만들어 보세요
+          씬 템플릿이 없습니다. 위 버튼으로 만들어 보세요.
         </EmptyState>
       ) : (
         <div className="flex flex-col gap-1.5">

@@ -613,7 +613,7 @@ function useFindPanel(
       <div className="text-sm text-green-600 dark:text-green-400 font-medium" data-find-status="">
         ✓ {replaceComplete}개 항목이 변환되었습니다{results.length > 0 && ` (잔여 ${results.length}개)`}
         {replaceSkipped > 0 && (
-          <span className="text-amber-600 dark:text-amber-400"> — {replaceSkipped}개 건너뜀 (이름 충돌/빈 이름 등)</span>
+          <span className="text-amber-600 dark:text-amber-400">, {replaceSkipped}개 건너뜀(이름 충돌·빈 이름 등)</span>
         )}
         {replaceNotice && (
           <div className="text-xs text-amber-600 dark:text-amber-400 font-normal mt-0.5">{replaceNotice}</div>

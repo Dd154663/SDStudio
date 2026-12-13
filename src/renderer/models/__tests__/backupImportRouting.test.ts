@@ -470,7 +470,7 @@ describe('C. 전체 백업 복원 결과', () => {
     const t = lastText();
     expect(t.split('\n')[0]).toBe('1/3개 프로젝트와 설정을 불러왔습니다.');
     expect(t).toContain('(1개 덮어씀)'); // B 만
-    expect(t).toContain('덮어쓰려다 가져오지 못한 프로젝트: 「A」 — 기존 프로젝트는 이미 지워졌습니다.');
+    expect(t).toContain('덮어쓰려다 가져오지 못한 프로젝트: 「A」. 기존 프로젝트는 이미 지워졌습니다.');
     expect(t).toContain('가져오지 못한 프로젝트: 「C」');
     // 순서는 그대로(지운 뒤 가져오기) — A 는 목록에서 사라짐
     expect(mockProjects).toEqual(['B']);

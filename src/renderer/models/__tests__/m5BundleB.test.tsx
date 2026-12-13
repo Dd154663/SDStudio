@@ -111,7 +111,7 @@ describe('P8 폴더 일괄 「직접 설정」 = 직접 내보내기 폼(scope f
     const target = container.querySelector('[data-export-folder-target] select') as HTMLSelectElement;
     expect(target).not.toBeNull();
     expect(Array.from(target.options).map((o) => o.value)).toEqual(['scene', 'inpaint', 'both']);
-    expect(Array.from(target.options).map((o) => o.textContent)).toEqual(['생성 씬 — 기본', '변형 씬', '생성 씬 + 변형 씬']);
+    expect(Array.from(target.options).map((o) => o.textContent)).toEqual(['생성 씬(기본)', '변형 씬', '생성 씬 + 변형 씬']);
     expect(target.value).toBe('scene');
     expect(container.textContent).toContain('변형 씬 이미지는 프로젝트 폴더 안 「변형」 폴더에 따로 담깁니다.');
     // 첫 칸 = 대상, 그다음 이미지 범위

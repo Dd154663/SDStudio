@@ -188,7 +188,7 @@ describe('D11 경고 창(needsBoostWarning)·문구', () => {
   });
   test('참여 후보 미리보기: 이름만, 실행 시 판정 명시', () => {
     expect(boostParticipantPreviewText({ activeName: '메인', names: ['서브', '서브2'] })).toBe(
-      '참여 후보: 현재 계정(메인) + 서브, 서브2 — 실제 참여는 생성을 시작할 때 참여 범위와 할당량으로 판정합니다.',
+      '참여 후보: 현재 계정(메인) + 서브, 서브2. 실제 참여는 생성을 시작할 때 참여 범위와 할당량으로 판정합니다.',
     );
     expect(boostParticipantPreviewText({ names: ['서브'] })).toContain('현재 로그인 계정 + 서브');
     expect(boostParticipantPreviewText({ activeName: '메인', names: [] })).toContain('다른 저장 토큰이 없습니다');

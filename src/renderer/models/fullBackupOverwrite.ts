@@ -19,7 +19,7 @@ export const FULL_BACKUP_OVERWRITE_TEXT = {
   blockedReason: '다른 창에서 열려 있거나 불러오지 못해 덮어쓰지 않았습니다',
   blockedCount: (n: number) => `${n}개 덮어쓰지 못함`,
   blockedDetail: (names: readonly string[]) =>
-    `덮어쓰지 못한 프로젝트: ${names.map((n) => `「${n}」`).join(', ')}\n— ${FULL_BACKUP_OVERWRITE_TEXT.blockedReason}. 기존 프로젝트는 그대로이거나 휴지통에 있습니다.`,
+    `덮어쓰지 못한 프로젝트: ${names.map((n) => `「${n}」`).join(', ')}\n사유: ${FULL_BACKUP_OVERWRITE_TEXT.blockedReason}. 기존 프로젝트는 그대로이거나 휴지통에 있습니다.`,
 } as const;
 
 export interface FullBackupOverwriteDeps {
@@ -52,12 +52,12 @@ export async function clearForFullBackupOverwrite(
     deps.beforeRemove?.(name);
     await deps.remove(name);
   } catch (e) {
-    log('덮어쓰기용 기존 프로젝트 제거 실패 — 덮어쓰지 않음:', name, e);
+    log('덮어쓰기용 기존 프로젝트 제거 실패(덮어쓰지 않음):', name, e);
     return { kind: 'blocked', cause: 'remove-threw' };
   }
   if (deps.listNames().includes(name)) {
     log(
-      '덮어쓰기용 기존 프로젝트가 삭제되지 않음(다른 창 잠금 등) — 덮어쓰지 않음:',
+      '덮어쓰기용 기존 프로젝트가 삭제되지 않음(다른 창 잠금 등). 덮어쓰지 않음:',
       name,
       undefined,
     );

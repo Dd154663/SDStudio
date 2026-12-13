@@ -81,7 +81,7 @@ export const StorageDiagnosticsSection = observer(() => {
         next.push({
           label: '모든 파일 접근 권한',
           status: 'warn',
-          detail: '미허용 — 기존 파일이 시스템에 의해 숨겨질 수 있습니다',
+          detail: '미허용(기존 파일이 시스템에 의해 숨겨질 수 있습니다)',
         });
       }
     } catch {
@@ -102,7 +102,7 @@ export const StorageDiagnosticsSection = observer(() => {
           status: markerVisible ? 'ok' : 'warn',
           detail: markerVisible
             ? '통합 구조(workspace) · 버전 파일(storage_version.json) 정상'
-            : '통합 구조인데 버전 파일(storage_version.json)이 보이지 않음 — 파일 숨김 의심',
+            : '통합 구조인데 버전 파일(storage_version.json)이 보이지 않음(파일 숨김 의심)',
         });
       } else {
         next.push({
@@ -239,10 +239,10 @@ export const StorageDiagnosticsSection = observer(() => {
           label: '프로젝트 인식',
           status: fuseHidden || brokenNext.length > 0 ? 'warn' : 'ok',
           detail: fuseHidden
-            ? `프로젝트 폴더 ${dirs.length}개 중 정보 파일(meta.json)이 보이는 폴더가 ${metaVisible}개뿐 — 파일 숨김 의심`
+            ? `프로젝트 폴더 ${dirs.length}개 중 정보 파일(meta.json)이 보이는 폴더가 ${metaVisible}개뿐(파일 숨김 의심)`
             : brokenNext.length > 0
               ? `프로젝트 폴더 ${dirs.length}개 · 정상 ${active}개 · 미인식 ${brokenNext.length}개${trashed > 0 ? ` · 휴지통 ${trashed}개` : ''}${internalBroken > 0 ? ` · 내부용 잔재 ${internalBroken}개` : ''}`
-              : `프로젝트 폴더 ${dirs.length}개 · 정상 인식 ${active}개 · 화면 표시 ${visibleCount}개${hiddenCount > 0 ? ` (내부용 ${hiddenCount}개 제외)` : ''}${trashed > 0 ? ` · 휴지통 ${trashed}개` : ''}${internalBroken > 0 ? ` · 내부용 잔재 ${internalBroken}개` : ''} — 정상`,
+              : `프로젝트 폴더 ${dirs.length}개 · 정상 인식 ${active}개 · 화면 표시 ${visibleCount}개${hiddenCount > 0 ? ` (내부용 ${hiddenCount}개 제외)` : ''}${trashed > 0 ? ` · 휴지통 ${trashed}개` : ''}${internalBroken > 0 ? ` · 내부용 잔재 ${internalBroken}개` : ''}. 정상`,
         });
       } else {
         const recognized = recognizedAll.length;
@@ -262,7 +262,7 @@ export const StorageDiagnosticsSection = observer(() => {
           label: '프로젝트 인식',
           status: suspicious ? 'warn' : 'ok',
           detail: suspicious
-            ? `프로젝트 파일이 0개인데 결과물 폴더가 ${outsDirs}개 존재 — 파일 숨김 의심`
+            ? `프로젝트 파일이 0개인데 결과물 폴더가 ${outsDirs}개 존재(파일 숨김 의심)`
             : `프로젝트 파일 ${jsons.length}개 · 앱 인식 ${recognized}개`,
         });
       }
@@ -387,7 +387,7 @@ export const StorageDiagnosticsSection = observer(() => {
                 ⚠️ 이상 징후가 있습니다. 파일이 삭제된 것이 아니라 안드로이드
                 보안 정책이 기존 파일을 숨기고 있을 가능성이 큽니다. &ldquo;모든
                 파일 접근&rdquo;을 허용한 뒤 앱을 완전히 종료하고 다시 실행해
-                주세요 — 데이터가 그대로 표시됩니다.
+                주세요. 데이터가 그대로 표시됩니다.
               </div>
             ) : broken.length > 0 ? (
               <div className="mt-1 px-2.5 py-2 rounded-md text-xs text-amber-600 dark:text-amber-400 border border-amber-400/40">
@@ -401,7 +401,7 @@ export const StorageDiagnosticsSection = observer(() => {
             )
           ) : (
             <div className="mt-1 px-2.5 py-2 rounded-md text-xs text-green-600 dark:text-green-400 border border-green-500/40">
-              ✅ 이상 없음 — 권한과 데이터 인식이 정상입니다.
+              ✅ 이상 없음: 권한과 데이터 인식이 정상입니다.
             </div>
           )}
           {permissionWarn && (

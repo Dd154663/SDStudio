@@ -3168,7 +3168,7 @@ const QueueControl = observer(
       ),
       // 작가 태그 artist: 접두 전환(2026-09-26): 긍정 프롬프트 칸 전체, 구획마다 있으면 떼고 없는 작가(태그 DB)엔 붙임. 확인창 뒤 적용.
       'artist-prefix-toggle': (
-        <Tooltip content="긍정 프롬프트의 작가 태그 artist: 접두 전환 — 있으면 제거, 없으면 추가(태그 DB 기준)">
+        <Tooltip content="긍정 프롬프트의 작가 태그 artist: 접두 전환(있으면 제거, 없으면 추가. 태그 DB 기준)">
           <button
             className={`round-button${iconMode ? ' icon-only' : ''} back-gray`}
             onClick={() => applyArtistPrefixBatch(curSession)}

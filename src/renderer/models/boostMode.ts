@@ -487,9 +487,9 @@ export function boostParticipantPreviewText(preview: {
 }): string {
   const head = preview.activeName ? `현재 계정(${preview.activeName})` : '현재 로그인 계정';
   if (preview.names.length === 0) {
-    return `참여 후보: ${head}만 — 함께 생성할 다른 저장 토큰이 없습니다.`;
+    return `참여 후보: ${head}만. 함께 생성할 다른 저장 토큰이 없습니다.`;
   }
-  return `참여 후보: ${head} + ${preview.names.join(', ')} — 실제 참여는 생성을 시작할 때 참여 범위와 할당량으로 판정합니다.`;
+  return `참여 후보: ${head} + ${preview.names.join(', ')}. 실제 참여는 생성을 시작할 때 참여 범위와 할당량으로 판정합니다.`;
 }
 
 // ─── 문구 ───
@@ -522,7 +522,7 @@ export const BOOST_TEXT = {
   sharesCancelled: (name: string, count: number) => `${name}: 이 계정 몫 ${count}장 취소`,
   /** 다중 계정에서 장 하나만 건너뛰었을 때 원 창(보조 창) 안내. */
   delegatedImageSkipped: (sceneName: string) =>
-    `생성 실패(재시도 초과) — 이 장만 건너뛰고 계속합니다: ${sceneName}`,
+    `생성 실패(재시도 초과). 이 장만 건너뛰고 계속합니다: ${sceneName}`,
 
   // ── 설정 화면·경고 창(B3) ──
   settingsTitle: '부스트 모드',

@@ -288,7 +288,7 @@ export const CharacterReferenceEditor = observer(({ disabled }: CharacterReferen
                     <div className="flex gap-2 items-center min-w-0">
                       {isPresetActive && reference.fromPreset ? (
                         <Tooltip
-                          content={`"${reference.fromPreset}" 프리셋 해제 — 연결된 캐릭터 프롬프트/바이브 함께 제거`}
+                          content={`"${reference.fromPreset}" 프리셋 해제(연결된 캐릭터 프롬프트·바이브 함께 제거)`}
                         >
                           <button
                             className="round-button back-gray h-8 px-3 text-xs max-w-full truncate"

@@ -44,7 +44,7 @@ export type MainSamplingRead =
 export const VARIANT_SAMPLING_TEXT = {
   notice: '샘플링·모델 설정은 메인 사전 세팅을 따릅니다',
   fallbackWarn: (reason: string) =>
-    `[변형 씬 샘플링] 메인 사전 세팅을 읽지 못해 씬 프리셋 값을 사용합니다 — ${reason}`,
+    `[변형 씬 샘플링] 메인 사전 세팅을 읽지 못해 씬 프리셋 값을 사용합니다: ${reason}`,
 } as const;
 
 const hasValue = (v: unknown) => v !== undefined && v !== null;

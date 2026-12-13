@@ -598,11 +598,11 @@ describe('재시도 횟수·연속 실패 문구(T4)', () => {
     expect(NAI_MAX_TRIES).toBe(10);
     expect(CONSECUTIVE_FAILURE_STOP).toBe(3);
     expect(TASK_FAILURE_TEXT.attempt(3, NAI_MAX_TRIES)).toBe(' [3/10]');
-    expect(TASK_FAILURE_TEXT.retriesExhausted(NAI_MAX_TRIES)).toBe('10회 재시도 실패 - 건너뜀');
+    expect(TASK_FAILURE_TEXT.retriesExhausted(NAI_MAX_TRIES)).toBe('10회 재시도 실패(건너뜀)');
     expect(TASK_FAILURE_TEXT.consecutiveStop('서버 오류')).toBe(
       '작업 3개가 연속으로 실패해 예약을 중지했습니다.\n마지막 오류: 서버 오류\n서버 상태를 확인한 뒤 다시 시작해 주세요.',
     );
-    expect(TASK_FAILURE_TEXT.outerTimeoutAbort(7)).toBe('요청 시간 초과 — 진행 중 요청 취소 요청(ID 7)');
+    expect(TASK_FAILURE_TEXT.outerTimeoutAbort(7)).toBe('요청 시간 초과: 진행 중인 요청을 취소합니다(ID 7)');
   });
 
   test('토스트 종류: 409 안내는 info, 업스케일 타임아웃 안내는 error', () => {

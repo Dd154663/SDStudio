@@ -508,7 +508,7 @@ export function parseCustomResolution(
 }
 
 export function customResolutionAdjustedText(width: number, height: number): string {
-  return `64px 배수로 보정되었습니다 — ${width}x${height}`;
+  return `64px 배수로 보정되었습니다(${width}x${height})`;
 }
 
 function parsePositiveInt(v: string | number | null | undefined): number | null {

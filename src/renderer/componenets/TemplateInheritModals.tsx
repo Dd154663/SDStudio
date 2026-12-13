@@ -182,7 +182,7 @@ export const FolderTemplateModal = observer(
       // 일괄 생성 실행 중엔 닫지 않는다 — 진행률·취소 수단 유실 방지 (배치 R3)
       if (batchRunning) {
         appState.pushMessage(
-          '일괄 생성이 진행 중입니다 — [취소] 버튼으로 중단한 뒤 닫을 수 있습니다.',
+          '일괄 생성이 진행 중입니다. [취소] 버튼으로 중단한 뒤 닫을 수 있습니다.',
         );
         return;
       }
@@ -325,7 +325,7 @@ export const FolderTemplateModal = observer(
         onClose={handleClose}
         title={
           <span className="inline-flex items-center gap-1.5">
-            {`폴더 기본 템플릿 — ${folder}`}
+            {`폴더 기본 템플릿: ${folder}`}
             {/* 2026-11-20 그룹 1-b: 2줄 툴팁 → 누르면 열리는 짧은 패널(문구 = models/helpPanelTexts.ts) */}
             <HelpPanelButton data={FOLDER_TEMPLATE_HELP} width={400} />
           </span>
@@ -433,7 +433,7 @@ export const ReapplyTemplateModal = observer(
       <ModalOverlay
         isOpen={isOpen}
         onClose={onClose}
-        title={`템플릿 적용 — ${target}`}
+        title={`템플릿 적용: ${target}`}
         size="s"
         // 2026-11-12 오버레이 묶음 A: 바닥줄 [적용][취소]([확인][취소] 순서, 규격은 내보내기 프리셋 관리와 같다).
         // [취소] = 닫기(onClose 그대로 — 미저장 가드 없음). 템플릿이 하나도 없으면 고를 것이 없어 [닫기] 하나.

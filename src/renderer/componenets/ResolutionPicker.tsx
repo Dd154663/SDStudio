@@ -171,7 +171,7 @@ export const ResolutionPicker = ({
                 </button>
               </div>
               <div className="text-[11px] text-muted mt-1 px-0.5">
-                직접 입력 — 64px 배수로 자동 보정
+                직접 입력(64px 배수로 자동 보정)
               </div>
             </div>
           </div>

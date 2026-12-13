@@ -42,7 +42,7 @@ export const AGENT_QUEUE_HOLD_TEXT = {
   addLabel: '예약에 넣기',
   dropLabel: '버리기',
   badge: (images: number) => `승인 대기 ${images}장`,
-  badgeAria: (images: number) => `에이전트 예약 승인 대기 ${images}장 — 눌러서 넣거나 버리기`,
+  badgeAria: (images: number) => `에이전트 예약 승인 대기 ${images}장(눌러서 넣거나 버리기)`,
   dialog: (v: AgentQueueHoldView) =>
     [
       `에이전트가 예약 ${v.images}장을 요청했습니다.`,

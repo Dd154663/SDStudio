@@ -163,7 +163,7 @@ export const WORKER_POOL_TEXT = {
   longBreak: (name: string, ms: number) =>
     `${name}: 긴 휴식 ${Math.round(ms / 1000)}초(다른 계정은 계속)`,
   /** 다중 워커에서 한 장만 건너뛸 때(로그). */
-  imageSkipped: (numTries: number) => `${numTries}회 재시도 실패 - 이 장만 건너뜀`,
+  imageSkipped: (numTries: number) => `${numTries}회 재시도 실패(이 장만 건너뜀)`,
   /** 기본 계정만 처리할 수 있는 작업(증강·업스케일·바이브 인코딩 등)을 다른 계정이 넘길 때(로그). */
   declined: '기본 계정 전용 처리가 필요해 기본 계정에 넘김',
   /** 처리할 수 있는 워커가 없어 남은 작업이 있을 때(로그). */

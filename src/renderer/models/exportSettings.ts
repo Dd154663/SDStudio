@@ -59,7 +59,7 @@ export type FolderExportTarget = 'scene' | 'inpaint' | 'both';
 export const DEFAULT_FOLDER_EXPORT_TARGET: FolderExportTarget = 'scene';
 
 export const FOLDER_EXPORT_TARGET_OPTIONS: readonly { value: FolderExportTarget; label: string }[] = [
-  { value: 'scene', label: '생성 씬 — 기본' },
+  { value: 'scene', label: '생성 씬(기본)' },
   { value: 'inpaint', label: '변형 씬' },
   { value: 'both', label: '생성 씬 + 변형 씬' },
 ];

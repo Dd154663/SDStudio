@@ -119,7 +119,7 @@ export function callbackPage(ok: boolean): string {
   const color = ok ? '#15803d' : '#b91c1c';
   return (
     '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
-    `<meta name="viewport" content="width=device-width,initial-scale=1"><title>SDStudio — ${title}</title></head>` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1"><title>SDStudio · ${title}</title></head>` +
     '<body style="margin:0;font-family:system-ui,-apple-system,\'Segoe UI\',\'Malgun Gothic\',sans-serif;background:#f8fafc;color:#0f172a">' +
     '<div style="max-width:32rem;margin:15vh auto;padding:2rem;border-radius:12px;background:#fff;border:1px solid #e2e8f0">' +
     `<h1 style="margin:0 0 .75rem;font-size:1.25rem;color:${color}">${title}</h1>` +

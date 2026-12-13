@@ -482,9 +482,9 @@ export const TASK_FAILURE_TEXT = {
   /** 시도 번호 꼬리표 「 [3/10]」. */
   attempt: (index: number, numTries: number) => ` [${index}/${numTries}]`,
   /** 재시도 대기 꼬리표 「 - 30초 대기 후 재시도」. */
-  waitSuffix: (ms: number) => ` - ${Math.round(ms / 1000)}초 대기 후 재시도`,
+  waitSuffix: (ms: number) => `, ${Math.round(ms / 1000)}초 대기 후 재시도`,
   /** 재시도를 다 써서 작업을 건너뛸 때의 로그. */
-  retriesExhausted: (numTries: number) => `${numTries}회 재시도 실패 - 건너뜀`,
+  retriesExhausted: (numTries: number) => `${numTries}회 재시도 실패(건너뜀)`,
   /** 같은 상황의 진행 바 오류 문구. */
   retriesExhaustedShort: '재시도 초과로 건너뜀',
   /** 연속 실패 정지 확인 창(닫히지 않는 yes-only). */
@@ -506,7 +506,7 @@ export const TASK_FAILURE_TEXT = {
     '결과는 NovelAI 사이트에서 확인해 주세요.',
   /** 큐 바깥 타임아웃이 시도를 abort 할 때의 로그(PC fetch abort·Android FetchService.cancel). */
   outerTimeoutAbort: (attempt: number) =>
-    `요청 시간 초과 — 진행 중 요청 취소 요청(ID ${attempt})`,
+    `요청 시간 초과: 진행 중인 요청을 취소합니다(ID ${attempt})`,
 };
 
 /**

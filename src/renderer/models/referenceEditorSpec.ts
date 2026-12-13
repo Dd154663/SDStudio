@@ -88,7 +88,7 @@ export function referenceLockText(reason: 'v4' | 'v5-medium' | undefined): {
       label,
       thumbnail: 'V5M 미지원',
       inline: '(V5M 미지원)',
-      tooltip: `${label} — ${REFERENCE_EDITOR_TEXT.v5MediumHint}`,
+      tooltip: `${label}: ${REFERENCE_EDITOR_TEXT.v5MediumHint}`,
     };
   }
   const label = '캐릭터 레퍼런스 (V4 모델 미지원)';

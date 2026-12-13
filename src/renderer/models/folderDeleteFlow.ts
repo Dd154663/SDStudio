@@ -173,7 +173,7 @@ export async function runFolderDeleteWithProjects(
           // 아래 확인에서 처리
         }
         if (deps.folderOf(name) !== origFolder) {
-          reason += ' — 원래 폴더로 되돌리지 못해 미분류에 있습니다';
+          reason += '. 원래 폴더로 되돌리지 못해 미분류에 있습니다';
         }
       }
       failed.push({ name, reason });

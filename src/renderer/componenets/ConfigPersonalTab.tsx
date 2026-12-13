@@ -48,7 +48,7 @@ const PersonalTab = ({
                 }
                 style={{ fontFamily: f.family }}
               >
-                {f.name} — 가나다 123
+                {f.name}(가나다 123)
               </button>
             );
           })}

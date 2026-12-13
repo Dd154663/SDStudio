@@ -264,7 +264,7 @@ describe('템플릿 관리(xl) — PC 두 열', () => {
     expect(right.className).toContain(COL);
     expect(left.querySelector('[data-template-prompt-box="front"]')).not.toBeNull();
     expect(left.textContent).toContain('조합마다 자식 프로젝트');
-    for (const h of ['대상 폴더 — 새로 생성', '캐릭터 축', '씬 축', '미리보기']) {
+    for (const h of ['대상 폴더(새로 생성)', '캐릭터 축', '씬 축', '미리보기']) {
       expect(right.textContent).toContain(h);
     }
     expect(right.querySelector('[data-template-prompt-box]')).toBeNull();
@@ -337,7 +337,7 @@ describe('폴더 기본 템플릿(l) — 같은 두 열', () => {
     await click(tabButton('일괄 생성'));
     const right = q('[data-batch-col="right"]')!;
     expect(right.textContent).toContain('캐릭터 축');
-    expect(right.textContent).not.toContain('대상 폴더 — 새로 생성');
+    expect(right.textContent).not.toContain('대상 폴더(새로 생성)');
     expect(q('[data-batch-col="left"] [data-template-prompt-box="front"]')).not.toBeNull();
   });
 });

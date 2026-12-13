@@ -884,7 +884,7 @@ const TemplateWorkflowBody = observer(
               </div>
               {entry.characterPresets.length === 0 && (
                 <div className="text-xs text-faint">
-                  없음 — 직접 만들거나 복사해 오면 새 프로젝트에 캐릭터
+                  없음. 직접 만들거나 복사해 오면 새 프로젝트에 캐릭터
                   프리셋(바이브·레퍼런스 포함)이 선적용됩니다.
                 </div>
               )}
@@ -952,7 +952,7 @@ const TemplateWorkflowBody = observer(
               </div>
               {(entry.preset?.characterPrompts?.length ?? 0) === 0 && (
                 <div className="text-xs text-faint">
-                  없음 — 멀티 캐릭터 프롬프트를 미리 세팅하면 새 프로젝트의
+                  없음. 멀티 캐릭터 프롬프트를 미리 세팅하면 새 프로젝트의
                   프리셋에 그대로 적용됩니다.
                 </div>
               )}
@@ -1386,7 +1386,7 @@ const TemplateWorkflowBody = observer(
               </div>
               {entry.scenes.length === 0 ? (
                 <div className="text-xs text-faint">
-                  없음 — 새 프로젝트는 빈 씬 1개로 시작합니다. 복사해 오기 = 선택한
+                  없음. 새 프로젝트는 빈 씬 1개로 시작합니다. 복사해 오기 = 선택한
                   프로젝트/씬 프리셋의 씬 전체로 교체.
                 </div>
               ) : (
@@ -1549,7 +1549,7 @@ export function useTemplateWorkflowPanel(
   const selectTab = (key: TemplateWorkflowTab) => {
     if (batchRunning) {
       appState.pushMessage(
-        '일괄 생성이 진행 중입니다 — 완료 후 전환할 수 있습니다.',
+        '일괄 생성이 진행 중입니다. 완료 후 전환할 수 있습니다.',
       );
       return;
     }
@@ -1646,7 +1646,7 @@ export function useTemplateWorkflowPanel(
     } else if (c?.result && !c.running) {
       footerStart = (
         <span className="text-sm text-default" data-batch-status="done">
-          완료 — 성공 {c.result.created.length}개
+          완료: 성공 {c.result.created.length}개
           {c.result.failed.length > 0 && (
             <span className="text-red-500 dark:text-red-400">
               {' '}
@@ -1690,7 +1690,7 @@ export const TemplateManagerModal = observer(
     const guardedClose = () => {
       if (batchRunning) {
         appState.pushMessage(
-          '일괄 생성이 진행 중입니다 — [취소] 버튼으로 중단한 뒤 닫을 수 있습니다.',
+          '일괄 생성이 진행 중입니다. [취소] 버튼으로 중단한 뒤 닫을 수 있습니다.',
         );
         return;
       }
@@ -1798,7 +1798,7 @@ export const TemplateManagerModal = observer(
     // 템플릿을 도중에 바꾸거나 지우는 사고 방지 (배치 R3)
     const listLocked = charEditing || batchRunning;
     const lockedMessage = batchRunning
-      ? '일괄 생성이 진행 중입니다 — 완료 후 바꿀 수 있습니다.'
+      ? '일괄 생성이 진행 중입니다. 완료 후 바꿀 수 있습니다.'
       : '편집을 먼저 끝내세요';
 
     // 백업/복원 — 편집 중·실행 중엔 숨긴다(종전 상단 줄과 같은 조건)

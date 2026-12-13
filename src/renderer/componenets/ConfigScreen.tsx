@@ -484,7 +484,7 @@ const LoginTab = ({
           <div className={multiTokenAutoRotate ? 'space-y-3' : 'space-y-3 opacity-50'}>
             <div>
               <label className="block text-xs text-body mb-1">
-                경고 임계값 — {multiTokenRotateWarning}% 이하에서 전환 시도
+                경고 임계값: {multiTokenRotateWarning}% 이하에서 전환 시도
               </label>
               <input
                 type="range"
@@ -499,7 +499,7 @@ const LoginTab = ({
             </div>
             <div>
               <label className="block text-xs text-body mb-1">
-                사용 토큰 여유값 — {multiTokenRotateTarget}% 이상인 토큰만 사용
+                사용 토큰 여유값: {multiTokenRotateTarget}% 이상인 토큰만 사용
               </label>
               <input
                 type="range"
@@ -535,7 +535,7 @@ const LoginTab = ({
               </div>
               <div className={multiTokenBalanceRotate ? '' : 'opacity-50'}>
                 <label className="block text-xs text-body mb-1">
-                  균형 순회 여유 기준 — {multiTokenRotateBalance}% 이상
+                  균형 순회 여유 기준: {multiTokenRotateBalance}% 이상
                 </label>
                 <input
                   type="range"

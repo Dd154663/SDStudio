@@ -675,7 +675,7 @@ export const AppContextMenu = observer(() => {
       const ok = Math.max(0, totalImages - failed);
       appState.pushMessage(
         failed > 0
-          ? `${scenes.length}개 씬 이미지 ${batchResultLine(ok, failed)}장 — 실패한 이미지는 잠시 후 다시 시도해주세요.`
+          ? `${scenes.length}개 씬 이미지 ${batchResultLine(ok, failed)}장. 실패한 이미지는 잠시 후 다시 시도해 주세요.`
           : `${scenes.length}개 씬에서 ${ok}장의 이미지를 삭제했습니다.`,
       );
     };

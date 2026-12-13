@@ -41,7 +41,7 @@ export const TEMPLATE_STORE_TEXT = {
   hiddenReleased: (names: string[]) => {
     const shown = names.slice(0, 3).map((n) => `"${n}"`).join(', ');
     const more = names.length > 3 ? ` 외 ${names.length - 3}개` : '';
-    return `숨겨져 있던 프로젝트 ${names.length}개를 다시 표시했습니다 — ${shown}${more}`;
+    return `숨겨져 있던 프로젝트 ${names.length}개를 다시 표시했습니다(${shown}${more})`;
   },
 } as const;
 
@@ -1539,7 +1539,7 @@ export class TemplateService {
         `기존 씬을 휴지통으로 옮기지 못해 건너뜀 ${moveFailed.length}개(${moveFailed.slice(0, 5).join(', ')}${moveFailed.length > 5 ? ' 외' : ''})`,
       );
     }
-    appState.pushMessage(`씬 템플릿을 프로젝트로 복사했습니다 — ${parts.join(', ')}`);
+    appState.pushMessage(`씬 템플릿을 프로젝트로 복사했습니다(${parts.join(', ')})`);
     return { template: tplName, names: importedNames, added: addedScenes, trashed: trashedScenes };
   }
 

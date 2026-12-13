@@ -320,7 +320,7 @@ const ProjectRow = observer(
         {(queueRemain ?? 0) > 0 && (
           <Tooltip
             content={
-              queueRunning ? '생성 진행 중 — 남은 예약' : '생성 예약됨'
+              queueRunning ? '생성 진행 중(남은 예약)' : '생성 예약됨'
             }
           >
             <span

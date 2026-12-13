@@ -411,7 +411,7 @@ export const ArtistDetailModal = observer(({ artistId, onClose }: { artistId: st
                     {FAMILY_LABEL[f]}
                   </button>
                 ))}
-                {!selected.family && <span className="text-faint">미지정 — 메타데이터에서 못 읽음</span>}
+                {!selected.family && <span className="text-faint">미지정(메타데이터에서 읽지 못함)</span>}
               </div>
             )}
             {selected && (
@@ -473,7 +473,7 @@ export const ArtistDetailModal = observer(({ artistId, onClose }: { artistId: st
             </div>
             <div className="flex flex-wrap gap-1.5">
               {artistLibraryService.tagPresets.length === 0 && (
-                <span className="text-xs text-faint">프리셋 없음 — "관리"에서 추가</span>
+                <span className="text-xs text-faint">프리셋 없음("관리"에서 추가)</span>
               )}
               {artistLibraryService.tagPresets.map((t) => {
                 const has = artist.tags.includes(t);

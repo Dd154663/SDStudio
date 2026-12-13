@@ -511,7 +511,7 @@ const MigrationDiagSection = () => {
       <p className="text-sm text-body">
         {diag.layout === 'workspace'
           ? '통합 구조(workspace) 사용 중'
-          : '구 구조 사용 중 — 마이그레이션 미완료. 프로젝트 데이터가 여러 폴더에 분산 저장되는 이전 방식으로 관리되고 있습니다.'}
+          : '구 구조 사용 중(마이그레이션 미완료). 프로젝트 데이터가 여러 폴더에 분산 저장되는 이전 방식으로 관리되고 있습니다.'}
       </p>
       {diag.marker && diag.marker.migratedAt > 0 && (
         <p className="text-xs text-faint mt-1">
@@ -751,13 +751,13 @@ const SystemTab = ({
               className="btn-link cursor-pointer"
               onClick={() => backend.openWebPage('https://github.com/Dd154663/SDStudio')}
             >
-              GitHub — Dd154663/SDStudio
+              GitHub: Dd154663/SDStudio
             </a>
             <a
               className="btn-link cursor-pointer"
               onClick={() => backend.openWebPage('https://github.com/sunho/SDStudio')}
             >
-              원작 — sunho/SDStudio
+              원작: sunho/SDStudio
             </a>
           </div>
           <button
