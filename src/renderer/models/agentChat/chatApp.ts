@@ -1,16 +1,17 @@
-// 앱 안 대화 — 실제 앱에 붙인 대화 한 개와 임시 대화 창의 열림 상태(창 하나에 하나).
-// 대화 창은 임시 자리다(숨김 스위치 뒤). 대화상자 스택(appState.dialogs)에 올리지 않는다 —
+// 앱 안 대화 — 실제 앱에 붙인 대화 한 개와 두 화면(대화형 탭·위젯형 창)의 상태(창 하나에 하나).
+// 두 화면은 같은 대화를 본다. 위젯형 창은 대화상자 스택(appState.dialogs)에 올리지 않는다 —
 // 올리면 에이전트의 확인 창이 늘 「다른 창이 떠 있음」으로 막힌다.
 
-import { makeAutoObservable } from 'mobx';
+import { makeAutoObservable, runInAction } from 'mobx';
 import { backend } from '..';
 import { appState } from '../AppService';
 import { onAgentApplied } from '../agentActivityApp';
 import { flushSceneFieldEdit } from '../sceneFieldUndo';
 import type { Session } from '../types';
 import { undoService } from '../undoService';
-import type { AgentToolResult } from '../agent/agentEndpoint';
+import type { AgentToolImageContent, AgentToolResult } from '../agent/agentEndpoint';
 import type { AgentChatProfile, AgentChatState } from '../../../shared/agentChat';
+import type { AgentPermissionMode, AgentSettings } from '../../../shared/agentSettings';
 import { AgentChatSession } from './chatSession';
 import { buildTurnRequest, parseTurnResponse, userTextMessage } from './providers';
 import { buildInAppSystemPrompt } from './systemPrompt';
@@ -22,6 +23,27 @@ export function activeAgentChatProfile(state: AgentChatState | null): AgentChatP
 }
 
 let runner: InAppToolRunner | null = null;
+
+/** 도구 줄에 담는 작은 미리보기의 긴 변(px) */
+const TOOL_THUMB_PX = 160;
+
+/** 결과 그림 하나를 작은 JPEG 미리보기(data URL)로 줄인다. 그리지 못하면 null(미리보기 없이 간다). */
+async function toolImageThumb(image: AgentToolImageContent): Promise<string | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  const img = new Image();
+  img.src = `data:${image.mimeType};base64,${image.data}`;
+  await img.decode();
+  const longSide = Math.max(img.naturalWidth, img.naturalHeight);
+  if (!longSide) return null;
+  const scale = Math.min(1, TOOL_THUMB_PX / longSide);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.72);
+}
 
 export const agentChatSession = new AgentChatSession({
   activeProfile: async () => activeAgentChatProfile(await backend.agentChatState()),
@@ -58,14 +80,40 @@ export const agentChatSession = new AgentChatSession({
     undo: (session) => undoService.undo(session as Session | undefined),
     touch: () => undoService.version,
   },
+  thumbnail: toolImageThumb,
 });
 
 class AgentChatWindowState {
+  /** 위젯형 창이 열려 있다(「에이전트」 탭이 보이는 동안에는 열려 있어도 그리지 않는다) */
   open = false;
   minimized = false;
+  /** 「에이전트」 탭이 지금 보인다 */
+  tabActive = false;
+  /** 「에이전트」 탭을 여는 함수 — 탭이 있을 때만 App 이 넣는다(없으면 위젯의 「탭으로」를 내지 않는다) */
+  private tabOpener: (() => void) | null = null;
 
   constructor() {
     makeAutoObservable(this);
+  }
+
+  get canOpenTab(): boolean {
+    return this.tabOpener !== null;
+  }
+
+  setTabActive(value: boolean): void {
+    this.tabActive = value;
+  }
+
+  setTabOpener(opener: (() => void) | null): void {
+    this.tabOpener = opener;
+  }
+
+  /** 위젯을 닫고 「에이전트」 탭에서 이어 간다 */
+  toTab(): void {
+    const opener = this.tabOpener;
+    if (!opener) return;
+    this.open = false;
+    opener();
   }
 
   show(): void {
@@ -85,6 +133,90 @@ class AgentChatWindowState {
 }
 
 export const agentChatWindow = new AgentChatWindowState();
+
+/**
+ * 입력 칸 아래 줄이 보이는 것 — 프로필 목록·지금 쓰는 프로필과 에이전트 설정(권한 모드, 「생성 맡기기」).
+ * 값의 주인은 main 이다(환경설정 「에이전트」 탭과 같은 저장을 탄다). 여기서는 읽어 온 사본만 들고,
+ * 바꾸기는 프로필 고르기와 권한 모드까지만 한다 — 「생성 맡기기」는 경고 확인이 있는 환경설정에서만 바꾼다.
+ */
+class AgentChatControlsState {
+  profiles: AgentChatProfile[] = [];
+  activeId: string | null = null;
+  /** null = 아직 읽지 못했거나 설정 기능 없음(권한 모드 고르기를 내지 않는다) */
+  settings: AgentSettings | null = null;
+  busy = false;
+
+  constructor() {
+    makeAutoObservable(this);
+  }
+
+  /** 「생성 맡기기」가 실제로 통하는 상태인가(스위치가 켜져 있고 권한 모드가 「전체 허용」) */
+  get generationOn(): boolean {
+    return !!this.settings && this.settings.generationStart === true && this.settings.permissionMode === 'auto';
+  }
+
+  /** 지금 값을 다시 읽는다(환경설정에서 바꾼 것이 보이게). 읽지 못한 쪽은 전 값을 둔다. */
+  async refresh(): Promise<void> {
+    const [state, settings] = await Promise.all([
+      Promise.resolve()
+        .then(() => backend.agentChatState())
+        .catch(() => undefined),
+      Promise.resolve()
+        .then(() => backend.agentSettings())
+        .catch(() => undefined),
+    ]);
+    runInAction(() => {
+      if (state) {
+        this.profiles = state.profiles;
+        this.activeId = state.activeId;
+      }
+      if (settings !== undefined) this.settings = settings ?? null;
+    });
+  }
+
+  /** 쓸 프로필을 바꾼다. 실패하면 false(값은 그대로). */
+  async setActiveProfile(id: string): Promise<boolean> {
+    if (this.busy || id === this.activeId) return false;
+    this.busy = true;
+    try {
+      const next = await backend.agentChatSetActive(id);
+      if (!next) return false;
+      runInAction(() => {
+        this.profiles = next.profiles;
+        this.activeId = next.activeId;
+      });
+      return next.activeId === id;
+    } catch {
+      return false;
+    } finally {
+      runInAction(() => {
+        this.busy = false;
+      });
+    }
+  }
+
+  /** 권한 모드를 바꾼다. 실패하면 false(값은 그대로). */
+  async setPermissionMode(mode: AgentPermissionMode): Promise<boolean> {
+    if (this.busy || !this.settings || mode === this.settings.permissionMode) return false;
+    this.busy = true;
+    try {
+      const saved = await backend.agentSetSettings({ permissionMode: mode });
+      if (!saved) return false;
+      runInAction(() => {
+        this.settings = saved;
+      });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      runInAction(() => {
+        this.busy = false;
+      });
+    }
+  }
+}
+
+export const agentChatControls = new AgentChatControlsState();
 
 export type AgentChatPingResult = { ok: true; text: string } | { ok: false; message: string };
 

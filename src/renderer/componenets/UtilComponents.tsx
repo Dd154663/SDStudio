@@ -178,6 +178,11 @@ interface TabProps {
   onClick?: () => void;
   /** 모바일 하단 탭 바(mobileTabs='bottom')의 칸 라벨(약 5자). 없으면 label. */
   shortLabel?: string;
+  /**
+   * PC 탭 줄의 오른쪽 끝에 두는 것 — 이 탭이 열려 있을 때만 보인다. back = 바로 전에 보던 탭으로 돌아간다.
+   * (「에이전트」 탭의 「위젯으로 보기」, 2026-12-13)
+   */
+  lineEnd?: (ctx: { back: () => void }) => React.ReactNode;
 }
 
 interface TabComponentProps {
@@ -206,10 +211,15 @@ export const TabComponent: React.FC<TabComponentProps> = ({
   const [activeTab, setActiveTab] = useState(defaultActiveTab);
   const [toggleViewOpen, setToggleViewOpen] = useState(false);
 
+  // 바로 전에 보던 탭(lineEnd 의 back 이 돌아갈 곳)
+  const prevTab = useRef(defaultActiveTab);
+
   const handleTabClick = (index: number) => {
     tabs[index].onClick?.();
+    if (index !== activeTab) prevTab.current = activeTab;
     setActiveTab(index);
   };
+  const lineEnd = tabs[activeTab]?.lineEnd;
 
   useEffect(() => {
     setActiveTab(defaultActiveTab);
@@ -260,6 +270,11 @@ export const TabComponent: React.FC<TabComponentProps> = ({
             </button>
           ))}
         </div>
+        {lineEnd && (
+          <div className="hidden md:block flex-none" data-tab-line-end="">
+            {lineEnd({ back: () => handleTabClick(prevTab.current < tabs.length ? prevTab.current : 0) })}
+          </div>
+        )}
         <div className="flex md:hidden gap-1 w-full items-center">
           {v2 && (
             // 씬 탭이 [씬 검색+찾기][프롬프트조각]을 포털로 넣는 자리. 다른 탭에서는 비지만 폭은 그대로라

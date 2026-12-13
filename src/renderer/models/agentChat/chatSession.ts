@@ -27,11 +27,19 @@ import type {
   AgentChatRequest,
   AgentChatResponse,
 } from '../../../shared/agentChat';
-import type { AgentToolResult } from '../agent/agentEndpoint';
+import type { AgentToolImageContent, AgentToolResult } from '../agent/agentEndpoint';
 import { AgentChatCost, estimateAgentChatCost, resolveAgentChatPrice } from './cost';
 import type { ToolDef, TurnUsage } from './providers';
 import { stripThinkingBlocks, userTextMessage } from './providers';
 import { agentChatPromptMark } from './systemPrompt';
+import {
+  AGENT_TOOL_DETAIL_MAX,
+  AGENT_TOOL_TARGET_MAX,
+  AGENT_TOOL_THUMB_MAX,
+  agentToolArgsText,
+  agentToolTarget,
+  summarizeAgentToolResult,
+} from './toolDisplay';
 import { ChatTurnEvent, ChatTurnResult, DEFAULT_MAX_MODEL_CALLS, runChatTurn } from './turnLoop';
 import { runTurnUndo, turnUndoPlan, uniqueTurnUndoRefs } from './turnUndo';
 import type { TurnUndoDeps, TurnUndoPlan, TurnUndoRef } from './turnUndo';
@@ -40,7 +48,7 @@ export type ChatEntry =
   | { key: number; kind: 'user'; text: string }
   /** streaming = 아직 받는 중인 답(조각으로 그리는 줄 — 응답이 끝나면 전체 글로 확정, 버려지면 지운다) */
   | { key: number; kind: 'assistant'; text: string; streaming?: boolean }
-  | { key: number; kind: 'tool'; callId: string; name: string; state: 'running' | 'ok' | 'error' }
+  | ({ key: number; kind: 'tool'; callId: string; name: string; state: ChatToolState } & ChatToolDetail)
   /** transient = 저장하지 않는 알림(「저장된 대화를 열었습니다」 등 — 열 때마다 쌓이지 않게) */
   | { key: number; kind: 'notice'; tone: 'info' | 'error'; text: string; transient?: boolean }
   /**
@@ -48,6 +56,23 @@ export type ChatEntry =
    * 항목 자체(프로젝트 객체를 든다)는 관찰 상태 밖(AgentChatSession.turnRefs)에 둔다 — 관찰 사본이 되면 같은 객체인지 견줄 수 없다.
    */
   | { key: number; kind: 'turnUndo'; count: number; plain: number };
+
+/** 도구 줄의 상태. stopped = 사용자가 중지해 끝나지 못한 호출. */
+export type ChatToolState = 'running' | 'ok' | 'error' | 'stopped';
+
+/**
+ * 도구 줄의 상세(모두 선택 — 이 기능 전에 저장된 대화의 줄에는 없다). 글은 길이를 잘라 담는다(toolDisplay).
+ * flag: edit = 편집이 적용됨, preview = 미리보기만(바뀐 것 없음), held = 사용자의 승인을 기다리는 보류.
+ * thumbs = 결과 그림의 작은 미리보기(data URL) — 원본은 저장하지 않는다(제공자 메시지 기록에 따로 있다).
+ */
+export type ChatToolDetail = {
+  target?: string;
+  args?: string;
+  result?: string;
+  flag?: 'edit' | 'preview' | 'held';
+  imageCount?: number;
+  thumbs?: string[];
+};
 
 /** 호출 하나의 입력(새 입력 + 캐시 읽기 + 캐시 쓰기)이 이 값 이상이면 「새 대화」를 권한다(2026-12-13 사용자 결정 — 알림만). */
 export const AGENT_CHAT_LONG_INPUT_TOKENS = 150_000;
@@ -131,6 +156,8 @@ export interface AgentChatSessionDeps {
   store?: AgentChatConversationStore;
   /** 「이 답변의 편집 되돌리기」 — 없으면 그 줄을 만들지 않는다 */
   undo?: AgentChatUndoDeps;
+  /** 결과 그림 하나를 작은 미리보기(data URL)로 — 없거나 null 이면 미리보기를 담지 않는다 */
+  thumbnail?: (image: AgentToolImageContent) => Promise<string | null>;
   /** 테스트용 */
   runTurn?: typeof runChatTurn;
   now?: () => number;
@@ -142,7 +169,7 @@ export interface AgentChatSessionDeps {
 type SavedEntry =
   | { kind: 'user'; text: string }
   | { kind: 'assistant'; text: string }
-  | { kind: 'tool'; callId: string; name: string; state: 'ok' | 'error' }
+  | ({ kind: 'tool'; callId: string; name: string; state: 'ok' | 'error' | 'stopped' } & ChatToolDetail)
   | { kind: 'notice'; tone: 'info' | 'error'; text: string };
 
 export interface SavedAgentChat {
@@ -171,12 +198,41 @@ function savedEntryOf(e: any): SavedEntry | null {
   if (e.kind === 'user' && typeof e.text === 'string') return { kind: 'user', text: e.text };
   if (e.kind === 'assistant' && typeof e.text === 'string') return { kind: 'assistant', text: e.text };
   if (e.kind === 'tool' && typeof e.callId === 'string' && typeof e.name === 'string') {
-    return { kind: 'tool', callId: e.callId, name: e.name, state: e.state === 'ok' ? 'ok' : 'error' };
+    return {
+      kind: 'tool',
+      callId: e.callId,
+      name: e.name,
+      state: e.state === 'ok' ? 'ok' : e.state === 'stopped' ? 'stopped' : 'error',
+      ...savedToolDetailOf(e),
+    };
   }
   if (e.kind === 'notice' && typeof e.text === 'string') {
     return { kind: 'notice', tone: e.tone === 'error' ? 'error' : 'info', text: e.text };
   }
   return null;
+}
+
+const clipped = (v: unknown, max: number): string | undefined =>
+  typeof v === 'string' && v ? (v.length > max + 1 ? v.slice(0, max + 1) : v) : undefined;
+
+/** 도구 줄의 상세 — 모양이 맞는 칸만 옮긴다(없는 칸은 만들지 않는다). */
+function savedToolDetailOf(e: any): ChatToolDetail {
+  const target = clipped(e.target, AGENT_TOOL_TARGET_MAX);
+  const args = clipped(e.args, AGENT_TOOL_DETAIL_MAX);
+  const result = clipped(e.result, AGENT_TOOL_DETAIL_MAX);
+  const flag = e.flag === 'edit' || e.flag === 'preview' || e.flag === 'held' ? e.flag : undefined;
+  const imageCount = typeof e.imageCount === 'number' && e.imageCount > 0 ? Math.floor(e.imageCount) : undefined;
+  const thumbs = Array.isArray(e.thumbs)
+    ? e.thumbs.filter((t: unknown) => typeof t === 'string' && /^data:image\/[a-z0-9.+-]+;base64,/i.test(t)).slice(0, AGENT_TOOL_THUMB_MAX)
+    : [];
+  return {
+    ...(target ? { target } : {}),
+    ...(args ? { args } : {}),
+    ...(result ? { result } : {}),
+    ...(flag ? { flag } : {}),
+    ...(imageCount ? { imageCount } : {}),
+    ...(thumbs.length ? { thumbs } : {}),
+  };
 }
 
 /** 저장 본문 읽기 — 모양이 맞지 않으면 null(그 대화는 열지 않는다). */
@@ -293,6 +349,10 @@ export class AgentChatSession {
   private saveChain: Promise<void> = Promise.resolve();
   /** 편집 묶음 줄(key)마다의 되돌리기 항목 — 관찰하지 않는다 */
   private turnRefs = new Map<number, TurnUndoRef[]>();
+  /** 도구 호출(callId)마다의 결과 그림 원본 — 관찰하지 않고 저장하지 않는다(이 창이 떠 있는 동안만, 펼친 상세가 쓴다) */
+  private toolImages = new Map<string, AgentToolImageContent[]>();
+  /** 지금 도는 도구 호출이 고친 일의 수(줄의 「편집」 표시) */
+  private callEdits = 0;
 
   constructor(private readonly deps: AgentChatSessionDeps) {
     makeAutoObservable<
@@ -312,6 +372,8 @@ export class AgentChatSession {
       | 'saveFailedShown'
       | 'saveChain'
       | 'turnRefs'
+      | 'toolImages'
+      | 'callEdits'
     >(this, {
       epoch: false,
       messages: false,
@@ -328,6 +390,8 @@ export class AgentChatSession {
       saveFailedShown: false,
       saveChain: false,
       turnRefs: false,
+      toolImages: false,
+      callEdits: false,
     });
   }
 
@@ -376,6 +440,12 @@ export class AgentChatSession {
     this.pendingNotes = [];
     this.saveFailedShown = false;
     this.turnRefs.clear();
+    this.toolImages.clear();
+  }
+
+  /** 그 호출의 결과 그림 원본(이 창에서 받은 것만 — 저장된 대화를 다시 연 줄에는 없다). */
+  toolImagesOf(callId: string): readonly AgentToolImageContent[] {
+    return this.toolImages.get(callId) ?? [];
   }
 
   // ── 저장된 대화 ──
@@ -654,6 +724,7 @@ export class AgentChatSession {
     };
     const unsubscribe = this.deps.undo?.subscribe((e) => {
       if (!live() || toolDepth <= 0) return;
+      this.callEdits += 1;
       if (typeof e.undoEntryId === 'number' && (e.scope === 'workspace' || e.session)) {
         turnRefs.push({ scope: e.scope, ...(e.scope === 'project' ? { session: e.session } : {}), entryId: e.undoEntryId });
       } else {
@@ -788,7 +859,7 @@ export class AgentChatSession {
         this.progress = '';
         // 끝나지 못한 도구 줄·받다 만 답 줄이 남지 않게
         for (const entry of this.entries) {
-          if (entry.kind === 'tool' && entry.state === 'running') entry.state = 'error';
+          if (entry.kind === 'tool' && entry.state === 'running') entry.state = abort.signal.aborted ? 'stopped' : 'error';
         }
         this.dropStreaming();
         // 이 턴의 편집 묶음(중지·오류로 끝났어도 고친 것은 고친 것이다)
@@ -840,13 +911,36 @@ export class AgentChatSession {
           }
           break;
         }
-        case 'tool_call':
-          this.push({ kind: 'tool', callId: e.id, name: e.name || '?', state: 'running' });
+        case 'tool_call': {
+          const target = agentToolTarget(e.args);
+          const args = agentToolArgsText(e.args);
+          this.callEdits = 0;
+          this.push({
+            kind: 'tool',
+            callId: e.id,
+            name: e.name || '?',
+            state: 'running',
+            ...(target ? { target } : {}),
+            ...(args ? { args } : {}),
+          });
           this.progress = AGENT_CHAT_TEXT.runningTool(e.name || '?');
           break;
+        }
         case 'tool_result': {
           const entry = this.entries.find((x) => x.kind === 'tool' && x.callId === e.id);
-          if (entry && entry.kind === 'tool') entry.state = e.isError ? 'error' : 'ok';
+          if (!entry || entry.kind !== 'tool') break;
+          entry.state = e.isError ? 'error' : 'ok';
+          const summary = summarizeAgentToolResult(e.result);
+          if (summary.text) entry.result = summary.text;
+          const flag = summary.flag ?? (!e.isError && this.callEdits > 0 ? 'edit' : undefined);
+          if (flag) entry.flag = flag;
+          this.callEdits = 0;
+          if (summary.imageCount) {
+            entry.imageCount = summary.imageCount;
+            const images = (e.result?.content ?? []).filter((c): c is AgentToolImageContent => c?.type === 'image');
+            this.toolImages.set(e.id, images);
+            void this.makeThumbs(e.id, images);
+          }
           break;
         }
         case 'retry':
@@ -855,6 +949,31 @@ export class AgentChatSession {
         case 'usage':
           break;
       }
+    });
+  }
+
+  /** 결과 그림의 작은 미리보기를 만들어 그 줄에 담는다(만드는 동안 대화가 바뀌었으면 버린다). */
+  private async makeThumbs(callId: string, images: AgentToolImageContent[]): Promise<void> {
+    const make = this.deps.thumbnail;
+    if (!make || !images.length) return;
+    const epoch = this.epoch;
+    const thumbs: string[] = [];
+    for (const image of images.slice(0, AGENT_TOOL_THUMB_MAX)) {
+      let thumb: string | null = null;
+      try {
+        thumb = await make(image);
+      } catch {
+        thumb = null;
+      }
+      if (thumb) thumbs.push(thumb);
+    }
+    if (!thumbs.length || this.epoch !== epoch) return;
+    runInAction(() => {
+      const entry = this.entries.find((x) => x.kind === 'tool' && x.callId === callId);
+      if (!entry || entry.kind !== 'tool') return;
+      entry.thumbs = thumbs;
+      // 턴이 이미 끝나 저장된 뒤라면 미리보기가 든 채로 한 번 더 저장한다
+      if (!this.running) this.queueSave();
     });
   }
 

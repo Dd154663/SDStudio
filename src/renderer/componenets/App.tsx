@@ -25,7 +25,10 @@ import SceneQueuControl, { SceneCell } from './SceneQueueControl';
 import { SceneTrashView } from './TrashViews';
 import ArtistTagModal from './ArtistTagModal';
 import { QuickMenu } from './QuickMenu';
+import { AgentChatTab } from './AgentChatTab';
+import { AGENT_CHAT_HEAD_BTN, AGENT_CHAT_WINDOW_TEXT } from './AgentChatParts';
 import { AgentChatWindow } from './AgentChatWindow';
+import { agentChatWindow } from '../models/agentChat/chatApp';
 import BottomBar from './BottomBar';
 import { GenControlFloating } from './GenControlWidget';
 import EditModeShell from './EditModeShell';
@@ -56,7 +59,7 @@ import {
   FLOAT_VIEW_WIDE_ANCHOR_ID,
 } from './FloatView';
 import { observer, useObserver } from 'mobx-react-lite';
-import { FaGlobe, FaImages, FaPenFancy, FaPalette, FaBolt } from 'react-icons/fa';
+import { FaGlobe, FaImages, FaPenFancy, FaPalette, FaBolt, FaRobot } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { GlobalPresetTab, GlobalPresetPickerOverlay } from './GlobalPresetTab';
 import { ProjectTrashView } from './SessionSelect';
@@ -572,6 +575,23 @@ export const App = observer(() => {
     });
   }, []);
 
+  // 「에이전트」 탭(앱 안 대화의 대화형 화면 — PC 전용, 숨김 스위치 뒤): 상태 조회가 되는 앱에서만 탭을 끼운다.
+  // 맨 끝에 붙이므로 다른 탭의 순서와 탭 단축키(tab-N)의 뜻은 바뀌지 않는다.
+  const [agentChatTab, setAgentChatTab] = useState(false);
+  useEffect(() => {
+    if (isMobile) return;
+    let alive = true;
+    Promise.resolve()
+      .then(() => backend.agentChatState())
+      .then((s) => {
+        if (alive) setAgentChatTab(s !== null && s !== undefined);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // onClick: 퀵 메뉴 export 계열의 탭 문맥 추적(appState.curMainTab, D3) —
   // 단축키 탭 전환(tab-N)도 TabComponent 가 onClick 을 호출하므로 함께 갱신된다.
   const tabs = [
@@ -630,7 +650,40 @@ export const App = observer(() => {
         appState.curMainTab = 'other';
       },
     }] : []),
+    ...(!isMobile && agentChatTab ? [{
+      label: AGENT_CHAT_WINDOW_TEXT.tabLabel,
+      content: (isActive: boolean) => <AgentChatTab isActive={isActive} />,
+      emoji: <FaRobot />,
+      banToggle: true,
+      onClick: () => {
+        appState.curMainTab = 'other';
+      },
+      // 대화를 작은 창으로 띄우고 바로 전에 보던 탭으로 돌아간다
+      lineEnd: ({ back }: { back: () => void }) => (
+        <button
+          type="button"
+          className={AGENT_CHAT_HEAD_BTN}
+          title={AGENT_CHAT_WINDOW_TEXT.toWidgetTip}
+          onClick={() => {
+            agentChatWindow.show();
+            back();
+          }}
+          data-agent-chat-to-widget
+        >
+          {AGENT_CHAT_WINDOW_TEXT.toWidget}
+        </button>
+      ),
+    }] : []),
   ];
+  // 위젯의 「탭으로」가 「에이전트」 탭을 열 수 있게 여는 함수를 넘긴다(탭은 맨 끝 — 탭 전환은 단축키와 같은 길)
+  const agentChatTabNo = agentChatTab && appState.curSession ? tabs.length : 0;
+  useEffect(() => {
+    if (!agentChatTabNo) return;
+    agentChatWindow.setTabOpener(() => {
+      window.dispatchEvent(new CustomEvent('shortcut-action', { detail: { action: `tab-${agentChatTabNo}` } }));
+    });
+    return () => agentChatWindow.setTabOpener(null);
+  }, [agentChatTabNo]);
   // 세션 전환 시 메인 탭이 첫 탭(이미지생성)으로 리마운트되므로 문맥도 리셋
   useEffect(() => {
     appState.curMainTab = 'scene';

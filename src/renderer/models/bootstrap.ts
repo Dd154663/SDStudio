@@ -34,6 +34,7 @@ import { GLOBAL_LIBRARY_TRASH_CLEANUP_DELAY_MS } from './globalLibraryTrash';
 import { startAgentRuntime } from './agent/agentRuntime';
 import { installAgentStartConfirm } from './agentStartConfirm';
 import { installAgentRunNotice } from './agentRunNotice';
+import { installAgentChatRunCard } from './agentChatRunApp';
 import { expireProjectJsonTrashOnOpen } from './projectJsonTrashExpiry';
 
 // ── 명시적 부트 시퀀스 ──
@@ -178,6 +179,8 @@ export async function bootstrapApp(): Promise<void> {
   installAgentStartConfirm();
   // 에이전트가 시작한 생성이 한도·범위로 멈췄을 때의 토스트(시작 도구 묶음).
   installAgentRunNotice();
+  // 앱 안 대화의 생성 진행 카드 — 에이전트가 시작한 생성의 진행을 대화 안에 보인다(읽기와 「정지」뿐).
+  installAgentChatRunCard();
 
   // 생성 위임 브리지 (W6 P3, 데스크톱 멀티 윈도우): 이 창이 호스트인지 조회하고
   // 제출/실행/취소/완료/미러 IPC 를 연결한다. 모바일/단일 창은 backend 기본 구현이

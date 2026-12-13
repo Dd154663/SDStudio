@@ -32,7 +32,8 @@ export type ChatTurnEvent =
   /** 그 호출에서 흘려 보낸 조각을 버린다(재시도 직전·오류·취소·글이 빈 응답). 조각을 하나도 안 보냈으면 오지 않는다. */
   | { type: 'assistant_reset' }
   | { type: 'tool_call'; id: string; name: string; args: Record<string, unknown> }
-  | { type: 'tool_result'; id: string; name: string; isError: boolean }
+  /** result = 도구가 돌려준 것(화면이 요약·그림을 보이는 데 쓴다) */
+  | { type: 'tool_result'; id: string; name: string; isError: boolean; result?: AgentToolResult }
   | { type: 'retry'; attempt: number; delayMs: number; reason: string }
   | { type: 'usage'; usage: TurnUsage; total: TurnUsage };
 
@@ -262,7 +263,7 @@ export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnRes
           }
         }
         pending!.done.push({ call, result });
-        emit({ type: 'tool_result', id: call.id, name: call.name, isError: !!result.isError });
+        emit({ type: 'tool_result', id: call.id, name: call.name, isError: !!result.isError, result });
       }
       flushPending('not executed.');
     }
