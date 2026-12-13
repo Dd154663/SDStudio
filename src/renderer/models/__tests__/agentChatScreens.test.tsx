@@ -4,7 +4,7 @@
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
-import { AGENT_CHAT_DEFAULT_OPTIONS } from '../../../shared/agentChat';
+import { AGENT_CHAT_DEFAULT_INSTRUCTIONS, AGENT_CHAT_DEFAULT_OPTIONS } from '../../../shared/agentChat';
 import type { AgentChatState } from '../../../shared/agentChat';
 
 const mockBackend: any = {};
@@ -21,16 +21,27 @@ jest.mock('../agentChat/toolRunner', () => ({
   createInAppToolRunner: () => async () => ({ content: [] }),
   inAppToolDefs: () => [],
 }));
-jest.mock('../agentChat/systemPrompt', () => ({ buildInAppSystemPrompt: () => 'sys' }));
+jest.mock('../agentChat/systemPrompt', () => ({
+  buildInAppSystemPrompt: () => 'sys',
+  defaultInAppSystemPrompt: () => 'DEFAULT PROMPT',
+  defaultInAppSystemPromptMark: () => 'mark-default',
+  agentChatPromptMark: () => 'mark',
+}));
 
 import ConfigAgentChatSection, { AGENT_CHAT_SECTION_TEXT } from '../../componenets/ConfigAgentChatSection';
 import { AgentChatWindow, AGENT_CHAT_WINDOW_TEXT } from '../../componenets/AgentChatWindow';
+import { AGENT_CHAT_INSTRUCTIONS_TEXT } from '../../componenets/ConfigAgentChatInstructions';
 import { agentChatSession, agentChatWindow } from '../agentChat/chatApp';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const SECRET = 'mock-secret-key-123456';
-const EMPTY: AgentChatState = { profiles: [], activeId: null, keyStorage: 'encrypted' };
+const EMPTY: AgentChatState = {
+  profiles: [],
+  activeId: null,
+  keyStorage: 'encrypted',
+  instructions: AGENT_CHAT_DEFAULT_INSTRUCTIONS,
+};
 const ONE: AgentChatState = {
   profiles: [
     {
@@ -45,6 +56,7 @@ const ONE: AgentChatState = {
   ],
   activeId: 'p1',
   keyStorage: 'encrypted',
+  instructions: AGENT_CHAT_DEFAULT_INSTRUCTIONS,
 };
 
 let root: Root;
@@ -63,6 +75,11 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   for (const k of Object.keys(mockBackend)) delete mockBackend[k];
+  // 대화 저장은 기본 「기능 없음」 — 저장을 보는 테스트만 바꿔 끼운다
+  mockBackend.agentChatConversationList = jest.fn(async () => null);
+  mockBackend.agentChatConversationLoad = jest.fn(async () => null);
+  mockBackend.agentChatConversationSave = jest.fn(async () => ({ ok: false, reason: 'unavailable', message: '' }));
+  mockBackend.agentChatConversationDelete = jest.fn(async () => null);
   mockAppState.pushMessage = jest.fn();
   mockAppState.confirmAsync = jest.fn(async () => true);
 });
@@ -253,7 +270,151 @@ describe('환경설정 「API」 구획', () => {
   });
 });
 
+describe('환경설정 「지시문」 묶음', () => {
+  test('「추가 지시」를 저장하면 그 칸만 보낸다. 고급은 접혀 있고 경고와 「기본값으로 초기화」가 있다', async () => {
+    mockBackend.agentChatState = jest.fn(async () => ONE);
+    mockBackend.agentChatSaveInstructions = jest.fn(async (input: any) => ({
+      ...ONE,
+      instructions: { ...AGENT_CHAT_DEFAULT_INSTRUCTIONS, ...input },
+    }));
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    const extra = q('[data-agent-chat-extra-instructions]') as HTMLTextAreaElement;
+    expect(extra.value).toBe('');
+    expect((q('[data-agent-chat-extra-save]') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => Simulate.change(extra, { target: { value: '존댓말로 답해 주세요.' } } as any));
+    await act(async () => Simulate.click(q('[data-agent-chat-extra-save]')!));
+    await flush();
+    expect(mockBackend.agentChatSaveInstructions).toHaveBeenCalledWith({ extra: '존댓말로 답해 주세요.' });
+    expect(mockAppState.pushMessage).toHaveBeenCalledWith(AGENT_CHAT_INSTRUCTIONS_TEXT.saved, 'success');
+
+    const details = q('[data-agent-chat-custom-prompt]') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(q('[data-agent-chat-custom-warn]')!.textContent).toBe(AGENT_CHAT_INSTRUCTIONS_TEXT.advancedWarn);
+    expect(q('[data-agent-chat-custom-state]')!.getAttribute('data-agent-chat-custom-state')).toBe('default');
+    // 처음 값은 기본 안내문
+    expect((q('[data-agent-chat-custom-text]') as HTMLTextAreaElement).value).toBe('DEFAULT PROMPT');
+    expect(q('[data-agent-chat-custom-reset]')!.textContent).toBe(AGENT_CHAT_INSTRUCTIONS_TEXT.reset);
+  });
+
+  test('안내문을 고쳐 저장하면 기본 안내문의 지문을 함께 보내고, 초기화는 확인을 받은 뒤 custom 을 비운다', async () => {
+    let cur: AgentChatState = ONE;
+    mockBackend.agentChatState = jest.fn(async () => cur);
+    mockBackend.agentChatSaveInstructions = jest.fn(async (input: any) => {
+      cur = {
+        ...cur,
+        instructions: {
+          extra: cur.instructions.extra,
+          custom: input.custom ?? null,
+          customBase: input.custom ? input.customBase : '',
+        },
+      };
+      return cur;
+    });
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    const text = q('[data-agent-chat-custom-text]') as HTMLTextAreaElement;
+    await act(async () => Simulate.change(text, { target: { value: 'MY PROMPT' } } as any));
+    await act(async () => Simulate.click(q('[data-agent-chat-custom-save]')!));
+    await flush();
+    expect(mockBackend.agentChatSaveInstructions).toHaveBeenLastCalledWith({ custom: 'MY PROMPT', customBase: 'mark-default' });
+    expect(q('[data-agent-chat-custom-state]')!.getAttribute('data-agent-chat-custom-state')).toBe('custom');
+    expect(q('[data-agent-chat-custom-base-changed]')).toBeNull();
+
+    await act(async () => Simulate.click(q('[data-agent-chat-custom-reset]')!));
+    await flush();
+    expect(mockAppState.confirmAsync).toHaveBeenCalledWith(AGENT_CHAT_INSTRUCTIONS_TEXT.resetConfirm);
+    expect(mockBackend.agentChatSaveInstructions).toHaveBeenLastCalledWith({ custom: null });
+    expect((q('[data-agent-chat-custom-text]') as HTMLTextAreaElement).value).toBe('DEFAULT PROMPT');
+    expect(q('[data-agent-chat-custom-state]')!.getAttribute('data-agent-chat-custom-state')).toBe('default');
+  });
+
+  test('기본 안내문이 저장 때와 달라졌으면 알리고, 기본과 같은 글은 편집본으로 저장하지 않는다', async () => {
+    mockBackend.agentChatState = jest.fn(async () => ({
+      ...ONE,
+      instructions: { extra: '', custom: 'OLD EDIT', customBase: 'mark-older' },
+    }));
+    mockBackend.agentChatSaveInstructions = jest.fn(async () => ONE);
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    expect(q('[data-agent-chat-custom-base-changed]')!.textContent).toBe(AGENT_CHAT_INSTRUCTIONS_TEXT.baseChanged);
+    const text = q('[data-agent-chat-custom-text]') as HTMLTextAreaElement;
+    await act(async () => Simulate.change(text, { target: { value: 'DEFAULT PROMPT' } } as any));
+    await act(async () => Simulate.click(q('[data-agent-chat-custom-save]')!));
+    await flush();
+    expect(mockBackend.agentChatSaveInstructions).toHaveBeenLastCalledWith({ custom: null });
+  });
+});
+
 describe('임시 대화 창', () => {
+  test('「목록」: 저장 기능이 없으면 버튼이 없고, 있으면 저장된 대화를 열거나 한 번 더 물은 뒤 지운다', async () => {
+    await act(async () => root.render(<AgentChatWindow />));
+    await act(async () => agentChatWindow.show());
+    await flush();
+    expect(q('[data-agent-chat-list-toggle]')).toBeNull();
+    await act(async () => agentChatWindow.close());
+
+    const META = {
+      id: 'c1234567-aaaa',
+      title: '첫 대화',
+      createdAt: 1,
+      updatedAt: new Date(2026, 11, 13, 9, 5).getTime(),
+      provider: 'anthropic' as const,
+      model: 'claude-opus-5-5',
+      profileName: 'Claude',
+      bytes: 2048,
+    };
+    mockBackend.agentChatConversationList = jest.fn(async () => [META]);
+    mockBackend.agentChatConversationLoad = jest.fn(async () => ({
+      meta: META,
+      payload: JSON.stringify({
+        v: 1,
+        provider: 'anthropic',
+        model: 'claude-opus-5-5',
+        profileLabel: 'Claude · claude-opus-5-5',
+        mark: 'mark',
+        lastInput: 1200,
+        entries: [
+          { kind: 'user', text: '안녕' },
+          { kind: 'assistant', text: '안녕하세요.' },
+        ],
+        messages: [
+          { role: 'user', content: '안녕' },
+          { role: 'assistant', content: [{ type: 'text', text: '안녕하세요.' }] },
+        ],
+      }),
+    }));
+    mockBackend.agentChatConversationDelete = jest.fn(async () => []);
+    await act(async () => agentChatWindow.show());
+    await flush();
+    await act(async () => Simulate.click(q('[data-agent-chat-list-toggle]')!));
+    await flush();
+    const row = q('[data-agent-chat-conversation="c1234567-aaaa"]')!;
+    expect(row.textContent).toContain('첫 대화');
+    expect(row.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.listItemSub('12월 13일 09:05', 'claude-opus-5-5', '2KB'));
+    expect(container.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.listNote);
+
+    // 열기 — 대화 줄이 돌아오고 목록이 닫힌다
+    await act(async () => Simulate.click(q('[data-agent-chat-conversation-open]')!));
+    await flush();
+    expect(q('[data-agent-chat-conversations]')).toBeNull();
+    const kinds = Array.from(container.querySelectorAll('[data-agent-chat-entry]')).map((e) => e.getAttribute('data-agent-chat-entry'));
+    expect(kinds).toEqual(['user', 'assistant', 'notice']);
+    expect(agentChatSession.conversationId).toBe('c1234567-aaaa');
+
+    // 지우기 — 한 번 더 묻는다. 열려 있던 대화면 새 대화가 된다
+    await act(async () => Simulate.click(q('[data-agent-chat-list-toggle]')!));
+    await flush();
+    await act(async () => Simulate.click(q('[data-agent-chat-conversation-delete]')!));
+    expect(mockBackend.agentChatConversationDelete).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.listDeleteAsk);
+    await act(async () => Simulate.click(q('[data-agent-chat-conversation-delete-yes]')!));
+    await flush();
+    expect(mockBackend.agentChatConversationDelete).toHaveBeenCalledWith('c1234567-aaaa');
+    expect(agentChatSession.conversationId).toBeNull();
+    expect(container.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.listEmpty);
+  });
+
   test('닫혀 있으면 그리지 않고, 열면 창이 뜬다. 접으면 입력 칸이 사라진다', async () => {
     await act(async () => root.render(<AgentChatWindow />));
     expect(q('[data-agent-chat-window]')).toBeNull();

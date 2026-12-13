@@ -183,11 +183,152 @@ export interface AgentChatProfile {
  */
 export type AgentChatKeyStorage = 'encrypted' | 'memory-only';
 
+// ── 지시문(전역 — 모든 프로필 공통) ──
+
+/** 「추가 지시」 글자 수 상한 */
+export const AGENT_CHAT_EXTRA_INSTRUCTIONS_MAX = 2000;
+/** 안내문 전체를 고친 글의 글자 수 상한 */
+export const AGENT_CHAT_CUSTOM_PROMPT_MAX = 20000;
+/** customBase(기본 안내문 지문) 글자 수 상한 */
+export const AGENT_CHAT_PROMPT_MARK_MAX = 64;
+
+export interface AgentChatInstructions {
+  /** 안내문 뒤에 붙는 「추가 지시」(빈 글 = 없음) */
+  extra: string;
+  /** 안내문 전체를 고친 글. null = 기본 안내문을 쓴다. */
+  custom: string | null;
+  /** custom 을 저장할 때의 기본 안내문 지문 — 앱 업데이트로 기본이 바뀌었는지 알리는 데만 쓴다(custom 이 null 이면 빈 글) */
+  customBase: string;
+}
+
+export const AGENT_CHAT_DEFAULT_INSTRUCTIONS: AgentChatInstructions = Object.freeze({
+  extra: '',
+  custom: null,
+  customBase: '',
+}) as AgentChatInstructions;
+
+/** 저장 파일 등 바깥에서 온 값을 지시문으로 — 글이 아니거나 상한을 넘는 칸은 기본값(잘라 쓰지 않는다). */
+export function normalizeAgentChatInstructions(raw: unknown): AgentChatInstructions {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const extra = typeof o.extra === 'string' && o.extra.length <= AGENT_CHAT_EXTRA_INSTRUCTIONS_MAX ? o.extra : '';
+  const custom =
+    typeof o.custom === 'string' && o.custom.trim() && o.custom.length <= AGENT_CHAT_CUSTOM_PROMPT_MAX ? o.custom : null;
+  const customBase =
+    custom !== null && typeof o.customBase === 'string' && o.customBase.length <= AGENT_CHAT_PROMPT_MARK_MAX
+      ? o.customBase
+      : '';
+  return { extra, custom, customBase };
+}
+
+/**
+ * 지시문 저장 입력 — 준 칸만 바꾼다(생략 = 그대로).
+ * custom: null 또는 빈 글 = 기본 안내문으로 되돌린다(customBase 도 비운다).
+ */
+export interface AgentChatInstructionsInput {
+  extra?: string;
+  custom?: string | null;
+  customBase?: string;
+}
+
+/**
+ * 저장 입력을 지금 값에 적용한다. 받을 수 없는 값(글이 아님·상한 초과·모르는 칸)이 하나라도 있으면 null(아무것도 바꾸지 않음).
+ */
+export function applyAgentChatInstructionsInput(
+  current: AgentChatInstructions,
+  input: unknown,
+): AgentChatInstructions | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const o = input as Record<string, unknown>;
+  for (const key of Object.keys(o)) {
+    if (key !== 'extra' && key !== 'custom' && key !== 'customBase') return null;
+  }
+  const next: AgentChatInstructions = { ...current };
+  if ('extra' in o) {
+    if (typeof o.extra !== 'string' || o.extra.length > AGENT_CHAT_EXTRA_INSTRUCTIONS_MAX) return null;
+    next.extra = o.extra;
+  }
+  if ('custom' in o) {
+    if (o.custom === null || (typeof o.custom === 'string' && !o.custom.trim())) {
+      next.custom = null;
+      next.customBase = '';
+    } else {
+      if (typeof o.custom !== 'string' || o.custom.length > AGENT_CHAT_CUSTOM_PROMPT_MAX) return null;
+      const base = 'customBase' in o ? o.customBase : '';
+      if (typeof base !== 'string' || base.length > AGENT_CHAT_PROMPT_MARK_MAX) return null;
+      next.custom = o.custom;
+      next.customBase = base;
+    }
+  } else if ('customBase' in o) {
+    return null;
+  }
+  return next;
+}
+
 export interface AgentChatState {
   profiles: AgentChatProfile[];
   activeId: string | null;
   keyStorage: AgentChatKeyStorage;
+  /** 지시문(늘 정규화된 값) */
+  instructions: AgentChatInstructions;
 }
+
+// ── 대화 저장(userData/agent-chat-conversations — 데이터 루트 밖, 백업·동기화·내보내기에 넣지 않는다) ──
+
+/** 저장해 두는 대화 수 상한 — 넘으면 오래 안 쓴 것부터 지운다(2026-12-13 사용자 결정) */
+export const AGENT_CHAT_CONVERSATION_MAX = 20;
+/** 대화 하나의 본문 크기 상한(UTF-8 바이트) — 넘으면 저장하지 않는다 */
+export const AGENT_CHAT_CONVERSATION_BYTES_MAX = 64 * 1024 * 1024;
+export const AGENT_CHAT_CONVERSATION_TITLE_MAX = 80;
+/** userData 안 폴더 이름 */
+export const AGENT_CHAT_CONVERSATION_DIR = 'agent-chat-conversations';
+
+/** 대화 id — 파일 이름으로 쓰므로 소문자·숫자·붙임표만(8~64자, 첫 글자는 소문자나 숫자). */
+export function isAgentChatConversationId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{7,63}$/.test(value);
+}
+
+/** 목록에 보이는 것(파일 첫 줄의 머리) */
+export interface AgentChatConversationMeta {
+  id: string;
+  title: string;
+  createdAt: number;
+  /** 마지막으로 저장한 시각(main 이 적는다) */
+  updatedAt: number;
+  provider: AgentChatProviderKind;
+  model: string;
+  profileName: string;
+  /** 본문 크기(UTF-8 바이트) */
+  bytes: number;
+}
+
+/** 저장 입력. payload = 렌더러가 만든 JSON 글(main 은 열어 보지 않는다 — 해석은 models/agentChat/chatSession). */
+export interface AgentChatConversationSave {
+  id: string;
+  title: string;
+  /** 새 대화일 때만 쓰인다(이미 있는 id 면 저장돼 있던 값을 지킨다) */
+  createdAt: number;
+  provider: AgentChatProviderKind;
+  model: string;
+  profileName: string;
+  payload: string;
+}
+
+export interface AgentChatConversationLoaded {
+  meta: AgentChatConversationMeta;
+  payload: string;
+}
+
+export type AgentChatConversationSaveFailure = 'unavailable' | 'invalid' | 'too-large' | 'io';
+
+export type AgentChatConversationSaveResult =
+  | {
+      ok: true;
+      /** 저장 뒤의 목록(최근에 쓴 것부터) */
+      list: AgentChatConversationMeta[];
+      /** 상한을 넘어 이번에 지운 대화의 id */
+      removed: string[];
+    }
+  | { ok: false; reason: AgentChatConversationSaveFailure; message: string };
 
 /** 프로필 저장 입력. id 없음 = 새로 만들기. apiKey 는 이 호출에서만 평문으로 건너간다. */
 export interface AgentChatProfileInput {
@@ -297,6 +438,16 @@ export const AGENT_CHAT_CHANNEL = {
   models: 'agent-chat-models',
   /** main → 렌더러: 스트리밍 조각(AgentChatStreamChunk) — 요청을 보낸 창에만 */
   streamChunk: 'agent-chat-stream-chunk',
+  /** 렌더러 → main: 지시문 저장(AgentChatInstructionsInput) → AgentChatState | null(스위치 없음·받을 수 없는 값·쓰기 실패) */
+  saveInstructions: 'agent-chat-save-instructions',
+  /** 렌더러 → main: 저장된 대화 목록 → AgentChatConversationMeta[] | null(스위치 없음). 최근에 쓴 것부터. */
+  conversationList: 'agent-chat-conversation-list',
+  /** 렌더러 → main: 대화 열기(id) → AgentChatConversationLoaded | null(없음·읽기 실패·스위치 없음) */
+  conversationLoad: 'agent-chat-conversation-load',
+  /** 렌더러 → main: 대화 저장(AgentChatConversationSave) → AgentChatConversationSaveResult */
+  conversationSave: 'agent-chat-conversation-save',
+  /** 렌더러 → main: 대화 지우기(id) → 지운 뒤의 목록 | null(스위치 없음·쓰기 실패) */
+  conversationDelete: 'agent-chat-conversation-delete',
 } as const;
 
 /** Anthropic 형식에서 다리가 직접 붙이는 버전 헤더 값(모델 목록 요청 — 대화 요청은 렌더러가 허용 헤더로 싣는다). */

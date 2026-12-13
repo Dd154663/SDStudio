@@ -3,7 +3,10 @@
  */
 // 앱 안 대화 — 프로필 저장소(순수 로직)와 키 금고.
 import {
+  AGENT_CHAT_CUSTOM_PROMPT_MAX,
+  AGENT_CHAT_DEFAULT_INSTRUCTIONS,
   AGENT_CHAT_DEFAULT_OPTIONS,
+  AGENT_CHAT_EXTRA_INSTRUCTIONS_MAX,
   AGENT_CHAT_KEY_MAX,
   AGENT_CHAT_MAX_PROFILES,
   AGENT_CHAT_MODEL_MAX,
@@ -13,6 +16,7 @@ import {
   AgentChatStoreData,
   EMPTY_AGENT_CHAT_DATA,
   applyDeleteProfile,
+  applySaveInstructions,
   applySaveProfile,
   applySetActive,
   decodeAgentChatFile,
@@ -162,7 +166,7 @@ describe('저장·삭제·active 규칙', () => {
     expect(d.data.activeId).toBe('id-1');
     expect(applyDeleteProfile(d.data, 'zzz').removed).toBe(false);
     d = applyDeleteProfile(d.data, 'id-1');
-    expect(d.data).toEqual({ activeId: null, profiles: [] });
+    expect(d.data).toEqual({ activeId: null, profiles: [], instructions: AGENT_CHAT_DEFAULT_INSTRUCTIONS });
     expect(applySetActive(d.data, 'id-1')).toBeNull();
   });
 });
@@ -318,7 +322,12 @@ describe('서비스 — 파일·상태에 키가 없다', () => {
   test('깨진 파일이면 빈 상태로 시작', async () => {
     const io = memIo();
     io.files.set('agent-chat.json', '{{{');
-    expect(await service(io).state()).toEqual({ profiles: [], activeId: null, keyStorage: 'encrypted' });
+    expect(await service(io).state()).toEqual({
+      profiles: [],
+      activeId: null,
+      keyStorage: 'encrypted',
+      instructions: AGENT_CHAT_DEFAULT_INSTRUCTIONS,
+    });
   });
 
   test('쓰기 실패면 던지고 옛 상태 유지', async () => {
@@ -349,6 +358,7 @@ test('toAgentChatState 는 키 칸이 없다', () => {
           options: AGENT_CHAT_DEFAULT_OPTIONS,
         },
       ],
+      instructions: AGENT_CHAT_DEFAULT_INSTRUCTIONS,
     },
     () => true,
     'encrypted',
@@ -442,5 +452,99 @@ describe('호출 상세 설정(options)', () => {
     // 생략하고 저장하면 유지
     const r2 = await s.saveProfile({ ...base, id: 'id-1', name: 'b' });
     expect(r2.ok && r2.state.profiles[0].options).toEqual(custom);
+  });
+});
+
+describe('지시문(instructions)', () => {
+  const custom = { extra: '짧게 답하세요.', custom: '고친 안내문\n둘째 줄', customBase: 'base-0123' };
+
+  test('옛 파일(instructions 없음)은 기본값으로, 깨진 것으로 보지 않음', () => {
+    const text = JSON.stringify({
+      version: 1,
+      activeId: 'a',
+      profiles: [{ id: 'a', name: 'n', provider: 'anthropic', baseUrl: 'https://x.example', model: 'm' }],
+    });
+    const d = decodeAgentChatFile(text);
+    expect(d.corrupted).toBe(false);
+    expect(d.data.instructions).toEqual(AGENT_CHAT_DEFAULT_INSTRUCTIONS);
+    expect(d.data.profiles.map((p) => p.id)).toEqual(['a']);
+    expect(JSON.parse(encodeAgentChatFile(d.data, {})).version).toBe(1);
+  });
+
+  test('파일 왕복, 파일의 틀린 칸은 기본값', () => {
+    const data: AgentChatStoreData = { ...EMPTY_AGENT_CHAT_DATA, instructions: custom };
+    expect(decodeAgentChatFile(encodeAgentChatFile(data, {})).data.instructions).toEqual(custom);
+    const bad = JSON.stringify({
+      version: 1,
+      activeId: null,
+      profiles: [],
+      instructions: { extra: 'x'.repeat(AGENT_CHAT_EXTRA_INSTRUCTIONS_MAX + 1), custom: 3, customBase: 'b' },
+    });
+    expect(decodeAgentChatFile(bad).data.instructions).toEqual(AGENT_CHAT_DEFAULT_INSTRUCTIONS);
+  });
+
+  test('applySaveInstructions: 준 칸만 바꾸고, 받을 수 없는 입력은 null', () => {
+    const a = applySaveInstructions(EMPTY_AGENT_CHAT_DATA, { extra: '추가' })!;
+    expect(a.instructions).toEqual({ extra: '추가', custom: null, customBase: '' });
+    const b = applySaveInstructions(a, { custom: 'c', customBase: 'm' })!;
+    expect(b.instructions).toEqual({ extra: '추가', custom: 'c', customBase: 'm' });
+    expect(applySaveInstructions(b, { custom: null })!.instructions).toEqual({ extra: '추가', custom: null, customBase: '' });
+    for (const bad of [
+      null,
+      'text',
+      [],
+      { extra: 3 },
+      { extra: 'x'.repeat(AGENT_CHAT_EXTRA_INSTRUCTIONS_MAX + 1) },
+      { custom: 'x'.repeat(AGENT_CHAT_CUSTOM_PROMPT_MAX + 1) },
+      { customBase: 'm' },
+      { other: 1 },
+    ]) {
+      expect(applySaveInstructions(b, bad)).toBeNull();
+    }
+    // 입력 data 는 바꾸지 않는다
+    expect(EMPTY_AGENT_CHAT_DATA.instructions).toEqual(AGENT_CHAT_DEFAULT_INSTRUCTIONS);
+  });
+
+  test('서비스: 저장·다시 읽기, 상태에 포함, 프로필·키는 그대로, 키는 상태에 없음', async () => {
+    const io = memIo();
+    const s = service(io);
+    await s.saveProfile({ ...base, apiKey: KEY });
+    const st = await s.saveInstructions(custom);
+    expect(st!.instructions).toEqual(custom);
+    expect(st!.profiles[0].hasKey).toBe(true);
+    const file = io.files.get('agent-chat.json')!;
+    expect(JSON.parse(file).instructions).toEqual(custom);
+    const cipher = JSON.parse(file).profiles[0].key;
+    expect(cipher).toEqual(expect.any(String));
+    const again = await service(io).state();
+    expect(again.instructions).toEqual(custom);
+    expect(again.profiles[0].hasKey).toBe(true);
+    for (const json of [JSON.stringify(st), JSON.stringify(again)]) {
+      expect(json).not.toContain(KEY);
+      expect(json).not.toContain(cipher);
+    }
+    // 프로필 저장·active 바꾸기가 지시문을 지우지 않는다
+    await s.saveProfile({ ...base, name: 'b' });
+    await s.setActive('id-2');
+    expect((await s.state()).instructions).toEqual(custom);
+    expect(JSON.parse(io.files.get('agent-chat.json')!).instructions).toEqual(custom);
+  });
+
+  test('서비스: 받을 수 없는 입력은 null 이고 파일을 쓰지 않는다', async () => {
+    const io = memIo();
+    const s = service(io);
+    expect(await s.saveInstructions({ extra: 3 })).toBeNull();
+    expect(io.files.size).toBe(0);
+  });
+
+  test('서비스: 쓰기 실패면 null, 옛 상태 그대로', async () => {
+    const io = memIo();
+    const s = service(io);
+    await s.saveInstructions({ extra: '처음' });
+    io.io.write = async () => {
+      throw Object.assign(new Error('disk'), { code: 'EIO' });
+    };
+    expect(await s.saveInstructions({ extra: '바뀜' })).toBeNull();
+    expect((await s.state()).instructions.extra).toBe('처음');
   });
 });

@@ -9,6 +9,7 @@ import { backend } from '../models';
 import { appState } from '../models/AppService';
 import {
   AGENT_CHAT_CLAUDE_MODELS,
+  AGENT_CHAT_CONVERSATION_MAX,
   AGENT_CHAT_DEFAULT_BASE_URL,
   AGENT_CHAT_DEFAULT_MODEL,
   AGENT_CHAT_DEFAULT_OPTIONS,
@@ -30,6 +31,7 @@ import { agentChatWindow, pingAgentChatProfile } from '../models/agentChat/chatA
 import { parseAgentChatModelList, type AgentChatModelItem } from '../models/agentChat/modelList';
 import { resolveAgentChatPrice } from '../models/agentChat/cost';
 import { deleteConfirmText } from '../models/deleteFlowRules';
+import ConfigAgentChatInstructions from './ConfigAgentChatInstructions';
 import { SettingField, SettingGroup } from './SettingControls';
 
 export const AGENT_CHAT_SECTION_TEXT = {
@@ -99,7 +101,7 @@ export const AGENT_CHAT_SECTION_TEXT = {
   testNote: '짧은 글 하나를 보내 응답이 오는지 확인합니다(토큰을 조금 씁니다).',
   chatGroup: '대화',
   openChat: '대화 창 열기',
-  chatNote: '지금 대화 창은 임시 화면입니다. 대화는 저장되지 않으며 앱을 끄면 사라집니다.',
+  chatNote: `지금 대화 창은 임시 화면입니다. 대화는 이 PC의 앱 설정 폴더에 최근 ${AGENT_CHAT_CONVERSATION_MAX}개까지 저장되며, 대화 창의 「목록」에서 다시 열 수 있습니다.`,
   providerLabel: { anthropic: 'Claude', 'openai-compatible': 'OpenAI 호환' } as Record<AgentChatProviderKind, string>,
   failure: {
     'invalid-name': '이름을 입력해 주세요.',
@@ -709,6 +711,7 @@ const ConfigAgentChatSection = () => {
           {state.profiles.length > 0 && <p className="text-xs text-faint">{T.testNote}</p>}
         </SettingField>
       </SettingGroup>
+      <ConfigAgentChatInstructions state={state} onState={setState} />
       <SettingGroup title={T.chatGroup}>
         <SettingField className="space-y-1">
           <button

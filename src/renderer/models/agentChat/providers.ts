@@ -126,6 +126,24 @@ export function withHistoryCacheMark(messages: unknown[]): unknown[] {
   return copy;
 }
 
+/**
+ * 대화 기록에서 추론 블록(thinking·redacted_thinking)을 모두 뺀 사본(Anthropic 형식 — 다른 형식의 메시지는 그대로 지나간다).
+ * 추론 블록은 그것을 만든 안내문·도구·앞 기록에 묶여 있어, 그 가운데 하나라도 바뀐 뒤 그대로 보내면 400 으로 거절된다.
+ * 전부 빼는 것은 허용된 복구다(글·도구 호출 블록은 남는다). 블록이 하나도 안 남는 메시지에는 자리 표시 글을 둔다
+ * (내용이 빈 assistant 메시지는 거절된다). 바뀐 것이 없으면 원본 배열을 그대로 돌려준다.
+ */
+export function stripThinkingBlocks(messages: unknown[]): unknown[] {
+  let changed = false;
+  const out = messages.map((m: any) => {
+    if (!m || typeof m !== 'object' || !Array.isArray(m.content)) return m;
+    const kept = m.content.filter((b: any) => !(b && typeof b === 'object' && NO_CACHE_BLOCKS.includes(b.type)));
+    if (kept.length === m.content.length) return m;
+    changed = true;
+    return { ...m, content: kept.length ? kept : [{ type: 'text', text: '(no text)' }] };
+  });
+  return changed ? out : messages;
+}
+
 /** 추가 본문(JSON 글)을 객체로 — 잘못된 글이면 빈 객체(정규화에서 이미 걸러지지만 한 번 더). */
 function extraBodyOf(tuning: TurnTuning): Record<string, unknown> {
   return parseAgentChatExtraBody(tuning.extraBody ?? '') ?? {};

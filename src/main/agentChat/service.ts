@@ -8,7 +8,9 @@ import { randomUUID } from 'crypto';
 import type { AgentChatSaveResult, AgentChatState, AgentChatResponse } from '../../shared/agentChat';
 import {
   AgentChatStoreData,
+  EMPTY_AGENT_CHAT_DATA,
   applyDeleteProfile,
+  applySaveInstructions,
   applySaveProfile,
   applySetActive,
   decodeAgentChatFile,
@@ -39,7 +41,7 @@ export interface AgentChatServiceDeps {
 export const AGENT_CHAT_SAVE_ERROR = '앱 안 대화 설정을 저장하지 못했습니다.';
 
 export class AgentChatService {
-  private data: AgentChatStoreData = { activeId: null, profiles: [] };
+  private data: AgentChatStoreData = EMPTY_AGENT_CHAT_DATA;
   private vault: AgentChatKeyVault | null = null;
   private loading: Promise<void> | null = null;
   private chain: Promise<unknown> = Promise.resolve();
@@ -149,6 +151,21 @@ export class AgentChatService {
       await this.load();
       const next = applySetActive(this.data, id);
       if (next && next.activeId !== this.data.activeId) await this.commit(next, this.vault!.clone());
+      return this.currentState();
+    });
+  }
+
+  /** 지시문 저장 — 받을 수 없는 입력·쓰기 실패면 null(쓰기 실패여도 옛 상태 그대로). */
+  saveInstructions(input: unknown): Promise<AgentChatState | null> {
+    return this.serial(async () => {
+      await this.load();
+      const next = applySaveInstructions(this.data, input);
+      if (!next) return null;
+      try {
+        await this.commit(next, this.vault!.clone());
+      } catch {
+        return null;
+      }
       return this.currentState();
     });
   }

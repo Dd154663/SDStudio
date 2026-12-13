@@ -128,7 +128,12 @@ export type Channels =
   | 'agent-chat-request'
   | 'agent-chat-cancel'
   | 'agent-chat-models'
-  | 'agent-chat-stream-chunk';
+  | 'agent-chat-stream-chunk'
+  | 'agent-chat-save-instructions'
+  | 'agent-chat-conversation-list'
+  | 'agent-chat-conversation-load'
+  | 'agent-chat-conversation-save'
+  | 'agent-chat-conversation-delete';
 
 const electronHandler = {
   ipcRenderer: {

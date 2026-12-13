@@ -1,14 +1,19 @@
 // 앱 안 대화 — 임시 대화 창(PC 전용, 숨김 스위치 뒤). 정식 자리는 뒤에 정한다.
 // 떠 있는 작은 창: 머리를 끌어 옮기고, 접으면 머리만 남는다. 대화상자 스택(appState.dialogs)에 올리지 않는다 —
 // 에이전트의 확인 창(z-confirm)이 이 창 위에 뜬다. 층위는 z-widget(모달·환경설정보다 아래).
-// 대화는 메모리에만 있다(models/agentChat/chatSession). 창을 닫아도 대화는 남고, 「새 대화」가 지운다.
+// 대화는 턴이 끝날 때마다 앱 설정 폴더에 저장된다(models/agentChat/chatSession — 최근 20개, 넘으면 오래된 것부터 자동 삭제).
+// 「목록」에서 저장된 대화를 다시 열어 이어 가거나 지운다. 지우기는 되살릴 수 없어 그 줄에서 한 번 더 묻는다.
+// 답 아래의 「이 답변의 편집 N건 되돌리기」는 앱의 보통 되돌리기를 N번 부른다(조건·실행은 models/agentChat/turnUndo).
 // 아래 한 줄은 이 대화의 사용량과 「예상」 비용이다(제공자가 돌려준 토큰 수 × 가격표 — 실제 청구와 다를 수 있다).
 import { useEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { isMobile } from '../models';
+import { AGENT_CHAT_CONVERSATION_MAX } from '../../shared/agentChat';
+import type { AgentChatConversationMeta } from '../../shared/agentChat';
 import { agentChatSession, agentChatWindow } from '../models/agentChat/chatApp';
 import type { ChatEntry } from '../models/agentChat/chatSession';
 import { formatAgentChatCost } from '../models/agentChat/cost';
+import type { TurnUndoBlock } from '../models/agentChat/turnUndo';
 
 export const AGENT_CHAT_WINDOW_TEXT = {
   title: '에이전트 대화',
@@ -34,7 +39,43 @@ export const AGENT_CHAT_WINDOW_TEXT = {
     `새 입력 ${p.input.toLocaleString()} · 캐시 읽기 ${p.cacheRead.toLocaleString()} · 캐시 쓰기 ${p.cacheWrite.toLocaleString()} · 출력 ${p.output.toLocaleString()} 토큰`,
   costTip: (p: { input: string; cacheRead: string; cacheWrite: string; output: string }) =>
     `예상 비용: 새 입력 ${p.input} · 캐시 읽기 ${p.cacheRead} · 캐시 쓰기 ${p.cacheWrite} · 출력 ${p.output}. 실제 청구와 다를 수 있습니다.`,
+  list: '목록',
+  listBack: '대화로 돌아가기',
+  listTitle: '저장된 대화',
+  listEmpty: '저장된 대화가 없습니다. 글을 보내면 그 대화가 저장됩니다.',
+  listNote: `대화는 이 PC의 앱 설정 폴더에 최근 ${AGENT_CHAT_CONVERSATION_MAX}개까지 저장됩니다. 넘으면 가장 오래 쓰지 않은 대화부터 자동으로 지워집니다. 백업, 동기화, 내보내기에는 들어가지 않습니다.`,
+  listRunning: '대화가 진행 중일 때는 다른 대화를 열 수 없습니다.',
+  listCurrent: '열려 있음',
+  listDelete: '지우기',
+  listDeleteAsk: '지울까요? 되살릴 수 없습니다.',
+  listDeleteYes: '지우기',
+  listDeleteNo: '취소',
+  listItemSub: (when: string, model: string, size: string) => `${when} · ${model} · ${size}`,
+  undoTurn: (count: number) => `이 답변의 편집 ${count}건 되돌리기`,
+  undoTurnDone: (count: number) => `이 답변의 편집 ${count}건을 되돌렸습니다.`,
+  undoTurnBlocked: (count: number, reason: string) => `이 답변의 편집 ${count}건: ${reason}`,
+  undoTurnPlain: (count: number) => `되돌리기 기록이 없는 일 ${count}건(만들기, 예약 등)은 되돌릴 수 없습니다.`,
 } as const;
+
+export const AGENT_CHAT_UNDO_BLOCK_TEXT: Record<TurnUndoBlock, string> = {
+  'other-project': '편집한 프로젝트가 지금 열려 있지 않아 되돌릴 수 없습니다.',
+  buried: '그 뒤에 다른 편집이 있어 여기서는 되돌릴 수 없습니다.',
+  gone: '되돌리기 기록에 남아 있지 않습니다.',
+};
+
+function two(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+export function agentChatWhenText(at: number): string {
+  const d = new Date(at);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+export function agentChatSizeText(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+}
 
 const T = AGENT_CHAT_WINDOW_TEXT;
 const WIDTH = 400;
@@ -69,6 +110,7 @@ function EntryView({ entry }: { entry: ChatEntry }) {
       </div>
     );
   }
+  if (entry.kind === 'turnUndo') return <TurnUndoView entry={entry} />;
   return (
     <div
       className={
@@ -81,10 +123,103 @@ function EntryView({ entry }: { entry: ChatEntry }) {
   );
 }
 
+/** 그 턴의 편집 묶음 — 되돌릴 수 있으면 버튼, 아니면 까닭 한 줄. */
+const TurnUndoView = observer(({ entry }: { entry: Extract<ChatEntry, { kind: 'turnUndo' }> }) => {
+  const session = agentChatSession;
+  const plan = session.turnUndoPlanOf(entry);
+  return (
+    <div className="space-y-0.5" data-agent-chat-entry="turn-undo" data-agent-chat-undo-state={plan?.state ?? 'none'}>
+      {plan?.state === 'ready' && (
+        <button
+          type="button"
+          className={HEAD_BTN}
+          disabled={session.running || session.busy}
+          onClick={() => void session.undoTurn(entry.key)}
+          data-agent-chat-undo-turn
+        >
+          {T.undoTurn(plan.remaining)}
+        </button>
+      )}
+      {plan?.state === 'done' && <div className="text-xs text-faint">{T.undoTurnDone(plan.undone)}</div>}
+      {plan?.state === 'blocked' && (
+        <div className="text-xs text-faint">
+          {T.undoTurnBlocked(plan.remaining || entry.count, AGENT_CHAT_UNDO_BLOCK_TEXT[plan.reason ?? 'gone'])}
+        </div>
+      )}
+      {entry.plain > 0 && <div className="text-xs text-faint">{T.undoTurnPlain(entry.plain)}</div>}
+    </div>
+  );
+});
+
+/** 저장된 대화 한 줄 — 누르면 열고, 「지우기」는 그 줄에서 한 번 더 묻는다(되살릴 수 없다). */
+const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversationMeta; onOpened: () => void }) => {
+  const session = agentChatSession;
+  const [asking, setAsking] = useState(false);
+  const current = meta.id === session.conversationId;
+  const locked = session.running || session.busy;
+  return (
+    <div className="rounded border line-color px-2 py-1.5 space-y-1" data-agent-chat-conversation={meta.id}>
+      <button
+        type="button"
+        className="block w-full text-left disabled:opacity-50"
+        disabled={locked || current}
+        title={session.running ? T.listRunning : undefined}
+        onClick={() => {
+          void session.openConversation(meta.id).then((ok) => {
+            if (ok) onOpened();
+          });
+        }}
+        data-agent-chat-conversation-open
+      >
+        <div className="text-sm text-default truncate">
+          {meta.title}
+          {current && <span className="ml-1.5 text-xs text-faint">{T.listCurrent}</span>}
+        </div>
+        <div className="text-xs text-faint truncate">
+          {T.listItemSub(agentChatWhenText(meta.updatedAt), meta.model, agentChatSizeText(meta.bytes))}
+        </div>
+      </button>
+      {asking ? (
+        <div className="flex items-center gap-1.5">
+          <span className="min-w-0 flex-1 text-xs text-amber-600 dark:text-amber-400">{T.listDeleteAsk}</span>
+          <button
+            type="button"
+            className={HEAD_BTN}
+            disabled={session.busy || (current && session.running)}
+            onClick={() => {
+              setAsking(false);
+              void session.deleteConversation(meta.id);
+            }}
+            data-agent-chat-conversation-delete-yes
+          >
+            {T.listDeleteYes}
+          </button>
+          <button type="button" className={HEAD_BTN} onClick={() => setAsking(false)} data-agent-chat-conversation-delete-no>
+            {T.listDeleteNo}
+          </button>
+        </div>
+      ) : (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            className={HEAD_BTN}
+            disabled={session.busy || (current && session.running)}
+            onClick={() => setAsking(true)}
+            data-agent-chat-conversation-delete
+          >
+            {T.listDelete}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
+
 export const AgentChatWindow = observer(() => {
   const session = agentChatSession;
   const win = agentChatWindow;
   const [input, setInput] = useState('');
+  const [showList, setShowList] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -134,10 +269,13 @@ export const AgentChatWindow = observer(() => {
 
   const submit = () => {
     const text = input.trim();
-    if (!text || session.running) return;
+    if (!text || session.running || session.busy) return;
     setInput('');
+    setShowList(false);
     void session.send(text);
   };
+  const conversations = session.conversations;
+  const listOpen = showList && conversations !== null;
 
   const usage = session.usage;
   const cost = session.cost;
@@ -193,11 +331,28 @@ export const AgentChatWindow = observer(() => {
           <div className="text-sm font-semibold text-default truncate">{T.title}</div>
           {session.profileLabel && <div className="text-xs text-faint truncate">{session.profileLabel}</div>}
         </div>
+        {conversations !== null && (
+          <button
+            type="button"
+            className={HEAD_BTN}
+            onClick={() => {
+              const next = !listOpen;
+              setShowList(next);
+              if (next) void session.refreshConversations();
+            }}
+            data-agent-chat-list-toggle
+          >
+            {listOpen ? T.listBack : T.list}
+          </button>
+        )}
         <button
           type="button"
           className={HEAD_BTN}
           disabled={!session.hasConversation}
-          onClick={() => session.reset()}
+          onClick={() => {
+            session.reset();
+            setShowList(false);
+          }}
           data-agent-chat-new
         >
           {T.newChat}
@@ -211,7 +366,26 @@ export const AgentChatWindow = observer(() => {
       </div>
       {!win.minimized && (
         <>
-          <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2 space-y-2" data-agent-chat-list="">
+          {listOpen && (
+            <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2 space-y-2" data-agent-chat-conversations="">
+              <div className="text-sm font-semibold text-default">{T.listTitle}</div>
+              <p className="text-xs text-faint">{T.listNote}</p>
+              {session.storeMessage && (
+                <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-store-message="">
+                  {session.storeMessage}
+                </p>
+              )}
+              {conversations!.length === 0 && <p className="text-xs text-faint">{T.listEmpty}</p>}
+              {conversations!.map((meta) => (
+                <ConversationRow key={meta.id} meta={meta} onOpened={() => setShowList(false)} />
+              ))}
+            </div>
+          )}
+          <div
+            ref={listRef}
+            className={'flex-1 min-h-0 overflow-y-auto px-2.5 py-2 space-y-2' + (listOpen ? ' hidden' : '')}
+            data-agent-chat-list=""
+          >
             {entryCount === 0 && <p className="text-xs text-faint">{T.empty}</p>}
             {session.entries.map((entry) => (
               <EntryView key={entry.key} entry={entry} />
@@ -259,7 +433,7 @@ export const AgentChatWindow = observer(() => {
                 <button
                   type="button"
                   className="px-3 py-1 text-sm back-sky rounded clickable disabled:opacity-50"
-                  disabled={!input.trim()}
+                  disabled={!input.trim() || session.busy}
                   onClick={submit}
                   data-agent-chat-send
                 >

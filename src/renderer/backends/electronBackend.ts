@@ -63,6 +63,11 @@ import {
 import type { AgentSettings, AgentSettingsPatch } from '../../shared/agentSettings';
 import {
   AGENT_CHAT_CHANNEL,
+  type AgentChatConversationLoaded,
+  type AgentChatConversationMeta,
+  type AgentChatConversationSave,
+  type AgentChatConversationSaveResult,
+  type AgentChatInstructionsInput,
   type AgentChatModelsRequest,
   type AgentChatProfileInput,
   type AgentChatRequest,
@@ -585,6 +590,32 @@ export class ElectornBackend extends Backend {
 
   async agentChatCancel(requestId: string): Promise<void> {
     await invoke(AGENT_CHAT_CHANNEL.cancel, requestId);
+  }
+
+  async agentChatSaveInstructions(input: AgentChatInstructionsInput): Promise<AgentChatState | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.saveInstructions, input)) ?? null;
+  }
+
+  async agentChatConversationList(): Promise<AgentChatConversationMeta[] | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.conversationList)) ?? null;
+  }
+
+  async agentChatConversationLoad(id: string): Promise<AgentChatConversationLoaded | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.conversationLoad, id)) ?? null;
+  }
+
+  async agentChatConversationSave(input: AgentChatConversationSave): Promise<AgentChatConversationSaveResult> {
+    return (
+      (await invoke(AGENT_CHAT_CHANNEL.conversationSave, input)) ?? {
+        ok: false,
+        reason: 'unavailable',
+        message: '이 환경에서는 대화를 저장할 수 없습니다.',
+      }
+    );
+  }
+
+  async agentChatConversationDelete(id: string): Promise<AgentChatConversationMeta[] | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.conversationDelete, id)) ?? null;
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

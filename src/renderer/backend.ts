@@ -17,6 +17,11 @@ import type {
 } from '../shared/agentPreview';
 import type { AgentSettings, AgentSettingsPatch } from '../shared/agentSettings';
 import type {
+  AgentChatConversationLoaded,
+  AgentChatConversationMeta,
+  AgentChatConversationSave,
+  AgentChatConversationSaveResult,
+  AgentChatInstructionsInput,
   AgentChatModelsRequest,
   AgentChatProfileInput,
   AgentChatRequest,
@@ -268,6 +273,23 @@ export abstract class Backend {
     return { ok: false, reason: 'unavailable', message: '이 환경에서는 앱 안 대화를 쓸 수 없습니다.' };
   }
   async agentChatCancel(_requestId: string): Promise<void> {}
+  // 지시문(전역) 저장 — 준 칸만 바꾼다. null = 기능 없음·받을 수 없는 값·쓰기 실패.
+  async agentChatSaveInstructions(_input: AgentChatInstructionsInput): Promise<AgentChatState | null> {
+    return null;
+  }
+  // 대화 저장(앱 설정 폴더 — 백업·동기화·내보내기에 들지 않는다). 목록·열기·지우기의 null = 기능 없음 또는 실패.
+  async agentChatConversationList(): Promise<AgentChatConversationMeta[] | null> {
+    return null;
+  }
+  async agentChatConversationLoad(_id: string): Promise<AgentChatConversationLoaded | null> {
+    return null;
+  }
+  async agentChatConversationSave(_input: AgentChatConversationSave): Promise<AgentChatConversationSaveResult> {
+    return { ok: false, reason: 'unavailable', message: '이 환경에서는 대화를 저장할 수 없습니다.' };
+  }
+  async agentChatConversationDelete(_id: string): Promise<AgentChatConversationMeta[] | null> {
+    return null;
+  }
   abstract searchTags(word: string, category?: number): Promise<any>;
   abstract lookupTag(word: string): Promise<any>;
   abstract loadPiecesDB(pieces: string[]): Promise<void>;

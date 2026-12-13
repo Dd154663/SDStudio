@@ -4,6 +4,11 @@
 
 import { makeAutoObservable } from 'mobx';
 import { backend } from '..';
+import { appState } from '../AppService';
+import { onAgentApplied } from '../agentActivityApp';
+import { flushSceneFieldEdit } from '../sceneFieldUndo';
+import type { Session } from '../types';
+import { undoService } from '../undoService';
 import type { AgentToolResult } from '../agent/agentEndpoint';
 import type { AgentChatProfile, AgentChatState } from '../../../shared/agentChat';
 import { AgentChatSession } from './chatSession';
@@ -27,7 +32,32 @@ export const agentChatSession = new AgentChatSession({
     return runner(name, args, signal);
   },
   tools: () => inAppToolDefs(),
-  system: () => buildInAppSystemPrompt(),
+  // 지시문(추가 지시·고친 안내문)은 턴마다 지금 설정을 읽는다 — 읽지 못하면 기본 안내문
+  system: async () => {
+    let state: AgentChatState | null = null;
+    try {
+      state = await backend.agentChatState();
+    } catch {
+      state = null;
+    }
+    return buildInAppSystemPrompt(state?.instructions);
+  },
+  store: {
+    list: () => backend.agentChatConversationList(),
+    load: (id) => backend.agentChatConversationLoad(id),
+    save: (input) => backend.agentChatConversationSave(input),
+    remove: (id) => backend.agentChatConversationDelete(id),
+  },
+  undo: {
+    subscribe: (listener) => onAgentApplied(listener),
+    reader: undoService,
+    curSession: () => appState.curSession,
+    flushEdit: () => {
+      flushSceneFieldEdit();
+    },
+    undo: (session) => undoService.undo(session as Session | undefined),
+    touch: () => undoService.version,
+  },
 });
 
 class AgentChatWindowState {
@@ -41,6 +71,8 @@ class AgentChatWindowState {
   show(): void {
     this.open = true;
     this.minimized = false;
+    // 저장된 대화 목록을 읽어 둔다(저장 기능이 없으면 null 로 남아 「목록」 버튼이 보이지 않는다)
+    void agentChatSession.refreshConversations();
   }
 
   close(): void {

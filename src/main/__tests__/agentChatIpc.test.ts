@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-// 앱 안 대화 — IPC 등록(handle 채널 일곱뿐, 스위치 없으면 「없음」, 키가 렌더러로 돌아가지 않음, 창 닫힘 취소).
+// 앱 안 대화 — IPC 등록(handle 채널 열둘뿐, 스위치 없으면 「없음」, 키가 렌더러로 돌아가지 않음, 창 닫힘 취소).
 import path from 'path';
 import { readFileSync } from 'fs';
 import { AGENT_CHAT_CHANNEL } from '../../shared/agentChat';
@@ -21,6 +21,8 @@ function setup(env: Record<string, string>, fetchImpl?: (url: string, init: Requ
   const handlers = new Map<string, (...a: any[]) => any>();
   const files = new Map<string, string>();
   let reads = 0;
+  let convCalls = 0;
+  const conv = new Map<string, string>();
   const handle = registerAgentChatIpc({
     ipcMain: { handle: (ch: string, fn: any) => handlers.set(ch, fn) } as any,
     env,
@@ -38,21 +40,54 @@ function setup(env: Record<string, string>, fetchImpl?: (url: string, init: Requ
       },
     },
     log: { warn: () => {} },
+    conversationDir: () => 'conv',
+    conversationIo: {
+      readDir: async () => {
+        convCalls++;
+        return Array.from(conv.keys()).map((p) => p.slice('conv/'.length));
+      },
+      readHead: async (p, n) => {
+        convCalls++;
+        return conv.get(p.replace(/\\/g, '/'))?.slice(0, n) ?? null;
+      },
+      read: async (p) => {
+        convCalls++;
+        return conv.get(p.replace(/\\/g, '/')) ?? null;
+      },
+      write: async (p, t) => {
+        convCalls++;
+        conv.set(p.replace(/\\/g, '/'), t);
+      },
+      remove: async (p) => {
+        convCalls++;
+        conv.delete(p.replace(/\\/g, '/'));
+      },
+    },
   });
   const call = (ch: string, event: any = { sender: { id: 1 } }, ...args: any[]) => handlers.get(ch)!(event, ...args);
-  return { handlers, files, handle, call, reads: () => reads };
+  return { handlers, files, handle, call, reads: () => reads, convCalls: () => convCalls, conv };
 }
 
 // handle 로 등록하는 채널(streamChunk 는 main → 렌더러 송신 전용이라 빠진다)
+const CONV = {
+  id: 'conv-0001',
+  title: '제목',
+  createdAt: 1,
+  provider: 'anthropic',
+  model: 'claude-opus-5-5',
+  profileName: '내 Claude',
+  payload: '{"messages":[]}',
+};
+
 const ALL = Object.values(AGENT_CHAT_CHANNEL)
   .filter((ch) => ch !== AGENT_CHAT_CHANNEL.streamChunk)
   .sort();
 
-test('handle 채널은 일곱', () => {
-  expect(ALL).toHaveLength(7);
+test('handle 채널은 열둘', () => {
+  expect(ALL).toHaveLength(12);
 });
 
-test('스위치 없음: 일곱 채널이 null·unavailable·무동작, 파일을 읽지 않음', async () => {
+test('스위치 없음: 열두 채널이 null·unavailable·무동작, 파일을 읽지 않음', async () => {
   const s = setup({});
   expect(Array.from(s.handlers.keys()).sort()).toEqual(ALL);
   expect(await s.call(AGENT_CHAT_CHANNEL.state)).toBeNull();
@@ -71,11 +106,42 @@ test('스위치 없음: 일곱 채널이 null·unavailable·무동작, 파일을
       baseUrl: 'https://api.anthropic.com/v1',
     }),
   ).toMatchObject({ ok: false, reason: 'unavailable' });
+  expect(await s.call(AGENT_CHAT_CHANNEL.saveInstructions, undefined, { extra: 'a' })).toBeNull();
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationList)).toBeNull();
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationLoad, undefined, 'conv-0001')).toBeNull();
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationSave, undefined, CONV)).toEqual({
+    ok: false,
+    reason: 'unavailable',
+    message: expect.any(String),
+  });
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationDelete, undefined, 'conv-0001')).toBeNull();
   expect(s.reads()).toBe(0);
   expect(s.files.size).toBe(0);
+  expect(s.convCalls()).toBe(0);
+  expect(s.conv.size).toBe(0);
+  expect(s.handle).toEqual({ available: false, service: null, conversations: null });
 });
 
-test('스위치 있음: 핸들러는 AGENT_CHAT_CHANNEL 의 일곱 개뿐', () => {
+test('스위치 있음: 지시문·대화 채널이 서비스와 대화 저장소에 닿는다', async () => {
+  const s = setup({ [AGENT_PREVIEW_ENV]: '1' });
+  const st = await s.call(AGENT_CHAT_CHANNEL.saveInstructions, undefined, { extra: '추가 지시' });
+  expect(st.instructions).toEqual({ extra: '추가 지시', custom: null, customBase: '' });
+  expect(JSON.parse(s.files.get('agent-chat.json')!).instructions.extra).toBe('추가 지시');
+  expect(await s.call(AGENT_CHAT_CHANNEL.saveInstructions, undefined, { extra: 3 })).toBeNull();
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationList)).toEqual([]);
+  const saved = await s.call(AGENT_CHAT_CHANNEL.conversationSave, undefined, CONV);
+  expect(saved).toMatchObject({ ok: true, removed: [], list: [{ id: 'conv-0001', title: '제목' }] });
+  expect((await s.call(AGENT_CHAT_CHANNEL.conversationLoad, undefined, 'conv-0001')).payload).toBe(CONV.payload);
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationList)).toHaveLength(1);
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationSave, undefined, { ...CONV, id: '../x' })).toMatchObject({
+    ok: false,
+    reason: 'invalid',
+  });
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationDelete, undefined, 'conv-0001')).toEqual([]);
+  expect(s.conv.size).toBe(0);
+});
+
+test('스위치 있음: 핸들러는 AGENT_CHAT_CHANNEL 의 열두 개뿐', () => {
   const s = setup({ [AGENT_PREVIEW_ENV]: '1' });
   expect(Array.from(s.handlers.keys()).sort()).toEqual(ALL);
 });
@@ -83,9 +149,11 @@ test('스위치 있음: 핸들러는 AGENT_CHAT_CHANNEL 의 일곱 개뿐', () =
 test('IPC 등록 파일은 AGENT_CHAT_CHANNEL 밖의 채널을 등록하지 않는다', () => {
   const src = readFileSync(path.join(__dirname, '..', 'agentChat', 'ipc.ts'), 'utf-8');
   const registered = Array.from(src.matchAll(/ipcMain\.handle\(\s*([^,\s]+)/g)).map((m) => m[1]);
-  expect(registered.length).toBe(14); // 꺼짐 7 + 켜짐 7
+  expect(registered.length).toBe(24); // 꺼짐 12 + 켜짐 12
   for (const name of registered) {
-    expect(name).toMatch(/^AGENT_CHAT_CHANNEL\.(state|saveProfile|deleteProfile|setActive|request|cancel|models)$/);
+    expect(name).toMatch(
+      /^AGENT_CHAT_CHANNEL\.(state|saveProfile|deleteProfile|setActive|request|cancel|models|saveInstructions|conversationList|conversationLoad|conversationSave|conversationDelete)$/,
+    );
   }
   expect(src).not.toMatch(/\.on\(\s*['"]/); // 다른 수신 채널 없음
 });
@@ -125,7 +193,12 @@ test('상태·저장 결과 JSON 에 키도 암호문도 없다, 요청에는 �
   expect(JSON.stringify(res)).not.toContain(KEY);
   expect((seen[0].headers as Record<string, string>)['x-api-key']).toBe(KEY);
   const deleted = await s.call(AGENT_CHAT_CHANNEL.deleteProfile, undefined, saved.profileId);
-  expect(deleted).toEqual({ profiles: [], activeId: null, keyStorage: 'encrypted' });
+  expect(deleted).toEqual({
+    profiles: [],
+    activeId: null,
+    keyStorage: 'encrypted',
+    instructions: { extra: '', custom: null, customBase: '' },
+  });
 });
 
 test('요청을 보낸 창이 닫히면 그 창의 진행 중 요청을 취소', async () => {

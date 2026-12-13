@@ -37,6 +37,38 @@ function onWindowAttend(listener: () => void): () => void {
 
 let notifier: AgentActivityNotifier | undefined;
 
+/**
+ * 쓰기 도구가 실제로 고친 일 하나(앱 안 대화의 「이 답변의 편집 되돌리기」가 듣는다 — models/agentChat/turnUndo).
+ * undoEntryId 가 없으면 되돌리기 기록이 없는 일(만들기·예약 등).
+ */
+export interface AgentAppliedEvent {
+  scope: 'project' | 'workspace';
+  /** scope 가 project 일 때 고친 프로젝트(Session) */
+  session?: object;
+  undoEntryId?: number;
+  label: string;
+}
+
+const appliedListeners = new Set<(event: AgentAppliedEvent) => void>();
+
+/** 고친 일을 듣는다. 돌려받은 함수를 부르면 그만 듣는다. 듣는 쪽이 던져도 기록·알림에는 번지지 않는다. */
+export function onAgentApplied(listener: (event: AgentAppliedEvent) => void): () => void {
+  appliedListeners.add(listener);
+  return () => {
+    appliedListeners.delete(listener);
+  };
+}
+
+function emitApplied(event: AgentAppliedEvent): void {
+  for (const listener of [...appliedListeners]) {
+    try {
+      listener(event);
+    } catch {
+      /* 듣는 쪽 오류는 도구 결과와 무관 */
+    }
+  }
+}
+
 function appNotifier(): AgentActivityNotifier {
   if (!notifier) {
     notifier = createAgentActivityNotifier({
@@ -68,6 +100,12 @@ export function recordAgentActivity(rec: AgentActivityRecord): void {
   } catch {
     /* 기록 실패는 도구 결과와 무관 */
   }
+  emitApplied({
+    scope: 'project',
+    session: rec.session,
+    label: rec.label,
+    ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
+  });
   try {
     appNotifier().report(rec);
   } catch {
@@ -85,6 +123,11 @@ export function recordAgentWorkspaceActivity(rec: AgentWorkspaceActivityRecord):
   } catch {
     /* 기록 실패는 도구 결과와 무관 */
   }
+  emitApplied({
+    scope: 'workspace',
+    label: rec.label,
+    ...(typeof rec.undoEntryId === 'number' ? { undoEntryId: rec.undoEntryId } : {}),
+  });
   try {
     appNotifier().reportWorkspace(rec);
   } catch {
