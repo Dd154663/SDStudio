@@ -119,7 +119,11 @@ describe('대화형 탭', () => {
     expect(mockBackend.agentChatConversationList).toHaveBeenCalled();
     expect(q('[data-agent-chat-tab-list]')).not.toBeNull();
     expect(q('[data-agent-chat-conversation="c1234567-aaaa"]')!.textContent).toContain('첫 대화');
-    expect((q('[data-agent-chat-new]') as HTMLButtonElement).disabled).toBe(true);
+    // 「새 대화」는 목록 맨 위에 있고(대화가 비어 있으면 누를 수 없다), 지우기는 줄마다 휴지통 아이콘 하나
+    expect(qa('[data-agent-chat-new]')).toHaveLength(1);
+    expect((q('[data-agent-chat-tab-list] [data-agent-chat-new]') as HTMLButtonElement).disabled).toBe(true);
+    expect(q('[data-agent-chat-conversation-delete]')!.getAttribute('aria-label')).toBe(T.listDelete);
+    expect(q('[data-agent-chat-conversation-delete]')!.textContent).toBe('');
 
     await act(async () => Simulate.click(q('[data-agent-chat-conversation-open]')!));
     await flush();
@@ -128,13 +132,30 @@ describe('대화형 탭', () => {
     expect(q('[data-agent-chat-tab-list]')).not.toBeNull();
     expect(q('[data-agent-chat-head]')!.textContent).toContain('Claude · claude-opus-5-5');
 
-    const toggle = q('[data-agent-chat-list-toggle]')!;
-    expect(toggle.textContent).toBe(T.listHide);
+    // 열려 있는 대화의 줄은 고른 줄로 표시된다
+    expect(q('[data-agent-chat-conversation="c1234567-aaaa"]')!.getAttribute('aria-current')).toBe('true');
+    expect(q('[data-agent-chat-conversation="c1234567-aaaa"]')!.textContent).toContain(T.listCurrent);
+
+    // 접기 손잡이는 목록과 본문 사이의 띠에 있다
+    const toggle = q('[data-agent-chat-tab-gutter] [data-agent-chat-list-toggle]')!;
+    expect(toggle.getAttribute('aria-label')).toBe(T.listHide);
     await act(async () => Simulate.click(toggle));
     expect(q('[data-agent-chat-tab-list]')).toBeNull();
-    expect(q('[data-agent-chat-list-toggle]')!.textContent).toBe(T.listShow);
+    expect(q('[data-agent-chat-list-toggle]')!.getAttribute('aria-label')).toBe(T.listShow);
 
+    // 접힌 동안에는 띠에 「새 대화」가 있다
+    expect(qa('[data-agent-chat-new]')).toHaveLength(1);
+    expect(q('[data-agent-chat-tab-gutter] [data-agent-chat-new]')!.getAttribute('aria-label')).toBe(T.newChat);
     await act(async () => Simulate.click(q('[data-agent-chat-new]')!));
+    expect(qa('[data-agent-chat-entry]')).toHaveLength(0);
+
+    // 접힌 띠는 어디를 눌러도 펼친다. 펼친 목록의 「새 대화」도 같은 일을 한다
+    await act(async () => Simulate.click(q('[data-agent-chat-tab-gutter]')!));
+    expect(q('[data-agent-chat-tab-list]')).not.toBeNull();
+    await act(async () => Simulate.click(q('[data-agent-chat-conversation-open]')!));
+    await flush();
+    expect(qa('[data-agent-chat-entry]').length).toBeGreaterThan(0);
+    await act(async () => Simulate.click(q('[data-agent-chat-tab-list] [data-agent-chat-new]')!));
     expect(qa('[data-agent-chat-entry]')).toHaveLength(0);
   });
 
@@ -351,27 +372,57 @@ describe('입력 칸 아래 줄', () => {
     mockBackend.agentSetSettings = jest.fn(async (patch: object) => (settings = { ...settings, ...patch }));
   });
 
-  const options = (sel: string) => Array.from(q(sel)!.querySelectorAll('option')).map((o) => o.textContent);
-  const pick = async (sel: string, value: string) => {
-    await act(async () => Simulate.change(q(sel)!, { target: { value } } as any));
+  const open = async (sel: string) => {
+    await act(async () => Simulate.click(q(sel)!));
     await flush();
   };
+  const menuItems = () => qa('[data-agent-chat-menu-item]').map((item) => item.getAttribute('data-agent-chat-menu-item'));
+  const pick = async (sel: string, value: string) => {
+    await open(sel);
+    await act(async () => Simulate.click(q(`[data-agent-chat-menu-item="${value}"]`)!));
+    await flush();
+  };
+  const profileNow = () => q('[data-agent-chat-profile]')!.getAttribute('data-agent-chat-profile');
+  const modeNow = () => q('[data-agent-chat-mode]')!.getAttribute('data-agent-chat-mode');
 
   test('프로필과 권한 모드를 고르면 바로 저장된다. 「생성 맡기기」를 바꾸는 것은 없다', async () => {
     await act(async () => root.render(<AgentChatTab isActive />));
     await flush();
-    expect(options('[data-agent-chat-profile]')).toEqual(['Claude · claude-opus-5-5', '가벼운 것 · claude-haiku-5-5']);
-    expect((q('[data-agent-chat-profile]') as HTMLSelectElement).value).toBe('p1');
-    expect(options('[data-agent-chat-mode]')).toEqual(['계획', '편집 허용', '전체 허용']);
-    expect((q('[data-agent-chat-mode]') as HTMLSelectElement).value).toBe('edit-auto');
+    expect(q('[data-agent-chat-profile]')!.textContent).toBe('Claude · claude-opus-5-5');
+    expect(profileNow()).toBe('p1');
+    expect(q('[data-agent-chat-mode]')!.textContent).toBe('편집 허용');
+    expect(modeNow()).toBe('edit-auto');
+    expect(q('[data-agent-chat-menu]')).toBeNull();
+
+    // 프로필 메뉴: 줄마다 이름과 모델, 지금 것에 체크. 버튼을 다시 누르면 닫힌다
+    await open('[data-agent-chat-profile]');
+    expect(q('[data-agent-chat-menu]')!.getAttribute('data-agent-chat-menu')).toBe('profile');
+    expect(menuItems()).toEqual(['p1', 'p2']);
+    expect(qa('[data-agent-chat-menu-item]').map((item) => item.textContent)).toEqual(['Claudeclaude-opus-5-5', '가벼운 것claude-haiku-5-5']);
+    expect(qa('[data-agent-chat-menu-item]').map((item) => item.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    await open('[data-agent-chat-profile]');
+    expect(q('[data-agent-chat-menu]')).toBeNull();
+
+    // 권한 모드 메뉴: 줄마다 이름과 설명. 설명은 환경설정 화면의 자리를 가리키지 않는다. 바깥을 누르면 닫힌다
+    await open('[data-agent-chat-mode]');
+    expect(menuItems()).toEqual(['plan', 'edit-auto', 'auto']);
+    expect(q('[data-agent-chat-menu-item="auto"]')!.textContent).toContain('전체 허용');
+    expect(q('[data-agent-chat-menu-item="auto"]')!.textContent).toContain('환경설정의 「생성 맡기기」');
+    expect(q('[data-agent-chat-menu]')!.textContent).not.toContain('아래 「생성 맡기기」');
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(q('[data-agent-chat-menu]')).toBeNull();
+    expect(mockBackend.agentChatSetActive).not.toHaveBeenCalled();
+    expect(mockBackend.agentSetSettings).not.toHaveBeenCalled();
 
     await pick('[data-agent-chat-profile]', 'p2');
     expect(mockBackend.agentChatSetActive).toHaveBeenCalledWith('p2');
-    expect((q('[data-agent-chat-profile]') as HTMLSelectElement).value).toBe('p2');
+    expect(profileNow()).toBe('p2');
 
     await pick('[data-agent-chat-mode]', 'plan');
     expect(mockBackend.agentSetSettings).toHaveBeenCalledWith({ permissionMode: 'plan' });
-    expect((q('[data-agent-chat-mode]') as HTMLSelectElement).value).toBe('plan');
+    expect(modeNow()).toBe('plan');
     // 이 줄이 보내는 설정 변경은 권한 모드뿐이다
     expect(mockBackend.agentSetSettings.mock.calls.every(([p]: [object]) => Object.keys(p).join() === 'permissionMode')).toBe(true);
     expect(mockAppState.pushMessage).not.toHaveBeenCalled();
@@ -385,10 +436,10 @@ describe('입력 칸 아래 줄', () => {
     await act(async () => root.render(<AgentChatTab isActive />));
     await flush();
     await pick('[data-agent-chat-profile]', 'p2');
-    expect((q('[data-agent-chat-profile]') as HTMLSelectElement).value).toBe('p1');
+    expect(profileNow()).toBe('p1');
     expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(T.profileFailed, 'error');
     await pick('[data-agent-chat-mode]', 'auto');
-    expect((q('[data-agent-chat-mode]') as HTMLSelectElement).value).toBe('edit-auto');
+    expect(modeNow()).toBe('edit-auto');
     expect(mockAppState.pushMessage).toHaveBeenLastCalledWith(T.modeFailed, 'error');
   });
 
@@ -411,7 +462,9 @@ describe('입력 칸 아래 줄', () => {
     expect(q('[data-agent-chat-profile]')).toBeNull();
     expect(q('[data-agent-chat-mode]')).toBeNull();
     expect(q('[data-agent-chat-input]')).not.toBeNull();
-    expect(q('[data-agent-chat-send]')).not.toBeNull();
+    // 「보내기」는 아이콘 버튼이다(이름은 도움말 글과 같다)
+    expect(q('[data-agent-chat-send]')!.getAttribute('aria-label')).toBe(T.send);
+    expect(q('[data-agent-chat-send]')!.textContent).toBe('');
 
     mockBackend.agentChatState = jest.fn(async () => chatState);
     mockBackend.agentSettings = jest.fn(async () => settings);

@@ -5,9 +5,9 @@
 // 지우기는 되살릴 수 없어 그 줄에서 한 번 더 묻는다.
 // 답 아래의 「이 답변의 편집 N건 되돌리기」는 앱의 보통 되돌리기를 N번 부른다(조건·실행은 models/agentChat/turnUndo).
 // 입력 칸 아래 한 줄은 이 대화의 사용량과 「예상」 비용이다(제공자가 돌려준 토큰 수 × 가격표 — 실제 청구와 다를 수 있다).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { FaChevronRight } from 'react-icons/fa';
+import { FaArrowUp, FaCheck, FaChevronDown, FaChevronRight, FaCopy, FaPlus, FaStop, FaTrash } from 'react-icons/fa';
 import { AGENT_CHAT_CONVERSATION_MAX } from '../../shared/agentChat';
 import type { AgentChatConversationMeta } from '../../shared/agentChat';
 import { AGENT_SELECTABLE_PERMISSION_MODES } from '../../shared/agentSettings';
@@ -20,6 +20,7 @@ import { formatAgentChatCost } from '../models/agentChat/cost';
 import { agentChatRunCard } from '../models/agentChat/runCard';
 import { agentToolLabel } from '../models/agentChat/toolDisplay';
 import { AgentChatMarkdown } from './AgentChatMarkdown';
+import Tooltip from './Tooltip';
 import type { TurnUndoBlock } from '../models/agentChat/turnUndo';
 
 export const AGENT_CHAT_WINDOW_TEXT = {
@@ -42,6 +43,7 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   resumeRetry: '다시 시도',
   empty: '이 창에 열린 프로젝트를 읽고 편집할 수 있습니다. 쓸 프로필과 권한 모드는 입력 칸 아래에서 바꿉니다.',
   profilePick: '프로필',
+  profileNone: '프로필 선택',
   profilePickTip: '쓸 프로필을 고릅니다. 제공자나 모델이 달라지면 다음 글부터 새 대화로 시작합니다.',
   modePick: '권한 모드',
   generationOn: '생성 맡기기 켜짐',
@@ -91,7 +93,7 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   listDeleteAsk: '지울까요? 되살릴 수 없습니다.',
   listDeleteYes: '지우기',
   listDeleteNo: '취소',
-  listItemSub: (when: string, model: string, size: string) => `${when} · ${model} · ${size}`,
+  listItemMeta: (when: string, size: string) => `${when} · ${size}`,
   undoTurn: (count: number) => `이 답변의 편집 ${count}건 되돌리기`,
   undoTurnDone: (count: number) => `이 답변의 편집 ${count}건을 되돌렸습니다.`,
   undoTurnBlocked: (count: number, reason: string) => `이 답변의 편집 ${count}건: ${reason}`,
@@ -119,8 +121,11 @@ export function agentChatSizeText(bytes: number): string {
 }
 
 const T = AGENT_CHAT_WINDOW_TEXT;
-export const AGENT_CHAT_HEAD_BTN = 'btn text-xs back-gray px-1.5 py-0.5 rounded disabled:opacity-50';
+export const AGENT_CHAT_HEAD_BTN = 'btn text-sm back-gray px-2.5 py-1 rounded-md disabled:opacity-50';
+/** 아이콘 하나짜리 버튼(28px, 마우스를 올리면 옅은 덮개) — 창 머리의 접기·닫기, 목록의 휴지통 */
+export const AGENT_CHAT_ICON_BTN = 'setting-icon-btn disabled:opacity-50';
 const HEAD_BTN = AGENT_CHAT_HEAD_BTN;
+const ICON_BTN = AGENT_CHAT_ICON_BTN;
 /** 대화형(넓은 화면)에서 본문과 입력 칸이 맞추는 가운데 단의 폭 */
 const WIDE_COLUMN = 'mx-auto w-full max-w-[760px]';
 
@@ -171,7 +176,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className="mt-1 text-xs text-faint hover:text-[var(--c-text-muted)] select-none"
+      className="btn-ghost -ml-1.5 mt-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted select-none"
       onClick={() => {
         void Promise.resolve()
           .then(() => navigator.clipboard.writeText(text))
@@ -180,7 +185,8 @@ function CopyButton({ text }: { text: string }) {
       }}
       data-agent-chat-copy
     >
-      {copied ? T.copied : T.copy}
+      {copied ? <FaCheck size={11} /> : <FaCopy size={11} />}
+      <span>{copied ? T.copied : T.copy}</span>
     </button>
   );
 }
@@ -430,10 +436,14 @@ const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversat
   const current = meta.id === session.conversationId;
   const locked = session.running || session.busy;
   return (
-    <div className="rounded border line-color px-2 py-1.5 space-y-1" data-agent-chat-conversation={meta.id}>
+    <div
+      className={'relative rounded-lg ' + (current ? 'list-row-selected' : 'hover-row')}
+      data-agent-chat-conversation={meta.id}
+      {...(current ? { 'aria-current': 'true' as const } : {})}
+    >
       <button
         type="button"
-        className="block w-full text-left disabled:opacity-50"
+        className="block w-full rounded-lg py-2 pl-3 pr-10 text-left disabled:cursor-default"
         disabled={locked || current}
         title={session.running ? T.listRunning : undefined}
         onClick={() => {
@@ -443,16 +453,30 @@ const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversat
         }}
         data-agent-chat-conversation-open
       >
-        <div className="text-sm text-default truncate">
-          {meta.title}
-          {current && <span className="ml-1.5 text-xs text-faint">{T.listCurrent}</span>}
-        </div>
-        <div className="text-xs text-faint truncate">
-          {T.listItemSub(agentChatWhenText(meta.updatedAt), meta.model, agentChatSizeText(meta.bytes))}
+        <div className="line-clamp-2 break-words text-sm leading-snug text-default">{meta.title}</div>
+        <div className="mt-1 truncate text-xs font-normal text-muted">{meta.model}</div>
+        <div className="truncate text-xs font-normal text-faint">
+          {T.listItemMeta(agentChatWhenText(meta.updatedAt), agentChatSizeText(meta.bytes))}
+          {current && <span> · {T.listCurrent}</span>}
         </div>
       </button>
-      {asking ? (
-        <div className="flex items-center gap-1.5">
+      {!asking && (
+        <div className="absolute right-1.5 top-1.5">
+          <Tooltip content={T.listDelete}>
+            <button
+              type="button"
+              className={ICON_BTN + ' text-red-500 dark:text-red-400'}
+              disabled={session.busy || (current && session.running)}
+              onClick={() => setAsking(true)}
+              data-agent-chat-conversation-delete
+            >
+              <FaTrash size={13} />
+            </button>
+          </Tooltip>
+        </div>
+      )}
+      {asking && (
+        <div className="flex items-center gap-1.5 px-3 pb-2">
           <span className="min-w-0 flex-1 text-xs text-amber-600 dark:text-amber-400">{T.listDeleteAsk}</span>
           <button
             type="button"
@@ -470,42 +494,49 @@ const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversat
             {T.listDeleteNo}
           </button>
         </div>
-      ) : (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            className={HEAD_BTN}
-            disabled={session.busy || (current && session.running)}
-            onClick={() => setAsking(true)}
-            data-agent-chat-conversation-delete
-          >
-            {T.listDelete}
-          </button>
-        </div>
       )}
     </div>
   );
 });
 
-/** 저장된 대화 목록의 본문(제목·안내·실패 한 줄·줄들). 목록을 아직 읽지 못했으면 아무것도 내지 않는다. */
-export const AgentChatConversations = observer(({ onOpened }: { onOpened?: () => void }) => {
+/**
+ * 저장된 대화 목록 — 위에 제목(과 onNew 가 있으면 「새 대화」 버튼), 가운데 줄들(여기만 스크롤), 맨 아래에 보관 안내.
+ * 목록을 아직 읽지 못했으면 아무것도 내지 않는다. 높이는 부모가 준다(h-full).
+ */
+export const AgentChatConversations = observer(({ onOpened, onNew }: { onOpened?: () => void; onNew?: () => void }) => {
   const session = agentChatSession;
   const conversations = session.conversations;
   if (conversations === null) return null;
   return (
-    <>
-      <div className="text-sm font-semibold text-default">{T.listTitle}</div>
-      <p className="text-xs text-faint">{T.listNote}</p>
-      {session.storeMessage && (
-        <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-store-message="">
-          {session.storeMessage}
-        </p>
-      )}
-      {conversations.length === 0 && <p className="text-xs text-faint">{T.listEmpty}</p>}
-      {conversations.map((meta) => (
-        <ConversationRow key={meta.id} meta={meta} onOpened={onOpened} />
-      ))}
-    </>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex-none space-y-2.5 px-3 pb-2 pt-3">
+        <div className="text-sm font-semibold text-default">{T.listTitle}</div>
+        {onNew && (
+          <button
+            type="button"
+            className="btn-ghost flex w-full items-center justify-center gap-2 rounded-lg border line-color px-3 py-2 text-sm text-default disabled:opacity-50"
+            disabled={!session.hasConversation}
+            onClick={onNew}
+            data-agent-chat-new
+          >
+            <span>{T.newChat}</span>
+            <FaPlus size={11} />
+          </button>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2" data-agent-chat-conversations="">
+        {session.storeMessage && (
+          <p className="px-1 text-xs text-amber-600 dark:text-amber-400" data-agent-chat-store-message="">
+            {session.storeMessage}
+          </p>
+        )}
+        {conversations.length === 0 && <p className="px-1 text-xs text-faint">{T.listEmpty}</p>}
+        {conversations.map((meta) => (
+          <ConversationRow key={meta.id} meta={meta} onOpened={onOpened} />
+        ))}
+      </div>
+      <p className="flex-none border-t line-color px-3 py-2 text-xs leading-relaxed text-faint">{T.listNote}</p>
+    </div>
   );
 });
 
@@ -556,84 +587,163 @@ export const AgentChatTranscript = observer(
   },
 );
 
+interface ChipMenuItem {
+  value: string;
+  label: string;
+  sub?: string;
+}
+
+const CHIP =
+  'btn-ghost flex h-8 min-w-0 items-center gap-1.5 rounded-lg border line-color px-2.5 text-sm text-default disabled:opacity-50';
+
+/** 권한 모드 설명 — 환경설정 화면의 글을 그대로 쓰되, 그 화면의 자리를 가리키는 말(「아래」)만 이 메뉴에 맞게 바꾼다. */
+export function agentChatModeNote(mode: AgentPermissionMode): string {
+  return agentModeDescription(mode).replace('아래 「생성 맡기기」', '환경설정의 「생성 맡기기」');
+}
+
 /**
- * 입력 칸 아래 줄의 고르기 둘과 표시 하나 — 쓸 프로필, 권한 모드, 「생성 맡기기 켜짐」.
- * 고르면 바로 저장된다(환경설정 「에이전트」 탭과 같은 값). 「생성 맡기기」는 여기서 바꾸지 않는다(표시만).
- * 대화가 도는 동안에는 바꾸지 못한다. 누를 때마다 지금 값을 다시 읽어 환경설정에서 바꾼 것을 따라간다.
+ * 입력 상자 안 아래 줄의 고르기 둘과 표시 하나 — 쓸 프로필, 권한 모드, 「생성 맡기기 켜짐」.
+ * 버튼을 누르면 위로 메뉴가 열리고(줄마다 이름과 설명, 지금 값에 체크), 고르면 바로 저장된다(환경설정 「에이전트」 탭과 같은 값).
+ * 「생성 맡기기」는 여기서 바꾸지 않는다(표시만). 대화가 도는 동안에는 바꾸지 못한다. 메뉴를 열 때마다 지금 값을 다시 읽는다.
  */
 const ComposerControls = observer(() => {
   const session = agentChatSession;
   const controls = agentChatControls;
+  const [menu, setMenu] = useState<'profile' | 'mode' | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     void controls.refresh();
   }, [controls]);
+  // 바깥을 누르거나 Esc 를 누르면 닫는다
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+
   const locked = session.running || session.busy || controls.busy;
-  const select = 'app-select app-select-tight h-7 text-xs';
   if (!controls.profiles.length && !controls.settings) return null;
-  // 좁은 위젯에서는 프로필 칸이 먼저 줄어들고(글자는 말줄임), 그래도 모자라면 오른쪽 묶음(사용량·「보내기」)이 아랫줄로 내려간다
+  const active = controls.profiles.find((p) => p.id === controls.activeId);
+  const mode = controls.settings?.permissionMode;
+  const toggle = (which: 'profile' | 'mode') => {
+    if (menu === which) {
+      setMenu(null);
+      return;
+    }
+    setMenu(which);
+    void controls.refresh();
+  };
+  const items: ChipMenuItem[] =
+    menu === 'profile'
+      ? controls.profiles.map((p) => ({ value: p.id, label: p.name, sub: p.model }))
+      : menu === 'mode'
+        ? AGENT_SELECTABLE_PERMISSION_MODES.map((m) => ({ value: m, label: AGENT_MODE_INFO[m].label, sub: agentChatModeNote(m) }))
+        : [];
+  const picked = menu === 'profile' ? controls.activeId : mode;
+  const pick = (value: string) => {
+    const which = menu;
+    setMenu(null);
+    if (which === 'profile') {
+      if (value === controls.activeId) return;
+      void controls.setActiveProfile(value).then((ok) => {
+        if (!ok) appState.pushMessage(T.profileFailed, 'error');
+      });
+    } else if (which === 'mode') {
+      if (value === mode) return;
+      void controls.setPermissionMode(value as AgentPermissionMode).then((ok) => {
+        if (!ok) appState.pushMessage(T.modeFailed, 'error');
+      });
+    }
+  };
+  // 좁은 위젯에서는 프로필 버튼이 먼저 줄어든다(글자는 말줄임). 메뉴는 이 줄의 왼쪽 끝에 맞춰 위로 연다(창 밖으로 나가지 않게).
   return (
-    <div className="flex min-w-0 max-w-full items-center gap-1.5" data-agent-chat-controls="">
+    <div ref={rootRef} className="relative flex min-w-0 max-w-full items-center gap-1.5" data-agent-chat-controls="">
       {controls.profiles.length > 0 && (
-        <select
-          className={select + ' min-w-[5rem] max-w-[15rem] shrink truncate'}
-          value={controls.activeId ?? ''}
+        <button
+          type="button"
+          className={CHIP + ' max-w-[17rem] shrink'}
           disabled={locked}
           title={T.profilePickTip}
-          aria-label={T.profilePick}
-          onMouseDown={() => void controls.refresh()}
-          onChange={(e) => {
-            void controls.setActiveProfile(e.target.value).then((ok) => {
-              if (!ok) appState.pushMessage(T.profileFailed, 'error');
-            });
-          }}
-          data-agent-chat-profile
+          aria-haspopup="menu"
+          aria-expanded={menu === 'profile'}
+          onClick={() => toggle('profile')}
+          data-agent-chat-profile={controls.activeId ?? ''}
         >
-          {controls.activeId === null && <option value="" />}
-          {controls.profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} · {p.model}
-            </option>
-          ))}
-        </select>
+          <span className="min-w-0 truncate">{active ? `${active.name} · ${active.model}` : T.profileNone}</span>
+          <FaChevronDown className="flex-none text-faint" size={9} />
+        </button>
       )}
-      {controls.settings && (
-        <select
-          className={select + ' flex-none'}
-          value={controls.settings.permissionMode}
+      {mode && (
+        <button
+          type="button"
+          className={CHIP + ' flex-none'}
           disabled={locked}
-          title={`${T.modePick}: ${agentModeDescription(controls.settings.permissionMode)}`}
-          aria-label={T.modePick}
-          onMouseDown={() => void controls.refresh()}
-          onChange={(e) => {
-            void controls.setPermissionMode(e.target.value as AgentPermissionMode).then((ok) => {
-              if (!ok) appState.pushMessage(T.modeFailed, 'error');
-            });
-          }}
-          data-agent-chat-mode
+          title={`${T.modePick}: ${agentChatModeNote(mode)}`}
+          aria-haspopup="menu"
+          aria-expanded={menu === 'mode'}
+          onClick={() => toggle('mode')}
+          data-agent-chat-mode={mode}
         >
-          {AGENT_SELECTABLE_PERMISSION_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {AGENT_MODE_INFO[mode].label}
-            </option>
-          ))}
-        </select>
+          <span>{AGENT_MODE_INFO[mode].label}</span>
+          <FaChevronDown className="flex-none text-faint" size={9} />
+        </button>
       )}
       {controls.generationOn && (
         <span
-          className="flex-none rounded-full bg-[var(--c-yellow-bg)] px-1.5 text-[11px] leading-[1.6] text-[var(--c-yellow-fg)] whitespace-nowrap"
+          className="flex-none rounded-full bg-[var(--c-yellow-bg)] px-2 py-0.5 text-xs text-[var(--c-yellow-fg)] whitespace-nowrap"
           title={T.generationOnTip}
           data-agent-chat-generation=""
         >
           {T.generationOn}
         </span>
       )}
+      {menu && (
+        <div
+          role="menu"
+          aria-label={menu === 'profile' ? T.profilePick : T.modePick}
+          className="absolute bottom-full left-0 z-10 mb-2 max-h-[340px] w-[19rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border line-color bg-[var(--c-surface-2)] p-1.5 shadow-xl"
+          data-agent-chat-menu={menu}
+        >
+          <div className="px-2.5 pb-1 pt-1.5 text-xs text-faint">{menu === 'profile' ? T.profilePick : T.modePick}</div>
+          {items.map((item) => {
+            const on = item.value === picked;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={on}
+                className="btn-ghost flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left"
+                onClick={() => pick(item.value)}
+                data-agent-chat-menu-item={item.value}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-sm text-default">{item.label}</span>
+                  {item.sub && <span className="mt-0.5 block break-words text-xs leading-relaxed text-muted">{item.sub}</span>}
+                </span>
+                <FaCheck className={'mt-1 flex-none text-[var(--c-focus-ring)]' + (on ? '' : ' invisible')} size={11} />
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 });
 
 /**
- * 입력 칸 + 아래 줄(프로필·권한 모드 고르기, 「보내기」·「중지」) + 사용량·예상 비용 한 줄.
- * onSent = 글을 보낸 직후(위젯이 목록을 닫는 데 쓴다).
+ * 입력 상자 — 글 칸과 그 아래 줄(프로필·권한 모드 고르기, 「보내기」·「중지」)이 한 상자 안에 있고, 상자 밑에 사용량·예상 비용 한 줄.
+ * 글 칸은 내용에 맞춰 높이가 늘어난다(상한 200px). onSent = 글을 보낸 직후(위젯이 목록을 닫는 데 쓴다).
  */
 export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; onSent?: () => void }) => {
   const session = agentChatSession;
@@ -680,51 +790,77 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
     e.stopPropagation();
   };
 
+  // 글 칸 높이를 내용에 맞춘다
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }, [input]);
+
   return (
-    <div className="border-t line-color p-2" data-agent-chat-composer="">
-      <div className={'space-y-1.5' + (wide ? ` ${WIDE_COLUMN}` : '')}>
-        <textarea
-          className="w-full gray-input text-sm resize-none"
-          rows={3}
-          value={input}
-          placeholder={T.placeholder}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          onFocus={() => void agentChatControls.refresh()}
-          data-agent-chat-input
-        />
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <ComposerControls />
-          <div className="flex min-w-[11rem] flex-1 items-center gap-1.5">
-            <span className="min-w-0 flex-1 truncate text-xs text-faint" title={session.hasUsage ? usageTip : undefined} data-agent-chat-usage="">
-              {session.hasUsage && (
-                <>
-                  {costText && (
-                    <span className="text-muted" data-agent-chat-cost="">
-                      {costText}
-                      {' · '}
-                    </span>
-                  )}
-                  {T.usage(usage.inputTokens, cacheRead + cacheWrite, usage.outputTokens)}
-                </>
-              )}
-            </span>
+    <div className={'px-2.5 pb-2.5 pt-1.5' + (wide ? ' md:px-4 md:pb-4' : '')} data-agent-chat-composer="">
+      <div className={wide ? WIDE_COLUMN : ''}>
+        <div
+          className="cursor-text rounded-xl border line-color bg-[var(--c-input-bg)] px-2 pb-2 pt-2 focus-within:border-[var(--c-focus-ring)]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) inputRef.current?.focus();
+          }}
+          data-agent-chat-box=""
+        >
+          <textarea
+            ref={inputRef}
+            className="block w-full resize-none border-0 bg-transparent px-1.5 py-1 text-sm leading-relaxed text-[var(--c-input-text)] outline-none placeholder:text-[var(--c-text-faint)] focus:ring-0"
+            rows={2}
+            value={input}
+            placeholder={T.placeholder}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKeyDown}
+            onFocus={() => void agentChatControls.refresh()}
+            data-agent-chat-input
+          />
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <ComposerControls />
+            <span className="min-w-0 flex-1" />
             {session.running ? (
-              <button type="button" className="btn text-sm back-gray px-3 py-1 rounded" onClick={() => session.stop()} data-agent-chat-stop>
-                {T.stop}
-              </button>
+              <Tooltip content={T.stop}>
+                <button
+                  type="button"
+                  className="btn flex h-8 w-9 flex-none items-center justify-center rounded-lg back-gray"
+                  onClick={() => session.stop()}
+                  data-agent-chat-stop
+                >
+                  <FaStop size={11} />
+                </button>
+              </Tooltip>
             ) : (
-              <button
-                type="button"
-                className="px-3 py-1 text-sm back-sky rounded clickable disabled:opacity-50"
-                disabled={!input.trim() || session.busy}
-                onClick={submit}
-                data-agent-chat-send
-              >
-                {T.send}
-              </button>
+              <Tooltip content={T.send}>
+                <button
+                  type="button"
+                  className="btn-solid-sky flex h-8 w-9 flex-none items-center justify-center rounded-lg"
+                  disabled={!input.trim() || session.busy}
+                  onClick={submit}
+                  data-agent-chat-send
+                >
+                  <FaArrowUp size={13} />
+                </button>
+              </Tooltip>
             )}
           </div>
+        </div>
+        <div className="mt-1 min-h-[1rem] truncate px-1.5 text-xs text-faint" title={session.hasUsage ? usageTip : undefined} data-agent-chat-usage="">
+          {session.hasUsage && (
+            <>
+              {costText && (
+                <span className="text-muted" data-agent-chat-cost="">
+                  {costText}
+                  {' · '}
+                </span>
+              )}
+              {T.usage(usage.inputTokens, cacheRead + cacheWrite, usage.outputTokens)}
+            </>
+          )}
         </div>
       </div>
     </div>

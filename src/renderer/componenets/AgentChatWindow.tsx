@@ -5,21 +5,24 @@
 // 「에이전트」 탭이 열려 있는 동안에는 이 창을 그리지 않는다(같은 대화가 두 군데 보이지 않게). 「탭으로」는 이 창을 닫고 탭을 연다.
 import { useEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { FaChevronDown, FaMinus, FaTimes } from 'react-icons/fa';
 import { isMobile } from '../models';
 import { agentChatSession, agentChatWindow } from '../models/agentChat/chatApp';
 import {
-  AGENT_CHAT_HEAD_BTN,
+  AGENT_CHAT_ICON_BTN,
   AGENT_CHAT_WINDOW_TEXT,
   AgentChatComposer,
   AgentChatConversations,
   AgentChatTranscript,
 } from './AgentChatParts';
+import Tooltip from './Tooltip';
 
 export { AGENT_CHAT_UNDO_BLOCK_TEXT, AGENT_CHAT_WINDOW_TEXT, agentChatSizeText, agentChatWhenText } from './AgentChatParts';
 
 const T = AGENT_CHAT_WINDOW_TEXT;
 const WIDTH = 400;
-const HEAD_BTN = AGENT_CHAT_HEAD_BTN;
+// 좁은 창 머리에 글자 버튼 셋과 아이콘 버튼 둘이 들어가야 해 좌우 여백만 조금 줄인다
+const HEAD_BTN = 'btn text-sm back-gray px-2 py-1 rounded-md disabled:opacity-50';
 
 export const AgentChatWindow = observer(() => {
   const session = agentChatSession;
@@ -116,17 +119,21 @@ export const AgentChatWindow = observer(() => {
             {T.toTab}
           </button>
         )}
-        <button type="button" className={HEAD_BTN} onClick={() => win.setMinimized(!win.minimized)} data-agent-chat-minimize>
-          {win.minimized ? T.restore : T.minimize}
-        </button>
-        <button type="button" className={HEAD_BTN} onClick={() => win.close()} data-agent-chat-close>
-          {T.close}
-        </button>
+        <Tooltip content={win.minimized ? T.restore : T.minimize}>
+          <button type="button" className={AGENT_CHAT_ICON_BTN} onClick={() => win.setMinimized(!win.minimized)} data-agent-chat-minimize>
+            {win.minimized ? <FaChevronDown size={12} /> : <FaMinus size={12} />}
+          </button>
+        </Tooltip>
+        <Tooltip content={T.close}>
+          <button type="button" className={AGENT_CHAT_ICON_BTN} onClick={() => win.close()} data-agent-chat-close>
+            <FaTimes size={13} />
+          </button>
+        </Tooltip>
       </div>
       {!win.minimized && (
         <>
           {listOpen && (
-            <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2 space-y-2" data-agent-chat-conversations="">
+            <div className="flex-1 min-h-0">
               <AgentChatConversations onOpened={() => setShowList(false)} />
             </div>
           )}

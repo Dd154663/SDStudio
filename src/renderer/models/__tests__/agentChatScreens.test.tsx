@@ -652,7 +652,8 @@ describe('임시 대화 창', () => {
     await flush();
     const row = q('[data-agent-chat-conversation="c1234567-aaaa"]')!;
     expect(row.textContent).toContain('첫 대화');
-    expect(row.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.listItemSub('12월 13일 09:05', 'claude-opus-5-5', '2KB'));
+    expect(row.textContent).toContain('claude-opus-5-5');
+    expect(row.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.listItemMeta('12월 13일 09:05', '2KB'));
     expect(container.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.listNote);
 
     // 열기 — 대화 줄이 돌아오고 목록이 닫힌다
