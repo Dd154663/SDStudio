@@ -5,7 +5,7 @@
 //   ④ 그 밖의 파일은 같은 폴더·src/shared·이름이 적힌 순수 모듈(PURE_MODULES)에서만 불러온다(새 규칙)
 //   ⑤ 주석 제거는 글자열·정규식·템플릿 글자를 아는 작은 토큰 읽기(stripComments) — 글자열 안의 `//` 를 주석으로 읽지 않는다
 //   ⑥ (A5-1) ②③ 의 값은 fixtures/agentGuardRules.json 하나 — 61건 고정 사례(agentUnrecoverable.test.ts)가 같은 값으로 이름 검사를 잇는다.
-//      실행기 import 는 모듈뿐 아니라 이름까지 고정, 조사 A 4-2 의 구멍은 「종전 목록엔 안 걸리고 지금은 걸린다」로 하나씩 증명
+//      실행기 import 는 모듈 단위로 고정(이름 단위는 2026-12-13 사용자 결정으로 걷어 냄), 조사 A 4-2 의 구멍은 「종전 목록엔 안 걸리고 지금은 걸린다」로 하나씩 증명
 import fs from 'fs';
 import path from 'path';
 import guardRules from './fixtures/agentGuardRules.json';
@@ -173,40 +173,6 @@ export function importsOf(code: string): ImportRef[] {
   return refs;
 }
 
-type BindingTable = Record<string, { names: string[]; types: string[] }>;
-
-/** import { … } from '…' 의 이름을 모듈별로 모은다(형식 전용은 types). count = 이 모양으로 읽은 import 문 수. */
-function importBindingsOf(code: string): { table: BindingTable; count: number } {
-  const table: BindingTable = {};
-  const re = /\b(?:import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
-  let m: RegExpExecArray | null;
-  let count = 0;
-  while ((m = re.exec(code))) {
-    count += 1;
-    const row = (table[m[3]] ??= { names: [], types: [] });
-    for (const raw of m[2].split(',')) {
-      const item = raw.trim().replace(/\s+/g, ' ');
-      if (!item) continue;
-      if (m[1] || item.startsWith('type ')) row.types.push(item.replace(/^type /, ''));
-      else row.names.push(item);
-    }
-  }
-  for (const row of Object.values(table)) {
-    row.names = Array.from(new Set(row.names)).sort();
-    row.types = Array.from(new Set(row.types)).sort();
-  }
-  return { table, count };
-}
-
-/** JSON의 고정 이름을 같은 모양으로 */
-function pinnedBindings(file: string): BindingTable {
-  const out: BindingTable = {};
-  for (const r of RUNTIME_IMPORTS[file] ?? []) {
-    out[r.spec] = { names: [...(r.names ?? [])].sort(), types: [...(r.types ?? [])].sort() };
-  }
-  return out;
-}
-
 function resolveModule(fromFile: string, spec: string): string | undefined {
   if (!spec.startsWith('.')) return undefined;
   const base = path.resolve(path.dirname(fromFile), spec);
@@ -225,6 +191,7 @@ const AGENT_FILES = [
   'agentActions.ts',
   'agentBatchInsertTool.ts',
   'agentBridge.ts',
+  'agentChatAttachment.ts', // 대화에 붙인 이미지를 도구가 읽는 길(앱 안 대화의 도구 실행기가 끼워 넣는다 — 2026-12-13)
   'agentCharacterPresetWrite.ts', // 프로젝트 캐릭터 프리셋 읽기·쓰기 character_preset_write(순수 — 대입은 실행기 applyCharacterPresetWrite 로만)
   'agentImageView.ts', // 묶음 5 파트 1 — 생성 이미지 보기 image_view·scene_read의 images(순수 — 고르기·시트 나누기·격자·상한 셈, 읽기·그리기는 deps.imageView → 폴더 밖 models/agentImageViewApp.ts)
   'agentImageBin.ts', // 묶음 5 파트 2 — 이미지 휴지통 delete·trash_restore의 target: image, scene_read의 trash + names(순수 — 옮기기·되살리기는 실행기 openImageBin·bringBackImages, 목록은 deps.imageBin → 폴더 밖 models/agentImageTrashApp.ts)
@@ -237,6 +204,7 @@ const AGENT_FILES = [
   'agentConfirm.ts',
   'agentEndpoint.ts',
   'agentGate.ts',
+  'agentHumanIgnore.ts',
   'agentPermission.ts',
   'agentPieceEdit.ts',
   'agentPieceBin.ts', // 조각 휴지통 — delete·trash_restore의 target: piece 갈래와 piece_list의 trash(순수 — 보내기·되살리기는 실행기 binPiece·bringBackPieces, 읽기는 deps.pieceBin 으로만)
@@ -290,8 +258,6 @@ interface RuleForbidden {
 }
 interface RuleImport {
   spec: string;
-  names?: string[];
-  types?: string[];
   why?: string;
 }
 const RULES = guardRules as unknown as {
@@ -300,7 +266,7 @@ const RULES = guardRules as unknown as {
   allowedExpressions: Record<string, { expr: string; why?: string }[]>;
 };
 
-/** 실제 앱에 잇는 파일이 불러오는 모듈과 이름(고정 — 새 모듈·이름을 들이면 JSON에 이유와 함께 더한다) */
+/** 실제 앱에 잇는 파일이 불러오는 모듈(고정 — 새 모듈을 들이면 JSON에 이유와 함께 더한다. 이름 단위 고정은 2026-12-13 사용자 결정으로 걷어 냄) */
 const RUNTIME_IMPORTS: Record<string, readonly RuleImport[]> = RULES.runtimeImports;
 
 /**
@@ -408,15 +374,6 @@ describe('폴더 소스 검사 — models/agent', () => {
       const code = stripComments(read(path.join(AGENT_DIR, f)));
       const specs = Array.from(new Set(importsOf(code).map((r) => r.spec))).sort();
       expect({ file: f, specs }).toEqual({ file: f, specs: (RUNTIME_IMPORTS[f] ?? []).map((r) => r.spec).sort() });
-    }
-  });
-
-  test('③ 실제 앱에 잇는 파일은 모듈마다 정해진 이름만 불러온다(같은 모듈에서 이름을 하나 더 불러와도 실패 — A5-1)', () => {
-    for (const f of RUNTIME_FILES) {
-      const code = stripComments(read(path.join(AGENT_DIR, f)));
-      // 모든 import가 { … } 모양이어야 이름을 셀 수 있다(기본·전체 불러오기·부수 효과 import는 새 모양 — 표를 먼저 넓힌다)
-      expect({ file: f, braced: importBindingsOf(code).count }).toEqual({ file: f, braced: importsOf(code).length });
-      expect({ file: f, bindings: importBindingsOf(code).table }).toEqual({ file: f, bindings: pinnedBindings(f) });
     }
   });
 
@@ -587,31 +544,6 @@ describe('검사 장치 자체(대조)', () => {
     expect(forbiddenHits('globalPieceService.deleteLibrary(n);', ex).length).toBeGreaterThan(0);
   });
 
-  test('A5-1: 이름 고정 — 같은 모듈에서 이름을 하나 더 불러오거나 같은 모듈을 한 줄 더 불러오면 고정 목록과 달라진다', () => {
-    const pinned = pinnedBindings('agentWriteRuntime.ts');
-    const base = importBindingsOf(
-      stripComments("import { backend, sceneStructureOps, sessionService, workFlowService } from '..';"),
-    ).table['..'];
-    expect(base).toEqual(pinned['..']);
-    const extraName = importBindingsOf(
-      stripComments("import { artistLibraryService, backend, sceneStructureOps, sessionService, workFlowService } from '..';"),
-    ).table['..'];
-    expect(extraName).not.toEqual(pinned['..']);
-    const extraLine = importBindingsOf(
-      stripComments(
-        [
-          "import { backend, sceneStructureOps, sessionService, workFlowService } from '..';",
-          "import { loginService } from '..';",
-        ].join('\n'),
-      ),
-    ).table['..'];
-    expect(extraLine).not.toEqual(pinned['..']);
-    // 형식 전용·as·여러 줄도 같은 표로 읽는다
-    expect(
-      importBindingsOf(stripComments("import {\n  a,\n  type B,\n} from './x';\nimport type { C } from './x';\nimport { v4 as uuidv4 } from 'uuid';")).table,
-    ).toEqual({ './x': { names: ['a'], types: ['B', 'C'] }, uuid: { names: ['v4 as uuidv4'], types: [] } });
-  });
-
   test('허용 import: 폴더 밖 앱 모듈(backend 등)은 실제 앱에 잇는 파일이 아니면 걸린다', () => {
     const file = path.join(AGENT_DIR, 'agentRevision.ts');
     expect(importAllowed(file, '..')).toBe(false);
@@ -748,7 +680,7 @@ describe('통폐합 1군에서 없앤 도구 이름이 남지 않는다', () => 
 // 시작 도구 묶음(2026-12-06): 생성을 시작하는 도구 queue_run 을 더했다 — 첫 확인을 「자동 모드이고 사용자가 켜 두었을 때만, 아니면 사용자가 시작」으로 바꿨다.
 describe('서버 안내문의 생성·문의 안내', () => {
   test('생성은 사용자가 켜 둔 경우의 queue_run 말고는 사용자가 시작하고, NovelAI 지원에 문의하지 않는다는 단락이 있다', () => {
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('queue_run works only in 「전체 허용」 and if the user enabled it in SDStudio; otherwise the user starts it');
+    expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/queue_run: only in [^,]+, if the user enabled it in SDStudio; otherwise the user starts it/);
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('queue_edit waits for user approval; do not call again');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('never contact NovelAI support');
     expect(AGENT_SERVER_INSTRUCTIONS).toContain('unofficial tool that NovelAI does not support');

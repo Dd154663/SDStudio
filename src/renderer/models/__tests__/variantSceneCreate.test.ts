@@ -50,7 +50,7 @@ import { InpaintScene, Scene, Session } from '../types';
 import { UNDO_TEXT } from '../undoService';
 import { COMBO_SOURCE_TEXT } from '../comboSource';
 import { IMAGE_RESOLUTION_TEXT } from '../inpaintResolution';
-import { createVariantSceneFromResult, nextVariantSceneName } from '../variantSceneCreate';
+import { createVariantSceneFromResult, nextVariantSceneName, variantSceneOf } from '../variantSceneCreate';
 
 function session() {
   const s = new Session();
@@ -140,4 +140,27 @@ test('미러 — 세션 미러 원본·합성 캔버스·마스크 저장, 해�
     'add:A0',
     `record:A0:${UNDO_TEXT.variantSceneCreate('A0')}:afterUndo+afterRedo`,
   ]);
+});
+
+// 2026-12-13: 원본 씬이 없는 새 변형 씬(프로젝트 바깥의 이미지 — 에이전트 image_derive)
+test('variantSceneOf: 원본 씬이 없으면 해상도는 이미지 크기만 쓰고 원본 연결은 비운다. 이미지 크기도 모르면 만들지 않는다', () => {
+  const made = variantSceneOf({
+    name: '이미지0',
+    workflowType: 'SDInpaint',
+    preset: { image: 'x.png' },
+    source: undefined,
+    sourceImage: undefined,
+    fromImage: { resolution: 'custom', width: 832, height: 640 } as any,
+  });
+  expect(made).not.toBeNull();
+  expect({ name: made!.name, type: made!.type, ref: (made as any).sceneRef, src: (made as any).sourceImage }).toEqual({
+    name: '이미지0',
+    type: 'inpaint',
+    ref: undefined,
+    src: undefined,
+  });
+  expect({ r: made!.resolution, w: made!.resolutionWidth, h: made!.resolutionHeight }).toEqual({ r: 'custom', w: 832, h: 640 });
+  expect(
+    variantSceneOf({ name: '이미지1', workflowType: 'SDInpaint', preset: {}, source: undefined, sourceImage: undefined, fromImage: undefined }),
+  ).toBeNull();
 });

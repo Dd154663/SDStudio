@@ -383,7 +383,16 @@ export function createOpenaiChatFormat(flavor: ChatFlavor = {}): ChatFormat {
     buildRequest: (input) => buildRequest(flavor, input),
     parseResponse: (json) => parseResponse(flavor, json),
     createStreamParser: (onDelta) => createStreamParser(flavor, onDelta),
-    userMessage: (text) => ({ role: 'user', content: text }),
+    userMessage: (text, images) =>
+      images?.length
+        ? {
+            role: 'user',
+            content: [
+              { type: 'text', text },
+              ...images.map((img) => ({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data}` } })),
+            ],
+          }
+        : { role: 'user', content: text },
     toolResultMessages,
   };
 }

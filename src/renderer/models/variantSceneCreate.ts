@@ -12,6 +12,7 @@ import { COMBO_SOURCE_TEXT } from './comboSource';
 import type { NewVariantCombo } from './comboSource';
 import { dataUriToBase64 } from './ImageService';
 import {
+  imageResolutionSceneFields,
   inpaintSceneResolutionFields,
   paidResolutionNotice,
   resolutionFromImage,
@@ -65,23 +66,30 @@ export async function variantImageResolution(
     : undefined;
 }
 
-/** 미러가 아닌 새 변형 씬(등록 전) — preset.image 는 저장한 파일 이름이어야 한다. 원본이 변형 씬이면 sceneRef·sourceImage 는 비운다. */
+/**
+ * 미러가 아닌 새 변형 씬(등록 전) — preset.image 는 저장한 파일 이름이어야 한다. 원본이 변형 씬이면 sceneRef·sourceImage 는 비운다.
+ * source 가 없으면(프로젝트 바깥의 이미지로 만드는 씬 — 에이전트 image_derive) 해상도는 이미지 크기만 쓰고 원본 연결은 비운다.
+ */
 export function variantSceneOf(p: {
   name: string;
   workflowType: string;
   preset: any;
-  source: GenericScene;
+  source: GenericScene | undefined;
   sourceImage: string | undefined;
   fromImage: ImageResolution | undefined;
 }): InpaintScene | null {
+  // 원본 씬도 이미지 크기도 없으면 해상도를 정할 수 없다
+  if (!p.source && !p.fromImage) return null;
   return InpaintScene.fromJSON({
     type: 'inpaint',
     name: p.name,
     workflowType: p.workflowType,
     preset: p.preset,
-    ...inpaintSceneResolutionFields(p.workflowType, p.source, p.fromImage),
-    sceneRef: p.source.type === 'scene' ? p.source.name : undefined,
-    sourceImage: p.source.type === 'scene' ? p.sourceImage : undefined,
+    ...(p.source
+      ? inpaintSceneResolutionFields(p.workflowType, p.source, p.fromImage)
+      : imageResolutionSceneFields(p.fromImage as ImageResolution)),
+    sceneRef: p.source?.type === 'scene' ? p.source.name : undefined,
+    sourceImage: p.source?.type === 'scene' ? p.sourceImage : undefined,
     imageMap: [],
     mains: [],
     round: undefined,

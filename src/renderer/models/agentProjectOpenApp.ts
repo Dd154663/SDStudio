@@ -15,8 +15,8 @@ import { appState } from './AppService';
 import { isTextEntryFocused } from './keyTargetGuard';
 import { pushRecentProject } from './recentProjects';
 import { editingScenesNow } from './sceneEditingRegistry';
-import { openSceneFieldEditOwner } from './sceneFieldUndo';
-import type { AgentProjectOpenOutcome, AgentProjectOpenRefusal } from './agent/agentReadTools';
+import { flushSceneFieldEdit, openSceneFieldEditOwner } from './sceneFieldUndo';
+import type { AgentProjectOpenOptions, AgentProjectOpenOutcome, AgentProjectOpenRefusal } from './agent/agentReadTools';
 
 /** 전환 알림(기존 토스트 그대로) */
 export function agentProjectOpenedMessage(name: string): string {
@@ -29,7 +29,17 @@ const errText = (e: unknown): string => (e instanceof Error && e.message ? e.mes
  * 사람이 일하는 중인가(동기 — 대입 직전에도 같은 함수로 다시 본다). 걸리면 사유, 아니면 null.
  * 큐(예약 생성)는 보지 않는다(사용자 결정 — 전환해도 예약은 원래 프로젝트로 간다). 창 초점(document.hasFocus)도 보지 않는다.
  */
-export function projectOpenBlocker(): AgentProjectOpenRefusal | null {
+/**
+ * 에이전트 대화 화면(탭·위젯) 안의 글 칸에 커서가 있는가. 그 칸(대화 입력 상자 등)은 프로젝트를 편집하는 칸이 아니고, 글을 보낸 뒤에도
+ * 커서가 남는다 — 「입력 중」으로 보면 앱 안 대화에서는 프로젝트 전환이 늘 거부된다(2026-12-13).
+ */
+export function focusInAgentChat(): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = document.activeElement as Element | null;
+  return !!el && typeof el.closest === 'function' && !!el.closest('[data-agent-chat-tab],[data-agent-chat-window]');
+}
+
+export function projectOpenBlocker(opts?: AgentProjectOpenOptions): AgentProjectOpenRefusal | null {
   // 사이클 생성 — 「현재 프로젝트」 모드는 전환하면 취소된다(CyclingSessionService 의 curSession reaction)
   const cycling = cyclingSessionService?.state;
   if (cycling === 'running' || cycling === 'paused') return 'cycling';
@@ -43,9 +53,11 @@ export function projectOpenBlocker(): AgentProjectOpenRefusal | null {
   if (editingScenesNow().length > 0) return 'scene-editor';
   // 프롬프트 「크게 편집」 창(PromptEditTextArea 의 전체 화면 칸 — .prompt-full)
   if (typeof document !== 'undefined' && document.querySelector('.prompt-full')) return 'large-editor';
-  // 열린 입력 세션(입력 칸에 초점이 있는 동안 열림)·글 입력 칸 초점
+  // 열린 입력 세션(입력 칸에 초점이 있는 동안 열림)·글 입력 칸 초점. 「권한 무시」 모드(ignoreTyping)는 이 둘만 넘어간다.
+  if (opts?.ignoreTyping) return null;
   if (openSceneFieldEditOwner().kind !== 'none') return 'typing';
-  if (isTextEntryFocused()) return 'typing';
+  // 에이전트 대화 화면 안의 글 칸은 입력 중으로 보지 않는다(focusInAgentChat)
+  if (isTextEntryFocused() && !focusInAgentChat()) return 'typing';
   return null;
 }
 
@@ -57,11 +69,15 @@ export function resetAgentProjectOpenForTest(): void {
 }
 
 /** 이 창의 프로젝트를 name 으로 바꾼다. 던지지 않고 결과로 답한다(거부면 화면 그대로). */
-export async function openProjectForAgent(name: string, signal?: AbortSignal): Promise<AgentProjectOpenOutcome> {
+export async function openProjectForAgent(
+  name: string,
+  signal?: AbortSignal,
+  opts?: AgentProjectOpenOptions,
+): Promise<AgentProjectOpenOutcome> {
   if (opening) return { ok: false, refusal: 'in-progress' };
   opening = true;
   try {
-    return await openProjectNow(name, signal);
+    return await openProjectNow(name, signal, opts);
   } finally {
     opening = false;
   }
@@ -107,7 +123,11 @@ const listed = (name: string): boolean => {
   return Array.isArray(list) && list.includes(name);
 };
 
-async function openProjectNow(name: string, signal?: AbortSignal): Promise<AgentProjectOpenOutcome> {
+async function openProjectNow(
+  name: string,
+  signal?: AbortSignal,
+  opts?: AgentProjectOpenOptions,
+): Promise<AgentProjectOpenOutcome> {
   if (signal?.aborted) return { ok: false, refusal: 'cancelled' };
   if (!listed(name)) return { ok: false, refusal: 'not-found' };
   const start = appState.curSession;
@@ -116,7 +136,7 @@ async function openProjectNow(name: string, signal?: AbortSignal): Promise<Agent
     return { ok: true, opened: name, previous, alreadyOpen: true, ...sceneTemplateOf(name) };
   }
   if (internalOnly(name)) return { ok: false, refusal: 'internal' };
-  const blocked = projectOpenBlocker();
+  const blocked = projectOpenBlocker(opts);
   if (blocked) return { ok: false, refusal: blocked };
   if (resourceBusy(name) || resourceBusy(previous)) return { ok: false, refusal: 'busy' };
 
@@ -155,11 +175,19 @@ async function openProjectNow(name: string, signal?: AbortSignal): Promise<Agent
   // ── 대입 직전 동기 재확인 → 같은 동기 흐름에서 대입(사이에 await 없음) ──
   if (signal?.aborted) return giveUp({ ok: false, refusal: 'cancelled' });
   if (appState.curSession !== start) return giveUp({ ok: false, refusal: 'switched' });
-  const blockedNow = projectOpenBlocker();
+  const blockedNow = projectOpenBlocker(opts);
   if (blockedNow) return giveUp({ ok: false, refusal: blockedNow });
   if (!listed(name)) return giveUp({ ok: false, refusal: 'not-found' });
   if (resourceBusy(name) || resourceBusy(previous)) return giveUp({ ok: false, refusal: 'busy' });
   const target = session;
+  // 입력 중을 넘어가는 전환이면 열린 편집 세션을 먼저 확정한다(글은 이미 모델에 있다 — 되돌리기 항목을 닫을 뿐, 동기)
+  if (opts?.ignoreTyping) {
+    try {
+      flushSceneFieldEdit();
+    } catch {
+      /* 확정 실패는 전환을 막지 않는다 */
+    }
+  }
   // 최근 목록 — 사람의 프로젝트 목록에 보이는 것만(숨김 씬 템플릿은 사람이 열 때도 넣지 않는다 — 다섯 칸을 밀어내지 않게)
   const recentToo = !hiddenFromLists(name);
   runInAction(() => {

@@ -350,6 +350,16 @@ export const anthropicFormat: ChatFormat = {
   buildRequest,
   parseResponse,
   createStreamParser,
-  userMessage: (text) => ({ role: 'user', content: text }),
+  // 그림이 있으면 그림을 먼저, 글을 뒤에(그림 없는 글은 종전 모양 그대로)
+  userMessage: (text, images) =>
+    images?.length
+      ? {
+          role: 'user',
+          content: [
+            ...images.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType, data: img.data } })),
+            { type: 'text', text },
+          ],
+        }
+      : { role: 'user', content: text },
   toolResultMessages,
 };

@@ -34,6 +34,7 @@ import ConfigAgentTab, {
   maskAgentToken,
   showAgentSubNav,
 } from '../../componenets/ConfigAgentTab';
+import { AGENT_BYPASS_CONFIRM } from '../agentBypassConfirm';
 import { AGENT_MODE_INFO, agentModeDescription } from '../agent/agentPermission';
 import { PROMPT_STYLE_MODES } from '../agent/promptStyleCheck';
 import { runInAction } from 'mobx';
@@ -458,7 +459,7 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     await openSection(AGENT_SECTION_TEXT.permissionSection);
     expect(q('[data-agent-section="permission"]')).not.toBeNull();
     const r = radios('agentPermissionMode');
-    expect(r.map((x) => x.value)).toEqual(['plan', 'edit-auto', 'auto']);
+    expect(r.map((x) => x.value)).toEqual(['plan', 'edit-auto', 'auto', 'bypass']);
     expect(r.find((x) => x.checked)!.value).toBe('edit-auto');
     for (const mode of ['plan', 'edit-auto', 'auto'] as const) {
       const row = q(`[data-agent-choice="${mode}"]`)!;

@@ -6,11 +6,15 @@ import { makeAutoObservable, runInAction } from 'mobx';
 import { backend } from '..';
 import { appState } from '../AppService';
 import { onAgentApplied } from '../agentActivityApp';
+import { readChatAttachmentForAgent } from '../agentImageAttachApp';
 import { flushSceneFieldEdit } from '../sceneFieldUndo';
 import type { Session } from '../types';
 import { undoService } from '../undoService';
+import { withAttachmentReader } from '../agent/agentChatAttachment';
 import type { AgentToolImageContent, AgentToolResult } from '../agent/agentEndpoint';
+import { agentRuntimeDeps } from '../agent/agentRuntime';
 import type { AgentChatProfile, AgentChatState } from '../../../shared/agentChat';
+import { isAgentFullPermissionMode } from '../../../shared/agentSettings';
 import type { AgentPermissionMode, AgentSettings } from '../../../shared/agentSettings';
 import { AgentChatSession } from './chatSession';
 import { buildTurnRequest, parseTurnResponse, userTextMessage } from './providers';
@@ -50,7 +54,15 @@ export const agentChatSession = new AgentChatSession({
   transport: (req, onChunk) => backend.agentChatRequest(req, onChunk),
   cancelTransport: (requestId) => backend.agentChatCancel(requestId),
   runTool: (name, args, signal): Promise<AgentToolResult> => {
-    if (!runner) runner = createInAppToolRunner();
+    // 이 대화에 붙인 이미지를 도구가 읽을 수 있게 덧댄다(앱 안 대화에서만 — MCP 연결의 호출에는 없다)
+    if (!runner) {
+      runner = createInAppToolRunner({
+        getDeps: () =>
+          withAttachmentReader(agentRuntimeDeps(), (index, maxBytes) =>
+            readChatAttachmentForAgent(() => agentChatSession.readAttachment(index), maxBytes),
+          ),
+      });
+    }
     return runner(name, args, signal);
   },
   tools: () => inAppToolDefs(),
@@ -79,6 +91,11 @@ export const agentChatSession = new AgentChatSession({
     },
     undo: (session) => undoService.undo(session as Session | undefined),
     touch: () => undoService.version,
+  },
+  attachments: {
+    save: (input) => backend.agentChatAttachmentSave(input),
+    load: (conversationId, index) => backend.agentChatAttachmentLoad(conversationId, index),
+    copy: (from, to) => backend.agentChatAttachmentCopy(from, to),
   },
   thumbnail: toolImageThumb,
 });
@@ -152,7 +169,7 @@ class AgentChatControlsState {
 
   /** 「생성 맡기기」가 실제로 통하는 상태인가(스위치가 켜져 있고 권한 모드가 「전체 허용」) */
   get generationOn(): boolean {
-    return !!this.settings && this.settings.generationStart === true && this.settings.permissionMode === 'auto';
+    return !!this.settings && this.settings.generationStart === true && isAgentFullPermissionMode(this.settings.permissionMode);
   }
 
   /** 지금 값을 다시 읽는다(환경설정에서 바꾼 것이 보이게). 읽지 못한 쪽은 전 값을 둔다. */

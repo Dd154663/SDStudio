@@ -8,7 +8,12 @@
 // 숨김 스위치가 없으면 setupAgentPreview 가 이 파일을 읽지도 만들지도 않는다.
 
 import { promises as fs } from 'fs';
-import { AgentSettings, DEFAULT_AGENT_SETTINGS, normalizeAgentSettings } from '../../shared/agentSettings';
+import {
+  AgentSettings,
+  DEFAULT_AGENT_SETTINGS,
+  normalizeAgentSettings,
+  persistedAgentSettings,
+} from '../../shared/agentSettings';
 import { writeAgentFileAtomic } from './connectionStore';
 
 export { AGENT_SETTINGS_FILE } from '../../shared/agentSettings';
@@ -24,7 +29,8 @@ export function decodeAgentSettings(text: string): { settings: AgentSettings; co
   if (!json || typeof json !== 'object' || Array.isArray(json)) {
     return { settings: { ...DEFAULT_AGENT_SETTINGS }, corrupted: true };
   }
-  const settings = normalizeAgentSettings(json);
+  // 「권한 무시」는 저장하지 않는 값이다 — 손으로 고친 파일에 있어도 auto 로 내려 읽는다(아래 비교에서 깨짐으로 잡힌다)
+  const settings = persistedAgentSettings(normalizeAgentSettings(json));
   const raw = json as Record<string, unknown>;
   // 생성 맡기기 세 칸(2026-12-06 추가)은 칸이 없으면 옛 파일 — 처음 값으로 읽되 깨짐으로 보지 않는다. 있는데 틀리면 깨짐.
   const laterKeyBad = (['generationStart', 'generationScope', 'generationLimit'] as const).some(
@@ -49,7 +55,8 @@ export async function readAgentSettings(
 }
 
 export async function writeAgentSettings(filePath: string, settings: AgentSettings): Promise<void> {
-  const clean = normalizeAgentSettings(settings);
+  // 「권한 무시」는 파일에 auto 로 적는다(메모리 값은 부르는 쪽이 그대로 든다 — 앱을 다시 켜면 「전체 허용」)
+  const clean = persistedAgentSettings(normalizeAgentSettings(settings));
   await writeAgentFileAtomic(
     filePath,
     // version 은 1 그대로 — 칸을 더하기만 했다(옛 앱은 모르는 칸을 무시하고 두 칸만 읽는다).

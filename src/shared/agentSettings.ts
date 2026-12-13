@@ -11,8 +11,8 @@
 
 // ── 권한 모드 ──
 
-export type AgentPermissionMode = 'plan' | 'confirm' | 'edit-auto' | 'auto';
-export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'confirm', 'edit-auto', 'auto'];
+export type AgentPermissionMode = 'plan' | 'confirm' | 'edit-auto' | 'auto' | 'bypass';
+export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'confirm', 'edit-auto', 'auto', 'bypass'];
 /**
  * 지금 고를 수 있는 모드 — auto 는 삭제 도구(delete — 덩어리 1 파트 1-3, 2026-12-02)와 함께 열었다(생성은 뒤 묶음).
  * confirm(편집마다 SDStudio 창에서 묻기)은 **지금은** 고를 수 없다(2026-11-30 사용자 결정 — 지운 것이 아니라 꺼 둔 것):
@@ -23,7 +23,25 @@ export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', '
  * 판정표의 edit-auto 는 삭제·Anlas 를 「묻기」로 둔다 — **MCP 연결에서는 그 「묻기」를 거부로 읽는다**(연결 종류 — 아래
  * AgentConnectionKind, 판정은 models/agent/agentPermission.ts agentModeDecision). 앱 안 연결(나중)에서는 같은 표가 확인 창으로 간다.
  */
-export const AGENT_SELECTABLE_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'edit-auto', 'auto'];
+export const AGENT_SELECTABLE_PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'edit-auto', 'auto', 'bypass'];
+
+/**
+ * 「권한 무시」(bypass — 2026-12-13 사용자 결정): 판정표는 auto 와 같고, 더해서 「사람이 일하는 중」이라는 사유(입력 칸의 커서·열린 편집 창·
+ * 캐릭터 프리셋 관리 창·프로젝트 전환 때의 입력 중)를 기다리지 않는다(실행 쪽 models/agent/agentHumanIgnore.ts).
+ * 풀지 않는 것: 닫힌 작업·미러·잠금·바쁨·개정 번호 대조·삭제 종류의 사람 충돌·확인 창과 진행 창·순차 생성과 사이클 생성·생성 맡기기.
+ * **저장하지 않는다** — 파일에는 auto 로 적고(persistedAgentSettings), 읽을 때도 auto 로 내린다. 앱을 다시 켜면 「전체 허용」이다.
+ */
+export const AGENT_BYPASS_PERMISSION_MODE: AgentPermissionMode = 'bypass';
+
+/** 삭제·생성 시작까지 바로 하는 모드(auto·bypass)인가 — 「생성 맡기기」 스위치가 동작하는 모드 */
+export function isAgentFullPermissionMode(mode: unknown): boolean {
+  return mode === 'auto' || mode === 'bypass';
+}
+
+/** 사람이 일하는 중이라는 사유를 기다리지 않는 모드인가 */
+export function agentModeIgnoresHuman(mode: unknown): boolean {
+  return mode === 'bypass';
+}
 export const DEFAULT_AGENT_PERMISSION_MODE: AgentPermissionMode = 'edit-auto';
 
 export function isAgentPermissionMode(value: unknown): value is AgentPermissionMode {
@@ -63,7 +81,7 @@ export function normalizeAgentPermissionMode(value: unknown): AgentPermissionMod
  * 앱에서는 confirm 이 오지 않고, 온다 해도 「묻는」 쪽이라 안전하다(확인 창 장치의 테스트가 이 길을 쓴다).
  */
 export function runtimeAgentPermissionMode(value: unknown): AgentPermissionMode {
-  return value === 'plan' || value === 'confirm' || value === 'edit-auto' || value === 'auto'
+  return value === 'plan' || value === 'confirm' || value === 'edit-auto' || value === 'auto' || value === 'bypass'
     ? value
     : DEFAULT_AGENT_PERMISSION_MODE;
 }
@@ -161,6 +179,11 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({
   generationScope: DEFAULT_AGENT_GENERATION_SCOPE,
   generationLimit: AGENT_GENERATION_LIMIT_DEFAULT,
 }) as AgentSettings;
+
+/** 파일에 적는(그리고 파일에서 읽어 쓰는) 모양 — 「권한 무시」는 저장하지 않고 auto 로 내린다(앱을 다시 켜면 「전체 허용」). */
+export function persistedAgentSettings(settings: AgentSettings): AgentSettings {
+  return agentModeIgnoresHuman(settings.permissionMode) ? { ...settings, permissionMode: 'auto' } : settings;
+}
 
 /** 설정에서 실행 쪽으로 넘길 값(main getContext). */
 export function agentGenerationContextOf(settings: AgentSettings): AgentGenerationContext {

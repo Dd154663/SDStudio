@@ -19,6 +19,8 @@ import type { AgentSettings, AgentSettingsPatch } from '../shared/agentSettings'
 import type {
   AgentChatConversationLoaded,
   AgentChatConversationMeta,
+  AgentChatAttachmentLoaded,
+  AgentChatAttachmentSave,
   AgentChatConversationSave,
   AgentChatConversationSaveResult,
   AgentChatInstructionsInput,
@@ -289,6 +291,16 @@ export abstract class Backend {
   }
   async agentChatConversationDelete(_id: string): Promise<AgentChatConversationMeta[] | null> {
     return null;
+  }
+  // 대화에 붙인 이미지의 원본(앱 설정 폴더 — 대화를 지우면 같이 지워진다). false·null = 기능 없음 또는 실패.
+  async agentChatAttachmentSave(_input: AgentChatAttachmentSave): Promise<boolean> {
+    return false;
+  }
+  async agentChatAttachmentLoad(_conversationId: string, _index: number): Promise<AgentChatAttachmentLoaded | null> {
+    return null;
+  }
+  async agentChatAttachmentCopy(_from: string, _to: string): Promise<boolean> {
+    return false;
   }
   abstract searchTags(word: string, category?: number): Promise<any>;
   abstract lookupTag(word: string): Promise<any>;

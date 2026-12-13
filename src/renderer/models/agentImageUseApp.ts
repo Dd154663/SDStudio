@@ -47,8 +47,9 @@ export async function imageCopiesForAgent(
 
 /** 저장·대입에 넘기는 값(이 파일 안에서만 연다) */
 interface VariantDraft {
-  source: GenericScene;
-  sourceImage: string;
+  /** 없음 = 프로젝트 바깥의 이미지(PC 파일·대화에 붙인 이미지)로 만드는 씬 */
+  source: GenericScene | undefined;
+  sourceImage: string | undefined;
   workflowType: string;
   preset: any;
   image: string;
@@ -127,6 +128,50 @@ export async function readVariantForAgent(
     layout: combo.kind === 'combo' ? combo.mode : 'single',
     inherited: !!fixed && fixed.kind === 'combo',
     fromCurrent: combo.kind === 'combo' && combo.fromCurrent,
+  };
+}
+
+/**
+ * 읽기(바깥 이미지 한 장 — PC 파일·대화에 붙인 이미지, 2026-12-13). 원본 씬이 없으므로 구성은 single,
+ * 프리셋은 그 이미지의 생성 정보(없으면 워크플로우의 처음 값), 해상도는 이미지 크기. 프로젝트 상태는 바꾸지 않는다.
+ */
+export async function readVariantImageForAgent(base64: string, workflow: 'i2i' | 'inpaint'): Promise<VariantReadForAgent> {
+  const workflowType = workflow === 'inpaint' ? INPAINT_WORKFLOW_TYPE : I2I_WORKFLOW_TYPE;
+  if (!base64) return { ok: false, reason: 'read-failed' };
+  let size: { width: number; height: number };
+  try {
+    size = await getImageDimensions(base64);
+  } catch (e) {
+    return { ok: false, reason: 'decode-failed', detail: errText(e) };
+  }
+  if (!(size.width > 0) || !(size.height > 0)) return { ok: false, reason: 'decode-failed' };
+  const preset = await draftVariantPreset(workflowType, base64);
+  const fromImage = await variantImageResolution(workflowType, base64);
+  // 물려받을 원본 씬 해상도가 없다 — 이미지 크기를 모르면 만들지 않는다
+  if (!fromImage) return { ok: false, reason: 'decode-failed' };
+  const draft: VariantDraft = {
+    source: undefined,
+    sourceImage: undefined,
+    workflowType,
+    preset,
+    image: base64,
+    width: size.width,
+    height: size.height,
+    fromImage,
+    combo: { kind: 'single' },
+    stored: false,
+  };
+  const notice = paidResolutionNotice(fromImage);
+  return {
+    ok: true,
+    draft,
+    width: size.width,
+    height: size.height,
+    resolution: imageResolutionSize(fromImage),
+    ...(notice ? { paidNotice: notice } : {}),
+    layout: 'single',
+    inherited: false,
+    fromCurrent: false,
   };
 }
 

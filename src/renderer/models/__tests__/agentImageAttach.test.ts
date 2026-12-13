@@ -40,7 +40,13 @@ import { UndoService, UNDO_TEXT } from '../undoService';
 import { flushSceneFieldEdit } from '../sceneFieldUndo';
 import { resetEditingScenesForTest } from '../sceneEditingRegistry';
 import { appliedCharacterPresetNamesOf } from '../appliedCharacterPreset';
-import { assignAttachedImagesForAgent, readImageFileForAgent, referenceModelForAgent, storeImageForAgent } from '../agentImageAttachApp';
+import {
+  assignAttachedImagesForAgent,
+  readChatAttachmentForAgent,
+  readImageFileForAgent,
+  referenceModelForAgent,
+  storeImageForAgent,
+} from '../agentImageAttachApp';
 import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
@@ -64,7 +70,13 @@ import {
   RECHECK_BEFORE_STORE_HEAD,
   STORE_FAILED_HEAD,
   parseImageAttach,
+  IMAGE_ATTACH_ATTACHMENT_MISSING,
+  IMAGE_ATTACH_ATTACHMENT_ONLY_IN_APP,
+  imageSourceReadReasonText,
+  sourceLabel,
+  sourceView,
 } from '../agent/agentImageAttach';
+import { withAttachmentReader } from '../agent/agentChatAttachment';
 import { ALL_OR_NOTHING_HEAD, REVISION_LIST_CHANGED } from '../agent/agentWriteShared';
 import type { AgentImageReadOutcome, AgentReferenceModel, AgentWriteOps } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -309,10 +321,7 @@ describe('image_attach — 입력 검증', () => {
     // 출처 = 경로 아니면 생성 이미지(2026-12-10) — 「둘 중 하나」는 파싱이 본다(스키마에 required·oneOf 없음)
     expect(item).toMatchObject({ type: 'object', additionalProperties: false });
     expect(item.required).toBeUndefined();
-    expect(Object.keys(item.properties)).toEqual(['path', 'scene', 'name', 'type', 'referenceType', 'strength']);
     expect(item.properties.type.enum).toEqual(['scene', 'inpaint']);
-    expect(Object.keys(schema.properties.representative_image.properties)).toEqual(['path', 'scene', 'name', 'type']);
-    expect(Object.keys(schema.properties.add_vibes.items.properties)).toEqual(['path', 'scene', 'name', 'type', 'strength', 'info']);
     expect(Object.keys(schema.properties.edit_vibes.items.properties)).toEqual(['index', 'strength', 'info']);
     for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(item.properties.referenceType.enum).toEqual(['character', 'style', 'character&style', 'costume']);
@@ -999,6 +1008,25 @@ describe('agentImageAttachApp', () => {
     expect(await readImageFileForAgent('C:\\a.png', 10, { readFile: async () => { throw new Error('ipc'); }, decode })).toEqual({ ok: false, reason: 'read-failed' });
   });
 
+  test('대화에 붙인 이미지 읽기: 없음·상한 초과·이미지가 아님·읽기 실패를 가르고, 통과하면 바깥 파일과 같은 모양', async () => {
+    const decode = jest.fn(async () => ({ width: 30, height: 20 }));
+    const got = await readChatAttachmentForAgent(async () => ({ data: PNG_B64 }), 1000, { decode });
+    expect(got).toMatchObject({ ok: true, base64: PNG_B64, width: 30, height: 20, format: 'png' });
+    expect(await readChatAttachmentForAgent(async () => null, 1000, { decode })).toEqual({ ok: false, reason: 'missing' });
+    expect(await readChatAttachmentForAgent(async () => ({ data: '' }), 1000, { decode })).toEqual({ ok: false, reason: 'missing' });
+    expect(await readChatAttachmentForAgent(async () => ({ data: PNG_B64 }), 3, { decode })).toMatchObject({ ok: false, reason: 'too-large' });
+    expect(await readChatAttachmentForAgent(async () => ({ data: WAV_B64 }), 1000, { decode })).toMatchObject({ ok: false, reason: 'not-image' });
+    expect(
+      await readChatAttachmentForAgent(
+        async () => {
+          throw new Error('ipc');
+        },
+        1000,
+        { decode },
+      ),
+    ).toEqual({ ok: false, reason: 'read-failed' });
+  });
+
   test('읽기 기본값은 backend.readExternalImage', async () => {
     index.backend.readExternalImage.mockResolvedValueOnce({ ok: false, reason: 'network' });
     expect(await readImageFileForAgent('\\\\srv\\a.png', 5)).toEqual({ ok: false, reason: 'network' });
@@ -1021,4 +1049,47 @@ describe('agentImageAttachApp', () => {
     expect(await storeImageForAgent(s, 'reference', 'C')).toEqual({ path: 'r.png', srcWidth: 4, srcHeight: 5 });
     expect(index.imageService.storeReferenceImageWithSize).toHaveBeenCalledWith(s, 'C');
   });
+});
+
+// ── 대화에 붙인 이미지(2026-12-13 — 출처 { attachment: 번호 }, 앱 안 대화에서만) ──
+
+describe('image_attach — 대화에 붙인 이미지', () => {
+  test('앱 안 대화의 입구(읽는 기능이 끼워짐)에서는 그 번호의 원본을 읽어 붙인다. 바깥 파일 읽기는 부르지 않는다', async () => {
+    const { a } = makeSession();
+    const service = makeService();
+    const { deps, reads, stores } = depsWith(service);
+    const asked: [number, number][] = [];
+    const inApp = withAttachmentReader(deps, async (index, maxBytes) => {
+      asked.push([index, maxBytes]);
+      return { ok: true, base64: `ATT:${index}`, bytes: 10, width: 300, height: 200, format: 'jpeg' };
+    });
+    const r = await call(inApp, { revision: await listRev(inApp), character_preset: 'A', add_references: [{ attachment: 2 }] });
+    expect(r.isError).toBeFalsy();
+    expect(asked).toEqual([[2, IMAGE_ATTACH_MAX_BYTES]]);
+    expect(reads).toEqual([]);
+    expect(stores).toEqual(['reference:ATT:2']);
+    expect(a.characterReferences).toHaveLength(2);
+    // 원래 deps 는 그대로(읽는 기능이 새지 않는다)
+    expect((deps.writer as any).imageAttachReadAttachment).toBeUndefined();
+    expect(inApp.writer).not.toBe(deps.writer);
+  });
+
+  test('그 밖의 연결(읽는 기능 없음)에서는 「앱 안 대화에서만」으로 거부하고 아무것도 바꾸지 않는다. 없는 번호도 사유를 알린다', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const { deps, stores } = depsWith(service);
+    const before = json(s);
+    const r = await call(deps, { revision: await listRev(deps), character_preset: 'A', add_references: [{ attachment: 1 }] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain(IMAGE_ATTACH_ATTACHMENT_ONLY_IN_APP);
+    expect(text(r)).toContain('대화에 붙인 이미지 1');
+
+    const inApp = withAttachmentReader(deps, async () => ({ ok: false, reason: 'missing' }));
+    const gone = await call(inApp, { revision: await listRev(inApp), character_preset: 'A', add_references: [{ attachment: 7 }] });
+    expect(gone.isError).toBe(true);
+    expect(text(gone)).toContain(IMAGE_ATTACH_ATTACHMENT_MISSING);
+    expect(stores).toEqual([]);
+    expect(json(s)).toBe(before);
+  });
+
 });

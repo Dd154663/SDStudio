@@ -102,7 +102,7 @@ const verdictKey = (reason: string | null) => (reason === null ? 'open' : `close
 
 const RULES = guardRules as unknown as {
   forbidden: { re: string; flags: string }[];
-  runtimeImports: Record<string, { spec: string; names?: string[]; types?: string[] }[]>;
+  runtimeImports: Record<string, { spec: string }[]>;
   allowedExpressions: Record<string, { expr: string }[]>;
 };
 const FORBIDDEN = RULES.forbidden.map((r) => new RegExp(r.re, r.flags));
@@ -152,15 +152,30 @@ function resolveFromAgent(spec: string): string | undefined {
   return undefined;
 }
 
+/** 실행기 파일이 models/index('..')에서 실제로 불러오는 이름 — 소스에서 읽는다(손으로 적어 두지 않는다, 형식 전용은 뺀다) */
+function indexNamesOf(file: string): string[] {
+  const code = read(path.join(AGENT_DIR, file));
+  const out: string[] = [];
+  const re = /\bimport\s+\{([^}]*)\}\s*from\s*['"]\.\.['"]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(code))) {
+    for (const raw of m[1].split(',')) {
+      const item = raw.trim().replace(/\s+as\s+.*$/, '');
+      if (item && !item.startsWith('type ')) out.push(item);
+    }
+  }
+  return out;
+}
+
 /** 실행기(실제 앱에 잇는 두 파일)가 닿는 모듈(src 기준) */
 function reachableModules(): Set<string> {
   const out = new Set<string>();
-  for (const list of Object.values(RULES.runtimeImports)) {
+  for (const [file, list] of Object.entries(RULES.runtimeImports)) {
     for (const imp of list) {
       const target = resolveFromAgent(imp.spec);
       if (target) out.add(target);
-      if (imp.spec === '..') for (const n of imp.names ?? []) for (const f of INDEX_REACH[n] ?? []) out.add(f);
     }
+    for (const n of indexNamesOf(file)) for (const f of INDEX_REACH[n] ?? []) out.add(f);
   }
   return out;
 }
@@ -311,13 +326,15 @@ describe('③ 이름 검사 연결 — 닫힌 행의 함수가 실행기에서 �
   test('models/index에서 불러오는 이름은 모두 닿는 곳이 적혀 있고, 그 이름·파일이 실제로 있다', () => {
     const indexSrc = read(path.join(SRC_DIR, 'renderer/models/index.ts'));
     const problems: string[] = [];
-    for (const [file, list] of Object.entries(RULES.runtimeImports)) {
-      for (const imp of list.filter((x) => x.spec === '..')) {
-        for (const n of imp.names ?? []) {
-          if (!(n in INDEX_REACH)) problems.push(`${file}: '..'의 ${n}이 닿는 모듈을 INDEX_REACH에 적으세요`);
-        }
+    let seen = 0;
+    for (const file of Object.keys(RULES.runtimeImports)) {
+      for (const n of indexNamesOf(file)) {
+        seen += 1;
+        if (!(n in INDEX_REACH)) problems.push(`${file}: '..'의 ${n}이 닿는 모듈을 INDEX_REACH에 적으세요`);
       }
     }
+    // 빈 검사가 아니다(소스에서 이름을 읽어 냈다)
+    expect(seen).toBeGreaterThan(0);
     for (const [n, files] of Object.entries(INDEX_REACH)) {
       if (!new RegExp(`export const ${n}\\b`).test(indexSrc)) problems.push(`index.ts에 export const ${n}이 없음`);
       for (const f of files) if (!fs.existsSync(path.join(SRC_DIR, f))) problems.push(`${n}: ${f} 없음`);

@@ -1,7 +1,9 @@
 // AI 에이전트 A2 — 권한 모드 모델(순수 데이터·함수). 모드 이름·설명 문구의 단일 출처(화면은 A3).
 //
 // 자료 구조 = 종류 3(편집·삭제(휴지통)·Anlas 소비) × 모드. 사람만 모드를 바꾼다(에이전트 불가).
-// 어떤 모드도 관문의 금지(닫힘·쓰기 불가)를 풀지 않는다. 「권한 무시」 모드는 없다.
+// 어떤 모드도 관문의 금지(닫힘·미러·잠금·바쁨)를 풀지 않는다.
+// 「권한 무시」(bypass — 2026-12-13 사용자 결정으로 생김, 종전 「그런 모드는 없다」를 바꿈)는 판정표가 auto 와 같고, 「사람이 일하는 중」이라는
+// 사유만 기다리지 않는다(agentHumanIgnore.ts). 개정 번호 대조·삭제 종류의 사람 충돌·진행 중인 작업은 그대로 막는다.
 // 설계: guides/plans/2026-11-28-agent-a1-write-design.md 「설계안 2판 — 6번」.
 //
 // 덩어리 1 파트 1-3(2026-12-02): 판정에 연결 종류(MCP / 앱 안)를 받는다. 판정표(AGENT_MODE_TABLE)는 그대로 두고,
@@ -11,6 +13,7 @@
 import type { ActionKind } from './agentActions';
 import {
   AGENT_SELECTABLE_PERMISSION_MODES,
+  agentModeIgnoresHuman,
   DEFAULT_AGENT_PERMISSION_MODE,
   type AgentConnectionKind,
   type AgentPermissionMode,
@@ -22,6 +25,8 @@ export {
   AGENT_CONNECTION_KINDS,
   AGENT_PERMISSION_MODES,
   AGENT_SELECTABLE_PERMISSION_MODES,
+  agentModeIgnoresHuman,
+  isAgentFullPermissionMode,
   DEFAULT_AGENT_PERMISSION_MODE,
   isAgentPermissionMode,
   normalizeAgentConnectionKind,
@@ -44,6 +49,8 @@ export const AGENT_MODE_TABLE: Readonly<Record<AgentPermissionMode, Readonly<Rec
   'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask', reserve: 'allow' },
   // Anlas(생성 시작 queue_run — 시작 도구 묶음 2026-12-06)는 자동에서만. 스위치·한도·범위는 정의(available)와 큐가 따로 본다.
   auto: { edit: 'allow', delete: 'allow', anlas: 'allow', reserve: 'allow' },
+  // 권한 무시 = auto 와 같은 줄(다른 점은 사람 쪽 사유를 기다리지 않는 것 — agentHumanIgnore.ts)
+  bypass: { edit: 'allow', delete: 'allow', anlas: 'allow', reserve: 'allow' },
 };
 
 /**
@@ -67,6 +74,12 @@ export const AGENT_MODE_INFO: Readonly<Record<AgentPermissionMode, { label: stri
     label: '전체 허용',
     description:
       '편집·만들기·휴지통 삭제를 바로 실행합니다. 이미지 생성 시작은 아래 「생성 맡기기」를 켠 경우에만 합니다.',
+  },
+  // 2026-12-13 사용자 결정. 이름은 사용자가 정함. 덮이는 경우(캐릭터 프리셋 관리 창)와 다시 켤 때 내려가는 것을 설명에 적는다.
+  bypass: {
+    label: '권한 무시',
+    description:
+      '「전체 허용」에 더해, 사용자가 입력 중인 칸이나 열어 둔 편집 창을 기다리지 않고 편집합니다(눈앞의 글이 바뀔 수 있습니다). 캐릭터 프리셋 관리 창을 열어 둔 채 그 창에서 저장하면 에이전트가 편집한 것이 창의 값으로 덮입니다. 앱을 다시 켜면 「전체 허용」으로 돌아갑니다.',
   },
 };
 
@@ -131,7 +144,10 @@ export function agentModeDecision(
 
 /** 그 연결에서 그 종류를 바로 하는(allow) 고를 수 있는 모드 — 거부 사유에 「무엇으로 바꾸면 되는지」를 적는 데 쓴다. */
 export function modesAllowing(kind: AgentPermissionKind, connection?: AgentConnectionKind): AgentPermissionMode[] {
-  return AGENT_SELECTABLE_PERMISSION_MODES.filter((m) => agentModeDecision(m, kind, connection) === 'allow');
+  // 「권한 무시」는 권하지 않는다(그 종류를 하게 하려는 것이면 그 아래 모드로 충분하다)
+  return AGENT_SELECTABLE_PERMISSION_MODES.filter(
+    (m) => !agentModeIgnoresHuman(m) && agentModeDecision(m, kind, connection) === 'allow',
+  );
 }
 
 /** 모드가 실행을 막을 때 에이전트가 사용자에게 그대로 전할 사유. */

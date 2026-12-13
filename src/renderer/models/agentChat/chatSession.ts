@@ -14,10 +14,14 @@
 
 import { makeAutoObservable, runInAction } from 'mobx';
 import {
+  AGENT_CHAT_ATTACHMENTS_PER_MESSAGE,
   AGENT_CHAT_CONVERSATION_MAX,
+  isAgentChatAttachmentIndex,
   isAgentChatProviderKind,
 } from '../../../shared/agentChat';
 import type {
+  AgentChatAttachmentLoaded,
+  AgentChatAttachmentSave,
   AgentChatConversationLoaded,
   AgentChatConversationMeta,
   AgentChatConversationSave,
@@ -29,7 +33,7 @@ import type {
 } from '../../../shared/agentChat';
 import type { AgentToolImageContent, AgentToolResult } from '../agent/agentEndpoint';
 import { AgentChatCost, estimateAgentChatCost, resolveAgentChatPrice } from './cost';
-import type { ToolDef, TurnUsage } from './providers';
+import type { ToolDef, TurnUsage, UserImage } from './providers';
 import { stripThinkingBlocks, userTextMessage } from './providers';
 import { agentChatPromptMark } from './systemPrompt';
 import {
@@ -45,7 +49,8 @@ import { runTurnUndo, turnUndoPlan, uniqueTurnUndoRefs } from './turnUndo';
 import type { TurnUndoDeps, TurnUndoPlan, TurnUndoRef } from './turnUndo';
 
 export type ChatEntry =
-  | { key: number; kind: 'user'; text: string }
+  /** at = 이 글이 제공자 형식 기록(messages)에 들어간 자리 — 대화 되돌리기·갈라내기의 자르는 곳(이 기능 전에 저장된 줄에는 없을 수 있다) */
+  | { key: number; kind: 'user'; text: string; at?: number; images?: ChatEntryImage[] }
   /** streaming = 아직 받는 중인 답(조각으로 그리는 줄 — 응답이 끝나면 전체 글로 확정, 버려지면 지운다) */
   | { key: number; kind: 'assistant'; text: string; streaming?: boolean }
   | ({ key: number; kind: 'tool'; callId: string; name: string; state: ChatToolState } & ChatToolDetail)
@@ -56,6 +61,40 @@ export type ChatEntry =
    * 항목 자체(프로젝트 객체를 든다)는 관찰 상태 밖(AgentChatSession.turnRefs)에 둔다 — 관찰 사본이 되면 같은 객체인지 견줄 수 없다.
    */
   | { key: number; kind: 'turnUndo'; count: number; plain: number };
+
+/** 사용자 글에 붙인 이미지 한 장 — n = 대화 안 번호(도구가 { attachment: n } 으로 가리킨다), thumb = 작은 미리보기(data URL, 없으면 빈 글자) */
+export interface ChatEntryImage {
+  n: number;
+  thumb: string;
+  name?: string;
+}
+
+/** 보낼 글에 붙이는 이미지 한 장(입력 상자가 만든다) — original = 원본 바이트(도구가 쓴다), model = 모델에게 보일 줄인 그림 */
+export interface ChatAttachmentInput {
+  name?: string;
+  original: AgentChatAttachmentLoaded;
+  model: UserImage;
+  thumb: string;
+}
+
+/** 붙인 이미지의 원본 보관소(main 의 다리 — backend.agentChatAttachment*). 없으면 이 창이 떠 있는 동안 메모리에만 둔다. */
+export interface AgentChatAttachmentDeps {
+  save: (input: AgentChatAttachmentSave) => Promise<boolean>;
+  load: (conversationId: string, index: number) => Promise<AgentChatAttachmentLoaded | null>;
+  copy: (from: string, to: string) => Promise<boolean>;
+}
+
+/** 저장하는 미리보기 한 장의 글자 수 상한(160px JPEG 는 이보다 훨씬 작다) */
+const ATTACH_THUMB_CHARS_MAX = 60_000;
+const ATTACH_NAME_MAX = 120;
+
+const attachmentList = (numbers: readonly number[]) => numbers.map((n) => `attachment ${n}`).join(', ');
+/** 그림을 붙인 글 끝에 붙여 모델에게 번호를 알리는 줄 */
+export const AGENT_CHAT_ATTACH_NOTE = (numbers: readonly number[]) =>
+  `[SDStudio] Images attached to this message, in order: ${attachmentList(numbers)}. To use an original in a tool, pass { "attachment": N } where an image source is accepted.`;
+/** 그림을 빼고 다시 보낼 때 그 자리에 넣는 줄 */
+export const AGENT_CHAT_ATTACH_DROPPED_NOTE = (numbers: readonly number[]) =>
+  `[SDStudio] The user attached images to this message (${attachmentList(numbers)}), but they are not shown to you because the model did not accept images. Tools can still use the originals: pass { "attachment": N } where an image source is accepted.`;
 
 /** 도구 줄의 상태. stopped = 사용자가 중지해 끝나지 못한 호출. */
 export type ChatToolState = 'running' | 'ok' | 'error' | 'stopped';
@@ -95,6 +134,12 @@ export const AGENT_CHAT_TEXT = {
   stoppedRefusal: '모델이 응답을 거절했습니다. 요청한 도구는 실행하지 않았습니다.',
   error: (message: string) => `오류: ${message}`,
   emptyAnswer: '(빈 응답)',
+  imageTitle: '이미지',
+  attachKeepFailed: '붙인 이미지의 원본을 보관하지 못했습니다. 이 창을 닫기 전까지만 에이전트가 그 이미지를 쓸 수 있습니다.',
+  rewound: (hadEdits: boolean) =>
+    '대화를 그 글을 보내기 전으로 되돌렸습니다.' + (hadEdits ? ' 프로젝트에 한 편집은 그대로 남아 있습니다.' : ''),
+  branched: (hadEdits: boolean) =>
+    '여기서부터 새 대화입니다. 원래 대화는 대화 목록에 그대로 있습니다.' + (hadEdits ? ' 프로젝트에 한 편집은 그대로 남아 있습니다.' : ''),
   retrying: (attempt: number, seconds: number, reason: string) => `${seconds}초 뒤 다시 시도(${attempt}번째, ${reason})`,
   calling: (index: number) => `모델 호출 중(${index})`,
   runningTool: (name: string) => `도구 실행 중: ${name}`,
@@ -119,6 +164,17 @@ export const AGENT_CHAT_TEXT = {
 /** 사용자가 답변의 편집을 되돌린 뒤, 다음 글 앞에 붙여 모델에게 알리는 한 줄(모델이 끝난 일로 알지 않게). */
 export const AGENT_CHAT_UNDO_NOTE = (count: number) =>
   `[SDStudio] The user reverted ${count} edit(s) from your earlier answer with the app's undo. Read the current state before editing again.`;
+
+/** 대화를 되돌리거나 갈라낸 뒤 다음 글 앞에 붙여 모델에게 알리는 줄 — 잘려 나간 부분에 편집이 있었을 때만 */
+export const AGENT_CHAT_CUT_NOTE =
+  '[SDStudio] The user rewound this conversation to an earlier point. Edits made to the project after that point were kept and are not shown here. Read the current state before editing.';
+
+/** 갈라낸 대화의 제목 */
+export function agentChatBranchTitle(title: string): string {
+  const mark = '(갈래)';
+  const base = title.endsWith(mark) ? title.slice(0, -mark.length) : title;
+  return base.slice(0, AGENT_CHAT_TITLE_LENGTH) + mark;
+}
 
 /** 대화 저장소(main 의 다리 — backend.agentChatConversation*). null·unavailable = 기능 없음. */
 export interface AgentChatConversationStore {
@@ -156,6 +212,8 @@ export interface AgentChatSessionDeps {
   store?: AgentChatConversationStore;
   /** 「이 답변의 편집 되돌리기」 — 없으면 그 줄을 만들지 않는다 */
   undo?: AgentChatUndoDeps;
+  /** 붙인 이미지의 원본 보관소 — 없으면 이 창이 떠 있는 동안 메모리에만 둔다 */
+  attachments?: AgentChatAttachmentDeps;
   /** 결과 그림 하나를 작은 미리보기(data URL)로 — 없거나 null 이면 미리보기를 담지 않는다 */
   thumbnail?: (image: AgentToolImageContent) => Promise<string | null>;
   /** 테스트용 */
@@ -166,8 +224,8 @@ export interface AgentChatSessionDeps {
 
 // ── 저장 본문(렌더러만 읽고 쓴다 — main 은 열어 보지 않는다) ──
 
-type SavedEntry =
-  | { kind: 'user'; text: string }
+export type SavedEntry =
+  | { kind: 'user'; text: string; at?: number; images?: ChatEntryImage[] }
   | { kind: 'assistant'; text: string }
   | ({ kind: 'tool'; callId: string; name: string; state: 'ok' | 'error' | 'stopped' } & ChatToolDetail)
   | { kind: 'notice'; tone: 'info' | 'error'; text: string };
@@ -193,9 +251,27 @@ export interface SavedAgentChat {
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 
+/** 사용자 글의 붙인 이미지 — 모양과 길이를 검사한다(번호가 틀린 것은 버리고, 미리보기가 이상하면 미리보기만 비운다). */
+function savedUserImagesOf(v: unknown): ChatEntryImage[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: ChatEntryImage[] = [];
+  for (const x of v.slice(0, AGENT_CHAT_ATTACHMENTS_PER_MESSAGE)) {
+    if (!x || typeof x !== 'object' || !isAgentChatAttachmentIndex(x.n)) continue;
+    const thumb =
+      typeof x.thumb === 'string' && x.thumb.startsWith('data:image/') && x.thumb.length <= ATTACH_THUMB_CHARS_MAX ? x.thumb : '';
+    const name = typeof x.name === 'string' && x.name ? x.name.slice(0, ATTACH_NAME_MAX) : '';
+    out.push({ n: x.n, thumb, ...(name ? { name } : {}) });
+  }
+  return out.length ? out : undefined;
+}
+
 function savedEntryOf(e: any): SavedEntry | null {
   if (!e || typeof e !== 'object') return null;
-  if (e.kind === 'user' && typeof e.text === 'string') return { kind: 'user', text: e.text };
+  if (e.kind === 'user' && typeof e.text === 'string') {
+    const at = Number.isInteger(e.at) && e.at >= 0 ? (e.at as number) : undefined;
+    const images = savedUserImagesOf(e.images);
+    return { kind: 'user', text: e.text, ...(at !== undefined ? { at } : {}), ...(images ? { images } : {}) };
+  }
   if (e.kind === 'assistant' && typeof e.text === 'string') return { kind: 'assistant', text: e.text };
   if (e.kind === 'tool' && typeof e.callId === 'string' && typeof e.name === 'string') {
     return {
@@ -279,6 +355,43 @@ export function decodeSavedAgentChat(text: string): SavedAgentChat | null {
   };
 }
 
+/**
+ * 사용자 글 줄마다의 자르는 곳(at)을 맞춘다 — 저장된 값이 순서에 맞으면 그대로, 없거나 어긋나면 기록에서 그 글과 똑같은 항목을 차례로 찾아 채운다
+ * (이 기능 전에 저장된 대화). 못 찾은 줄에는 두지 않는다(그 줄에는 되돌리기·갈라내기 버튼이 없다).
+ */
+export function fillUserCutPoints(entries: SavedEntry[], messages: unknown[], provider: AgentChatProviderKind): void {
+  let cursor = 0;
+  let texts: string[] | null = null;
+  for (const e of entries) {
+    if (e.kind !== 'user') continue;
+    if (typeof e.at === 'number' && e.at >= cursor && e.at < messages.length) {
+      cursor = e.at + 1;
+      continue;
+    }
+    delete e.at;
+    if (!texts) {
+      texts = messages.map((m) => {
+        try {
+          return JSON.stringify(m);
+        } catch {
+          return '';
+        }
+      });
+    }
+    let want: string;
+    try {
+      want = JSON.stringify(userTextMessage(provider, e.text));
+    } catch {
+      continue;
+    }
+    const found = texts.indexOf(want, cursor);
+    if (found >= 0) {
+      e.at = found;
+      cursor = found + 1;
+    }
+  }
+}
+
 export function agentChatTitleOf(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, AGENT_CHAT_TITLE_LENGTH);
 }
@@ -335,6 +448,9 @@ export class AgentChatSession {
   storeMessage = '';
   /** 대화를 여는 중·되돌리는 중(그동안 다른 조작을 막는다) */
   busy = false;
+  /** 입력 상자에 넣을 글(대화 되돌리기·갈라내기가 그 글을 돌려놓는다) — draftStamp 가 바뀌면 입력 상자가 받아 간다 */
+  draft = '';
+  draftStamp = 0;
 
   private messages: unknown[] = [];
   private abort: AbortController | null = null;
@@ -358,6 +474,10 @@ export class AgentChatSession {
   private toolImages = new Map<string, AgentToolImageContent[]>();
   /** 지금 도는 도구 호출이 고친 일의 수(줄의 「편집」 표시) */
   private callEdits = 0;
+  /** 붙인 이미지의 원본 가운데 아직 보관소에 넣지 못한 것(번호 → 원본) — 관찰하지 않고 대화 파일에 저장하지 않는다 */
+  private attachmentData = new Map<number, AgentChatAttachmentLoaded>();
+  /** 그림을 붙여 보낸 마지막 글(「이미지를 빼고 다시 시도」가 그 항목을 글만으로 바꾼다) — 관찰하지 않는다 */
+  private lastImageSend: { at: number; parts: string[]; numbers: number[] } | null = null;
 
   constructor(private readonly deps: AgentChatSessionDeps) {
     makeAutoObservable<
@@ -379,6 +499,8 @@ export class AgentChatSession {
       | 'turnRefs'
       | 'toolImages'
       | 'callEdits'
+      | 'attachmentData'
+      | 'lastImageSend'
     >(this, {
       epoch: false,
       messages: false,
@@ -397,6 +519,8 @@ export class AgentChatSession {
       turnRefs: false,
       toolImages: false,
       callEdits: false,
+      attachmentData: false,
+      lastImageSend: false,
     });
   }
 
@@ -460,6 +584,8 @@ export class AgentChatSession {
     this.saveFailedShown = false;
     this.turnRefs.clear();
     this.toolImages.clear();
+    this.attachmentData.clear();
+    this.lastImageSend = null;
   }
 
   /** 그 호출의 결과 그림 원본(이 창에서 받은 것만 — 저장된 대화를 다시 연 줄에는 없다). */
@@ -519,6 +645,7 @@ export class AgentChatSession {
         this.running = false;
         this.progress = '';
         this.entries = [];
+        fillUserCutPoints(saved.entries, saved.messages, saved.provider);
         for (const e of saved.entries) this.push(e);
         this.messages = saved.messages;
         this.usage = saved.usage;
@@ -701,11 +828,146 @@ export class AgentChatSession {
     this.abort?.abort();
   }
 
-  /** 글을 보내고 한 턴을 돈다. 도는 중이거나 빈 글이면 아무것도 안 한다. */
-  async send(text: string): Promise<void> {
+  // ── 대화 되돌리기·갈라내기(2026-12-13) ──
+  // 자르는 곳은 턴의 경계뿐이다(사용자 글의 앞) — 도구 호출과 그 결과가 짝을 잃지 않는다. 프로젝트에 한 편집은 건드리지 않는다
+  // (편집 되돌리기는 턴마다의 「편집 되돌리기」가 따로 한다).
+
+  /**
+   * 그 줄에서 자를 곳. 사용자 글 = 그 글의 앞(글은 입력 상자로 돌아간다), 턴의 마지막 답 = 그 턴의 끝(다음 사용자 글의 앞, 없으면 대화 끝).
+   * 턴 중간의 답·자리를 모르는 옛 줄·받는 중인 답은 null.
+   */
+  private cutPoint(key: number): { entryIndex: number; messageIndex: number; text?: string } | null {
+    const i = this.entries.findIndex((e) => e.key === key);
+    if (i < 0) return null;
+    const entry = this.entries[i];
+    const ok = (at: unknown): at is number => typeof at === 'number' && at >= 0 && at <= this.messages.length;
+    if (entry.kind === 'user') return ok(entry.at) ? { entryIndex: i, messageIndex: entry.at, text: entry.text } : null;
+    if (entry.kind !== 'assistant' || entry.streaming) return null;
+    for (let j = i + 1; j < this.entries.length; j += 1) {
+      const next = this.entries[j];
+      if (next.kind === 'assistant' || next.kind === 'tool') return null;
+      if (next.kind === 'user') return ok(next.at) ? { entryIndex: j, messageIndex: next.at } : null;
+    }
+    return { entryIndex: this.entries.length, messageIndex: this.messages.length };
+  }
+
+  /** 그 줄에 보일 대화 조작 — rewind = 대화 되돌리기(사용자 글만), branch = 새 대화로 갈라내기(저장 기능이 있을 때만). */
+  conversationCutOf(key: number): { rewind: boolean; branch: boolean; kind: 'user' | 'answer' } | null {
+    if (this.running || this.busy) return null;
+    const point = this.cutPoint(key);
+    if (!point) return null;
+    const user = point.text !== undefined;
+    const branch = this.canStore;
+    if (!user && !branch) return null;
+    return { rewind: user, branch, kind: user ? 'user' : 'answer' };
+  }
+
+  /** 자른다(동기). 잘려 나간 줄의 되돌리기 항목·그림 원본을 놓고, 잘려 나간 부분에 편집이 있었으면 다음 글 앞에 알림 줄을 붙인다. */
+  private applyCut(point: { entryIndex: number; messageIndex: number }): { hadEdits: boolean } {
+    const dropped = this.entries.slice(point.entryIndex);
+    const hadEdits = dropped.some((e) => e.kind === 'turnUndo' || (e.kind === 'tool' && e.flag === 'edit'));
+    const whole = point.entryIndex >= this.entries.length && point.messageIndex >= this.messages.length;
+    for (const e of dropped) {
+      if (e.kind === 'turnUndo') this.turnRefs.delete(e.key);
+      if (e.kind === 'tool') this.toolImages.delete(e.callId);
+    }
+    this.epoch += 1;
+    this.entries = this.entries.slice(0, point.entryIndex).filter((e) => !(e.kind === 'notice' && e.transient));
+    this.messages = this.messages.slice(0, point.messageIndex);
+    if (!whole) this.resume = null;
+    this.progress = '';
+    this.turnUsage = null;
+    if (!whole) this.lastInput = 0;
+    this.lastImageSend = null;
+    if (hadEdits && !this.pendingNotes.includes(AGENT_CHAT_CUT_NOTE)) this.pendingNotes.push(AGENT_CHAT_CUT_NOTE);
+    if (!this.entries.some((e) => e.kind === 'user')) this.title = '';
+    return { hadEdits };
+  }
+
+  private putDraft(text: string | undefined): void {
+    if (text === undefined) return;
+    this.draft = text;
+    this.draftStamp += 1;
+  }
+
+  /**
+   * 대화 되돌리기 — 그 사용자 글을 보내기 전으로 이 대화를 자르고(뒤의 대화는 사라진다), 글을 입력 상자에 돌려놓는다.
+   * 프로젝트에 한 편집은 그대로다. 저장된 대화도 같은 모습으로 덮어쓴다(남은 것이 없으면 다음 글을 보낼 때).
+   */
+  rewindConversation(key: number): boolean {
+    if (this.running || this.busy) return false;
+    const point = this.cutPoint(key);
+    if (!point || point.text === undefined) return false;
+    const { hadEdits } = this.applyCut(point);
+    this.putDraft(point.text);
+    this.push({ kind: 'notice', tone: 'info', text: AGENT_CHAT_TEXT.rewound(hadEdits), transient: true });
+    this.queueSave();
+    return true;
+  }
+
+  /**
+   * 새 대화로 갈라내기 — 지금 대화는 저장된 채 목록에 남기고, 자른 곳까지를 새 대화(새 id)로 이어 간다. 사용자 글에서 가르면 그 글은
+   * 입력 상자로 간다. 사용량·예상 비용은 새 대화에서 다시 센다. 저장 기능이 없으면 하지 않는다(원래 대화를 남길 곳이 없다).
+   */
+  async branchConversation(key: number): Promise<boolean> {
+    if (!this.deps.store || this.running || this.busy) return false;
+    if (!this.cutPoint(key)) return false;
+    runInAction(() => {
+      this.busy = true;
+    });
+    try {
+      // 원래 대화를 지금 모습대로 저장해 둔다(턴이 끝날 때마다 저장하지만, 걸려 있는 저장이 끝나기를 기다린다)
+      this.queueSave();
+      await this.whenSaved();
+      const point = this.cutPoint(key);
+      if (!point) return false;
+      // 새 대화에 남는 글에 붙인 이미지가 있으면 원본도 새 대화로 복사한다(원래 대화의 것은 그대로)
+      const from = this.conversationId;
+      const nextId = point.messageIndex > 0 ? (this.deps.newId ?? defaultConversationId)() : null;
+      const keepsImages = this.entries.slice(0, point.entryIndex).some((e) => e.kind === 'user' && !!e.images?.length);
+      if (from && nextId && keepsImages && this.deps.attachments) {
+        try {
+          await this.deps.attachments.copy(from, nextId);
+        } catch {
+          // 복사하지 못하면 새 대화에서 그 원본은 도구가 쓰지 못한다(미리보기는 남는다)
+        }
+        if (!this.cutPoint(key) || this.conversationId !== from) return false;
+      }
+      runInAction(() => {
+        const title = this.title;
+        const { hadEdits } = this.applyCut(point);
+        this.clearTotals();
+        this.longNoticed = false;
+        this.saveFailedShown = false;
+        if (this.messages.length && nextId) {
+          this.conversationId = nextId;
+          this.createdAt = (this.deps.now ?? Date.now)();
+          this.title = agentChatBranchTitle(title);
+        } else {
+          // 첫 글에서 갈랐다 — 남는 것이 없으니 새 대화와 같다(저장 id 는 첫 글을 보낼 때)
+          this.conversationId = null;
+          this.createdAt = 0;
+          this.title = '';
+          this.mark = '';
+        }
+        this.putDraft(point.text);
+        this.push({ kind: 'notice', tone: 'info', text: AGENT_CHAT_TEXT.branched(hadEdits), transient: true });
+        this.queueSave();
+      });
+      return true;
+    } finally {
+      runInAction(() => {
+        this.busy = false;
+      });
+    }
+  }
+
+  /** 글을 보내고 한 턴을 돈다. 도는 중이거나, 글도 붙인 이미지도 없으면 아무것도 안 한다. */
+  async send(text: string, images: readonly ChatAttachmentInput[] = []): Promise<void> {
     const trimmed = text.trim();
-    if (!trimmed || this.running || this.busy) return;
-    await this.run(trimmed);
+    const attached = images.slice(0, AGENT_CHAT_ATTACHMENTS_PER_MESSAGE);
+    if ((!trimmed && !attached.length) || this.running || this.busy) return;
+    await this.run(trimmed, attached);
   }
 
   /** 「계속」·「다시 시도」 — 새 글 없이 같은 기록으로 다시 돈다. */
@@ -714,11 +976,66 @@ export class AgentChatSession {
     await this.run(null);
   }
 
+  // ── 붙인 이미지(2026-12-13) ──
+
+  /** 그 번호의 원본 — 지금 대화의 글에 붙어 있는 번호만(되돌려 사라진 글의 것은 주지 않는다). 없거나 읽지 못하면 null. */
+  async readAttachment(n: number): Promise<AgentChatAttachmentLoaded | null> {
+    if (!this.entries.some((e) => e.kind === 'user' && !!e.images?.some((image) => image.n === n))) return null;
+    const held = this.attachmentData.get(n);
+    if (held) return held;
+    const id = this.conversationId;
+    const store = this.deps.attachments;
+    if (!id || !store) return null;
+    try {
+      return await store.load(id, n);
+    } catch {
+      return null;
+    }
+  }
+
+  /** 원본을 보관소로 옮긴다 — 넣은 것은 메모리에서 내린다. 넣지 못한 것은 이 창이 떠 있는 동안 메모리에 남는다. */
+  private async persistAttachments(numbers: readonly number[], live: () => boolean): Promise<void> {
+    const store = this.deps.attachments;
+    const id = this.conversationId;
+    if (!store || !id) return;
+    let failed = 0;
+    for (const n of numbers) {
+      const held = this.attachmentData.get(n);
+      if (!held) continue;
+      let ok = false;
+      try {
+        ok = await store.save({ conversationId: id, index: n, data: held.data });
+      } catch {
+        ok = false;
+      }
+      if (!live() || this.conversationId !== id) return;
+      if (ok) this.attachmentData.delete(n);
+      else failed += 1;
+    }
+    if (failed) runInAction(() => this.push({ kind: 'notice', tone: 'info', text: AGENT_CHAT_TEXT.attachKeepFailed, transient: true }));
+  }
+
+  /** 그림을 붙여 보낸 글이 실패로 끝났고, 그 글이 아직 기록의 마지막이다(제공자가 그림을 받지 않았을 수 있다). */
+  get canDropImages(): boolean {
+    const last = this.lastImageSend;
+    return !this.running && !this.busy && this.resume === 'retry' && !!last && !!this.provider && this.messages.length === last.at + 1;
+  }
+
+  /** 「이미지를 빼고 다시 시도」 — 그 글을 글만 든 항목으로 바꿔 다시 돈다(원본은 그대로 있어 도구는 쓸 수 있다). */
+  async retryWithoutImages(): Promise<void> {
+    const last = this.lastImageSend;
+    if (!this.canDropImages || !last || !this.provider) return;
+    const text = last.parts.concat([AGENT_CHAT_ATTACH_DROPPED_NOTE(last.numbers)]).filter(Boolean).join('\n\n');
+    this.messages[last.at] = userTextMessage(this.provider, text);
+    this.lastImageSend = null;
+    await this.run(null);
+  }
+
   private push(entry: Record<string, unknown> & { kind: ChatEntry['kind'] }): void {
     this.entries.push({ key: this.nextKey++, ...entry } as ChatEntry);
   }
 
-  private async run(userText: string | null): Promise<void> {
+  private async run(userText: string | null, images: readonly ChatAttachmentInput[] = []): Promise<void> {
     runInAction(() => {
       this.running = true;
       this.resume = null;
@@ -799,6 +1116,7 @@ export class AgentChatSession {
       const system = await this.deps.system();
       if (!live()) return;
       const mark = agentChatPromptMark(system, tools);
+      let persist: number[] = [];
       runInAction(() => {
         const providerChanged = !!this.provider && this.provider !== p.provider;
         // 추론 기록이 그것을 만든 모델에 묶인 형식(Claude 의 추론 블록, Responses 의 암호화된 추론 항목)은 모델이 바뀌면 새 대화
@@ -834,15 +1152,43 @@ export class AgentChatSession {
           if (!this.conversationId) {
             this.conversationId = (this.deps.newId ?? defaultConversationId)();
             this.createdAt = (this.deps.now ?? Date.now)();
-            this.title = agentChatTitleOf(userText);
+            this.title = agentChatTitleOf(userText) || AGENT_CHAT_TEXT.imageTitle;
+          } else if (!this.title) {
+            // 첫 글 앞으로 되돌린 대화 — 새 첫 글로 제목을 다시 짓는다
+            this.title = agentChatTitleOf(userText) || AGENT_CHAT_TEXT.imageTitle;
           }
           const notes = this.pendingNotes.splice(0);
-          this.push({ kind: 'user', text: userText });
+          const at = this.messages.length;
+          // 번호는 지금 남아 있는 글의 가장 큰 번호 다음부터(되돌려 사라진 글의 번호는 다시 쓴다 — 보관소의 옛 파일은 덮인다)
+          let top = 0;
+          for (const e of this.entries) if (e.kind === 'user') for (const image of e.images ?? []) top = Math.max(top, image.n);
+          const numbers = images.map((_, i) => top + 1 + i).filter(isAgentChatAttachmentIndex);
+          const attached = images.slice(0, numbers.length);
+          attached.forEach((image, i) => this.attachmentData.set(numbers[i], image.original));
+          this.push({
+            kind: 'user',
+            text: userText,
+            at,
+            ...(attached.length
+              ? { images: attached.map((image, i) => ({ n: numbers[i], thumb: image.thumb, ...(image.name ? { name: image.name.slice(0, ATTACH_NAME_MAX) } : {}) })) }
+              : {}),
+          });
+          const parts = [notes.join('\n'), userText];
           this.messages.push(
-            userTextMessage(p.provider, notes.length ? `${notes.join('\n')}\n\n${userText}` : userText),
+            userTextMessage(
+              p.provider,
+              parts.concat(attached.length ? [AGENT_CHAT_ATTACH_NOTE(numbers)] : []).filter(Boolean).join('\n\n'),
+              attached.map((image) => image.model),
+            ),
           );
+          this.lastImageSend = attached.length ? { at, parts, numbers } : null;
+          persist = numbers;
         }
       });
+      if (persist.length) {
+        await this.persistAttachments(persist, live);
+        if (!live()) return;
+      }
       const result = await (this.deps.runTurn ?? runChatTurn)({
         provider: p.provider,
         profileId: p.id,

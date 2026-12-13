@@ -132,6 +132,11 @@ export interface AgentWriteOps {
   readiness(): Promise<AgentWriteReadiness>;
   /** 사람이 지금 어디에 입력 중인가(열린 편집 세션의 주인). 동기. */
   humanEditOwner(): AgentHumanEdit;
+  /**
+   * 열린 편집 세션을 그 자리에서 확정한다(선택 — 「권한 무시」 모드가 입력 중을 넘어갈 때 부른다, agentHumanIgnore.ts).
+   * 사람이 입력하던 글은 이미 모델에 있다 — 되돌리기 항목을 닫을 뿐이다. 동기.
+   */
+  settleHumanEdit?(): void;
   /** 지금 편집 창에 열린 씬(등록소 — readiness 의 editingScenes 와 같은 출처). 동기(대입 직전 재확인용). */
   editingScenesNow(): readonly AgentSceneRef[];
   /** 이 프로젝트가 지금 다른 작업(이름 변경·이동·삭제)으로 바쁜가. 동기. */
@@ -294,6 +299,12 @@ export interface AgentWriteOps {
    */
   imageAttachReadOutput?(session: AgentSessionView, scene: AgentSceneView, name: string, maxBytes: number): Promise<AgentImageReadOutcome>;
   /**
+   * 대화에 붙인 이미지 한 장 읽기·검사(2026-12-13 — 출처 { attachment: 번호 }). **앱 안 대화의 입구에서만 있다**(그 대화의 도구 실행기가
+   * 끼워 넣는다 — agent/agentChatAttachment.ts). MCP 연결에는 붙인 이미지가 없어 이 기능이 없고, 도구는 그 사유로 거부한다.
+   * 검사(크기 상한·시그니처·디코드·가로세로)는 바깥 파일과 같다. 아무것도 쓰지 않는다. 던지지 않는다. **첫 await 전에 읽기를 시작한다.**
+   */
+  imageAttachReadAttachment?(index: number, maxBytes: number): Promise<AgentImageReadOutcome>;
+  /**
    * 읽은 이미지를 프로젝트에 저장 — 사람 화면과 같은 함수: 대표 이미지·바이브 = storeVibeImage(session, base64, false, true)(vibes 폴더,
    * 바이트 그대로 — 바이브 편집기·캐릭터 프리셋 편집기와 같음), 레퍼런스 = storeReferenceImageWithSize(session, base64)(references 폴더,
    * 원본 크기). 프로젝트 상태는 바꾸지 않는다(새 파일만). 실패는 던진다. 돌려줌 = 파일 이름과 원본 크기(레퍼런스가 크기를 못 재면 0).
@@ -450,6 +461,11 @@ export interface AgentWriteOps {
     workflow: 'i2i' | 'inpaint',
     layout: AgentVariantLayout,
   ): Promise<AgentVariantReadOutcome>;
+  /**
+   * 새 변형 씬 하나의 읽기 — 프로젝트 바깥의 이미지(PC 파일·대화에 붙인 이미지)에서. 원본 씬이 없으므로 구성은 single, 해상도는 이미지 크기.
+   * base64 는 imageAttachRead·imageAttachReadAttachment 가 읽어 검사한 것.
+   */
+  variantReadImage?(base64: string, workflow: 'i2i' | 'inpaint'): Promise<AgentVariantReadOutcome>;
   /** 읽은 원본 이미지(와 마스크 사각형 — 원본 픽셀)를 새 첨부 파일로 저장한다(화면과 같은 storeVibeImage, 새 파일만). 저장한 파일 이름들. */
   variantStore?(
     session: AgentSessionView,

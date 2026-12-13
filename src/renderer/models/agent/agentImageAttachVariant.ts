@@ -68,7 +68,7 @@ import {
   IMAGE_ATTACH_FILES_LEFT,
   IMAGE_ATTACH_PREVIEW_NOTE,
   IMAGE_ATTACH_VARIANT_MAX,
-  imageReadReasonText,
+  imageSourceReadReasonText,
   imageSourceArg,
   READ_FAILED_HEAD,
   readOne,
@@ -451,7 +451,7 @@ async function runVariant(ctx: ActionContext<AgentReadDeps>, plan: VariantPlan):
     if (it.image) {
       const out = await readOne(w, plan.session, it.image);
       if (!out.ok) {
-        problems = problems.concat([{ item: `${itemLabel(it)}.image 「${sourceLabel(it.image)}」`, reason: imageReadReasonText(out, !!it.image.output) }]);
+        problems = problems.concat([{ item: `${itemLabel(it)}.image 「${sourceLabel(it.image)}」`, reason: imageSourceReadReasonText(out, it.image) }]);
         continue;
       }
       img = out;

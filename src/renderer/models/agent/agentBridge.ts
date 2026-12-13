@@ -22,6 +22,7 @@ import {
   runtimeAgentPermissionMode,
 } from '../../../shared/agentSettings';
 import type { AgentConnectionKind, AgentGenerationContext } from '../../../shared/agentSettings';
+import { humanIgnoringContext } from './agentHumanIgnore';
 import type { AgentPermissionMode } from './agentPermission';
 import { AGENT_ACTIONS } from './agentReadTools';
 import type { AgentReadDeps } from './agentReadTools';
@@ -87,7 +88,8 @@ export async function handleAgentToolCall(
     // 쓰기 종류만 쓰기 가능 판정 재료를 모은다(잠금 조회가 비동기 — 읽기 호출마다 하지 않는다).
     const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
     const { mode, promptStyle, connection, generation } = contextSettingsOf(request);
-    const ctx = {
+    // 「권한 무시」 모드면 사람 쪽 재료를 「없음」으로 바꿔 끼운다(삭제 종류는 그대로 — agentHumanIgnore.ts). 두 입구가 모두 여기를 지난다.
+    const ctx = humanIgnoringContext(def.kind, mode, {
       platform,
       deps,
       ...(write ? { write } : {}),
@@ -96,7 +98,7 @@ export async function handleAgentToolCall(
       ...(generation ? { generation } : {}),
       ...(deps.confirm ? { confirm: deps.confirm } : {}),
       ...(signal ? { signal } : {}),
-    };
+    });
     return {
       id,
       ok: true,

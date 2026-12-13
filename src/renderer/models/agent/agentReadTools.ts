@@ -387,6 +387,11 @@ export type AgentProjectOpenRefusal =
   | 'cancelled';
 
 /** project_open 의 앱 쪽 결과 */
+/** 프로젝트 전환의 선택 사항 — ignoreTyping: 「입력 중」(열린 편집 세션·글 칸의 커서)만 넘어간다(「권한 무시」 모드, agentHumanIgnore.ts) */
+export interface AgentProjectOpenOptions {
+  ignoreTyping?: boolean;
+}
+
 export type AgentProjectOpenOutcome =
   | {
       ok: true;
@@ -476,7 +481,7 @@ export interface AgentReadDeps {
    * 묶음 3 — 이 창에 열린 프로젝트를 그 이름의 프로젝트로 바꾼다(앱 쪽 models/agentProjectOpenApp.ts — 사람이 일하는 중·다른 창 잠금이면
    * 거부하고 화면을 그대로 둔다). 던지지 않고 결과로 답한다. 없으면 project_open 은 실행하지 않는다.
    */
-  openProject?(name: string, signal?: AbortSignal): Promise<AgentProjectOpenOutcome>;
+  openProject?(name: string, signal?: AbortSignal, opts?: AgentProjectOpenOptions): Promise<AgentProjectOpenOutcome>;
   /**
    * 빈 곳 메우기 1차 — 그 종류의 시드 그룹(앱 쪽 models/agentSceneMarkApp.ts — 화면 메뉴와 같은 listSceneSeedGroups, 읽기만).
    * 없으면 scene_read 요약에 seedGroup 을 싣지 않고 scene_manage 의 seed_group·seed_ungroup 은 실행하지 않는다.

@@ -65,6 +65,8 @@ import {
   AGENT_CHAT_CHANNEL,
   type AgentChatConversationLoaded,
   type AgentChatConversationMeta,
+  type AgentChatAttachmentLoaded,
+  type AgentChatAttachmentSave,
   type AgentChatConversationSave,
   type AgentChatConversationSaveResult,
   type AgentChatInstructionsInput,
@@ -616,6 +618,18 @@ export class ElectornBackend extends Backend {
 
   async agentChatConversationDelete(id: string): Promise<AgentChatConversationMeta[] | null> {
     return (await invoke(AGENT_CHAT_CHANNEL.conversationDelete, id)) ?? null;
+  }
+
+  async agentChatAttachmentSave(input: AgentChatAttachmentSave): Promise<boolean> {
+    return (await invoke(AGENT_CHAT_CHANNEL.attachmentSave, input)) === true;
+  }
+
+  async agentChatAttachmentLoad(conversationId: string, index: number): Promise<AgentChatAttachmentLoaded | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.attachmentLoad, { conversationId, index })) ?? null;
+  }
+
+  async agentChatAttachmentCopy(from: string, to: string): Promise<boolean> {
+    return (await invoke(AGENT_CHAT_CHANNEL.attachmentCopy, { from, to })) === true;
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

@@ -7,15 +7,31 @@
 // 입력 칸 아래 한 줄은 이 대화의 사용량과 「예상」 비용이다(제공자가 돌려준 토큰 수 × 가격표 — 실제 청구와 다를 수 있다).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { FaArrowUp, FaCheck, FaChevronDown, FaChevronRight, FaCopy, FaPlus, FaStop, FaTrash } from 'react-icons/fa';
-import { AGENT_CHAT_CONVERSATION_MAX } from '../../shared/agentChat';
+import {
+  FaArrowUp,
+  FaCheck,
+  FaChevronDown,
+  FaChevronRight,
+  FaCodeBranch,
+  FaCopy,
+  FaImage,
+  FaPlus,
+  FaStop,
+  FaTimes,
+  FaTrash,
+  FaUndo,
+} from 'react-icons/fa';
+import { AGENT_CHAT_ATTACHMENT_MIME_TYPES, AGENT_CHAT_ATTACHMENTS_PER_MESSAGE, AGENT_CHAT_CONVERSATION_MAX } from '../../shared/agentChat';
 import type { AgentChatConversationMeta } from '../../shared/agentChat';
-import { AGENT_SELECTABLE_PERMISSION_MODES } from '../../shared/agentSettings';
+import { AGENT_SELECTABLE_PERMISSION_MODES, agentModeIgnoresHuman } from '../../shared/agentSettings';
 import type { AgentPermissionMode } from '../../shared/agentSettings';
 import { appState } from '../models/AppService';
 import { AGENT_MODE_INFO, agentModeDescription } from '../models/agent/agentPermission';
+import { confirmAgentBypass } from '../models/agentBypassConfirm';
+import { prepareChatAttachment } from '../models/agentChat/attachImage';
+import type { ChatAttachmentFailure } from '../models/agentChat/attachImage';
 import { agentChatControls, agentChatSession } from '../models/agentChat/chatApp';
-import type { ChatEntry } from '../models/agentChat/chatSession';
+import type { ChatAttachmentInput, ChatEntry } from '../models/agentChat/chatSession';
 import { formatAgentChatCost } from '../models/agentChat/cost';
 import { agentChatRunCard } from '../models/agentChat/runCard';
 import { agentToolLabel } from '../models/agentChat/toolDisplay';
@@ -58,6 +74,26 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   modeFailed: '권한 모드를 바꾸지 못했습니다.',
   copy: '복사',
   copied: '복사됨',
+  rewind: '대화 되돌리기',
+  rewindTip: '이 글을 보내기 전으로 대화를 되돌리고, 글을 입력 상자에 다시 넣습니다. 프로젝트에 한 편집은 되돌리지 않습니다.',
+  rewindAsk: '이 글부터 뒤의 대화를 지웁니다.',
+  rewindYes: '되돌리기',
+  rewindNo: '취소',
+  branch: '새 대화로 갈라내기',
+  branchTipUser: '이 글을 보내기 전까지의 대화를 새 대화로 복사하고, 글을 입력 상자에 넣습니다. 지금 대화는 대화 목록에 그대로 남습니다.',
+  branchTipAnswer: '이 답변까지의 대화를 새 대화로 복사해 엽니다. 지금 대화는 대화 목록에 그대로 남습니다.',
+  branchFailed: '새 대화로 갈라내지 못했습니다.',
+  attach: '이미지 붙이기',
+  attachTip: '이미지 붙이기(붙여넣기나 끌어다 놓기도 됩니다)',
+  attachRemove: '빼기',
+  attachedLabel: (n: number) => `이미지 ${n}`,
+  attachTooMany: (max: number) => `이미지는 글 하나에 ${max}장까지 붙일 수 있습니다.`,
+  attachFailed: {
+    type: 'PNG, JPEG, WebP 이미지만 붙일 수 있습니다.',
+    'too-large': '한 장이 20MB를 넘는 이미지는 붙일 수 없습니다.',
+    decode: '이미지로 열리지 않는 파일입니다.',
+  } as Record<ChatAttachmentFailure, string>,
+  resumeWithoutImages: '이미지를 빼고 다시 시도',
   toolRunning: '실행 중',
   toolOk: '완료',
   toolError: '실패',
@@ -141,10 +177,39 @@ const WIDE_COLUMN = 'mx-auto w-full max-w-[760px]';
 function EntryView({ entry }: { entry: ChatEntry }) {
   if (entry.kind === 'user') {
     return (
-      <div className="flex justify-end" data-agent-chat-entry="user">
-        <div className="max-w-[85%] rounded-lg bg-[var(--c-sky-bg)] text-[var(--c-sky-fg)] px-2.5 py-1.5 text-sm whitespace-pre-wrap break-words select-text">
-          {entry.text}
-        </div>
+      <div className="flex flex-col items-end" data-agent-chat-entry="user">
+        {!!entry.images?.length && (
+          <div className="mb-1 flex max-w-[85%] flex-wrap justify-end gap-1" data-agent-chat-user-images="">
+            {entry.images.map((image) =>
+              image.thumb ? (
+                <img
+                  key={image.n}
+                  src={image.thumb}
+                  alt={T.attachedLabel(image.n)}
+                  title={image.name ? `${T.attachedLabel(image.n)} · ${image.name}` : T.attachedLabel(image.n)}
+                  className="h-16 w-16 rounded-md border line-color object-cover"
+                  draggable={false}
+                />
+              ) : (
+                <span
+                  key={image.n}
+                  className="flex h-16 w-16 items-center justify-center rounded-md border line-color text-xs text-faint"
+                >
+                  {T.attachedLabel(image.n)}
+                </span>
+              ),
+            )}
+          </div>
+        )}
+        {entry.text && (
+          <div
+            className="max-w-[85%] rounded-lg bg-[var(--c-sky-bg)] text-[var(--c-sky-fg)] px-2.5 py-1.5 text-sm whitespace-pre-wrap break-words select-text"
+            data-agent-chat-user-text=""
+          >
+            {entry.text}
+          </div>
+        )}
+        <EntryActions entry={entry} />
       </div>
     );
   }
@@ -156,7 +221,7 @@ function EntryView({ entry }: { entry: ChatEntry }) {
         {...(entry.streaming ? { 'data-agent-chat-streaming': '' } : {})}
       >
         <AgentChatMarkdown text={entry.text} />
-        {!entry.streaming && entry.text && <CopyButton text={entry.text} />}
+        {!entry.streaming && entry.text && <EntryActions entry={entry} />}
       </div>
     );
   }
@@ -174,7 +239,76 @@ function EntryView({ entry }: { entry: ChatEntry }) {
   );
 }
 
-/** 답변 글(마크다운 원문)을 복사한다. 누른 뒤 잠깐 「복사됨」으로 바뀐다. */
+/** 글 아래의 작은 버튼(복사·대화 되돌리기·갈라내기)이 함께 쓰는 모양 */
+const ENTRY_ACTION = 'btn-ghost inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted select-none disabled:opacity-50';
+
+/**
+ * 글 하나 아래의 버튼 줄 — 「복사」와, 그 줄에서 할 수 있으면 「대화 되돌리기」(사용자 글)·「새 대화로 갈라내기」(사용자 글과 턴의 마지막 답).
+ * 대화 되돌리기는 뒤의 대화를 지우므로 그 자리에서 한 번 더 묻는다. 둘 다 프로젝트에 한 편집은 건드리지 않는다(턴마다의 「편집 되돌리기」가 따로 있다).
+ */
+const EntryActions = observer(({ entry }: { entry: Extract<ChatEntry, { kind: 'user' | 'assistant' }> }) => {
+  const session = agentChatSession;
+  const [asking, setAsking] = useState(false);
+  const cut = session.conversationCutOf(entry.key);
+  const user = entry.kind === 'user';
+  useEffect(() => {
+    if (!cut?.rewind) setAsking(false);
+  }, [cut?.rewind]);
+  return (
+    <div
+      className={'mt-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 ' + (user ? 'justify-end' : '-ml-1.5')}
+      data-agent-chat-entry-actions=""
+    >
+      {asking && cut?.rewind ? (
+        <>
+          <span className="px-1 text-xs text-amber-600 dark:text-amber-400">{T.rewindAsk}</span>
+          <button
+            type="button"
+            className={ENTRY_ACTION + ' text-red-500 dark:text-red-400'}
+            onClick={() => {
+              setAsking(false);
+              session.rewindConversation(entry.key);
+            }}
+            data-agent-chat-rewind-yes
+          >
+            {T.rewindYes}
+          </button>
+          <button type="button" className={ENTRY_ACTION} onClick={() => setAsking(false)} data-agent-chat-rewind-no>
+            {T.rewindNo}
+          </button>
+        </>
+      ) : (
+        <>
+          {entry.text && <CopyButton text={entry.text} />}
+          {cut?.rewind && (
+            <button type="button" className={ENTRY_ACTION} title={T.rewindTip} onClick={() => setAsking(true)} data-agent-chat-rewind>
+              <FaUndo size={10} />
+              <span>{T.rewind}</span>
+            </button>
+          )}
+          {cut?.branch && (
+            <button
+              type="button"
+              className={ENTRY_ACTION}
+              title={user ? T.branchTipUser : T.branchTipAnswer}
+              onClick={() => {
+                void session.branchConversation(entry.key).then((ok) => {
+                  if (!ok) appState.pushMessage(T.branchFailed, 'error');
+                });
+              }}
+              data-agent-chat-branch
+            >
+              <FaCodeBranch size={10} />
+              <span>{T.branch}</span>
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+});
+
+/** 글(답변은 마크다운 원문)을 복사한다. 누른 뒤 잠깐 「복사됨」으로 바뀐다. */
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -185,7 +319,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className="btn-ghost -ml-1.5 mt-1 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted select-none"
+      className={ENTRY_ACTION}
       onClick={() => {
         void Promise.resolve()
           .then(() => navigator.clipboard.writeText(text))
@@ -585,9 +719,21 @@ export const AgentChatTranscript = observer(
             </div>
           )}
           {!session.running && session.resume && (
-            <button type="button" className={HEAD_BTN} onClick={() => void session.resumeTurn()} data-agent-chat-resume>
-              {session.resume === 'continue' ? T.resumeContinue : T.resumeRetry}
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" className={HEAD_BTN} onClick={() => void session.resumeTurn()} data-agent-chat-resume>
+                {session.resume === 'continue' ? T.resumeContinue : T.resumeRetry}
+              </button>
+              {session.canDropImages && (
+                <button
+                  type="button"
+                  className={HEAD_BTN}
+                  onClick={() => void session.retryWithoutImages()}
+                  data-agent-chat-drop-images
+                >
+                  {T.resumeWithoutImages}
+                </button>
+              )}
+            </div>
           )}
           <RunCard />
         </div>
@@ -600,7 +746,12 @@ interface ChipMenuItem {
   value: string;
   label: string;
   sub?: string;
+  /** 이름을 위험 색으로(「권한 무시」) */
+  danger?: boolean;
 }
+
+/** 위험 글자 색(SPEC — 위험 글자는 이 조합) */
+const DANGER_TEXT = 'text-red-500 dark:text-red-400';
 
 const CHIP =
   'btn-ghost flex h-8 min-w-0 items-center gap-1.5 rounded-lg border line-color px-2.5 text-sm text-default disabled:opacity-50';
@@ -656,7 +807,12 @@ const ComposerControls = observer(() => {
     menu === 'profile'
       ? controls.profiles.map((p) => ({ value: p.id, label: p.name, sub: p.model }))
       : menu === 'mode'
-        ? AGENT_SELECTABLE_PERMISSION_MODES.map((m) => ({ value: m, label: AGENT_MODE_INFO[m].label, sub: agentChatModeNote(m) }))
+        ? AGENT_SELECTABLE_PERMISSION_MODES.map((m) => ({
+            value: m,
+            label: AGENT_MODE_INFO[m].label,
+            sub: agentChatModeNote(m),
+            danger: agentModeIgnoresHuman(m),
+          }))
         : [];
   const picked = menu === 'profile' ? controls.activeId : mode;
   const pick = (value: string) => {
@@ -669,9 +825,13 @@ const ComposerControls = observer(() => {
       });
     } else if (which === 'mode') {
       if (value === mode) return;
-      void controls.setPermissionMode(value as AgentPermissionMode).then((ok) => {
-        if (!ok) appState.pushMessage(T.modeFailed, 'error');
-      });
+      const apply = () =>
+        controls.setPermissionMode(value as AgentPermissionMode).then((ok) => {
+          if (!ok) appState.pushMessage(T.modeFailed, 'error');
+        });
+      // 「권한 무시」는 고를 때 한 번 묻는다(환경설정 탭과 같은 확인 창)
+      if (agentModeIgnoresHuman(value)) void confirmAgentBypass().then((yes) => (yes ? apply() : undefined));
+      else void apply();
     }
   };
   // 좁은 위젯에서는 프로필 버튼이 먼저 줄어든다(글자는 말줄임). 메뉴는 이 줄의 왼쪽 끝에 맞춰 위로 연다(창 밖으로 나가지 않게).
@@ -703,7 +863,7 @@ const ComposerControls = observer(() => {
           onClick={() => toggle('mode')}
           data-agent-chat-mode={mode}
         >
-          <span>{AGENT_MODE_INFO[mode].label}</span>
+          <span className={agentModeIgnoresHuman(mode) ? DANGER_TEXT : undefined}>{AGENT_MODE_INFO[mode].label}</span>
           <FaChevronDown className="flex-none text-faint" size={9} />
         </button>
       )}
@@ -737,7 +897,7 @@ const ComposerControls = observer(() => {
                 data-agent-chat-menu-item={item.value}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-sm text-default">{item.label}</span>
+                  <span className={'block break-words text-sm ' + (item.danger ? DANGER_TEXT : 'text-default')}>{item.label}</span>
                   {item.sub && <span className="mt-0.5 block break-words text-xs leading-relaxed text-muted">{item.sub}</span>}
                 </span>
                 <FaCheck className={'mt-1 flex-none text-[var(--c-focus-ring)]' + (on ? '' : ' invisible')} size={11} />
@@ -757,14 +917,63 @@ const ComposerControls = observer(() => {
 export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; onSent?: () => void }) => {
   const session = agentChatSession;
   const [input, setInput] = useState('');
+  // 대화 되돌리기·갈라내기가 돌려놓은 글을 받는다(이 상자가 뜬 뒤에 생긴 것만)
+  const draftStamp = session.draftStamp;
+  const seenDraft = useRef(draftStamp);
+  useEffect(() => {
+    if (seenDraft.current === draftStamp) return;
+    seenDraft.current = draftStamp;
+    setInput(session.draft);
+    inputRef.current?.focus();
+  }, [draftStamp]);
+
+  // 보낼 글에 붙인 이미지(보내면 비운다)
+  const [pending, setPending] = useState<{ key: number; attachment: ChatAttachmentInput }[]>([]);
+  const [preparing, setPreparing] = useState(0);
+  const pendingKey = useRef(0);
+  const pendingCount = useRef(0);
+  pendingCount.current = pending.length;
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const addFiles = async (files: readonly File[]) => {
+    if (!files.length) return;
+    const room = AGENT_CHAT_ATTACHMENTS_PER_MESSAGE - pendingCount.current;
+    if (files.length > room) appState.pushMessage(T.attachTooMany(AGENT_CHAT_ATTACHMENTS_PER_MESSAGE), 'error');
+    const picked = files.slice(0, Math.max(0, room));
+    if (!picked.length) return;
+    pendingCount.current += picked.length;
+    setPreparing((n) => n + 1);
+    const failed = new Set<ChatAttachmentFailure>();
+    try {
+      for (const file of picked) {
+        const res = await prepareChatAttachment(file, file.name || undefined);
+        if (!res.ok) {
+          failed.add(res.reason);
+          continue;
+        }
+        const key = (pendingKey.current += 1);
+        setPending((list) =>
+          list.length < AGENT_CHAT_ATTACHMENTS_PER_MESSAGE ? list.concat([{ key, attachment: res.attachment }]) : list,
+        );
+      }
+    } finally {
+      setPreparing((n) => n - 1);
+    }
+    for (const reason of failed) appState.pushMessage(T.attachFailed[reason], 'error');
+  };
+
+  const imageFilesOf = (list: FileList | null | undefined): File[] =>
+    Array.from(list ?? []).filter((file) => file.type.startsWith('image/') || !file.type);
 
   const submit = () => {
     const text = input.trim();
-    if (!text || session.running || session.busy) return;
+    if ((!text && !pending.length) || preparing > 0 || session.running || session.busy) return;
+    const images = pending.map((p) => p.attachment);
     setInput('');
+    setPending([]);
     onSent?.();
     agentChatRunCard.dismiss();
-    void session.send(text);
+    void session.send(text, images);
   };
 
   const usage = session.usage;
@@ -821,8 +1030,50 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
           onClick={(e) => {
             if (e.target === e.currentTarget) inputRef.current?.focus();
           }}
+          onDragOver={(e) => {
+            if (Array.from(e.dataTransfer?.types ?? []).includes('Files')) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            const files = imageFilesOf(e.dataTransfer?.files);
+            if (!files.length) return;
+            e.preventDefault();
+            e.stopPropagation();
+            void addFiles(files);
+          }}
           data-agent-chat-box=""
         >
+          {pending.length > 0 && (
+            <div className="mb-1.5 flex flex-wrap gap-1.5 px-1" data-agent-chat-pending="">
+              {pending.map((p) => (
+                <span
+                  key={p.key}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-lg border line-color py-0.5 pl-0.5 pr-0.5"
+                  data-agent-chat-pending-item=""
+                >
+                  {p.attachment.thumb ? (
+                    <img src={p.attachment.thumb} alt="" className="h-9 w-9 flex-none rounded-md object-cover" draggable={false} />
+                  ) : (
+                    <span className="flex h-9 w-9 flex-none items-center justify-center rounded-md text-faint">
+                      <FaImage size={13} />
+                    </span>
+                  )}
+                  {p.attachment.name && (
+                    <span className="min-w-0 max-w-[140px] truncate text-xs text-muted">{p.attachment.name}</span>
+                  )}
+                  <button
+                    type="button"
+                    className={ICON_BTN}
+                    aria-label={T.attachRemove}
+                    title={T.attachRemove}
+                    onClick={() => setPending((list) => list.filter((x) => x.key !== p.key))}
+                    data-agent-chat-pending-remove
+                  >
+                    <FaTimes size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
             ref={inputRef}
             className="block w-full resize-none border-0 bg-transparent px-1.5 py-1 text-sm leading-relaxed text-[var(--c-input-text)] outline-none placeholder:text-[var(--c-text-faint)] focus:ring-0"
@@ -831,10 +1082,42 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
             placeholder={T.placeholder}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
+            onPaste={(e) => {
+              // 클립보드에 그림이 있으면 붙인 이미지로 받는다(글만 있으면 보통의 붙여넣기)
+              const files = imageFilesOf(e.clipboardData?.files);
+              if (!files.length) return;
+              e.preventDefault();
+              void addFiles(files);
+            }}
             onFocus={() => void agentChatControls.refresh()}
             data-agent-chat-input
           />
           <div className="mt-1.5 flex items-center gap-1.5">
+            <Tooltip content={T.attachTip}>
+              <button
+                type="button"
+                className={ICON_BTN}
+                aria-label={T.attach}
+                disabled={pending.length >= AGENT_CHAT_ATTACHMENTS_PER_MESSAGE}
+                onClick={() => fileRef.current?.click()}
+                data-agent-chat-attach
+              >
+                <FaImage size={13} />
+              </button>
+            </Tooltip>
+            <input
+              ref={fileRef}
+              type="file"
+              className="hidden"
+              accept={AGENT_CHAT_ATTACHMENT_MIME_TYPES.join(',')}
+              multiple
+              onChange={(e) => {
+                const files = imageFilesOf(e.target.files);
+                e.target.value = '';
+                void addFiles(files);
+              }}
+              data-agent-chat-attach-input
+            />
             <ComposerControls />
             <span className="min-w-0 flex-1" />
             {session.running ? (
@@ -853,7 +1136,7 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
                 <button
                   type="button"
                   className="btn-solid-sky flex h-8 w-9 flex-none items-center justify-center rounded-lg"
-                  disabled={!input.trim() || session.busy}
+                  disabled={(!input.trim() && !pending.length) || preparing > 0 || session.busy}
                   onClick={submit}
                   data-agent-chat-send
                 >

@@ -33,9 +33,12 @@ import {
   AGENT_GENERATION_LIMIT_DEFAULT,
   AGENT_GENERATION_LIMIT_MAX,
   AGENT_GENERATION_SCOPES,
+  agentModeIgnoresHuman,
+  isAgentFullPermissionMode,
   isAgentGenerationLimit,
 } from '../../shared/agentSettings';
 import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES, agentModeDescription } from '../models/agent/agentPermission';
+import { confirmAgentBypass } from '../models/agentBypassConfirm';
 import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
 import ConfigAgentChatSection, { AGENT_CHAT_SECTION_TEXT } from './ConfigAgentChatSection';
@@ -497,6 +500,12 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     }
   };
 
+  // 「권한 무시」는 고를 때 한 번 묻는다(대화 입력 상자의 권한 메뉴와 같은 확인 창)
+  const changePermissionMode = async (permissionMode: AgentPermissionMode) => {
+    if (agentModeIgnoresHuman(permissionMode) && !(await confirmAgentBypass())) return;
+    await changeSettings({ permissionMode });
+  };
+
   // ── 「생성 맡기기」 ──
   // 한도 입력은 글자 그대로 들고 있다가 blur·Enter 때 저장한다(저장값이 바뀌거나 되돌려지면 입력도 그 값으로).
   const savedLimit = settings?.generationLimit;
@@ -773,7 +782,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
           label={AGENT_SECTION_TEXT.generationStartLabel}
           description={AGENT_SECTION_TEXT.generationStartDescription}
         />
-        {cur.permissionMode !== 'auto' && (
+        {!isAgentFullPermissionMode(cur.permissionMode) && (
           <SettingField>
             <p className="text-xs text-muted" data-agent-generation-auto-only="">
               {AGENT_SECTION_TEXT.generationAutoOnly}
@@ -851,7 +860,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
             choices={agentPermissionChoices()}
             value={cur.permissionMode}
             disabled={settingsBusy}
-            onChange={(permissionMode) => void changeSettings({ permissionMode })}
+            onChange={(permissionMode) => void changePermissionMode(permissionMode)}
           />
           <p className="text-xs text-muted">{AGENT_SECTION_TEXT.permissionHumanOnly}</p>
           <p className="text-xs text-muted" data-agent-host-approval="">

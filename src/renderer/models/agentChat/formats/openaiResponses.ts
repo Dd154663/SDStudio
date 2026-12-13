@@ -267,6 +267,15 @@ export const openaiResponsesFormat: ChatFormat = {
   buildRequest,
   parseResponse,
   createStreamParser,
-  userMessage: (text) => ({ role: 'user', content: text }),
+  userMessage: (text, images) =>
+    images?.length
+      ? {
+          role: 'user',
+          content: [
+            { type: 'input_text', text },
+            ...images.map((img) => ({ type: 'input_image', image_url: `data:${img.mimeType};base64,${img.data}` })),
+          ],
+        }
+      : { role: 'user', content: text },
   toolResultMessages,
 };

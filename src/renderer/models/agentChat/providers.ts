@@ -9,7 +9,7 @@ import { httpError } from './formats/common';
 import { geminiFormat } from './formats/gemini';
 import { openaiChatFormat, openrouterFormat } from './formats/openaiChat';
 import { openaiResponsesFormat } from './formats/openaiResponses';
-import type { ChatFormat, ProviderTurnResult, ToolDef, ToolResultItem, TurnRequestInput } from './formats/types';
+import type { ChatFormat, ProviderTurnResult, ToolDef, ToolResultItem, TurnRequestInput, UserImage } from './formats/types';
 
 export type {
   ChatFormat,
@@ -22,6 +22,7 @@ export type {
   TurnStreamParser,
   TurnTuning,
   TurnUsage,
+  UserImage,
 } from './formats/types';
 export { ProviderHttpError } from './formats/types';
 export { extractErrorText } from './formats/common';
@@ -75,9 +76,9 @@ export function parseTurnResponse(
   return chatFormat(provider).parseResponse(json);
 }
 
-/** 사용자의 글 한 줄을 제공자 형식의 대화 기록 항목으로. */
-export function userTextMessage(provider: AgentChatProviderKind, text: string): unknown {
-  return chatFormat(provider).userMessage(text);
+/** 사용자의 글 한 줄을 제공자 형식의 대화 기록 항목으로. images = 글에 붙인 그림(모델에게 보일 것). */
+export function userTextMessage(provider: AgentChatProviderKind, text: string, images?: readonly UserImage[]): unknown {
+  return chatFormat(provider).userMessage(text, images);
 }
 
 /** 도구 결과들을 다음 요청에 덧붙일 기록 항목(들)으로. 호출 순서 그대로. */

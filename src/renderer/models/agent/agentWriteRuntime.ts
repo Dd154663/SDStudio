@@ -156,7 +156,13 @@ import {
   referenceModelForAgent,
   storeImageForAgent,
 } from '../agentImageAttachApp';
-import { assignVariantsForAgent, imageCopiesForAgent, readVariantForAgent, storeVariantForAgent } from '../agentImageUseApp';
+import {
+  assignVariantsForAgent,
+  imageCopiesForAgent,
+  readVariantForAgent,
+  readVariantImageForAgent,
+  storeVariantForAgent,
+} from '../agentImageUseApp';
 import {
   assignVariantAttachForAgent,
   inspectVariantForAgent,
@@ -683,6 +689,9 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       };
     },
     humanEditOwner: () => openSceneFieldEditOwner(),
+    settleHumanEdit: () => {
+      flushSceneFieldEdit();
+    },
     editingScenesNow: () => editingScenesNow(),
     resourceBusyNow: (session) => resourceBusyOf(session.name),
     mirrorNow: (session) => sessionService.isMirror(session.name),
@@ -1094,6 +1103,7 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
     // image_derive new_variant — 읽기·저장은 프로젝트 값을 바꾸지 않는다(새 첨부 파일만). 등록은 동기 한 번(recordScenesCreated — 1항목)
     variantRead: (session, source, imageName, workflow, layout) =>
       readVariantForAgent(session as unknown as Session, source as unknown as GenericScene, imageName, workflow, layout),
+    variantReadImage: (base64, workflow) => readVariantImageForAgent(base64, workflow),
     variantStore: (session, draft, mask) => storeVariantForAgent(session as unknown as Session, draft, mask),
     variantAssign(session, items, label) {
       const s = session as unknown as Session;

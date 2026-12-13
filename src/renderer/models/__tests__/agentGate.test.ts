@@ -148,6 +148,8 @@ describe('judge 판정표', () => {
     confirm: { edit: 'ask', delete: 'ask', generate: 'ask' },
     'edit-auto': { edit: 'allow', delete: 'ask', generate: 'ask' },
     auto: { edit: 'allow', delete: 'allow', generate: 'allow' },
+    // 권한 무시(2026-12-13) = auto 와 같은 줄
+    bypass: { edit: 'allow', delete: 'allow', generate: 'allow' },
   };
   const recoveryOf: Record<'edit' | 'delete' | 'generate', ActionRecovery> = {
     edit: 'undo',
@@ -249,10 +251,10 @@ describe('judge 판정표', () => {
 
 describe('권한 모드', () => {
   test('모드·처음 값·고를 수 있는 것·이름', () => {
-    expect(AGENT_PERMISSION_MODES).toEqual(['plan', 'confirm', 'edit-auto', 'auto']);
+    expect(AGENT_PERMISSION_MODES).toEqual(['plan', 'confirm', 'edit-auto', 'auto', 'bypass']);
     // 「확인」은 고를 수 없다(2026-11-30 — 건별 승인은 연결한 도구 쪽). 판정표·확인 창 장치에는 남아 있다
     // 덩어리 1 파트 1-3 — 「자동」을 고를 수 있게(삭제 도구와 함께)
-    expect(AGENT_SELECTABLE_PERMISSION_MODES).toEqual(['plan', 'edit-auto', 'auto']);
+    expect(AGENT_SELECTABLE_PERMISSION_MODES).toEqual(['plan', 'edit-auto', 'auto', 'bypass']);
     expect(DEFAULT_AGENT_PERMISSION_MODE).toBe('edit-auto');
     expect(AGENT_MODE_INFO.plan.label).toBe('계획');
     expect(AGENT_MODE_INFO.confirm.label).toBe('확인');
@@ -269,13 +271,15 @@ describe('권한 모드', () => {
       // 편집 자동의 삭제·Anlas 는 표에서 「묻기」 그대로 — MCP 연결에서만 거부로 읽는다(아래 「연결 종류」)
       'edit-auto': { edit: 'allow', delete: 'ask', anlas: 'ask', reserve: 'allow' },
       auto: { edit: 'allow', delete: 'allow', anlas: 'allow', reserve: 'allow' },
+      // 권한 무시(2026-12-13) — 판정표는 auto 와 같다(다른 점은 agentHumanIgnore)
+      bypass: { edit: 'allow', delete: 'allow', anlas: 'allow', reserve: 'allow' },
     });
   });
 
   test('정규화 — 모르는 값은 처음 값, 「자동」은 그대로(덩어리 1 파트 1-3), 예전에 고른 「확인」은 계획(더 조심스러운 쪽)', () => {
-    for (const m of ['plan', 'edit-auto', 'auto'] as const) expect(normalizeAgentPermissionMode(m)).toBe(m);
+    for (const m of ['plan', 'edit-auto', 'auto', 'bypass'] as const) expect(normalizeAgentPermissionMode(m)).toBe(m);
     expect(normalizeAgentPermissionMode('confirm')).toBe('plan');
-    for (const bad of ['Auto', 'bypass', '', null, undefined, 3, {}]) {
+    for (const bad of ['Auto', 'god', '', null, undefined, 3, {}]) {
       expect(normalizeAgentPermissionMode(bad)).toBe('edit-auto');
     }
   });
@@ -701,7 +705,6 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs의 표와 글자 �
     expect(AGENT_SERVER_INSTRUCTIONS).toContain(`「${AGENT_MODE_INFO.plan.label}」 = edits, creations and deletions are only previewed`);
     expect(AGENT_SERVER_INSTRUCTIONS).toContain(`「${AGENT_MODE_INFO['edit-auto'].label}」 = edits, creations, reservations run`);
     expect(AGENT_SERVER_INSTRUCTIONS).not.toMatch(/Edit-auto|\bAuto\b|\bPlan =/);
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain(`「${AGENT_MODE_INFO.auto.label}」 = deletion to the trash runs too`);
     expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/Item-by-item tools \([^)]*delete[^)]*\) are not all or nothing/);
     // 설명은 다른 도구와 같이 한국어
     for (const t of list) expect(t.description).toMatch(/[가-힣]/);
@@ -922,8 +925,8 @@ describe('연결 종류(덩어리 1 파트 1-3) — 판정표는 그대로, MCP�
     expect(normalizeAgentConnectionKind('mcp')).toBe('mcp');
     expect(normalizeAgentConnectionKind('in-app')).toBe('in-app');
     for (const bad of ['MCP', 'app', '', null, undefined, 1, {}]) expect(normalizeAgentConnectionKind(bad)).toBeUndefined();
-    for (const m of ['plan', 'confirm', 'edit-auto', 'auto'] as const) expect(runtimeAgentPermissionMode(m)).toBe(m);
-    expect(runtimeAgentPermissionMode('bypass')).toBe('edit-auto');
+    for (const m of ['plan', 'confirm', 'edit-auto', 'auto', 'bypass'] as const) expect(runtimeAgentPermissionMode(m)).toBe(m);
+    expect(runtimeAgentPermissionMode('god')).toBe('edit-auto');
     expect(normalizeAgentSettings({ permissionMode: 'confirm' }).permissionMode).toBe('plan');
     expect(normalizeAgentSettings({ permissionMode: 'auto' }).permissionMode).toBe('auto');
     const cur = normalizeAgentSettings({});

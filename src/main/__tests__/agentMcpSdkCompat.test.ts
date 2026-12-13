@@ -113,7 +113,6 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   // 2026-12-08 묶음 5 파트 2 — 이미지(target: image)를 더하고 target 값을 한 괄호로
   expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\) or a target \(project, piece, image, preset, character_preset\) to its trash/);
   expect(client.getInstructions()).toMatch(/image_mark: image favorites\/bookmarks/);
-  expect(client.getInstructions()).toMatch(/「전체 허용」 = deletion to the trash runs too/);
   expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of ['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit'].map((n) => tool(n))) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });

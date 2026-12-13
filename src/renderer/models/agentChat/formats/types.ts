@@ -4,6 +4,12 @@
 import type { AgentChatProfileOptions } from '../../../../shared/agentChat';
 import type { AgentToolResult } from '../../agent/agentEndpoint';
 
+/** 사용자 글에 붙여 모델에게 보이는 그림 한 장(data = base64) */
+export interface UserImage {
+  data: string;
+  mimeType: string;
+}
+
 export interface ToolDef {
   name: string;
   description: string;
@@ -106,8 +112,8 @@ export interface ChatFormat {
   parseResponse(json: any): ProviderTurnResult;
   /** 스트리밍 해석기. onDelta = 답 글 조각(추론 글은 넘기지 않는다) */
   createStreamParser(onDelta: (text: string) => void): TurnStreamParser;
-  /** 사용자의 글 한 줄을 대화 기록 항목으로 */
-  userMessage(text: string): unknown;
+  /** 사용자의 글 한 줄을 대화 기록 항목으로. images = 글에 붙인 그림(없으면 글만 든 종전 모양 그대로) */
+  userMessage(text: string, images?: readonly UserImage[]): unknown;
   /** 도구 결과들을 다음 요청에 덧붙일 기록 항목(들)으로. 호출 순서 그대로. */
   toolResultMessages(items: ToolResultItem[]): unknown[];
 }

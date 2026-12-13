@@ -133,7 +133,10 @@ export type Channels =
   | 'agent-chat-conversation-list'
   | 'agent-chat-conversation-load'
   | 'agent-chat-conversation-save'
-  | 'agent-chat-conversation-delete';
+  | 'agent-chat-conversation-delete'
+  | 'agent-chat-attachment-save'
+  | 'agent-chat-attachment-load'
+  | 'agent-chat-attachment-copy';
 
 const electronHandler = {
   ipcRenderer: {

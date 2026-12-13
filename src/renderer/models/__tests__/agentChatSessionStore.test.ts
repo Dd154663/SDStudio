@@ -128,7 +128,7 @@ describe('AgentChatSession: 대화 저장', () => {
     });
     const body = decodeSavedAgentChat(saves[0].payload)!;
     expect(body.entries).toEqual([
-      { kind: 'user', text: '첫 번째\n 글' },
+      { kind: 'user', text: '첫 번째\n 글', at: 0 },
       { kind: 'assistant', text: '답' },
     ]);
     expect(body.messages).toHaveLength(2);

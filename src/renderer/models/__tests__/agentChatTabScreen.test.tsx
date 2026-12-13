@@ -14,6 +14,8 @@ jest.mock('../index', () => ({
 }));
 const mockAppState: any = {};
 jest.mock('../AppService', () => ({ appState: mockAppState }));
+const mockPrepare = jest.fn();
+jest.mock('../agentChat/attachImage', () => ({ prepareChatAttachment: (...a: any[]) => mockPrepare(...a) }));
 jest.mock('../agentChat/toolRunner', () => ({
   createInAppToolRunner: () => async () => ({ content: [] }),
   inAppToolDefs: () => [],
@@ -86,6 +88,20 @@ beforeEach(() => {
   mockBackend.agentChatState = jest.fn(async () => null);
   mockAppState.pushMessage = jest.fn();
   mockAppState.confirmAsync = jest.fn(async () => true);
+  mockPrepare.mockReset();
+  mockPrepare.mockImplementation(async (_file: Blob, name?: string) =>
+    name === 'bad.gif'
+      ? { ok: false, reason: 'type' }
+      : {
+          ok: true,
+          attachment: {
+            ...(name ? { name } : {}),
+            original: { mimeType: 'image/png', data: `ORIG_${name}` },
+            model: { mimeType: 'image/jpeg', data: `MODEL_${name}` },
+            thumb: 'data:image/jpeg;base64,THUMB',
+          },
+        },
+  );
 });
 
 afterEach(async () => {
@@ -190,7 +206,7 @@ describe('대화형 탭과 위젯형 창', () => {
     await flush();
     expect(agentChatWindow.tabActive).toBe(false);
     const win = q('[data-agent-chat-window]')!;
-    expect(win.querySelector('[data-agent-chat-entry="user"]')!.textContent).toBe('안녕');
+    expect(win.querySelector('[data-agent-chat-entry="user"] [data-agent-chat-user-text]')!.textContent).toBe('안녕');
     expect(win.querySelector('[data-agent-chat-entry="assistant"] [data-agent-chat-md]')!.textContent).toBe('안녕하세요.');
   });
 
@@ -330,6 +346,7 @@ describe('답변 표시', () => {
     expect(md.querySelector('[data-agent-chat-md-link]')!.textContent).toBe('문서 (https://example.com/doc)');
   });
 
+
   test('「복사」는 답변의 원문을 클립보드에 넣는다. 받는 중인 답에는 없다', async () => {
     const writeText = jest.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -405,7 +422,7 @@ describe('입력 칸 아래 줄', () => {
 
     // 권한 모드 메뉴: 줄마다 이름과 설명. 설명은 환경설정 화면의 자리를 가리키지 않는다. 바깥을 누르면 닫힌다
     await open('[data-agent-chat-mode]');
-    expect(menuItems()).toEqual(['plan', 'edit-auto', 'auto']);
+    expect(menuItems()).toEqual(['plan', 'edit-auto', 'auto', 'bypass']);
     expect(q('[data-agent-chat-menu-item="auto"]')!.textContent).toContain('전체 허용');
     expect(q('[data-agent-chat-menu-item="auto"]')!.textContent).toContain('환경설정의 「생성 맡기기」');
     expect(q('[data-agent-chat-menu]')!.textContent).not.toContain('아래 「생성 맡기기」');

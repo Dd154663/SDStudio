@@ -108,6 +108,27 @@ export async function readImageFileForAgent(
   return inspectImageForAgent(read.base64, read.bytes, deps);
 }
 
+/**
+ * 대화에 붙인 이미지의 원본을 읽고 실제로 이미지인지 본다(2026-12-13). load = 그 번호의 원본(없으면 null — 앱 안 대화가 준다).
+ * 검사는 바깥 파일과 같다. 아무것도 쓰지 않는다. 던지지 않는다.
+ */
+export async function readChatAttachmentForAgent(
+  load: () => Promise<{ data: string } | null>,
+  maxBytes: number,
+  deps: ImageReadDeps = {},
+): Promise<AgentImageReadOutcome> {
+  let got: { data: string } | null;
+  try {
+    got = await load();
+  } catch {
+    return { ok: false, reason: 'read-failed' };
+  }
+  if (!got || typeof got.data !== 'string' || !got.data) return { ok: false, reason: 'missing' };
+  const bytes = base64Bytes(got.data);
+  if (bytes > maxBytes) return { ok: false, reason: 'too-large', bytes };
+  return inspectImageForAgent(got.data, bytes, deps);
+}
+
 /** 읽은 바이트가 실제 이미지인가(시그니처 → 디코드 → 가로·세로 1 이상) — 바깥 파일·생성 이미지 공용. 던지지 않는다. */
 async function inspectImageForAgent(base64: string, bytes: number, deps: ImageReadDeps): Promise<AgentImageReadOutcome> {
   const mime = importImageMimeFromBase64(base64);

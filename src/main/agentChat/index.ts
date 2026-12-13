@@ -1,15 +1,18 @@
 // AI 에이전트 앱 안 대화 — main.ts 가 부르는 한 줄짜리 진입점. electron 실물(safeStorage·net.fetch·userData)을 붙인다.
-// 키 보관 파일은 userData/agent-chat.json, 대화는 userData/agent-chat-conversations/<id>.json(둘 다 데이터 루트 밖).
+// 키 보관 파일은 userData/agent-chat.json, 대화는 userData/agent-chat-conversations/<id>.json, 대화에 붙인 이미지의 원본은
+// userData/agent-chat-attachments/<id>/(모두 데이터 루트 밖).
 // 숨김 스위치가 없으면 파일을 건드리지 않는다.
 
 import path from 'path';
+import { randomBytes } from 'crypto';
 import { promises as fs } from 'fs';
 import { app, net, safeStorage } from 'electron';
 import type { IpcMain } from 'electron';
 import log from 'electron-log';
 import { writeAgentFileAtomic } from '../agent/connectionStore';
-import { AGENT_CHAT_CONVERSATION_DIR } from '../../shared/agentChat';
+import { AGENT_CHAT_ATTACHMENT_DIR, AGENT_CHAT_CONVERSATION_DIR } from '../../shared/agentChat';
 import { AGENT_CHAT_FILE } from './profileStore';
+import type { AgentChatAttachmentIo } from './attachmentStore';
 import type { AgentChatConversationIo } from './conversationStore';
 import { registerAgentChatIpc, AgentChatHandle } from './ipc';
 import type { FetchLike } from './transport';
@@ -60,6 +63,38 @@ export const agentChatConversationIo: AgentChatConversationIo = {
   remove: (file) => fs.rm(file, { force: true }),
 };
 
+/** 붙인 이미지 폴더 io — 쓰기는 폴더를 만들고 tmp → rename. */
+export const agentChatAttachmentIo: AgentChatAttachmentIo = {
+  readDir: agentChatConversationIo.readDir,
+  read: async (file) => {
+    try {
+      const buf = await fs.readFile(file);
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    } catch (e: any) {
+      if (e?.code === 'ENOENT') return null;
+      throw e;
+    }
+  },
+  write: async (file, bytes) => {
+    const dir = path.dirname(file);
+    await fs.mkdir(dir, { recursive: true });
+    const tmp = path.join(dir, `${path.basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
+    await fs.writeFile(tmp, bytes, { mode: 0o600 });
+    try {
+      await fs.rename(tmp, file);
+    } catch (e) {
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw e;
+    }
+  },
+  copy: async (from, to) => {
+    await fs.mkdir(path.dirname(to), { recursive: true });
+    await fs.copyFile(from, to);
+  },
+  remove: (file) => fs.rm(file, { force: true }),
+  removeDir: (dir) => fs.rm(dir, { recursive: true, force: true }),
+};
+
 export function setupAgentChat(opts: {
   ipcMain: Pick<IpcMain, 'handle'>;
   env: Record<string, string | undefined>;
@@ -78,6 +113,8 @@ export function setupAgentChat(opts: {
     },
     conversationDir: () => path.join(app.getPath('userData'), AGENT_CHAT_CONVERSATION_DIR),
     conversationIo: agentChatConversationIo,
+    attachmentDir: () => path.join(app.getPath('userData'), AGENT_CHAT_ATTACHMENT_DIR),
+    attachmentIo: agentChatAttachmentIo,
     log,
   });
 }

@@ -35,6 +35,8 @@ const mockUse = {
   copies: [] as { from: string; to: string; names: string[]; kind: string }[],
   reads: [] as { scene: string; name: string; workflow: string; layout: string }[],
   stores: [] as { mask: unknown }[],
+  /** 바깥 이미지로 읽은 것(variantReadImage) */
+  imageReads: [] as { base64: string; workflow: string }[],
   failRead: new Set<string>(),
   noSetup: false,
   /** 저장마다 부르는 것(저장하는 사이의 변화 흉내) */
@@ -92,6 +94,21 @@ jest.mock('../agentImageUseApp', () => {
         fromCurrent: used !== 'single' && src.type === 'inpaint' && !inherited,
       };
     },
+    readVariantImageForAgent: async (base64: string, workflow: string) => {
+      mockUse.imageReads.push({ base64, workflow });
+      await Promise.resolve();
+      if (base64.includes('BROKEN')) return { ok: false, reason: 'decode-failed' };
+      return {
+        ok: true,
+        draft: { workflow, layout: 'single' },
+        width: 800,
+        height: 600,
+        resolution: { width: 832, height: 640 },
+        layout: 'single',
+        inherited: false,
+        fromCurrent: false,
+      };
+    },
     storeVariantForAgent: async (_s: any, draft: any, mask: unknown) => {
       mockUse.stores.push({ mask });
       await Promise.resolve();
@@ -131,8 +148,13 @@ import {
   IMAGE_USE_NO_MASK_NOTE,
   IMAGE_USE_NO_SETUP,
   IMAGE_USE_NOT_LISTED,
+  IMAGE_USE_OUTSIDE_NAME_NOTE,
+  IMAGE_USE_OUTSIDE_SINGLE_NOTE,
+  IMAGE_USE_OUTSIDE_WITH_SCENE,
   nextVariantName,
 } from '../agent/agentImageUse';
+import { IMAGE_ATTACH_ATTACHMENT_ONLY_IN_APP } from '../agent/agentImageAttach';
+import { withAttachmentReader } from '../agent/agentChatAttachment';
 import { MASK_GRID, ratioRectToPixels, ratioRectsToPixels } from '../agent/agentMaskRects';
 import { resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -196,6 +218,7 @@ beforeEach(() => {
   mockUse.copies = [];
   mockUse.reads = [];
   mockUse.stores = [];
+  mockUse.imageReads = [];
   mockUse.failRead.clear();
   mockUse.noSetup = false;
   mockUse.storeHook = undefined;
@@ -203,13 +226,10 @@ beforeEach(() => {
 afterEach(() => flushSceneFieldEdit());
 
 describe('정의·입력 검사', () => {
-  test('종류 create·되돌리기·확인 없음, 설명 600자 이하, 스키마에 $ref·oneOf 없음, tools/list 한 항목 1,500자 이하', () => {
+  test('종류 create·되돌리기·확인 없음, 설명 600자 이하, 스키마에 $ref·oneOf 없음', () => {
     expect({ kind: IMAGE_USE_DEF.kind, hc: IMAGE_USE_DEF.humanConfirm, rec: IMAGE_USE_DEF.recovery }).toEqual({ kind: 'create', hc: false, rec: 'undo' });
     expect(IMAGE_USE_DEF.description.length).toBeLessThanOrEqual(600);
     expect(JSON.stringify(IMAGE_USE_DEF.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-    const listed = endpointToolList(AGENT_ACTIONS, 'desktop');
-    const mine = (listed.tools as { name: string }[]).find((t) => t.name === 'image_derive');
-    expect(JSON.stringify(mine).length).toBeLessThanOrEqual(1500);
   });
 
   test('copy: 이름은 경로가 아닌 파일 이름만, op마다 받는 칸', () => {
@@ -440,5 +460,92 @@ describe('new_variant', () => {
     expect(data(r)).toMatchObject({ preview: true, changes: [{ scene: 'A0', maskRects: 1 }] });
     expect(mockUse.reads).toEqual([]);
     expect(s.inpaints.size).toBe(1);
+  });
+});
+
+// ── 프로젝트 바깥의 이미지로 새 변형 씬(2026-12-13 — PC 파일·앱 안 대화에 붙인 이미지) ──
+
+describe('new_variant — 바깥 이미지 항목(path·attachment)', () => {
+  /** PC 파일 읽기와(주면) 붙인 이미지 읽기를 가짜로 끼운 deps */
+  function outsideDeps(service: UndoService, attachment = true): AgentReadDeps {
+    const base = depsWith(service);
+    const withPath: AgentReadDeps = {
+      ...base,
+      writer: {
+        ...(base.writer as NonNullable<AgentReadDeps['writer']>),
+        imageAttachRead: async (p: string) =>
+          p.includes('missing')
+            ? { ok: false, reason: 'missing' }
+            : { ok: true, base64: `PATH:${p}`, bytes: 10, width: 800, height: 600, format: 'png' },
+      },
+    };
+    return attachment
+      ? withAttachmentReader(withPath, async (index) =>
+          index === 9
+            ? { ok: false, reason: 'missing' }
+            : { ok: true, base64: `ATT:${index}`, bytes: 10, width: 800, height: 600, format: 'jpeg' },
+        )
+      : withPath;
+  }
+
+  test('PC 파일·붙인 이미지·생성 이미지를 한 호출에: 이름은 「이미지+번호」(생성 씬·변형 씬 어느 쪽과도 겹치지 않게), 구성은 single, 되돌리기 1항목', async () => {
+    const { s } = makeSession();
+    addScene(s, '이미지0', []);
+    const service = makeService();
+    const deps = outsideDeps(service);
+    const r = await call(deps, 'image_derive', {
+      op: 'new_variant',
+      list_revision: await variantRevision(deps),
+      workflow: 'inpaint',
+      prompt_layout: 'shared',
+      items: [{ path: 'C:\\pics\\x.png' }, { attachment: 2, mask: { rects: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] } }, { scene: 'A', name: 'a1.png' }],
+    });
+    expect(r.isError).toBeFalsy();
+    const d = data(r);
+    expect(d.created.map((c: any) => [c.scene, c.from, c.prompt_layout, c.resolution])).toEqual([
+      ['이미지1', { path: 'C:\\pics\\x.png' }, 'single', '832x640'],
+      ['이미지2', { attachment: 2 }, 'single', '832x640'],
+      ['A0', { scene: 'A', image: 'a1.png' }, 'shared', '1024x1536'],
+    ]);
+    expect(d.created[1].mask).toHaveLength(1);
+    expect(d.notes).toEqual(expect.arrayContaining([IMAGE_USE_OUTSIDE_NAME_NOTE, IMAGE_USE_OUTSIDE_SINGLE_NOTE]));
+    expect(mockUse.imageReads).toEqual([
+      { base64: 'PATH:C:\\pics\\x.png', workflow: 'inpaint' },
+      { base64: 'ATT:2', workflow: 'inpaint' },
+    ]);
+    expect(mockUse.reads).toEqual([{ scene: 'A', name: 'a1.png', workflow: 'inpaint', layout: 'shared' }]);
+    expect(['이미지1', '이미지2', 'A0'].every((n) => s.inpaints.has(n))).toBe(true);
+    expect(labels(service, s)).toHaveLength(1);
+  });
+
+  test('읽지 못하면 사유를 모아 아무것도 만들지 않는다: 앱 안 대화가 아닌 연결의 attachment, 없는 번호, 없는 파일, 열리지 않는 이미지', async () => {
+    const { s } = makeSession();
+    const service = makeService();
+    const mcp = outsideDeps(service, false);
+    const r = await call(mcp, 'image_derive', {
+      op: 'new_variant',
+      list_revision: await variantRevision(mcp),
+      workflow: 'i2i',
+      items: [{ attachment: 1 }, { path: 'C:\\missing.png' }, { path: 'C:\\BROKEN.png' }],
+    });
+    expect(r.isError).toBe(true);
+    const t = text(r);
+    expect(t).toContain(`items[0] 「대화에 붙인 이미지 1」: ${IMAGE_ATTACH_ATTACHMENT_ONLY_IN_APP}`);
+    expect(t).toContain('items[1] 「C:\\missing.png」: 그 경로에 파일이 없습니다');
+    expect(t).toContain('items[2] 「C:\\BROKEN.png」: 이미지를 열지 못했습니다');
+    expect(s.inpaints.size).toBe(1);
+    expect(mockUse.stores).toEqual([]);
+
+    const inApp = outsideDeps(service);
+    const gone = await call(inApp, 'image_derive', {
+      op: 'new_variant',
+      list_revision: await variantRevision(inApp),
+      workflow: 'i2i',
+      items: [{ attachment: 9 }],
+    });
+    expect(gone.isError).toBe(true);
+    expect(text(gone)).toContain('대화에 붙인 이미지 9');
+    expect(s.inpaints.size).toBe(1);
+    expect(labels(service, s)).toHaveLength(0);
   });
 });

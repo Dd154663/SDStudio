@@ -147,6 +147,17 @@ export const ASSIGN_FAILED_HEAD = '붙이지 못해 아무것도 바꾸지 않�
 
 const MB = (n: number) => `${(n / (1024 * 1024)).toFixed(1)}MB`;
 
+/** 읽기 실패 사유 → 문구(출처의 꼴에 맞게) */
+export function imageSourceReadReasonText(out: Extract<AgentImageReadOutcome, { ok: false }>, source: ImageAttachSource): string {
+  if (source.attachment !== undefined) {
+    if (out.reason === 'unsupported') return IMAGE_ATTACH_ATTACHMENT_ONLY_IN_APP;
+    if (out.reason === 'missing') return IMAGE_ATTACH_ATTACHMENT_MISSING;
+    if (out.reason === 'read-failed') return '붙인 이미지를 읽지 못했습니다.';
+    return imageReadReasonText(out, true);
+  }
+  return imageReadReasonText(out, !!source.output);
+}
+
 /** 읽기 실패 사유 → 문구. output = 생성 이미지 출처({ scene, name }) */
 export function imageReadReasonText(out: Extract<AgentImageReadOutcome, { ok: false }>, output = false): string {
   if (output && out.reason === 'missing') return '그 씬의 이미지 폴더에 그 파일이 없습니다(그사이 지워졌을 수 있음). 이미지 목록을 다시 읽으세요.';
@@ -412,8 +423,21 @@ export interface ImageAttachOutput {
   type: (typeof IMAGE_ATTACH_OUTPUT_TYPES)[number];
 }
 
-/** 이미지 출처 — PC 파일 경로 아니면 생성 이미지, 둘 중 하나 */
-export type ImageAttachSource = { path: string; output?: undefined } | { output: ImageAttachOutput; path?: undefined };
+/**
+ * 이미지 출처 — PC 파일 경로, 생성 이미지, 대화에 붙인 이미지(앱 안 대화의 번호 — 2026-12-13) 가운데 하나.
+ * 붙인 이미지는 앱 안 대화에서만 읽을 수 있다(실행기의 imageAttachReadAttachment 가 그 입구에서만 있다 — MCP 연결에서는 거부).
+ */
+export type ImageAttachSource =
+  | { path: string; output?: undefined; attachment?: undefined }
+  | { output: ImageAttachOutput; path?: undefined; attachment?: undefined }
+  | { attachment: number; path?: undefined; output?: undefined };
+
+/** 대화에 붙인 이미지의 번호 상한(shared/agentChat 의 AGENT_CHAT_ATTACHMENT_INDEX_MAX 와 같은 값) */
+export const IMAGE_ATTACH_ATTACHMENT_MAX = 9999;
+export const IMAGE_ATTACH_ATTACHMENT_ONLY_IN_APP =
+  '대화에 붙인 이미지는 SDStudio 앱 안 대화에서만 쓸 수 있습니다 — 이 연결에서는 PC 파일 경로({path})나 생성 이미지({scene, name})를 주세요.';
+export const IMAGE_ATTACH_ATTACHMENT_MISSING =
+  '그 번호의 이미지가 이 대화에 없습니다 — 사용자가 글에 붙인 이미지의 번호(attachment N)를 쓰세요.';
 
 /** 더할 레퍼런스 하나 — 종류·세기를 주지 않으면 SDStudio 의 새 레퍼런스 기본값 */
 export type ImageAttachReference = ImageAttachSource & {
@@ -464,15 +488,21 @@ const pathKey = (p: string) => p.replace(/\\/g, '/').toLowerCase();
 
 /** 같은 출처 판정용 열쇠(경로는 대소문자·구분자 무시, 생성 이미지는 종류·씬·파일 이름) */
 const sourceKey = (s: ImageAttachSource) =>
-  s.output ? `output\n${s.output.type}\n${s.output.scene}\n${s.output.name}` : `path\n${pathKey(s.path)}`;
+  s.output
+    ? `output\n${s.output.type}\n${s.output.scene}\n${s.output.name}`
+    : s.attachment !== undefined
+      ? `attachment\n${s.attachment}`
+      : `path\n${pathKey(s.path)}`;
 
 /** 결과·문구에 보일 출처(경로는 그대로, 생성 이미지는 { scene, name, type }) */
-export function sourceView(s: ImageAttachSource): string | ImageAttachOutput {
+export function sourceView(s: ImageAttachSource): string | ImageAttachOutput | { attachment: number } {
+  if (s.attachment !== undefined) return { attachment: s.attachment };
   return s.output ? { ...s.output } : s.path;
 }
 
 /** 칸별 사유 앞에 붙일 출처 글 */
 export function sourceLabel(s: ImageAttachSource): string {
+  if (s.attachment !== undefined) return `대화에 붙인 이미지 ${s.attachment}`;
   if (!s.output) return s.path;
   return `${s.output.type === 'inpaint' ? '변형 씬' : '씬'} ${s.output.scene} / ${s.output.name}`;
 }
@@ -484,7 +514,7 @@ function pathOf(value: unknown, where: string): string {
   return value;
 }
 
-const SOURCE_KEYS: readonly string[] = ['path', 'scene', 'name', 'type'];
+const SOURCE_KEYS: readonly string[] = ['path', 'scene', 'name', 'type', 'attachment'];
 const REFERENCE_KEYS: readonly string[] = SOURCE_KEYS.concat(['referenceType', 'strength']);
 const VIBE_KEYS: readonly string[] = SOURCE_KEYS.concat(['strength', 'info']);
 const REFERENCE_TYPE_LIST = AGENT_REFERENCE_TYPES.join('·');
@@ -502,11 +532,21 @@ function outputNameOf(value: unknown, where: string): string {
 }
 
 /**
- * 출처 꼴 — { path } 아니면 { scene, name, type? }, 둘 중 하나만. 문자열은 경로({ path } 와 같음 — 처음 모양).
+ * 출처 꼴 — { path }, { scene, name, type? }, { attachment } 가운데 하나만. 문자열은 경로({ path } 와 같음 — 처음 모양).
  * 모르는 칸은 부르는 쪽이 먼저 걸렀다.
  */
 function sourceOf(o: Record<string, unknown>, where: string): ImageAttachSource {
   const hasOutput = o.scene !== undefined || o.name !== undefined || o.type !== undefined;
+  if (o.attachment !== undefined) {
+    if (o.path !== undefined || hasOutput) {
+      throw new ActionInputError(`${where}에는 path(PC 파일)·scene·name(생성 이미지)·attachment(대화에 붙인 이미지) 중 하나만 넣으세요.`);
+    }
+    const n = o.attachment;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > IMAGE_ATTACH_ATTACHMENT_MAX) {
+      throw new ActionInputError(`${where}.attachment는 사용자가 대화에 붙인 이미지의 번호(1 이상의 정수)여야 합니다.`);
+    }
+    return { attachment: n };
+  }
   if (o.path !== undefined) {
     if (o.scene === undefined && o.name === undefined && o.type !== undefined) {
       throw new ActionInputError(`${where}.type은 생성 이미지(scene·name)의 씬 종류입니다 — 레퍼런스 종류는 referenceType에 넣으세요.`);
@@ -547,7 +587,7 @@ function itemObjectOf(value: unknown, where: string, keys: readonly string[], sh
 /** 이미지 출처 칸 하나 — 경로 문자열 또는 출처 객체(representative_image·variant[].image 공용) */
 export function imageSourceArg(value: unknown, where: string): ImageAttachSource {
   if (typeof value === 'string') return { path: pathOf(value, where) };
-  return sourceOf(itemObjectOf(value, where, SOURCE_KEYS, '경로 문자열이나 { path } 또는 { scene, name, type? }'), where);
+  return sourceOf(itemObjectOf(value, where, SOURCE_KEYS, '경로 문자열이나 { path }, { scene, name, type? }, { attachment } 중 하나'), where);
 }
 
 /** representative_image — 경로 문자열 또는 출처 객체 */
@@ -1062,7 +1102,7 @@ const targetsOf = (plan: ImageAttachPlan) => ({ scenes: [] as AgentSceneRef[], w
 
 interface AttachedImage {
   /** 경로 그대로, 생성 이미지는 { scene, name, type } */
-  source: string | ImageAttachOutput;
+  source: string | ImageAttachOutput | { attachment: number };
   width: number;
   height: number;
   bytes: number;
@@ -1145,6 +1185,12 @@ function slotsOf(input: ImageAttachInput): ReadSlot[] {
 export async function readOne(w: AgentWriteOps, session: AgentSessionView, source: ImageAttachSource): Promise<AgentImageReadOutcome> {
   try {
     // 첫 await 전에 읽기를 시작한다(executeAsyncWrite 규칙 1)
+    if (source.attachment !== undefined) {
+      // 앱 안 대화의 입구에서만 있는 기능(그 밖의 연결에서는 unsupported)
+      const readAttachment = w.imageAttachReadAttachment;
+      if (!readAttachment) return { ok: false, reason: 'unsupported' };
+      return await readAttachment(source.attachment, IMAGE_ATTACH_MAX_BYTES);
+    }
     if (!source.output) return await (w.imageAttachRead as NonNullable<AgentWriteOps['imageAttachRead']>)(source.path, IMAGE_ATTACH_MAX_BYTES);
     const read = w.imageAttachReadOutput;
     const scene = outputSceneOf(session, source.output);
@@ -1173,7 +1219,7 @@ async function runImageAttach(ctx: ActionContext<AgentReadDeps>, plan: ImageAtta
     if (out.ok) read = read.concat([{ slot, out }]);
     else
       problems = problems.concat([
-        { item: `${slot.where} 「${sourceLabel(slot.source)}」`, reason: imageReadReasonText(out, !!slot.source.output) },
+        { item: `${slot.where} 「${sourceLabel(slot.source)}」`, reason: imageSourceReadReasonText(out, slot.source) },
       ]);
   }
   if (problems.length > 0) return fail(READ_FAILED_HEAD, problems, false);
@@ -1417,6 +1463,7 @@ async function runOrPreview(input: ImageAttachInput, ctx: ActionContext<AgentRea
 
 /** 붙이는 항목에 적을 원래 이름(읽기의 source 로 나온다) — 생성 이미지 = 씬 이름/파일 이름, PC 파일 = 파일 이름만 */
 function sourceNameOf(source: ImageAttachSource): { srcName?: string } {
+  if (source.attachment !== undefined) return { srcName: `대화에 붙인 이미지 ${source.attachment}` };
   const name = source.output ? attachedNameOfOutput(source.output.scene, source.output.name) : attachedNameOfFile(source.path);
   return name ? { srcName: name } : {};
 }
@@ -1424,7 +1471,7 @@ function sourceNameOf(source: ImageAttachSource): { srcName?: string } {
 // ── 5. 행동 정의 ──
 
 export const IMAGE_ATTACH_DESCRIPTION =
-  '이미지를 프로젝트로 복사해 붙임(원본은 그대로). 이미지 = {path}(PC의 절대 경로, PNG·JPEG·WebP, 20MB 이하) 또는 {scene, name, type?}(생성 이미지, 이름은 scene_read의 images) 중 하나. character_preset = 이 프로젝트의 캐릭터 프리셋(representative_image = 대표 이미지 교체), 생략 = 선택한 작업 종류의 공용 설정. add_references·add_vibes는 뒤에 더하고, edit_references(종류·강도·켬끔)·edit_vibes(강도·정보 추출)는 편집, remove_references·remove_vibes는 목록에서만 뺌(파일은 남음). 번호는 읽기의 것(편집 → 빼기 → 더하기 순, 같은 번호를 편집하고 빼면 거부). revision = character_preset이 있으면 preset_read(characterPresets: true)의, 없으면 preset_read의 것. 변형 씬의 원본 이미지·마스크·Focused 영역은 inpaint_image.';
+  '이미지를 프로젝트로 복사해 붙임(원본은 그대로). 이미지 = {path}(PC의 절대 경로, PNG·JPEG·WebP, 20MB 이하), {scene, name, type?}(생성 이미지, 이름은 scene_read의 images), {attachment}(앱 안 대화에 붙인 이미지의 번호) 중 하나. character_preset = 이 프로젝트의 캐릭터 프리셋(representative_image = 대표 이미지 교체), 생략 = 선택한 작업 종류의 공용 설정. add_references·add_vibes는 뒤에 더하고, edit_references(종류·강도·켬끔)·edit_vibes(강도·정보 추출)는 편집, remove_references·remove_vibes는 목록에서만 뺌(파일은 남음). 번호는 읽기의 것(편집 → 빼기 → 더하기 순, 같은 번호를 편집하고 빼면 거부). revision = character_preset이 있으면 preset_read(characterPresets: true)의, 없으면 preset_read의 것. 변형 씬의 원본 이미지·마스크·Focused 영역은 inpaint_image.';
 
 const PATH_PROP = () => ({ type: 'string', minLength: 1, maxLength: IMAGE_ATTACH_PATH_MAX_LENGTH });
 /** 출처 칸(경로 아니면 생성 이미지 — 「둘 중 하나」는 파싱이 본다, 스키마에 oneOf 를 싣지 않음) */
@@ -1433,6 +1480,7 @@ const SOURCE_PROPS = () => ({
   scene: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
   name: { type: 'string', minLength: 1, maxLength: IMAGE_NAME_MAX_LENGTH },
   type: { type: 'string', enum: IMAGE_ATTACH_OUTPUT_TYPES.slice() },
+  attachment: { type: 'integer', minimum: 1 },
 });
 const VIBE_VALUE_PROP = () => ({ type: 'number', minimum: IMAGE_ATTACH_VIBE_VALUE_MIN, maximum: IMAGE_ATTACH_VIBE_VALUE_MAX });
 // 스키마에는 객체 꼴만 싣는다(파싱은 경로 문자열도 받음 — representativeOf·referenceOf·vibeOf)
@@ -1546,7 +1594,7 @@ export const IMAGE_ATTACH_DEF: ActionDef<ImageAttachInput, AgentToolResult, Agen
 // 준비·실행·결과는 agentImageAttachVariant.ts 그대로(출처 읽기·검사는 이 파일의 readOne). 개정 번호는 씬마다 scene_read 의 것.
 
 export const INPAINT_IMAGE_DESCRIPTION =
-  '변형 씬(type: inpaint)의 원본 이미지·마스크·Focused 영역 변경. scenes 항목 = {scene, revision, image?, mask?, focus?}(image·mask·focus 중 하나 이상), revision은 scene_read(type: inpaint, names)의 그 씬 것. image = {path}(PC의 절대 경로, PNG·JPEG·WebP, 20MB 이하) 또는 {scene, name, type?}(생성 이미지, 이름은 scene_read의 images) 중 하나를 프로젝트로 복사해 원본 교체(I2I·인페인트 씬). mask·focus는 인페인트 씬만, 사각형은 이미지 크기에 대한 0~1 비율(왼쪽 위 기준). 새 변형 씬 만들기는 image_derive, 프롬프트·강도는 scene_write.';
+  '변형 씬(type: inpaint)의 원본 이미지·마스크·Focused 영역 변경. scenes 항목 = {scene, revision, image?, mask?, focus?}(image·mask·focus 중 하나 이상), revision은 scene_read(type: inpaint, names)의 그 씬 것. image = {path}(PC의 절대 경로, PNG·JPEG·WebP, 20MB 이하), {scene, name, type?}(생성 이미지, 이름은 scene_read의 images), {attachment}(앱 안 대화에 붙인 이미지의 번호) 중 하나를 프로젝트로 복사해 원본 교체(I2I·인페인트 씬). mask·focus는 인페인트 씬만, 사각형은 이미지 크기에 대한 0~1 비율(왼쪽 위 기준). 새 변형 씬 만들기는 image_derive, 프롬프트·강도는 scene_write.';
 
 export const INPAINT_IMAGE_DEF: ActionDef<ImageAttachVariantInput, AgentToolResult, AgentReadDeps> = {
   name: 'inpaint_image',

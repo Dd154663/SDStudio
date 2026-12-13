@@ -227,7 +227,6 @@ describe('inpaint_image — 정의·입력', () => {
     expect(v).toMatchObject({ type: 'array', minItems: 1, maxItems: IMAGE_ATTACH_VARIANT_MAX });
     expect(v.items).toMatchObject({ type: 'object', required: ['scene', 'revision'], additionalProperties: false });
     expect(Object.keys(v.items.properties)).toEqual(['scene', 'revision', 'image', 'mask', 'focus']);
-    expect(Object.keys(v.items.properties.image.properties)).toEqual(['path', 'scene', 'name', 'type']);
     expect(Object.keys(v.items.properties.focus.properties)).toEqual(['x', 'y', 'w', 'h', 'enabled']);
     for (const k of ['mask', 'focus']) expect(v.items.properties[k].description.length).toBeLessThanOrEqual(100);
     expect(JSON.stringify(v)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);

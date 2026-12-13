@@ -97,14 +97,17 @@ jest.mock('../AppService', () => ({
 }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 let mockOwner: { kind: string } = { kind: 'none' };
+const mockFlush = jest.fn();
 jest.mock('../sceneFieldUndo', () => ({
   ...jest.requireActual('../sceneFieldUndo'),
   openSceneFieldEditOwner: () => mockOwner,
+  flushSceneFieldEdit: () => mockFlush(),
 }));
 
 import { appState } from '../AppService';
 import {
   agentProjectOpenedMessage,
+  focusInAgentChat,
   openProjectForAgent,
   projectOpenBlocker,
   resetAgentProjectOpenForTest,
@@ -511,5 +514,73 @@ describe('project_open — 정의와 관문', () => {
     expect(thrown.isError).toBe(true);
     expect(thrown.content[0].text).toContain('boom');
     expect(thrown.content[0].text).toContain(PROJECT_OPEN_SCREEN_UNCHANGED);
+  });
+});
+
+describe('입력 중 판정의 예외(2026-12-13)', () => {
+  const focusIn = (attr: string | null) => {
+    const wrap = document.createElement('div');
+    if (attr) wrap.setAttribute(attr, '');
+    const t = document.createElement('textarea');
+    wrap.appendChild(t);
+    document.body.appendChild(wrap);
+    t.focus();
+  };
+
+  test.each([['대화형 탭', 'data-agent-chat-tab'], ['위젯', 'data-agent-chat-window']])(
+    '에이전트 대화 화면 안의 글 칸에 커서가 남아 있어도 입력 중이 아니다: %s',
+    async (_n, attr) => {
+      focusIn(attr);
+      expect(focusInAgentChat()).toBe(true);
+      expect(projectOpenBlocker()).toBeNull();
+      const r = await openProjectForAgent('B');
+      expect(r.ok).toBe(true);
+    },
+  );
+
+  test('대화 화면 밖의 글 칸은 종전대로 입력 중이고, 대화 화면 안이어도 프롬프트 칸의 편집 세션이 열려 있으면 입력 중이다', () => {
+    focusIn(null);
+    expect(focusInAgentChat()).toBe(false);
+    expect(projectOpenBlocker()).toBe('typing');
+    document.body.innerHTML = '';
+    focusIn('data-agent-chat-tab');
+    mockOwner = { kind: 'scene' };
+    expect(projectOpenBlocker()).toBe('typing');
+  });
+
+  test('ignoreTyping(「권한 무시」)은 입력 중 둘만 넘어가고, 넘어갈 때 열린 편집 세션을 확정한다', async () => {
+    focusIn(null);
+    mockOwner = { kind: 'workflow' };
+    expect(projectOpenBlocker()).toBe('typing');
+    expect(projectOpenBlocker({ ignoreTyping: true })).toBeNull();
+    mockFlush.mockClear();
+    const r = await openProjectForAgent('B', undefined, { ignoreTyping: true });
+    expect(r.ok).toBe(true);
+    expect(mockFlush).toHaveBeenCalledTimes(1);
+    expect(app.curSession).not.toBe(START);
+  });
+
+  test.each([
+    ['확인 창', () => (app.dialogs = [{ type: 'confirm' }]), 'dialog'],
+    ['진행 창', () => (app.progressDialog = { text: 'x', done: 0, total: 1 }), 'progress'],
+    ['씬 편집 창', () => registerEditingScene({ type: 'scene', name: 's' }), 'scene-editor'],
+    [
+      '「크게 편집」 창',
+      () => {
+        const d = document.createElement('div');
+        d.className = 'prompt-full';
+        document.body.appendChild(d);
+      },
+      'large-editor',
+    ],
+    ['사이클 실행 중', () => (mockState.cycling = 'running'), 'cycling'],
+  ])('ignoreTyping 이어도 계속 막는다: %s', async (_n, setUp, expected) => {
+    setUp();
+    expect(projectOpenBlocker({ ignoreTyping: true })).toBe(expected);
+    mockFlush.mockClear();
+    const r = await openProjectForAgent('B', undefined, { ignoreTyping: true });
+    expect(refusal(r)).toBe(expected);
+    expect(mockFlush).not.toHaveBeenCalled();
+    expect(app.curSession).toBe(START);
   });
 });

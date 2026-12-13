@@ -261,6 +261,9 @@ export const geminiFormat: ChatFormat = {
   buildRequest,
   parseResponse,
   createStreamParser,
-  userMessage: (text) => ({ role: 'user', parts: [{ text }] }),
+  userMessage: (text, images) => ({
+    role: 'user',
+    parts: [...(images ?? []).map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.data } })), { text }],
+  }),
   toolResultMessages,
 };

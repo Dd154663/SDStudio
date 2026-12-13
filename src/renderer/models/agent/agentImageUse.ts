@@ -41,6 +41,14 @@ import {
 } from './agentWriteShared';
 import type { AgentPixelRect, AgentVariantLayout, AgentVariantReadOutcome, AsyncWriteOutcome, Prepared, WriteProblem } from './agentWriteShared';
 import type { AgentReadDeps, AgentSceneView, AgentSessionView } from './agentReadTools';
+import {
+  imageSourceArg,
+  imageSourceReadReasonText,
+  readOne,
+  sourceLabel,
+  sourceView,
+} from './agentImageAttach';
+import type { ImageAttachSource } from './agentImageAttach';
 
 /** copy 한 번의 파일 수 */
 export const IMAGE_USE_NAMES_MAX = 100;
@@ -58,11 +66,21 @@ export interface ImageUseCopyInput {
   toType: SceneType;
 }
 
+/** 생성 이미지 한 장(scene·name) 또는 프로젝트 바깥의 이미지 한 장(file — PC 경로·대화에 붙인 이미지의 번호, 2026-12-13) */
 export interface ImageUseVariantItem {
-  scene: string;
-  name: string;
+  scene?: string;
+  name?: string;
+  file?: ImageAttachSource;
   mask?: AgentRatioRect[];
 }
+
+/** 바깥 이미지로 만드는 변형 씬의 이름 머리(뒤에 0부터의 번호 — 원본 씬이 없어 씬 이름을 쓸 수 없다) */
+export const IMAGE_USE_OUTSIDE_NAME = '이미지';
+export const IMAGE_USE_OUTSIDE_WITH_SCENE = (w: string) =>
+  `${w}: path·attachment(프로젝트 바깥의 이미지)는 scene·name과 함께 쓰지 않습니다. 항목 하나에 이미지 한 장입니다.`;
+export const IMAGE_USE_OUTSIDE_SINGLE_NOTE =
+  'path·attachment 항목은 원본 씬이 없어 prompt_layout을 쓰지 않고 single로 만들었습니다(프롬프트는 scene_write로 채우세요).';
+export const IMAGE_USE_OUTSIDE_NAME_NOTE = 'path·attachment 항목의 씬 이름은 「이미지+번호」로 정했습니다(scene_rename으로 바꿀 수 있음).';
 
 export interface ImageUseVariantInput {
   op: 'new_variant';
@@ -128,8 +146,17 @@ export function parseImageUse(args: unknown): ImageUseInput {
   }
   const items = itemArray(all, 'items', IMAGE_USE_ITEMS_MAX).map((raw, at): ImageUseVariantItem => {
     const w = `items[${at}]`;
-    const o = readItemArgs(raw, w, ['scene', 'name', 'mask']);
-    const item = { scene: sceneName(o, 'scene', w), name: fileName(o.name, `${w}.name`) };
+    const o = readItemArgs(raw, w, ['scene', 'name', 'path', 'attachment', 'mask']);
+    const outside = o.path !== undefined || o.attachment !== undefined;
+    if (outside && (o.scene !== undefined || o.name !== undefined)) throw new ActionInputError(IMAGE_USE_OUTSIDE_WITH_SCENE(w));
+    const item: ImageUseVariantItem = outside
+      ? {
+          file: imageSourceArg(
+            { ...(o.path !== undefined ? { path: o.path } : {}), ...(o.attachment !== undefined ? { attachment: o.attachment } : {}) },
+            w,
+          ),
+        }
+      : { scene: sceneName(o, 'scene', w), name: fileName(o.name, `${w}.name`) };
     if (o.mask === undefined) return item;
     if (workflow !== 'inpaint') throw new ActionInputError(IMAGE_USE_MASK_I2I(w));
     return { ...item, mask: parseMaskRects(o.mask, `${w}.mask`) };
@@ -166,8 +193,10 @@ interface CopyPlan {
 
 interface VariantTarget {
   at: number;
-  source: AgentSceneView;
-  image: string;
+  /** 생성 이미지 항목 = 원본 씬과 파일 이름, 바깥 이미지 항목 = file */
+  source?: AgentSceneView;
+  image?: string;
+  file?: ImageAttachSource;
   newName: string;
   mask?: AgentRatioRect[];
 }
@@ -218,20 +247,28 @@ export function prepareVariant(session: AgentSessionView, deps: AgentReadDeps, i
   if (bad) problems = problems.concat([{ item: 'list_revision', reason: bad }]);
   let targets: VariantTarget[] = [];
   let reserved: string[] = [];
+  // 바깥 이미지 항목의 이름은 생성 씬·변형 씬 어느 쪽에도 없는 것으로(같은 이름이면 이미지 폴더가 얽힌다)
+  const anyScene = { has: (name: string) => session.inpaints.has(name) || session.scenes.has(name) };
   input.items.forEach((it, at) => {
+    if (it.file) {
+      const newName = nextVariantName(anyScene, IMAGE_USE_OUTSIDE_NAME, reserved);
+      reserved = reserved.concat([newName]);
+      targets = targets.concat([{ at, file: it.file, newName, ...(it.mask ? { mask: it.mask } : {}) }]);
+      return;
+    }
     const label = `items[${at}] 「${it.scene}」`;
-    const source = findScene(session, input.type, it.scene);
+    const source = findScene(session, input.type, it.scene as string);
     if (!source) {
       problems = problems.concat([{ item: label, reason: notFoundReason(session, input.type) }]);
       return;
     }
-    if (!outputsOf(deps, session, source).includes(it.name)) {
+    if (!outputsOf(deps, session, source).includes(it.name as string)) {
       problems = problems.concat([{ item: `${label} 「${it.name}」`, reason: IMAGE_USE_NOT_LISTED }]);
       return;
     }
     const newName = nextVariantName(session.inpaints, source.name, reserved);
     reserved = reserved.concat([newName]);
-    targets = targets.concat([{ at, source, image: it.name, newName, ...(it.mask ? { mask: it.mask } : {}) }]);
+    targets = targets.concat([{ at, source, image: it.name as string, newName, ...(it.mask ? { mask: it.mask } : {}) }]);
   });
   if (problems.length > 0) return { ok: false, result: refusal(HEAD, problems) };
   const fingerprint = JSON.stringify(['image_derive', input, current, reserved]);
@@ -291,6 +328,39 @@ export function recheckVariant(deps: AgentReadDeps, plan: VariantPlan): WritePro
   return conflict ? one(conflict) : [];
 }
 
+/** 항목의 이름표(사유 줄) — 생성 이미지 = 씬과 파일 이름, 바깥 이미지 = 경로·「대화에 붙인 이미지 N」 */
+const targetLabel = (t: VariantTarget): string =>
+  t.file ? `items[${t.at}] 「${sourceLabel(t.file)}」` : `items[${t.at}] 「${t.source?.name}」 「${t.image}」`;
+/** 결과의 from 칸 */
+const targetFrom = (t: VariantTarget) => {
+  if (!t.file) return { scene: t.source?.name, image: t.image };
+  const view = sourceView(t.file);
+  return typeof view === 'string' ? { path: view } : view;
+};
+
+/** 항목 하나의 읽기 — 생성 이미지는 variantRead, 바깥 이미지는 읽어 검사한 뒤 variantReadImage. 못 읽으면 사유 글. */
+async function readTarget(
+  w: NonNullable<AgentReadDeps['writer']>,
+  plan: VariantPlan,
+  t: VariantTarget,
+): Promise<Extract<AgentVariantReadOutcome, { ok: true }> | string> {
+  let out: AgentVariantReadOutcome;
+  try {
+    if (t.file) {
+      if (!w.variantReadImage || (t.file.path !== undefined && !w.imageAttachRead)) return NO_WRITER;
+      const bytes = await readOne(w, plan.session, t.file);
+      if (!bytes.ok) return imageSourceReadReasonText(bytes, t.file);
+      out = await w.variantReadImage(bytes.base64, plan.input.workflow);
+    } else {
+      const read = w.variantRead as NonNullable<typeof w.variantRead>;
+      out = await read(plan.session, t.source as AgentSceneView, t.image as string, plan.input.workflow, plan.input.layout);
+    }
+  } catch (e) {
+    out = { ok: false, reason: 'read-failed', detail: errText(e) };
+  }
+  return out.ok ? out : readReason(out);
+}
+
 function labelOfVariant(deps: AgentReadDeps, plan: VariantPlan): string {
   const names = plan.targets.map((t) => t.newName);
   return deps.writer?.undoLabels.variantCreate?.(names) ?? `에이전트: 변형 씬 생성 ${names.length}개`;
@@ -317,15 +387,10 @@ async function runVariant(ctx: ActionContext<AgentReadDeps>, plan: VariantPlan):
   let done: VariantDone[] = [];
   let problems: WriteProblem[] = [];
   for (const t of plan.targets) {
-    let out: AgentVariantReadOutcome;
-    try {
-      out = await w.variantRead(plan.session, t.source, t.image, plan.input.workflow, plan.input.layout);
-    } catch (e) {
-      out = { ok: false, reason: 'read-failed', detail: errText(e) };
-    }
-    const item = `items[${t.at}] 「${t.source.name}」 「${t.image}」`;
-    if (!out.ok) {
-      problems = problems.concat([{ item, reason: readReason(out) }]);
+    const out = await readTarget(w, plan, t);
+    const item = targetLabel(t);
+    if (typeof out === 'string') {
+      problems = problems.concat([{ item, reason: out }]);
       continue;
     }
     if (t.mask) {
@@ -352,7 +417,7 @@ async function runVariant(ctx: ActionContext<AgentReadDeps>, plan: VariantPlan):
     } catch (e) {
       return fail(
         storedAny ? `${IMAGE_USE_STORE_HEAD} ${IMAGE_USE_FILES_LEFT}` : IMAGE_USE_STORE_HEAD,
-        [{ item: `items[${d.target.at}] 「${d.target.source.name}」`, reason: `저장 중 오류: ${errText(e)}` }],
+        [{ item: targetLabel(d.target), reason: `저장 중 오류: ${errText(e)}` }],
         storedAny,
       );
     }
@@ -383,7 +448,7 @@ export const IMAGE_USE_VARIANT_UNDO_NOTE = '되돌리기 한 번으로 이 호�
 function variantRows(done: readonly VariantDone[], input: ImageUseVariantInput) {
   return done.map((d) => ({
     scene: d.target.newName,
-    from: { scene: d.target.source.name, image: d.target.image },
+    from: targetFrom(d.target),
     ...(d.read.resolution ? { resolution: `${d.read.resolution.width}x${d.read.resolution.height}` } : {}),
     prompt_layout: d.read.layout,
     ...(d.read.inherited ? { inherited: true } : {}),
@@ -405,6 +470,8 @@ function variantNotes(done: readonly VariantDone[], input: ImageUseVariantInput)
     ...(fromCurrent
       ? ['원본이 변형 씬인 조합 항목은 현재 프롬프트를 중간 프롬프트로 옮겼습니다 — 상위·하위 프롬프트와 전역 네거티브가 사전 세팅에서 붙으니 겹치는 태그를 다듬으세요.']
       : []),
+    ...(done.some((d) => d.target.file) ? [IMAGE_USE_OUTSIDE_NAME_NOTE] : []),
+    ...(input.layout !== 'single' && done.some((d) => d.target.file) ? [IMAGE_USE_OUTSIDE_SINGLE_NOTE] : []),
     ...(done.some((d) => d.maskPixels) ? [MASK_VIEW_HINT] : []),
   ];
 }
@@ -473,7 +540,7 @@ function previewImageUse(plan: ImageUsePlan): AgentToolResult {
     prompt_layout: plan.input.layout,
     changes: plan.targets.map((t) => ({
       scene: t.newName,
-      from: { scene: t.source.name, image: t.image },
+      from: targetFrom(t),
       ...(t.mask ? { maskRects: t.mask.length } : plan.input.workflow === 'inpaint' ? { note: IMAGE_USE_NO_MASK_NOTE } : {}),
     })),
     notes: ['해상도·1MP 초과 여부·조합 승계는 실행할 때 이미지를 읽어 정합니다.', IMAGE_USE_VARIANT_UNDO_NOTE],
@@ -506,7 +573,7 @@ function steps(ctx: ActionContext<AgentReadDeps>, input: ImageUseInput) {
 }
 
 export const IMAGE_USE_DESCRIPTION =
-  '생성 이미지로 새것 만들기. names·name = scene_read의 images 파일 이름. copy: scene의 names를 to 씬에 새 이름으로 복사(to 생략 = 같은 씬에 복제). new_variant: items의 이미지마다 새 변형 씬(이름 = 씬 이름+번호, 해상도·프롬프트 = 그 이미지). workflow(i2i·inpaint) 필수, list_revision = scene_read(type: inpaint)의 listRevision. prompt_layout: single(기본)·shared·snapshot = 조합 모드(원본이 조합 변형 씬이면 승계). mask(workflow: inpaint만): rects = 칠할 사각형 [{x,y,w,h}], 이미지 크기에 대한 0~1 비율(왼쪽 위 기준). 있는 변형 씬의 이미지·마스크 변경은 inpaint_image.';
+  '생성 이미지로 새것 만들기. names·name = scene_read의 images 파일 이름. copy: scene의 names를 to 씬에 새 이름으로 복사(to 생략 = 같은 씬에 복제). new_variant: items의 이미지마다 새 변형 씬(이름 = 씬 이름+번호, 해상도·프롬프트 = 그 이미지). {scene,name} 대신 {path}(PC 이미지)·{attachment}(대화에 붙인 이미지 번호)도 됨(이름 = 이미지+번호, single만). workflow(i2i·inpaint) 필수, list_revision = scene_read(type: inpaint)의 listRevision. prompt_layout: single(기본)·shared·snapshot = 조합 모드(원본이 조합 변형 씬이면 승계). mask(workflow: inpaint만): rects = 칠할 사각형 [{x,y,w,h}], 이미지 크기에 대한 0~1 비율(왼쪽 위 기준). 있는 변형 씬의 이미지·마스크 변경은 inpaint_image.';
 
 export const IMAGE_USE_DEF: ActionDef<ImageUseInput, AgentToolResult, AgentReadDeps> = {
   name: 'image_derive',
@@ -539,6 +606,9 @@ export const IMAGE_USE_DEF: ActionDef<ImageUseInput, AgentToolResult, AgentReadD
           properties: {
             scene: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
             name: { type: 'string', minLength: 1, maxLength: IMAGE_NAME_MAX_LENGTH },
+            // 프로젝트 바깥의 이미지(scene·name 대신 — 어느 쪽인지·길이·범위는 parse 가 본다, 실을 글자를 줄이려 적지 않음)
+            path: { type: 'string' },
+            attachment: { type: 'integer' },
             // 사각형 칸(x·y·w·h)은 설명에 적고 parse 가 본다(실을 글자를 줄이려 중첩 스키마를 펼치지 않음)
             mask: {
               type: 'object',
@@ -546,7 +616,6 @@ export const IMAGE_USE_DEF: ActionDef<ImageUseInput, AgentToolResult, AgentReadD
               required: ['rects'],
             },
           },
-          required: ['scene', 'name'],
           additionalProperties: false,
         },
       },

@@ -1,7 +1,7 @@
 /**
  * @jest-environment node
  */
-// 앱 안 대화 — IPC 등록(handle 채널 열둘뿐, 스위치 없으면 「없음」, 키가 렌더러로 돌아가지 않음, 창 닫힘 취소).
+// 앱 안 대화 — IPC 등록(handle 채널 열다섯뿐, 스위치 없으면 「없음」, 키가 렌더러로 돌아가지 않음, 창 닫힘 취소).
 import path from 'path';
 import { readFileSync } from 'fs';
 import { AGENT_CHAT_CHANNEL } from '../../shared/agentChat';
@@ -23,6 +23,9 @@ function setup(env: Record<string, string>, fetchImpl?: (url: string, init: Requ
   let reads = 0;
   let convCalls = 0;
   const conv = new Map<string, string>();
+  let attCalls = 0;
+  const att = new Map<string, Uint8Array>();
+  const norm = (p: string) => p.replace(/\\/g, '/');
   const handle = registerAgentChatIpc({
     ipcMain: { handle: (ch: string, fn: any) => handlers.set(ch, fn) } as any,
     env,
@@ -63,9 +66,38 @@ function setup(env: Record<string, string>, fetchImpl?: (url: string, init: Requ
         conv.delete(p.replace(/\\/g, '/'));
       },
     },
+    attachmentDir: () => 'att',
+    attachmentIo: {
+      readDir: async (dir) => {
+        attCalls++;
+        const head = norm(dir) + '/';
+        return Array.from(att.keys()).filter((p) => p.startsWith(head)).map((p) => p.slice(head.length));
+      },
+      read: async (p) => {
+        attCalls++;
+        return att.get(norm(p)) ?? null;
+      },
+      write: async (p, bytes) => {
+        attCalls++;
+        att.set(norm(p), bytes);
+      },
+      copy: async (from, to) => {
+        attCalls++;
+        att.set(norm(to), att.get(norm(from))!);
+      },
+      remove: async (p) => {
+        attCalls++;
+        att.delete(norm(p));
+      },
+      removeDir: async (dir) => {
+        attCalls++;
+        const head = norm(dir) + '/';
+        for (const p of Array.from(att.keys())) if (p.startsWith(head)) att.delete(p);
+      },
+    },
   });
   const call = (ch: string, event: any = { sender: { id: 1 } }, ...args: any[]) => handlers.get(ch)!(event, ...args);
-  return { handlers, files, handle, call, reads: () => reads, convCalls: () => convCalls, conv };
+  return { handlers, files, handle, call, reads: () => reads, convCalls: () => convCalls, conv, att, attCalls: () => attCalls };
 }
 
 // handle 로 등록하는 채널(streamChunk 는 main → 렌더러 송신 전용이라 빠진다)
@@ -79,15 +111,13 @@ const CONV = {
   payload: '{"messages":[]}',
 };
 
+const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64');
+
 const ALL = Object.values(AGENT_CHAT_CHANNEL)
   .filter((ch) => ch !== AGENT_CHAT_CHANNEL.streamChunk)
   .sort();
 
-test('handle 채널은 열둘', () => {
-  expect(ALL).toHaveLength(12);
-});
-
-test('스위치 없음: 열두 채널이 null·unavailable·무동작, 파일을 읽지 않음', async () => {
+test('스위치 없음: 열다섯 채널이 null·unavailable·false·무동작, 파일을 읽지 않음', async () => {
   const s = setup({});
   expect(Array.from(s.handlers.keys()).sort()).toEqual(ALL);
   expect(await s.call(AGENT_CHAT_CHANNEL.state)).toBeNull();
@@ -115,11 +145,15 @@ test('스위치 없음: 열두 채널이 null·unavailable·무동작, 파일을
     message: expect.any(String),
   });
   expect(await s.call(AGENT_CHAT_CHANNEL.conversationDelete, undefined, 'conv-0001')).toBeNull();
+  expect(await s.call(AGENT_CHAT_CHANNEL.attachmentSave, undefined, { conversationId: 'conv-0001', index: 1, data: PNG_B64 })).toBe(false);
+  expect(await s.call(AGENT_CHAT_CHANNEL.attachmentLoad, undefined, { conversationId: 'conv-0001', index: 1 })).toBeNull();
+  expect(await s.call(AGENT_CHAT_CHANNEL.attachmentCopy, undefined, { from: 'conv-0001', to: 'conv-0002' })).toBe(false);
+  expect(s.attCalls()).toBe(0);
   expect(s.reads()).toBe(0);
   expect(s.files.size).toBe(0);
   expect(s.convCalls()).toBe(0);
   expect(s.conv.size).toBe(0);
-  expect(s.handle).toEqual({ available: false, service: null, conversations: null });
+  expect(s.handle).toEqual({ available: false, service: null, conversations: null, attachments: null });
 });
 
 test('스위치 있음: 지시문·대화 채널이 서비스와 대화 저장소에 닿는다', async () => {
@@ -141,7 +175,7 @@ test('스위치 있음: 지시문·대화 채널이 서비스와 대화 저장�
   expect(s.conv.size).toBe(0);
 });
 
-test('스위치 있음: 핸들러는 AGENT_CHAT_CHANNEL 의 열두 개뿐', () => {
+test('스위치 있음: 핸들러는 AGENT_CHAT_CHANNEL 의 열다섯 개뿐', () => {
   const s = setup({ [AGENT_PREVIEW_ENV]: '1' });
   expect(Array.from(s.handlers.keys()).sort()).toEqual(ALL);
 });
@@ -149,10 +183,9 @@ test('스위치 있음: 핸들러는 AGENT_CHAT_CHANNEL 의 열두 개뿐', () =
 test('IPC 등록 파일은 AGENT_CHAT_CHANNEL 밖의 채널을 등록하지 않는다', () => {
   const src = readFileSync(path.join(__dirname, '..', 'agentChat', 'ipc.ts'), 'utf-8');
   const registered = Array.from(src.matchAll(/ipcMain\.handle\(\s*([^,\s]+)/g)).map((m) => m[1]);
-  expect(registered.length).toBe(24); // 꺼짐 12 + 켜짐 12
   for (const name of registered) {
     expect(name).toMatch(
-      /^AGENT_CHAT_CHANNEL\.(state|saveProfile|deleteProfile|setActive|request|cancel|models|saveInstructions|conversationList|conversationLoad|conversationSave|conversationDelete)$/,
+      /^AGENT_CHAT_CHANNEL\.(state|saveProfile|deleteProfile|setActive|request|cancel|models|saveInstructions|conversationList|conversationLoad|conversationSave|conversationDelete|attachmentSave|attachmentLoad|attachmentCopy)$/,
     );
   }
   expect(src).not.toMatch(/\.on\(\s*['"]/); // 다른 수신 채널 없음
@@ -308,4 +341,23 @@ describe('스트리밍 조각 송신', () => {
     expect(res).toMatchObject({ ok: true, streamed: true });
     expect(gone.sent).toHaveLength(0);
   });
+});
+
+test('스위치 있음: 붙인 이미지의 원본은 대화를 따라간다(보관·읽기·갈라낼 때 복사, 대화를 지우면 같이 지움)', async () => {
+  const s = setup({ [AGENT_PREVIEW_ENV]: '1' });
+  await s.call(AGENT_CHAT_CHANNEL.conversationSave, undefined, CONV);
+  expect(await s.call(AGENT_CHAT_CHANNEL.attachmentSave, undefined, { conversationId: 'conv-0001', index: 1, data: PNG_B64 })).toBe(true);
+  expect(Array.from(s.att.keys())).toEqual(['att/conv-0001/1.png']);
+  expect(await s.call(AGENT_CHAT_CHANNEL.attachmentLoad, undefined, { conversationId: 'conv-0001', index: 1 })).toEqual({
+    mimeType: 'image/png',
+    data: PNG_B64,
+  });
+  expect(await s.call(AGENT_CHAT_CHANNEL.attachmentCopy, undefined, { from: 'conv-0001', to: 'conv-0002' })).toBe(true);
+  expect(Array.from(s.att.keys()).sort()).toEqual(['att/conv-0001/1.png', 'att/conv-0002/1.png']);
+  // 대화를 지우면 그 대화의 원본만 지운다
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationDelete, undefined, 'conv-0001')).toEqual([]);
+  expect(Array.from(s.att.keys())).toEqual(['att/conv-0002/1.png']);
+  // 틀린 id 로는 아무것도 지우지 않는다
+  expect(await s.call(AGENT_CHAT_CHANNEL.conversationDelete, undefined, '../conv-0002')).toBeNull();
+  expect(Array.from(s.att.keys())).toEqual(['att/conv-0002/1.png']);
 });

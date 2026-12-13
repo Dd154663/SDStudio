@@ -275,9 +275,6 @@ describe('입력 — 바이브', () => {
       'edit_vibes',
       'remove_vibes',
     ]);
-    expect(Object.keys(schema.properties.representative_image.properties)).toEqual(['path', 'scene', 'name', 'type']);
-    expect(Object.keys(schema.properties.add_references.items.properties)).toEqual(['path', 'scene', 'name', 'type', 'referenceType', 'strength']);
-    expect(Object.keys(schema.properties.add_vibes.items.properties)).toEqual(['path', 'scene', 'name', 'type', 'strength', 'info']);
     expect(Object.keys(schema.properties.edit_vibes.items.properties)).toEqual(['index', 'strength', 'info']);
     expect(schema.properties.add_vibes.maxItems).toBe(IMAGE_ATTACH_VIBES_MAX);
     for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);

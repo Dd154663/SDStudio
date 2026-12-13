@@ -17,6 +17,7 @@ import {
   DEFAULT_AGENT_SETTINGS,
   applyAgentSettingsPatch,
   normalizeAgentSettings,
+  persistedAgentSettings,
 } from '../../shared/agentSettings';
 import {
   DEFAULT_AGENT_PERMISSION_MODE,
@@ -493,5 +494,33 @@ describe('접속점에는 설정을 바꾸는 길이 없다', () => {
     // 중계기(확장·다른 도구용)도 설정 파일을 모른다
     const relaySrc = await fs.readFile(path.join(__dirname, '..', '..', '..', 'assets', 'agent', 'mcpb-relay.js'), 'utf-8');
     expect(relaySrc).not.toMatch(/agent-settings|setSettings|permissionMode|promptStyle/);
+  });
+});
+
+describe('「권한 무시」는 저장하지 않는다(2026-12-13)', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'agent-bypass-'));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  test('고를 수 있는 값이고, 파일에는 auto 로 적히며, 파일에 있어도 auto 로 읽는다', async () => {
+    const cur = normalizeAgentSettings({ permissionMode: 'auto', promptStyle: 'guided', generationStart: true });
+    const next = applyAgentSettingsPatch(cur, { permissionMode: 'bypass' });
+    expect(next).toEqual({ ...cur, permissionMode: 'bypass' });
+    expect(persistedAgentSettings(next!)).toEqual(cur);
+    expect(persistedAgentSettings(cur)).toBe(cur);
+
+    const file = path.join(dir, AGENT_SETTINGS_FILE);
+    await writeAgentSettings(file, next!);
+    expect(JSON.parse(await fs.readFile(file, 'utf-8')).permissionMode).toBe('auto');
+    expect(await readAgentSettings(file)).toEqual({ settings: cur, corrupted: false });
+
+    // 손으로 고친 파일의 bypass 는 auto 로 내려 읽고, 값이 달라 깨짐으로 알린다
+    const hand = decodeAgentSettings(JSON.stringify({ version: 1, permissionMode: 'bypass', promptStyle: 'guided' }));
+    expect(hand.settings.permissionMode).toBe('auto');
+    expect(hand.corrupted).toBe(true);
   });
 });

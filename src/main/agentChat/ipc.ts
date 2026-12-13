@@ -1,14 +1,16 @@
-// AI 에이전트 앱 안 대화 — IPC 등록. handle 채널은 AGENT_CHAT_CHANNEL 의 열두 개뿐이다(키를 돌려주는 채널은 없다).
+// AI 에이전트 앱 안 대화 — IPC 등록. handle 채널은 AGENT_CHAT_CHANNEL 의 열다섯 개뿐이다(키를 돌려주는 채널은 없다).
 // streamChunk 는 main → 렌더러 송신 전용(요청을 보낸 창의 webContents 에만, 파괴됐으면 보내지 않음).
 //
 // 숨김 스위치가 없으면: 파일을 읽지도 쓰지도 않고, state·saveProfile·deleteProfile·setActive·saveInstructions·
-// conversationList·conversationLoad·conversationDelete 는 null, request·models·conversationSave 는 unavailable,
-// cancel 은 아무것도 하지 않는다.
+// conversationList·conversationLoad·conversationDelete·attachmentLoad 는 null, request·models·conversationSave 는 unavailable,
+// attachmentSave·attachmentCopy 는 false, cancel 은 아무것도 하지 않는다.
+// 붙인 이미지의 원본은 대화를 따라간다: 대화를 지우거나 상한을 넘어 정리되면 그 대화의 원본 폴더도 지운다.
 
 import type { IpcMain } from 'electron';
 import { AGENT_CHAT_CHANNEL, AgentChatConversationSaveResult, AgentChatResponse } from '../../shared/agentChat';
 import { isAgentPreviewEnabled } from '../../shared/agentPreview';
 import { AgentChatService, AgentChatServiceDeps } from './service';
+import { AgentChatAttachmentIo, AgentChatAttachmentStore } from './attachmentStore';
 import { AGENT_CHAT_CONVERSATION_TEXT, AgentChatConversationIo, AgentChatConversationStore } from './conversationStore';
 import { AGENT_CHAT_TEXT, AgentChatEmit } from './transport';
 
@@ -18,12 +20,16 @@ export interface AgentChatIpcDeps extends AgentChatServiceDeps {
   /** 대화 저장 폴더(userData/agent-chat-conversations) */
   conversationDir: () => string;
   conversationIo: AgentChatConversationIo;
+  /** 붙인 이미지 보관 폴더(userData/agent-chat-attachments) */
+  attachmentDir: () => string;
+  attachmentIo: AgentChatAttachmentIo;
 }
 
 export interface AgentChatHandle {
   available: boolean;
   service: AgentChatService | null;
   conversations: AgentChatConversationStore | null;
+  attachments: AgentChatAttachmentStore | null;
 }
 
 interface SenderLike {
@@ -75,7 +81,10 @@ export function registerAgentChatIpc(deps: AgentChatIpcDeps): AgentChatHandle {
     ipcMain.handle(AGENT_CHAT_CHANNEL.conversationLoad, async () => null);
     ipcMain.handle(AGENT_CHAT_CHANNEL.conversationSave, conversationUnavailable);
     ipcMain.handle(AGENT_CHAT_CHANNEL.conversationDelete, async () => null);
-    return { available: false, service: null, conversations: null };
+    ipcMain.handle(AGENT_CHAT_CHANNEL.attachmentSave, async () => false);
+    ipcMain.handle(AGENT_CHAT_CHANNEL.attachmentLoad, async () => null);
+    ipcMain.handle(AGENT_CHAT_CHANNEL.attachmentCopy, async () => false);
+    return { available: false, service: null, conversations: null, attachments: null };
   }
 
   const service = new AgentChatService(deps);
@@ -85,6 +94,7 @@ export function registerAgentChatIpc(deps: AgentChatIpcDeps): AgentChatHandle {
     log: deps.log,
     now: deps.now,
   });
+  const attachments = new AgentChatAttachmentStore({ dir: deps.attachmentDir, io: deps.attachmentIo, log: deps.log });
   // 창이 닫히면 그 창의 진행 중 요청을 취소한다(창마다 한 번만 건다).
   const watched = new Set<number>();
   const watch = (wc: SenderLike | null) => {
@@ -118,7 +128,19 @@ export function registerAgentChatIpc(deps: AgentChatIpcDeps): AgentChatHandle {
   ipcMain.handle(AGENT_CHAT_CHANNEL.saveInstructions, (_event: any, input: unknown) => service.saveInstructions(input));
   ipcMain.handle(AGENT_CHAT_CHANNEL.conversationList, () => conversations.list());
   ipcMain.handle(AGENT_CHAT_CHANNEL.conversationLoad, (_event: any, id: unknown) => conversations.load(id));
-  ipcMain.handle(AGENT_CHAT_CHANNEL.conversationSave, (_event: any, input: unknown) => conversations.save(input));
-  ipcMain.handle(AGENT_CHAT_CHANNEL.conversationDelete, (_event: any, id: unknown) => conversations.delete(id));
-  return { available: true, service, conversations };
+  ipcMain.handle(AGENT_CHAT_CHANNEL.conversationSave, async (_event: any, input: unknown) => {
+    const res = await conversations.save(input);
+    // 상한을 넘어 정리된 대화의 원본도 지운다
+    if (res.ok) for (const id of res.removed) await attachments.removeConversation(id);
+    return res;
+  });
+  ipcMain.handle(AGENT_CHAT_CHANNEL.conversationDelete, async (_event: any, id: unknown) => {
+    const list = await conversations.delete(id);
+    if (list !== null) await attachments.removeConversation(id);
+    return list;
+  });
+  ipcMain.handle(AGENT_CHAT_CHANNEL.attachmentSave, (_event: any, input: unknown) => attachments.save(input));
+  ipcMain.handle(AGENT_CHAT_CHANNEL.attachmentLoad, (_event: any, input: unknown) => attachments.load(input));
+  ipcMain.handle(AGENT_CHAT_CHANNEL.attachmentCopy, (_event: any, input: unknown) => attachments.copy(input));
+  return { available: true, service, conversations, attachments };
 }

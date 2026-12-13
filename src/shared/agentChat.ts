@@ -336,6 +336,37 @@ export const AGENT_CHAT_CONVERSATION_TITLE_MAX = 80;
 /** userData 안 폴더 이름 */
 export const AGENT_CHAT_CONVERSATION_DIR = 'agent-chat-conversations';
 
+// ── 대화에 붙인 이미지(userData/agent-chat-attachments/<대화 id> — 대화 저장과 같이 데이터 루트 밖, 2026-12-13 사용자 결정) ──
+
+/** userData 안 폴더 이름 */
+export const AGENT_CHAT_ATTACHMENT_DIR = 'agent-chat-attachments';
+/** 붙이는 이미지 한 장의 원본 크기 상한(도구의 이미지 상한 IMAGE_ATTACH_MAX_BYTES 와 같은 값) */
+export const AGENT_CHAT_ATTACHMENT_BYTES_MAX = 20 * 1024 * 1024;
+/** 글 하나에 붙일 수 있는 이미지 수 */
+export const AGENT_CHAT_ATTACHMENTS_PER_MESSAGE = 8;
+/** 대화 하나에서 쓰는 번호의 상한(1부터) */
+export const AGENT_CHAT_ATTACHMENT_INDEX_MAX = 9999;
+/** 붙일 수 있는 형식 */
+export const AGENT_CHAT_ATTACHMENT_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+
+/** 붙인 이미지의 번호 — 대화 안에서 1부터 */
+export function isAgentChatAttachmentIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= AGENT_CHAT_ATTACHMENT_INDEX_MAX;
+}
+
+/** 원본 한 장 보관 요청(data = base64). 형식은 main 이 바이트로 본다. */
+export interface AgentChatAttachmentSave {
+  conversationId: string;
+  index: number;
+  data: string;
+}
+
+/** 원본 한 장(data = base64) */
+export interface AgentChatAttachmentLoaded {
+  mimeType: string;
+  data: string;
+}
+
 /** 대화 id — 파일 이름으로 쓰므로 소문자·숫자·붙임표만(8~64자, 첫 글자는 소문자나 숫자). */
 export function isAgentChatConversationId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{7,63}$/.test(value);
@@ -504,6 +535,12 @@ export const AGENT_CHAT_CHANNEL = {
   conversationSave: 'agent-chat-conversation-save',
   /** 렌더러 → main: 대화 지우기(id) → 지운 뒤의 목록 | null(스위치 없음·쓰기 실패) */
   conversationDelete: 'agent-chat-conversation-delete',
+  /** 렌더러 → main: 붙인 이미지 원본 보관(AgentChatAttachmentSave) → boolean */
+  attachmentSave: 'agent-chat-attachment-save',
+  /** 렌더러 → main: 붙인 이미지 원본 읽기({ conversationId, index }) → AgentChatAttachmentLoaded | null */
+  attachmentLoad: 'agent-chat-attachment-load',
+  /** 렌더러 → main: 대화를 갈라낼 때 원본 복사({ from, to }) → boolean */
+  attachmentCopy: 'agent-chat-attachment-copy',
 } as const;
 
 /** Anthropic 형식에서 다리가 직접 붙이는 버전 헤더 값(모델 목록 요청 — 대화 요청은 렌더러가 허용 헤더로 싣는다). */
