@@ -61,6 +61,16 @@ import {
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
 import type { AgentSettings, AgentSettingsPatch } from '../../shared/agentSettings';
+import {
+  AGENT_CHAT_CHANNEL,
+  type AgentChatModelsRequest,
+  type AgentChatProfileInput,
+  type AgentChatRequest,
+  type AgentChatResponse,
+  type AgentChatStreamChunk,
+  type AgentChatSaveResult,
+  type AgentChatState,
+} from '../../shared/agentChat';
 
 // { ok:false, code, detail } IPC 결과 → DriveUploadError(모르는 코드는 unknown).
 function driveFileError(res: any): DriveUploadError {
@@ -505,6 +515,76 @@ export class ElectornBackend extends Backend {
 
   async agentSetSettings(patch: AgentSettingsPatch): Promise<AgentSettings | null> {
     return (await invoke(AGENT_CHANNEL.setSettings, patch)) ?? null;
+  }
+
+  // ─── 앱 안 대화 — 키는 main 이 쥐고 돌려주지 않는다(shared/agentChat.ts). 스위치가 없으면 main 이 null·unavailable ───
+  async agentChatState(): Promise<AgentChatState | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.state)) ?? null;
+  }
+
+  async agentChatSaveProfile(input: AgentChatProfileInput): Promise<AgentChatSaveResult | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.saveProfile, input)) ?? null;
+  }
+
+  async agentChatDeleteProfile(id: string): Promise<AgentChatState | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.deleteProfile, id)) ?? null;
+  }
+
+  async agentChatSetActive(id: string): Promise<AgentChatState | null> {
+    return (await invoke(AGENT_CHAT_CHANNEL.setActive, id)) ?? null;
+  }
+
+  // 스트리밍 조각: 구독 하나 + requestId → 콜백 표(요청이 끝나면 표에서 빼고, 표가 비면 구독을 푼다).
+  private agentChatChunkHandlers = new Map<string, (text: string) => void>();
+  private agentChatChunkUnsubscribe: (() => void) | null = null;
+
+  private agentChatWatchChunks(requestId: string, onChunk: (text: string) => void): () => void {
+    this.agentChatChunkHandlers.set(requestId, onChunk);
+    if (!this.agentChatChunkUnsubscribe) {
+      this.agentChatChunkUnsubscribe = window.electron.ipcRenderer.on(
+        AGENT_CHAT_CHANNEL.streamChunk,
+        (chunk: AgentChatStreamChunk) => {
+          if (!chunk || typeof chunk.requestId !== 'string' || typeof chunk.text !== 'string') return;
+          this.agentChatChunkHandlers.get(chunk.requestId)?.(chunk.text);
+        },
+      );
+    }
+    return () => {
+      if (this.agentChatChunkHandlers.get(requestId) === onChunk) this.agentChatChunkHandlers.delete(requestId);
+      if (this.agentChatChunkHandlers.size === 0 && this.agentChatChunkUnsubscribe) {
+        this.agentChatChunkUnsubscribe();
+        this.agentChatChunkUnsubscribe = null;
+      }
+    };
+  }
+
+  async agentChatRequest(request: AgentChatRequest, onChunk?: (text: string) => void): Promise<AgentChatResponse> {
+    const stop = onChunk && request?.stream ? this.agentChatWatchChunks(request.requestId, onChunk) : null;
+    try {
+      return (
+        (await invoke(AGENT_CHAT_CHANNEL.request, request)) ?? {
+          ok: false,
+          reason: 'unavailable',
+          message: '이 환경에서는 앱 안 대화를 쓸 수 없습니다.',
+        }
+      );
+    } finally {
+      stop?.();
+    }
+  }
+
+  async agentChatModels(request: AgentChatModelsRequest): Promise<AgentChatResponse> {
+    return (
+      (await invoke(AGENT_CHAT_CHANNEL.models, request)) ?? {
+        ok: false,
+        reason: 'unavailable',
+        message: '이 환경에서는 앱 안 대화를 쓸 수 없습니다.',
+      }
+    );
+  }
+
+  async agentChatCancel(requestId: string): Promise<void> {
+    await invoke(AGENT_CHAT_CHANNEL.cancel, requestId);
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

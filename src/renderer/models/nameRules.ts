@@ -24,6 +24,8 @@ export const NAME_KIND_LABEL = {
   image: '이미지',
   inpaintScene: '변형 씬',
   sampleImage: '샘플 이미지',
+  apiProfile: 'API 프로필',
+  apiKey: 'API 키',
 } as const;
 
 export type NameKind = keyof typeof NAME_KIND_LABEL;
@@ -63,7 +65,7 @@ export const NAME_INPUT_TEXT = {
     return `${head}: ${name}${where ? ` (${where})` : ''}`;
   },
   repeated: (name: string) => `같은 이름을 두 번 입력했습니다: ${name}`,
-  line: (n: number, message: string) => `${n}번째 줄 — ${message}`,
+  line: (n: number, message: string) => `${n}번째 줄: ${message}`,
   notFound: '대상을 찾을 수 없습니다.',
 } as const;
 

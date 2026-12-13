@@ -25,6 +25,7 @@ import SceneQueuControl, { SceneCell } from './SceneQueueControl';
 import { SceneTrashView } from './TrashViews';
 import ArtistTagModal from './ArtistTagModal';
 import { QuickMenu } from './QuickMenu';
+import { AgentChatWindow } from './AgentChatWindow';
 import BottomBar from './BottomBar';
 import { GenControlFloating } from './GenControlWidget';
 import EditModeShell from './EditModeShell';
@@ -804,7 +805,7 @@ export const App = observer(() => {
                   <p className="text-xs text-muted text-center whitespace-pre-line">
                     안드로이드 보안 정책상 &ldquo;모든 파일 접근&rdquo;을
                     허용해야 기존 프로젝트·이미지를 읽을 수 있습니다.{'\n'}
-                    데이터는 사라지지 않았습니다 — 허용하면 그대로 표시됩니다.
+                    데이터는 사라지지 않았습니다. 허용하면 그대로 표시됩니다.
                   </p>
                   <button
                     className="px-4 py-2 rounded-lg text-sm font-medium btn-solid-sky"
@@ -1055,6 +1056,8 @@ export const App = observer(() => {
         )}
         {/* 퀵 메뉴 — 플로팅 진입 버튼 + 오버레이 (트랙2 ① P3) */}
         <QuickMenu />
+        {/* 앱 안 대화 — 임시 대화 창(숨김 스위치 뒤, PC). 열림 상태는 models/agentChat/chatApp */}
+        <AgentChatWindow />
         {appState.characterPresetsOpen && appState.curSession && (
           <CharacterPresetFloatEditor
             onClose={() => appState.closeCharacterPresets()}

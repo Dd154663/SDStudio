@@ -17,6 +17,14 @@ import type {
 } from '../shared/agentPreview';
 import type { AgentSettings, AgentSettingsPatch } from '../shared/agentSettings';
 import type {
+  AgentChatModelsRequest,
+  AgentChatProfileInput,
+  AgentChatRequest,
+  AgentChatResponse,
+  AgentChatSaveResult,
+  AgentChatState,
+} from '../shared/agentChat';
+import type {
   DriveBackupItem,
   DriveDownloadProgress,
   DriveFileMeta,
@@ -237,6 +245,29 @@ export abstract class Backend {
   // 변경은 환경설정 「에이전트」 탭만 부른다(MCP 도구에는 이 길이 없다). 잘못된 값·저장 실패면 PC 는 던진다.
   abstract agentSettings(): Promise<AgentSettings | null>;
   abstract agentSetSettings(patch: AgentSettingsPatch): Promise<AgentSettings | null>;
+  // ─── AI 에이전트 — 앱 안 대화의 키 보관·전송 다리(shared/agentChat.ts) ───
+  // 기본 구현 = 「기능 없음」(스위치 없음·아직 지원하지 않는 플랫폼). 키 값을 돌려주는 메서드는 없다.
+  async agentChatState(): Promise<AgentChatState | null> {
+    return null;
+  }
+  async agentChatSaveProfile(_input: AgentChatProfileInput): Promise<AgentChatSaveResult | null> {
+    return null;
+  }
+  async agentChatDeleteProfile(_id: string): Promise<AgentChatState | null> {
+    return null;
+  }
+  async agentChatSetActive(_id: string): Promise<AgentChatState | null> {
+    return null;
+  }
+  // onChunk = 스트리밍 조각(request.stream 이 true 이고 응답이 조각으로 올 때만 불린다 — 받은 글 그대로).
+  async agentChatRequest(_request: AgentChatRequest, _onChunk?: (text: string) => void): Promise<AgentChatResponse> {
+    return { ok: false, reason: 'unavailable', message: '이 환경에서는 앱 안 대화를 쓸 수 없습니다.' };
+  }
+  // 모델 목록(프로필 주소의 /models). 본문은 제공자 응답 그대로 — 해석은 models/agentChat/modelList.
+  async agentChatModels(_request: AgentChatModelsRequest): Promise<AgentChatResponse> {
+    return { ok: false, reason: 'unavailable', message: '이 환경에서는 앱 안 대화를 쓸 수 없습니다.' };
+  }
+  async agentChatCancel(_requestId: string): Promise<void> {}
   abstract searchTags(word: string, category?: number): Promise<any>;
   abstract lookupTag(word: string): Promise<any>;
   abstract loadPiecesDB(pieces: string[]): Promise<void>;

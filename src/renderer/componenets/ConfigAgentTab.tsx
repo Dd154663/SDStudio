@@ -38,6 +38,7 @@ import {
 import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES, agentModeDescription } from '../models/agent/agentPermission';
 import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
+import ConfigAgentChatSection, { AGENT_CHAT_SECTION_TEXT } from './ConfigAgentChatSection';
 import {
   AGENT_ACTIVITY_MAX,
   AGENT_ACTIVITY_TEXT,
@@ -65,7 +66,7 @@ export const AGENT_SECTION_TEXT = {
     '확장이나 복사한 설정으로 연결한 도구는 그대로 이어집니다.',
   regenerateConfirmButton: '다시 만들기',
   stateOff: '꺼짐',
-  stateOn: '켜짐 — 연결을 기다리는 중',
+  stateOn: '켜짐(연결을 기다리는 중)',
   stateError: '열지 못함',
   address: '주소',
   desktopGroup: 'Claude 데스크톱',
@@ -74,9 +75,9 @@ export const AGENT_SECTION_TEXT = {
     '확장 파일을 만들어 엽니다. Claude 데스크톱의 설치 창에서 설치를 누르세요. 토큰을 붙여 넣을 필요가 없습니다.',
   connectDesktopScope: '설치하면 Claude 데스크톱의 일반 대화와 Code 탭 양쪽에서 쓸 수 있습니다.',
   desktopOpened: (filePath: string) =>
-    `Claude 데스크톱 확장 파일을 만들어 열었습니다: ${filePath} — Claude 데스크톱의 설치 창에서 설치를 누르세요.`,
+    `Claude 데스크톱 확장 파일을 만들어 열었습니다(${filePath}). Claude 데스크톱의 설치 창에서 설치를 누르세요.`,
   desktopNotOpened: (filePath: string) =>
-    `Claude 데스크톱 확장 파일을 만들었습니다: ${filePath} — 파일을 Claude 데스크톱의 설정 > 확장 프로그램 창에 끌어다 놓으세요.`,
+    `Claude 데스크톱 확장 파일을 만들었습니다(${filePath}). 파일을 Claude 데스크톱의 설정 > 확장 프로그램 창에 끌어다 놓으세요.`,
   desktopFailed: 'Claude 데스크톱 확장 파일을 만들지 못했습니다.',
   otherToolsGroup: '다른 도구',
   codexTitle: 'Codex',
@@ -462,6 +463,22 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     };
   }, [available]);
 
+  // 앱 안 대화 — 기능이 있을 때만 「API」 구획을 낸다(조회 실패·없음·옛 backend 면 내지 않음).
+  const [chatAvailable, setChatAvailable] = useState(false);
+  useEffect(() => {
+    if (!available) return;
+    let alive = true;
+    Promise.resolve()
+      .then(() => (typeof backend.agentChatState === 'function' ? backend.agentChatState() : null))
+      .then((s) => {
+        if (alive) setChatAvailable(!!s);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [available]);
+
   /** 고르면 바로 저장. 실패(던짐·없음)면 오류 알림 후 고르기 전 값으로 되돌린다. */
   const changeSettings = async (patch: AgentSettingsPatch) => {
     if (!settings || settingsBusy) return;
@@ -616,7 +633,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     status.state === 'on'
       ? AGENT_SECTION_TEXT.stateOn
       : status.state === 'error'
-        ? `${AGENT_SECTION_TEXT.stateError}${status.error ? ' — ' + status.error : ''}`
+        ? `${AGENT_SECTION_TEXT.stateError}${status.error ? ': ' + status.error : ''}`
         : AGENT_SECTION_TEXT.stateOff;
 
   const renderConnection = () => (
@@ -878,6 +895,10 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
           { key: 'permission', label: AGENT_SECTION_TEXT.permissionSection, render: () => renderPermission(settings) },
           { key: 'prompt', label: AGENT_SECTION_TEXT.promptSection, render: () => renderPrompt(settings) },
         ]
+      : []),
+    // 앱 안 대화의 API 프로필(기능이 있을 때만 구획을 낸다)
+    ...(chatAvailable
+      ? [{ key: 'api', label: AGENT_CHAT_SECTION_TEXT.section, render: () => <ConfigAgentChatSection /> }]
       : []),
   ];
 

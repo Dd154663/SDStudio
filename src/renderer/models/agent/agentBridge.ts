@@ -9,7 +9,7 @@ import type {
   AgentToolCallRequest,
   AgentToolCallResponse,
 } from '../../../shared/agentPreview';
-import type { ActionRegistry } from './agentActions';
+import type { ActionRegistry, AgentPlatform } from './agentActions';
 import {
   callEndpointAction,
   endpointToolList,
@@ -65,7 +65,8 @@ export function contextSettingsOf(request: Pick<AgentToolCallRequest, 'context'>
 /**
  * 요청 하나 처리(테스트에서 직접 부른다). registry 는 테스트 전용 등록부를 넣을 때만 — 기본은 실제 등록부.
  * 노출 규칙(AGENT_ENDPOINT_KINDS)에 들지 않는 행동은 목록에 없고, 부르면 모르는 도구(-32602)와 같은 답.
- * 다리는 PC 에서만 걸리므로 플랫폼은 desktop. 권한 모드·작성 방식은 요청의 context(contextSettingsOf).
+ * 플랫폼: MCP 다리는 PC 에서만 걸리므로 처음 값 desktop. 앱 안 대화(models/agentChat/toolRunner)는 지금 플랫폼을 넘긴다.
+ * 권한 모드·작성 방식은 요청의 context(contextSettingsOf).
  * signal(선택, A3 파트 5) = 그 호출의 취소 신호(main 의 취소 채널). 확인 실행기는 deps.confirm(실제 앱 = models/agentConfirmApp).
  */
 export async function handleAgentToolCall(
@@ -73,12 +74,13 @@ export async function handleAgentToolCall(
   deps: AgentReadDeps,
   registry: ActionRegistry<AgentReadDeps> = AGENT_ACTIONS,
   signal?: AbortSignal,
+  platform: AgentPlatform = 'desktop',
 ): Promise<AgentToolCallResponse> {
   const id = request.id;
-  if (request.method === 'tools/list') return { id, ok: true, result: endpointToolList(registry, 'desktop') };
+  if (request.method === 'tools/list') return { id, ok: true, result: endpointToolList(registry, platform) };
   if (request.method === 'tools/call') {
     const name = request.params?.name;
-    const def = findEndpointAction(registry, name, 'desktop');
+    const def = findEndpointAction(registry, name, platform);
     if (!def) {
       return { id, ok: false, error: { code: -32602, message: unknownToolMessage(name) } };
     }
@@ -86,7 +88,7 @@ export async function handleAgentToolCall(
     const write = def.kind !== 'read' && deps.writer ? await deps.writer.readiness().catch(() => undefined) : undefined;
     const { mode, promptStyle, connection, generation } = contextSettingsOf(request);
     const ctx = {
-      platform: 'desktop' as const,
+      platform,
       deps,
       ...(write ? { write } : {}),
       promptStyle,

@@ -1,0 +1,270 @@
+// AI 에이전트 앱 안 대화 — 프로필 저장소의 순수 로직(검증·상태 전이·파일 형식). electron 없이 테스트한다.
+//
+// 파일: userData/agent-chat.json(데이터 루트 밖 — 백업·동기화·내보내기에 걸리지 않는다).
+//   { version: 1, activeId, profiles: [{ id, name, provider, baseUrl, model, options, key?: <암호문 base64> }] }
+//   options 는 나중에 더한 칸(평문, 비밀 아님) — 없는 옛 파일은 기본값으로 읽는다.
+// 키 평문은 이 파일에도 렌더러 상태에도 들어가지 않는다. 키 자체는 keyVault 가 쥔다.
+
+import {
+  AGENT_CHAT_KEY_MAX,
+  AGENT_CHAT_MAX_PROFILES,
+  AGENT_CHAT_MODEL_MAX,
+  AGENT_CHAT_NAME_MAX,
+  AgentChatKeyStorage,
+  AgentChatProfileOptions,
+  AgentChatProviderKind,
+  AgentChatSaveFailure,
+  AgentChatState,
+  agentChatKeyBindingChanged,
+  isAgentChatProviderKind,
+  normalizeAgentChatBaseUrl,
+  normalizeAgentChatOptions,
+} from '../../shared/agentChat';
+
+export const AGENT_CHAT_FILE = 'agent-chat.json';
+export const AGENT_CHAT_FILE_VERSION = 1;
+const ID_MAX = 100;
+
+/** 저장소가 쥐는 프로필(키 없음). */
+export interface AgentChatProfileRecord {
+  id: string;
+  name: string;
+  provider: AgentChatProviderKind;
+  baseUrl: string;
+  model: string;
+  /** 호출 상세 설정(늘 정규화된 값) */
+  options: AgentChatProfileOptions;
+}
+
+export interface AgentChatStoreData {
+  activeId: string | null;
+  profiles: AgentChatProfileRecord[];
+}
+
+export const EMPTY_AGENT_CHAT_DATA: AgentChatStoreData = Object.freeze({
+  activeId: null,
+  profiles: [],
+}) as AgentChatStoreData;
+
+/** 저장 한 번이 키에 하는 일. */
+export type AgentChatKeyAction = { kind: 'keep' } | { kind: 'set'; apiKey: string } | { kind: 'clear' };
+
+function cleanName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  return v.length >= 1 && v.length <= AGENT_CHAT_NAME_MAX ? v : null;
+}
+
+function cleanModel(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  return v.length >= 1 && v.length <= AGENT_CHAT_MODEL_MAX ? v : null;
+}
+
+/** 키 입력 — undefined·빈 문자열 = 건드리지 않음(''), 틀리면 null. 줄바꿈·제어 문자는 헤더에 실을 수 없어 거절. */
+function cleanKey(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  if (v.length > AGENT_CHAT_KEY_MAX) return null;
+  if (/[\x00-\x1f\x7f]/.test(v)) return null;
+  return v;
+}
+
+export type AgentChatSaveApplyResult =
+  | {
+      ok: true;
+      data: AgentChatStoreData;
+      profileId: string;
+      keyAction: AgentChatKeyAction;
+      keyCleared: boolean;
+    }
+  | { ok: false; reason: AgentChatSaveFailure };
+
+/**
+ * 프로필 저장을 적용한 다음 상태를 계산한다(입력 data 는 바꾸지 않는다).
+ * hasKey: 그 프로필에 지금 키가 등록돼 있는가(keyCleared 판정용).
+ */
+export function applySaveProfile(
+  data: AgentChatStoreData,
+  input: unknown,
+  opts: { hasKey: (id: string) => boolean; newId: () => string },
+): AgentChatSaveApplyResult {
+  const src = (input && typeof input === 'object' && !Array.isArray(input) ? input : {}) as Record<string, unknown>;
+  const name = cleanName(src.name);
+  if (name === null) return { ok: false, reason: 'invalid-name' };
+  if (!isAgentChatProviderKind(src.provider)) return { ok: false, reason: 'invalid-provider' };
+  const provider = src.provider;
+  const baseUrl = normalizeAgentChatBaseUrl(src.baseUrl);
+  if (baseUrl === null) return { ok: false, reason: 'invalid-url' };
+  const model = cleanModel(src.model);
+  if (model === null) return { ok: false, reason: 'invalid-model' };
+  const apiKey = cleanKey(src.apiKey);
+  if (apiKey === null) return { ok: false, reason: 'invalid-key' };
+  const clearKey = src.clearKey === true;
+
+  const hasId = src.id !== undefined && src.id !== null && src.id !== '';
+  if (hasId) {
+    const id = src.id;
+    const index = typeof id === 'string' ? data.profiles.findIndex((p) => p.id === id) : -1;
+    if (index < 0) return { ok: false, reason: 'not-found' };
+    const before = data.profiles[index];
+    // options 생략 = 그대로, 주면 정규화해서 통째로 바꾼다.
+    const options = src.options === undefined ? before.options : normalizeAgentChatOptions(src.options);
+    const after: AgentChatProfileRecord = { id: before.id, name, provider, baseUrl, model, options };
+    let keyAction: AgentChatKeyAction = { kind: 'keep' };
+    let keyCleared = false;
+    if (apiKey) {
+      keyAction = { kind: 'set', apiKey };
+    } else if (agentChatKeyBindingChanged(before, after)) {
+      // 키는 종류·주소와 한 묶음 — 묶인 것이 바뀌었는데 새 키가 없으면 지운다.
+      keyAction = { kind: 'clear' };
+      keyCleared = opts.hasKey(before.id);
+    } else if (clearKey) {
+      keyAction = { kind: 'clear' };
+    }
+    const profiles = data.profiles.slice();
+    profiles[index] = after;
+    return { ok: true, data: { activeId: data.activeId, profiles }, profileId: before.id, keyAction, keyCleared };
+  }
+
+  if (data.profiles.length >= AGENT_CHAT_MAX_PROFILES) return { ok: false, reason: 'limit' };
+  const id = opts.newId();
+  const created: AgentChatProfileRecord = {
+    id,
+    name,
+    provider,
+    baseUrl,
+    model,
+    options: normalizeAgentChatOptions(src.options),
+  };
+  return {
+    ok: true,
+    data: { activeId: data.activeId ?? id, profiles: [...data.profiles, created] },
+    profileId: id,
+    keyAction: apiKey ? { kind: 'set', apiKey } : { kind: 'keep' },
+    keyCleared: false,
+  };
+}
+
+/** 삭제 — 없는 id 면 removed=false 로 그대로. 지운 것이 active 였으면 남은 첫 프로필(없으면 null). */
+export function applyDeleteProfile(
+  data: AgentChatStoreData,
+  id: unknown,
+): { data: AgentChatStoreData; removed: boolean } {
+  if (typeof id !== 'string' || !data.profiles.some((p) => p.id === id)) return { data, removed: false };
+  const profiles = data.profiles.filter((p) => p.id !== id);
+  const activeId = data.activeId === id ? (profiles[0]?.id ?? null) : data.activeId;
+  return { data: { activeId, profiles }, removed: true };
+}
+
+/** 쓰는 프로필 고르기 — 없는 id 면 null(상태 그대로). */
+export function applySetActive(data: AgentChatStoreData, id: unknown): AgentChatStoreData | null {
+  if (typeof id !== 'string' || !data.profiles.some((p) => p.id === id)) return null;
+  return { activeId: id, profiles: data.profiles };
+}
+
+/** 렌더러에 줄 상태 — 키 값·암호문 없이 hasKey 만. */
+export function toAgentChatState(
+  data: AgentChatStoreData,
+  hasKey: (id: string) => boolean,
+  keyStorage: AgentChatKeyStorage,
+): AgentChatState {
+  return {
+    profiles: data.profiles.map((p) => ({
+      id: p.id,
+      name: p.name,
+      provider: p.provider,
+      baseUrl: p.baseUrl,
+      model: p.model,
+      hasKey: hasKey(p.id),
+      options: normalizeAgentChatOptions(p.options),
+    })),
+    activeId: data.activeId,
+    keyStorage,
+  };
+}
+
+export interface DecodedAgentChatFile {
+  data: AgentChatStoreData;
+  /** 프로필 id → 암호문 base64(복호화는 keyVault 가 한다). */
+  keys: Record<string, string>;
+  corrupted: boolean;
+}
+
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** 파일 해석 — 깨졌으면 빈 상태(던지지 않는다). 틀린 프로필 하나는 그것만 버린다. */
+export function decodeAgentChatFile(text: string): DecodedAgentChatFile {
+  const empty = (): DecodedAgentChatFile => ({
+    data: { activeId: null, profiles: [] },
+    keys: {},
+    corrupted: true,
+  });
+  let json: any;
+  try {
+    json = JSON.parse(text.replace(/^﻿/, ''));
+  } catch {
+    return empty();
+  }
+  if (!json || typeof json !== 'object' || Array.isArray(json) || json.version !== AGENT_CHAT_FILE_VERSION) {
+    return empty();
+  }
+  if (!Array.isArray(json.profiles)) return empty();
+  let corrupted = false;
+  const profiles: AgentChatProfileRecord[] = [];
+  const keys: Record<string, string> = {};
+  const seen = new Set<string>();
+  for (const raw of json.profiles) {
+    if (profiles.length >= AGENT_CHAT_MAX_PROFILES) {
+      corrupted = true;
+      break;
+    }
+    const id = raw?.id;
+    const name = cleanName(raw?.name);
+    const model = cleanModel(raw?.model);
+    const baseUrl = normalizeAgentChatBaseUrl(raw?.baseUrl);
+    if (
+      typeof id !== 'string' ||
+      !id ||
+      id.length > ID_MAX ||
+      seen.has(id) ||
+      name === null ||
+      model === null ||
+      baseUrl === null ||
+      !isAgentChatProviderKind(raw?.provider)
+    ) {
+      corrupted = true;
+      continue;
+    }
+    seen.add(id);
+    profiles.push({ id, name, provider: raw.provider, baseUrl, model, options: normalizeAgentChatOptions(raw.options) });
+    if (raw.key !== undefined) {
+      if (typeof raw.key === 'string' && raw.key && BASE64_RE.test(raw.key)) keys[id] = raw.key;
+      else corrupted = true;
+    }
+  }
+  let activeId: string | null = typeof json.activeId === 'string' ? json.activeId : null;
+  if (activeId === null || !seen.has(activeId)) {
+    if (json.activeId != null) corrupted = true;
+    activeId = profiles[0]?.id ?? null;
+  }
+  return { data: { activeId, profiles }, keys, corrupted };
+}
+
+/** 파일 글 — keys 에 든 암호문만 싣는다(없는 프로필의 것은 버린다). */
+export function encodeAgentChatFile(data: AgentChatStoreData, keys: Record<string, string>): string {
+  return JSON.stringify({
+    version: AGENT_CHAT_FILE_VERSION,
+    activeId: data.activeId,
+    profiles: data.profiles.map((p) => ({
+      id: p.id,
+      name: p.name,
+      provider: p.provider,
+      baseUrl: p.baseUrl,
+      model: p.model,
+      options: normalizeAgentChatOptions(p.options),
+      ...(Object.prototype.hasOwnProperty.call(keys, p.id) ? { key: keys[p.id] } : {}),
+    })),
+  });
+}

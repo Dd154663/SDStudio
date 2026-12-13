@@ -120,7 +120,15 @@ export type Channels =
   | 'agent-create-desktop-extension'
   | 'agent-stdio-configs'
   | 'agent-settings'
-  | 'agent-set-settings';
+  | 'agent-set-settings'
+  | 'agent-chat-state'
+  | 'agent-chat-save-profile'
+  | 'agent-chat-delete-profile'
+  | 'agent-chat-set-active'
+  | 'agent-chat-request'
+  | 'agent-chat-cancel'
+  | 'agent-chat-models'
+  | 'agent-chat-stream-chunk';
 
 const electronHandler = {
   ipcRenderer: {

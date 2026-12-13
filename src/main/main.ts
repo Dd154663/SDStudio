@@ -98,6 +98,7 @@ import {
   normalizeDevNaiApiBase,
 } from '../shared/naiEndpoints';
 import { setupAgentPreview } from './agent';
+import { setupAgentChat } from './agentChat';
 import { AGENT_CONNECTION_FILE } from './agent/connectionStore';
 import { AGENT_STDIO_RELAY_DIR } from './agent/stdioBridge';
 
@@ -478,6 +479,7 @@ setupAgentPreview({
     configDir: () => path.join(app.getPath('userData'), AGENT_STDIO_RELAY_DIR),
   },
 });
+setupAgentChat({ ipcMain, env: process.env });
 
 // 런타임 진단(트랙2 WebP): 감지 코어 수와 실효 libuv 스레드풀 크기(=동시 인코딩
 // 상한)를 노출한다. 환경설정 시스템 탭에서 병렬 상한이 실제로 코어 수로 잡혔는지

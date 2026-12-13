@@ -1,0 +1,379 @@
+// AI 에이전트 — 앱 안 대화(호출 기반)의 공용 계약: 제공자 종류·프로필·키 상태·전송 다리 IPC.
+//
+// 원칙(바꾸지 않는다):
+// - API 키는 입력받는 즉시 main(PC)·네이티브(Android)로 넘겨 암호화해 두고, 렌더러로 되돌려 주지 않는다.
+//   렌더러가 아는 것은 「등록됨 / 없음」뿐이다. 복호화한 값을 돌려주는 IPC·플러그인 메서드는 만들지 않는다.
+//   (렌더러 → main 채널은 일곱: 상태·저장·삭제·선택·요청·취소·모델 목록. main → 렌더러는 스트리밍 조각 하나.)
+// - 요청은 main·네이티브가 보낸다. 주소는 프로필에 저장된 baseUrl 로만 계산하고(렌더러가 주소를 주지 않는다),
+//   인증 헤더는 다리가 붙인다. 렌더러가 넘긴 헤더 가운데 허용 목록에 없는 것은 버린다.
+// - 키는 제공자 종류·주소와 한 묶음이다. 종류나 주소를 바꾸면 키는 지워지고 다시 입력해야 한다.
+// - 숨김 스위치(shared/agentPreview.ts)가 없으면 기능이 「없다」(상태 조회가 null).
+// 순수 값·함수만 둔다(main·렌더러 공용).
+
+/** 제공자 종류(요청·응답 형식). OpenAI 호환 = Chat Completions 형식의 주소 직접 입력. */
+export type AgentChatProviderKind = 'anthropic' | 'openai-compatible';
+
+export const AGENT_CHAT_PROVIDER_KINDS: readonly AgentChatProviderKind[] = ['anthropic', 'openai-compatible'];
+
+export function isAgentChatProviderKind(value: unknown): value is AgentChatProviderKind {
+  return value === 'anthropic' || value === 'openai-compatible';
+}
+
+/** 종류별 기본 주소(프로필을 새로 만들 때 채워 주는 값 — 사용자가 바꿀 수 있다). */
+export const AGENT_CHAT_DEFAULT_BASE_URL: Record<AgentChatProviderKind, string> = {
+  anthropic: 'https://api.anthropic.com/v1',
+  'openai-compatible': 'https://api.openai.com/v1',
+};
+
+/** 종류별 기본 모델(빈 문자열 = 사용자가 직접 입력). */
+export const AGENT_CHAT_DEFAULT_MODEL: Record<AgentChatProviderKind, string> = {
+  anthropic: 'claude-opus-5-5',
+  'openai-compatible': '',
+};
+
+/** Claude 모델 고르기 목록(직접 입력도 받는다). */
+export const AGENT_CHAT_CLAUDE_MODELS: readonly string[] = [
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+  'claude-haiku-5-5',
+  'claude-fable-5-2',
+];
+
+export const AGENT_CHAT_MAX_PROFILES = 20;
+export const AGENT_CHAT_NAME_MAX = 60;
+export const AGENT_CHAT_MODEL_MAX = 200;
+export const AGENT_CHAT_URL_MAX = 500;
+export const AGENT_CHAT_KEY_MAX = 8192;
+/** 요청 본문 상한(글자) — 이미지 결과가 base64 로 실리므로 넉넉히. */
+export const AGENT_CHAT_BODY_MAX = 48 * 1024 * 1024;
+/** 응답 본문 상한(바이트). */
+export const AGENT_CHAT_RESPONSE_MAX = 16 * 1024 * 1024;
+export const AGENT_CHAT_TIMEOUT_MS = 180_000;
+export const AGENT_CHAT_TIMEOUT_MAX_MS = 600_000;
+
+/** Claude 프롬프트 캐시의 보관 시간(쓰기 값: 5분 = 입력의 1.25배, 1시간 = 2배). */
+export type AgentChatCacheTtl = '5m' | '1h';
+export const AGENT_CHAT_CACHE_TTLS: readonly AgentChatCacheTtl[] = ['5m', '1h'];
+
+/** 추론 강도. default = 싣지 않음(모델 기본). xhigh·max 는 Claude 만(OpenAI 호환에는 싣지 않는다). */
+export type AgentChatEffort = 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export const AGENT_CHAT_EFFORTS: readonly AgentChatEffort[] = ['default', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/** Claude 의 thinking 칸. default = 싣지 않음(지금 모델은 기본으로 추론), adaptive = 명시해서 켬(옛 모델용). */
+export type AgentChatThinking = 'default' | 'adaptive';
+
+/** 가격 직접 입력($ / 100만 토큰). null = 내장 가격표(없으면 계산하지 않음). */
+export interface AgentChatPriceOverride {
+  input: number | null;
+  output: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+}
+
+/**
+ * 프로필의 호출 상세 설정(비밀 아님 — 프로필 파일에 평문으로 둔다). 화면에서는 「고급」으로 접어 둔다.
+ * null = 싣지 않음(제공자·모델 기본).
+ */
+export interface AgentChatProfileOptions {
+  /** Claude 만 — 도구·안내문 캐시의 보관 시간 */
+  cacheTtl: AgentChatCacheTtl;
+  /** 답을 조각으로 받는다(끄면 한 번에) */
+  stream: boolean;
+  effort: AgentChatEffort;
+  /** Claude 만 */
+  thinking: AgentChatThinking;
+  maxTokens: number | null;
+  temperature: number | null;
+  topP: number | null;
+  /** OpenAI 호환만 */
+  frequencyPenalty: number | null;
+  /** OpenAI 호환만 */
+  presencePenalty: number | null;
+  /** 요청 본문에 합칠 JSON 객체 글('' = 없음). model·messages·tools·system·stream 은 덮지 못한다. */
+  extraBody: string;
+  price: AgentChatPriceOverride;
+}
+
+export const AGENT_CHAT_DEFAULT_OPTIONS: AgentChatProfileOptions = {
+  cacheTtl: '5m',
+  stream: true,
+  effort: 'default',
+  thinking: 'default',
+  maxTokens: null,
+  temperature: null,
+  topP: null,
+  frequencyPenalty: null,
+  presencePenalty: null,
+  extraBody: '',
+  price: { input: null, output: null, cacheRead: null, cacheWrite: null },
+};
+
+export const AGENT_CHAT_MAX_TOKENS_MIN = 256;
+export const AGENT_CHAT_MAX_TOKENS_MAX = 128_000;
+export const AGENT_CHAT_EXTRA_BODY_MAX = 4000;
+/** 추가 본문으로 덮을 수 없는 칸 */
+export const AGENT_CHAT_EXTRA_BODY_RESERVED: readonly string[] = ['model', 'messages', 'tools', 'system', 'stream'];
+
+function numberIn(raw: unknown, min: number, max: number, integer = false): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+  if (raw < min || raw > max) return null;
+  return integer ? Math.round(raw) : raw;
+}
+
+/** 추가 본문 글을 객체로(빈 글 = 빈 객체). JSON 객체가 아니면 null. 덮을 수 없는 칸은 뺀다. */
+export function parseAgentChatExtraBody(text: unknown): Record<string, unknown> | null {
+  if (typeof text !== 'string' || !text.trim()) return {};
+  if (text.length > AGENT_CHAT_EXTRA_BODY_MAX) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!AGENT_CHAT_EXTRA_BODY_RESERVED.includes(k)) out[k] = v;
+  }
+  return out;
+}
+
+/** 옵션 정규화 — 모르는 값·범위 밖 값은 기본값으로(옛 파일·잘못된 입력에도 던지지 않는다). */
+export function normalizeAgentChatOptions(raw: unknown): AgentChatProfileOptions {
+  const d = AGENT_CHAT_DEFAULT_OPTIONS;
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const p = r.price && typeof r.price === 'object' && !Array.isArray(r.price) ? (r.price as Record<string, unknown>) : {};
+  const extraBody = typeof r.extraBody === 'string' && parseAgentChatExtraBody(r.extraBody) !== null ? r.extraBody.trim() : '';
+  return {
+    cacheTtl: r.cacheTtl === '1h' ? '1h' : d.cacheTtl,
+    stream: typeof r.stream === 'boolean' ? r.stream : d.stream,
+    effort: AGENT_CHAT_EFFORTS.includes(r.effort as AgentChatEffort) ? (r.effort as AgentChatEffort) : d.effort,
+    thinking: r.thinking === 'adaptive' ? 'adaptive' : d.thinking,
+    maxTokens: numberIn(r.maxTokens, AGENT_CHAT_MAX_TOKENS_MIN, AGENT_CHAT_MAX_TOKENS_MAX, true),
+    temperature: numberIn(r.temperature, 0, 2),
+    topP: numberIn(r.topP, 0, 1),
+    frequencyPenalty: numberIn(r.frequencyPenalty, -2, 2),
+    presencePenalty: numberIn(r.presencePenalty, -2, 2),
+    extraBody,
+    price: {
+      input: numberIn(p.input, 0, 10_000),
+      output: numberIn(p.output, 0, 10_000),
+      cacheRead: numberIn(p.cacheRead, 0, 10_000),
+      cacheWrite: numberIn(p.cacheWrite, 0, 10_000),
+    },
+  };
+}
+
+/** 렌더러가 보는 프로필 — 키 값도 키의 일부도 없다. */
+export interface AgentChatProfile {
+  id: string;
+  name: string;
+  provider: AgentChatProviderKind;
+  baseUrl: string;
+  model: string;
+  hasKey: boolean;
+  /** 호출 상세 설정(늘 정규화된 값) */
+  options: AgentChatProfileOptions;
+}
+
+/**
+ * 키를 어디에 두고 있는가.
+ * - encrypted: OS 보안 저장소로 암호화해 디스크에 둠(앱을 다시 켜도 남는다)
+ * - memory-only: 안전하게 암호화할 수 없어 실행 중에만 든다(앱을 끄면 키가 사라진다)
+ */
+export type AgentChatKeyStorage = 'encrypted' | 'memory-only';
+
+export interface AgentChatState {
+  profiles: AgentChatProfile[];
+  activeId: string | null;
+  keyStorage: AgentChatKeyStorage;
+}
+
+/** 프로필 저장 입력. id 없음 = 새로 만들기. apiKey 는 이 호출에서만 평문으로 건너간다. */
+export interface AgentChatProfileInput {
+  id?: string;
+  name: string;
+  provider: AgentChatProviderKind;
+  baseUrl: string;
+  model: string;
+  /** 주면 키를 등록·교체한다. 빈 문자열·생략 = 키를 건드리지 않는다. */
+  apiKey?: string;
+  /** true = 등록된 키를 지운다(apiKey 와 함께 주면 apiKey 가 우선). */
+  clearKey?: boolean;
+  /** 호출 상세 설정. 생략 = 그대로 둔다(새 프로필이면 기본값). 주면 정규화해서 통째로 바꾼다. */
+  options?: unknown;
+}
+
+export type AgentChatSaveFailure =
+  | 'invalid-name'
+  | 'invalid-provider'
+  | 'invalid-url'
+  | 'invalid-model'
+  | 'invalid-key'
+  | 'not-found'
+  | 'limit';
+
+export type AgentChatSaveResult =
+  | {
+      ok: true;
+      state: AgentChatState;
+      profileId: string;
+      /** 종류·주소가 바뀌어 등록돼 있던 키를 지웠다(새 키를 함께 주지 않았을 때). */
+      keyCleared: boolean;
+    }
+  | { ok: false; reason: AgentChatSaveFailure };
+
+/** 전송 요청. 주소는 없다(프로필의 주소로만 간다). body = JSON 글. */
+export interface AgentChatRequest {
+  requestId: string;
+  profileId: string;
+  /** 허용 목록(AGENT_CHAT_ALLOWED_HEADERS)에 든 것만 실린다. 인증 헤더는 다리가 붙인다. */
+  headers?: Record<string, string>;
+  body: string;
+  timeoutMs?: number;
+  /**
+   * true = 응답이 조각(text/event-stream)으로 오면 받는 대로 창에 넘긴다(AGENT_CHAT_CHANNEL.streamChunk).
+   * 본문의 stream 칸은 렌더러가 넣는다 — 다리는 응답의 형식만 본다.
+   */
+  stream?: boolean;
+}
+
+/**
+ * 모델 목록 요청. 주소는 (종류, baseUrl) 로 다리가 계산한다(`…/models`).
+ * 키: apiKey 를 주면 그것(저장하지 않는다). 없으면 profileId 의 등록된 키 — **그 프로필의 종류·주소가
+ * 요청의 것과 같을 때만**(키는 종류·주소에 묶여 있다). 그 밖에는 키 없이 보낸다.
+ */
+export interface AgentChatModelsRequest {
+  requestId: string;
+  provider: AgentChatProviderKind;
+  baseUrl: string;
+  profileId?: string;
+  apiKey?: string;
+}
+
+/** main → 렌더러: 스트리밍 조각(받은 글 그대로 — SSE 해석은 렌더러의 제공자 코드가 한다). */
+export interface AgentChatStreamChunk {
+  requestId: string;
+  text: string;
+}
+
+export type AgentChatRequestFailure =
+  | 'unavailable'
+  | 'no-profile'
+  | 'invalid-request'
+  | 'aborted'
+  | 'timeout'
+  | 'network'
+  | 'too-large';
+
+export type AgentChatResponse =
+  | {
+      ok: true;
+      /** HTTP 상태(2xx 가 아니어도 ok: true — 본문과 함께 렌더러의 제공자 코드가 판정한다). */
+      status: number;
+      body: string;
+      /** 응답의 Retry-After(초·날짜)를 ms 로 바꾼 값. 없으면 생략. */
+      retryAfterMs?: number;
+      /** true = 본문을 조각으로 이미 넘겼다(body 는 빈 글). 2xx 이고 text/event-stream 일 때만. */
+      streamed?: boolean;
+    }
+  | { ok: false; reason: AgentChatRequestFailure; message: string };
+
+/** 렌더러 ↔ main IPC 채널(preload Channels 에 등록). */
+export const AGENT_CHAT_CHANNEL = {
+  /** 렌더러 → main: 상태 조회 → AgentChatState | null(스위치 없음) */
+  state: 'agent-chat-state',
+  /** 렌더러 → main: 프로필 저장(AgentChatProfileInput) → AgentChatSaveResult | null */
+  saveProfile: 'agent-chat-save-profile',
+  /** 렌더러 → main: 프로필 삭제(id) → AgentChatState | null */
+  deleteProfile: 'agent-chat-delete-profile',
+  /** 렌더러 → main: 쓰는 프로필 고르기(id) → AgentChatState | null */
+  setActive: 'agent-chat-set-active',
+  /** 렌더러 → main: 제공자에 요청(AgentChatRequest) → AgentChatResponse */
+  request: 'agent-chat-request',
+  /** 렌더러 → main: 진행 중 요청 취소(requestId) */
+  cancel: 'agent-chat-cancel',
+  /** 렌더러 → main: 모델 목록(AgentChatModelsRequest) → AgentChatResponse(본문 = 제공자 응답 그대로) */
+  models: 'agent-chat-models',
+  /** main → 렌더러: 스트리밍 조각(AgentChatStreamChunk) — 요청을 보낸 창에만 */
+  streamChunk: 'agent-chat-stream-chunk',
+} as const;
+
+/** Anthropic 형식에서 다리가 직접 붙이는 버전 헤더 값(모델 목록 요청 — 대화 요청은 렌더러가 허용 헤더로 싣는다). */
+export const AGENT_CHAT_ANTHROPIC_VERSION = '2023-06-01';
+
+/** 렌더러가 실을 수 있는 헤더(소문자). 그 밖의 것은 다리가 버린다. */
+export const AGENT_CHAT_ALLOWED_HEADERS: readonly string[] = ['anthropic-version', 'anthropic-beta'];
+
+/** 허용 목록에 든 헤더만 남긴다(이름은 소문자로, 값은 한 줄 문자열만). */
+export function filterAgentChatHeaders(headers: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return out;
+  for (const [rawName, rawValue] of Object.entries(headers as Record<string, unknown>)) {
+    const name = rawName.trim().toLowerCase();
+    if (!AGENT_CHAT_ALLOWED_HEADERS.includes(name)) continue;
+    if (typeof rawValue !== 'string') continue;
+    const value = rawValue.trim();
+    if (!value || value.length > 200 || /[\r\n]/.test(value)) continue;
+    out[name] = value;
+  }
+  return out;
+}
+
+/**
+ * 주소 정규화 — http·https 만, 사용자 정보(아이디:비밀번호@)·쿼리·해시 없음, 끝의 `/` 는 뗀다.
+ * 받을 수 없으면 null.
+ */
+export function normalizeAgentChatBaseUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!text || text.length > AGENT_CHAT_URL_MAX) return null;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  if (!url.hostname) return null;
+  const path = url.pathname.replace(/\/+$/, '');
+  return `${url.protocol}//${url.host}${path}`;
+}
+
+/** 요청을 보낼 주소 — 프로필의 주소 + 종류별 경로(이미 그 경로로 끝나면 그대로). */
+export function agentChatEndpoint(provider: AgentChatProviderKind, baseUrl: string): string {
+  const root = baseUrl.replace(/\/+$/, '');
+  const suffix = provider === 'anthropic' ? '/messages' : '/chat/completions';
+  return root.endsWith(suffix) ? root : `${root}${suffix}`;
+}
+
+/** 모델 목록을 물을 주소 — 프로필의 주소(대화 경로로 끝나면 떼고) + `/models`. */
+export function agentChatModelsEndpoint(provider: AgentChatProviderKind, baseUrl: string): string {
+  let root = baseUrl.replace(/\/+$/, '');
+  const suffix = provider === 'anthropic' ? '/messages' : '/chat/completions';
+  if (root.endsWith(suffix)) root = root.slice(0, -suffix.length);
+  return provider === 'anthropic' ? `${root}/models?limit=1000` : `${root}/models`;
+}
+
+/** 종류별 인증 헤더(이름은 소문자). 키가 없으면 붙이지 않는다(키 없는 로컬 서버). */
+export function agentChatAuthHeader(provider: AgentChatProviderKind, apiKey: string): [string, string] | null {
+  if (!apiKey) return null;
+  return provider === 'anthropic' ? ['x-api-key', apiKey] : ['authorization', `Bearer ${apiKey}`];
+}
+
+/** 키가 묶인 것(종류·주소)이 바뀌었는가 — 바뀌면 등록된 키를 지운다. */
+export function agentChatKeyBindingChanged(
+  before: Pick<AgentChatProfile, 'provider' | 'baseUrl'>,
+  after: Pick<AgentChatProfile, 'provider' | 'baseUrl'>,
+): boolean {
+  return before.provider !== after.provider || before.baseUrl !== after.baseUrl;
+}
+
+/** 오류 글에서 키 값을 가린다(제공자가 오류 본문에 키를 되풀이해 싣는 경우). 500자로 자른다. */
+export function redactAgentChatMessage(message: string, apiKey?: string): string {
+  let out = message;
+  if (apiKey && apiKey.length >= 6) out = out.split(apiKey).join('[REDACTED]');
+  out = out.replace(/(sk-[A-Za-z0-9_-]{8})[A-Za-z0-9_-]{8,}/g, '$1[REDACTED]');
+  return out.length > 500 ? `${out.slice(0, 500)}…` : out;
+}
