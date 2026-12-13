@@ -9,6 +9,8 @@
 - Gemini 형식도 흉내 냅니다. 한 번에 답하는 `POST /v1beta/models/{모델}:generateContent`, 조각으로 답하는 `POST /v1beta/models/{모델}:streamGenerateContent?alt=sse`(`data:` 줄만 있고 `event:` 줄과 `[DONE]` 줄은 없습니다), 모델 목록 `GET /v1beta/models`(`gemini-mock-pro`·`gemini-mock-flash`·`embedding-mock` 셋)입니다. 키는 `x-goog-api-key` 헤더로 받습니다.
 - Gemini 답에는 가짜 `thoughtSignature`(`sig-N`)가 붙습니다. 도구를 여럿 부르면 첫 호출 부분에만 붙고, 조각 답의 글에는 마지막에 글이 빈 부분으로 따로 옵니다. 받은 기록을 그대로 되돌려 보내지 않아 첫 `functionCall` 부분에 서명이 없으면 400 으로 거절합니다. `functionResponse.response` 가 객체가 아니거나, 호출 수와 바로 뒤 결과 수가 달라도 400 입니다.
 - Gemini 사용량은 `promptTokenCount` 가 캐시 몫(`cachedContentTokenCount`, 두 번째 요청부터 9000)을 포함한 합이고, 생각 토큰(`thoughtsTokenCount`)은 출력과 따로 셉니다. 조각 답의 중간 조각에도 더 작은 사용량이 실리므로 마지막 값으로 덮어야 합니다.
+- OpenRouter 모양도 흉내 냅니다. `POST /api/v1/chat/completions` 는 OpenAI 호환과 같은 요청을 받고(`reasoning.effort` 는 서버 창 기록에 찍힙니다), 답의 assistant 메시지에 `reasoning` 과 `reasoning_details`(가짜 서명 `sig-N`)를, 사용량에 `cost`·캐시 쓰기 토큰·추론 토큰을 싣습니다. 모델 목록 `GET /api/v1/models` 는 가격과 `supported_parameters` 가 있는 셋(`anthropic/claude-mock`·`openai/gpt-mock`·`vendor/no-tools-mock`)입니다.
+- OpenRouter 경로는 기록에서 `tool_calls` 가 있는 assistant 메시지에 받은 `reasoning_details` 가 그대로 실려 있지 않으면 400 으로 거절합니다. 조각 답은 `: OPENROUTER PROCESSING` 주석 줄을 끼우고, 추론 글을 두 조각으로 나눈 뒤 서명만 든 조각을 따로 보내며, 끝 사유 뒤에 `choices` 가 빈 배열인 사용량 조각과 `[DONE]` 줄이 옵니다.
 - 키는 비워 두거나 `mock-` 으로 시작하는 가짜 문자열을 씁니다. **실제 API 키를 넣지 마세요**(서버가 401 로 거절합니다).
 
 ## 실행
@@ -43,6 +45,7 @@ node dev\mock-llm\server.cjs --selftest     # 자체 점검(임시 포트, 확�
 | `/two project_overview project_list` | 한 응답에 도구 둘을 부릅니다 |
 | `/loop` | 결과를 받아도 같은 도구를 계속 부릅니다(반복 상한 확인) |
 | `/err 429` · `/err 500 3` | 그 상태 코드를 한 번(또는 세 번) 돌려준 뒤 정상으로 답합니다(재시도 확인) |
+| `/err200 1 키` | OpenRouter 경로만, 상태 200 에 `error` 본문(코드 502, `choices` 없음)을 한 번 돌려준 뒤 정상으로 답합니다. 조각 답이면 글 조각 한두 개 뒤에 `finish_reason: "error"` 조각과 `[DONE]` 으로 끝냅니다. 다른 경로에서는 보통 글입니다 |
 | `/refuse` | 거절로 끝냅니다(Responses 는 `incomplete`, 사유 `content_filter`, 거절 파트 하나) |
 | `/block` | Gemini 는 `candidates` 없이 `promptFeedback.blockReason`(`PROHIBITED_CONTENT`)으로 답합니다. 다른 형식은 `/refuse` 와 같습니다 |
 | `/long` | 길이 제한으로 끝냅니다(Responses 는 `incomplete`, 사유 `max_output_tokens`) |

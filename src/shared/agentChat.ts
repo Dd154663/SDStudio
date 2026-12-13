@@ -18,13 +18,14 @@ import type { AgentChatPresetId } from './agentChatPresets';
  * - openai-compatible: Chat Completions(`…/chat/completions`) — 호환 서비스·로컬 서버의 공통분모
  * - openai-responses: OpenAI Responses(`…/responses`)
  */
-export type AgentChatProviderKind = 'anthropic' | 'openai-compatible' | 'openai-responses' | 'gemini';
+export type AgentChatProviderKind = 'anthropic' | 'openai-compatible' | 'openai-responses' | 'gemini' | 'openrouter';
 
 export const AGENT_CHAT_PROVIDER_KINDS: readonly AgentChatProviderKind[] = [
   'anthropic',
   'openai-compatible',
   'openai-responses',
   'gemini',
+  'openrouter',
 ];
 
 export function isAgentChatProviderKind(value: unknown): value is AgentChatProviderKind {
@@ -37,6 +38,7 @@ export const AGENT_CHAT_DEFAULT_BASE_URL: Record<AgentChatProviderKind, string> 
   'openai-compatible': 'https://api.openai.com/v1',
   'openai-responses': 'https://api.openai.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
+  openrouter: 'https://openrouter.ai/api/v1',
 };
 
 /** 형식별 기본 모델(빈 문자열 = 사용자가 직접 입력). */
@@ -45,6 +47,7 @@ export const AGENT_CHAT_DEFAULT_MODEL: Record<AgentChatProviderKind, string> = {
   'openai-compatible': '',
   'openai-responses': 'gpt-6.3-astra',
   gemini: 'gemini-4-hydrogen',
+  openrouter: '',
 };
 
 /** 대화를 보낼 경로(형식별). Gemini 는 경로에 모델 이름이 들어가 여기에 없다(agentChatEndpoint 가 따로 만든다). */
@@ -52,6 +55,8 @@ const AGENT_CHAT_PATH: Record<Exclude<AgentChatProviderKind, 'gemini'>, string> 
   anthropic: '/messages',
   'openai-compatible': '/chat/completions',
   'openai-responses': '/responses',
+  // OpenRouter 는 Chat Completions 형식에 보정을 켠 것이다(경로는 같다)
+  openrouter: '/chat/completions',
 };
 
 /**

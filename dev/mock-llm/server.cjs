@@ -13,6 +13,11 @@
  *     POST /v1beta/models/{model}:streamGenerateContent?alt=sse → 조각(data: 줄만, event: 줄·[DONE] 없음)
  *     GET  /v1beta/models        → Gemini 모양 모델 목록(pageSize 무시)
  *     요청 기록의 model 차례에 functionCall 이 있는데 첫 호출 부분에 thoughtSignature 가 없으면 400(기록을 그대로 되돌려 보내는지 확인)
+ *   OpenRouter 모양(OpenAI Chat Completions 에 추론 기록·비용이 붙은 형식):
+ *     POST /api/v1/chat/completions → 답에 reasoning·reasoning_details(가짜 서명 sig-N), usage.cost. reasoning.effort 를 로그에 찍는다
+ *     GET  /api/v1/models            → 가격·supported_parameters 가 있는 모델 셋
+ *     요청 기록의 assistant 메시지에 tool_calls 가 있는데 reasoning_details 가 없거나 모양이 다르면 400(받은 기록을 그대로 되돌려 보내는지 확인)
+ *     조각 답은 「: OPENROUTER PROCESSING」 주석 줄, 두 조각으로 나뉜 추론 글 뒤 서명만 든 조각, 글 또는 도구 호출, 끝 사유, usage 만 든 조각, [DONE]
  *   관리용: GET /__mock/state → 받은 요청 수
  * - 키는 없어도 되고, 있으면 `mock-` 으로 시작해야 한다(실제 키를 실수로 넣는 것을 막는다 — 401). Gemini 는 x-goog-api-key 헤더.
  * - 사용자 메시지의 첫 낱말로 각본을 고른다:
@@ -26,6 +31,7 @@
  *     /slow <초>                    그만큼 기다렸다 답한다(중지·시간 초과 확인)
  *     /cut                          (스트리밍일 때) 답을 절반쯤 보내다 한 번 끊는다 — 다시 시도하면 정상(끊김 뒤 재시도 확인)
  *     /story                        긴 글을 답한다(스트리밍으로 글이 흘러나오는지 확인)
+ *     /err200 [횟수] [키]           (OpenRouter 경로만) 상태 200 에 error 본문을 [횟수]번 돌려준 뒤 정상 답. 다른 경로에서는 보통 글
  *     그 밖                         「가짜 제공자: <받은 글>」을 답한다
  *
  * 실행:  node dev/mock-llm/server.cjs [--port 18090] [--selftest]   (환경 변수 MOCK_LLM_PORT 도 받는다)
@@ -175,11 +181,22 @@ function readConversation(kind, body) {
 }
 
 /** 각본 → { status?, delayMs?, text?, calls?: [{name, args}], stop?: 'refusal' | 'length' } */
-function decide(conv) {
+function decide(conv, kind) {
   const text = conv.lastUserText;
   const [head, ...rest] = text.split(/\s+/);
   const got = conv.resultsAfter;
   const summary = () => `도구 결과 ${got.length}건을 받았습니다. 첫 결과 앞부분: ${String(got[0] || '').slice(0, 160)}`;
+  // OpenRouter 경로만: 상태 200 으로 오는 오류. 다른 경로에서는 아래 「그 밖」으로 보통 글
+  if (head === '/err200' && kind === 'openrouter') {
+    const times = Number(rest[0]) || 1;
+    const key = `err200:${conv.firstUserText}`;
+    const left = errLeft.has(key) ? errLeft.get(key) : times;
+    if (left > 0) {
+      errLeft.set(key, left - 1);
+      return { err200: true, text: '공급자 쪽 오류로 이 답은 중간에 멈춥니다.' };
+    }
+    return { text: '상태 200 오류 뒤에 정상으로 답했습니다.' };
+  }
   if (head === '/tool') {
     if (got.length) return { text: summary() };
     const name = rest[0] || 'project_overview';
@@ -266,6 +283,143 @@ function openaiBody(d, n) {
   };
 }
 
+/** OpenRouter 추론 기록: 글 답·도구 호출 답 모두 같은 모양 */
+function openrouterReasoning(n) {
+  const text = `mock reasoning ${n}`;
+  return { text, details: [{ type: 'reasoning.text', text, signature: `sig-${n}`, id: `rd-${n}`, format: 'anthropic-claude-v1', index: 0 }] };
+}
+
+/** OpenRouter 사용량: prompt_tokens 는 캐시 몫을 포함한 합. 첫 요청은 캐시 쓰기 9000, 두 번째부터 캐시 읽기 9000. cost 는 늘 숫자 */
+function openrouterUsage(n) {
+  const cached = n > 1 ? 9000 : 0;
+  const write = n > 1 ? 100 : 9000;
+  return {
+    prompt_tokens: 9120,
+    completion_tokens: 30,
+    total_tokens: 9150,
+    cost: n > 1 ? 0.0123 : 0.0345,
+    prompt_tokens_details: { cached_tokens: cached, cache_write_tokens: write },
+    completion_tokens_details: { reasoning_tokens: 10 },
+  };
+}
+
+/** OpenRouter 응답 본문: OpenAI Chat Completions 본문에 추론 기록과 비용이 든 사용량을 더한다 */
+function openrouterBody(d, n, model) {
+  const base = openaiBody(d, n);
+  const r = openrouterReasoning(n);
+  const choice = base.choices[0];
+  return {
+    ...base,
+    id: `gen-mock-${n}`,
+    model: model || 'mock',
+    provider: 'MockProvider',
+    choices: [{ ...choice, message: { ...choice.message, reasoning: r.text, reasoning_details: r.details } }],
+    usage: openrouterUsage(n),
+  };
+}
+
+/** OpenRouter 의 상태 200 오류 본문(choices 없음) */
+function openrouterError200Body() {
+  return { error: { code: 502, message: 'Provider returned error', metadata: { provider_name: 'MockProvider' } } };
+}
+
+/** OpenRouter 기록 검사: tool_calls 가 있는 assistant 메시지는 받은 reasoning_details 를 그대로 실어야 한다. 문제가 있으면 오류 글, 없으면 null */
+function checkOpenRouterHistory(body) {
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  for (const m of messages) {
+    if (!m || typeof m !== 'object' || m.role !== 'assistant') continue;
+    if (!Array.isArray(m.tool_calls) || !m.tool_calls.length) continue;
+    const rd = m.reasoning_details;
+    const first = Array.isArray(rd) ? rd[0] : null;
+    const good =
+      first &&
+      typeof first.signature === 'string' &&
+      first.signature.startsWith('sig-') &&
+      typeof first.text === 'string' &&
+      first.text.startsWith('mock reasoning ');
+    if (!good) return 'Assistant message with tool_calls is missing reasoning_details.';
+  }
+  return null;
+}
+
+/** OpenRouter 조각 답: 주석 줄, 추론 두 조각 + 서명 조각, 글 또는 도구 호출, 끝 사유, usage 만 든 조각, [DONE] */
+async function streamOpenRouter(res, d, n, body, textParts, cutAt, isClosed) {
+  const full = openrouterBody(d, n, body.model);
+  const meta = { id: full.id, object: 'chat.completion.chunk', created: 1790000000 + n, model: full.model, provider: 'MockProvider' };
+  const write = (obj) => res.write(`data: ${JSON.stringify({ ...meta, ...obj })}\n\n`);
+  const chunk = (delta, finish) => write({ choices: [{ index: 0, delta, finish_reason: finish || null }] });
+  const comment = () => res.write(': OPENROUTER PROCESSING\n\n');
+  comment();
+  await sleep(10);
+  const r = full.choices[0].message.reasoning_details[0];
+  const split = 8;
+  for (const part of [r.text.slice(0, split), r.text.slice(split)]) {
+    if (isClosed()) return;
+    chunk({ role: 'assistant', content: '', reasoning: part, reasoning_details: [{ type: r.type, text: part, index: 0 }] });
+    await sleep(10);
+  }
+  chunk({ role: 'assistant', content: '', reasoning_details: [{ type: r.type, signature: r.signature, id: r.id, format: r.format, index: 0 }] });
+  comment();
+  if (d.err200) {
+    for (const part of textParts.slice(0, 2)) {
+      if (isClosed()) return;
+      chunk({ content: part });
+      await sleep(25);
+    }
+    write({ error: { code: 502, message: 'Provider returned error' }, choices: [{ index: 0, delta: { content: '' }, finish_reason: 'error' }] });
+    res.write('data: [DONE]\n\n');
+    return res.end();
+  }
+  for (let i = 0; i < textParts.length; i += 1) {
+    if (isClosed()) return;
+    if (i === cutAt) return res.destroy();
+    chunk({ content: textParts[i] });
+    await sleep(25);
+  }
+  const calls = full.choices[0].message.tool_calls || [];
+  calls.forEach((c, i) => {
+    const args = c.function.arguments;
+    const half = Math.ceil(args.length / 2);
+    chunk({ tool_calls: [{ index: i, id: c.id, type: 'function', function: { name: c.function.name, arguments: args.slice(0, half) } }] });
+    if (args.slice(half)) chunk({ tool_calls: [{ index: i, function: { arguments: args.slice(half) } }] });
+  });
+  chunk({}, full.choices[0].finish_reason);
+  write({ choices: [], usage: full.usage });
+  res.write('data: [DONE]\n\n');
+  return res.end();
+}
+
+function openrouterModelsBody() {
+  return {
+    data: [
+      {
+        id: 'anthropic/claude-mock',
+        name: 'Anthropic: Claude Mock',
+        created: 1790000000,
+        context_length: 1000000,
+        pricing: { prompt: '0.000003', completion: '0.000015', input_cache_read: '0.0000003', input_cache_write: '0.00000375' },
+        supported_parameters: ['tools', 'tool_choice', 'reasoning', 'max_tokens', 'temperature'],
+      },
+      {
+        id: 'openai/gpt-mock',
+        name: 'OpenAI: GPT Mock',
+        created: 1780000000,
+        context_length: 400000,
+        pricing: { prompt: '0.000002', completion: '0.00001', input_cache_read: '0.0000002' },
+        supported_parameters: ['tools', 'reasoning', 'max_tokens'],
+      },
+      {
+        id: 'vendor/no-tools-mock',
+        name: 'Vendor: No Tools Mock',
+        created: 1770000000,
+        context_length: 32000,
+        pricing: { prompt: '0.0000001', completion: '0.0000002' },
+        supported_parameters: ['max_tokens', 'temperature'],
+      },
+    ],
+  };
+}
+
 const REFUSAL_TEXT = '가짜 제공자가 이 요청을 거절했습니다.';
 
 /** OpenAI Responses 형식의 응답 본문. 출력 항목은 추론(암호화) 하나 뒤에 메시지 또는 도구 호출 */
@@ -325,6 +479,7 @@ async function streamReply(res, kind, d, n, body) {
   const cutAt = d.cut ? Math.max(1, Math.floor(textParts.length / 2)) : -1;
   if (kind === 'responses') return streamResponses(res, d, n, body, textParts, cutAt, () => closed);
   if (kind === 'gemini') return streamGemini(res, d, n, body.model, textParts, cutAt, () => closed);
+  if (kind === 'openrouter') return streamOpenRouter(res, d, n, body, textParts, cutAt, () => closed);
   if (kind === 'anthropic') {
     const ev = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify({ type: name, ...data })}\n\n`);
     const full = anthropicBody(d, n);
@@ -538,6 +693,7 @@ function modelsBody(anthropicShape) {
 function errorBody(kind, status) {
   if (kind === 'gemini') return geminiErrorBody(status);
   const message = `가짜 오류 ${status}`;
+  if (kind === 'openrouter') return { error: { code: status, message } };
   return kind === 'anthropic'
     ? { type: 'error', error: { type: status === 429 ? 'rate_limit_error' : 'api_error', message } }
     : { error: { message, type: 'mock_error', code: String(status) } };
@@ -579,6 +735,12 @@ function handle(req, res) {
     console.log(`[${stamp()}] GET /v1beta/models → 200 (Gemini 모양)`);
     return send(res, 200, geminiModelsBody());
   }
+  if (req.method === 'GET' && url === '/api/v1/models') {
+    const k = keyOf(req);
+    if (k && !k.startsWith('mock-')) return send(res, 401, errorBody('openrouter', 401));
+    console.log(`[${stamp()}] GET /api/v1/models → 200 (OpenRouter 모양)`);
+    return send(res, 200, openrouterModelsBody());
+  }
   // Gemini: /v1beta/models/{model}:generateContent 또는 :streamGenerateContent (콜론이 %3A 로 올 수도 있다)
   let decoded = url;
   try {
@@ -597,7 +759,9 @@ function handle(req, res) {
         ? 'openai'
         : url === '/v1/responses'
           ? 'responses'
-          : null;
+          : url === '/api/v1/chat/completions'
+            ? 'openrouter'
+            : null;
   if (req.method !== 'POST' || !kind) return send(res, 404, { error: { message: 'not found' } });
   const key = keyOf(req);
   if (key && !key.startsWith('mock-')) {
@@ -625,19 +789,31 @@ function handle(req, res) {
     const toolCount =
       kind === 'gemini' ? tools.reduce((s, t) => s + (t && Array.isArray(t.functionDeclarations) ? t.functionDeclarations.length : 0), 0) : tools.length;
     const streaming = kind === 'gemini' ? geminiStream : body.stream === true;
-    const historyError = kind === 'gemini' ? checkGeminiHistory(body) : null;
+    const historyError = kind === 'gemini' ? checkGeminiHistory(body) : kind === 'openrouter' ? checkOpenRouterHistory(body) : null;
     if (historyError) {
       console.log(`[${stamp()}] #${n} ${url} 도구 ${toolCount}개, 본문 ${size}바이트 → 400 (기록 검사: ${historyError})`);
-      return send(res, 400, geminiErrorBody(400, historyError));
+      return send(res, 400, kind === 'gemini' ? geminiErrorBody(400, historyError) : { error: { code: 400, message: historyError } });
     }
-    const d = decide(conv);
-    const what = d.status ? `${d.status}` : d.calls ? `도구 ${d.calls.map((c) => c.name).join(', ')}` : d.block ? '끝(block)' : d.stop ? `끝(${d.stop})` : '답';
+    const d = decide(conv, kind);
+    const what = d.status
+      ? `${d.status}`
+      : d.err200
+        ? '200 오류'
+        : d.calls
+          ? `도구 ${d.calls.map((c) => c.name).join(', ')}`
+          : d.block
+            ? '끝(block)'
+            : d.stop
+              ? `끝(${d.stop})`
+              : '답';
+    const effort = kind === 'openrouter' && body.reasoning && typeof body.reasoning === 'object' && body.reasoning.effort ? `, 추론 ${body.reasoning.effort}` : '';
     console.log(
-      `[${stamp()}] #${n} ${url} 도구 ${toolCount}개, 본문 ${size}바이트${streaming ? ', 스트리밍' : ''}, 「${conv.lastUserText.slice(0, 40)}」 → ${what}`,
+      `[${stamp()}] #${n} ${url} 도구 ${toolCount}개, 본문 ${size}바이트${streaming ? ', 스트리밍' : ''}${effort}, 「${conv.lastUserText.slice(0, 40)}」 → ${what}`,
     );
     const reply = () => {
       if (d.status) return send(res, d.status, errorBody(kind, d.status), d.status === 429 ? { 'retry-after': '1' } : undefined);
       if (streaming) return void streamReply(res, kind, d, n, kind === 'gemini' ? { model: geminiModel } : body).catch(() => res.destroy());
+      if (kind === 'openrouter') return send(res, 200, d.err200 ? openrouterError200Body() : openrouterBody(d, n, body.model));
       if (kind === 'gemini') return send(res, 200, geminiBody(d, n, geminiModel));
       if (kind === 'responses') return send(res, 200, responsesBody(d, n, body.model));
       return send(res, 200, kind === 'anthropic' ? anthropicBody(d, n) : openaiBody(d, n));
@@ -920,7 +1096,159 @@ async function selftest(server) {
     gModels.models.length === 3 && gModels.models[0].name === 'models/gemini-mock-pro' && gModels.models[2].supportedGenerationMethods[0] === 'embedContent',
     'Gemini 모델 목록',
   );
+  await selftestOpenRouter(port, ok, raw);
   console.log('자체 점검 통과');
+}
+
+/** OpenRouter 경로 점검: 추론 기록·비용, 기록 검사, 상태 200 오류, 스트리밍 조각 합치기, 모델 목록, 기존 경로 불변 */
+async function selftestOpenRouter(port, ok, raw) {
+  const orPath = '/api/v1/chat/completions';
+  const ork = { authorization: 'Bearer mock-or' };
+  const oq = (messages, extra) => ({ model: 'anthropic/claude-mock', messages, reasoning: { effort: 'high' }, tools: [{ type: 'function', function: { name: 'scene_read' } }], ...extra });
+  const ou = (content) => ({ role: 'user', content });
+  const isReasoning = (rd) =>
+    Array.isArray(rd) && rd[0].type === 'reasoning.text' && /^mock reasoning \d+$/.test(rd[0].text) && /^sig-/.test(rd[0].signature) && rd[0].format === 'anthropic-claude-v1';
+  const q1 = await post(port, orPath, oq([ou('안녕')]), ork);
+  const q1m = q1.json.choices[0].message;
+  ok(
+    q1.status === 200 &&
+      q1m.content === '가짜 제공자: 안녕' &&
+      isReasoning(q1m.reasoning_details) &&
+      q1m.reasoning === q1m.reasoning_details[0].text &&
+      typeof q1.json.usage.cost === 'number' &&
+      q1.json.usage.prompt_tokens_details.cached_tokens < q1.json.usage.prompt_tokens &&
+      q1.json.usage.completion_tokens_details.reasoning_tokens === 10,
+    'OpenRouter 글 답(reasoning_details, usage.cost)',
+  );
+  const t1 = await post(port, orPath, oq([ou('/tool scene_read {"names":["A"]}')]), ork);
+  const t1m = t1.json.choices[0].message;
+  const t1call = t1m.tool_calls[0];
+  ok(t1.json.choices[0].finish_reason === 'tool_calls' && JSON.parse(t1call.function.arguments).names[0] === 'A' && isReasoning(t1m.reasoning_details), 'OpenRouter 도구 호출(추론 기록 포함)');
+  const toolResult = { role: 'tool', tool_call_id: t1call.id, content: '{"ok":true}' };
+  const t2 = await post(port, orPath, oq([ou('/tool scene_read {"names":["A"]}'), t1m, toolResult]), ork);
+  ok(t2.status === 200 && /도구 결과 1건/.test(t2.json.choices[0].message.content), 'OpenRouter 추론 기록을 되돌려 보내면 답');
+  const { reasoning_details: _dropped, ...stripped } = t1m;
+  const t3 = await post(port, orPath, oq([ou('/tool scene_read {"names":["A"]}'), stripped, toolResult]), ork);
+  const t4 = await post(port, orPath, oq([ou('/tool scene_read {"names":["A"]}'), { ...t1m, reasoning_details: [{ ...t1m.reasoning_details[0], signature: 'other' }] }, toolResult]), ork);
+  ok(
+    t3.status === 400 && t3.json.error.code === 400 && /missing reasoning_details/.test(t3.json.error.message) && t4.status === 400,
+    'OpenRouter reasoning_details 를 떼거나 바꾼 기록은 400',
+  );
+  const e1 = await post(port, orPath, oq([ou('/err200 1 once')]), ork);
+  const e2 = await post(port, orPath, oq([ou('/err200 1 once')]), ork);
+  ok(
+    e1.status === 200 && !e1.json.choices && e1.json.error.code === 502 && e1.json.error.metadata.provider_name === 'MockProvider' && e2.status === 200 && e2.json.choices[0].finish_reason === 'stop',
+    'OpenRouter 상태 200 오류 한 번 뒤 정상(한 번에)',
+  );
+  const e3 = await post(port, orPath, oq([ou('/err 429 1 openrouter')]), ork);
+  const e4 = await post(port, orPath, oq([ou('/err 429 1 openrouter')]), ork);
+  ok(e3.status === 429 && e3.json.error.code === 429 && e4.status === 200, 'OpenRouter /err 429 한 번 뒤 정상');
+  // 조각 원문 읽기: 주석 줄과 [DONE] 을 따로 세고, 나머지는 JSON
+  const parse = (text) => {
+    const blocks = text.split('\n\n').filter((b) => b.trim());
+    return {
+      comments: blocks.filter((b) => b.startsWith(':')).length,
+      done: blocks[blocks.length - 1] === 'data: [DONE]',
+      chunks: blocks.filter((b) => b.startsWith('data: {')).map((b) => JSON.parse(b.slice(6))),
+    };
+  };
+  const mergeReasoning = (chunks) => {
+    const merged = {};
+    for (const c of chunks) {
+      for (const p of (c.choices[0] && c.choices[0].delta.reasoning_details) || []) {
+        const m = merged[p.index] || (merged[p.index] = { type: p.type, text: '', index: p.index });
+        if (p.text) m.text += p.text;
+        for (const k of ['signature', 'id', 'format']) if (p[k]) m[k] = p[k];
+      }
+    }
+    return Object.values(merged);
+  };
+  const es1 = parse((await raw(orPath, oq([ou('/err200 1 stream')], { stream: true }))).text);
+  const es2 = parse((await raw(orPath, oq([ou('/err200 1 stream')], { stream: true }))).text);
+  const esErr = es1.chunks[es1.chunks.length - 1];
+  ok(
+    es1.done &&
+      esErr.error.code === 502 &&
+      esErr.choices[0].finish_reason === 'error' &&
+      es1.chunks.some((c) => c.choices[0] && c.choices[0].delta.content) &&
+      es2.done &&
+      es2.chunks.some((c) => c.choices[0] && c.choices[0].finish_reason === 'stop'),
+    'OpenRouter 상태 200 오류 한 번 뒤 정상(스트리밍)',
+  );
+  const ss = await raw(orPath, oq([ou('/story')], { stream: true, stream_options: { include_usage: true } }));
+  const sp = parse(ss.text);
+  const reasoningChunks = sp.chunks.filter((c) => c.choices[0] && c.choices[0].delta.reasoning_details);
+  const lastR = reasoningChunks[reasoningChunks.length - 1].choices[0].delta.reasoning_details[0];
+  const rMerged = mergeReasoning(sp.chunks);
+  const rText = reasoningChunks.map((c) => c.choices[0].delta.reasoning || '').join('');
+  const sText = sp.chunks.map((c) => (c.choices[0] && c.choices[0].delta.content) || '').join('');
+  const usageChunk = sp.chunks[sp.chunks.length - 1];
+  ok(
+    /event-stream/.test(ss.type) &&
+      sp.comments >= 2 &&
+      sp.done &&
+      reasoningChunks.length === 3 &&
+      reasoningChunks.slice(0, -1).every((c) => !c.choices[0].delta.reasoning_details[0].signature && c.choices[0].delta.reasoning_details[0].text) &&
+      !lastR.text &&
+      /^sig-/.test(lastR.signature) &&
+      lastR.id &&
+      lastR.format &&
+      rMerged.length === 1 &&
+      isReasoning(rMerged) &&
+      rText === rMerged[0].text &&
+      sText.length > 100 &&
+      sText === (await post(port, orPath, oq([ou('/story')]), ork)).json.choices[0].message.content &&
+      usageChunk.choices.length === 0 &&
+      typeof usageChunk.usage.cost === 'number',
+    'OpenRouter 스트리밍 글(추론 조각 합 = 완성 글, 서명은 마지막 추론 조각, usage 만 든 조각)',
+  );
+  const st = parse((await raw(orPath, oq([ou('/two a b')], { stream: true }))).text);
+  const callsMerged = [];
+  for (const c of st.chunks) {
+    for (const tc of (c.choices[0] && c.choices[0].delta.tool_calls) || []) {
+      const m = callsMerged[tc.index] || (callsMerged[tc.index] = { id: tc.id, type: 'function', function: { name: '', arguments: '' } });
+      if (tc.function.name) m.function.name = tc.function.name;
+      m.function.arguments += tc.function.arguments || '';
+    }
+  }
+  ok(
+    callsMerged.length === 2 &&
+      callsMerged[0].function.name === 'a' &&
+      callsMerged[1].function.name === 'b' &&
+      st.chunks.some((c) => c.choices[0] && c.choices[0].finish_reason === 'tool_calls'),
+    'OpenRouter 스트리밍 도구 호출 둘',
+  );
+  const back = { role: 'assistant', content: null, tool_calls: callsMerged, reasoning_details: mergeReasoning(st.chunks) };
+  const results = callsMerged.map((c) => ({ role: 'tool', tool_call_id: c.id, content: '{}' }));
+  const st2 = await post(port, orPath, oq([ou('/two a b'), back, ...results]), ork);
+  ok(st2.status === 200 && /도구 결과 2건/.test(st2.json.choices[0].message.content), 'OpenRouter 스트리밍 조각을 합친 추론 기록으로 되돌려 보내면 답');
+  const models = await new Promise((resolve, reject) => {
+    http
+      .get({ host: HOST, port, path: '/api/v1/models', headers: ork }, (res) => {
+        const parts = [];
+        res.on('data', (c) => parts.push(c));
+        res.on('end', () => resolve(JSON.parse(Buffer.concat(parts).toString('utf8'))));
+      })
+      .on('error', reject);
+  });
+  ok(
+    models.data.length === 3 &&
+      models.data[0].id === 'anthropic/claude-mock' &&
+      models.data[0].pricing.input_cache_write === '0.00000375' &&
+      models.data[0].supported_parameters.includes('tools') &&
+      !models.data[2].supported_parameters.includes('tools'),
+    'OpenRouter 모델 목록(가격, supported_parameters)',
+  );
+  const plain = await post(port, '/v1/chat/completions', { messages: [ou('/err200 1 plain')] }, { authorization: 'Bearer mock-o' });
+  const plainTool = await post(port, '/v1/chat/completions', { messages: [ou('/tool scene_read')] }, { authorization: 'Bearer mock-o' });
+  ok(
+    plain.status === 200 &&
+      plain.json.choices[0].message.content === '가짜 제공자: /err200 1 plain' &&
+      !('reasoning_details' in plain.json.choices[0].message) &&
+      !('reasoning_details' in plainTool.json.choices[0].message) &&
+      !('cost' in plain.json.usage),
+    '기존 /v1/chat/completions 에는 reasoning_details 가 없고 /err200 은 보통 글',
+  );
 }
 
 function main() {
@@ -930,6 +1258,7 @@ function main() {
   server.listen(port, HOST, () => {
     if (!selftestMode) {
       console.log(`가짜 LLM 제공자: http://${HOST}:${server.address().port}/v1  (끝내려면 Ctrl+C)`);
+      console.log(`  OpenRouter 모양: http://${HOST}:${server.address().port}/api/v1`);
       return;
     }
     selftest(server)

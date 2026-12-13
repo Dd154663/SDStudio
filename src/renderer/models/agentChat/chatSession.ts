@@ -58,7 +58,7 @@ export const AGENT_CHAT_TITLE_LENGTH = 60;
 export type ChatResume = 'continue' | 'retry' | null;
 
 /** 대화 기록이 모델에 묶인 형식 — 대화 도중 모델이 바뀌면 새 대화로 시작한다 */
-const MODEL_BOUND_FORMATS: readonly AgentChatProviderKind[] = ['anthropic', 'openai-responses', 'gemini'];
+const MODEL_BOUND_FORMATS: readonly AgentChatProviderKind[] = ['anthropic', 'openai-responses', 'gemini', 'openrouter'];
 
 export const AGENT_CHAT_TEXT = {
   noProfile: 'API 프로필이 없습니다. 환경설정 「에이전트」 탭의 「API」에서 먼저 등록해 주세요.',
@@ -683,12 +683,15 @@ export class AgentChatSession {
           this.longNoticed = true;
           longHit = callInput;
         }
+        // 제공자가 실제 비용을 실어 줬으면 합계는 그 값으로(가격을 몰라도 된다). 나눈 값은 가격을 알 때만 예상으로 더한다.
+        const reported = u.reportedCost;
         if (!price) {
-          if (u.totalTokens > 0) this.costUnknown = true;
+          if (reported !== undefined) this.cost.total += reported;
+          else if (u.totalTokens > 0) this.costUnknown = true;
           return;
         }
         const c = estimateAgentChatCost(u, price);
-        this.cost.total += c.total;
+        this.cost.total += reported ?? c.total;
         this.cost.input += c.input;
         this.cost.cacheRead += c.cacheRead;
         this.cost.cacheWrite += c.cacheWrite;

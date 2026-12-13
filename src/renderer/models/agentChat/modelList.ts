@@ -12,8 +12,10 @@ export interface AgentChatModelEntry {
   label?: string;
   /** 만든 때(ms) */
   created?: number;
-  /** $ / 100만 토큰(목록이 가격을 줄 때만) */
-  price?: { input: number; output: number };
+  /** $ / 100만 토큰(목록이 가격을 줄 때만). 캐시 값은 목록에 있을 때만. */
+  price?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
+  /** 도구 호출을 받는가 — 목록이 알려 줄 때만(OpenRouter 의 supported_parameters). false = 받지 않는다 */
+  tools?: boolean;
 }
 /** 같은 것(화면 쪽에서 쓰는 이름) */
 export type AgentChatModelItem = AgentChatModelEntry;
@@ -73,11 +75,24 @@ function entryOf(item: unknown): AgentChatModelEntry | null {
   const created = createdMs(it);
   const input = perMillion(it.pricing?.prompt);
   const output = perMillion(it.pricing?.completion);
+  const cacheRead = perMillion(it.pricing?.input_cache_read);
+  const cacheWrite = perMillion(it.pricing?.input_cache_write);
+  const tools = Array.isArray(it.supported_parameters) ? it.supported_parameters.includes('tools') : undefined;
   return {
     id,
     ...(label ? { label } : {}),
     ...(created !== undefined ? { created } : {}),
-    ...(input !== undefined && output !== undefined ? { price: { input, output } } : {}),
+    ...(input !== undefined && output !== undefined
+      ? {
+          price: {
+            input,
+            output,
+            ...(cacheRead !== undefined ? { cacheRead } : {}),
+            ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+          },
+        }
+      : {}),
+    ...(tools !== undefined ? { tools } : {}),
   };
 }
 

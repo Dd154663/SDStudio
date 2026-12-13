@@ -27,6 +27,7 @@ export type TurnStop = 'end' | 'tool' | 'length' | 'refusal' | 'other';
  * - cacheWriteTokens: 캐시에 쓴 입력 전체(5분 + 1시간)
  * - cacheWrite1hTokens: 그 가운데 1시간 보관 몫(없으면 전부 5분)
  * - totalTokens: 새 입력 + 캐시 읽기 + 캐시 쓰기 + 출력(전체 합)
+ * - reportedCost: 제공자가 응답에 실어 준 실제 비용(달러, OpenRouter 의 usage.cost) — 있으면 예상 계산 대신 이것을 쓴다
  */
 export interface TurnUsage {
   inputTokens: number;
@@ -35,6 +36,7 @@ export interface TurnUsage {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   cacheWrite1hTokens?: number;
+  reportedCost?: number;
 }
 
 export interface ProviderTurnResult {

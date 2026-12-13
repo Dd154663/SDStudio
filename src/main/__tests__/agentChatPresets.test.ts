@@ -11,10 +11,12 @@ import {
   agentChatModelPathName,
   agentChatModelsEndpoint,
   isAgentChatProviderKind,
+  normalizeAgentChatBaseUrl,
   parseAgentChatExtraBody,
   redactAgentChatMessage,
 } from '../../shared/agentChat';
 import {
+  AGENT_CHAT_COMPAT_SERVICES,
   AGENT_CHAT_PRESETS,
   agentChatPreset,
   agentChatPresetDefaultModel,
@@ -27,6 +29,7 @@ import { AgentChatTransport } from '../agentChat/transport';
 const CLAUDE_URL = 'https://api.anthropic.com/v1';
 const OPENAI_URL = 'https://api.openai.com/v1';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1';
 
 describe('프리셋 표', () => {
   test('프리셋의 형식은 모두 아는 형식이고, 주소가 정해진 프리셋은 형식이 하나다', () => {
@@ -38,8 +41,33 @@ describe('프리셋 표', () => {
         expect(p.baseUrl).toMatch(/^https:\/\//);
       }
     }
-    // 「커스텀」은 모든 형식을 고를 수 있다
-    expect([...agentChatPreset('custom').providers].sort()).toEqual([...AGENT_CHAT_PROVIDER_KINDS].sort());
+    // 「커스텀」은 서비스 전용 보정(openrouter)을 뺀 모든 형식을 고를 수 있다
+    expect([...agentChatPreset('custom').providers].sort()).toEqual(
+      AGENT_CHAT_PROVIDER_KINDS.filter((k) => k !== 'openrouter').sort(),
+    );
+  });
+
+  test('「외부 프로바이더」 묶음: OpenRouter 는 주소가 정해져 있고 추천 모델 없이 목록에서 고른다', () => {
+    expect(agentChatPreset('openrouter')).toMatchObject({
+      provider: 'openrouter',
+      baseUrl: OPENROUTER_URL,
+      fixedUrl: true,
+      models: [],
+      group: 'external',
+    });
+    expect(AGENT_CHAT_PRESETS.filter((p) => p.group === 'external').map((p) => p.id)).toEqual(['openrouter']);
+    expect(agentChatEndpoint('openrouter', OPENROUTER_URL)).toBe(`${OPENROUTER_URL}/chat/completions`);
+    expect(agentChatModelsEndpoint('openrouter', OPENROUTER_URL)).toBe(`${OPENROUTER_URL}/models`);
+    expect(agentChatAuthHeader('openrouter', 'k')).toEqual(['authorization', 'Bearer k']);
+  });
+
+  test('「OpenAI 호환」의 빠른 채우기 주소는 모두 그대로 저장할 수 있는 주소다(겹치는 것 없음)', () => {
+    const urls = AGENT_CHAT_COMPAT_SERVICES.map((s) => s.baseUrl);
+    for (const url of urls) expect(normalizeAgentChatBaseUrl(url)).toBe(url);
+    expect(new Set(urls).size).toBe(urls.length);
+    expect(new Set(AGENT_CHAT_COMPAT_SERVICES.map((s) => s.id)).size).toBe(urls.length);
+    // 주소가 정해진 프리셋의 것은 넣지 않는다
+    for (const p of AGENT_CHAT_PRESETS) if (p.fixedUrl) expect(urls).not.toContain(p.baseUrl);
   });
 
   test('기본 모델: Claude 는 그대로, OpenAI 는 gpt-6.3-astra(2026-12-13 사용자 결정), 직접 입력 프리셋은 비어 있다', () => {
@@ -64,6 +92,10 @@ describe('프리셋 추정(resolveAgentChatPreset)', () => {
     [undefined, 'openai-responses', OPENAI_URL, 'openai'],
     [undefined, 'openai-responses', 'https://gw.example/v1', 'custom'],
     [undefined, 'gemini', GEMINI_URL, 'gemini'],
+    [undefined, 'openrouter', OPENROUTER_URL, 'openrouter'],
+    // 옛 프로필: Chat Completions 형식에 OpenRouter 주소 — 형식을 자동으로 바꾸지 않는다
+    [undefined, 'openai-compatible', OPENROUTER_URL, 'openai-compatible'],
+    ['openrouter', 'openai-compatible', OPENROUTER_URL, 'openai-compatible'],
     [undefined, 'gemini', 'https://gw.example/v1beta', 'custom'],
     ['gemini', 'openai-compatible', GEMINI_URL, 'openai-compatible'],
     // 옛 프로필: Chat Completions 형식에 OpenAI 주소 — 형식을 자동으로 바꾸지 않는다

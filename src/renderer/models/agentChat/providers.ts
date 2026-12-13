@@ -7,7 +7,7 @@ import type { AgentChatProviderKind } from '../../../shared/agentChat';
 import { anthropicFormat } from './formats/anthropic';
 import { httpError } from './formats/common';
 import { geminiFormat } from './formats/gemini';
-import { openaiChatFormat } from './formats/openaiChat';
+import { openaiChatFormat, openrouterFormat } from './formats/openaiChat';
 import { openaiResponsesFormat } from './formats/openaiResponses';
 import type { ChatFormat, ProviderTurnResult, ToolDef, ToolResultItem, TurnRequestInput } from './formats/types';
 
@@ -41,6 +41,7 @@ const FORMATS: Record<AgentChatProviderKind, ChatFormat> = {
   'openai-compatible': openaiChatFormat,
   'openai-responses': openaiResponsesFormat,
   gemini: geminiFormat,
+  openrouter: openrouterFormat,
 };
 
 /** 형식 이름 → 형식. 모르는 이름이면 가장 보수적인 Chat Completions. */

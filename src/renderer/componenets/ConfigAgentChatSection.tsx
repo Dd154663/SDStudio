@@ -28,6 +28,7 @@ import {
   type AgentChatState,
 } from '../../shared/agentChat';
 import {
+  AGENT_CHAT_COMPAT_SERVICES,
   AGENT_CHAT_PRESETS,
   agentChatPreset,
   agentChatPresetDefaultModel,
@@ -114,13 +115,16 @@ export const AGENT_CHAT_SECTION_TEXT = {
     claude: 'Claude',
     openai: 'OpenAI',
     gemini: 'Gemini',
+    openrouter: 'OpenRouter',
     'openai-compatible': 'OpenAI 호환',
     custom: '커스텀',
   } as Record<AgentChatPresetId, string>,
+  presetGroupExternal: '외부 프로바이더',
   presetNote: {
     claude: '',
     openai: 'OpenAI의 Responses 형식으로 호출합니다.',
     gemini: 'Gemini의 전용 형식으로 호출합니다.',
+    openrouter: 'OpenRouter를 거쳐 여러 회사의 모델을 호출합니다. 모델은 「모델 불러오기」로 선택합니다.',
     'openai-compatible': 'Chat Completions 형식을 받는 서비스나 로컬 서버의 주소를 입력합니다.',
     custom: '요청 형식과 주소를 직접 정합니다. 프록시나 게이트웨이에 씁니다.',
   } as Record<AgentChatPresetId, string>,
@@ -128,8 +132,15 @@ export const AGENT_CHAT_SECTION_TEXT = {
     anthropic: 'Claude(Messages)',
     'openai-responses': 'OpenAI(Responses)',
     gemini: 'Gemini(generateContent)',
+    openrouter: 'OpenRouter(Chat Completions)',
     'openai-compatible': 'OpenAI 호환(Chat Completions)',
   } as Record<AgentChatProviderKind, string>,
+  openrouterHint:
+    '이 주소는 OpenRouter입니다. 종류를 「OpenRouter」로 바꾸면 추론 기록, 캐시, 실제 비용까지 맞춰 호출합니다(키는 다시 입력해야 합니다).',
+  quickFill: '주소 빠른 채우기',
+  quickFillPick: '서비스 선택',
+  quickFillNote: '주소만 채웁니다. 서비스마다 다른 세부 동작은 맞추지 않습니다.',
+  noTools: '도구 호출 안 됨',
   openaiHint:
     '이 주소는 OpenAI입니다. OpenAI의 최신 모델은 이 형식에서 도구 호출을 받지 않을 수 있습니다. 종류를 「OpenAI」로 바꾸면 Responses 형식으로 호출합니다(키는 다시 입력해야 합니다).',
   failure: {
@@ -147,6 +158,7 @@ const T = AGENT_CHAT_SECTION_TEXT;
 const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
 const DATALIST_ID = 'agent-chat-preset-models';
 const OPENAI_HOST = 'https://api.openai.com';
+const OPENROUTER_HOST = 'https://openrouter.ai';
 const LABEL = 'block text-xs text-muted';
 const INPUT = 'mt-0.5 w-full gray-input text-sm';
 
@@ -372,13 +384,35 @@ const ConfigAgentChatSection = () => {
     if (!draft || !id) return;
     const item = models.state === 'ok' ? models.models.find((m) => m.id === id) : undefined;
     const price = draft.options.price;
-    // 목록이 가격을 주고(OpenRouter 등) 가격 칸이 비어 있으면 그 값으로 채운다
-    const fill = item?.price && price.input === null && price.output === null;
+    // 목록이 가격을 주고(OpenRouter 등) 가격 칸이 비어 있으면 그 값으로 채운다(캐시 값은 목록에 있고 칸이 비어 있을 때만)
+    const listed = item?.price;
+    const fill = listed && price.input === null && price.output === null;
     setDraft({
       ...draft,
       model: id,
-      options: fill ? { ...draft.options, price: { ...price, input: item!.price!.input, output: item!.price!.output } } : draft.options,
+      options: fill
+        ? {
+            ...draft.options,
+            price: {
+              input: listed.input,
+              output: listed.output,
+              cacheRead: price.cacheRead ?? listed.cacheRead ?? null,
+              cacheWrite: price.cacheWrite ?? listed.cacheWrite ?? null,
+            },
+          }
+        : draft.options,
     });
+  };
+
+  /** 「OpenAI 호환」의 주소 빠른 채우기 — 주소만 채운다(이름은 기본 이름이거나 다른 서비스 이름일 때만 바꾼다) */
+  const onQuickFill = (id: string) => {
+    const service = AGENT_CHAT_COMPAT_SERVICES.find((s) => s.id === id);
+    if (!draft || !service) return;
+    const defaultName =
+      draft.name === T.presetLabel['openai-compatible'] || AGENT_CHAT_COMPAT_SERVICES.some((s) => s.label === draft.name);
+    modelsSeq.current += 1;
+    setModels({ state: 'idle' });
+    setDraft({ ...draft, baseUrl: service.baseUrl, name: defaultName ? service.label : draft.name });
   };
 
   const onSave = () =>
@@ -462,7 +496,12 @@ const ConfigAgentChatSection = () => {
     const o = d.options;
     const claude = d.provider === 'anthropic';
     const responses = d.provider === 'openai-responses';
-    const chat = d.provider === 'openai-compatible';
+    const router = d.provider === 'openrouter';
+    // 벌점 두 칸은 Chat Completions 계열에서만
+    const chat = d.provider === 'openai-compatible' || router;
+    // 추론 강도: Claude·Responses 는 max 까지, OpenRouter 는 xhigh 까지, 그 밖은 high 까지
+    const effortShown = (v: string) =>
+      claude || responses ? true : router ? v !== 'max' : v !== 'xhigh' && v !== 'max';
     const known = resolveAgentChatPrice(d.model, AGENT_CHAT_DEFAULT_OPTIONS.price);
     return (
       <details className="rounded border line-color px-2 py-1" data-agent-chat-advanced="">
@@ -487,7 +526,7 @@ const ConfigAgentChatSection = () => {
               onChange={(e) => setOption('effort', e.target.value as AgentChatEffort)}
               data-agent-chat-option="effort"
             >
-              {AGENT_CHAT_EFFORTS.filter((v) => claude || responses || (v !== 'xhigh' && v !== 'max')).map((v) => (
+              {AGENT_CHAT_EFFORTS.filter(effortShown).map((v) => (
                 <option key={v} value={v}>
                   {v === 'default' ? T.effortDefault : v}
                 </option>
@@ -574,7 +613,17 @@ const ConfigAgentChatSection = () => {
 
   const renderForm = (d: Draft) => {
     const preset = agentChatPreset(d.preset);
-    const openaiByChat = d.provider === 'openai-compatible' && (normalizeAgentChatBaseUrl(d.baseUrl) ?? '').startsWith(OPENAI_HOST);
+    const cleanUrl = normalizeAgentChatBaseUrl(d.baseUrl) ?? '';
+    const openaiByChat = d.provider === 'openai-compatible' && cleanUrl.startsWith(OPENAI_HOST);
+    const routerByChat = d.provider === 'openai-compatible' && cleanUrl.startsWith(OPENROUTER_HOST);
+    const quickService = AGENT_CHAT_COMPAT_SERVICES.find((s) => s.baseUrl === cleanUrl);
+    // 「외부 프로바이더」 프리셋은 한 묶음으로 보인다
+    const presetOption = (p: (typeof AGENT_CHAT_PRESETS)[number]) => (
+      <option key={p.id} value={p.id}>
+        {T.presetLabel[p.id]}
+      </option>
+    );
+    const externalAt = AGENT_CHAT_PRESETS.findIndex((p) => p.group === 'external');
     return (
     <div className="space-y-2 rounded border line-color p-2" data-agent-chat-form="">
       <label className={LABEL}>
@@ -589,11 +638,15 @@ const ConfigAgentChatSection = () => {
           onChange={(e) => onPreset(e.target.value as AgentChatPresetId)}
           data-agent-chat-provider
         >
-          {AGENT_CHAT_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {T.presetLabel[p.id]}
-            </option>
-          ))}
+          {AGENT_CHAT_PRESETS.map((p, i) =>
+            p.group !== 'external' ? (
+              presetOption(p)
+            ) : i === externalAt ? (
+              <optgroup key="external" label={T.presetGroupExternal}>
+                {AGENT_CHAT_PRESETS.filter((x) => x.group === 'external').map(presetOption)}
+              </optgroup>
+            ) : null,
+          )}
         </select>
       </label>
       {T.presetNote[d.preset] && (
@@ -618,6 +671,25 @@ const ConfigAgentChatSection = () => {
           </select>
         </label>
       )}
+      {d.preset === 'openai-compatible' && (
+        <label className={LABEL}>
+          {T.quickFill}
+          <select
+            className="mt-0.5 block app-select text-sm"
+            value={quickService?.id ?? ''}
+            onChange={(e) => onQuickFill(e.target.value)}
+            data-agent-chat-quick-fill
+          >
+            <option value="">{T.quickFillPick}</option>
+            {AGENT_CHAT_COMPAT_SERVICES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <span className="mt-0.5 block text-xs text-faint">{T.quickFillNote}</span>
+        </label>
+      )}
       <label className={LABEL}>
         {T.baseUrl}
         <input
@@ -632,6 +704,11 @@ const ConfigAgentChatSection = () => {
       {openaiByChat && (
         <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-openai-hint="">
           {T.openaiHint}
+        </p>
+      )}
+      {routerByChat && (
+        <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-openrouter-hint="">
+          {T.openrouterHint}
         </p>
       )}
       <label className={LABEL}>
@@ -691,7 +768,7 @@ const ConfigAgentChatSection = () => {
             <option value="">{T.modelsPick(models.models.length)}</option>
             {models.models.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.label && m.label !== m.id ? `${m.id} (${m.label})` : m.id}
+                {(m.label && m.label !== m.id ? `${m.id} (${m.label})` : m.id) + (m.tools === false ? ` · ${T.noTools}` : '')}
               </option>
             ))}
           </select>

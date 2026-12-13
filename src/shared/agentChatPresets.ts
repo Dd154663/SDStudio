@@ -9,7 +9,7 @@
 import type { AgentChatProviderKind } from './agentChat';
 import { AGENT_CHAT_CLAUDE_MODELS } from './agentChat';
 
-export type AgentChatPresetId = 'claude' | 'openai' | 'gemini' | 'openai-compatible' | 'custom';
+export type AgentChatPresetId = 'claude' | 'openai' | 'gemini' | 'openrouter' | 'openai-compatible' | 'custom';
 
 export interface AgentChatPreset {
   id: AgentChatPresetId;
@@ -23,7 +23,27 @@ export interface AgentChatPreset {
   fixedUrl: boolean;
   /** 추천 모델 — 첫째가 기본값(빈 배열 = 직접 입력) */
   models: readonly string[];
+  /** 'external' = 「외부 프로바이더」 묶음(여러 회사의 모델을 중계하는 서비스 가운데 이 앱이 맞춰 둔 것) */
+  group?: 'external';
 }
+
+/** 「OpenAI 호환」의 주소 빠른 채우기 — 주소만 채운다(서비스마다 다른 세부 동작은 맞추지 않는다). 2026-12 문서 기준. */
+export interface AgentChatCompatService {
+  id: string;
+  label: string;
+  baseUrl: string;
+}
+
+export const AGENT_CHAT_COMPAT_SERVICES: readonly AgentChatCompatService[] = [
+  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com' },
+  { id: 'xai', label: 'xAI', baseUrl: 'https://api.x.ai/v1' },
+  { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
+  { id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1' },
+  { id: 'together', label: 'Together', baseUrl: 'https://api.together.ai/v1' },
+  { id: 'fireworks', label: 'Fireworks', baseUrl: 'https://api.fireworks.ai/inference/v1' },
+  { id: 'ollama', label: 'Ollama(이 PC)', baseUrl: 'http://localhost:11434/v1' },
+  { id: 'lmstudio', label: 'LM Studio(이 PC)', baseUrl: 'http://localhost:1234/v1' },
+];
 
 export const AGENT_CHAT_PRESETS: readonly AgentChatPreset[] = [
   {
@@ -51,6 +71,16 @@ export const AGENT_CHAT_PRESETS: readonly AgentChatPreset[] = [
     fixedUrl: true,
     // 2026-12 문서 기준의 이름 — 실제 목록은 「모델 불러오기」로 받는다
     models: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'],
+  },
+  {
+    id: 'openrouter',
+    provider: 'openrouter',
+    providers: ['openrouter'],
+    baseUrl: 'https://openrouter.ai/api/v1',
+    fixedUrl: true,
+    // 모델 이름이 `회사/모델` 꼴이고 자주 바뀐다 — 추천 없이 「모델 불러오기」로 고른다
+    models: [],
+    group: 'external',
   },
   {
     id: 'openai-compatible',

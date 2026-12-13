@@ -88,6 +88,7 @@ function addUsage(total: TurnUsage, u: TurnUsage): void {
   if (u.cacheReadTokens) total.cacheReadTokens = (total.cacheReadTokens ?? 0) + u.cacheReadTokens;
   if (u.cacheWriteTokens) total.cacheWriteTokens = (total.cacheWriteTokens ?? 0) + u.cacheWriteTokens;
   if (u.cacheWrite1hTokens) total.cacheWrite1hTokens = (total.cacheWrite1hTokens ?? 0) + u.cacheWrite1hTokens;
+  if (u.reportedCost !== undefined) total.reportedCost = (total.reportedCost ?? 0) + u.reportedCost;
 }
 
 /**

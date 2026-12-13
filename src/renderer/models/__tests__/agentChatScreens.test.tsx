@@ -229,7 +229,18 @@ describe('환경설정 「API」 구획', () => {
     await flush();
     await act(async () => Simulate.click(q('[data-agent-chat-add]')!));
     const preset = q('[data-agent-chat-provider]') as HTMLSelectElement;
-    expect(Array.from(preset.options).map((o) => o.value)).toEqual(['claude', 'openai', 'gemini', 'openai-compatible', 'custom']);
+    expect(Array.from(preset.options).map((o) => o.value)).toEqual([
+      'claude',
+      'openai',
+      'gemini',
+      'openrouter',
+      'openai-compatible',
+      'custom',
+    ]);
+    // 「외부 프로바이더」는 한 묶음으로 보인다
+    const group = preset.querySelector('optgroup')!;
+    expect(group.label).toBe(AGENT_CHAT_SECTION_TEXT.presetGroupExternal);
+    expect(Array.from(group.querySelectorAll('option')).map((o) => o.value)).toEqual(['openrouter']);
     // Claude: 주소는 정해져 있어 고치지 않는다
     expect((q('[data-agent-chat-url]') as HTMLInputElement).readOnly).toBe(true);
 
@@ -293,6 +304,108 @@ describe('환경설정 「API」 구획', () => {
       apiKey: SECRET,
       options: AGENT_CHAT_DEFAULT_OPTIONS,
     });
+  });
+
+  test('종류를 OpenRouter 로: 주소가 정해지고 모델은 목록에서 고른다. 가격(캐시 포함)이 채워지고 도구를 못 받는 모델이 표시된다', async () => {
+    mockBackend.agentChatState = jest.fn(async () => EMPTY);
+    mockBackend.agentChatSaveProfile = jest.fn(async () => ({ ok: true, state: EMPTY, profileId: 'p4', keyCleared: false }));
+    mockBackend.agentChatModels = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: JSON.stringify({
+        data: [
+          {
+            id: 'anthropic/claude-mock',
+            name: 'Anthropic: Claude Mock',
+            created: 1790000000,
+            pricing: { prompt: '0.000003', completion: '0.000015', input_cache_read: '0.0000003', input_cache_write: '0.00000375' },
+            supported_parameters: ['tools'],
+          },
+          { id: 'vendor/no-tools-mock', created: 1770000000, pricing: { prompt: '0.0000001', completion: '0.0000002' }, supported_parameters: [] },
+        ],
+      }),
+    }));
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    await act(async () => Simulate.click(q('[data-agent-chat-add]')!));
+    await act(async () => Simulate.change(q('[data-agent-chat-provider]')!, { target: { value: 'openrouter' } } as any));
+    const url = q('[data-agent-chat-url]') as HTMLInputElement;
+    expect(url.value).toBe('https://openrouter.ai/api/v1');
+    expect(url.readOnly).toBe(true);
+    expect((q('[data-agent-chat-model]') as HTMLInputElement).value).toBe('');
+    expect((q('[data-agent-chat-name]') as HTMLInputElement).value).toBe('OpenRouter');
+    expect(q('[data-agent-chat-preset-note]')!.textContent).toBe(AGENT_CHAT_SECTION_TEXT.presetNote.openrouter);
+    expect(q('[data-agent-chat-quick-fill]')).toBeNull();
+    // 추론 강도는 xhigh 까지, 벌점 칸이 있다
+    const effort = q('[data-agent-chat-option="effort"]') as HTMLSelectElement;
+    expect(Array.from(effort.options).map((o) => o.value)).toEqual(['default', 'low', 'medium', 'high', 'xhigh']);
+    expect(q('[data-agent-chat-option="frequencyPenalty"]')).not.toBeNull();
+
+    await act(async () => Simulate.change(q('[data-agent-chat-key]')!, { target: { value: SECRET } } as any));
+    await act(async () => Simulate.click(q('[data-agent-chat-load-models]')!));
+    await flush();
+    expect(mockBackend.agentChatModels.mock.calls[0][0]).toMatchObject({ provider: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1' });
+    const list = q('[data-agent-chat-model-list]') as HTMLSelectElement;
+    expect(Array.from(list.options).map((o) => o.textContent)).toEqual([
+      AGENT_CHAT_SECTION_TEXT.modelsPick(2),
+      'anthropic/claude-mock (Anthropic: Claude Mock)',
+      `vendor/no-tools-mock · ${AGENT_CHAT_SECTION_TEXT.noTools}`,
+    ]);
+    await act(async () => Simulate.change(list, { target: { value: 'anthropic/claude-mock' } } as any));
+    await act(async () => Simulate.click(q('[data-agent-chat-save]')!));
+    await flush();
+    expect(mockBackend.agentChatSaveProfile).toHaveBeenCalledWith({
+      name: 'OpenRouter',
+      provider: 'openrouter',
+      preset: 'openrouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'anthropic/claude-mock',
+      apiKey: SECRET,
+      options: { ...AGENT_CHAT_DEFAULT_OPTIONS, price: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } },
+    });
+  });
+
+  test('「OpenAI 호환」의 주소 빠른 채우기: 서비스를 고르면 주소와 기본 이름만 바뀐다', async () => {
+    mockBackend.agentChatState = jest.fn(async () => EMPTY);
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    await act(async () => Simulate.click(q('[data-agent-chat-add]')!));
+    expect(q('[data-agent-chat-quick-fill]')).toBeNull();
+    await act(async () => Simulate.change(q('[data-agent-chat-provider]')!, { target: { value: 'openai-compatible' } } as any));
+    const quick = () => q('[data-agent-chat-quick-fill]') as HTMLSelectElement;
+    const url = () => q('[data-agent-chat-url]') as HTMLInputElement;
+    const name = () => q('[data-agent-chat-name]') as HTMLInputElement;
+    expect(quick().value).toBe('');
+    expect(Array.from(quick().options).map((o) => o.value)).toEqual([
+      '',
+      'deepseek',
+      'xai',
+      'mistral',
+      'groq',
+      'together',
+      'fireworks',
+      'ollama',
+      'lmstudio',
+    ]);
+    await act(async () => Simulate.change(quick(), { target: { value: 'groq' } } as any));
+    expect(url().value).toBe('https://api.groq.com/openai/v1');
+    expect(url().readOnly).toBe(false);
+    expect(name().value).toBe('Groq');
+    expect(quick().value).toBe('groq');
+    // 다른 서비스로 바꾸면 이름도 따라 바뀐다. 직접 지은 이름은 두고, 주소를 직접 고치면 선택이 풀린다.
+    await act(async () => Simulate.change(quick(), { target: { value: 'ollama' } } as any));
+    expect(url().value).toBe('http://localhost:11434/v1');
+    expect(name().value).toBe('Ollama(이 PC)');
+    await act(async () => Simulate.change(name(), { target: { value: '내 서버' } } as any));
+    await act(async () => Simulate.change(quick(), { target: { value: 'xai' } } as any));
+    expect(name().value).toBe('내 서버');
+    expect(url().value).toBe('https://api.x.ai/v1');
+    await act(async () => Simulate.change(url(), { target: { value: 'http://127.0.0.1:8080/v1' } } as any));
+    expect(quick().value).toBe('');
+    // OpenRouter 주소를 직접 입력하면 종류를 바꾸라는 안내
+    await act(async () => Simulate.change(url(), { target: { value: 'https://openrouter.ai/api/v1' } } as any));
+    expect(q('[data-agent-chat-openrouter-hint]')!.textContent).toBe(AGENT_CHAT_SECTION_TEXT.openrouterHint);
+    expect(q('[data-agent-chat-openai-hint]')).toBeNull();
   });
 
   test('「OpenAI 호환」은 주소를 직접 입력하고, 「커스텀」은 요청 형식까지 직접 고른다', async () => {
