@@ -10,6 +10,7 @@ const PROFILE: AgentChatProfile = {
   id: 'p1',
   name: 'Claude',
   provider: 'anthropic',
+  preset: 'claude',
   baseUrl: 'https://api.anthropic.com/v1',
   model: 'claude-opus-5-5',
   hasKey: true,

@@ -1,6 +1,7 @@
 // 앱 안 대화 — 모델 목록 응답 해석(전송 다리의 agentChatModels 가 준 본문 그대로).
 // 받는 모양: anthropic { data: [{ id, display_name, created_at }] } · OpenAI { data: [{ id, created }] } ·
-// OpenRouter { data: [{ id, name, created, pricing: { prompt, completion } }] } · 최상위 배열.
+// OpenRouter { data: [{ id, name, created, pricing: { prompt, completion } }] } · 최상위 배열 ·
+// Gemini { models: [{ name: 'models/…', displayName, supportedGenerationMethods }] }.
 
 import type { AgentChatProviderKind } from '../../../shared/agentChat';
 import { redactAgentChatMessage } from '../../../shared/agentChat';
@@ -53,9 +54,21 @@ function entryOf(item: unknown): AgentChatModelEntry | null {
   if (typeof item === 'string') return item.trim() ? { id: item.trim() } : null;
   if (!item || typeof item !== 'object') return null;
   const it = item as any;
-  const id = typeof it.id === 'string' ? it.id.trim() : '';
+  // Gemini 는 id 없이 name 이 `models/…` 다 — 앞을 떼어 id 로 쓴다. 대화(generateContent)를 못 하는 모델은 뺀다.
+  const geminiName = typeof it.id !== 'string' && typeof it.name === 'string' && it.name.startsWith('models/');
+  if (geminiName && Array.isArray(it.supportedGenerationMethods) && !it.supportedGenerationMethods.includes('generateContent')) {
+    return null;
+  }
+  const id = typeof it.id === 'string' ? it.id.trim() : geminiName ? it.name.slice('models/'.length).trim() : '';
   if (!id) return null;
-  const labelRaw = typeof it.display_name === 'string' ? it.display_name : typeof it.name === 'string' ? it.name : '';
+  const labelRaw =
+    typeof it.display_name === 'string'
+      ? it.display_name
+      : typeof it.displayName === 'string'
+        ? it.displayName
+        : typeof it.name === 'string' && !geminiName
+          ? it.name
+          : '';
   const label = labelRaw.trim() && labelRaw.trim() !== id ? labelRaw.trim() : undefined;
   const created = createdMs(it);
   const input = perMillion(it.pricing?.prompt);
@@ -107,7 +120,9 @@ export function parseAgentChatModelList(
     ? json
     : json && typeof json === 'object' && Array.isArray(json.data)
       ? json.data
-      : null;
+      : json && typeof json === 'object' && Array.isArray(json.models)
+        ? json.models
+        : null;
   if (!list) return { ok: false, message: '모델 목록의 모양을 알 수 없습니다.' };
   const seen = new Set<string>();
   const models: AgentChatModelEntry[] = [];

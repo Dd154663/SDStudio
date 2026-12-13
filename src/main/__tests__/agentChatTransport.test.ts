@@ -279,7 +279,7 @@ describe('모델 목록', () => {
     [null],
     [{ requestId: '', provider: 'anthropic', baseUrl: 'https://a.example' }],
     [{ requestId: 'x'.repeat(101), provider: 'anthropic', baseUrl: 'https://a.example' }],
-    [{ requestId: 'r', provider: 'gemini', baseUrl: 'https://a.example' }],
+    [{ requestId: 'r', provider: 'cohere', baseUrl: 'https://a.example' }],
     [{ requestId: 'r', provider: 'anthropic', baseUrl: 'ftp://a.example' }],
     [{ requestId: 'r', provider: 'anthropic', baseUrl: 'https://a.example/v1?x=1' }],
     [{ requestId: 'r', provider: 'anthropic' }],

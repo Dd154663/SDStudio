@@ -10,26 +10,60 @@
 // - 숨김 스위치(shared/agentPreview.ts)가 없으면 기능이 「없다」(상태 조회가 null).
 // 순수 값·함수만 둔다(main·렌더러 공용).
 
-/** 제공자 종류(요청·응답 형식). OpenAI 호환 = Chat Completions 형식의 주소 직접 입력. */
-export type AgentChatProviderKind = 'anthropic' | 'openai-compatible';
+import type { AgentChatPresetId } from './agentChatPresets';
 
-export const AGENT_CHAT_PROVIDER_KINDS: readonly AgentChatProviderKind[] = ['anthropic', 'openai-compatible'];
+/**
+ * 요청 형식(요청·응답을 만드는 방식). 사용자가 고르는 「종류」(프리셋)는 shared/agentChatPresets.ts 에 따로 있다.
+ * - anthropic: Claude Messages(`…/messages`)
+ * - openai-compatible: Chat Completions(`…/chat/completions`) — 호환 서비스·로컬 서버의 공통분모
+ * - openai-responses: OpenAI Responses(`…/responses`)
+ */
+export type AgentChatProviderKind = 'anthropic' | 'openai-compatible' | 'openai-responses' | 'gemini';
+
+export const AGENT_CHAT_PROVIDER_KINDS: readonly AgentChatProviderKind[] = [
+  'anthropic',
+  'openai-compatible',
+  'openai-responses',
+  'gemini',
+];
 
 export function isAgentChatProviderKind(value: unknown): value is AgentChatProviderKind {
-  return value === 'anthropic' || value === 'openai-compatible';
+  return typeof value === 'string' && (AGENT_CHAT_PROVIDER_KINDS as readonly string[]).includes(value);
 }
 
-/** 종류별 기본 주소(프로필을 새로 만들 때 채워 주는 값 — 사용자가 바꿀 수 있다). */
+/** 형식별 기본 주소(형식을 직접 고를 때 채워 주는 값 — 사용자가 바꿀 수 있다). */
 export const AGENT_CHAT_DEFAULT_BASE_URL: Record<AgentChatProviderKind, string> = {
   anthropic: 'https://api.anthropic.com/v1',
   'openai-compatible': 'https://api.openai.com/v1',
+  'openai-responses': 'https://api.openai.com/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
 };
 
-/** 종류별 기본 모델(빈 문자열 = 사용자가 직접 입력). */
+/** 형식별 기본 모델(빈 문자열 = 사용자가 직접 입력). */
 export const AGENT_CHAT_DEFAULT_MODEL: Record<AgentChatProviderKind, string> = {
   anthropic: 'claude-opus-5-5',
   'openai-compatible': '',
+  'openai-responses': 'gpt-6.3-astra',
+  gemini: 'gemini-4-hydrogen',
 };
+
+/** 대화를 보낼 경로(형식별). Gemini 는 경로에 모델 이름이 들어가 여기에 없다(agentChatEndpoint 가 따로 만든다). */
+const AGENT_CHAT_PATH: Record<Exclude<AgentChatProviderKind, 'gemini'>, string> = {
+  anthropic: '/messages',
+  'openai-compatible': '/chat/completions',
+  'openai-responses': '/responses',
+};
+
+/**
+ * 주소의 경로에 넣을 모델 이름(Gemini). 앞의 `models/` 는 한 번 떼고, 영문·숫자·`.`·`_`·`-` 만 받는다
+ * (`/`·`:`·`?`·`#`·`%`·`..` 로 다른 경로·메서드를 가리키지 못하게). 맞지 않으면 null.
+ */
+export function agentChatModelPathName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const name = raw.trim().replace(/^models\//, '');
+  if (!/^[A-Za-z0-9._-]{1,200}$/.test(name) || /^\.+$/.test(name)) return null;
+  return name;
+}
 
 /** Claude 모델 고르기 목록(직접 입력도 받는다). */
 export const AGENT_CHAT_CLAUDE_MODELS: readonly string[] = [
@@ -55,7 +89,7 @@ export const AGENT_CHAT_TIMEOUT_MAX_MS = 600_000;
 export type AgentChatCacheTtl = '5m' | '1h';
 export const AGENT_CHAT_CACHE_TTLS: readonly AgentChatCacheTtl[] = ['5m', '1h'];
 
-/** 추론 강도. default = 싣지 않음(모델 기본). xhigh·max 는 Claude 만(OpenAI 호환에는 싣지 않는다). */
+/** 추론 강도. default = 싣지 않음(모델 기본). xhigh·max 는 Claude·OpenAI Responses 만(Chat Completions 에는 싣지 않는다). */
 export type AgentChatEffort = 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const AGENT_CHAT_EFFORTS: readonly AgentChatEffort[] = ['default', 'low', 'medium', 'high', 'xhigh', 'max'];
 
@@ -85,11 +119,11 @@ export interface AgentChatProfileOptions {
   maxTokens: number | null;
   temperature: number | null;
   topP: number | null;
-  /** OpenAI 호환만 */
+  /** Chat Completions 만 */
   frequencyPenalty: number | null;
-  /** OpenAI 호환만 */
+  /** Chat Completions 만 */
   presencePenalty: number | null;
-  /** 요청 본문에 합칠 JSON 객체 글('' = 없음). model·messages·tools·system·stream 은 덮지 못한다. */
+  /** 요청 본문에 합칠 JSON 객체 글('' = 없음). 대화·도구·안내문·모델·스트리밍 칸(AGENT_CHAT_EXTRA_BODY_RESERVED)은 덮지 못한다. */
   extraBody: string;
   price: AgentChatPriceOverride;
 }
@@ -111,8 +145,20 @@ export const AGENT_CHAT_DEFAULT_OPTIONS: AgentChatProfileOptions = {
 export const AGENT_CHAT_MAX_TOKENS_MIN = 256;
 export const AGENT_CHAT_MAX_TOKENS_MAX = 128_000;
 export const AGENT_CHAT_EXTRA_BODY_MAX = 4000;
-/** 추가 본문으로 덮을 수 없는 칸 */
-export const AGENT_CHAT_EXTRA_BODY_RESERVED: readonly string[] = ['model', 'messages', 'tools', 'system', 'stream'];
+/** 추가 본문으로 덮을 수 없는 칸 — 모든 형식의 대화·도구·안내문·모델·스트리밍 칸 */
+export const AGENT_CHAT_EXTRA_BODY_RESERVED: readonly string[] = [
+  'model',
+  'messages',
+  'tools',
+  'system',
+  'stream',
+  // OpenAI Responses
+  'input',
+  'instructions',
+  // Gemini 전용 형식
+  'contents',
+  'systemInstruction',
+];
 
 function numberIn(raw: unknown, min: number, max: number, integer = false): number | null {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
@@ -168,7 +214,10 @@ export function normalizeAgentChatOptions(raw: unknown): AgentChatProfileOptions
 export interface AgentChatProfile {
   id: string;
   name: string;
+  /** 요청 형식 */
   provider: AgentChatProviderKind;
+  /** 사용자가 고른 종류(늘 형식·주소와 맞는 값 — resolveAgentChatPreset) */
+  preset: AgentChatPresetId;
   baseUrl: string;
   model: string;
   hasKey: boolean;
@@ -335,6 +384,8 @@ export interface AgentChatProfileInput {
   id?: string;
   name: string;
   provider: AgentChatProviderKind;
+  /** 고른 종류. 생략·형식이나 주소와 맞지 않는 값 = 형식·주소로 추정한다. */
+  preset?: AgentChatPresetId;
   baseUrl: string;
   model: string;
   /** 주면 키를 등록·교체한다. 빈 문자열·생략 = 키를 건드리지 않는다. */
@@ -493,16 +544,33 @@ export function normalizeAgentChatBaseUrl(raw: unknown): string | null {
 }
 
 /** 요청을 보낼 주소 — 프로필의 주소 + 종류별 경로(이미 그 경로로 끝나면 그대로). */
-export function agentChatEndpoint(provider: AgentChatProviderKind, baseUrl: string): string {
+export function agentChatEndpoint(provider: Exclude<AgentChatProviderKind, 'gemini'>, baseUrl: string): string;
+export function agentChatEndpoint(
+  provider: AgentChatProviderKind,
+  baseUrl: string,
+  target?: { model?: unknown; stream?: boolean },
+): string | null;
+export function agentChatEndpoint(
+  provider: AgentChatProviderKind,
+  baseUrl: string,
+  target?: { model?: unknown; stream?: boolean },
+): string | null {
   const root = baseUrl.replace(/\/+$/, '');
-  const suffix = provider === 'anthropic' ? '/messages' : '/chat/completions';
+  if (provider === 'gemini') {
+    // 모델 이름과 스트리밍 여부가 주소에 들어간다 — 둘 다 다리가 저장된 프로필과 요청의 stream 표시에서 얻는다
+    const model = agentChatModelPathName(target?.model);
+    if (!model) return null;
+    return `${root}/models/${model}:${target?.stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
+  }
+  const suffix = AGENT_CHAT_PATH[provider] ?? AGENT_CHAT_PATH['openai-compatible'];
   return root.endsWith(suffix) ? root : `${root}${suffix}`;
 }
 
 /** 모델 목록을 물을 주소 — 프로필의 주소(대화 경로로 끝나면 떼고) + `/models`. */
 export function agentChatModelsEndpoint(provider: AgentChatProviderKind, baseUrl: string): string {
   let root = baseUrl.replace(/\/+$/, '');
-  const suffix = provider === 'anthropic' ? '/messages' : '/chat/completions';
+  if (provider === 'gemini') return `${root}/models?pageSize=1000`;
+  const suffix = AGENT_CHAT_PATH[provider] ?? AGENT_CHAT_PATH['openai-compatible'];
   if (root.endsWith(suffix)) root = root.slice(0, -suffix.length);
   return provider === 'anthropic' ? `${root}/models?limit=1000` : `${root}/models`;
 }
@@ -510,7 +578,9 @@ export function agentChatModelsEndpoint(provider: AgentChatProviderKind, baseUrl
 /** 종류별 인증 헤더(이름은 소문자). 키가 없으면 붙이지 않는다(키 없는 로컬 서버). */
 export function agentChatAuthHeader(provider: AgentChatProviderKind, apiKey: string): [string, string] | null {
   if (!apiKey) return null;
-  return provider === 'anthropic' ? ['x-api-key', apiKey] : ['authorization', `Bearer ${apiKey}`];
+  if (provider === 'anthropic') return ['x-api-key', apiKey];
+  if (provider === 'gemini') return ['x-goog-api-key', apiKey];
+  return ['authorization', `Bearer ${apiKey}`];
 }
 
 /** 키가 묶인 것(종류·주소)이 바뀌었는가 — 바뀌면 등록된 키를 지운다. */
@@ -521,10 +591,16 @@ export function agentChatKeyBindingChanged(
   return before.provider !== after.provider || before.baseUrl !== after.baseUrl;
 }
 
-/** 오류 글에서 키 값을 가린다(제공자가 오류 본문에 키를 되풀이해 싣는 경우). 500자로 자른다. */
+/**
+ * 오류 글에서 키 값을 가린다(제공자가 오류 본문에 키를 되풀이해 싣는 경우). 500자로 자른다.
+ * 키 원문을 모르는 자리(렌더러)에서도 가려지도록 알려진 키 모양을 함께 가린다: `sk-…`(OpenAI·Anthropic·OpenRouter 등),
+ * `AIza…`(Google), `xai-…`(xAI).
+ */
 export function redactAgentChatMessage(message: string, apiKey?: string): string {
   let out = message;
   if (apiKey && apiKey.length >= 6) out = out.split(apiKey).join('[REDACTED]');
   out = out.replace(/(sk-[A-Za-z0-9_-]{8})[A-Za-z0-9_-]{8,}/g, '$1[REDACTED]');
+  out = out.replace(/(AIza[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{16,}/g, '$1[REDACTED]');
+  out = out.replace(/(xai-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{12,}/g, '$1[REDACTED]');
   return out.length > 500 ? `${out.slice(0, 500)}…` : out;
 }

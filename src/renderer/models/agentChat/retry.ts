@@ -4,7 +4,7 @@
 // 전송 실패는 다리가 준 사유(network·timeout)로만 가린다.
 
 import type { AgentChatRequestFailure } from '../../../shared/agentChat';
-import { ProviderHttpError } from './providers';
+import { ProviderHttpError } from './formats/types';
 
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [3000, 6000, 12000, 20000, 30000, 30000];
 export const RETRY_AFTER_MAX_MS = 60_000;
@@ -31,7 +31,8 @@ export class ChatAbortedError extends Error {
 }
 
 export function isRetryableError(error: unknown): boolean {
-  if (error instanceof ProviderHttpError) return RETRYABLE_HTTP_STATUS.has(error.status);
+  // 잔액·결제 한도 같은 실패는 상태 코드가 429 여도 다시 보내지 않는다
+  if (error instanceof ProviderHttpError) return !error.noRetry && RETRYABLE_HTTP_STATUS.has(error.status);
   if (error instanceof TransportError) return RETRYABLE_TRANSPORT.has(error.reason);
   return false;
 }

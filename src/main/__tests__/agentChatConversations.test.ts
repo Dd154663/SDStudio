@@ -183,7 +183,7 @@ describe('제목·입력 검증', () => {
   });
 
   test.each([
-    [{ provider: 'gemini' }],
+    [{ provider: 'cohere' }],
     [{ model: '' }],
     [{ model: '   ' }],
     [{ model: 'm'.repeat(201) }],

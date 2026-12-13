@@ -62,7 +62,7 @@ describe('프로필 검증', () => {
     [{ ...base, name: '   ' }, 'invalid-name'],
     [{ ...base, name: 'x'.repeat(AGENT_CHAT_NAME_MAX + 1) }, 'invalid-name'],
     [{ ...base, name: 3 }, 'invalid-name'],
-    [{ ...base, provider: 'gemini' }, 'invalid-provider'],
+    [{ ...base, provider: 'cohere' }, 'invalid-provider'],
     [{ ...base, baseUrl: 'ftp://x.example' }, 'invalid-url'],
     [{ ...base, baseUrl: 'https://u:p@x.example' }, 'invalid-url'],
     [{ ...base, baseUrl: 'https://x.example/v1?a=1' }, 'invalid-url'],
@@ -83,6 +83,8 @@ describe('프로필 검증', () => {
       id: 'id-1',
       name: 'a',
       provider: 'anthropic',
+      // 주소가 Claude 의 것이 아니므로 「커스텀」으로 읽는다
+      preset: 'custom',
       baseUrl: 'https://x.example/v1',
       model: 'm',
       options: AGENT_CHAT_DEFAULT_OPTIONS,
@@ -353,6 +355,7 @@ test('toAgentChatState 는 키 칸이 없다', () => {
           id: 'a',
           name: 'n',
           provider: 'anthropic',
+          preset: 'custom',
           baseUrl: 'https://x.example',
           model: 'm',
           options: AGENT_CHAT_DEFAULT_OPTIONS,
@@ -363,7 +366,16 @@ test('toAgentChatState 는 키 칸이 없다', () => {
     () => true,
     'encrypted',
   );
-  expect(Object.keys(st.profiles[0]).sort()).toEqual(['baseUrl', 'hasKey', 'id', 'model', 'name', 'options', 'provider']);
+  expect(Object.keys(st.profiles[0]).sort()).toEqual([
+    'baseUrl',
+    'hasKey',
+    'id',
+    'model',
+    'name',
+    'options',
+    'preset',
+    'provider',
+  ]);
   expect(st.profiles[0].options).toEqual(AGENT_CHAT_DEFAULT_OPTIONS);
 });
 

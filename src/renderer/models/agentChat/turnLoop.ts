@@ -223,7 +223,9 @@ export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnRes
       const emptyAnthropic =
         provider === 'anthropic' && Array.isArray((res.rawAssistantMessage as any)?.content) &&
         (res.rawAssistantMessage as any).content.length === 0;
-      if (!emptyAnthropic) messages.push(res.rawAssistantMessage);
+      // 응답 하나가 기록 항목 여럿인 형식(Responses)은 항목들을 차례대로 붙인다
+      if (res.rawAssistantItems) messages.push(...res.rawAssistantItems);
+      else if (!emptyAnthropic) messages.push(res.rawAssistantMessage);
       if (res.toolCalls.length) pending = { calls: res.toolCalls, done: [] };
       if (res.text.trim()) {
         text = res.text.trim();

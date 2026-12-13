@@ -1,6 +1,7 @@
 // 환경설정 「에이전트」 탭의 「API」 구획(PC 전용, 숨김 스위치 뒤) — 앱 안 대화가 쓸 API 프로필.
 // 프로필 = 이름·종류·주소·모델 + 키 + 호출 상세 설정. 키는 저장하는 순간 main 으로 넘어가 암호화되고, 화면으로 돌아오지 않는다
-// (「등록됨 / 없음」만 보인다 — 다시 보기·복사 없음, 교체·삭제만). 종류·주소를 바꾸면 키를 다시 입력해야 한다.
+// (「등록됨 / 없음」만 보인다 — 다시 보기·복사 없음, 교체·삭제만). 요청 형식·주소가 바뀌면 키를 다시 입력해야 한다.
+// 「종류」는 프리셋(shared/agentChatPresets.ts)이다: 고르면 요청 형식·주소·추천 모델이 채워진다. 「커스텀」만 요청 형식을 직접 고른다.
 // 모델은 「모델 불러오기」로 그 주소의 목록을 최신순으로 받아 선택하거나 직접 입력한다.
 // 상세 설정은 「고급」으로 접어 둔다(기본값으로도 쓰는 데 문제없다). Claude 의 캐시 보관 시간만 밖에 둔다.
 // 기능이 없으면(상태 조회 null) 아무것도 그리지 않는다.
@@ -8,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { backend } from '../models';
 import { appState } from '../models/AppService';
 import {
-  AGENT_CHAT_CLAUDE_MODELS,
   AGENT_CHAT_CONVERSATION_MAX,
   AGENT_CHAT_DEFAULT_BASE_URL,
   AGENT_CHAT_DEFAULT_MODEL,
@@ -27,6 +27,13 @@ import {
   type AgentChatSaveFailure,
   type AgentChatState,
 } from '../../shared/agentChat';
+import {
+  AGENT_CHAT_PRESETS,
+  agentChatPreset,
+  agentChatPresetDefaultModel,
+  resolveAgentChatPreset,
+  type AgentChatPresetId,
+} from '../../shared/agentChatPresets';
 import { agentChatWindow, pingAgentChatProfile } from '../models/agentChat/chatApp';
 import { parseAgentChatModelList, type AgentChatModelItem } from '../models/agentChat/modelList';
 import { resolveAgentChatPrice } from '../models/agentChat/cost';
@@ -47,6 +54,7 @@ export const AGENT_CHAT_SECTION_TEXT = {
   keyOff: '키 없음',
   name: '이름',
   provider: '종류',
+  format: '요청 형식',
   baseUrl: '주소',
   model: '모델',
   loadModels: '모델 불러오기',
@@ -78,7 +86,7 @@ export const AGENT_CHAT_SECTION_TEXT = {
   frequencyPenalty: 'Frequency Penalty',
   presencePenalty: 'Presence Penalty',
   extraBody: '추가 본문(JSON)',
-  extraBodyNote: '요청 본문에 합칠 JSON 객체입니다. model·messages·tools·system·stream은 바꿀 수 없습니다.',
+  extraBodyNote: '요청 본문에 합칠 JSON 객체입니다. 모델, 대화 내용, 도구, 안내문, 스트리밍 칸은 바꿀 수 없습니다.',
   extraBodyInvalid: '추가 본문이 JSON 객체가 아닙니다.',
   price: '가격 직접 입력($ / 100만 토큰)',
   priceInput: '입력',
@@ -102,7 +110,28 @@ export const AGENT_CHAT_SECTION_TEXT = {
   chatGroup: '대화',
   openChat: '대화 창 열기',
   chatNote: `지금 대화 창은 임시 화면입니다. 대화는 이 PC의 앱 설정 폴더에 최근 ${AGENT_CHAT_CONVERSATION_MAX}개까지 저장되며, 대화 창의 「목록」에서 다시 열 수 있습니다.`,
-  providerLabel: { anthropic: 'Claude', 'openai-compatible': 'OpenAI 호환' } as Record<AgentChatProviderKind, string>,
+  presetLabel: {
+    claude: 'Claude',
+    openai: 'OpenAI',
+    gemini: 'Gemini',
+    'openai-compatible': 'OpenAI 호환',
+    custom: '커스텀',
+  } as Record<AgentChatPresetId, string>,
+  presetNote: {
+    claude: '',
+    openai: 'OpenAI의 Responses 형식으로 호출합니다.',
+    gemini: 'Gemini의 전용 형식으로 호출합니다.',
+    'openai-compatible': 'Chat Completions 형식을 받는 서비스나 로컬 서버의 주소를 입력합니다.',
+    custom: '요청 형식과 주소를 직접 정합니다. 프록시나 게이트웨이에 씁니다.',
+  } as Record<AgentChatPresetId, string>,
+  formatLabel: {
+    anthropic: 'Claude(Messages)',
+    'openai-responses': 'OpenAI(Responses)',
+    gemini: 'Gemini(generateContent)',
+    'openai-compatible': 'OpenAI 호환(Chat Completions)',
+  } as Record<AgentChatProviderKind, string>,
+  openaiHint:
+    '이 주소는 OpenAI입니다. OpenAI의 최신 모델은 이 형식에서 도구 호출을 받지 않을 수 있습니다. 종류를 「OpenAI」로 바꾸면 Responses 형식으로 호출합니다(키는 다시 입력해야 합니다).',
   failure: {
     'invalid-name': '이름을 입력해 주세요.',
     'invalid-provider': '종류를 선택해 주세요.',
@@ -116,13 +145,17 @@ export const AGENT_CHAT_SECTION_TEXT = {
 
 const T = AGENT_CHAT_SECTION_TEXT;
 const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
-const DATALIST_ID = 'agent-chat-claude-models';
+const DATALIST_ID = 'agent-chat-preset-models';
+const OPENAI_HOST = 'https://api.openai.com';
 const LABEL = 'block text-xs text-muted';
 const INPUT = 'mt-0.5 w-full gray-input text-sm';
 
 interface Draft {
   id?: string;
   name: string;
+  /** 고른 종류(프리셋) */
+  preset: AgentChatPresetId;
+  /** 요청 형식 */
   provider: AgentChatProviderKind;
   baseUrl: string;
   model: string;
@@ -141,11 +174,13 @@ function cloneOptions(o: AgentChatProfileOptions): AgentChatProfileOptions {
 }
 
 function newDraft(): Draft {
+  const preset = agentChatPreset('claude');
   return {
-    name: T.providerLabel.anthropic,
-    provider: 'anthropic',
-    baseUrl: AGENT_CHAT_DEFAULT_BASE_URL.anthropic,
-    model: AGENT_CHAT_DEFAULT_MODEL.anthropic,
+    name: T.presetLabel.claude,
+    preset: preset.id,
+    provider: preset.provider,
+    baseUrl: preset.baseUrl,
+    model: agentChatPresetDefaultModel(preset.id),
     apiKey: '',
     options: cloneOptions(AGENT_CHAT_DEFAULT_OPTIONS),
   };
@@ -155,12 +190,18 @@ function draftOf(p: AgentChatProfile): Draft {
   return {
     id: p.id,
     name: p.name,
+    preset: presetOf(p),
     provider: p.provider,
     baseUrl: p.baseUrl,
     model: p.model,
     apiKey: '',
     options: cloneOptions(p.options ?? AGENT_CHAT_DEFAULT_OPTIONS),
   };
+}
+
+/** 프로필의 종류 — 값이 없으면(옛 상태) 형식·주소로 추정한다 */
+function presetOf(p: Pick<AgentChatProfile, 'preset' | 'provider' | 'baseUrl'>): AgentChatPresetId {
+  return resolveAgentChatPreset(p.preset, p.provider, p.baseUrl);
 }
 
 /** 숫자 칸 — 빈 글은 null(모델 기본). 숫자가 아니면 그대로 두지 않고 null. */
@@ -287,12 +328,36 @@ const ConfigAgentChatSection = () => {
     if (draft) setDraft({ ...draft, options: { ...draft.options, price: { ...draft.options.price, [key]: value } } });
   };
 
-  const onProvider = (provider: AgentChatProviderKind) => {
+  const onPreset = (id: AgentChatPresetId) => {
+    if (!draft || draft.preset === id) return;
+    const prev = agentChatPreset(draft.preset);
+    const next = agentChatPreset(id);
+    // 「커스텀」으로 가면 지금 형식·주소를 그대로 들고 간다(같은 형식에 주소만 바꾸려는 경우). 그 밖에는 프리셋의 형식.
+    const provider = id === 'custom' ? draft.provider : next.provider;
+    // 주소: 정해진 프리셋이면 그 주소, 「커스텀」이면 그대로, 직접 입력 프리셋이면 앞 프리셋의 정해진 주소는 비운다
+    const baseUrl = next.fixedUrl ? next.baseUrl : id === 'custom' || !prev.fixedUrl ? draft.baseUrl : next.baseUrl;
+    // 모델: 형식이 바뀌면 새 종류의 기본 모델(없으면 비움), 형식이 그대로면 둔다(비어 있으면 기본 모델)
+    const model =
+      provider !== draft.provider ? agentChatPresetDefaultModel(id) : draft.model || agentChatPresetDefaultModel(id);
+    // 이름은 앞 종류의 기본값일 때만 새 기본값으로 바꾼다(직접 입력한 값은 둔다)
+    const wasDefaultName = draft.name === T.presetLabel[prev.id];
+    modelsSeq.current += 1;
+    setModels({ state: 'idle' });
+    setDraft({
+      ...draft,
+      preset: id,
+      provider,
+      baseUrl,
+      model,
+      name: wasDefaultName ? T.presetLabel[id] : draft.name,
+    });
+  };
+
+  /** 요청 형식(「커스텀」에서만 고른다) — 주소·모델이 앞 형식의 기본값(또는 빈 값)일 때만 새 형식의 기본값으로 */
+  const onFormat = (provider: AgentChatProviderKind) => {
     if (!draft || draft.provider === provider) return;
-    // 종류를 바꾸면 주소·모델·이름이 옛 종류의 기본값일 때만 새 기본값으로 바꾼다(직접 입력한 값은 둔다)
-    const wasDefaultUrl = draft.baseUrl === AGENT_CHAT_DEFAULT_BASE_URL[draft.provider];
-    const wasDefaultModel = draft.model === AGENT_CHAT_DEFAULT_MODEL[draft.provider];
-    const wasDefaultName = draft.name === T.providerLabel[draft.provider];
+    const wasDefaultUrl = !draft.baseUrl || draft.baseUrl === AGENT_CHAT_DEFAULT_BASE_URL[draft.provider];
+    const wasDefaultModel = !draft.model || draft.model === AGENT_CHAT_DEFAULT_MODEL[draft.provider];
     modelsSeq.current += 1;
     setModels({ state: 'idle' });
     setDraft({
@@ -300,7 +365,6 @@ const ConfigAgentChatSection = () => {
       provider,
       baseUrl: wasDefaultUrl ? AGENT_CHAT_DEFAULT_BASE_URL[provider] : draft.baseUrl,
       model: wasDefaultModel ? AGENT_CHAT_DEFAULT_MODEL[provider] : draft.model,
-      name: wasDefaultName ? T.providerLabel[provider] : draft.name,
     });
   };
 
@@ -328,6 +392,7 @@ const ConfigAgentChatSection = () => {
         ...(draft.id ? { id: draft.id } : {}),
         name: draft.name,
         provider: draft.provider,
+        preset: draft.preset,
         baseUrl: draft.baseUrl,
         model: draft.model,
         ...(draft.apiKey ? { apiKey: draft.apiKey } : {}),
@@ -353,6 +418,7 @@ const ConfigAgentChatSection = () => {
         id: editing.id,
         name: editing.name,
         provider: editing.provider,
+        preset: presetOf(editing),
         baseUrl: editing.baseUrl,
         model: editing.model,
         clearKey: true,
@@ -395,6 +461,8 @@ const ConfigAgentChatSection = () => {
   const renderAdvanced = (d: Draft) => {
     const o = d.options;
     const claude = d.provider === 'anthropic';
+    const responses = d.provider === 'openai-responses';
+    const chat = d.provider === 'openai-compatible';
     const known = resolveAgentChatPrice(d.model, AGENT_CHAT_DEFAULT_OPTIONS.price);
     return (
       <details className="rounded border line-color px-2 py-1" data-agent-chat-advanced="">
@@ -419,7 +487,7 @@ const ConfigAgentChatSection = () => {
               onChange={(e) => setOption('effort', e.target.value as AgentChatEffort)}
               data-agent-chat-option="effort"
             >
-              {AGENT_CHAT_EFFORTS.filter((v) => claude || (v !== 'xhigh' && v !== 'max')).map((v) => (
+              {AGENT_CHAT_EFFORTS.filter((v) => claude || responses || (v !== 'xhigh' && v !== 'max')).map((v) => (
                 <option key={v} value={v}>
                   {v === 'default' ? T.effortDefault : v}
                 </option>
@@ -448,13 +516,13 @@ const ConfigAgentChatSection = () => {
               step={256}
               onChange={(v) => setOption('maxTokens', v)}
             />
-            {/* 지금 Claude 모델은 기본값이 아닌 온도·Top-P 를 거절한다 — OpenAI 호환에서만 보인다 */}
+            {/* 지금 Claude 모델은 기본값이 아닌 온도·Top-P 를 거절한다 — OpenAI 계열 형식에서만 보인다 */}
             {!claude && (
               <NumberField label={T.temperature} name="temperature" value={o.temperature} min={0} max={2} step={0.1} onChange={(v) => setOption('temperature', v)} />
             )}
             {!claude && <NumberField label={T.topP} name="topP" value={o.topP} min={0} max={1} step={0.05} onChange={(v) => setOption('topP', v)} />}
           </div>
-          {!claude && (
+          {chat && (
             <div className="grid grid-cols-2 gap-2">
               <NumberField
                 label={T.frequencyPenalty}
@@ -504,7 +572,10 @@ const ConfigAgentChatSection = () => {
     );
   };
 
-  const renderForm = (d: Draft) => (
+  const renderForm = (d: Draft) => {
+    const preset = agentChatPreset(d.preset);
+    const openaiByChat = d.provider === 'openai-compatible' && (normalizeAgentChatBaseUrl(d.baseUrl) ?? '').startsWith(OPENAI_HOST);
+    return (
     <div className="space-y-2 rounded border line-color p-2" data-agent-chat-form="">
       <label className={LABEL}>
         {T.name}
@@ -514,24 +585,55 @@ const ConfigAgentChatSection = () => {
         {T.provider}
         <select
           className="mt-0.5 block app-select text-sm"
-          value={d.provider}
-          onChange={(e) => onProvider(e.target.value as AgentChatProviderKind)}
+          value={d.preset}
+          onChange={(e) => onPreset(e.target.value as AgentChatPresetId)}
           data-agent-chat-provider
         >
-          <option value="anthropic">{T.providerLabel.anthropic}</option>
-          <option value="openai-compatible">{T.providerLabel['openai-compatible']}</option>
+          {AGENT_CHAT_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {T.presetLabel[p.id]}
+            </option>
+          ))}
         </select>
       </label>
+      {T.presetNote[d.preset] && (
+        <p className="text-xs text-faint" data-agent-chat-preset-note="">
+          {T.presetNote[d.preset]}
+        </p>
+      )}
+      {preset.providers.length > 1 && (
+        <label className={LABEL}>
+          {T.format}
+          <select
+            className="mt-0.5 block app-select text-sm"
+            value={d.provider}
+            onChange={(e) => onFormat(e.target.value as AgentChatProviderKind)}
+            data-agent-chat-format
+          >
+            {preset.providers.map((k) => (
+              <option key={k} value={k}>
+                {T.formatLabel[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className={LABEL}>
         {T.baseUrl}
         <input
-          className={INPUT + ' font-mono'}
+          className={INPUT + ' font-mono' + (preset.fixedUrl ? ' opacity-60' : '')}
           value={d.baseUrl}
           spellCheck={false}
+          readOnly={preset.fixedUrl}
           onChange={(e) => setDraft({ ...d, baseUrl: e.target.value })}
           data-agent-chat-url
         />
       </label>
+      {openaiByChat && (
+        <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-openai-hint="">
+          {T.openaiHint}
+        </p>
+      )}
       <label className={LABEL}>
         {T.key}
         <input
@@ -559,7 +661,7 @@ const ConfigAgentChatSection = () => {
               className="min-w-0 flex-1 gray-input text-sm font-mono"
               value={d.model}
               spellCheck={false}
-              list={d.provider === 'anthropic' ? DATALIST_ID : undefined}
+              list={preset.models.length ? DATALIST_ID : undefined}
               onChange={(e) => setDraft({ ...d, model: e.target.value })}
               data-agent-chat-model
             />
@@ -575,7 +677,7 @@ const ConfigAgentChatSection = () => {
           </div>
         </label>
         <datalist id={DATALIST_ID}>
-          {AGENT_CHAT_CLAUDE_MODELS.map((m) => (
+          {preset.models.map((m) => (
             <option key={m} value={m} />
           ))}
         </datalist>
@@ -640,7 +742,8 @@ const ConfigAgentChatSection = () => {
         )}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div data-agent-chat-section="">
@@ -671,7 +774,7 @@ const ConfigAgentChatSection = () => {
                     <span className="min-w-0 truncate">
                       {p.name}
                       <span className="ml-2 text-xs text-muted">
-                        {T.providerLabel[p.provider]} · {p.model} · {p.hasKey ? T.keyOn : T.keyOff}
+                        {T.presetLabel[presetOf(p)]} · {p.model} · {p.hasKey ? T.keyOn : T.keyOff}
                       </span>
                     </span>
                   </label>

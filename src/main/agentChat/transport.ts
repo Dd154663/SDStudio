@@ -1,6 +1,7 @@
 // AI 에이전트 앱 안 대화 — 전송 다리(AgentChatRequest·AgentChatModelsRequest → AgentChatResponse).
 //
 // - 주소는 종류·주소로만 계산한다(agentChatEndpoint·agentChatModelsEndpoint). 렌더러는 주소를 주지 않는다.
+//   Gemini 는 주소에 모델 이름이 들어간다 — 그것도 저장된 프로필의 모델에서만 얻는다(이름 검사는 agentChatModelPathName).
 // - 헤더 = content-type + 허용 목록 헤더 + 다리가 붙이는 인증 헤더(키가 없으면 붙이지 않음).
 // - 모델 목록의 등록된 키는 그 프로필의 종류·주소와 요청의 것이 같을 때만 싣는다(다른 주소로 새지 않게).
 // - 스트리밍(stream: true + 2xx + text/event-stream)은 받는 대로 emit 으로 넘기고 body 는 빈 글.
@@ -45,6 +46,7 @@ export const AGENT_CHAT_TEXT = {
   timeout: '응답이 제한 시간 안에 오지 않았습니다.',
   redirect: '주소가 다른 곳으로 넘깁니다. 프로필의 주소를 확인해 주세요(다른 주소로는 따라가지 않습니다).',
   network: '제공자에 연결하지 못했습니다.',
+  invalidModel: '모델 이름을 주소에 쓸 수 없습니다. 프로필의 모델 이름을 확인해 주세요(영문, 숫자, 마침표, 밑줄, 하이픈만).',
 } as const;
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -54,7 +56,7 @@ export type AgentChatEmit = (chunk: AgentChatStreamChunk) => void;
 
 export interface AgentChatTransportDeps {
   fetch: FetchLike;
-  getProfile(id: string): { provider: AgentChatProviderKind; baseUrl: string } | null;
+  getProfile(id: string): { provider: AgentChatProviderKind; baseUrl: string; model?: string } | null;
   /** 복호화한 키(없으면 undefined). 이 모듈 안에서만 쓴다. */
   getKey(id: string): string | undefined;
   log?: { warn: (...a: any[]) => void };
@@ -179,14 +181,17 @@ export class AgentChatTransport {
     };
     const auth = agentChatAuthHeader(profile.provider, key);
     if (auth) headers[auth[0]] = auth[1];
+    const streamEmit = req.stream === true ? emit : undefined;
+    const url = agentChatEndpoint(profile.provider, profile.baseUrl, { model: profile.model, stream: !!streamEmit });
+    if (url === null) return fail('invalid-request', AGENT_CHAT_TEXT.invalidModel);
     return this.send({
       requestId,
       owner,
-      url: agentChatEndpoint(profile.provider, profile.baseUrl),
+      url,
       init: { method: 'POST', headers, body },
       timeoutMs: clampAgentChatTimeout(req.timeoutMs),
       key,
-      emit: req.stream === true ? emit : undefined,
+      emit: streamEmit,
     });
   }
 

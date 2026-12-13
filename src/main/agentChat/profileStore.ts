@@ -1,8 +1,9 @@
 // AI 에이전트 앱 안 대화 — 프로필 저장소의 순수 로직(검증·상태 전이·파일 형식). electron 없이 테스트한다.
 //
 // 파일: userData/agent-chat.json(데이터 루트 밖 — 백업·동기화·내보내기에 걸리지 않는다).
-//   { version: 1, activeId, profiles: [{ id, name, provider, baseUrl, model, options, key?: <암호문 base64> }] }
+//   { version: 1, activeId, profiles: [{ id, name, provider, preset, baseUrl, model, options, key?: <암호문 base64> }] }
 //   options 는 나중에 더한 칸(평문, 비밀 아님) — 없는 옛 파일은 기본값으로 읽는다.
+//   preset(고른 종류)도 나중에 더한 칸 — 없거나 형식·주소와 맞지 않으면 형식·주소로 추정한다(version 은 1 그대로).
 //   instructions(지시문, 전역)도 나중에 더한 칸 — 없는 옛 파일은 기본값으로 읽는다(version 은 1 그대로).
 // 키 평문은 이 파일에도 렌더러 상태에도 들어가지 않는다. 키 자체는 keyVault 가 쥔다.
 
@@ -24,6 +25,7 @@ import {
   normalizeAgentChatInstructions,
   normalizeAgentChatOptions,
 } from '../../shared/agentChat';
+import { AgentChatPresetId, resolveAgentChatPreset } from '../../shared/agentChatPresets';
 
 export const AGENT_CHAT_FILE = 'agent-chat.json';
 export const AGENT_CHAT_FILE_VERSION = 1;
@@ -34,6 +36,8 @@ export interface AgentChatProfileRecord {
   id: string;
   name: string;
   provider: AgentChatProviderKind;
+  /** 고른 종류(늘 형식·주소와 맞는 값) */
+  preset: AgentChatPresetId;
   baseUrl: string;
   model: string;
   /** 호출 상세 설정(늘 정규화된 값) */
@@ -109,6 +113,7 @@ export function applySaveProfile(
   const apiKey = cleanKey(src.apiKey);
   if (apiKey === null) return { ok: false, reason: 'invalid-key' };
   const clearKey = src.clearKey === true;
+  const preset = resolveAgentChatPreset(src.preset, provider, baseUrl);
 
   const hasId = src.id !== undefined && src.id !== null && src.id !== '';
   if (hasId) {
@@ -118,7 +123,7 @@ export function applySaveProfile(
     const before = data.profiles[index];
     // options 생략 = 그대로, 주면 정규화해서 통째로 바꾼다.
     const options = src.options === undefined ? before.options : normalizeAgentChatOptions(src.options);
-    const after: AgentChatProfileRecord = { id: before.id, name, provider, baseUrl, model, options };
+    const after: AgentChatProfileRecord = { id: before.id, name, provider, preset, baseUrl, model, options };
     let keyAction: AgentChatKeyAction = { kind: 'keep' };
     let keyCleared = false;
     if (apiKey) {
@@ -141,6 +146,7 @@ export function applySaveProfile(
     id,
     name,
     provider,
+    preset,
     baseUrl,
     model,
     options: normalizeAgentChatOptions(src.options),
@@ -188,6 +194,7 @@ export function toAgentChatState(
       id: p.id,
       name: p.name,
       provider: p.provider,
+      preset: resolveAgentChatPreset(p.preset, p.provider, p.baseUrl),
       baseUrl: p.baseUrl,
       model: p.model,
       hasKey: hasKey(p.id),
@@ -252,7 +259,15 @@ export function decodeAgentChatFile(text: string): DecodedAgentChatFile {
       continue;
     }
     seen.add(id);
-    profiles.push({ id, name, provider: raw.provider, baseUrl, model, options: normalizeAgentChatOptions(raw.options) });
+    profiles.push({
+      id,
+      name,
+      provider: raw.provider,
+      preset: resolveAgentChatPreset(raw.preset, raw.provider, baseUrl),
+      baseUrl,
+      model,
+      options: normalizeAgentChatOptions(raw.options),
+    });
     if (raw.key !== undefined) {
       if (typeof raw.key === 'string' && raw.key && BASE64_RE.test(raw.key)) keys[id] = raw.key;
       else corrupted = true;
@@ -275,6 +290,7 @@ export function encodeAgentChatFile(data: AgentChatStoreData, keys: Record<strin
       id: p.id,
       name: p.name,
       provider: p.provider,
+      preset: resolveAgentChatPreset(p.preset, p.provider, p.baseUrl),
       baseUrl: p.baseUrl,
       model: p.model,
       options: normalizeAgentChatOptions(p.options),

@@ -48,6 +48,7 @@ const ONE: AgentChatState = {
       id: 'p1',
       name: 'Claude',
       provider: 'anthropic',
+      preset: 'claude',
       baseUrl: 'https://api.anthropic.com/v1',
       model: 'claude-opus-5-5',
       hasKey: true,
@@ -119,6 +120,7 @@ describe('환경설정 「API」 구획', () => {
     expect(mockBackend.agentChatSaveProfile).toHaveBeenCalledWith({
       name: 'Claude',
       provider: 'anthropic',
+      preset: 'claude',
       baseUrl: 'https://api.anthropic.com/v1',
       model: 'claude-opus-5-5',
       apiKey: SECRET,
@@ -218,6 +220,152 @@ describe('환경설정 「API」 구획', () => {
     expect(q('[data-agent-chat-option="cacheTtl"]')).toBeNull();
     expect(q('[data-agent-chat-option="thinking"]')).toBeNull();
     expect(q('[data-agent-chat-option="frequencyPenalty"]')).not.toBeNull();
+  });
+
+  test('종류를 OpenAI 로 바꾸면 Responses 형식·정해진 주소·기본 모델이 채워지고 저장 요청에 실린다', async () => {
+    mockBackend.agentChatState = jest.fn(async () => EMPTY);
+    mockBackend.agentChatSaveProfile = jest.fn(async () => ({ ok: true, state: EMPTY, profileId: 'p2', keyCleared: false }));
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    await act(async () => Simulate.click(q('[data-agent-chat-add]')!));
+    const preset = q('[data-agent-chat-provider]') as HTMLSelectElement;
+    expect(Array.from(preset.options).map((o) => o.value)).toEqual(['claude', 'openai', 'gemini', 'openai-compatible', 'custom']);
+    // Claude: 주소는 정해져 있어 고치지 않는다
+    expect((q('[data-agent-chat-url]') as HTMLInputElement).readOnly).toBe(true);
+
+    await act(async () => Simulate.change(preset, { target: { value: 'openai' } } as any));
+    const url = q('[data-agent-chat-url]') as HTMLInputElement;
+    expect(url.value).toBe('https://api.openai.com/v1');
+    expect(url.readOnly).toBe(true);
+    expect((q('[data-agent-chat-model]') as HTMLInputElement).value).toBe('gpt-6.3-astra');
+    expect((q('[data-agent-chat-name]') as HTMLInputElement).value).toBe('OpenAI');
+    expect(q('[data-agent-chat-preset-note]')!.textContent).toBe(AGENT_CHAT_SECTION_TEXT.presetNote.openai);
+    expect(q('[data-agent-chat-format]')).toBeNull();
+    // Responses 형식: 추론 강도는 xhigh·max 까지, 온도는 있고 벌점 칸과 Claude 전용 칸은 없다
+    const effort = q('[data-agent-chat-option="effort"]') as HTMLSelectElement;
+    expect(Array.from(effort.options).map((o) => o.value)).toEqual(['default', 'low', 'medium', 'high', 'xhigh', 'max']);
+    expect(q('[data-agent-chat-option="temperature"]')).not.toBeNull();
+    expect(q('[data-agent-chat-option="frequencyPenalty"]')).toBeNull();
+    expect(q('[data-agent-chat-option="cacheTtl"]')).toBeNull();
+    expect(q('[data-agent-chat-option="thinking"]')).toBeNull();
+
+    await act(async () => Simulate.change(q('[data-agent-chat-key]')!, { target: { value: SECRET } } as any));
+    await act(async () => Simulate.click(q('[data-agent-chat-save]')!));
+    await flush();
+    expect(mockBackend.agentChatSaveProfile).toHaveBeenCalledWith({
+      name: 'OpenAI',
+      provider: 'openai-responses',
+      preset: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-6.3-astra',
+      apiKey: SECRET,
+      options: AGENT_CHAT_DEFAULT_OPTIONS,
+    });
+  });
+
+  test('종류를 Gemini 로 바꾸면 전용 형식·정해진 주소·기본 모델이 채워지고, 추론 강도는 high 까지만 보인다', async () => {
+    mockBackend.agentChatState = jest.fn(async () => EMPTY);
+    mockBackend.agentChatSaveProfile = jest.fn(async () => ({ ok: true, state: EMPTY, profileId: 'p3', keyCleared: false }));
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    await act(async () => Simulate.click(q('[data-agent-chat-add]')!));
+    await act(async () => Simulate.change(q('[data-agent-chat-provider]')!, { target: { value: 'gemini' } } as any));
+    const url = q('[data-agent-chat-url]') as HTMLInputElement;
+    expect(url.value).toBe('https://generativelanguage.googleapis.com/v1beta');
+    expect(url.readOnly).toBe(true);
+    expect((q('[data-agent-chat-model]') as HTMLInputElement).value).toBe('gemini-4-hydrogen');
+    expect((q('[data-agent-chat-name]') as HTMLInputElement).value).toBe('Gemini');
+    const effort = q('[data-agent-chat-option="effort"]') as HTMLSelectElement;
+    expect(Array.from(effort.options).map((o) => o.value)).toEqual(['default', 'low', 'medium', 'high']);
+    expect(q('[data-agent-chat-option="temperature"]')).not.toBeNull();
+    expect(q('[data-agent-chat-option="frequencyPenalty"]')).toBeNull();
+    expect(q('[data-agent-chat-option="cacheTtl"]')).toBeNull();
+
+    await act(async () => Simulate.change(q('[data-agent-chat-key]')!, { target: { value: SECRET } } as any));
+    await act(async () => Simulate.click(q('[data-agent-chat-save]')!));
+    await flush();
+    expect(mockBackend.agentChatSaveProfile).toHaveBeenCalledWith({
+      name: 'Gemini',
+      provider: 'gemini',
+      preset: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      model: 'gemini-4-hydrogen',
+      apiKey: SECRET,
+      options: AGENT_CHAT_DEFAULT_OPTIONS,
+    });
+  });
+
+  test('「OpenAI 호환」은 주소를 직접 입력하고, 「커스텀」은 요청 형식까지 직접 고른다', async () => {
+    mockBackend.agentChatState = jest.fn(async () => EMPTY);
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    await act(async () => Simulate.click(q('[data-agent-chat-add]')!));
+    const preset = () => q('[data-agent-chat-provider]') as HTMLSelectElement;
+    const url = () => q('[data-agent-chat-url]') as HTMLInputElement;
+    const model = () => q('[data-agent-chat-model]') as HTMLInputElement;
+
+    // Claude → OpenAI 호환: 형식이 바뀌므로 Claude 의 주소·모델은 비운다
+    await act(async () => Simulate.change(preset(), { target: { value: 'openai-compatible' } } as any));
+    expect(url().value).toBe('');
+    expect(url().readOnly).toBe(false);
+    expect(model().value).toBe('');
+    expect(q('[data-agent-chat-format]')).toBeNull();
+    expect(q('[data-agent-chat-option="frequencyPenalty"]')).not.toBeNull();
+
+    // Claude → 커스텀: 형식·주소·모델을 그대로 들고 가고, 주소를 고칠 수 있다
+    await act(async () => Simulate.change(preset(), { target: { value: 'claude' } } as any));
+    await act(async () => Simulate.change(preset(), { target: { value: 'custom' } } as any));
+    const format = () => q('[data-agent-chat-format]') as HTMLSelectElement;
+    expect(format().value).toBe('anthropic');
+    expect(Array.from(format().options).map((o) => o.value)).toEqual([
+      'anthropic',
+      'openai-responses',
+      'gemini',
+      'openai-compatible',
+    ]);
+    expect(url().value).toBe('https://api.anthropic.com/v1');
+    expect(url().readOnly).toBe(false);
+    expect(model().value).toBe('claude-opus-5-5');
+    expect(q('[data-agent-chat-option="cacheTtl"]')).not.toBeNull();
+
+    // 형식을 바꾸면 주소·모델이 앞 형식의 기본값일 때만 새 형식의 기본값으로
+    await act(async () => Simulate.change(format(), { target: { value: 'openai-responses' } } as any));
+    expect(url().value).toBe('https://api.openai.com/v1');
+    expect(model().value).toBe('gpt-6.3-astra');
+    await act(async () => Simulate.change(url(), { target: { value: 'https://gw.example/v1' } } as any));
+    await act(async () => Simulate.change(format(), { target: { value: 'openai-compatible' } } as any));
+    expect(url().value).toBe('https://gw.example/v1');
+    expect(model().value).toBe('');
+  });
+
+  test('OpenAI 주소를 Chat Completions 형식으로 쓰는 옛 프로필에는 종류를 바꾸라는 안내가 보인다', async () => {
+    const OLD: AgentChatState = {
+      ...ONE,
+      profiles: [
+        {
+          id: 'p1',
+          name: '옛 OpenAI',
+          provider: 'openai-compatible',
+          preset: 'openai-compatible',
+          baseUrl: 'https://api.openai.com/v1',
+          model: 'gpt-x',
+          hasKey: true,
+          options: AGENT_CHAT_DEFAULT_OPTIONS,
+        },
+      ],
+    };
+    mockBackend.agentChatState = jest.fn(async () => OLD);
+    mockBackend.agentChatModels = jest.fn(async () => ({ ok: false, reason: 'network', message: 'x' }));
+    await act(async () => root.render(<ConfigAgentChatSection />));
+    await flush();
+    expect(q('[data-agent-chat-profile="p1"]')!.textContent).toContain(AGENT_CHAT_SECTION_TEXT.presetLabel['openai-compatible']);
+    const edit = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === AGENT_CHAT_SECTION_TEXT.edit)!;
+    await act(async () => Simulate.click(edit));
+    await flush();
+    expect(q('[data-agent-chat-openai-hint]')!.textContent).toBe(AGENT_CHAT_SECTION_TEXT.openaiHint);
+    // 주소를 다른 곳으로 바꾸면 안내는 사라진다
+    await act(async () => Simulate.change(q('[data-agent-chat-url]')!, { target: { value: 'http://127.0.0.1:11434/v1' } } as any));
+    expect(q('[data-agent-chat-openai-hint]')).toBeNull();
   });
 
   test('추가 본문이 JSON 객체가 아니면 저장하지 않고 알린다', async () => {

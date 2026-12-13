@@ -3,19 +3,26 @@
  * SDStudio 「앱 안 대화」 확인용 로컬 가짜 LLM 제공자 서버
  *
  * - Node 내장 모듈만 쓴다(http). npm 설치 불필요. 이 PC 안(127.0.0.1)에서만 연다. 실제 제공자와 통신하지 않는다.
- * - 두 형식을 흉내 낸다. 본문에 stream: true 가 있으면 조각(text/event-stream)으로, 없으면 한 번에:
+ * - 세 형식을 흉내 낸다. 본문에 stream: true 가 있으면 조각(text/event-stream)으로, 없으면 한 번에:
  *     POST /v1/messages          → Anthropic Messages 형식
  *     POST /v1/chat/completions  → OpenAI Chat Completions 형식
+ *     POST /v1/responses         → OpenAI Responses 형식(input 항목 배열, 출력은 추론 항목 뒤에 메시지 또는 function_call)
  *     GET  /v1/models            → 모델 목록(x-api-key·anthropic-version 헤더가 있으면 Anthropic 모양, 없으면 OpenAI 모양)
+ *   Gemini 형식은 본문의 stream 대신 경로로 가른다:
+ *     POST /v1beta/models/{model}:generateContent             → 한 번에
+ *     POST /v1beta/models/{model}:streamGenerateContent?alt=sse → 조각(data: 줄만, event: 줄·[DONE] 없음)
+ *     GET  /v1beta/models        → Gemini 모양 모델 목록(pageSize 무시)
+ *     요청 기록의 model 차례에 functionCall 이 있는데 첫 호출 부분에 thoughtSignature 가 없으면 400(기록을 그대로 되돌려 보내는지 확인)
  *   관리용: GET /__mock/state → 받은 요청 수
- * - 키는 없어도 되고, 있으면 `mock-` 으로 시작해야 한다(실제 키를 실수로 넣는 것을 막는다 — 401).
+ * - 키는 없어도 되고, 있으면 `mock-` 으로 시작해야 한다(실제 키를 실수로 넣는 것을 막는다 — 401). Gemini 는 x-goog-api-key 헤더.
  * - 사용자 메시지의 첫 낱말로 각본을 고른다:
  *     /tool <도구이름> [JSON 인자]  그 도구를 한 번 부르고, 결과를 받으면 받은 글의 앞부분을 답으로 돌려준다
  *     /two <도구1> <도구2>          한 응답에 도구 둘을 부른다
  *     /loop [도구이름]              결과를 받아도 계속 같은 도구를 부른다(반복 상한 확인, 기본 project_overview)
  *     /err <상태코드> [횟수]        그 상태 코드를 [횟수]번(기본 1) 돌려준 뒤 정상 답(재시도 확인)
- *     /refuse                       거절로 끝낸다(stop_reason refusal / finish_reason content_filter)
- *     /long                         길이 제한으로 끝낸다(max_tokens / length)
+ *     /refuse                       거절로 끝낸다(stop_reason refusal / finish_reason content_filter / incomplete content_filter / Gemini SAFETY)
+ *     /block                        Gemini 는 candidates 없이 promptFeedback.blockReason, 다른 형식은 /refuse 와 같다
+ *     /long                         길이 제한으로 끝낸다(max_tokens / length / incomplete max_output_tokens)
  *     /slow <초>                    그만큼 기다렸다 답한다(중지·시간 초과 확인)
  *     /cut                          (스트리밍일 때) 답을 절반쯤 보내다 한 번 끊는다 — 다시 시도하면 정상(끊김 뒤 재시도 확인)
  *     /story                        긴 글을 답한다(스트리밍으로 글이 흘러나오는지 확인)
@@ -48,8 +55,94 @@ function textOfContent(content) {
     .join('');
 }
 
+/** Responses 형식의 도구 결과 output(글 또는 파트 배열)을 글로: input_text 를 잇고, 그림이 있으면 [N image(s)] 를 붙인다 */
+function textOfResponsesOutput(output) {
+  if (typeof output === 'string') return output;
+  if (!Array.isArray(output)) return '';
+  const text = output.map((p) => (p && p.type === 'input_text' && typeof p.text === 'string' ? p.text : '')).join('');
+  const images = output.filter((p) => p && p.type === 'input_image').length;
+  return images ? `${text} [${images} image(s)]` : text;
+}
+
+/** Responses 형식(input 항목 배열)의 대화 읽기: 사용자 글은 role user 항목, 도구 결과는 function_call_output 항목 */
+function readResponsesConversation(body) {
+  const items = typeof body.input === 'string' ? [{ role: 'user', content: body.input }] : Array.isArray(body.input) ? body.input : [];
+  let lastUserText = '';
+  let firstUserText = '';
+  let resultsAfter = [];
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    if (it.type === 'function_call_output') {
+      resultsAfter.push(textOfResponsesOutput(it.output));
+    } else if (it.role === 'user') {
+      lastUserText = textOfContent(it.content);
+      if (!firstUserText) firstUserText = lastUserText;
+      resultsAfter = [];
+    }
+  }
+  return { lastUserText: lastUserText.trim(), firstUserText: firstUserText.trim(), resultsAfter };
+}
+
+/** Gemini functionResponse 를 글로: response.result 가 글이면 그것, 아니면 response 를 JSON 으로. 그림(inlineData)이 있으면 [N image(s)] */
+function textOfGeminiFunctionResponse(fr) {
+  const r = fr && fr.response;
+  const text = r && typeof r.result === 'string' ? r.result : JSON.stringify(r === undefined ? null : r);
+  const images = Array.isArray(fr && fr.parts) ? fr.parts.filter((p) => p && p.inlineData).length : 0;
+  return images ? `${text} [${images} image(s)]` : text;
+}
+
+/** Gemini 형식(contents 배열)의 대화 읽기: 사용자 글은 role user 의 text 부분, 도구 결과는 functionResponse 부분 */
+function readGeminiConversation(body) {
+  const contents = Array.isArray(body.contents) ? body.contents : [];
+  let lastUserText = '';
+  let firstUserText = '';
+  let resultsAfter = [];
+  for (const c of contents) {
+    if (!c || typeof c !== 'object' || c.role !== 'user') continue;
+    const parts = Array.isArray(c.parts) ? c.parts : [];
+    const responses = parts.filter((p) => p && p.functionResponse);
+    if (responses.length) {
+      for (const p of responses) resultsAfter.push(textOfGeminiFunctionResponse(p.functionResponse));
+      continue;
+    }
+    if (!parts.some((p) => p && typeof p.text === 'string')) continue;
+    lastUserText = textOfContent(parts);
+    if (!firstUserText) firstUserText = lastUserText;
+    resultsAfter = [];
+  }
+  return { lastUserText: lastUserText.trim(), firstUserText: firstUserText.trim(), resultsAfter };
+}
+
+/** Gemini 기록 검사: 실제 API 처럼 서명·결과 모양·호출과 결과 수를 본다. 문제가 있으면 400 오류 글, 없으면 null */
+function checkGeminiHistory(body) {
+  const contents = Array.isArray(body.contents) ? body.contents : [];
+  for (let i = 0; i < contents.length; i += 1) {
+    const c = contents[i];
+    if (!c || typeof c !== 'object') continue;
+    const parts = Array.isArray(c.parts) ? c.parts : [];
+    for (const p of parts) {
+      if (p && p.functionResponse) {
+        const r = p.functionResponse.response;
+        if (!r || typeof r !== 'object' || Array.isArray(r)) return 'functionResponse.response must be an object.';
+      }
+    }
+    if (c.role !== 'model') continue;
+    const calls = parts.filter((p) => p && p.functionCall);
+    if (!calls.length) continue;
+    if (!calls[0].thoughtSignature) return 'Function call is missing a thought_signature in functionCall parts.';
+    const next = contents[i + 1];
+    const answered = next && next.role === 'user' && Array.isArray(next.parts) ? next.parts.filter((p) => p && p.functionResponse).length : 0;
+    if (answered !== calls.length) {
+      return `Please ensure that the number of function response parts (${answered}) is equal to the number of function call parts (${calls.length}) of the function call turn.`;
+    }
+  }
+  return null;
+}
+
 /** 대화를 형식과 무관한 모양으로: 마지막 사용자 글, 그 뒤에 온 도구 결과 글들, 첫 사용자 글 */
 function readConversation(kind, body) {
+  if (kind === 'responses') return readResponsesConversation(body);
+  if (kind === 'gemini') return readGeminiConversation(body);
   const messages = Array.isArray(body.messages) ? body.messages : [];
   let lastUserText = '';
   let firstUserText = '';
@@ -118,6 +211,8 @@ function decide(conv) {
     return { text: `오류 ${status} 뒤에 정상으로 답했습니다.` };
   }
   if (head === '/refuse') return { text: '', stop: 'refusal' };
+  // Gemini 만 따로(입력 차단), 다른 형식에는 /refuse 와 같은 거절
+  if (head === '/block') return { text: '', stop: 'refusal', block: true };
   if (head === '/long') return { text: '길이 제한에 걸려 여기서 끊', stop: 'length' };
   if (head === '/cut') {
     const key = `cut:${conv.firstUserText}`;
@@ -171,6 +266,47 @@ function openaiBody(d, n) {
   };
 }
 
+const REFUSAL_TEXT = '가짜 제공자가 이 요청을 거절했습니다.';
+
+/** OpenAI Responses 형식의 응답 본문. 출력 항목은 추론(암호화) 하나 뒤에 메시지 또는 도구 호출 */
+function responsesBody(d, n, model) {
+  const output = [{ type: 'reasoning', id: `rs_mock_${n}`, summary: [], encrypted_content: `mock-encrypted-${n}` }];
+  if (d.stop === 'refusal') {
+    output.push({ type: 'message', id: `msg_mock_${n}`, role: 'assistant', status: 'incomplete', content: [{ type: 'refusal', refusal: REFUSAL_TEXT }] });
+  } else if (d.text) {
+    output.push({
+      type: 'message',
+      id: `msg_mock_${n}`,
+      role: 'assistant',
+      status: d.stop ? 'incomplete' : 'completed',
+      content: [{ type: 'output_text', text: d.text, annotations: [] }],
+    });
+  }
+  (d.calls || []).forEach((c, i) =>
+    output.push({ type: 'function_call', id: `fc_mock_${n}_${i}`, call_id: `call_mock_${n}_${i}`, name: c.name, arguments: JSON.stringify(c.args), status: 'completed' }),
+  );
+  // 사용량은 Anthropic 쪽과 같은 수(두 번째 요청부터 캐시 9000)
+  const cached = n > 1 ? 9000 : 0;
+  const input = 9120;
+  const out = 30;
+  return {
+    id: `resp_mock_${n}`,
+    object: 'response',
+    status: d.stop ? 'incomplete' : 'completed',
+    model: model || 'mock',
+    output,
+    usage: {
+      input_tokens: input,
+      input_tokens_details: { cached_tokens: cached },
+      output_tokens: out,
+      output_tokens_details: { reasoning_tokens: 0 },
+      total_tokens: input + out,
+    },
+    incomplete_details: d.stop === 'refusal' ? { reason: 'content_filter' } : d.stop === 'length' ? { reason: 'max_output_tokens' } : null,
+    error: null,
+  };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function pieces(text, size) {
@@ -187,6 +323,8 @@ async function streamReply(res, kind, d, n, body) {
   res.on('close', () => (closed = true));
   const textParts = d.text ? pieces(d.text, 7) : [];
   const cutAt = d.cut ? Math.max(1, Math.floor(textParts.length / 2)) : -1;
+  if (kind === 'responses') return streamResponses(res, d, n, body, textParts, cutAt, () => closed);
+  if (kind === 'gemini') return streamGemini(res, d, n, body.model, textParts, cutAt, () => closed);
   if (kind === 'anthropic') {
     const ev = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify({ type: name, ...data })}\n\n`);
     const full = anthropicBody(d, n);
@@ -247,6 +385,136 @@ async function streamReply(res, kind, d, n, body) {
   return res.end();
 }
 
+/** Responses 형식의 조각 답(이벤트마다 type 과 늘어나는 sequence_number). [DONE] 줄은 없다 */
+async function streamResponses(res, d, n, body, textParts, cutAt, isClosed) {
+  const full = responsesBody(d, n, body.model);
+  let seq = 0;
+  const ev = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify({ type: name, sequence_number: seq++, ...data })}\n\n`);
+  ev('response.created', { response: { ...full, status: 'in_progress', output: [], usage: null, incomplete_details: null } });
+  for (let i = 0; i < full.output.length; i += 1) {
+    const item = full.output[i];
+    if (item.type === 'reasoning') {
+      ev('response.output_item.added', { output_index: i, item: { type: 'reasoning', id: item.id, summary: [] } });
+      ev('response.output_item.done', { output_index: i, item });
+      continue;
+    }
+    if (item.type === 'message') {
+      const part = item.content[0];
+      ev('response.output_item.added', { output_index: i, item: { ...item, status: 'in_progress', content: [] } });
+      if (part.type === 'refusal') {
+        ev('response.content_part.added', { item_id: item.id, output_index: i, content_index: 0, part: { type: 'refusal', refusal: '' } });
+        ev('response.refusal.delta', { item_id: item.id, output_index: i, content_index: 0, delta: part.refusal });
+        ev('response.refusal.done', { item_id: item.id, output_index: i, content_index: 0, refusal: part.refusal });
+      } else {
+        ev('response.content_part.added', { item_id: item.id, output_index: i, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } });
+        for (let k = 0; k < textParts.length; k += 1) {
+          if (isClosed()) return;
+          if (k === cutAt) return res.destroy();
+          ev('response.output_text.delta', { item_id: item.id, output_index: i, content_index: 0, delta: textParts[k] });
+          await sleep(25);
+        }
+        ev('response.output_text.done', { item_id: item.id, output_index: i, content_index: 0, text: part.text });
+      }
+      ev('response.content_part.done', { item_id: item.id, output_index: i, content_index: 0, part });
+      ev('response.output_item.done', { output_index: i, item });
+      continue;
+    }
+    // function_call
+    ev('response.output_item.added', { output_index: i, item: { ...item, arguments: '', status: 'in_progress' } });
+    const args = item.arguments;
+    const half = Math.ceil(args.length / 2);
+    for (const delta of [args.slice(0, half), args.slice(half)]) {
+      if (delta) ev('response.function_call_arguments.delta', { item_id: item.id, output_index: i, delta });
+    }
+    ev('response.function_call_arguments.done', { item_id: item.id, output_index: i, arguments: args });
+    ev('response.output_item.done', { output_index: i, item });
+  }
+  ev(full.status === 'incomplete' ? 'response.incomplete' : 'response.completed', { response: full });
+  return res.end();
+}
+
+/** Gemini 사용량: promptTokenCount 는 캐시 몫을 포함한 합, 생각 토큰은 따로, total = prompt + candidates + thoughts. 캐시가 0 이면 칸을 뺀다(실제 API 처럼) */
+function geminiUsage(n, candidates, thoughts) {
+  const prompt = 9120;
+  const cached = n > 1 ? 9000 : 0;
+  const u = { promptTokenCount: prompt };
+  if (cached) u.cachedContentTokenCount = cached;
+  u.candidatesTokenCount = candidates;
+  u.thoughtsTokenCount = thoughts;
+  u.totalTokenCount = prompt + candidates + thoughts;
+  return u;
+}
+
+/** Gemini 의 각본 결과 → 부분(parts)과 끝 사유. 서명은 글이면 글 부분에, 도구면 첫 호출 부분에만 */
+function geminiParts(d, n) {
+  const sig = `sig-${n}`;
+  if (d.calls) {
+    const parts = d.calls.map((c, i) => ({ functionCall: { id: `fc-${n}-${i}`, name: c.name, args: c.args } }));
+    parts[0].thoughtSignature = sig;
+    return { parts, finish: 'STOP' };
+  }
+  return { parts: [{ text: d.text, thoughtSignature: sig }], finish: d.stop === 'length' ? 'MAX_TOKENS' : 'STOP' };
+}
+
+/** Gemini generateContent 응답 본문 */
+function geminiBody(d, n, model) {
+  const base = { usageMetadata: geminiUsage(n, 20, 10), modelVersion: model || 'mock', responseId: `mock-${n}` };
+  if (d.block) return { promptFeedback: { blockReason: 'PROHIBITED_CONTENT' }, ...base, usageMetadata: geminiUsage(n, 0, 0) };
+  if (d.stop === 'refusal') return { candidates: [{ finishReason: 'SAFETY', index: 0 }], ...base, usageMetadata: geminiUsage(n, 0, 0) };
+  const { parts, finish } = geminiParts(d, n);
+  return { candidates: [{ content: { role: 'model', parts }, finishReason: finish, index: 0 }], ...base };
+}
+
+/** Gemini streamGenerateContent?alt=sse 조각 답: data: 줄만. 글은 여러 조각 뒤 빈 글 + 서명 부분, 도구 호출은 쪼개지 않는다. 중간 조각의 usageMetadata 는 작은 값 */
+async function streamGemini(res, d, n, model, textParts, cutAt, isClosed) {
+  const meta = { modelVersion: model || 'mock', responseId: `mock-${n}` };
+  const chunk = (obj) => res.write(`data: ${JSON.stringify({ ...obj, ...meta })}\n\n`);
+  const cand = (parts, finish) => {
+    const c = { content: { role: 'model', parts }, index: 0 };
+    if (finish) c.finishReason = finish;
+    return c;
+  };
+  if (d.block || d.stop === 'refusal') {
+    chunk(geminiBody(d, n, model));
+    return res.end();
+  }
+  const { parts, finish } = geminiParts(d, n);
+  if (d.calls) {
+    for (let i = 0; i < parts.length; i += 1) {
+      if (isClosed()) return;
+      const lastOne = i === parts.length - 1;
+      chunk({ candidates: [cand([parts[i]], lastOne ? finish : undefined)], usageMetadata: lastOne ? geminiUsage(n, 20, 10) : geminiUsage(n, 5, 10) });
+      await sleep(25);
+    }
+    return res.end();
+  }
+  for (let k = 0; k < textParts.length; k += 1) {
+    if (isClosed()) return;
+    if (k === cutAt) return res.destroy();
+    chunk({ candidates: [cand([{ text: textParts[k] }])], usageMetadata: geminiUsage(n, Math.min(k + 1, 19), 10) });
+    await sleep(25);
+  }
+  chunk({ candidates: [cand([{ text: '', thoughtSignature: parts[0].thoughtSignature }], finish)], usageMetadata: geminiUsage(n, 20, 10) });
+  return res.end();
+}
+
+function geminiModelsBody() {
+  const gen = ['generateContent', 'countTokens'];
+  return {
+    models: [
+      { name: 'models/gemini-mock-pro', displayName: 'Gemini Mock Pro', supportedGenerationMethods: gen, inputTokenLimit: 1000000, outputTokenLimit: 64000 },
+      { name: 'models/gemini-mock-flash', displayName: 'Gemini Mock Flash', supportedGenerationMethods: gen, inputTokenLimit: 1000000, outputTokenLimit: 64000 },
+      { name: 'models/embedding-mock', displayName: 'Embedding Mock', supportedGenerationMethods: ['embedContent'] },
+    ],
+  };
+}
+
+const GOOGLE_STATUS = { 400: 'INVALID_ARGUMENT', 401: 'UNAUTHENTICATED', 403: 'PERMISSION_DENIED', 404: 'NOT_FOUND', 429: 'RESOURCE_EXHAUSTED', 500: 'INTERNAL', 503: 'UNAVAILABLE' };
+
+function geminiErrorBody(status, message) {
+  return { error: { code: status, message: message || `가짜 오류 ${status}`, status: GOOGLE_STATUS[status] || 'UNKNOWN' } };
+}
+
 function modelsBody(anthropicShape) {
   const day = 86400000;
   const now = Date.UTC(2026, 11, 1);
@@ -268,6 +536,7 @@ function modelsBody(anthropicShape) {
 }
 
 function errorBody(kind, status) {
+  if (kind === 'gemini') return geminiErrorBody(status);
   const message = `가짜 오류 ${status}`;
   return kind === 'anthropic'
     ? { type: 'error', error: { type: status === 429 ? 'rate_limit_error' : 'api_error', message } }
@@ -277,6 +546,8 @@ function errorBody(kind, status) {
 function keyOf(req) {
   const x = req.headers['x-api-key'];
   if (typeof x === 'string' && x) return x;
+  const g = req.headers['x-goog-api-key'];
+  if (typeof g === 'string' && g) return g;
   const a = req.headers.authorization;
   if (typeof a === 'string' && /^Bearer\s+/i.test(a)) return a.replace(/^Bearer\s+/i, '');
   return '';
@@ -302,7 +573,31 @@ function handle(req, res) {
     console.log(`[${stamp()}] GET /v1/models → 200 (${anthropicShape ? 'Anthropic' : 'OpenAI'} 모양)`);
     return send(res, 200, modelsBody(anthropicShape));
   }
-  const kind = url === '/v1/messages' ? 'anthropic' : url === '/v1/chat/completions' ? 'openai' : null;
+  if (req.method === 'GET' && url === '/v1beta/models') {
+    const k = keyOf(req);
+    if (k && !k.startsWith('mock-')) return send(res, 401, geminiErrorBody(401));
+    console.log(`[${stamp()}] GET /v1beta/models → 200 (Gemini 모양)`);
+    return send(res, 200, geminiModelsBody());
+  }
+  // Gemini: /v1beta/models/{model}:generateContent 또는 :streamGenerateContent (콜론이 %3A 로 올 수도 있다)
+  let decoded = url;
+  try {
+    decoded = decodeURIComponent(url);
+  } catch {
+    /* 그대로 */
+  }
+  const gm = /^\/v1beta\/models\/([^/:]+):(generateContent|streamGenerateContent)$/.exec(decoded);
+  const geminiModel = gm ? gm[1] : '';
+  const geminiStream = !!gm && gm[2] === 'streamGenerateContent';
+  const kind = gm
+    ? 'gemini'
+    : url === '/v1/messages'
+      ? 'anthropic'
+      : url === '/v1/chat/completions'
+        ? 'openai'
+        : url === '/v1/responses'
+          ? 'responses'
+          : null;
   if (req.method !== 'POST' || !kind) return send(res, 404, { error: { message: 'not found' } });
   const key = keyOf(req);
   if (key && !key.startsWith('mock-')) {
@@ -324,17 +619,27 @@ function handle(req, res) {
       return send(res, 400, errorBody(kind, 400));
     }
     const n = ++requestCount;
+    if (!body || typeof body !== 'object') body = {};
     const conv = readConversation(kind, body);
+    const tools = Array.isArray(body.tools) ? body.tools : [];
+    const toolCount =
+      kind === 'gemini' ? tools.reduce((s, t) => s + (t && Array.isArray(t.functionDeclarations) ? t.functionDeclarations.length : 0), 0) : tools.length;
+    const streaming = kind === 'gemini' ? geminiStream : body.stream === true;
+    const historyError = kind === 'gemini' ? checkGeminiHistory(body) : null;
+    if (historyError) {
+      console.log(`[${stamp()}] #${n} ${url} 도구 ${toolCount}개, 본문 ${size}바이트 → 400 (기록 검사: ${historyError})`);
+      return send(res, 400, geminiErrorBody(400, historyError));
+    }
     const d = decide(conv);
-    const toolCount = Array.isArray(body.tools) ? body.tools.length : 0;
-    const what = d.status ? `${d.status}` : d.calls ? `도구 ${d.calls.map((c) => c.name).join(', ')}` : d.stop ? `끝(${d.stop})` : '답';
-    const streaming = body.stream === true;
+    const what = d.status ? `${d.status}` : d.calls ? `도구 ${d.calls.map((c) => c.name).join(', ')}` : d.block ? '끝(block)' : d.stop ? `끝(${d.stop})` : '답';
     console.log(
       `[${stamp()}] #${n} ${url} 도구 ${toolCount}개, 본문 ${size}바이트${streaming ? ', 스트리밍' : ''}, 「${conv.lastUserText.slice(0, 40)}」 → ${what}`,
     );
     const reply = () => {
       if (d.status) return send(res, d.status, errorBody(kind, d.status), d.status === 429 ? { 'retry-after': '1' } : undefined);
-      if (streaming) return void streamReply(res, kind, d, n, body).catch(() => res.destroy());
+      if (streaming) return void streamReply(res, kind, d, n, kind === 'gemini' ? { model: geminiModel } : body).catch(() => res.destroy());
+      if (kind === 'gemini') return send(res, 200, geminiBody(d, n, geminiModel));
+      if (kind === 'responses') return send(res, 200, responsesBody(d, n, body.model));
       return send(res, 200, kind === 'anthropic' ? anthropicBody(d, n) : openaiBody(d, n));
     };
     if (d.delayMs) {
@@ -431,6 +736,190 @@ async function selftest(server) {
   ok(/data: \[DONE\]/.test(so.text) && /"finish_reason":"stop"/.test(so.text) && /"usage"/.test(so.text), 'OpenAI 호환 스트리밍(글·usage)');
   const sc = await raw('/v1/messages', { stream: true, messages: [{ role: 'user', content: '/cut' }] });
   ok(!/message_stop/.test(sc.text), '스트리밍 도중 끊김');
+  // OpenAI Responses: 글 답, 도구 호출 → 결과(글과 그림) → 답, 길이 제한, 오류, 스트리밍
+  const rk = { authorization: 'Bearer mock-r' };
+  const rq = (extra) => ({ model: 'mock', instructions: 's', store: false, include: ['reasoning.encrypted_content'], tools: [], ...extra });
+  const p1 = await post(port, '/v1/responses', rq({ input: [{ role: 'user', content: '안녕' }] }), rk);
+  const p1msg = p1.json.output.find((it) => it.type === 'message');
+  ok(
+    p1.status === 200 && p1.json.object === 'response' && p1.json.status === 'completed' && p1.json.output[0].type === 'reasoning' && p1msg.content[0].text === '가짜 제공자: 안녕',
+    'Responses 글 답',
+  );
+  ok(p1.json.usage.input_tokens_details.cached_tokens < p1.json.usage.input_tokens, 'Responses 사용량(캐시 < 입력)');
+  const t1 = await post(port, '/v1/responses', rq({ input: [{ role: 'user', content: [{ type: 'input_text', text: '/tool scene_read {"names":["A"]}' }] }] }), rk);
+  const fc = t1.json.output.find((it) => it.type === 'function_call');
+  ok(fc && fc.name === 'scene_read' && JSON.parse(fc.arguments).names[0] === 'A' && t1.json.status === 'completed', 'Responses 도구 호출과 인자');
+  const t2 = await post(
+    port,
+    '/v1/responses',
+    rq({
+      input: [
+        { role: 'user', content: '/tool scene_read {"names":["A"]}' },
+        ...t1.json.output,
+        { type: 'function_call_output', call_id: fc.call_id, output: [{ type: 'input_text', text: '{"ok":true}' }, { type: 'input_image', image_url: 'data:image/png;base64,AAAA' }] },
+      ],
+    }),
+    rk,
+  );
+  const t2msg = t2.json.output.find((it) => it.type === 'message');
+  ok(t2msg && /도구 결과 1건/.test(t2msg.content[0].text) && /\[1 image\(s\)\]/.test(t2msg.content[0].text), 'Responses 결과(글과 그림) 뒤 답');
+  const l1 = await post(port, '/v1/responses', rq({ input: [{ role: 'user', content: '/long' }] }), rk);
+  ok(l1.json.status === 'incomplete' && l1.json.incomplete_details.reason === 'max_output_tokens', 'Responses 길이 제한(incomplete)');
+  const f1 = await post(port, '/v1/responses', rq({ input: [{ role: 'user', content: '/refuse' }] }), rk);
+  ok(f1.json.status === 'incomplete' && f1.json.incomplete_details.reason === 'content_filter', 'Responses 거절(incomplete)');
+  const r1 = await post(port, '/v1/responses', rq({ input: [{ role: 'user', content: '/err 429 1 responses' }] }), rk);
+  const r2 = await post(port, '/v1/responses', rq({ input: [{ role: 'user', content: '/err 429 1 responses' }] }), rk);
+  ok(r1.status === 429 && r1.json.error.code === '429' && r2.status === 200, 'Responses 오류 한 번 뒤 정상');
+  const events = (text) =>
+    text
+      .split('\n\n')
+      .filter((b) => b.trim())
+      .map((b) => {
+        const name = (/^event: (.+)$/m.exec(b) || [])[1];
+        const data = JSON.parse((/^data: (.+)$/m.exec(b) || [])[1]);
+        return { name, data };
+      });
+  const rs = await raw('/v1/responses', rq({ stream: true, input: [{ role: 'user', content: '/story' }] }));
+  const evs = events(rs.text);
+  const last = evs[evs.length - 1];
+  const deltas = evs.filter((e) => e.name === 'response.output_text.delta').map((e) => e.data.delta).join('');
+  const fullText = last.data.response.output.find((it) => it.type === 'message').content[0].text;
+  ok(
+    /event-stream/.test(rs.type) &&
+      !/\[DONE\]/.test(rs.text) &&
+      evs[0].name === 'response.created' &&
+      last.name === 'response.completed' &&
+      evs.every((e, i) => e.data.type === e.name && e.data.sequence_number === i) &&
+      deltas === fullText &&
+      fullText.length > 100,
+    'Responses 스트리밍(글 조각 = 완성 글)',
+  );
+  const rst = await raw('/v1/responses', rq({ stream: true, input: [{ role: 'user', content: '/two a b' }] }));
+  const evt = events(rst.text);
+  const argDone = evt.filter((e) => e.name === 'response.function_call_arguments.done');
+  ok(argDone.length === 2 && evt[evt.length - 1].data.response.output.filter((it) => it.type === 'function_call').length === 2, 'Responses 스트리밍(도구 둘)');
+  const rsl = await raw('/v1/responses', rq({ stream: true, input: [{ role: 'user', content: '/long' }] }));
+  ok(events(rsl.text).pop().name === 'response.incomplete', 'Responses 스트리밍(길이 제한은 response.incomplete)');
+  // 끊김 횟수는 첫 사용자 글을 열쇠로 세므로 앞의 /cut 과 다른 글로
+  const rc1 = await raw('/v1/responses', rq({ stream: true, input: [{ role: 'user', content: '/cut responses' }] }));
+  const rc2 = await raw('/v1/responses', rq({ stream: true, input: [{ role: 'user', content: '/cut responses' }] }));
+  ok(/output_text\.delta/.test(rc1.text) && !/response\.completed/.test(rc1.text) && /response\.completed/.test(rc2.text), 'Responses 스트리밍 끊김 뒤 정상');
+  // Gemini: 글 답, 도구 호출 → 결과(글과 그림) → 답, 서명 검사, 끝 사유, 오류, 스트리밍, 모델 목록
+  const gk = { 'x-goog-api-key': 'mock-g' };
+  const gPath = '/v1beta/models/gemini-mock-pro:generateContent';
+  const gsPath = '/v1beta/models/gemini-mock-pro:streamGenerateContent?alt=sse';
+  const gq = (contents) => ({
+    systemInstruction: { parts: [{ text: 's' }] },
+    contents,
+    tools: [{ functionDeclarations: [{ name: 'scene_read', description: 'd', parametersJsonSchema: { type: 'object' } }] }],
+    generationConfig: { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: 'HIGH' } },
+  });
+  const gu = (text) => ({ role: 'user', parts: [{ text }] });
+  const g1 = await post(port, gPath, gq([gu('안녕')]), gk);
+  const g1c = g1.json.candidates[0];
+  ok(
+    g1.status === 200 && g1c.finishReason === 'STOP' && g1c.content.parts[0].text === '가짜 제공자: 안녕' && /^sig-/.test(g1c.content.parts[0].thoughtSignature) && g1.json.modelVersion === 'gemini-mock-pro',
+    'Gemini 글 답',
+  );
+  const gm1 = g1.json.usageMetadata;
+  ok(
+    (gm1.cachedContentTokenCount || 0) < gm1.promptTokenCount && gm1.totalTokenCount === gm1.promptTokenCount + gm1.candidatesTokenCount + gm1.thoughtsTokenCount,
+    'Gemini 사용량(캐시 < prompt, total = prompt + candidates + thoughts)',
+  );
+  const gt1 = await post(port, gPath, gq([gu('/tool scene_read {"names":["A"]}')]), gk);
+  const gtc = gt1.json.candidates[0].content;
+  const gfc = gtc.parts[0].functionCall;
+  ok(gt1.json.candidates[0].finishReason === 'STOP' && gfc.name === 'scene_read' && gfc.args.names[0] === 'A' && gtc.parts[0].thoughtSignature, 'Gemini 도구 호출과 인자');
+  const gResult = {
+    role: 'user',
+    parts: [
+      {
+        functionResponse: {
+          id: gfc.id,
+          name: gfc.name,
+          response: { result: '{"ok":true}' },
+          parts: [{ inlineData: { mimeType: 'image/png', data: 'AAAA', displayName: 'image_1.png' } }],
+        },
+      },
+    ],
+  };
+  const gt2 = await post(port, gPath, gq([gu('/tool scene_read {"names":["A"]}'), gtc, gResult]), gk);
+  const gt2text = gt2.json.candidates[0].content.parts[0].text;
+  ok(gt2.status === 200 && /도구 결과 1건/.test(gt2text) && /\{"ok":true\} \[1 image\(s\)\]/.test(gt2text), 'Gemini 결과(글과 그림) 뒤 답');
+  const unsigned = { role: 'model', parts: gtc.parts.map(({ thoughtSignature, ...rest }) => rest) };
+  const gt3 = await post(port, gPath, gq([gu('/tool scene_read {"names":["A"]}'), unsigned, gResult]), gk);
+  ok(gt3.status === 400 && gt3.json.error.status === 'INVALID_ARGUMENT' && /thought_signature/.test(gt3.json.error.message), 'Gemini 서명을 뗀 기록은 400');
+  const badResp = { role: 'user', parts: [{ functionResponse: { id: gfc.id, name: gfc.name, response: '글' } }] };
+  const gt4 = await post(port, gPath, gq([gu('/tool scene_read {"names":["A"]}'), gtc, badResp]), gk);
+  const gt5 = await post(port, gPath, gq([gu('/tool scene_read {"names":["A"]}'), gtc, gu('결과 없이 다음 글')]), gk);
+  ok(gt4.status === 400 && gt5.status === 400, 'Gemini 결과가 객체가 아니거나 호출과 결과 수가 다르면 400');
+  const gl = await post(port, gPath, gq([gu('/long')]), gk);
+  ok(gl.json.candidates[0].finishReason === 'MAX_TOKENS' && gl.json.candidates[0].content.parts[0].text, 'Gemini 길이 제한(MAX_TOKENS)');
+  const gf = await post(port, gPath, gq([gu('/refuse')]), gk);
+  ok(gf.json.candidates[0].finishReason === 'SAFETY' && !gf.json.candidates[0].content, 'Gemini 거절(SAFETY, content 없음)');
+  const gb = await post(port, gPath, gq([gu('/block')]), gk);
+  ok(!gb.json.candidates && gb.json.promptFeedback.blockReason === 'PROHIBITED_CONTENT' && gb.json.usageMetadata, 'Gemini 입력 차단(/block)');
+  const ob = await post(port, '/v1/chat/completions', { messages: [{ role: 'user', content: '/block' }] });
+  ok(ob.json.choices[0].finish_reason === 'content_filter', '다른 형식의 /block 은 /refuse 와 같음');
+  const ge1 = await post(port, gPath, gq([gu('/err 429 1 gemini')]), gk);
+  const ge2 = await post(port, gPath, gq([gu('/err 429 1 gemini')]), gk);
+  ok(ge1.status === 429 && ge1.json.error.code === 429 && ge1.json.error.status === 'RESOURCE_EXHAUSTED' && ge2.status === 200, 'Gemini 오류 한 번 뒤 정상');
+  const gkey = await post(port, gPath, gq([gu('x')]), { 'x-goog-api-key': 'AIza-not-mock' });
+  ok(gkey.status === 401 && gkey.json.error.status === 'UNAUTHENTICATED', 'Gemini mock- 이 아닌 키 거절');
+  const dataChunks = (text) =>
+    text
+      .split('\n\n')
+      .filter((b) => b.trim())
+      .map((b) => {
+        if (/^event:/m.test(b)) throw new Error('Gemini 조각에 event: 줄이 있음');
+        return JSON.parse(/^data: (.+)$/m.exec(b)[1]);
+      });
+  const gs = await raw(gsPath, gq([gu('/story')]));
+  const gsc = dataChunks(gs.text);
+  const gsLast = gsc[gsc.length - 1];
+  const gsText = gsc.map((c) => c.candidates[0].content.parts.map((p) => p.text || '').join('')).join('');
+  const gsSig = gsLast.candidates[0].content.parts[0];
+  ok(
+    /event-stream/.test(gs.type) &&
+      !/\[DONE\]/.test(gs.text) &&
+      gsc.length > 3 &&
+      gsc.slice(0, -1).every((c) => !c.candidates[0].finishReason && c.usageMetadata.candidatesTokenCount < gsLast.usageMetadata.candidatesTokenCount) &&
+      gsLast.candidates[0].finishReason === 'STOP' &&
+      gsLast.usageMetadata.totalTokenCount > 0 &&
+      gsSig.text === '' &&
+      /^sig-/.test(gsSig.thoughtSignature) &&
+      gsText.length > 100 &&
+      gsText === (await post(port, gPath, gq([gu('/story')]), gk)).json.candidates[0].content.parts[0].text,
+    'Gemini 스트리밍 글(조각 합 = 완성 글, 마지막에 빈 글 서명 부분)',
+  );
+  const gst = await raw(gsPath, gq([gu('/two a b')]));
+  const gstc = dataChunks(gst.text);
+  const gcalls = gstc.flatMap((c) => c.candidates[0].content.parts.filter((p) => p.functionCall));
+  ok(
+    gcalls.length === 2 &&
+      gcalls[0].thoughtSignature &&
+      !gcalls[1].thoughtSignature &&
+      gcalls[0].functionCall.name === 'a' &&
+      gcalls[1].functionCall.name === 'b' &&
+      gstc[gstc.length - 1].candidates[0].finishReason === 'STOP',
+    'Gemini 스트리밍 도구 둘(서명은 첫 호출에만)',
+  );
+  const gc1 = await raw(gsPath, gq([gu('/cut gemini')]));
+  const gc2 = await raw(gsPath, gq([gu('/cut gemini')]));
+  ok(/"text"/.test(gc1.text) && !/finishReason/.test(gc1.text) && /"finishReason":"STOP"/.test(gc2.text), 'Gemini 스트리밍 끊김 뒤 정상');
+  const gModels = await new Promise((resolve, reject) => {
+    http
+      .get({ host: HOST, port, path: '/v1beta/models?pageSize=1000', headers: gk }, (res) => {
+        const parts = [];
+        res.on('data', (c) => parts.push(c));
+        res.on('end', () => resolve(JSON.parse(Buffer.concat(parts).toString('utf8'))));
+      })
+      .on('error', reject);
+  });
+  ok(
+    gModels.models.length === 3 && gModels.models[0].name === 'models/gemini-mock-pro' && gModels.models[2].supportedGenerationMethods[0] === 'embedContent',
+    'Gemini 모델 목록',
+  );
   console.log('자체 점검 통과');
 }
 

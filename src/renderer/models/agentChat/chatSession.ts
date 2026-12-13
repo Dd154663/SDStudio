@@ -57,6 +57,9 @@ export const AGENT_CHAT_TITLE_LENGTH = 60;
 /** 다시 돌릴 수 있는 멈춤 — 화면이 「계속」 또는 「다시 시도」 단추를 보인다. */
 export type ChatResume = 'continue' | 'retry' | null;
 
+/** 대화 기록이 모델에 묶인 형식 — 대화 도중 모델이 바뀌면 새 대화로 시작한다 */
+const MODEL_BOUND_FORMATS: readonly AgentChatProviderKind[] = ['anthropic', 'openai-responses', 'gemini'];
+
 export const AGENT_CHAT_TEXT = {
   noProfile: 'API 프로필이 없습니다. 환경설정 「에이전트」 탭의 「API」에서 먼저 등록해 주세요.',
   providerChanged: '제공자 종류가 바뀌어 새 대화로 시작합니다.',
@@ -697,7 +700,9 @@ export class AgentChatSession {
       const mark = agentChatPromptMark(system, tools);
       runInAction(() => {
         const providerChanged = !!this.provider && this.provider !== p.provider;
-        const modelChanged = !providerChanged && p.provider === 'anthropic' && !!this.model && this.model !== p.model;
+        // 추론 기록이 그것을 만든 모델에 묶인 형식(Claude 의 추론 블록, Responses 의 암호화된 추론 항목)은 모델이 바뀌면 새 대화
+        const modelChanged =
+          !providerChanged && MODEL_BOUND_FORMATS.includes(p.provider) && !!this.model && this.model !== p.model;
         if ((providerChanged || modelChanged) && this.messages.length) {
           // 옛 대화는 저장된 채 목록에 남는다 — 여기서부터는 새 대화(새 id)
           this.entries = [];
