@@ -847,7 +847,7 @@ const ConfigAgentChatSection = () => {
               <div key={p.id}>{renderForm(draft)}</div>
             ) : (
               <div key={p.id} className="space-y-1" data-agent-chat-profile={p.id}>
-                <div className="flex flex-wrap items-center gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2 text-sm text-default">
                   <label className="flex min-w-0 flex-1 items-center gap-2 cursor-pointer">
                     <input
                       type="radio"
