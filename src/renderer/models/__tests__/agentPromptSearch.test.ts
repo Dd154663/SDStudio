@@ -440,6 +440,15 @@ describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
     expect(beyond.total).toBe(17);
   });
 
+  test('count_only: 같은 집계를 주고 찾은 자리의 글은 싣지 않는다', async () => {
+    makeSession();
+    const full = data(await search({ query: 'smile' }));
+    const counted = data(await search({ query: 'smile', count_only: true }));
+    expect(counted).not.toHaveProperty('items');
+    expect([counted.total, counted.matches, counted.summary]).toEqual([full.total, full.matches, full.summary]);
+    expect((await search({ query: 'smile', count_only: true, limit: 5 })).isError).toBe(true);
+  });
+
   test('결과가 상한을 넘으면 자르지 않고 limit을 줄이라는 오류', async () => {
     const { s } = makeSession();
     for (let i = 0; i < 100; i++) {

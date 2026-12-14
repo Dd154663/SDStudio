@@ -31,8 +31,8 @@ import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { okResult, referenceViewsOf, sanitizeForAgent, vibeViewsOf } from './agentReadShared';
 import type { AgentReferenceView, AgentVibeView } from './agentReadShared';
-import { characterPresetListRevision } from './agentRevision';
-import { AGENT_RESULT_MAX_BYTES, PRESET_NAME_MAX_LENGTH } from './agentToolDefs';
+import { characterPresetListRevision, isCreateRevision } from './agentRevision';
+import { AGENT_BATCH_MAX_BYTES, AGENT_RESULT_MAX_BYTES, PRESET_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   ALL_OR_NOTHING_HEAD,
   executeAsyncWrite,
@@ -46,8 +46,10 @@ import {
   requireWriteSession,
   REVISION_MAX_LENGTH,
   REVISION_OTHER_PROJECT,
-  revisionProblem,
+  addOnlyRevisionProblem,
+  CREATE_REVISION_NOT_ADD_ONLY,
   sizedPreview,
+  leanResult,
   sizedResult,
   styleReport,
   WRITE_TEXT_MAX_LENGTH,
@@ -268,40 +270,63 @@ function presetReadRow(p: CharacterPresetSnapItem, applied: readonly string[]) {
  * preset_read 의 characterPresets: true — 이 프로젝트의 캐릭터 프리셋 목록(화면 순서)·지금 고른 작업 종류·개정 번호. 상한
  * (AGENT_RESULT_MAX_BYTES * 4 — preset_read 과 같은 값)을 넘게 되면 거기서 멈추고 나머지 이름을 notIncluded 로(조용히 자르지 않음).
  */
-export function characterPresetsDetail(session: AgentSessionView): AgentToolResult {
+export function characterPresetsDetail(
+  session: AgentSessionView,
+  opts: { names?: readonly string[]; namesOnly?: boolean } = {},
+): AgentToolResult {
   const snap = characterPresetSnapshotOf(session);
   const head = {
     project: session.name,
     appliedWorkflow: snap.workflow,
+    // 번호는 늘 목록 전체 기준(고른 것만 읽어도 character_preset_write 에 그대로 쓴다)
     revision: characterPresetRevisionOfSnapshot(session, snap),
   };
-  const limit = AGENT_RESULT_MAX_BYTES * 4;
+  // 이름만(2026-12-14 골라 읽기) — 내용 없이 이름·적용·이미지 유무
+  if (opts.namesOnly) {
+    return okResult({
+      project: head.project,
+      characterPresets: snap.presets.map((p) => ({
+        name: p.name,
+        applied: snap.applied.includes(p.name),
+        hasImage: p.hasImage,
+        ...(p.fromGlobal ? { fromGlobal: p.fromGlobal } : {}),
+      })),
+      appliedWorkflow: head.appliedWorkflow,
+      revision: head.revision,
+    }).result;
+  }
+  // 이름 지정 — 그 프리셋만 싣고, 없는 이름은 notFound 로
+  const wanted = opts.names;
+  const picked = wanted ? snap.presets.filter((p) => wanted.includes(p.name)) : snap.presets;
+  const notFound = wanted ? wanted.filter((n) => !snap.presets.some((p) => p.name === n)) : [];
+  // 하나짜리 상한은 그대로, 여러 개를 묶을 때는 낮은 상한(넘으면 notIncluded — character_names 로 이어 읽는다)
+  const limitFor = (count: number) => (count > 1 ? AGENT_BATCH_MAX_BYTES : AGENT_RESULT_MAX_BYTES * 4);
+  const build = (list: ReturnType<typeof presetReadRow>[], rest: string[]) =>
+    okResult({
+      project: head.project,
+      characterPresets: list,
+      ...(notFound.length > 0 ? { notFound } : {}),
+      appliedWorkflow: head.appliedWorkflow,
+      revision: head.revision,
+      ...(rest.length > 0
+        ? {
+            notIncluded: rest,
+            note: `결과가 커서 프리셋 ${rest.length}개의 내용은 싣지 않았습니다(notIncluded — 이름만). 그 이름들을 character_names에 넣어 다시 읽으세요.`,
+          }
+        : {}),
+    });
   let rows: ReturnType<typeof presetReadRow>[] = [];
   let notIncluded: string[] = [];
-  for (const p of snap.presets) {
-    if (notIncluded.length > 0) {
-      notIncluded = notIncluded.concat([p.name]);
-      continue;
-    }
-    const next = rows.concat([presetReadRow(p, snap.applied)]);
-    if (okResult({ ...head, characterPresets: next, notIncluded: [p.name] }).bytes > limit) {
-      notIncluded = notIncluded.concat([p.name]);
-      continue;
+  for (let i = 0; i < picked.length; i++) {
+    const next = rows.concat([presetReadRow(picked[i], snap.applied)]);
+    // 남은 이름까지 notIncluded 로 실은 답 전체가 상한 안이어야 한다
+    if (build(next, picked.slice(i + 1).map((p) => p.name)).bytes > limitFor(next.length)) {
+      notIncluded = picked.slice(i).map((p) => p.name);
+      break;
     }
     rows = next;
   }
-  return okResult({
-    project: head.project,
-    characterPresets: rows,
-    appliedWorkflow: head.appliedWorkflow,
-    revision: head.revision,
-    ...(notIncluded.length > 0
-      ? {
-          notIncluded,
-          note: `결과가 커서 프리셋 ${notIncluded.length}개의 내용은 싣지 않았습니다(notIncluded — 이름만). revision은 목록 전체 기준이라 그대로 쓸 수 있습니다.`,
-        }
-      : {}),
-  }).result;
+  return build(rows, notIncluded).result;
 }
 
 // ── 2. 입력 검증 ──
@@ -683,10 +708,23 @@ export function prepareCharacterPresetWrite(
   if (!blockNow || !deps.writer?.applyCharacterPresetWrite) return { ok: false, result: refusal(NO_WRITER, []) };
   const snap = characterPresetSnapshotOf(session);
   const current = characterPresetRevisionOfSnapshot(session, snap);
-  const bad = revisionProblem(input.revision, current, 'list');
+  // 새 프리셋을 만들기만 하는 호출은 목록을 읽지 않아도 된다 — 개요의 createRevision. 더하기만 하는지는 계획을 세운 뒤에 본다
+  const bad = addOnlyRevisionProblem(input.revision, current, true);
   if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: '캐릭터 프리셋 목록', reason: bad }]) };
   const planned = planCharacterPresetWrite(snap, input, blockNow(), globals);
   if (!planned.ok) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, planned.problems) };
+  if (isCreateRevision(input.revision)) {
+    // 표식으로는 새로 만들기와 그 새 프리셋의 적용만 — 있던 프리셋의 편집·이름 바꾸기·순서·해제는 읽은 번호가 있어야 한다
+    const made = planned.plan.steps.filter((s) => s.kind === 'create').map((s) => s.name);
+    const other = planned.plan.steps.find((s) => !(s.kind === 'create' || (s.kind === 'apply' && made.includes(s.name))));
+    if (other || planned.plan.views.some((v) => v.action === 'unchanged')) {
+      const reason =
+        other && (other.kind === 'edit' || other.kind === 'apply' || other.kind === 'unapply')
+          ? `「${other.name}」은 이미 있는 프리셋입니다. ${CREATE_REVISION_NOT_ADD_ONLY}`
+          : CREATE_REVISION_NOT_ADD_ONLY;
+      return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: '캐릭터 프리셋 목록', reason }]) };
+    }
+  }
   return {
     ok: true,
     plan: { ...planned.plan, session, revision: current },
@@ -756,7 +794,7 @@ function reportCharacterPresetWrite(
     ...(plan.notes.length > 0 ? { notes: plan.notes } : {}),
     ...(extra.savedNow ? { savedNow: true } : {}),
   };
-  return sizedResult({ ...base, presets: plan.views }, () => ({
+  return leanResult({ ...base, presets: plan.views }, () => ({
     ...base,
     presets: plan.views.map(({ name, action }) => ({ name, action })),
   }));
@@ -850,7 +888,8 @@ export function prepareCharacterPresetImport(
   if (!blockNow || !deps.writer?.instantiateGlobalCharacterPresets) return { ok: false, result: refusal(NO_WRITER, []) };
   const snap = characterPresetSnapshotOf(session);
   const current = characterPresetRevisionOfSnapshot(session, snap);
-  const bad = revisionProblem(input.revision, current, 'list');
+  // 글로벌에서 복사해 오기는 더하기만 한다 — 개요의 createRevision 도 받는다
+  const bad = addOnlyRevisionProblem(input.revision, current, true);
   if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: '캐릭터 프리셋 목록', reason: bad }]) };
   const block = blockNow();
   let problems: WriteProblem[] = [];
@@ -1015,7 +1054,12 @@ export const CHARACTER_PRESET_WRITE_DEF: ActionDef<CharacterPresetWriteInput, Ag
   inputSchema: {
     type: 'object',
     properties: {
-      revision: { type: 'string', minLength: 1, maxLength: REVISION_MAX_LENGTH },
+      revision: {
+        type: 'string',
+        minLength: 1,
+        maxLength: REVISION_MAX_LENGTH,
+        description: '새 프리셋 만들기(와 그 적용)·import_global만 하는 호출은 project_overview의 createRevision도 됨.',
+      },
       presets: {
         type: 'array',
         minItems: 1,

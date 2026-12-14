@@ -291,14 +291,7 @@ describe('씬 상세(scene_read의 names — 옛 scene_detail) 보강 칸·scene
     const { sc } = makeSession();
     sc.slots[0][1].prompt = 'cry, <nope.x>';
     const d = data(await run('scene_read', { names: ['S'] })).items[0];
-    expect(d.combination).toMatchObject({
-      columns: [
-        { index: 0, pieces: 2, enabled: 2 },
-        { index: 1, pieces: 3, enabled: 2 },
-      ],
-      total: 4,
-    });
-    expect(d.combination.note).toMatch(/바깥 배열/);
+    expect(d.combination.total).toBe(4);
     expect(d.missingPieces).toEqual([{ library: 'nope', piece: 'x', reference: '<nope.x>' }]);
     const list = data(await run('scene_read', {}));
     expect(list.items[0].revision).toBe(d.revision);

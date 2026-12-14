@@ -221,6 +221,21 @@ export function parseRevision(text: unknown): ParsedRevision | undefined {
 }
 
 /**
+ * 읽지 않고 새로 만들 때 번호 자리에 넣는 표식(2026-12-14 사용자 결정 — 토큰 줄이기). 모양은 번호와 같고(`r1.<프로젝트>.<값>`) 값이
+ * 고정이다. 프로젝트 부분은 진짜 번호와 같은 지문(id 우선)이라 「다른 프로젝트」 판정은 그대로 된다. 값은 12자라 해시(11자 이하)와
+ * 겹치지 않는다. project_overview 가 createRevision 으로 내주고, 더하기만 하는 호출만 받는다(agentWriteShared.addOnlyRevisionProblem).
+ */
+export const CREATE_REVISION_VALUE = 'newitemsonly';
+
+export function createRevisionOf(project: RevisionProject): string {
+  return `${REVISION_PREFIX}.${projectPart({ id: project.id, name: project.name })}.${CREATE_REVISION_VALUE}`;
+}
+
+export function isCreateRevision(given: unknown): boolean {
+  return parseRevision(given)?.value === CREATE_REVISION_VALUE;
+}
+
+/**
  * 긴 번호 대신 넣는 고정 값(2026-12-08 사용자 결정 — 에이전트가 긴 번호를 옮겨 적다 틀리는 일을 없앤다).
  * 번호를 받는 모든 칸(revision·list_revision·조각 그룹 revision·library_revision 등)에서 받는다 — 판정은 compareRevision 한 곳.
  */

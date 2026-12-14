@@ -61,7 +61,8 @@ import {
   planCharacterPresetWrite,
 } from '../agent/agentCharacterPresetWrite';
 import type { CharacterPresetSnapshot, CharacterPresetWriteInput } from '../agent/agentCharacterPresetWrite';
-import { ALL_OR_NOTHING_HEAD, HUMAN_TYPING_PRESET } from '../agent/agentWriteShared';
+import { ALL_OR_NOTHING_HEAD, CREATE_REVISION_NOT_ADD_ONLY, HUMAN_TYPING_PRESET } from '../agent/agentWriteShared';
+import { createRevisionOf } from '../agent/agentRevision';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
 import type { AgentActivityRecord } from '../agentActivity';
@@ -91,7 +92,8 @@ Object.defineProperty(appStateMock, 'appliedCharacterPresetNames', {
 
 const KINDS: ActionKind[] = ['read', 'edit'];
 const okWrite: AgentWriteReadiness = { projectOpen: true, readOnlyMirror: false, lockMine: true, resourceBusy: false, editingScenes: [] };
-const data = (r: any) => r.structuredContent as any;
+// 실제 편집의 결과는 모델에게 전/후 글 없이 가고, 원래 결과는 화면 전용 상세(detail)에 있다 — 내용 검사는 상세로
+const data = (r: any) => (typeof r.detail === 'string' ? JSON.parse(r.detail) : r.structuredContent) as any;
 const text = (r: any) => r.content?.[0]?.text as string;
 
 function makeService() {
@@ -593,5 +595,39 @@ describe('정의', () => {
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.presets.items.additionalProperties).toBe(false);
     expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|nullable/);
+  });
+});
+
+describe('읽지 않고 새로 만들기(개요의 createRevision — 2026-12-14 토큰 줄이기)', () => {
+  test('새 프리셋은 목록을 읽지 않고 만들지만, 이미 있는 이름이면 읽지 않은 프리셋을 고치지 않고 거절한다', async () => {
+    const { s } = makeSession();
+    const deps = depsWith(makeService());
+    const mark = createRevisionOf(s);
+    const made = await call(deps, { revision: mark, presets: [{ name: 'N', characterPrompt: 'new girl' }], apply: ['N'] });
+    expect(made.isError).toBeFalsy();
+    expect(names(s)).toContain('N');
+    const before = json(s);
+    // 「A」는 이미 있다 — 표식으로는 편집이 되지 않는다(조용한 덮어쓰기 방지)
+    const edit = await call(deps, { revision: mark, presets: [{ name: 'A', characterPrompt: 'overwritten' }] });
+    expect(edit.isError).toBe(true);
+    expect(text(edit)).toContain(CREATE_REVISION_NOT_ADD_ONLY);
+    // 순서 바꾸기도 읽은 번호가 있어야 한다
+    expect((await call(deps, { revision: mark, order: ['N', 'C', 'B', 'A'] })).isError).toBe(true);
+    expect(json(s)).toBe(before);
+  });
+
+  test('골라 읽기: 이름만 읽거나 이름을 지정해 읽어도 번호는 목록 전체 기준이라 쓰기에 그대로 쓴다', async () => {
+    const { s } = makeSession();
+    const deps = depsWith(makeService());
+    const full = await read(deps);
+    const namesOnly = data(await runAgentTool('preset_read', { characterPresets: true, names_only: true }, deps));
+    expect(namesOnly.characterPresets.map((p: any) => p.name)).toEqual(['A', 'B', 'C']);
+    expect(JSON.stringify(namesOnly)).not.toContain('bad hands');
+    const one = data(await runAgentTool('preset_read', { characterPresets: true, character_names: ['B', '없는것'] }, deps));
+    expect(one.characterPresets.map((p: any) => p.name)).toEqual(['B']);
+    expect(one.notFound).toEqual(['없는것']);
+    expect([namesOnly.revision, one.revision]).toEqual([full.revision, full.revision]);
+    expect((await call(deps, { revision: one.revision, presets: [{ name: 'B', characterPrompt: 'edited' }] })).isError).toBeFalsy();
+    expect(s.characterPresets.get('B')!.characterPrompt).toBe('edited');
   });
 });

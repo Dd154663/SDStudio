@@ -64,7 +64,8 @@ index.promptService = new PromptService();
 
 const KINDS: ActionKind[] = ['read', 'edit'];
 const okWrite: AgentWriteReadiness = { projectOpen: true, readOnlyMirror: false, lockMine: true, resourceBusy: false, editingScenes: [] };
-const data = (r: any) => r.structuredContent as any;
+// 실제 편집의 결과는 모델에게 전/후 글 없이 가고, 원래 결과는 화면 전용 상세(detail)에 있다 — 내용 검사는 상세로
+const data = (r: any) => (typeof r.detail === 'string' ? JSON.parse(r.detail) : r.structuredContent) as any;
 const text = (r: any) => r.content?.[0]?.text as string;
 
 function makeService() {
@@ -414,7 +415,8 @@ describe('scene_write — resolution(씬 해상도)', () => {
     expect([a.resolution, a.resolutionWidth, a.resolutionHeight]).toEqual(['square', 640, 640]);
     const c = s.scenes.get('C')!;
     expect([c.resolution, c.resolutionWidth, c.resolutionHeight]).toEqual(['custom', 704, 960]);
-    expect(data(r).scenes.map((x: any) => [x.changed, x.resolution])).toEqual([
+    // 보정된 값은 모델에게 가는 결과에 있어야 한다(화면 전용 상세가 아니라)
+    expect((r.structuredContent as any).scenes.map((x: any) => [x.changed, x.resolution])).toEqual([
       [['resolution'], { preset: 'square', width: 1024, height: 1024 }],
       [['resolution'], { preset: 'custom', width: 704, height: 960, adjusted: true }],
     ]);

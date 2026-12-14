@@ -58,6 +58,8 @@ export interface PromptSearchInput {
   limit: number;
   /** 주석(##…##) 안도 볼지(A4 파트 8). 생략 = 처음 값(text 는 포함, tag 는 제외 — 종전 그대로). */
   comments?: boolean;
+  /** 찾은 칸을 싣지 않고 개수만(2026-12-14 골라 읽기) */
+  countOnly?: boolean;
 }
 
 // ── 1. 일치 규칙 ──
@@ -137,7 +139,7 @@ export function matcherOf(query: string, match: PromptSearchMatch, comments?: bo
 // ── 2. 입력 검증 ──
 
 export function parsePromptSearch(args: unknown): PromptSearchInput {
-  const obj = readArgs(args, ['query', 'match', 'scope', 'type', 'offset', 'limit', 'comments']);
+  const obj = readArgs(args, ['query', 'match', 'scope', 'type', 'offset', 'limit', 'comments', 'count_only']);
   const query = optString(obj, 'query', PROMPT_SEARCH_QUERY_MAX_LENGTH);
   if (query === undefined || !query.trim()) {
     throw new ActionInputError(`query(찾을 말)는 1~${PROMPT_SEARCH_QUERY_MAX_LENGTH}자여야 합니다(공백만은 안 됨).`);
@@ -157,6 +159,11 @@ export function parsePromptSearch(args: unknown): PromptSearchInput {
   }
   const comments = obj.comments;
   if (comments !== undefined && typeof comments !== 'boolean') throw new ActionInputError('comments는 true 또는 false여야 합니다.');
+  const countOnly = obj.count_only;
+  if (countOnly !== undefined && typeof countOnly !== 'boolean') throw new ActionInputError('count_only는 true 또는 false여야 합니다.');
+  if (countOnly === true && (obj.offset !== undefined || obj.limit !== undefined)) {
+    throw new ActionInputError('count_only와 offset·limit은 함께 쓸 수 없습니다(개수만 답합니다).');
+  }
   // tag 방식의 query 검사(구획 하나·태그로 읽힘)는 여기서 — 실행 전에 입력 오류로
   matcherOf(query, match as PromptSearchMatch, comments);
   return {
@@ -167,6 +174,7 @@ export function parsePromptSearch(args: unknown): PromptSearchInput {
     offset: optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER),
     limit: optInt(obj, 'limit', PROMPT_SEARCH_DEFAULT_LIMIT, 1, PROMPT_SEARCH_MAX_LIMIT),
     ...(comments !== undefined ? { comments } : {}),
+    ...(countOnly === true ? { countOnly: true } : {}),
   };
 }
 
@@ -540,6 +548,18 @@ export async function promptSearch(input: PromptSearchInput, deps: AgentReadDeps
     ...(scope === 'all' || scope === 'pieces' ? { pieces: summaryOf('pieces', 'pieces') } : {}),
     ...(scope === 'all' || scope === 'character_presets' ? { characterPresets: summaryOf('character_presets', 'presets') } : {}),
   };
+  if (input.countOnly) {
+    return okResult({
+      project: session.name,
+      query: input.query,
+      match: input.match,
+      scope,
+      ...(input.type ? { type: input.type } : {}),
+      total: hits.length,
+      matches: hits.reduce((n, h) => n + h.hit.count, 0),
+      summary,
+    }).result;
+  }
   const page = hits.slice(input.offset, input.offset + input.limit);
   const nextOffset = input.offset + page.length < hits.length ? input.offset + page.length : null;
   const { result, bytes } = okResult({
@@ -572,7 +592,7 @@ export const COMMENTS_INPUT_SCHEMA = {
 } as const;
 
 export const PROMPT_SEARCH_DESCRIPTION =
-  '어떤 말이 쓰인 프롬프트 칸 찾기. scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋), type 생략 = 생성·변형 씬 모두. match: text(기본) = 부분 일치, tag = 쉼표로 나눈 구획이 통째로 같음(가중치·괄호·밑줄 무시). 결과의 where·revision은 쓰기 도구 입력에 그대로 사용. 모두 바꾸기는 prompt_replace, 태그 사전은 tag_search.';
+  '어떤 말이 쓰인 프롬프트 칸 찾기. scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋), type 생략 = 생성·변형 씬 모두. match: text(기본) = 부분 일치, tag = 쉼표로 나눈 구획이 통째로 같음(가중치·괄호·밑줄 무시). 결과의 where·revision은 쓰기 도구 입력에 그대로 사용. count_only: true = 개수만. 모두 바꾸기는 prompt_replace, 태그 사전은 tag_search.';
 
 export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, AgentReadDeps> = {
   name: 'prompt_search',
@@ -606,6 +626,7 @@ export const PROMPT_SEARCH_DEF: ActionDef<PromptSearchInput, AgentToolResult, Ag
         maximum: PROMPT_SEARCH_MAX_LIMIT,
       },
       comments: COMMENTS_INPUT_SCHEMA,
+      count_only: { type: 'boolean' },
     },
     required: ['query'],
     additionalProperties: false,

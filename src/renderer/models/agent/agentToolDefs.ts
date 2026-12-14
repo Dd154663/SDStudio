@@ -19,7 +19,16 @@ export const SCENE_LIST_MAX_LIMIT = 100;
 export const TAG_SEARCH_DEFAULT_LIMIT = 15;
 export const TAG_SEARCH_MAX_LIMIT = 30;
 export const TAG_QUERY_MAX_LENGTH = 80;
+/** tag_search 의 queries 한 번에 받는 낱말 수·낱말마다 싣는 비슷한 태그 수(2026-12-14 — 호출을 묶어 결과를 줄인다) */
+export const TAG_QUERIES_MAX = 30;
+export const TAG_QUERIES_SIMILAR_DEFAULT = 3;
 export const SCENE_NAME_MAX_LENGTH = 300;
+/** 그룹 시드의 범위(화면 그룹 시드 입력·sceneSeedGroups.MAX_NAI_SEED 와 같은 0~2^32−1 정수) */
+export const GROUP_SEED_MAX = 4294967295;
+/** scene_manage add 의 columns: 한 씬의 열 수 상한 */
+export const ADD_COLUMNS_MAX = 20;
+/** scene_manage add 의 columns: 한 열의 조각 수 상한 */
+export const ADD_COLUMN_PIECES_MAX = 50;
 export const WORKFLOW_TYPE_MAX_LENGTH = 100;
 export const PRESET_NAME_MAX_LENGTH = 300;
 export const PIECE_LIST_DEFAULT_LIMIT = 30;
@@ -43,10 +52,27 @@ export const PROMPT_PREVIEW_MAX_LIMIT = 10;
 
 /** scene_read 설명 — 목록·상세(names)·프롬프트 미리보기(preview)·씬 휴지통(trash) 네 가지 부르는 법(2026-12-04 통폐합 1군), 이미지 목록(images — 묶음 5 파트 1), 이미지 휴지통(trash + names — 묶음 5 파트 2) */
 export const SCENE_LIST_DESCRIPTION =
-  `씬 읽기(다섯 방식 중 하나).\n목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision. query = 이름 부분 일치, offset·limit. cost: true = 씬별 예약 비용(queue_edit과 같은 판정, preset = 쓸 사전 세팅)\n상세(names): 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅. 참조한 조각의 글은 referencedPieces\n미리보기(names 하나 + preview: true): 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT})\n휴지통(trash: true): 씬 휴지통(type 생략 = 두 종류). names를 더하면 그 씬들의 이미지 휴지통(파일 이름·trashedAt, offset·limit)\n이미지(names + images: true): 씬마다 이미지 파일(즐겨찾기·순위·이미지 북마크, offset·limit)과 폴더 경로(읽기 전용)\n그림 보기는 image_view.`;
+  `씬 읽기(다섯 방식 중 하나).\n목록(기본): 이름·해상도·이미지 수·씬별 revision·listRevision. query = 이름 부분 일치, offset·limit. cost: true = 씬별 예약 비용(queue_edit과 같은 판정, preset = 쓸 사전 세팅)\n상세(names): 그 씬들의 slots·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅. 참조한 조각의 글은 referencedPieces. include = 읽을 칸만\n미리보기(names 하나 + preview: true): 실제로 보낼 프롬프트(생성 씬만, limit ≤ ${PROMPT_PREVIEW_MAX_LIMIT})\n휴지통(trash: true): 씬 휴지통(type 생략 = 두 종류). names를 더하면 그 씬들의 이미지 휴지통(파일 이름·trashedAt, offset·limit)\n이미지(names + images: true): 씬마다 이미지 파일(즐겨찾기·순위·이미지 북마크, offset·limit)과 폴더 경로(읽기 전용)\n그림 보기는 image_view.`;
 
 /** 도구 결과 한 번의 크기 상한(바이트, UTF-8). 넘으면 자르지 않고 나눠 읽으라는 오류. */
 export const AGENT_RESULT_MAX_BYTES = 40_000;
+/**
+ * 여러 항목을 한 답에 묶어 실을 때의 상한(씬 상세 여러 개·캐릭터 프리셋 여러 개 — 2026-12-14 토큰 줄이기).
+ * 넘으면 자르지 않고 못 실은 이름을 알려 이어 읽게 한다. 항목 하나짜리의 상한은 AGENT_RESULT_MAX_BYTES * 4 그대로다
+ * (낮추면 지금 읽히던 큰 씬·사전 세팅 하나가 읽히지 않는다).
+ */
+export const AGENT_BATCH_MAX_BYTES = 60_000;
+/** scene_read 상세(names)의 include — 읽을 칸 묶음(생략 = 전부) */
+/** preset_read 사전 세팅 하나의 include — 읽을 칸 묶음(생략 = 전부) */
+export const PRESET_INCLUDE_KEYS = ['prompts', 'values', 'pieces'] as const;
+export type PresetIncludeKey = (typeof PRESET_INCLUDE_KEYS)[number];
+/** preset_read 의 character_names 한 번에 받는 이름 수 */
+export const CHARACTER_NAMES_MAX = 40;
+/** project_list 의 include — 읽을 목록(생략 = 전부) */
+export const PROJECT_LIST_INCLUDE_KEYS = ['projects', 'folders', 'projectTemplates', 'characterPresets', 'stylePresets'] as const;
+export type ProjectListIncludeKey = (typeof PROJECT_LIST_INCLUDE_KEYS)[number];
+export const SCENE_INCLUDE_KEYS = ['slots', 'negative', 'characters', 'settings', 'stats', 'pieces'] as const;
+export type SceneIncludeKey = (typeof SCENE_INCLUDE_KEYS)[number];
 
 // ── 씬 휴지통 도구(덩어리 1 파트 1-3 — delete·trash_restore, 휴지통 목록은 scene_read 의 trash: true — 옛 trash_list).
 // 정의는 agentSceneDelete.ts·agentSceneTrash.ts, 호스트 모델이 읽는 설명만 여기에 모은다(다른 도구와 같이 한국어). 상한도 여기에.
@@ -77,7 +103,7 @@ export const PROJECT_LIST_MAX_LIMIT = 300;
 export const PROJECT_FOLDER_MAX_LENGTH = 1000;
 
 export const PROJECT_LIST_DESCRIPTION =
-  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision. folder 생략 = 전체, \'\' = 최상위만. projectTemplates·characterPresets·stylePresets = 다른 도구에 넣는 id. trash: true = 프로젝트 휴지통 목록.';
+  '작업 공간의 프로젝트(폴더·즐겨찾기·sceneTemplate·숨김·열린 창)와 폴더(기본 템플릿·색) 목록, listRevision. folder 생략 = 전체, \'\' = 최상위만. projectTemplates·characterPresets·stylePresets = 다른 도구에 넣는 id. include = 읽을 목록만. trash: true = 프로젝트 휴지통 목록.';
 
 // ── 이 창의 프로젝트 바꾸기(묶음 3 — project_open). 정의는 agentProjectOpen.ts, 설명·상한만 여기에. ──
 
@@ -179,7 +205,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'project_overview',
     '프로젝트 개요',
-    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태와 에이전트 몫, 선택한 모델, 마지막으로 받아 둔 할당량·Anlas(표시용), 사전 세팅·캐릭터 프리셋·프롬프트 조각 그룹의 이름 목록. 내용은 preset_read·piece_list.',
+    '열린 프로젝트의 요약: 이름, 생성·변형 씬 수, 이미지·즐겨찾기 수, 예약(대기열) 상태와 에이전트 몫, 선택한 모델, 마지막으로 받아 둔 할당량·Anlas(표시용), 사전 세팅·캐릭터 프리셋·프롬프트 조각 그룹의 이름 목록, createRevision(읽지 않고 새로 만들 때 번호 자리에 넣는 값). 내용은 preset_read·piece_list.',
     {},
   ),
   def(
@@ -206,6 +232,13 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
         maxItems: SCENE_DETAIL_NAMES_MAX,
         items: { type: 'string', minLength: 1, maxLength: SCENE_NAME_MAX_LENGTH },
       },
+      // 2026-12-14 골라 읽기 — 상세(names)에서 읽을 칸 묶음
+      include: {
+        type: 'array',
+        minItems: 1,
+        items: { type: 'string', enum: [...SCENE_INCLUDE_KEYS] },
+        description: 'negative = 네거티브, settings = 해상도·시드·meta(변형 씬은 사전 세팅), stats = 이미지 수·조합 수, pieces = 참조 조각 글',
+      },
       preview: { type: 'boolean' },
       trash: { type: 'boolean' },
       // 묶음 5 파트 1 — names 의 씬들의 이미지 파일 목록(agentImageView.sceneImageList)
@@ -218,12 +251,18 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'tag_search',
     '태그 찾기',
-    '태그 사전(자동완성과 같은 것)에서 태그 찾기: 이름·분류·게시물 수, 별칭이면 대표 태그. 태그 이름을 지어내지 말고 이 도구로 확인할 것. query가 \'artist:\'로 시작하면 작가 분류에서 찾음.',
+    '태그 사전(자동완성과 같은 것)에서 태그 찾기: 이름·분류·게시물 수, 별칭이면 대표 태그. queries = 여러 낱말을 한 번에(낱말마다 정확히 맞는 태그 exact와 비슷한 태그 몇 개). 확신 없는 이름만 묶어서 확인할 것(편집 결과도 사전에 없는 말·별칭을 알려 줌). \'artist:\'로 시작하면 작가 분류에서 찾음.',
     {
       query: {
         type: 'string',
         minLength: 1,
         maxLength: TAG_QUERY_MAX_LENGTH,
+      },
+      queries: {
+        type: 'array',
+        items: { type: 'string', minLength: 1, maxLength: TAG_QUERY_MAX_LENGTH },
+        minItems: 1,
+        maxItems: TAG_QUERIES_MAX,
       },
       category: {
         type: 'string',
@@ -235,12 +274,12 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
         maximum: TAG_SEARCH_MAX_LIMIT,
       },
     },
-    ['query'],
+    [],
   ),
   def(
     'preset_read',
     '프리셋 조회',
-    '열린 프로젝트의 사전 세팅·캐릭터 프리셋 읽기.\n사전 세팅 하나(workflow·name 생략 = 지금 선택한 것, 목록도 함께): prompts(프롬프트 칸, preset_edit 대상)·values(샘플링 등)·revision·listRevision. 참조한 조각의 글은 referencedPieces\ncharacterPresets: true(workflow·name 없이): 캐릭터 프리셋 목록(character_preset_write의 revision)\ntrash: true: 사전 세팅 휴지통(workflow로 좁힘)\ntrash: true + characterPresets: true: 캐릭터 프리셋 휴지통\n변형 씬의 사전 세팅은 scene_read의 names.',
+    '열린 프로젝트의 사전 세팅·캐릭터 프리셋 읽기.\n사전 세팅 하나(workflow·name 생략 = 지금 선택한 것, 목록도 함께): prompts(프롬프트 칸, preset_edit 대상)·values(샘플링 등)·revision·listRevision. 참조한 조각의 글은 referencedPieces. include = 읽을 칸만\ncharacterPresets: true(workflow·name 없이): 캐릭터 프리셋 목록(character_preset_write의 revision). character_names = 그 프리셋만, names_only: true = 이름만\ntrash: true: 사전 세팅 휴지통(workflow로 좁힘)\ntrash: true + characterPresets: true: 캐릭터 프리셋 휴지통\n변형 씬의 사전 세팅은 scene_read의 names.',
     {
       workflow: {
         type: 'string',
@@ -253,6 +292,15 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
         maxLength: PRESET_NAME_MAX_LENGTH,
       },
       characterPresets: { type: 'boolean' },
+      // 2026-12-14 골라 읽기 — 사전 세팅의 칸 묶음, 캐릭터 프리셋의 이름 지정·이름만
+      include: { type: 'array', minItems: 1, items: { type: 'string', enum: [...PRESET_INCLUDE_KEYS] } },
+      character_names: {
+        type: 'array',
+        minItems: 1,
+        maxItems: CHARACTER_NAMES_MAX,
+        items: { type: 'string', minLength: 1, maxLength: PRESET_NAME_MAX_LENGTH },
+      },
+      names_only: { type: 'boolean' },
       // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통 — trash: true 와 쪽 나누기(다른 휴지통 목록과 같은 상한)
       trash: { type: 'boolean' },
       offset: { type: 'integer', minimum: 0 },
@@ -262,7 +310,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
   def(
     'piece_list',
     '프롬프트 조각 목록',
-    '프롬프트 조각(프롬프트에 <그룹.이름>으로 넣는 글 묶음) 목록과 그룹별 revision·libraryRevision. scope 생략 = all. 같은 참조가 프로젝트와 전역 양쪽에 있으면 프로젝트 것이 쓰이고 가려진 쪽은 shadowed. multi 조각은 줄 하나를 무작위로 사용. trash: true = 이 프로젝트의 조각 휴지통(항목 id·담긴 조각, group으로 좁힘).',
+    '프롬프트 조각(프롬프트에 <그룹.이름>으로 넣는 글 묶음) 목록과 그룹별 revision·libraryRevision. scope 생략 = all. 같은 참조가 프로젝트와 전역 양쪽에 있으면 프로젝트 것이 쓰이고 가려진 쪽은 shadowed. multi 조각은 줄 하나를 무작위로 사용. names_only: true = 글 없이 이름만. trash: true = 이 프로젝트의 조각 휴지통(항목 id·담긴 조각, group으로 좁힘).',
     {
       scope: {
         type: 'string',
@@ -283,6 +331,7 @@ export const AGENT_TOOL_DEFS: readonly AgentToolDef[] = [
         minimum: 1,
         maximum: PIECE_LIST_MAX_LIMIT,
       },
+      names_only: { type: 'boolean' },
       trash: { type: 'boolean' },
     },
   ),

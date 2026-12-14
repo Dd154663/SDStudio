@@ -147,5 +147,7 @@ export function summarizeAgentToolResult(result: AgentToolResult | undefined): A
   const s = result.structuredContent;
   const flag: AgentToolFlag | undefined =
     !result.isError && s && typeof s === 'object' ? (s.preview === true ? 'preview' : s.held === true ? 'held' : undefined) : undefined;
-  return { text: clip(texts.join('\n').trim(), AGENT_TOOL_DETAIL_MAX), ...(flag ? { flag } : {}), imageCount };
+  // 편집 결과는 화면 전용 상세(전/후 글이 든 원래 결과)가 있으면 그것을 보인다 — 모델에게 간 글은 전/후 글을 뺀 모양
+  const shown = typeof result.detail === 'string' && result.detail ? result.detail : texts.join('\n');
+  return { text: clip(shown.trim(), AGENT_TOOL_DETAIL_MAX), ...(flag ? { flag } : {}), imageCount };
 }

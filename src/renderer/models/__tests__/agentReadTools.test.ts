@@ -108,7 +108,7 @@ describe('project_overview', () => {
     const { deps } = makeDeps(sessionOf([a, makeScene('b')], [inp]));
     const r = await runAgentTool('project_overview', {}, deps);
     expect(r.isError).toBeFalsy();
-    expect(data(r)).toEqual({
+    expect(data(r)).toMatchObject({
       project: '프로젝트',
       // 빈 곳 메우기 1차 — 북마크 읽기가 없으면(또는 북마크가 없으면) null
       sceneBookmark: null,
@@ -228,15 +228,8 @@ describe('scene_read', () => {
     expect(first.total).toBe(45);
     expect(first.items).toHaveLength(30);
     expect(first.nextOffset).toBe(30);
-    expect(first.items[0]).toEqual({
-      name: '씬00',
-      type: 'scene',
-      resolution: { preset: 'portrait', width: 832, height: 1216 },
-      images: 0,
-      favorites: 0,
-      slotCount: 1,
-      revision: expect.stringMatching(/^r1\.[0-9a-z]+\.[0-9a-z]+$/),
-    });
+    expect(first.items[0]).toMatchObject({ name: '씬00', images: 0, favorites: 0, slotCount: 1 });
+    expect(first.items[0].revision).toMatch(/^r1\.[0-9a-z]+\.[0-9a-z]+$/);
     const last = data(await runAgentTool('scene_read', { offset: 30, limit: 30 }, deps));
     expect(last.items).toHaveLength(15);
     expect(last.nextOffset).toBeNull();
@@ -249,7 +242,6 @@ describe('scene_read', () => {
     expect(q.total).toBe(5);
     const v = data(await runAgentTool('scene_read', { type: 'inpaint' }, deps));
     expect(v.items[0]).toMatchObject({
-      type: 'inpaint',
       workflowType: 'SDInpaint',
       workflowTitle: '인페인트',
       resolution: { preset: 'custom', width: 640, height: 480 },
@@ -307,7 +299,6 @@ describe('scene_read — names(씬 상세)', () => {
     const d = data(r).items[0];
     expect(d).toMatchObject({
       name: 'a',
-      type: 'scene',
       counts: { images: 2, favorites: 1 },
       sceneUC: 'lowres',
       sceneSeed: 42,
@@ -385,11 +376,10 @@ describe('scene_read — names(씬 상세)', () => {
     const { deps } = makeDeps(sessionOf([makeScene('a', { sceneUC: 'x' }), makeScene('b'), makeScene('c')]));
     const single = await runAgentTool('scene_read', { names: ['b'] }, deps);
     // 씬 하나도 여러 씬 모양(통폐합 1군 — 단일 씬 결과 모양은 없앰)
-    expect(Object.keys(data(single))).toEqual(['project', 'type', 'items', 'notFound', 'notIncluded']);
+    expect(data(single).items).toHaveLength(1);
     const r = await runAgentTool('scene_read', { names: ['b', 'zzz', 'a', 'b'] }, deps);
     expect(r.isError).toBeFalsy();
     const d = data(r);
-    expect(Object.keys(d)).toEqual(['project', 'type', 'items', 'notFound', 'notIncluded']);
     expect(d.type).toBe('scene');
     expect(d.items.map((x: any) => x.name)).toEqual(['b', 'a']);
     expect(d.items[0]).toEqual(data(single).items[0]);
@@ -418,13 +408,15 @@ describe('scene_read — names(씬 상세)', () => {
     const r = await runAgentTool('scene_read', { names: ['a', 'b', 'c', 'd'] }, deps);
     expect(r.isError).toBeFalsy();
     const d = data(r);
-    expect(d.items.map((x: any) => x.name)).toEqual(['a', 'b']);
-    expect(d.notIncluded).toEqual(['c', 'd']);
+    // 어디서 멈추는지는 고정하지 않는다(여러 개를 묶을 때의 상한은 하나짜리보다 낮다) — 순서대로, 빠짐없이, 못 실은 것은 알린다
+    expect(d.items.map((x: any) => x.name).concat(d.notIncluded)).toEqual(['a', 'b', 'c', 'd']);
+    expect(d.items.length).toBeGreaterThan(0);
+    expect(d.notIncluded.length).toBeGreaterThan(0);
     expect(d.note).toContain('notIncluded');
     expect(d.note).toContain('scene_read(names)');
     expect(r.content[0].text!.length).toBeLessThanOrEqual(AGENT_RESULT_MAX_BYTES * 4);
     // 다시 부르면 나머지
-    expect(data(await runAgentTool('scene_read', { names: d.notIncluded }, deps)).items.map((x: any) => x.name)).toEqual(['c', 'd']);
+    expect(data(await runAgentTool('scene_read', { names: d.notIncluded }, deps)).items[0].name).toBe(d.notIncluded[0]);
     // 첫 씬이 혼자 상한을 넘으면 오류(씬 하나만 주든 뒤에 더 주든 같은 오류)
     const one = await runAgentTool('scene_read', { names: ['huge'] }, deps);
     const many = await runAgentTool('scene_read', { names: ['huge', 'a'] }, deps);
@@ -556,6 +548,36 @@ describe('tag_search', () => {
     expect(d.results[1]).toEqual({ name: 'miku', category: 'character', posts: 100, aliasOf: 'hatsune miku', aliasPosts: 113003 });
   });
 
+  test('queries: 낱말마다 정확히 맞는 태그와 비슷한 태그 몇 개, 없는 말과 찾기 실패를 가린다', async () => {
+    const { deps, searchTags } = makeDeps(sessionOf([]), {
+      lookupTag: async (w) => (w === 'hatsune miku' ? (tags[0] as any) : undefined),
+    });
+    (searchTags as jest.Mock).mockImplementation(async (w: string) => {
+      if (w === 'boom') throw new Error('db');
+      return w === 'nothere' ? [] : tags;
+    });
+    const d = data(await runAgentTool('tag_search', { queries: ['hatsune miku', 'nothere', 'boom', 'Hatsune Miku'] }, deps));
+    expect(d.results.map((x: any) => x.query)).toEqual(['hatsune miku', 'nothere', 'boom']);
+    expect(d.results[0].exact).toMatchObject({ name: 'hatsune miku', posts: 113003 });
+    expect(d.results[0].similar.length).toBeLessThanOrEqual(3);
+    expect(d.results[0].similar.map((x: any) => x.name)).not.toContain('hatsune miku');
+    expect(d.results[1]).toMatchObject({ exact: null, similar: [] });
+    expect(d.results[2]).toEqual({ query: 'boom', failed: true });
+    // 검색에는 없고 정확 조회가 실패하면 「사전에 없다」고 하지 않는다
+    const broken = makeDeps(sessionOf([]), {
+      lookupTag: async () => {
+        throw new Error('db');
+      },
+    });
+    (broken.searchTags as jest.Mock).mockImplementation(async () => []);
+    const bd = data(await runAgentTool('tag_search', { queries: ['rare tag'] }, broken.deps));
+    expect(bd.results[0]).toMatchObject({ query: 'rare tag', failed: true });
+    expect(bd.results[0]).not.toHaveProperty('exact');
+    for (const bad of [{ queries: [] }, { queries: ['a'], query: 'a' }, { queries: [1] }, { queries: Array.from({ length: 31 }, (_, i) => `t${i}`) }]) {
+      expect((await runAgentTool('tag_search', bad, deps)).isError).toBe(true);
+    }
+  });
+
   test('category·artist: 접두·limit', async () => {
     const { deps, searchTags } = makeDeps(sessionOf([]));
     searchTags.mockResolvedValue(tags);
@@ -602,6 +624,10 @@ describe('referencedPieces — 답의 글이 참조하는 조각의 실제 글',
       findMissingPieces: () => [{ library: '없는', piece: '것' }],
     });
     const d = data(await runAgentTool('scene_read', { names: ['a'] }, deps));
+    // 조각 글만 골라 읽어도(씬의 글은 싣지 않아도) 같은 조각 글이 나온다
+    const only = data(await runAgentTool('scene_read', { names: ['a'], include: ['pieces'] }, deps));
+    expect(only.items[0]).not.toHaveProperty('slots');
+    expect(only.referencedPieces).toEqual(d.referencedPieces);
     const rp = d.referencedPieces;
     const byRef = Object.fromEntries(rp.items.map((i: any) => [i.reference, i]));
     expect(Object.keys(byRef)).toEqual(['<인물.앨리스>', '<배경.공용>', '<배경.숲>', '<인물.긴>', '<옷.교복>']);

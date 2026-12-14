@@ -29,8 +29,7 @@ import type { ActionContext, ActionDef, AgentSceneRef } from './agentActions';
 import type { AgentToolResult } from './agentEndpoint';
 import { PIECE_NAME_MAX_LENGTH } from './agentComboEdit';
 import { revisionOfScene } from './agentRevision';
-import { ADD_COLUMN_PIECES_MAX, ADD_COLUMNS_MAX, GROUP_SEED_MAX } from './agentSceneArrange';
-import { SCENE_DETAIL_NAMES_MAX, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
+import { ADD_COLUMN_PIECES_MAX, ADD_COLUMNS_MAX, GROUP_SEED_MAX, SCENE_DETAIL_NAMES_MAX, SCENE_NAME_MAX_LENGTH } from './agentToolDefs';
 import {
   ALL_OR_NOTHING_HEAD,
   CHARACTER_INDEX_MAX,
@@ -387,18 +386,11 @@ export function parseCharacter(raw: unknown, where: string, ignored: readonly st
   };
 }
 
-function parseItem(raw: unknown, at: number): SceneWriteItem {
-  const where = `scenes[${at}]`;
-  const o = asObject(raw, where);
-  if (o.type === 'inpaint') throw new ActionInputError(`${where}: ${SCENE_WRITE_INPAINT_REASON}`);
-  if (o.type !== undefined && o.type !== 'scene') throw new ActionInputError(`${where}: type은 'scene'이어야 합니다(이 호출은 생성 씬 — 생략 가능).`);
-  checkKeys(o, where, SCENE_WRITE_KEYS, SCENE_WRITE_READ_ONLY_KEYS);
-  const name = str(o, 'name', where, SCENE_NAME_MAX_LENGTH, true) as string;
-  if (name.length === 0) throw new ActionInputError(`${where}: name이 비었습니다.`);
-  const revision = str(o, 'revision', where, REVISION_MAX_LENGTH, true) as string;
-  if (revision.length === 0) throw new ActionInputError(`${where}: revision이 비었습니다.`);
+/** 생성 씬의 글·캐릭터·시드 칸(슬롯·해상도 제외) — scene_write 의 항목과 scene_manage add 의 scene 이 같은 검사를 쓴다 */
+export const SCENE_NEW_CONTENT_KEYS = ['sceneUC', 'sceneCharacterUC', 'sceneCharacterPrompts', 'sceneCharacterPromptMode', 'sceneSeed'] as const;
+
+function parseSceneTextContent(o: Record<string, unknown>, where: string): SceneContentSpec {
   let spec: SceneContentSpec = {};
-  if (o.slots !== undefined) spec = { ...spec, slots: parseSlots(o.slots, where) };
   const uc = str(o, 'sceneUC', where, WRITE_TEXT_MAX_LENGTH);
   if (uc !== undefined) spec = { ...spec, sceneUC: uc };
   const cuc = str(o, 'sceneCharacterUC', where, WRITE_TEXT_MAX_LENGTH);
@@ -422,6 +414,29 @@ function parseItem(raw: unknown, at: number): SceneWriteItem {
     if (bad) throw new ActionInputError(`${where}: ${bad}`);
     spec = { ...spec, sceneSeed: o.sceneSeed as number | null };
   }
+  return spec;
+}
+
+/** scene_manage 의 add(scene) — 새 씬에 함께 쓸 칸(2026-12-14). 받는 칸 = SCENE_NEW_CONTENT_KEYS(조합은 columns, 이름은 name). */
+export function parseNewSceneContent(raw: unknown, where: string): SceneContentSpec {
+  const o = asObject(raw, where);
+  checkKeys(o, where, SCENE_NEW_CONTENT_KEYS, []);
+  return parseSceneTextContent(o, where);
+}
+
+function parseItem(raw: unknown, at: number): SceneWriteItem {
+  const where = `scenes[${at}]`;
+  const o = asObject(raw, where);
+  if (o.type === 'inpaint') throw new ActionInputError(`${where}: ${SCENE_WRITE_INPAINT_REASON}`);
+  if (o.type !== undefined && o.type !== 'scene') throw new ActionInputError(`${where}: type은 'scene'이어야 합니다(이 호출은 생성 씬 — 생략 가능).`);
+  checkKeys(o, where, SCENE_WRITE_KEYS, SCENE_WRITE_READ_ONLY_KEYS);
+  const name = str(o, 'name', where, SCENE_NAME_MAX_LENGTH, true) as string;
+  if (name.length === 0) throw new ActionInputError(`${where}: name이 비었습니다.`);
+  const revision = str(o, 'revision', where, REVISION_MAX_LENGTH, true) as string;
+  if (revision.length === 0) throw new ActionInputError(`${where}: revision이 비었습니다.`);
+  let spec: SceneContentSpec = {};
+  if (o.slots !== undefined) spec = { ...spec, slots: parseSlots(o.slots, where) };
+  spec = { ...spec, ...parseSceneTextContent(o, where) };
   const resolution = o.resolution !== undefined ? parseResolutionInput(o.resolution, `${where}.resolution`) : undefined;
   return { at, name, revision, spec, ...(resolution ? { resolution } : {}) };
 }

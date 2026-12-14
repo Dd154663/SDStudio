@@ -101,7 +101,7 @@ import { recordSceneOrder } from '../sceneOrderUndo';
 import { recordSceneRename, recordScenesCreated } from '../sceneStructureUndo';
 import type { SceneStructureOps } from '../sceneStructureUndo';
 import { beginSceneDelete, restoreSceneFromTrashRecorded } from '../deleteUndo';
-import { applySceneContent, applyVariantContent } from '../sceneContentWrite';
+import { applySceneContent, applyVariantContent, sceneContentChanges } from '../sceneContentWrite';
 import type { SceneContentHolder, VariantContentHolder } from '../sceneContentWrite';
 import { applyStrengthBatch, splitStrengthTargets } from '../variantBatch';
 import { parseUnitInterval, workflowHasNoise } from '../i2iBatch';
@@ -393,6 +393,16 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
                     ? newGenerationSceneJSONWithColumns(step.name, res, step.columns, uuidv4)
                     : newGenerationSceneJSON(step.name, res, uuidv4()),
                 );
+                // 함께 쓸 칸(scene — 네거티브·캐릭터 프롬프트·시드)은 목록에 넣기 전에 scene_write 와 같은 함수로 대입한다
+                if (step.content) {
+                  const holder = scene as unknown as SceneContentHolder;
+                  const fields = sceneContentChanges(holder, step.content, (sc) => getSceneCharacterPromptMode(sc as unknown as Scene));
+                  applySceneContent(holder, step.content, fields, {
+                    makePiece: (init: SlotPieceInit) => PromptPiece.fromJSON({ ...init, id: uuidv4() }),
+                    newId: () => uuidv4(),
+                    setMode: (sc: SceneContentHolder, mode: 'base' | 'mix' | 'scene') => setSceneCharacterPromptMode(sc as unknown as Scene, mode),
+                  });
+                }
                 s.addScene(scene);
                 created = created.concat([scene]);
               } else if (step.kind === 'duplicate') {

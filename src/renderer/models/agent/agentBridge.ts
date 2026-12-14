@@ -162,6 +162,12 @@ export async function startAgentBridge(opts: {
         };
       }
       if (active[id] === controller) delete active[id];
+      // 화면 전용 상세(detail)는 바깥 호스트로 보내지 않는다 — 앱 안 대화만 읽는 칸
+      const sent = response as { result?: { detail?: unknown } };
+      if (sent.result && typeof sent.result === 'object' && 'detail' in sent.result) {
+        const { detail: _d, ...rest } = sent.result;
+        sent.result = rest;
+      }
       await opts.backend.agentSendToolResult(response).catch(() => {});
     })();
   });

@@ -18,6 +18,8 @@ import {
   PROJECT_LIST_DEFAULT_LIMIT,
   PROJECT_LIST_DESCRIPTION,
   PROJECT_LIST_MAX_LIMIT,
+  PROJECT_LIST_INCLUDE_KEYS,
+  ProjectListIncludeKey,
 } from './agentToolDefs';
 import type { AgentBinnedProjectView, AgentProjectListSnapshot, AgentReadDeps } from './agentReadTools';
 import { PROJECT_SCOPE_NO_BIN, projectScopeFrom, projectScopeNote, scopedSnapshot } from './agentProjectScope';
@@ -63,16 +65,20 @@ export interface ProjectListInput {
   limit: number;
   /** 프로젝트 휴지통 목록만(휴지통이 있는 삭제 1단계 — true 일 때만 칸이 있다) */
   trash?: true;
+  /** 읽을 목록(2026-12-14 골라 읽기 — 생략 = 전부) */
+  include?: ProjectListIncludeKey[];
 }
 
-export const PROJECT_LIST_TRASH_ONLY_ARGS = 'trash: true 와는 offset·limit만 함께 쓸 수 있습니다(folder·includeSubfolders는 빼세요).';
+export const PROJECT_LIST_TRASH_ONLY_ARGS = 'trash: true 와는 offset·limit만 함께 쓸 수 있습니다(folder·includeSubfolders·include는 빼세요).';
 
 export function parseProjectList(args: unknown): ProjectListInput {
-  const obj = readArgs(args, ['folder', 'includeSubfolders', 'offset', 'limit', 'trash']);
+  const obj = readArgs(args, ['folder', 'includeSubfolders', 'offset', 'limit', 'trash', 'include']);
   const trash = obj.trash;
   if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash는 true 또는 false여야 합니다.');
   if (trash === true) {
-    if (obj.folder !== undefined || obj.includeSubfolders !== undefined) throw new ActionInputError(PROJECT_LIST_TRASH_ONLY_ARGS);
+    if (obj.folder !== undefined || obj.includeSubfolders !== undefined || obj.include !== undefined) {
+      throw new ActionInputError(PROJECT_LIST_TRASH_ONLY_ARGS);
+    }
     return {
       folder: undefined,
       includeSubfolders: false,
@@ -87,11 +93,21 @@ export function parseProjectList(args: unknown): ProjectListInput {
   }
   const sub = obj.includeSubfolders;
   if (sub !== undefined && typeof sub !== 'boolean') throw new ActionInputError('includeSubfolders는 true 또는 false여야 합니다.');
+  let include: ProjectListIncludeKey[] | undefined;
+  if (obj.include !== undefined) {
+    const known = PROJECT_LIST_INCLUDE_KEYS as readonly string[];
+    const raw = obj.include;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.some((v) => typeof v !== 'string' || !known.includes(v))) {
+      throw new ActionInputError(`include는 ${known.join('·')} 중 하나 이상의 배열이어야 합니다(생략 = 전부).`);
+    }
+    include = known.filter((k) => raw.includes(k)) as ProjectListIncludeKey[];
+  }
   return {
     folder: folder as string | undefined,
     includeSubfolders: sub === true,
     offset: optInt(obj, 'offset', 0, 0, 1_000_000),
     limit: optInt(obj, 'limit', PROJECT_LIST_DEFAULT_LIMIT, 1, PROJECT_LIST_MAX_LIMIT),
+    ...(include ? { include } : {}),
   };
 }
 
@@ -231,10 +247,14 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
   const hidden = new Set(snap.hidden);
   const recent = snap.recent.filter((n, i) => nameSet.has(n) && snap.recent.indexOf(n) === i);
   const current = typeof snap.current === 'string' && snap.current ? snap.current : null;
-  const elsewhere = await openElsewhereOf(
-    deps,
-    page.map((p) => p.name),
-  );
+  // include 로 고르지 않은 목록은 싣지 않는다(생략 = 전부). total·listRevision·current 는 늘 싣는다
+  const wants = (k: ProjectListIncludeKey) => !input.include || input.include.includes(k);
+  const elsewhere = wants('projects')
+    ? await openElsewhereOf(
+        deps,
+        page.map((p) => p.name),
+      )
+    : [];
 
   const items = page.map((p, i) => {
     const rank = recent.indexOf(p.name);
@@ -259,35 +279,42 @@ async function projectListRead(input: ProjectListInput, deps: AgentReadDeps): Pr
   }));
   const notes = [
     ...(scope ? [projectScopeNote(scope)] : []),
-    PROJECT_LIST_NOTE,
+    ...(wants('projects') ? [PROJECT_LIST_NOTE] : []),
     ...(snap.listState === 'error' ? [PROJECT_LIST_ERROR_NOTE] : []),
-    ...(snap.templatesUnavailable ? [PROJECT_LIST_TEMPLATES_NOTE] : []),
-    ...(snap.projectTemplatesLoaded === false ? [PROJECT_LIST_PROJECT_TEMPLATES_NOTE] : []),
-    ...(snap.characterPresetsLoaded === false ? [PROJECT_LIST_CHARACTER_PRESETS_NOTE] : []),
-    ...(snap.stylePresetsLoaded === false ? [PROJECT_LIST_STYLE_PRESETS_NOTE] : []),
+    ...(snap.templatesUnavailable && (wants('projects') || wants('folders')) ? [PROJECT_LIST_TEMPLATES_NOTE] : []),
+    ...(snap.projectTemplatesLoaded === false && wants('projectTemplates') ? [PROJECT_LIST_PROJECT_TEMPLATES_NOTE] : []),
+    ...(snap.characterPresetsLoaded === false && wants('characterPresets') ? [PROJECT_LIST_CHARACTER_PRESETS_NOTE] : []),
+    ...(snap.stylePresetsLoaded === false && wants('stylePresets') ? [PROJECT_LIST_STYLE_PRESETS_NOTE] : []),
   ];
   const { result, bytes } = okResult({
     current,
     ...(target !== undefined ? { folder: target, includeSubfolders: input.includeSubfolders } : {}),
     total: list.length,
-    offset: input.offset,
-    nextOffset,
+    ...(wants('projects') ? { offset: input.offset, nextOffset } : {}),
     listRevision,
-    folders,
-    items,
+    ...(wants('folders') ? { folders } : {}),
+    ...(wants('projects') ? { items } : {}),
     // project_create 의 template 에 넣을 id — 사람의 템플릿 고르기 창과 같은 목록·순서(listRevision 재료 아님)
-    projectTemplates: (snap.projectTemplates ?? []).map((t) => ({ id: t.id, name: t.name })),
+    ...(wants('projectTemplates') ? { projectTemplates: (snap.projectTemplates ?? []).map((t) => ({ id: t.id, name: t.name })) } : {}),
     // project_batch_create 의 캐릭터 축 id · character_preset_write 의 import_global 에 넣을 id — 사람의 일괄 생성 탭과 같은 목록·순서(읽혀 있을 때만, listRevision 재료 아님, 내용은 싣지 않음)
-    characterPresets: (snap.characterPresets ?? []).map((p) => ({
-      id: p.id,
-      name: p.name,
-      ...(typeof p.folder === 'string' && p.folder ? { folder: p.folder } : {}),
-    })),
-    characterPresetsLoaded: snap.characterPresetsLoaded === true,
+    ...(wants('characterPresets')
+      ? {
+          characterPresets: (snap.characterPresets ?? []).map((p) => ({
+            id: p.id,
+            name: p.name,
+            ...(typeof p.folder === 'string' && p.folder ? { folder: p.folder } : {}),
+          })),
+          characterPresetsLoaded: snap.characterPresetsLoaded === true,
+        }
+      : {}),
     // preset_manage 의 import_global 에 넣을 글로벌 사전 세팅 id(읽혀 있을 때만, listRevision 재료 아님, 내용·원본 작업 종류는 싣지 않음)
-    stylePresets: (snap.stylePresets ?? []).map((p) => ({ id: p.id, name: p.name })),
-    stylePresetsLoaded: snap.stylePresetsLoaded === true,
-    note: notes.join(' '),
+    ...(wants('stylePresets')
+      ? {
+          stylePresets: (snap.stylePresets ?? []).map((p) => ({ id: p.id, name: p.name })),
+          stylePresetsLoaded: snap.stylePresetsLoaded === true,
+        }
+      : {}),
+    ...(notes.length > 0 ? { note: notes.join(' ') } : {}),
   });
   if (bytes > AGENT_RESULT_MAX_BYTES) return pageTooLarge(bytes, input.limit, input.offset);
   return result;
@@ -316,6 +343,7 @@ export const PROJECT_LIST_DEF: ActionDef<ProjectListInput, AgentToolResult, Agen
         maximum: PROJECT_LIST_MAX_LIMIT,
       },
       trash: { type: 'boolean' },
+      include: { type: 'array', items: { type: 'string', enum: [...PROJECT_LIST_INCLUDE_KEYS] } },
     },
     additionalProperties: false,
   },

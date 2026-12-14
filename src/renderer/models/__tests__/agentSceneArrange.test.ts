@@ -50,6 +50,7 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
+import { createRevisionOf } from '../agent/agentRevision';
 import { buildAgentConfirmText } from '../agent/agentConfirm';
 import {
   ADD_COLUMN_PIECES_MAX,
@@ -60,6 +61,7 @@ import {
 } from '../agent/agentSceneArrange';
 import {
   ALL_OR_NOTHING_HEAD,
+  CREATE_REVISION_NOT_ADD_ONLY,
   REVISION_LIST_CHANGED,
   REVISION_OTHER_PROJECT,
   STYLE_REFUSED_HEAD,
@@ -683,7 +685,7 @@ describe('확인 창 글·도구 정의', () => {
     const items = (def.inputSchema as any).properties.ops.items.properties;
     // 연산의 칸은 글자·정수·참거짓뿐 — add 의 처음 내용(columns: 열마다 조각 글 목록, 묶음 3 파트 3-9)과 order 의 names(이름 목록)만 배열
     for (const [key, prop] of Object.entries(items) as [string, any][]) {
-      if (key !== 'columns' && key !== 'names') expect(['string', 'integer', 'boolean']).toContain(prop.type);
+      if (key !== 'columns' && key !== 'names' && key !== 'scene') expect(['string', 'integer', 'boolean']).toContain(prop.type);
     }
     expect(items.columns).toEqual({
       type: 'array',
@@ -1153,5 +1155,43 @@ describe('scene_manage — bookmark', () => {
     expect(text(r)).toMatch(/디스크/);
     expect(text(r)).toMatch(/일부만 바뀌었을 수 있습니다/);
     expect(service.entries(s).past).toHaveLength(0);
+  });
+});
+
+describe('읽지 않고 새로 만들기(개요의 createRevision — 2026-12-14 토큰 줄이기)', () => {
+  test('더하기만 하는 호출은 목록을 읽지 않고 통과하고(네거티브·캐릭터까지 한 번에), 고치는 연산이 섞이거나 다른 프로젝트면 아무것도 바꾸지 않는다', async () => {
+    const s = makeSession();
+    const { ops } = fakeStructure();
+    const deps = depsWith(makeService(), ops);
+    const mark = createRevisionOf(s);
+    const r = await call(deps, {
+      list_revision: mark,
+      ops: [
+        {
+          op: 'add',
+          name: 'N',
+          columns: [['1girl']],
+          scene: { sceneUC: 'lowres', sceneCharacterPrompts: [{ prompt: 'girl' }], sceneCharacterPromptMode: 'scene' },
+        },
+      ],
+    });
+    expect(r.isError).toBeFalsy();
+    const n = s.scenes.get('N') as Scene;
+    expect(n.sceneUC).toBe('lowres');
+    expect(n.sceneCharacterPrompts.map((c: any) => c.prompt)).toEqual(['girl']);
+    expect(n.useSceneCharacterPrompts).toBe(true);
+    const before = names(s);
+    // 같은 이름은 실행 때 거절
+    expect((await call(deps, { list_revision: mark, ops: [{ op: 'add', name: 'N' }] })).isError).toBe(true);
+    // 있던 것을 건드리는 연산이 섞이면 거절
+    const mixed = await call(deps, { list_revision: mark, ops: [{ op: 'add', name: 'M' }, { op: 'move', name: 'A', to: 'first' }] });
+    expect(mixed.isError).toBe(true);
+    expect(text(mixed)).toContain(CREATE_REVISION_NOT_ADD_ONLY);
+    // 다른 프로젝트에서 받은 표식
+    s.id = 'uuid-other-project';
+    const other = await call(deps, { list_revision: mark, ops: [{ op: 'add', name: 'M' }] });
+    expect(other.isError).toBe(true);
+    expect(text(other)).toContain(REVISION_OTHER_PROJECT);
+    expect(names(s)).toEqual(before);
   });
 });

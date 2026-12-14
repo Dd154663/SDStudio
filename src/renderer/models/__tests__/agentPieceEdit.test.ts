@@ -77,6 +77,7 @@ import { globalPiecesUnreadableForAgent, sendPieceGroupsToGlobalForAgent } from 
 import type { AgentWorkspaceActivityRecord } from '../agentActivity';
 import {
   ALL_OR_NOTHING_HEAD,
+  CREATE_REVISION_NOT_ADD_ONLY,
   HUMAN_TYPING_PIECE,
   humanConflictReason,
   REVISION_LIST_CHANGED,
@@ -86,6 +87,7 @@ import {
 import { resetIssuedRevisionsForTest } from '../agent/agentRevisionMemory';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
+import { createRevisionOf } from '../agent/agentRevision';
 import type { PromptStyleMode } from '../agent/promptStyleCheck';
 import type { AgentActivityRecord } from '../agentActivity';
 import { agentLabelBody } from '../agentActivity';
@@ -108,7 +110,8 @@ configurePieceUndo({ globalLibrary: () => index.globalPieceService.library, onRe
 const KINDS: ActionKind[] = ['read', 'edit'];
 const okWrite: AgentWriteReadiness = { projectOpen: true, readOnlyMirror: false, lockMine: true, resourceBusy: false, editingScenes: [] };
 
-const data = (r: any) => r.structuredContent as any;
+// 실제 편집의 결과는 모델에게 전/후 글 없이 가고, 원래 결과는 화면 전용 상세(detail)에 있다 — 내용 검사는 상세로
+const data = (r: any) => (typeof r.detail === 'string' ? JSON.parse(r.detail) : r.structuredContent) as any;
 const text = (r: any) => r.content?.[0]?.text as string;
 
 function makeService() {
@@ -1334,5 +1337,28 @@ describe('agentPieceGlobalApp — 앱 쪽 창(가짜 전역 서비스)', () => {
     expect(index.globalPieceService.addLibrary).not.toHaveBeenCalled();
     expect(libJson(index.globalPieceService.library)).toBe(globalBefore);
     expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
+  });
+});
+
+describe('읽지 않고 새로 만들기(개요의 createRevision — 2026-12-14 토큰 줄이기)', () => {
+  test('새 그룹·있던 그룹에 새 조각은 읽지 않고 더하지만, 있던 조각의 글은 표식으로 바꾸지 못한다', async () => {
+    const s = makeSession();
+    const deps = depsWith(makeService());
+    const mark = createRevisionOf(s);
+    const added = await call(deps, {
+      library_revision: mark,
+      ops: [
+        { op: 'add_group', group: 'pose' },
+        { op: 'add_piece', group: 'pose', name: 'sit', text: 'sitting' },
+        { op: 'add_piece', group: 'hair', name: 'bob', text: 'bob cut', revision: mark },
+      ],
+    });
+    expect(added.isError).toBeFalsy();
+    expect(s.library.get('pose')!.pieces.map((p) => p.name)).toEqual(['sit']);
+    expect(s.library.get('hair')!.pieces.map((p) => p.name)).toEqual(['long', 'short', 'bob']);
+    const edit = await call(deps, { ops: [{ op: 'edit_piece', group: 'hair', name: 'long', text: 'overwritten', revision: mark }] });
+    expect(edit.isError).toBe(true);
+    expect(text(edit)).toContain(CREATE_REVISION_NOT_ADD_ONLY);
+    expect(s.library.get('hair')!.pieces[0].prompt).toBe('long hair');
   });
 });

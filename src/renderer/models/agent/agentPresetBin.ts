@@ -611,13 +611,16 @@ export const PRESET_PAGE_TRASH_ONLY = 'offset·limit은 trash: true와 함께만
 
 /** preset_read 의 parse — trash: true 면 휴지통 갈래, 아니면 종전 상세(parsePresetDetail 그대로) */
 export function parsePresetDetailRequest(args: unknown): PresetDetailRequest {
-  const obj = readArgs(args, ['workflow', 'name', 'characterPresets', 'trash', 'offset', 'limit']);
+  const obj = readArgs(args, ['workflow', 'name', 'characterPresets', 'trash', 'offset', 'limit', 'include', 'character_names', 'names_only']);
   const trash = obj.trash;
   if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash는 true 또는 false여야 합니다.');
   if (trash === true) {
     const cp = obj.characterPresets;
     if (cp !== undefined && typeof cp !== 'boolean') throw new ActionInputError('characterPresets는 true 또는 false여야 합니다.');
     if (obj.name !== undefined) throw new ActionInputError(PRESET_TRASH_NO_NAME);
+    for (const k of ['include', 'character_names', 'names_only']) {
+      if (obj[k] !== undefined) throw new ActionInputError(`trash와 ${k}는 함께 쓸 수 없습니다.`);
+    }
     if (cp === true && obj.workflow !== undefined) throw new ActionInputError(PRESET_TRASH_CHARACTER_NO_WORKFLOW);
     return {
       mode: 'trash',

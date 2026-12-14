@@ -119,10 +119,9 @@ describe('tools/list에 싣는 입력 스키마(길이·범위 값을 골라 뺌
     },
   };
 
-  test('minLength·maxLength·minimum·minItems는 빼고, maximum은 limit·waitSeconds·index에만 남기고, maxItems는 남긴다', () => {
+  test('minLength·maxLength·minimum·minItems·additionalProperties는 빼고, maximum은 limit·waitSeconds·index에만 남기고, maxItems는 남긴다', () => {
     expect(slimInputSchema(schema)).toEqual({
       type: 'object',
-      additionalProperties: false,
       required: ['names'],
       properties: {
         names: { type: 'array', maxItems: 20, items: { type: 'string' } },
@@ -155,7 +154,7 @@ describe('tools/list에 싣는 입력 스키마(길이·범위 값을 골라 뺌
       for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
         if (k === 'properties') {
           out[k] = Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([n, c]) => [n, strip(c)]));
-        } else if (!['minLength', 'maxLength', 'minimum', 'maximum', 'minItems'].includes(k)) {
+        } else if (!['minLength', 'maxLength', 'minimum', 'maximum', 'minItems', 'additionalProperties'].includes(k)) {
           out[k] = strip(v);
         }
       }
@@ -163,7 +162,7 @@ describe('tools/list에 싣는 입력 스키마(길이·범위 값을 골라 뺌
     };
     for (const t of tools) {
       const def = AGENT_ACTIONS.defs.find((d) => d.name === t.name)!;
-      expect(JSON.stringify(t.inputSchema)).not.toMatch(/"(minLength|maxLength|minimum|minItems)":/);
+      expect(JSON.stringify(t.inputSchema)).not.toMatch(/"(minLength|maxLength|minimum|minItems|additionalProperties)":/);
       expect(strip(t.inputSchema)).toEqual(strip(def.inputSchema));
     }
   });

@@ -37,6 +37,9 @@ import {
 import { AgentPermissionMode, DEFAULT_AGENT_PERMISSION_MODE } from './agentPermission';
 import {
   AGENT_RESULT_MAX_BYTES,
+  AGENT_BATCH_MAX_BYTES,
+  SCENE_INCLUDE_KEYS,
+  SceneIncludeKey,
   AGENT_TOOL_DEFS,
   AgentToolName,
   PROMPT_PREVIEW_DEFAULT_LIMIT,
@@ -48,6 +51,8 @@ import {
   SCENE_NAME_MAX_LENGTH,
   TAG_CATEGORY_BY_NAME,
   TAG_QUERY_MAX_LENGTH,
+  TAG_QUERIES_MAX,
+  TAG_QUERIES_SIMILAR_DEFAULT,
   TAG_SEARCH_DEFAULT_LIMIT,
   TAG_SEARCH_MAX_LIMIT,
   TagCategoryName,
@@ -60,7 +65,7 @@ import {
   sceneTypeOf,
   utf8ByteLength,
 } from './agentReadShared';
-import { revisionOfScene as sharedRevisionOfScene, sceneListRevisionOfSession } from './agentRevision';
+import { createRevisionOf, revisionOfScene as sharedRevisionOfScene, sceneListRevisionOfSession } from './agentRevision';
 import {
   globalPiecesOrEmpty,
   overviewCatalogFields,
@@ -678,6 +683,8 @@ async function projectOverview(
   }
   return okResult({
     project: session.name,
+    // 읽지 않고 새로 만들 때 번호 자리에 넣는 표식(더하기만 하는 호출 — agentRevision.createRevisionOf)
+    createRevision: createRevisionOf(session),
     sceneBookmark,
     scenes: sum('scene'),
     inpaints: sum('inpaint'),
@@ -719,10 +726,11 @@ function seedGroupLabelsOf(deps: AgentReadDeps, session: AgentSessionView, type:
 }
 
 function sceneSummary(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView, seedLabels?: ReadonlyMap<string, SeedLabel>) {
+  // 목록 항목은 가볍게(2026-12-14): 종류는 답의 머리(type)에 한 번, 해상도는 이름만(직접 정한 크기일 때만 가로·세로)
+  const full = resolutionOf(scene);
   const base: Record<string, unknown> = {
     name: scene.name,
-    type: scene.type,
-    resolution: resolutionOf(scene),
+    resolution: scene.resolution === 'custom' ? full : { preset: full.preset },
     ...countsOf(deps, session, scene),
   };
   if (scene.type === 'inpaint') {
@@ -757,22 +765,15 @@ export function sceneListRevisionOf(session: AgentSessionView, type: 'scene' | '
   return sceneListRevisionOfSession(session, type);
 }
 
+/** 조합 읽는 법 — 씬마다 되풀이하지 않고 답의 머리(slotsNote)에 한 번만 싣는다(2026-12-14 토큰 줄이기). */
 const COMBINATION_NOTE =
-  'slots의 바깥 배열 = 조합 열, 안쪽 배열 = 그 열의 대안 조각입니다. 열마다 켜진 조각을 하나씩 선택해 이은 조합 하나가 각각 한 장의 프롬프트가 됩니다(total = 열마다 켜진 수의 곱, 켜진 조각이 없는 열이 있으면 0, 열이 없으면 1).';
+  'slots의 바깥 배열 = 조합 열, 안쪽 배열 = 그 열의 대안 조각입니다. 조각에 enabled가 없으면 켜진 것입니다(꺼진 조각만 enabled: false). 열마다 켜진 조각을 하나씩 선택해 이은 조합 하나가 각각 한 장의 프롬프트가 됩니다(combination.total = 열마다 켜진 수의 곱, 켜진 조각이 없는 열이 있으면 0, 열이 없으면 1).';
 
 /** 조합 정보 — 생성 씬과 조합을 쓰는 변형 씬(미러·조합 모드). 조합을 쓰지 않는 변형 씬은 null. */
 function combinationOf(deps: AgentReadDeps, scene: AgentSceneView) {
   if (scene.type === 'inpaint' && !isComboVariant(scene)) return null;
-  return {
-    columns: (scene.slots ?? []).map((slot, index) => ({
-      index,
-      pieces: slot.length,
-      // PromptService.combinationCount 와 같은 판정(enabled 가 undefined 이거나 참이면 켜짐)
-      enabled: slot.filter((p) => p.enabled === undefined || !!p.enabled).length,
-    })),
-    total: deps.combinationCount(scene),
-    note: COMBINATION_NOTE,
-  };
+  // 열마다의 조각 수·켜진 수는 slots 에서 셀 수 있어 싣지 않는다(2026-12-14). 읽는 법은 답의 머리(slotsNote)에 한 번
+  return { total: deps.combinationCount(scene) };
 }
 
 interface SceneSummaryListInput {
@@ -791,7 +792,7 @@ interface SceneSummaryListInput {
  */
 type SceneListInput =
   | ({ mode: 'list' } & SceneSummaryListInput)
-  | { mode: 'detail'; type: 'scene' | 'inpaint'; names: string[] }
+  | { mode: 'detail'; type: 'scene' | 'inpaint'; names: string[]; include?: SceneIncludeKey[] }
   | ({ mode: 'preview' } & PromptPreviewInput)
   | ({ mode: 'trash' } & BinListInput)
   | ({ mode: 'images' } & SceneImageListInput)
@@ -804,6 +805,16 @@ function optFlag(obj: Record<string, unknown>, key: string): boolean {
   if (v === undefined) return false;
   if (typeof v !== 'boolean') throw new InputError(`${key}는 true 또는 false여야 합니다.`);
   return v;
+}
+
+/** include(읽을 칸 묶음) — 생략 = 전부(undefined). 빈 배열·모르는 값은 거절한다. */
+function sceneIncludeOf(raw: unknown): SceneIncludeKey[] | undefined {
+  if (raw === undefined) return undefined;
+  const known = SCENE_INCLUDE_KEYS as readonly string[];
+  if (!Array.isArray(raw) || raw.length === 0 || raw.some((v) => typeof v !== 'string' || !known.includes(v))) {
+    throw new InputError(`include는 ${known.join('·')} 중 하나 이상의 배열이어야 합니다(생략 = 전부).`);
+  }
+  return known.filter((k) => raw.includes(k)) as SceneIncludeKey[];
 }
 
 /** names(1~SCENE_DETAIL_NAMES_MAX 개의 씬 이름) — 같은 이름을 두 번 주면 한 번만(준 순서 그대로) */
@@ -821,12 +832,12 @@ function sceneNamesOf(list: unknown): string[] {
 }
 
 function parseSceneList(args: unknown): SceneListInput {
-  const obj = readArgs(args, ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'cost', 'preset', 'images']);
+  const obj = readArgs(args, ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'cost', 'preset', 'images', 'include']);
   const preview = optFlag(obj, 'preview');
   const trash = optFlag(obj, 'trash');
   // 묶음 5 파트 1 — images: true + names = 그 씬들의 이미지 파일 목록(agentImageView.sceneImageList)
   if (optFlag(obj, 'images')) {
-    for (const k of ['trash', 'preview', 'cost', 'query', 'preset']) if (obj[k] !== undefined) throw notTogether('images', k);
+    for (const k of ['trash', 'preview', 'cost', 'query', 'preset', 'include']) if (obj[k] !== undefined) throw notTogether('images', k);
     if (obj.names === undefined) throw new InputError('images는 names(씬 이름)와 함께 써야 합니다.');
     return { mode: 'images', ...parseSceneImageListFields(obj, sceneNamesOf(obj.names)) };
   }
@@ -836,6 +847,7 @@ function parseSceneList(args: unknown): SceneListInput {
   if (obj.preset !== undefined && !cost) throw new InputError('preset은 cost: true와 함께만 씁니다.');
   const hasNames = obj.names !== undefined;
   if (trash) {
+    if (obj.include !== undefined) throw notTogether('trash', 'include');
     if (obj.query !== undefined) throw notTogether('trash', 'query');
     if (preview) throw notTogether('trash', 'preview');
     // 묶음 5 파트 2 — trash + names = 그 씬들의 이미지 휴지통(agentImageBin.imageBinListRead)
@@ -848,13 +860,16 @@ function parseSceneList(args: unknown): SceneListInput {
     const type = sceneTypeOf(obj);
     const names = sceneNamesOf(obj.names);
     if (preview) {
+      if (obj.include !== undefined) throw notTogether('preview', 'include');
       if (names.length > 1) throw new InputError('preview는 names에 씬 하나만 넣어 부르세요(씬 둘 이상은 함께 쓸 수 없습니다).');
       const limit = optInt(obj, 'limit', PROMPT_PREVIEW_DEFAULT_LIMIT, 1, PROMPT_PREVIEW_MAX_LIMIT);
       return { mode: 'preview', type, name: names[0], limit };
     }
     if (obj.limit !== undefined) throw new InputError('names와 limit은 함께 쓸 수 없습니다(limit은 목록·휴지통·preview에서만 씁니다).');
-    return { mode: 'detail', type, names };
+    const include = sceneIncludeOf(obj.include);
+    return { mode: 'detail', type, names, ...(include ? { include } : {}) };
   }
+  if (obj.include !== undefined) throw new InputError('include는 상세(names)에서만 씁니다.');
   if (preview) throw new InputError('preview는 names(씬 하나)와 함께 써야 합니다.');
   const type = sceneTypeOf(obj);
   const offset = optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
@@ -868,7 +883,7 @@ function parseSceneList(args: unknown): SceneListInput {
 async function sceneListRun(input: SceneListInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   switch (input.mode) {
     case 'detail':
-      return sceneDetailMany({ type: input.type, names: input.names }, deps, requireSession(deps));
+      return sceneDetailMany({ type: input.type, names: input.names, include: input.include }, deps, requireSession(deps));
     case 'preview':
       return promptPreview({ type: input.type, name: input.name, limit: input.limit }, deps);
     case 'trash':
@@ -926,55 +941,67 @@ function slotsOf(scene: AgentSceneView) {
       ...(p.characterPrompts && p.characterPrompts.length > 0
         ? { characterPrompts: [...p.characterPrompts] }
         : {}),
-      enabled: p.enabled !== false,
+      // 켜진 조각에는 싣지 않는다(읽는 법은 답의 slotsNote — scene_write 도 없으면 켜짐으로 받는다)
+      ...(p.enabled === false ? { enabled: false } : {}),
     })),
   );
 }
 
-function sceneDetailData(deps: AgentReadDeps, session: AgentSessionView, scene: AgentSceneView) {
-  const meta = scene.meta && scene.meta.size > 0 ? sanitizeForAgent(scene.meta, 'meta') : undefined;
-  const common: Record<string, unknown> = {
-    project: session.name,
-    name: scene.name,
-    type: scene.type,
-    resolution: resolutionOf(scene),
-    counts: countsOf(deps, session, scene),
-    slots: slotsOf(scene),
-    ...(meta ? { meta } : {}),
-    revision: revisionOfScene(session, scene),
-    combination: combinationOf(deps, scene),
-    missingPieces: deps.findMissingPieces(session, scene).map((m) => ({
-      library: m.library,
-      piece: m.piece,
-      reference: `<${m.library}.${m.piece}>`,
-    })),
-  };
+/**
+ * 씬 하나의 상세(답의 items 한 칸). 프로젝트·종류는 답의 머리에 한 번만 있다(항목마다 되풀이하지 않는다 — 2026-12-14).
+ * include = 읽을 칸 묶음(생략 = 전부). 고른 묶음의 칸은 비어 있어도 싣는다(안 읽은 것과 빈 것을 가리게).
+ * 이름·개정 번호와, 있을 때의 missingPieces 는 늘 싣는다.
+ */
+function sceneDetailData(
+  deps: AgentReadDeps,
+  session: AgentSessionView,
+  scene: AgentSceneView,
+  include?: readonly SceneIncludeKey[],
+) {
+  const has = (k: SceneIncludeKey) => !include || include.includes(k);
+  const missing = deps.findMissingPieces(session, scene).map((m) => ({
+    library: m.library,
+    piece: m.piece,
+    reference: `<${m.library}.${m.piece}>`,
+  }));
+  const out: Record<string, unknown> = { name: scene.name };
+  if (has('settings')) out.resolution = resolutionOf(scene);
+  if (has('stats')) out.counts = countsOf(deps, session, scene);
+  if (has('slots')) out.slots = slotsOf(scene);
+  if (has('settings')) {
+    const meta = scene.meta && scene.meta.size > 0 ? sanitizeForAgent(scene.meta, 'meta') : undefined;
+    if (meta) out.meta = meta;
+  }
+  out.revision = revisionOfScene(session, scene);
+  if (has('stats')) out.combination = combinationOf(deps, scene);
+  if (missing.length > 0) out.missingPieces = missing;
   if (scene.type === 'scene') {
-    return {
-      ...common,
-      sceneUC: scene.sceneUC ?? '',
-      sceneCharacterPromptMode: scene.sceneCharacterPromptMode ?? null,
-      useSceneCharacterPrompts: !!scene.useSceneCharacterPrompts,
-      sceneCharacterPrompts: sanitizeForAgent(scene.sceneCharacterPrompts ?? []),
-      sceneCharacterUC: scene.sceneCharacterUC ?? '',
-      ...(scene.sceneSeed !== undefined ? { sceneSeed: scene.sceneSeed } : {}),
-    };
+    if (has('negative')) {
+      out.sceneUC = scene.sceneUC ?? '';
+      out.sceneCharacterUC = scene.sceneCharacterUC ?? '';
+    }
+    if (has('characters')) {
+      out.sceneCharacterPromptMode = scene.sceneCharacterPromptMode ?? null;
+      out.useSceneCharacterPrompts = !!scene.useSceneCharacterPrompts;
+      out.sceneCharacterPrompts = sanitizeForAgent(scene.sceneCharacterPrompts ?? []);
+    }
+    if (has('settings') && scene.sceneSeed !== undefined) out.sceneSeed = scene.sceneSeed;
+    return out;
   }
-  let preset: unknown = null;
-  if (scene.preset && typeof scene.preset.toJSON === 'function') {
-    preset = sanitizeForAgent(scene.preset.toJSON(), 'preset');
+  if (has('settings')) {
+    const title = scene.workflowType ? deps.workflowTitle(scene.workflowType) : undefined;
+    out.workflowType = scene.workflowType ?? '';
+    if (title) out.workflowTitle = title;
+    if (scene.sceneRef) out.sceneRef = scene.sceneRef;
+    out.hasSourceImage = !!scene.sourceImage;
+    if (scene.mirrorCropX != null) out.mirrorCropX = scene.mirrorCropX;
+    if (scene.comboMode) out.comboMode = sanitizeForAgent(scene.comboMode);
   }
-  const title = scene.workflowType ? deps.workflowTitle(scene.workflowType) : undefined;
-  return {
-    ...common,
-    workflowType: scene.workflowType ?? '',
-    ...(title ? { workflowTitle: title } : {}),
-    ...(scene.sceneRef ? { sceneRef: scene.sceneRef } : {}),
-    hasSourceImage: !!scene.sourceImage,
-    ...(scene.mirrorCropX != null ? { mirrorCropX: scene.mirrorCropX } : {}),
-    ...(scene.comboMode ? { comboMode: sanitizeForAgent(scene.comboMode) } : {}),
-    preset,
-  };
+  // 변형 씬의 프롬프트·네거티브·값은 사전 세팅 한 덩어리에 있다 — 글이나 설정을 고르면 함께 싣는다
+  if (has('settings') || has('slots') || has('negative') || has('characters')) {
+    out.preset = scene.preset && typeof scene.preset.toJSON === 'function' ? sanitizeForAgent(scene.preset.toJSON(), 'preset') : null;
+  }
+  return out;
 }
 
 /** 씬 상세에서 프롬프트 글이 드는 칸(참조 조각을 찾는 곳 — 조합 조각·네거티브·캐릭터 프롬프트, 변형 씬은 사전 세팅) */
@@ -988,30 +1015,42 @@ export const SCENE_DETAIL_NOT_INCLUDED_NOTE =
  * (조용히 자르지 않음).
  */
 function sceneDetailMany(
-  input: { type: 'scene' | 'inpaint'; names: string[] },
+  input: { type: 'scene' | 'inpaint'; names: string[]; include?: readonly SceneIncludeKey[] },
   deps: AgentReadDeps,
   session: AgentSessionView,
 ): AgentToolResult {
-  const { type, names } = input;
+  const { type, names, include } = input;
   const map = type === 'scene' ? session.scenes : session.inpaints;
-  const limit = AGENT_RESULT_MAX_BYTES * 4;
+  // 하나짜리 상한은 그대로(큰 씬 하나도 읽힌다), 여러 개를 묶을 때는 낮은 상한(넘으면 notIncluded 로 이어 읽기)
+  const singleLimit = AGENT_RESULT_MAX_BYTES * 4;
+  const limitFor = (count: number) => (count > 1 ? AGENT_BATCH_MAX_BYTES : singleLimit);
+  const wantPieces = !include || include.includes('pieces');
   const found = names.filter((n) => map.has(n));
   const notFound = names.filter((n) => !map.has(n));
   let items: Record<string, unknown>[] = [];
   let notIncluded: string[] = [];
   const global = globalPiecesOrEmpty(deps);
+  // 참조는 답에 실은 글이 아니라 씬의 원본 글에서 찾는다(pieces 만 골라도 조각 글이 나오게)
+  const textKeys = SCENE_TEXT_KEYS as readonly string[];
+  const textsOf = (it: Record<string, unknown>) => {
+    if (!include || !textKeys.some((k) => it[k] === undefined)) return it;
+    return sceneDetailData(deps, session, map.get(it.name as string) as AgentSceneView);
+  };
   const build = (list: Record<string, unknown>[], rest: string[]) => {
     const head = {
       project: session.name,
       type,
+      // 조합 읽는 법은 slots 를 실을 때 한 번만
+      ...(list.some((it) => it.slots !== undefined) ? { slotsNote: COMBINATION_NOTE } : {}),
       items: list,
       notFound,
       notIncluded: rest,
       ...(rest.length > 0 ? { note: SCENE_DETAIL_NOT_INCLUDED_NOTE } : {}),
     };
+    if (!wantPieces) return okResult(head);
     // 실은 씬들의 글이 참조하는 조각의 실제 글(답 전체에서 한 번씩). 없는 조각은 각 씬의 missingPieces 가 알리므로 빼고
     const referenced = referencedPiecesOf(
-      stringsIn(list.map((it) => SCENE_TEXT_KEYS.map((k) => it[k]))),
+      stringsIn(list.map((it) => SCENE_TEXT_KEYS.map((k) => textsOf(it)[k]))),
       session.library,
       global,
       new Set(list.flatMap((it) => ((it.missingPieces as { reference: string }[] | undefined) ?? []).map((m) => m.reference))),
@@ -1019,19 +1058,19 @@ function sceneDetailMany(
     if (!referenced) return okResult(head);
     const full = okResult({ ...head, referencedPieces: referenced });
     // 조각 글 때문에 상한을 넘으면 씬을 덜 싣는 대신 조각 글을 빼고 표시만
-    return full.bytes <= limit ? full : okResult({ ...head, referencedPieces: REFERENCED_PIECES_OMITTED });
+    return full.bytes <= limitFor(list.length) ? full : okResult({ ...head, referencedPieces: REFERENCED_PIECES_OMITTED });
   };
   for (let i = 0; i < found.length; i++) {
     const scene = map.get(found[i]) as AgentSceneView;
-    const item = sceneDetailData(deps, session, scene);
+    const item = sceneDetailData(deps, session, scene, include);
     const next = items.concat([item]);
     // 첫 씬이 혼자 상한을 넘으면 오류(옛 단일 씬 상세와 같은 문구)
     if (items.length === 0) {
       const { bytes } = okResult(item);
-      if (bytes > limit) {
+      if (bytes > singleLimit) {
         return toolError(`이 씬의 값이 약 ${Math.ceil(bytes / 1000)}KB로 너무 커서 보내지 않았습니다. (Scene detail too large.)`);
       }
-    } else if (build(next, found.slice(i + 1)).bytes > limit) {
+    } else if (build(next, found.slice(i + 1)).bytes > limitFor(next.length)) {
       // 남은 이름까지 notIncluded 로 실었을 때도 상한 안이어야 한다(그 목록도 결과의 일부)
       notIncluded = found.slice(i);
       break;
@@ -1056,28 +1095,127 @@ interface TagSearchInput {
   word: string;
   category: number | undefined;
   limit: number;
+  /** queries 로 부른 묶음(2026-12-14) — 있으면 낱말마다 정확히 맞는 것 + 비슷한 것 limit 개 */
+  batch?: { raw: string; word: string; category: number | undefined }[];
 }
 
 function parseTagSearch(args: unknown): TagSearchInput {
-  const obj = readArgs(args, ['query', 'category', 'limit']);
-  const raw = optString(obj, 'query', TAG_QUERY_MAX_LENGTH);
-  if (!raw || !raw.trim()) throw new InputError(`query는 1~${TAG_QUERY_MAX_LENGTH}자여야 합니다.`);
+  const obj = readArgs(args, ['query', 'queries', 'category', 'limit']);
   const categoryName = obj.category;
   if (categoryName !== undefined && !(typeof categoryName === 'string' && categoryName in TAG_CATEGORY_BY_NAME)) {
     throw new InputError(`category는 ${Object.keys(TAG_CATEGORY_BY_NAME).join('·')} 중 하나여야 합니다.`);
   }
-  const limit = optInt(obj, 'limit', TAG_SEARCH_DEFAULT_LIMIT, 1, TAG_SEARCH_MAX_LIMIT);
   // 자동완성과 같은 규칙: 가중치·괄호·artist: 장식을 벗긴 말로 찾고, artist: 로 시작하면 작가 분류.
+  const categoryOf = (raw: string) =>
+    categoryName !== undefined ? TAG_CATEGORY_BY_NAME[categoryName as TagCategoryName] : autocompleteTagCategory(raw);
+  if (obj.queries !== undefined) {
+    if (obj.query !== undefined) throw new InputError('query와 queries는 함께 쓸 수 없습니다.');
+    const list = obj.queries;
+    if (!Array.isArray(list) || list.length < 1 || list.length > TAG_QUERIES_MAX) {
+      throw new InputError(`queries는 낱말 1~${TAG_QUERIES_MAX}개의 배열이어야 합니다.`);
+    }
+    const seen = new Set<string>();
+    let batch: NonNullable<TagSearchInput['batch']> = [];
+    for (const item of list) {
+      if (typeof item !== 'string' || !item.trim() || item.length > TAG_QUERY_MAX_LENGTH) {
+        throw new InputError(`queries의 낱말은 1~${TAG_QUERY_MAX_LENGTH}자의 글이어야 합니다.`);
+      }
+      const word = trimAutocompleteWord(item);
+      if (!word) throw new InputError(`queries의 '${item}'은 찾을 말이 비었습니다.`);
+      const category = categoryOf(item);
+      // 같은 낱말은 한 번만 찾는다
+      const key = `${category ?? ''}:${word.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      batch = batch.concat([{ raw: item, word, category }]);
+    }
+    const limit = optInt(obj, 'limit', TAG_QUERIES_SIMILAR_DEFAULT, 1, TAG_SEARCH_MAX_LIMIT);
+    return { word: '', category: undefined, limit, batch };
+  }
+  const raw = optString(obj, 'query', TAG_QUERY_MAX_LENGTH);
+  if (!raw || !raw.trim()) throw new InputError(`query(낱말 하나) 또는 queries(낱말 여러 개)가 필요합니다. query는 1~${TAG_QUERY_MAX_LENGTH}자.`);
+  const limit = optInt(obj, 'limit', TAG_SEARCH_DEFAULT_LIMIT, 1, TAG_SEARCH_MAX_LIMIT);
   const word = trimAutocompleteWord(raw);
   if (!word) throw new InputError('찾을 말이 비었습니다.');
-  const category =
-    categoryName !== undefined
-      ? TAG_CATEGORY_BY_NAME[categoryName as TagCategoryName]
-      : autocompleteTagCategory(raw);
-  return { word, category, limit };
+  return { word, category: categoryOf(raw), limit };
+}
+
+const sameTagName = (a: string, b: string) => a.toLowerCase().replace(/_/g, ' ') === b.toLowerCase().replace(/_/g, ' ');
+
+/**
+ * 묶음 찾기(queries) — 낱말마다 { query, exact(정확히 맞는 태그, 없으면 null), similar(비슷한 태그 이름·게시물 수) }.
+ * 찾는 데 실패한 낱말은 failed: true(사전에 없는 것과 구분 — 그 낱말만 다시 부르면 된다).
+ */
+async function tagSearchBatch(input: TagSearchInput, deps: AgentReadDeps): Promise<Record<string, unknown>[]> {
+  let out: Record<string, unknown>[] = [];
+  for (const q of input.batch ?? []) {
+    let found: WordTag[];
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      found = ((await deps.searchTags(q.word, q.category)) ?? []).filter(
+        (t) => q.category === undefined || t.category === q.category,
+      );
+    } catch {
+      out = out.concat([{ query: q.raw, failed: true }]);
+      continue;
+    }
+    // 정확히 맞는 태그는 따로 조회한다(검색은 인기 순 앞쪽만 돌려줘 정확한 이름이 빠질 수 있다). 조회가 안 되면 검색 결과에서 찾는다
+    let hit: WordTag | undefined;
+    let lookupFailed = false;
+    const lower = q.word.toLowerCase();
+    for (const c of Array.from(new Set([q.word, lower, lower.replace(/_/g, ' '), lower.replace(/ /g, '_')]))) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const row = await deps.lookupTag(c);
+        if (row && (q.category === undefined || row.category === q.category)) {
+          hit = row;
+          break;
+        }
+      } catch {
+        lookupFailed = true;
+      }
+    }
+    hit = hit ?? found.find((t) => sameTagName(t.word, q.word));
+    let exact: Record<string, unknown> | null = null;
+    if (hit) {
+      const alias = redirectOf(hit);
+      exact = {
+        name: hit.word,
+        category: CATEGORY_NAME_BY_NUMBER[hit.category] ?? String(hit.category),
+        posts: hit.freq,
+        ...(alias ? { aliasOf: alias } : {}),
+      };
+    }
+    out = out.concat([
+      {
+        query: q.raw,
+        // 조회가 안 됐고 검색 결과에도 없으면 「없다」가 아니라 「확인 못 함」
+        ...(!hit && lookupFailed ? { failed: true } : { exact }),
+        similar: found
+          .filter((t) => !hit || !sameTagName(t.word, hit.word))
+          .slice(0, input.limit)
+          .map((t) => ({ name: t.word, posts: t.freq })),
+      },
+    ]);
+  }
+  return out;
 }
 
 async function tagSearch(input: TagSearchInput, deps: AgentReadDeps): Promise<AgentToolResult> {
+  if (input.batch) {
+    const results = await tagSearchBatch(input, deps);
+    let v: string | undefined;
+    try {
+      v = await deps.modelVersion();
+    } catch {
+      v = undefined;
+    }
+    return okResult({
+      dictionary: deps.isV5Model(v) ? 'v5' : 'v4.5-and-earlier',
+      results,
+      note: 'exact가 null이면 사전에 그 이름이 없습니다(similar 참고). aliasOf가 있으면 그 대표 태그를 쓰세요. failed는 확인하지 못한 것입니다(없다는 뜻이 아님).',
+    }).result;
+  }
   const { word, category, limit } = input;
   const found = ((await deps.searchTags(word, category)) ?? []).filter(
     (t) => category === undefined || t.category === category,

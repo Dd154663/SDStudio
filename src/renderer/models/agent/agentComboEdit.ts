@@ -45,7 +45,7 @@ import {
   revisionProblem,
   sceneKindWord,
   sizedPreview,
-  sizedResult,
+  leanResult,
   SLOT_INDEX_MAX,
   styleReport,
   textOf,
@@ -409,7 +409,7 @@ function reportComboEdit(
     const { text: _t, piece: _p, character: _c, ...rest } = v;
     return rest;
   };
-  return sizedResult({ ...base, ops: plan.views }, () => ({ ...base, ops: plan.views.map(slimView) }));
+  return leanResult({ ...base, ops: plan.views }, () => ({ ...base, ops: plan.views.map(slimView) }));
 }
 
 function steps(ctx: ActionContext<AgentReadDeps>, input: ComboEditInput) {

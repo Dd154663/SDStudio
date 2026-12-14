@@ -13,6 +13,9 @@ import { pieceGroupRevision, pieceLibraryRevision, presetListRevision, presetRev
 import { characterPresetSnapshotOf, characterPresetsDetail } from './agentCharacterPresetWrite';
 import {
   AGENT_RESULT_MAX_BYTES,
+  CHARACTER_NAMES_MAX,
+  PRESET_INCLUDE_KEYS,
+  PresetIncludeKey,
   PIECE_GROUP_MAX_LENGTH,
   PIECE_LIST_DEFAULT_LIMIT,
   PIECE_LIST_MAX_LIMIT,
@@ -53,10 +56,16 @@ interface PresetDetailInput {
   name: string | undefined;
   /** true = 사전 세팅 대신 이 프로젝트의 캐릭터 프리셋 목록(agentCharacterPresetWrite.characterPresetsDetail) */
   characterPresets?: boolean;
+  /** 사전 세팅 하나에서 읽을 칸 묶음(생략 = 전부) */
+  include?: PresetIncludeKey[];
+  /** 캐릭터 프리셋 — 그 이름들만 */
+  characterNames?: string[];
+  /** 캐릭터 프리셋 — 내용 없이 이름·적용 여부만 */
+  namesOnly?: boolean;
 }
 
 export function parsePresetDetail(args: unknown): PresetDetailInput {
-  const obj = readArgs(args, ['workflow', 'name', 'characterPresets']);
+  const obj = readArgs(args, ['workflow', 'name', 'characterPresets', 'include', 'character_names', 'names_only']);
   const cp = obj.characterPresets;
   if (cp !== undefined && typeof cp !== 'boolean') throw new ActionInputError('characterPresets는 true 또는 false여야 합니다.');
   const workflow = nonEmptyString(obj, 'workflow', WORKFLOW_TYPE_MAX_LENGTH);
@@ -64,7 +73,45 @@ export function parsePresetDetail(args: unknown): PresetDetailInput {
   if (cp === true && (workflow !== undefined || name !== undefined)) {
     throw new ActionInputError('characterPresets: true는 workflow·name과 함께 쓰지 않습니다(캐릭터 프리셋 목록만 읽음).');
   }
-  return { workflow, name, ...(cp === true ? { characterPresets: true } : {}) };
+  const namesOnly = obj.names_only;
+  if (namesOnly !== undefined && typeof namesOnly !== 'boolean') throw new ActionInputError('names_only는 true 또는 false여야 합니다.');
+  let characterNames: string[] | undefined;
+  if (obj.character_names !== undefined) {
+    const list = obj.character_names;
+    if (
+      !Array.isArray(list) ||
+      list.length < 1 ||
+      list.length > CHARACTER_NAMES_MAX ||
+      list.some((n) => typeof n !== 'string' || !n || n.length > PRESET_NAME_MAX_LENGTH)
+    ) {
+      throw new ActionInputError(`character_names는 캐릭터 프리셋 이름 1~${CHARACTER_NAMES_MAX}개의 배열이어야 합니다.`);
+    }
+    characterNames = (list as string[]).filter((n, i, all) => all.indexOf(n) === i);
+  }
+  if (cp !== true && (characterNames !== undefined || namesOnly !== undefined)) {
+    throw new ActionInputError('character_names·names_only는 characterPresets: true와 함께만 씁니다.');
+  }
+  if (characterNames !== undefined && namesOnly === true) {
+    throw new ActionInputError('character_names와 names_only는 함께 쓸 수 없습니다.');
+  }
+  let include: PresetIncludeKey[] | undefined;
+  if (obj.include !== undefined) {
+    const known = PRESET_INCLUDE_KEYS as readonly string[];
+    const raw = obj.include;
+    if (cp === true) throw new ActionInputError('include는 사전 세팅 하나를 읽을 때만 씁니다(캐릭터 프리셋은 character_names·names_only).');
+    if (!Array.isArray(raw) || raw.length === 0 || raw.some((v) => typeof v !== 'string' || !known.includes(v))) {
+      throw new ActionInputError(`include는 ${known.join('·')} 중 하나 이상의 배열이어야 합니다(생략 = 전부).`);
+    }
+    include = known.filter((k) => raw.includes(k)) as PresetIncludeKey[];
+  }
+  return {
+    workflow,
+    name,
+    ...(cp === true ? { characterPresets: true } : {}),
+    ...(include ? { include } : {}),
+    ...(characterNames ? { characterNames } : {}),
+    ...(namesOnly === true ? { namesOnly: true } : {}),
+  };
 }
 
 type FieldSource = 'preset' | 'shared' | 'session';
@@ -443,14 +490,15 @@ export function presetListRevisionOf(session: AgentSessionView): string {
 
 export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps): Promise<AgentToolResult> {
   const session = requireSession(deps);
-  if (input.characterPresets) return characterPresetsDetail(session);
+  if (input.characterPresets) return characterPresetsDetail(session, { names: input.characterNames, namesOnly: input.namesOnly });
   const sel = session.selectedWorkflow;
   const resolved = resolvePresetTarget(session, deps, input);
   if (!resolved.ok) return resolved.error;
   const t = resolved.target;
   const { type, def, names, presetName, presetPlain, sharedPlain, workflows } = t;
   const { prompts, taken } = promptFieldsOf(def, presetPlain, sharedPlain, session.extraPrompt);
-  const data = {
+  const wants = (k: PresetIncludeKey) => !input.include || input.include.includes(k);
+  const data: Record<string, unknown> = {
     project: session.name,
     workflow: type,
     workflowTitle: def.title,
@@ -458,20 +506,28 @@ export async function presetDetail(input: PresetDetailInput, deps: AgentReadDeps
     presetNames: names,
     selected: { workflow: sel?.workflowType ?? null, presetName: sel?.presetName ?? null },
     workflows,
-    prompts,
-    values: {
-      preset: restValues(presetPlain, 'preset', taken),
-      shared: restValues(sharedPlain, 'shared', taken),
-    },
+    // include 로 고르지 않은 칸은 싣지 않는다(생략 = 전부). 번호는 늘 전체 상태 기준
+    ...(wants('prompts') ? { prompts } : {}),
+    ...(wants('values')
+      ? {
+          values: {
+            preset: restValues(presetPlain, 'preset', taken),
+            shared: restValues(sharedPlain, 'shared', taken),
+          },
+        }
+      : {}),
     revision: presetRevisionOfTarget(session, t),
     listRevision: presetListRevisionOf(session),
   };
   // 이 답의 프롬프트 칸·값이 참조하는 조각의 실제 글(참조가 없으면 칸 없음, 실으면 상한을 넘을 때는 표시만)
-  const referenced = referencedPiecesOf(
-    stringsIn([data.prompts, data.values]),
-    session.library,
-    globalPiecesOrEmpty(deps),
-  );
+  const referenced = wants('pieces')
+    ? referencedPiecesOf(
+        // 답에 실은 칸이 아니라 원본 글에서 찾는다(pieces 만 골라도 조각 글이 나오게)
+        stringsIn([prompts, restValues(presetPlain, 'preset', taken), restValues(sharedPlain, 'shared', taken)]),
+        session.library,
+        globalPiecesOrEmpty(deps),
+      )
+    : undefined;
   const withPieces = referenced ? okResult({ ...data, referencedPieces: referenced }) : undefined;
   const { result, bytes } =
     withPieces && withPieces.bytes <= AGENT_RESULT_MAX_BYTES * 4
@@ -669,10 +725,14 @@ export interface PieceListInput {
   query: string | undefined;
   offset: number;
   limit: number;
+  /** 글 없이 이름만(2026-12-14 골라 읽기) */
+  namesOnly?: boolean;
 }
 
 export function parsePieceList(args: unknown): PieceListInput {
-  const obj = readArgs(args, ['scope', 'group', 'query', 'offset', 'limit']);
+  const obj = readArgs(args, ['scope', 'group', 'query', 'offset', 'limit', 'names_only']);
+  const namesOnly = obj.names_only;
+  if (namesOnly !== undefined && typeof namesOnly !== 'boolean') throw new ActionInputError('names_only는 true 또는 false여야 합니다.');
   const scope = obj.scope === undefined ? 'all' : obj.scope;
   if (scope !== 'project' && scope !== 'global' && scope !== 'all') {
     throw new ActionInputError("scope는 'project'·'global'·'all' 중 하나여야 합니다.");
@@ -683,6 +743,7 @@ export function parsePieceList(args: unknown): PieceListInput {
     query: optString(obj, 'query', PIECE_QUERY_MAX_LENGTH)?.trim().toLowerCase() || undefined,
     offset: optInt(obj, 'offset', 0, 0, Number.MAX_SAFE_INTEGER),
     limit: optInt(obj, 'limit', PIECE_LIST_DEFAULT_LIMIT, 1, PIECE_LIST_MAX_LIMIT),
+    ...(namesOnly === true ? { namesOnly: true } : {}),
   };
 }
 
@@ -787,8 +848,19 @@ export async function pieceList(input: PieceListInput, deps: AgentReadDeps): Pro
     total: list.length,
     offset,
     nextOffset,
-    items: page,
-    note: 'reference를 프롬프트에 그대로 쓰면 그 조각의 글로 펼쳐집니다. shadowed = 같은 <그룹.이름> 의 다른 조각(프로젝트 것, 또는 같은 그룹의 앞 조각)이 먼저 쓰여 이 조각은 쓰이지 않음.',
+    // names_only = 글·참조 글자 없이 이름만(참조는 <그룹.이름>). 번호는 그대로 싣는다
+    items: input.namesOnly
+      ? page.map((p) => ({
+          scope: p.scope,
+          group: p.group,
+          name: p.name,
+          ...(p.multi ? { multi: true } : {}),
+          ...(p.shadowed ? { shadowed: true } : {}),
+        }))
+      : page,
+    note: input.namesOnly
+      ? '프롬프트에는 <그룹.이름>으로 씁니다. 글은 names_only 없이 group·query로 좁혀 읽으세요.'
+      : 'reference를 프롬프트에 그대로 쓰면 그 조각의 글로 펼쳐집니다. shadowed = 같은 <그룹.이름> 의 다른 조각(프로젝트 것, 또는 같은 그룹의 앞 조각)이 먼저 쓰여 이 조각은 쓰이지 않음.',
     // A4 파트 1 — 목록 단위 개정 번호(칸 추가만)
     groups: pieceGroupRevisions(session, local, global, page, scope, group),
     libraryRevision: session ? pieceLibraryRevision(session, Array.from(local?.keys() ?? [])) : null,

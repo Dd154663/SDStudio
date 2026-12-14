@@ -35,7 +35,7 @@ import {
   sceneKeyOf,
   sceneKindWord,
   sizedPreview,
-  sizedResult,
+  leanResult,
   SLOT_INDEX_MAX,
   styleReport,
   textOf,
@@ -501,7 +501,7 @@ function reportSceneEdit(
     styleCheck: styleReport(style),
     ...(extra.savedNow ? { savedNow: true } : {}),
   };
-  return sizedResult(
+  return leanResult(
     { ...base, changes: plan.changes.map((c) => changeView(c, true)) },
     () => ({ ...base, changes: plan.changes.map((c) => changeView(c, false)) }),
   );
@@ -579,7 +579,7 @@ export const SCENE_EDIT_DEF: ActionDef<SceneEditInput, AgentToolResult, AgentRea
   name: 'scene_prompt_edit',
   title: '씬 프롬프트 편집',
   description:
-    '씬 프롬프트의 글(text)과 조각 켬끔(piece_enabled의 enabled) 편집. revision과 자리는 scene_read의 names에서. text = 그 칸의 새 글 전체(덧붙이기 아님, 읽은 글을 편집해서 넣을 것). 조합을 쓰지 않는 변형 씬의 프롬프트·네거티브는 target preset_field(field = prompt·uc). 열·조각 구조는 scene_slots_edit, 여러 씬에 같은 말 넣기는 prompt_insert.',
+    '씬 프롬프트의 글(text)과 조각 켬끔(piece_enabled의 enabled) 편집. revision과 자리는 scene_read의 names에서. text = 그 칸의 새 글 전체(덧붙이기 아님, 읽은 글을 편집해서 넣을 것). 조합을 쓰지 않는 변형 씬의 프롬프트·네거티브는 target preset_field(field = prompt·uc). 열·조각 구조는 scene_slots_edit, 여러 씬에 같은 말 넣기는 prompt_insert, 같은 말 바꾸기는 prompt_replace.',
   kind: 'edit',
   inputSchema: {
     type: 'object',

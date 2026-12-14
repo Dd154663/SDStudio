@@ -43,14 +43,14 @@ import {
   executeWrite,
   itemArray,
   itemString,
-  listRevisionProblem,
+  addOnlyRevisionProblem,
   PREVIEW_NOTE,
   readItemArgs,
   refusal,
   requireWriteSession,
   REVISION_MAX_LENGTH,
   sizedPreview,
-  sizedResult,
+  leanResult,
   styleReport,
   WRITE_EDITS_MAX,
   WRITE_TEXT_MAX_LENGTH,
@@ -413,7 +413,8 @@ export function preparePieceEdit(
   // 개정 번호 대조(전부 모아서)
   let problems: WriteProblem[] = [];
   if (input.libraryRevision !== undefined) {
-    const bad = listRevisionProblem(input.libraryRevision, libraryRevision);
+    // library_revision 은 새 그룹을 만들 때만 쓰인다(add_group·새 그룹이 되는 import_global) — 개요의 createRevision 도 받는다
+    const bad = addOnlyRevisionProblem(input.libraryRevision, libraryRevision, true);
     if (bad) problems = problems.concat([{ item: '조각 라이브러리(그룹 목록)', reason: bad }]);
   }
   let checked: string[] = [];
@@ -451,7 +452,13 @@ export function preparePieceEdit(
       ]);
       return;
     }
-    const bad = listRevisionProblem(op.revision, pieceGroupRevision(project, 'project', key, lib));
+    // 있던 그룹에 더하기만 하는 호출(그 그룹의 연산이 전부 add_piece·import_global)은 그룹을 읽지 않아도 된다 — 개요의 createRevision
+    const addOnly = input.ops.every((o) => {
+      if (o.op === 'add_group') return true;
+      const k = o.op === 'import_global' ? copyTargetOf(o) : o.group;
+      return k !== key || o.op === 'add_piece' || o.op === 'import_global';
+    });
+    const bad = addOnlyRevisionProblem(op.revision, pieceGroupRevision(project, 'project', key, lib), addOnly);
     if (bad) problems = problems.concat([{ item: `「${key}」 그룹`, reason: bad }]);
   });
   if (problems.length > 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, problems) };
@@ -800,7 +807,7 @@ function reportPieceEdit(
     const { text: _t, before: _b, after: _a, ...rest } = v;
     return rest;
   };
-  return sizedResult({ ...base, ops: plan.views }, () => ({ ...base, ops: plan.views.map(slim) }));
+  return leanResult({ ...base, ops: plan.views }, () => ({ ...base, ops: plan.views.map(slim) }));
 }
 
 function steps(ctx: ActionContext<AgentReadDeps>, input: PieceEditInput) {
@@ -843,6 +850,7 @@ export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentRea
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
+        description: 'project_overview의 createRevision도 됨.',
       },
       ops: {
         type: 'array',
@@ -882,6 +890,7 @@ export const PIECE_EDIT_DEF: ActionDef<PieceEditInput, AgentToolResult, AgentRea
               type: 'string',
               minLength: 1,
               maxLength: REVISION_MAX_LENGTH,
+              description: '그 그룹에 add_piece·import_global만 하면 createRevision도 됨.',
             },
             new_name: {
               type: 'string',

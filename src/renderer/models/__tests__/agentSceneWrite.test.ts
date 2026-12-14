@@ -74,7 +74,8 @@ index.promptService = new PromptService();
 const KINDS: ActionKind[] = ['read', 'edit'];
 const okWrite: AgentWriteReadiness = { projectOpen: true, readOnlyMirror: false, lockMine: true, resourceBusy: false, editingScenes: [] };
 
-const data = (r: any) => r.structuredContent as any;
+// 실제 편집의 결과는 모델에게 전/후 글 없이 가고, 원래 결과는 화면 전용 상세(detail)에 있다 — 내용 검사는 상세로
+const data = (r: any) => (typeof r.detail === 'string' ? JSON.parse(r.detail) : r.structuredContent) as any;
 const text = (r: any) => r.content?.[0]?.text as string;
 
 function makeService() {
@@ -806,5 +807,52 @@ describe('scene_write — 변형 씬 preset.seed', () => {
     expect(r.isError).toBe(true);
     expect(data(r).problems[0].reason).toMatch(/알 수 없는 칸 「seed」/);
     expect(service.entries(s).past).toHaveLength(0);
+  });
+});
+
+describe('읽은 모양 그대로 쓰기·편집 결과 줄이기(2026-12-14 토큰 줄이기)', () => {
+  test('가벼워진 상세(켜진 조각에는 enabled 없음)를 고쳐 그대로 넣어도 꺼진 조각은 꺼진 채 남고, 칸을 골라 읽은 번호도 쓰기에 통한다', async () => {
+    const { a } = makeSession();
+    a.slots[0][1].enabled = false;
+    const deps = depsWith(makeService());
+    const item = (await runAgentTool('scene_read', { names: ['A'] }, deps)).structuredContent!.items as any[];
+    expect(item[0].slots[0][0]).not.toHaveProperty('enabled');
+    item[0].slots[1][0].prompt = 'indoors';
+    const r = await call(deps, { scenes: [item[0]] });
+    expect(r.isError).toBeFalsy();
+    expect(a.slots[0].map((p) => p.enabled)).toEqual([true, false]);
+    expect(a.slots[1][0].prompt).toBe('indoors');
+    expect([a.sceneUC, a.sceneSeed]).toEqual(['blurry', 42]);
+    // 칸을 골라 읽어도 번호는 씬 전체 기준 — 네거티브만 읽고 네거티브만 쓴다
+    const picked = ((await runAgentTool('scene_read', { names: ['A'], include: ['negative'] }, deps)).structuredContent!.items as any[])[0];
+    expect(picked).not.toHaveProperty('slots');
+    const full = ((await runAgentTool('scene_read', { names: ['A'] }, deps)).structuredContent!.items as any[])[0];
+    expect(picked.revision).toBe(full.revision);
+    expect((await call(deps, { scenes: [{ ...picked, sceneUC: 'lowres' }] })).isError).toBeFalsy();
+    expect(a.sceneUC).toBe('lowres');
+    expect(a.slots[1][0].prompt).toBe('indoors');
+  });
+
+  test('편집 결과: 모델에게 가는 글에는 전/후 글을 되풀이하지 않고 새 번호는 준다(화면 상세에는 남는다), 이어서 last_read로 쓴다', async () => {
+    const { a } = makeSession();
+    const deps = depsWith(makeService());
+    const item = ((await runAgentTool('scene_read', { names: ['A'] }, deps)).structuredContent!.items as any[])[0];
+    // 전/후 글을 싣던 도구(scene_prompt_edit)로 본다 — 전 글 'blurry'
+    const r = await callEndpointAction(
+      AGENT_ACTIONS,
+      'scene_prompt_edit',
+      { edits: [{ name: 'A', revision: item.revision, target: 'scene_negative', text: 'lowres' }] },
+      { platform: 'desktop', deps, write: okWrite },
+      'edit-auto',
+      KINDS,
+    );
+    expect(r.isError).toBeFalsy();
+    expect(a.sceneUC).toBe('lowres');
+    expect(text(r)).not.toContain('blurry');
+    expect((r as any).detail).toContain('blurry');
+    expect(JSON.stringify(r.structuredContent)).toMatch(/"revision":"r1\./);
+    // 결과에 실린 새 번호가 기억돼 다시 읽지 않고 이어서 쓴다
+    expect((await call(deps, { scenes: [{ name: 'A', revision: 'last_read', sceneUC: 'next' }] })).isError).toBeFalsy();
+    expect(a.sceneUC).toBe('next');
   });
 });

@@ -688,12 +688,13 @@ export const PIECE_TRASH_NO_QUERY = 'trash와 query는 함께 쓸 수 없습니�
 
 /** piece_list 의 parse — trash: true 면 휴지통 갈래, 아니면 종전 목록(parsePieceList 그대로) */
 export function parsePieceListRequest(args: unknown): PieceListRequest {
-  const obj = readArgs(args, ['scope', 'group', 'query', 'offset', 'limit', 'trash']);
+  const obj = readArgs(args, ['scope', 'group', 'query', 'offset', 'limit', 'trash', 'names_only']);
   const trash = obj.trash;
   if (trash !== undefined && typeof trash !== 'boolean') throw new ActionInputError('trash는 true 또는 false여야 합니다.');
   if (trash === true) {
     if (obj.scope !== undefined && obj.scope !== 'project') throw new ActionInputError(PIECE_TRASH_PROJECT_ONLY);
     if (obj.query !== undefined) throw new ActionInputError(PIECE_TRASH_NO_QUERY);
+    if (obj.names_only !== undefined) throw new ActionInputError('trash와 names_only는 함께 쓸 수 없습니다.');
     return {
       mode: 'trash',
       group: itemString(obj, 'group', '입력', PIECE_GROUP_MAX_LENGTH, { nonEmpty: true }),

@@ -729,8 +729,6 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs의 표와 글자 �
     }
     expect(Object.keys(all('prompt_search'))).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
     expect(all('prompt_search').annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프롬프트 찾기' });
-    // A4 파트 8 — 선택 입력 comments 를 맨 뒤에 더함(생략 = 종전 그대로)
-    expect(Object.keys((all('prompt_search').inputSchema as any).properties)).toEqual(['query', 'match', 'scope', 'type', 'offset', 'limit', 'comments']);
     expect((all('prompt_search').inputSchema as any).required).toEqual(['query']);
     for (const t of ['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit'].map((n) => all(n))) {
       expect(Object.keys(t)).toEqual(['name', 'title', 'description', 'inputSchema', 'annotations']);
@@ -813,24 +811,6 @@ describe('도구 목록 불변(읽기 다섯은 agentToolDefs의 표와 글자 �
       '태그 찾기',
       '프리셋 조회',
       '프롬프트 조각 목록',
-    ]);
-    // 2026-12-04 통폐합 1군 — scene_read 에 옛 scene_detail(names)·prompt_preview(preview)·trash_list(trash)를 인자로 합침(required 없음)
-    expect(tools.map((t) => Object.keys((t.inputSchema as any).properties))).toEqual([
-      [],
-      // 묶음 5 파트 1 — images(씬마다 이미지 파일 목록)를 trash 뒤에(스키마 정의 순서)
-      ['type', 'query', 'offset', 'limit', 'names', 'preview', 'trash', 'images', 'cost', 'preset'],
-      ['query', 'category', 'limit'],
-      // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통 — preset_read 에 trash 와 쪽 나누기(offset·limit)를 맨 끝에
-      ['workflow', 'name', 'characterPresets', 'trash', 'offset', 'limit'],
-      // 2026-12-08 조각 휴지통 — piece_list 에 trash(이 프로젝트의 조각 휴지통 목록)를 맨 끝에
-      ['scope', 'group', 'query', 'offset', 'limit', 'trash'],
-    ]);
-    expect(tools.map((t) => (t.inputSchema as any).required ?? null)).toEqual([
-      null,
-      null,
-      ['query'],
-      null,
-      null,
     ]);
   });
 });

@@ -60,6 +60,11 @@ export interface AgentToolResult {
   content: (AgentToolTextContent | AgentToolImageContent)[];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
+  /**
+   * 화면 전용 상세(2026-12-14 토큰 줄이기) — 편집 결과의 전/후 글이 든 원래 결과 글. 모델에게 가는 것은 content 뿐이고
+   * (전/후 글을 뺀 모양), 이 칸은 앱 안 대화의 편집 카드만 읽는다. 바깥 호스트(MCP)로는 보내지 않는다(agentBridge 가 뗀다).
+   */
+  detail?: string;
 }
 
 export function toolError(message: string): AgentToolResult {
@@ -118,8 +123,12 @@ function exposed<D>(
   return kinds.includes(def.kind) && isActionOpen(def, platform);
 }
 
-/** tools/list 에 실을 때 어디서나 빼는 길이·범위 키워드(검사는 각 도구의 parse 가 하고, 어기면 사유를 답한다). */
-const SLIM_DROPPED_KEYWORDS: readonly string[] = ['minLength', 'maxLength', 'minimum', 'minItems'];
+/**
+ * tools/list 에 실을 때 어디서나 빼는 키워드 — 길이·범위(검사는 각 도구의 parse 가 하고, 어기면 사유를 답한다)와
+ * additionalProperties(2026-12-14 — 상한 40,000 이 모자라 SPEC 이 미리 정해 둔 첫 순서대로 뺌. 모르는 칸은 readArgs 가
+ * 사유와 함께 거절하므로 동작은 그대로다. 도구 정의의 원본 스키마에는 그대로 둔다).
+ */
+const SLIM_DROPPED_KEYWORDS: readonly string[] = ['minLength', 'maxLength', 'minimum', 'minItems', 'additionalProperties'];
 /** maximum 을 남기는 속성 이름 — 모델이 호출을 나누거나 값을 고를 때 읽는 한계(쪽 크기·기다리는 초·자리 번호). */
 const SLIM_KEEPS_MAXIMUM: readonly string[] = ['limit', 'waitSeconds', 'index'];
 
@@ -248,6 +257,8 @@ function noteIssuedRevisionsOf(result: AgentToolResult | undefined): void {
       ? [result.structuredContent]
       : (result.content ?? []).map((c) => (c?.type === 'text' ? jsonObjectOf(c.text) : undefined));
     for (const source of sources) rememberIssuedRevisions(source);
+    // 화면 전용 상세에만 남은 번호도 기억한다(모델에게 준 것보다 많을 수는 있어도 적지는 않게)
+    if (typeof result.detail === 'string') rememberIssuedRevisions(jsonObjectOf(result.detail));
   } catch {
     /* 기록 실패는 도구 결과와 무관 */
   }

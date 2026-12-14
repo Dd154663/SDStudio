@@ -87,7 +87,7 @@ import {
   REVISION_MAX_LENGTH,
   revisionProblem,
   sizedPreview,
-  sizedResult,
+  leanResult,
   styleReport,
   textOf,
   withCharacterPart,
@@ -1005,7 +1005,7 @@ function reportPresetEdit(
     styleCheck: styleReport(style),
     ...(extra.savedNow ? { savedNow: true } : {}),
   };
-  return sizedResult(
+  return leanResult(
     { ...base, changes: plan.changes.map((c) => changeView(c, true)) },
     () => ({ ...base, changes: plan.changes.map((c) => changeView(c, false)) }),
   );

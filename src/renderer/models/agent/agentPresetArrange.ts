@@ -46,7 +46,7 @@ import {
   humanConflictReason,
   itemArray,
   itemString,
-  listRevisionProblem,
+  addOnlyRevisionProblem,
   NO_WRITER,
   PARTIAL_CHANGE_NOTE,
   PREVIEW_NOTE,
@@ -268,7 +268,9 @@ export function preparePresetArrange(
   const type = resolved.target.type;
   const title = resolved.target.def.title;
   const current = presetListRevisionOf(session);
-  const bad = listRevisionProblem(input.listRevision, current);
+  // 끝에 더하기만 하는 호출(add·duplicate)은 목록을 읽지 않아도 된다 — 개요의 createRevision(같은 이름은 아래에서 거절)
+  const addOnly = input.ops.every((o) => o.op === 'add' || o.op === 'duplicate');
+  const bad = addOnlyRevisionProblem(input.listRevision, current, addOnly);
   if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: `「${title}」 사전 세팅 목록`, reason: bad }]) };
   const listItem = `「${title}」 사전 세팅 목록`;
   const live = session.presets?.get(type) ?? [];
@@ -556,7 +558,8 @@ export function preparePresetImport(
   const title = resolved.target.def.title;
   const listItem = `「${title}」 사전 세팅 목록`;
   const current = presetListRevisionOf(session);
-  const bad = listRevisionProblem(input.listRevision, current);
+  // 글로벌에서 복사해 오기는 더하기만 한다 — 개요의 createRevision 도 받는다
+  const bad = addOnlyRevisionProblem(input.listRevision, current, true);
   if (bad) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: listItem, reason: bad }]) };
   const live = session.presets?.get(type) ?? [];
   if (live.length === 0) return { ok: false, result: refusal(ALL_OR_NOTHING_HEAD, [{ item: listItem, reason: noPresetListReason(title) }]) };
@@ -716,6 +719,7 @@ export const PRESET_ARRANGE_DEF: ActionDef<PresetArrangeInput, AgentToolResult, 
         type: 'string',
         minLength: 1,
         maxLength: REVISION_MAX_LENGTH,
+        description: 'add·duplicate·import_global만 하는 호출은 project_overview의 createRevision도 됨.',
       },
       ops: {
         type: 'array',

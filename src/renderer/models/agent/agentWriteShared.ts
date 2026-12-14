@@ -21,7 +21,7 @@ import type { AgentToolResult } from './agentEndpoint';
 import { CONFIRM_CANCELLED } from './agentConfirm';
 import { editingSceneReason, WRITE_REASON_BUSY, WRITE_REASON_MIRROR } from './agentGate';
 import { NO_PROJECT, okResult } from './agentReadShared';
-import { compareRevision } from './agentRevision';
+import { compareRevision, isCreateRevision, parseRevision } from './agentRevision';
 import { AGENT_RESULT_MAX_BYTES } from './agentToolDefs';
 import {
   checkPromptStyle,
@@ -1029,7 +1029,7 @@ export interface AgentStylePresetImportOutcome {
 /** scene_manage 의 실행 단계(준비에서 정한 그대로 — 이름은 그 종류 목록의 이름) */
 export type AgentArrangeStep =
   /** columns(묶음 3 파트 3-9) = 처음 내용 — 열마다 조각 글 목록. 없으면 화면 「씬 추가」와 같은 빈 조각 하나. */
-  | { kind: 'add'; name: string; columns?: readonly (readonly string[])[] }
+  | { kind: 'add'; name: string; columns?: readonly (readonly string[])[]; content?: SceneContentSpec }
   | { kind: 'duplicate'; from: string; name: string }
   | { kind: 'move'; name: string; index: number }
   | { kind: 'sort' }
@@ -1481,6 +1481,8 @@ export const REVISION_LIST_UNREAD = '이 목록을 아직 읽지 않았거나 �
  * 다른 프로젝트 문구는 둘이 같다.
  */
 export function revisionProblem(given: string, current: string, scope: 'item' | 'list' = 'item'): string | null {
+  // 새로 만들기 표식은 더하기만 하는 호출만 받는다(addOnlyRevisionProblem) — 여기까지 오면 고치는 호출에 넣은 것
+  if (isCreateRevision(given)) return CREATE_REVISION_NOT_ADD_ONLY;
   switch (compareRevision(given, current)) {
     case 'same':
       return null;
@@ -1493,6 +1495,23 @@ export function revisionProblem(given: string, current: string, scope: 'item' | 
     default:
       return scope === 'list' ? REVISION_LIST_MALFORMED : REVISION_MALFORMED;
   }
+}
+
+export const CREATE_REVISION_NOT_ADD_ONLY =
+  'createRevision은 새로 만들기만 하는 호출에서만 씁니다 — 있던 것을 고치거나 순서를 바꾸려면 대상을 읽고 그 revision(또는 "last_read")을 넣으세요.';
+
+/**
+ * 더하기만 하는 호출의 번호 대조(2026-12-14 — 읽지 않고 새로 만들기). 받은 값이 새로 만들기 표식(project_overview 의 createRevision)이면
+ * 프로젝트만 대조한다: addOnly(그 호출이 새 항목을 더하기만 하는가 — 부르는 쪽이 판정)가 아니면 사유, 다른 프로젝트면 사유.
+ * 같은 이름은 각 도구의 준비 단계가 종전대로 거절한다. 표식이 아니면 종전 대조(revisionProblem) 그대로.
+ */
+export function addOnlyRevisionProblem(given: string, current: string, addOnly: boolean, scope: 'item' | 'list' = 'list'): string | null {
+  if (!isCreateRevision(given)) return revisionProblem(given, current, scope);
+  if (!addOnly) return CREATE_REVISION_NOT_ADD_ONLY;
+  const g = parseRevision(given);
+  const c = parseRevision(current);
+  if (!g || !c) return scope === 'list' ? REVISION_LIST_MALFORMED : REVISION_MALFORMED;
+  return g.project === c.project ? null : REVISION_OTHER_PROJECT;
 }
 
 /** 목록 단위 번호의 대조(revisionProblem(given, current, 'list') 의 줄임). */
@@ -1525,6 +1544,18 @@ export function sizedResult(data: Record<string, unknown>, slim: () => Record<st
   const full = okResult(data);
   if (full.bytes <= AGENT_RESULT_MAX_BYTES) return full.result;
   return okResult({ ...slim(), textsOmitted: true }).result;
+}
+
+/**
+ * 실제 편집의 결과(2026-12-14 토큰 줄이기) — 모델에게는 늘 lean(전/후 글을 뺀 모양: 자리·바뀜 여부·새 번호·검사 결과·되돌리기)을 주고,
+ * 전/후 글이 든 원래 결과는 화면 전용 칸(detail)에 둔다(앱 안 대화의 편집 카드). 원래 결과가 상한을 넘으면 detail 도 lean 이다.
+ * 미리보기는 이 함수를 쓰지 않는다(바뀔 글을 보여 주는 것이 미리보기의 일).
+ */
+export function leanResult(data: Record<string, unknown>, lean: () => Record<string, unknown>): AgentToolResult {
+  const full = okResult(data);
+  const slim = okResult(lean());
+  const first = full.bytes <= AGENT_RESULT_MAX_BYTES ? full.result.content[0] : undefined;
+  return { ...slim.result, ...(first && first.type === 'text' ? { detail: first.text } : {}) };
 }
 
 /** 미리보기 결과가 상한을 넘으면 나눠 부르라는 오류(고치지 않았으므로 자르지 않는다). */
