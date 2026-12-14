@@ -122,7 +122,7 @@ export const AGENT_CHAT_TITLE_LENGTH = 60;
 export type ChatResume = 'continue' | 'retry' | null;
 
 /** 대화 기록이 모델에 묶인 형식 — 대화 도중 모델이 바뀌면 새 대화로 시작한다 */
-const MODEL_BOUND_FORMATS: readonly AgentChatProviderKind[] = ['anthropic', 'openai-responses', 'gemini', 'openrouter'];
+const MODEL_BOUND_FORMATS: readonly AgentChatProviderKind[] = ['anthropic', 'openai-responses', 'gemini', 'openrouter', 'vertex'];
 
 export const AGENT_CHAT_TEXT = {
   noProfile: 'API 프로필이 없습니다. 환경설정 「에이전트」 탭의 「API」에서 먼저 등록해 주세요.',

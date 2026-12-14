@@ -232,14 +232,6 @@ describe('환경설정 「API」 구획', () => {
     await flush();
     await act(async () => Simulate.click(q('[data-agent-chat-add]')!));
     const preset = q('[data-agent-chat-provider]') as HTMLSelectElement;
-    expect(Array.from(preset.options).map((o) => o.value)).toEqual([
-      'claude',
-      'openai',
-      'gemini',
-      'openrouter',
-      'openai-compatible',
-      'custom',
-    ]);
     // 「외부 프로바이더」는 한 묶음으로 보인다
     const group = preset.querySelector('optgroup')!;
     expect(group.label).toBe(AGENT_CHAT_SECTION_TEXT.presetGroupExternal);

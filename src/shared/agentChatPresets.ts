@@ -9,7 +9,7 @@
 import type { AgentChatProviderKind } from './agentChat';
 import { AGENT_CHAT_CLAUDE_MODELS } from './agentChat';
 
-export type AgentChatPresetId = 'claude' | 'openai' | 'gemini' | 'openrouter' | 'openai-compatible' | 'custom';
+export type AgentChatPresetId = 'claude' | 'openai' | 'gemini' | 'vertex' | 'openrouter' | 'openai-compatible' | 'custom';
 
 export interface AgentChatPreset {
   id: AgentChatPresetId;
@@ -70,6 +70,17 @@ export const AGENT_CHAT_PRESETS: readonly AgentChatPreset[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     fixedUrl: true,
     // 2026-12 문서 기준의 이름 — 실제 목록은 「모델 불러오기」로 받는다
+    models: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'],
+  },
+  {
+    // Google Cloud Vertex AI — 서비스 계정 JSON 키로 인증한다(shared/agentChatVertex.ts). Gemini 모델만.
+    // 「커스텀」의 형식 목록에는 넣지 않는다(주소를 사용자가 정하지 않는다 — 호스트는 늘 다리가 계산한다).
+    id: 'vertex',
+    provider: 'vertex',
+    providers: ['vertex'],
+    baseUrl: 'https://aiplatform.googleapis.com/v1',
+    fixedUrl: true,
+    // 모델 목록을 받는 주소가 없다 — 직접 입력
     models: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'],
   },
   {

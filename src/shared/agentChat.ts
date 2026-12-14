@@ -17,8 +17,15 @@ import type { AgentChatPresetId } from './agentChatPresets';
  * - anthropic: Claude Messages(`…/messages`)
  * - openai-compatible: Chat Completions(`…/chat/completions`) — 호환 서비스·로컬 서버의 공통분모
  * - openai-responses: OpenAI Responses(`…/responses`)
+ * - vertex: Google Cloud Vertex AI(본문은 Gemini 전용 형식 그대로, 인증·주소만 다르다 — shared/agentChatVertex.ts)
  */
-export type AgentChatProviderKind = 'anthropic' | 'openai-compatible' | 'openai-responses' | 'gemini' | 'openrouter';
+export type AgentChatProviderKind =
+  | 'anthropic'
+  | 'openai-compatible'
+  | 'openai-responses'
+  | 'gemini'
+  | 'openrouter'
+  | 'vertex';
 
 export const AGENT_CHAT_PROVIDER_KINDS: readonly AgentChatProviderKind[] = [
   'anthropic',
@@ -26,6 +33,7 @@ export const AGENT_CHAT_PROVIDER_KINDS: readonly AgentChatProviderKind[] = [
   'openai-responses',
   'gemini',
   'openrouter',
+  'vertex',
 ];
 
 export function isAgentChatProviderKind(value: unknown): value is AgentChatProviderKind {
@@ -39,6 +47,8 @@ export const AGENT_CHAT_DEFAULT_BASE_URL: Record<AgentChatProviderKind, string> 
   'openai-responses': 'https://api.openai.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
   openrouter: 'https://openrouter.ai/api/v1',
+  // 프로필에 적히는 고정 값 — 실제 호스트는 위치로 다리가 계산한다
+  vertex: 'https://aiplatform.googleapis.com/v1',
 };
 
 /** 형식별 기본 모델(빈 문자열 = 사용자가 직접 입력). */
@@ -48,10 +58,11 @@ export const AGENT_CHAT_DEFAULT_MODEL: Record<AgentChatProviderKind, string> = {
   'openai-responses': 'gpt-6.3-astra',
   gemini: 'gemini-4-hydrogen',
   openrouter: '',
+  vertex: 'gemini-4-hydrogen',
 };
 
-/** 대화를 보낼 경로(형식별). Gemini 는 경로에 모델 이름이 들어가 여기에 없다(agentChatEndpoint 가 따로 만든다). */
-const AGENT_CHAT_PATH: Record<Exclude<AgentChatProviderKind, 'gemini'>, string> = {
+/** 대화를 보낼 경로(형식별). Gemini·Vertex 는 경로에 모델 이름이 들어가 여기에 없다(agentChatEndpoint·agentChatVertexEndpoint 가 따로 만든다). */
+const AGENT_CHAT_PATH: Record<Exclude<AgentChatProviderKind, 'gemini' | 'vertex'>, string> = {
   anthropic: '/messages',
   'openai-compatible': '/chat/completions',
   'openai-responses': '/responses',
@@ -228,6 +239,10 @@ export interface AgentChatProfile {
   hasKey: boolean;
   /** 호출 상세 설정(늘 정규화된 값) */
   options: AgentChatProfileOptions;
+  /** Vertex AI 만 — 위치(늘 정규화된 값) */
+  location?: string;
+  /** Vertex AI 만 — 등록한 JSON 키의 프로젝트 ID(키가 없으면 빈 글). 키에서 화면으로 나오는 것은 이것뿐이다. */
+  projectId?: string;
 }
 
 /**
@@ -424,8 +439,10 @@ export interface AgentChatProfileInput {
   preset?: AgentChatPresetId;
   baseUrl: string;
   model: string;
-  /** 주면 키를 등록·교체한다. 빈 문자열·생략 = 키를 건드리지 않는다. */
+  /** 주면 키를 등록·교체한다. 빈 문자열·생략 = 키를 건드리지 않는다. Vertex AI 는 서비스 계정 JSON 키의 글. */
   apiKey?: string;
+  /** Vertex AI 만 — 위치. 생략 = 그대로 둔다(새 프로필이면 기본값). */
+  location?: string;
   /** true = 등록된 키를 지운다(apiKey 와 함께 주면 apiKey 가 우선). */
   clearKey?: boolean;
   /** 호출 상세 설정. 생략 = 그대로 둔다(새 프로필이면 기본값). 주면 정규화해서 통째로 바꾼다. */
@@ -438,6 +455,8 @@ export type AgentChatSaveFailure =
   | 'invalid-url'
   | 'invalid-model'
   | 'invalid-key'
+  | 'invalid-vertex-key'
+  | 'invalid-location'
   | 'not-found'
   | 'limit';
 
@@ -586,7 +605,7 @@ export function normalizeAgentChatBaseUrl(raw: unknown): string | null {
 }
 
 /** 요청을 보낼 주소 — 프로필의 주소 + 종류별 경로(이미 그 경로로 끝나면 그대로). */
-export function agentChatEndpoint(provider: Exclude<AgentChatProviderKind, 'gemini'>, baseUrl: string): string;
+export function agentChatEndpoint(provider: Exclude<AgentChatProviderKind, 'gemini' | 'vertex'>, baseUrl: string): string;
 export function agentChatEndpoint(
   provider: AgentChatProviderKind,
   baseUrl: string,
@@ -598,6 +617,8 @@ export function agentChatEndpoint(
   target?: { model?: unknown; stream?: boolean },
 ): string | null {
   const root = baseUrl.replace(/\/+$/, '');
+  // Vertex AI 의 주소는 프로젝트 ID·위치가 있어야 한다 — agentChatVertexEndpoint 로만 만든다
+  if (provider === 'vertex') return null;
   if (provider === 'gemini') {
     // 모델 이름과 스트리밍 여부가 주소에 들어간다 — 둘 다 다리가 저장된 프로필과 요청의 stream 표시에서 얻는다
     const model = agentChatModelPathName(target?.model);
@@ -611,7 +632,7 @@ export function agentChatEndpoint(
 /** 모델 목록을 물을 주소 — 프로필의 주소(대화 경로로 끝나면 떼고) + `/models`. */
 export function agentChatModelsEndpoint(provider: AgentChatProviderKind, baseUrl: string): string {
   let root = baseUrl.replace(/\/+$/, '');
-  if (provider === 'gemini') return `${root}/models?pageSize=1000`;
+  if (provider === 'gemini' || provider === 'vertex') return `${root}/models?pageSize=1000`;
   const suffix = AGENT_CHAT_PATH[provider] ?? AGENT_CHAT_PATH['openai-compatible'];
   if (root.endsWith(suffix)) root = root.slice(0, -suffix.length);
   return provider === 'anthropic' ? `${root}/models?limit=1000` : `${root}/models`;
@@ -636,7 +657,7 @@ export function agentChatKeyBindingChanged(
 /**
  * 오류 글에서 키 값을 가린다(제공자가 오류 본문에 키를 되풀이해 싣는 경우). 500자로 자른다.
  * 키 원문을 모르는 자리(렌더러)에서도 가려지도록 알려진 키 모양을 함께 가린다: `sk-…`(OpenAI·Anthropic·OpenRouter 등),
- * `AIza…`(Google), `xai-…`(xAI).
+ * `AIza…`(Google), `xai-…`(xAI), `ya29.…`(Google 출입증), PEM 개인 키 덩어리.
  */
 export function redactAgentChatMessage(message: string, apiKey?: string): string {
   let out = message;
@@ -644,5 +665,7 @@ export function redactAgentChatMessage(message: string, apiKey?: string): string
   out = out.replace(/(sk-[A-Za-z0-9_-]{8})[A-Za-z0-9_-]{8,}/g, '$1[REDACTED]');
   out = out.replace(/(AIza[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{16,}/g, '$1[REDACTED]');
   out = out.replace(/(xai-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{12,}/g, '$1[REDACTED]');
+  out = out.replace(/(ya29\.[A-Za-z0-9_-]{4})[A-Za-z0-9._-]{12,}/g, '$1[REDACTED]');
+  out = out.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[REDACTED]');
   return out.length > 500 ? `${out.slice(0, 500)}…` : out;
 }

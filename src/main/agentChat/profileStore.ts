@@ -5,6 +5,7 @@
 //   options 는 나중에 더한 칸(평문, 비밀 아님) — 없는 옛 파일은 기본값으로 읽는다.
 //   preset(고른 종류)도 나중에 더한 칸 — 없거나 형식·주소와 맞지 않으면 형식·주소로 추정한다(version 은 1 그대로).
 //   instructions(지시문, 전역)도 나중에 더한 칸 — 없는 옛 파일은 기본값으로 읽는다(version 은 1 그대로).
+//   location·projectId 는 Vertex AI 프로필에만 있는 칸(평문 — 프로젝트 ID 는 비밀이 아니다. 개인 키는 금고에만).
 // 키 평문은 이 파일에도 렌더러 상태에도 들어가지 않는다. 키 자체는 keyVault 가 쥔다.
 
 import {
@@ -26,6 +27,13 @@ import {
   normalizeAgentChatOptions,
 } from '../../shared/agentChat';
 import { AgentChatPresetId, resolveAgentChatPreset } from '../../shared/agentChatPresets';
+import {
+  AGENT_CHAT_VERTEX_BASE_URL,
+  AGENT_CHAT_VERTEX_DEFAULT_LOCATION,
+  encodeAgentChatVertexKey,
+  normalizeAgentChatVertexLocation,
+  parseAgentChatVertexKey,
+} from '../../shared/agentChatVertex';
 
 export const AGENT_CHAT_FILE = 'agent-chat.json';
 export const AGENT_CHAT_FILE_VERSION = 1;
@@ -42,6 +50,10 @@ export interface AgentChatProfileRecord {
   model: string;
   /** 호출 상세 설정(늘 정규화된 값) */
   options: AgentChatProfileOptions;
+  /** Vertex AI 만 — 위치 */
+  location?: string;
+  /** Vertex AI 만 — 등록한 키의 프로젝트 ID(표시용. 주소는 금고의 키에서 읽는다) */
+  projectId?: string;
 }
 
 export interface AgentChatStoreData {
@@ -106,12 +118,31 @@ export function applySaveProfile(
   if (name === null) return { ok: false, reason: 'invalid-name' };
   if (!isAgentChatProviderKind(src.provider)) return { ok: false, reason: 'invalid-provider' };
   const provider = src.provider;
-  const baseUrl = normalizeAgentChatBaseUrl(src.baseUrl);
+  const vertex = provider === 'vertex';
+  // Vertex AI 는 주소를 받지 않는다(고정 값 — 호스트는 다리가 위치로 계산한다)
+  const baseUrl = vertex ? AGENT_CHAT_VERTEX_BASE_URL : normalizeAgentChatBaseUrl(src.baseUrl);
   if (baseUrl === null) return { ok: false, reason: 'invalid-url' };
   const model = cleanModel(src.model);
   if (model === null) return { ok: false, reason: 'invalid-model' };
-  const apiKey = cleanKey(src.apiKey);
-  if (apiKey === null) return { ok: false, reason: 'invalid-key' };
+  let apiKey: string | null;
+  /** 새로 등록하는 Vertex 키의 프로젝트 ID */
+  let newProjectId = '';
+  if (vertex) {
+    // JSON 키는 읽어서 쓰는 칸만 남긴 한 줄 글로 금고에 넣는다
+    if (src.apiKey === undefined || src.apiKey === null || src.apiKey === '') {
+      apiKey = '';
+    } else {
+      const parsed = parseAgentChatVertexKey(src.apiKey);
+      if (!parsed) return { ok: false, reason: 'invalid-vertex-key' };
+      apiKey = encodeAgentChatVertexKey(parsed);
+      newProjectId = parsed.projectId;
+    }
+  } else {
+    apiKey = cleanKey(src.apiKey);
+    if (apiKey === null) return { ok: false, reason: 'invalid-key' };
+  }
+  const location = vertex && src.location !== undefined ? normalizeAgentChatVertexLocation(src.location) : undefined;
+  if (location === null) return { ok: false, reason: 'invalid-location' };
   const clearKey = src.clearKey === true;
   const preset = resolveAgentChatPreset(src.preset, provider, baseUrl);
 
@@ -135,6 +166,11 @@ export function applySaveProfile(
     } else if (clearKey) {
       keyAction = { kind: 'clear' };
     }
+    if (vertex) {
+      // 위치: 준 값, 없으면 그대로. 프로젝트 ID: 새 키의 것, 키를 그대로 두면 그대로, 지우면 빈 글.
+      after.location = location ?? before.location ?? AGENT_CHAT_VERTEX_DEFAULT_LOCATION;
+      after.projectId = keyAction.kind === 'set' ? newProjectId : keyAction.kind === 'keep' ? (before.projectId ?? '') : '';
+    }
     const profiles = data.profiles.slice();
     profiles[index] = after;
     return { ok: true, data: { ...data, profiles }, profileId: before.id, keyAction, keyCleared };
@@ -150,6 +186,7 @@ export function applySaveProfile(
     baseUrl,
     model,
     options: normalizeAgentChatOptions(src.options),
+    ...(vertex ? { location: location ?? AGENT_CHAT_VERTEX_DEFAULT_LOCATION, projectId: newProjectId } : {}),
   };
   return {
     ok: true,
@@ -183,7 +220,16 @@ export function applySaveInstructions(data: AgentChatStoreData, input: unknown):
   return next ? { ...data, instructions: next } : null;
 }
 
-/** 렌더러에 줄 상태 — 키 값·암호문 없이 hasKey 만. */
+/** Vertex AI 프로필의 덧붙는 칸(그 밖의 형식은 없음). 키가 없으면 프로젝트 ID 도 비운다. */
+function vertexFields(p: AgentChatProfileRecord, hasKey: boolean): { location?: string; projectId?: string } {
+  if (p.provider !== 'vertex') return {};
+  return {
+    location: normalizeAgentChatVertexLocation(p.location) ?? AGENT_CHAT_VERTEX_DEFAULT_LOCATION,
+    projectId: hasKey && typeof p.projectId === 'string' ? p.projectId : '',
+  };
+}
+
+/** 렌더러에 줄 상태 — 키 값·암호문 없이 hasKey 만(Vertex AI 는 프로젝트 ID 까지). */
 export function toAgentChatState(
   data: AgentChatStoreData,
   hasKey: (id: string) => boolean,
@@ -199,6 +245,7 @@ export function toAgentChatState(
       model: p.model,
       hasKey: hasKey(p.id),
       options: normalizeAgentChatOptions(p.options),
+      ...vertexFields(p, hasKey(p.id)),
     })),
     activeId: data.activeId,
     keyStorage,
@@ -267,6 +314,12 @@ export function decodeAgentChatFile(text: string): DecodedAgentChatFile {
       baseUrl,
       model,
       options: normalizeAgentChatOptions(raw.options),
+      ...(raw.provider === 'vertex'
+        ? {
+            location: normalizeAgentChatVertexLocation(raw.location) ?? AGENT_CHAT_VERTEX_DEFAULT_LOCATION,
+            projectId: typeof raw.projectId === 'string' && raw.projectId.length <= 100 ? raw.projectId : '',
+          }
+        : {}),
     });
     if (raw.key !== undefined) {
       if (typeof raw.key === 'string' && raw.key && BASE64_RE.test(raw.key)) keys[id] = raw.key;
@@ -294,6 +347,7 @@ export function encodeAgentChatFile(data: AgentChatStoreData, keys: Record<strin
       baseUrl: p.baseUrl,
       model: p.model,
       options: normalizeAgentChatOptions(p.options),
+      ...(p.provider === 'vertex' ? { location: p.location, projectId: p.projectId ?? '' } : {}),
       ...(Object.prototype.hasOwnProperty.call(keys, p.id) ? { key: keys[p.id] } : {}),
     })),
     instructions: normalizeAgentChatInstructions(data.instructions),

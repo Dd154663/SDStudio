@@ -8,6 +8,8 @@
 // - 리다이렉트를 따라가지 않는다(redirect: 'error' — 인증 헤더가 다른 호스트로 넘어가지 않게). 3xx 는 실패.
 // - 응답은 스트림으로 읽고 상한을 넘으면 끊는다. 2xx 가 아니어도 본문과 함께 ok: true.
 // - 로그에는 실패 종류·상태 코드만 남긴다(키·헤더·본문 없음).
+// - Vertex AI: 키(서비스 계정 JSON)를 그대로 싣지 않는다. 출입증을 받아(vertexAuth) Bearer 로 싣고, 주소는
+//   키의 프로젝트 ID·프로필의 위치·모델로 계산한다(agentChatVertexEndpoint — 호스트는 늘 구글 것).
 
 import {
   AGENT_CHAT_ANTHROPIC_VERSION,
@@ -28,6 +30,8 @@ import {
   normalizeAgentChatBaseUrl,
   redactAgentChatMessage,
 } from '../../shared/agentChat';
+import { agentChatVertexEndpoint, parseAgentChatVertexKey } from '../../shared/agentChatVertex';
+import { VertexAuth } from './vertexAuth';
 
 const REQUEST_ID_MAX = 100;
 const TIMEOUT_MIN_MS = 1_000;
@@ -47,6 +51,9 @@ export const AGENT_CHAT_TEXT = {
   redirect: '주소가 다른 곳으로 넘깁니다. 프로필의 주소를 확인해 주세요(다른 주소로는 따라가지 않습니다).',
   network: '제공자에 연결하지 못했습니다.',
   invalidModel: '모델 이름을 주소에 쓸 수 없습니다. 프로필의 모델 이름을 확인해 주세요(영문, 숫자, 마침표, 밑줄, 하이픈만).',
+  vertexNoKey: 'Vertex AI는 서비스 계정 JSON 키가 있어야 합니다. 프로필에서 JSON 키를 등록해 주세요.',
+  vertexNoModels: 'Vertex AI는 모델 목록을 받지 않습니다. 모델 이름을 직접 입력해 주세요.',
+  vertexAuthFailed: (detail: string) => `구글 인증에 실패했습니다. 서비스 계정과 JSON 키가 유효한지 확인해 주세요(${detail}).`,
 } as const;
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -56,7 +63,7 @@ export type AgentChatEmit = (chunk: AgentChatStreamChunk) => void;
 
 export interface AgentChatTransportDeps {
   fetch: FetchLike;
-  getProfile(id: string): { provider: AgentChatProviderKind; baseUrl: string; model?: string } | null;
+  getProfile(id: string): { provider: AgentChatProviderKind; baseUrl: string; model?: string; location?: string } | null;
   /** 복호화한 키(없으면 undefined). 이 모듈 안에서만 쓴다. */
   getKey(id: string): string | undefined;
   log?: { warn: (...a: any[]) => void };
@@ -107,6 +114,13 @@ interface SendPlan {
   key: string;
   /** 있으면 2xx + text/event-stream 응답을 조각으로 넘긴다. */
   emit?: AgentChatEmit;
+  /**
+   * 보내기 직전에 인증을 마련한다(Vertex AI 의 출입증) — 시간 제한·취소의 범위 안에서 돈다.
+   * 헤더와 가릴 값을 돌려주거나, 그대로 끝낼 응답을 돌려준다.
+   */
+  authorize?: (signal: AbortSignal) => Promise<{ headers: Record<string, string>; secret: string } | AgentChatResponse>;
+  /** 응답 상태를 받았을 때(출입증 무효화용) */
+  onStatus?: (status: number) => void;
 }
 
 function fail(reason: AgentChatRequestFailure, message: string): AgentChatResponse {
@@ -134,8 +148,11 @@ function validRequestId(v: unknown): v is string {
 
 export class AgentChatTransport {
   private readonly inflight = new Map<string, InFlight>();
+  private readonly vertexAuth: VertexAuth;
 
-  constructor(private readonly deps: AgentChatTransportDeps) {}
+  constructor(private readonly deps: AgentChatTransportDeps) {
+    this.vertexAuth = new VertexAuth(deps.fetch, deps.now);
+  }
 
   /** 진행 중 요청 수(테스트·점검용). */
   get pendingCount(): number {
@@ -175,6 +192,17 @@ export class AgentChatTransport {
     if (!profile) return fail('no-profile', AGENT_CHAT_TEXT.noProfile);
 
     const key = this.deps.getKey(profileId) ?? '';
+    if (profile.provider === 'vertex') {
+      return this.requestVertex({
+        requestId,
+        owner,
+        body,
+        keyJson: key,
+        profile,
+        timeoutMs: clampAgentChatTimeout(req.timeoutMs),
+        emit: req.stream === true ? emit : undefined,
+      });
+    }
     const headers: Record<string, string> = {
       ...filterAgentChatHeaders(req.headers),
       'content-type': 'application/json',
@@ -195,6 +223,57 @@ export class AgentChatTransport {
     });
   }
 
+  /**
+   * Vertex AI 요청. 키(JSON)는 싣지 않는다 — 출입증을 받아 Bearer 로 싣는다. 렌더러가 준 헤더는 쓰지 않는다.
+   * 출입증을 받지 못하면 구글이 준 상태 코드와 까닭을 제공자 오류 모양으로 돌려준다(렌더러의 형식 코드가 그대로 보인다).
+   */
+  private requestVertex(args: {
+    requestId: string;
+    owner: number | null;
+    body: string;
+    keyJson: string;
+    profile: { model?: string; location?: string };
+    timeoutMs: number;
+    emit?: AgentChatEmit;
+  }): Promise<AgentChatResponse> | AgentChatResponse {
+    const { keyJson } = args;
+    const creds = parseAgentChatVertexKey(keyJson);
+    if (!creds) return fail('invalid-request', AGENT_CHAT_TEXT.vertexNoKey);
+    const url = agentChatVertexEndpoint({
+      projectId: creds.projectId,
+      location: args.profile.location,
+      model: args.profile.model,
+      stream: !!args.emit,
+    });
+    if (url === null) return fail('invalid-request', AGENT_CHAT_TEXT.invalidModel);
+    return this.send({
+      requestId: args.requestId,
+      owner: args.owner,
+      url,
+      init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: args.body },
+      timeoutMs: args.timeoutMs,
+      key: '',
+      emit: args.emit,
+      authorize: async (signal) => {
+        const got = await this.vertexAuth.token(keyJson, signal);
+        if (!got.ok) {
+          return {
+            ok: true,
+            status: got.status,
+            body: JSON.stringify({
+              error: { code: got.status, message: AGENT_CHAT_TEXT.vertexAuthFailed(got.message), status: 'UNAUTHENTICATED' },
+            }),
+          };
+        }
+        return { headers: { authorization: `Bearer ${got.token}` }, secret: got.token };
+      },
+      // 출입증이 거절되면 버린다(다음 요청에서 새로 받는다)
+      onStatus: (status) => {
+        if (status === 401) this.vertexAuth.invalidate(keyJson);
+      },
+    });
+  }
+
   /** 모델 목록. 주소는 (종류, 주소)로 계산하고, 등록된 키는 그 프로필의 종류·주소가 같을 때만 싣는다. */
   async models(raw: unknown, owner: number | null = null): Promise<AgentChatResponse> {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('invalid-request', AGENT_CHAT_TEXT.invalidRequest);
@@ -202,6 +281,8 @@ export class AgentChatTransport {
     const { requestId, provider, profileId } = req;
     if (!validRequestId(requestId)) return fail('invalid-request', AGENT_CHAT_TEXT.invalidRequest);
     if (!isAgentChatProviderKind(provider)) return fail('invalid-request', AGENT_CHAT_TEXT.invalidRequest);
+    // Vertex AI 는 모델 목록을 받는 주소가 없다(키도 한 줄 글이 아니다) — 보내지 않는다
+    if (provider === 'vertex') return fail('invalid-request', AGENT_CHAT_TEXT.vertexNoModels);
     const baseUrl = normalizeAgentChatBaseUrl(req.baseUrl);
     if (baseUrl === null) return fail('invalid-request', AGENT_CHAT_TEXT.invalidRequest);
     const given = cleanModelsKey(req.apiKey);
@@ -234,7 +315,8 @@ export class AgentChatTransport {
 
   /** 공용 송신 — 진행 중 표·시간 제한·리다이렉트 판정·상한 읽기·스트리밍. */
   private async send(plan: SendPlan): Promise<AgentChatResponse> {
-    const { requestId, owner, key } = plan;
+    const { requestId, owner } = plan;
+    let key = plan.key;
     if (this.inflight.has(requestId)) return fail('invalid-request', AGENT_CHAT_TEXT.duplicate);
     const entry: InFlight = { controller: new AbortController(), owner, cancelled: false };
     this.inflight.set(requestId, entry);
@@ -253,16 +335,28 @@ export class AgentChatTransport {
     };
 
     try {
+      let init = plan.init;
+      if (plan.authorize) {
+        try {
+          const auth = await plan.authorize(entry.controller.signal);
+          if ('ok' in auth) return this.logged(auth);
+          key = auth.secret;
+          init = { ...init, headers: { ...init.headers, ...auth.headers } };
+        } catch (e) {
+          return this.logged(failFromError(e));
+        }
+      }
       let res: Response;
       try {
         res = await this.deps.fetch(plan.url, {
-          ...plan.init,
+          ...init,
           redirect: 'error',
           signal: entry.controller.signal,
         });
       } catch (e) {
         return this.logged(failFromError(e));
       }
+      plan.onStatus?.(res.status);
       if ((res.status >= 300 && res.status < 400) || res.type === 'opaqueredirect') {
         try {
           await res.body?.cancel();

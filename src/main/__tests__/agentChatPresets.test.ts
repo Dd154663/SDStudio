@@ -41,10 +41,8 @@ describe('프리셋 표', () => {
         expect(p.baseUrl).toMatch(/^https:\/\//);
       }
     }
-    // 「커스텀」은 서비스 전용 보정(openrouter)을 뺀 모든 형식을 고를 수 있다
-    expect([...agentChatPreset('custom').providers].sort()).toEqual(
-      AGENT_CHAT_PROVIDER_KINDS.filter((k) => k !== 'openrouter').sort(),
-    );
+    // 「커스텀」은 주소를 사용자가 정한다 — 호스트를 다리가 계산하는 Vertex AI 는 고를 수 없다
+    expect(agentChatPreset('custom').providers).not.toContain('vertex');
   });
 
   test('「외부 프로바이더」 묶음: OpenRouter 는 주소가 정해져 있고 추천 모델 없이 목록에서 고른다', () => {

@@ -4,6 +4,8 @@
 // 「종류」는 프리셋(shared/agentChatPresets.ts)이다: 고르면 요청 형식·주소·추천 모델이 채워진다. 「커스텀」만 요청 형식을 직접 고른다.
 // 모델은 「모델 불러오기」로 그 주소의 목록을 최신순으로 받아 선택하거나 직접 입력한다.
 // 상세 설정은 「고급」으로 접어 둔다(기본값으로도 쓰는 데 문제없다). Claude 의 캐시 보관 시간만 밖에 둔다.
+// Vertex AI 만 다르다: 키가 서비스 계정 JSON 파일이라 파일 고르기·붙여넣기로 받고(받은 글은 화면에 남기지 않는다),
+// 주소 대신 위치를 고르며, 모델 목록은 받지 않는다. 등록 뒤에는 프로젝트 ID 만 보인다.
 // 기능이 없으면(상태 조회 null) 아무것도 그리지 않는다.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backend } from '../models';
@@ -34,6 +36,12 @@ import {
   resolveAgentChatPreset,
   type AgentChatPresetId,
 } from '../../shared/agentChatPresets';
+import {
+  AGENT_CHAT_VERTEX_DEFAULT_LOCATION,
+  AGENT_CHAT_VERTEX_KEY_MAX,
+  AGENT_CHAT_VERTEX_LOCATIONS,
+  parseAgentChatVertexKey,
+} from '../../shared/agentChatVertex';
 import { agentChatWindow, pingAgentChatProfile } from '../models/agentChat/chatApp';
 import { parseAgentChatModelList, type AgentChatModelItem } from '../models/agentChat/modelList';
 import { resolveAgentChatPrice } from '../models/agentChat/cost';
@@ -68,6 +76,19 @@ export const AGENT_CHAT_SECTION_TEXT = {
   keyNote: '키는 저장하는 즉시 암호화되며, 다시 보거나 복사할 수 없습니다.',
   keyBindingNote: '종류나 주소를 바꾸면 등록한 키가 지워집니다. 새 키를 함께 입력해 주세요.',
   clearKey: '키 삭제',
+  vertexKey: '서비스 계정 JSON 키',
+  vertexPickFile: 'JSON 파일 고르기',
+  vertexPastePlaceholder: '또는 JSON 키의 내용을 여기에 붙여 넣기',
+  vertexKeyRead: (projectId: string) => `JSON 키를 읽었습니다(프로젝트 ${projectId}). 저장하면 등록됩니다.`,
+  vertexKeyDrop: '읽은 키 지우기',
+  vertexKeyOn: (projectId: string) => (projectId ? `등록됨(프로젝트 ${projectId})` : '등록됨'),
+  vertexKeyOff: '등록한 키가 없습니다.',
+  vertexKeyInvalid: '서비스 계정 JSON 키가 아닙니다. Google Cloud에서 받은 서비스 계정 키 파일인지 확인해 주세요.',
+  vertexKeyNote:
+    '키는 저장하는 즉시 암호화되며, 다시 보거나 복사할 수 없습니다. JSON 키는 만료되지 않으니 원본 파일은 안전한 곳에 두거나 지워 주세요.',
+  vertexLocation: '위치',
+  vertexLocationNote: '모델을 호출할 지역입니다. 잘 모르면 global로 두면 됩니다.',
+  vertexModelNote: 'Vertex AI는 모델 목록을 받지 않습니다. 모델 이름을 직접 입력해 주세요.',
   cacheTtl: '캐시 보관 시간',
   cacheTtl5m: '5분(캐시 쓰기 +25%)',
   cacheTtl1h: '1시간(캐시 쓰기 +100%)',
@@ -112,6 +133,7 @@ export const AGENT_CHAT_SECTION_TEXT = {
     claude: 'Claude',
     openai: 'OpenAI',
     gemini: 'Gemini',
+    vertex: 'Vertex AI',
     openrouter: 'OpenRouter',
     'openai-compatible': 'OpenAI 호환',
     custom: '커스텀',
@@ -121,6 +143,7 @@ export const AGENT_CHAT_SECTION_TEXT = {
     claude: '',
     openai: 'OpenAI의 Responses 형식으로 호출합니다.',
     gemini: 'Gemini의 전용 형식으로 호출합니다.',
+    vertex: 'Google Cloud의 Vertex AI를 서비스 계정 JSON 키로 호출합니다. Gemini 모델을 쓸 수 있습니다.',
     openrouter: 'OpenRouter를 거쳐 여러 회사의 모델을 호출합니다. 모델은 「모델 불러오기」로 선택합니다.',
     'openai-compatible': 'Chat Completions 형식을 받는 서비스나 로컬 서버의 주소를 입력합니다.',
     custom: '요청 형식과 주소를 직접 정합니다. 프록시나 게이트웨이에 씁니다.',
@@ -129,6 +152,7 @@ export const AGENT_CHAT_SECTION_TEXT = {
     anthropic: 'Claude(Messages)',
     'openai-responses': 'OpenAI(Responses)',
     gemini: 'Gemini(generateContent)',
+    vertex: 'Vertex AI(generateContent)',
     openrouter: 'OpenRouter(Chat Completions)',
     'openai-compatible': 'OpenAI 호환(Chat Completions)',
   } as Record<AgentChatProviderKind, string>,
@@ -146,6 +170,8 @@ export const AGENT_CHAT_SECTION_TEXT = {
     'invalid-url': '주소가 올바르지 않습니다. http:// 또는 https:// 로 시작하는 주소를 입력해 주세요.',
     'invalid-model': '모델을 입력해 주세요.',
     'invalid-key': '키가 올바르지 않습니다. 줄바꿈 없이 입력해 주세요.',
+    'invalid-vertex-key': '서비스 계정 JSON 키가 아닙니다. Google Cloud에서 받은 서비스 계정 키 파일인지 확인해 주세요.',
+    'invalid-location': '위치가 올바르지 않습니다. 영문 소문자, 숫자, 하이픈만 쓸 수 있습니다(예: global, us-central1).',
     'not-found': '프로필을 찾을 수 없습니다.',
     limit: `프로필은 ${AGENT_CHAT_MAX_PROFILES}개까지 만들 수 있습니다.`,
   } as Record<AgentChatSaveFailure, string>,
@@ -154,6 +180,7 @@ export const AGENT_CHAT_SECTION_TEXT = {
 const T = AGENT_CHAT_SECTION_TEXT;
 const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
 const DATALIST_ID = 'agent-chat-preset-models';
+const LOCATION_DATALIST_ID = 'agent-chat-vertex-locations';
 const OPENAI_HOST = 'https://api.openai.com';
 const OPENROUTER_HOST = 'https://openrouter.ai';
 const LABEL = 'block text-xs text-muted';
@@ -169,6 +196,8 @@ interface Draft {
   baseUrl: string;
   model: string;
   apiKey: string;
+  /** Vertex AI 만 쓰는 칸 */
+  location: string;
   options: AgentChatProfileOptions;
 }
 
@@ -191,6 +220,7 @@ function newDraft(): Draft {
     baseUrl: preset.baseUrl,
     model: agentChatPresetDefaultModel(preset.id),
     apiKey: '',
+    location: AGENT_CHAT_VERTEX_DEFAULT_LOCATION,
     options: cloneOptions(AGENT_CHAT_DEFAULT_OPTIONS),
   };
 }
@@ -204,6 +234,7 @@ function draftOf(p: AgentChatProfile): Draft {
     baseUrl: p.baseUrl,
     model: p.model,
     apiKey: '',
+    location: p.location ?? AGENT_CHAT_VERTEX_DEFAULT_LOCATION,
     options: cloneOptions(p.options ?? AGENT_CHAT_DEFAULT_OPTIONS),
   };
 }
@@ -314,8 +345,8 @@ const ConfigAgentChatSection = () => {
     modelsSeq.current += 1;
     setModels({ state: 'idle' });
     setDraft(d);
-    // 저장된 프로필을 열면 목록을 바로 받아 둔다(키가 있거나, 키 없는 로컬 서버)
-    if (d && autoLoad) void loadModels(d);
+    // 저장된 프로필을 열면 목록을 바로 받아 둔다(키가 있거나, 키 없는 로컬 서버). Vertex AI 는 목록이 없다.
+    if (d && autoLoad && d.provider !== 'vertex') void loadModels(d);
   };
 
   if (!state) return null;
@@ -358,6 +389,8 @@ const ConfigAgentChatSection = () => {
       provider,
       baseUrl,
       model,
+      // 한 줄 키와 JSON 키는 서로 쓸 수 없다 — Vertex AI 를 드나들면 입력해 둔 키를 비운다
+      apiKey: (provider === 'vertex') !== (draft.provider === 'vertex') ? '' : draft.apiKey,
       name: wasDefaultName ? T.presetLabel[id] : draft.name,
     });
   };
@@ -427,6 +460,7 @@ const ConfigAgentChatSection = () => {
         baseUrl: draft.baseUrl,
         model: draft.model,
         ...(draft.apiKey ? { apiKey: draft.apiKey } : {}),
+        ...(draft.provider === 'vertex' ? { location: draft.location } : {}),
         options: draft.options,
       });
       if (!res) return;
@@ -621,6 +655,29 @@ const ConfigAgentChatSection = () => {
       </option>
     );
     const externalAt = AGENT_CHAT_PRESETS.findIndex((p) => p.group === 'external');
+    const vertex = d.provider === 'vertex';
+    // 읽어 둔 JSON 키(저장 전) — 글은 보이지 않고 프로젝트 ID 만 꺼내 보인다
+    const vertexRead = vertex && d.apiKey ? parseAgentChatVertexKey(d.apiKey) : null;
+    /** 붙여 넣은 글·고른 파일의 글을 키로 받는다. 서비스 계정 키가 아니면 받지 않고 알린다. */
+    const onVertexKeyText = (text: string) => {
+      if (!text.trim()) return;
+      if (text.length > AGENT_CHAT_VERTEX_KEY_MAX || !parseAgentChatVertexKey(text)) {
+        appState.pushMessage(T.vertexKeyInvalid, 'error');
+        return;
+      }
+      setDraft({ ...d, apiKey: text });
+    };
+    const onVertexKeyFile = async (file: File) => {
+      if (file.size > AGENT_CHAT_VERTEX_KEY_MAX) {
+        appState.pushMessage(T.vertexKeyInvalid, 'error');
+        return;
+      }
+      try {
+        onVertexKeyText(await file.text());
+      } catch {
+        appState.pushMessage(T.vertexKeyInvalid, 'error');
+      }
+    };
     return (
     <div className="space-y-2 rounded border line-color p-2" data-agent-chat-form="">
       <label className={LABEL}>
@@ -687,17 +744,38 @@ const ConfigAgentChatSection = () => {
           <span className="mt-0.5 block text-xs text-faint">{T.quickFillNote}</span>
         </label>
       )}
-      <label className={LABEL}>
-        {T.baseUrl}
-        <input
-          className={INPUT + ' font-mono' + (preset.fixedUrl ? ' opacity-60' : '')}
-          value={d.baseUrl}
-          spellCheck={false}
-          readOnly={preset.fixedUrl}
-          onChange={(e) => setDraft({ ...d, baseUrl: e.target.value })}
-          data-agent-chat-url
-        />
-      </label>
+      {vertex ? (
+        <label className={LABEL}>
+          {T.vertexLocation}
+          <input
+            className={INPUT + ' font-mono'}
+            value={d.location}
+            spellCheck={false}
+            maxLength={40}
+            list={LOCATION_DATALIST_ID}
+            onChange={(e) => setDraft({ ...d, location: e.target.value })}
+            data-agent-chat-location
+          />
+          <datalist id={LOCATION_DATALIST_ID}>
+            {AGENT_CHAT_VERTEX_LOCATIONS.map((l) => (
+              <option key={l} value={l} />
+            ))}
+          </datalist>
+          <span className="mt-0.5 block text-xs text-faint">{T.vertexLocationNote}</span>
+        </label>
+      ) : (
+        <label className={LABEL}>
+          {T.baseUrl}
+          <input
+            className={INPUT + ' font-mono' + (preset.fixedUrl ? ' opacity-60' : '')}
+            value={d.baseUrl}
+            spellCheck={false}
+            readOnly={preset.fixedUrl}
+            onChange={(e) => setDraft({ ...d, baseUrl: e.target.value })}
+            data-agent-chat-url
+          />
+        </label>
+      )}
       {openaiByChat && (
         <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-openai-hint="">
           {T.openaiHint}
@@ -708,20 +786,77 @@ const ConfigAgentChatSection = () => {
           {T.openrouterHint}
         </p>
       )}
-      <label className={LABEL}>
-        {T.key}
-        <input
-          type="password"
-          className={INPUT + ' font-mono'}
-          value={d.apiKey}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={editing?.hasKey && !bindingChanged ? T.keyPlaceholderReplace : T.keyPlaceholderNew}
-          onChange={(e) => setDraft({ ...d, apiKey: e.target.value })}
-          data-agent-chat-key
-        />
-      </label>
-      <p className="text-xs text-faint">{T.keyNote}</p>
+      {vertex ? (
+        <div className="space-y-1" data-agent-chat-vertex-key="">
+          <div className={LABEL}>{T.vertexKey}</div>
+          {/* 읽은 글은 화면에 남기지 않는다 — 읽었다는 것과 프로젝트 ID 만 보인다 */}
+          {vertexRead ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-default">
+              <span className="min-w-0 break-all" data-agent-chat-vertex-read="">
+                {T.vertexKeyRead(vertexRead.projectId)}
+              </span>
+              <button type="button" className={GRAY_BTN} onClick={() => setDraft({ ...d, apiKey: '' })}>
+                {T.vertexKeyDrop}
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="text-xs text-muted" data-agent-chat-vertex-state="">
+                {editing?.hasKey && !bindingChanged ? T.vertexKeyOn(editing.projectId ?? '') : T.vertexKeyOff}
+              </p>
+              <div className="flex flex-wrap items-start gap-2">
+                <label className={GRAY_BTN + ' cursor-pointer flex-none'}>
+                  {T.vertexPickFile}
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) void onVertexKeyFile(file);
+                    }}
+                    data-agent-chat-vertex-file
+                  />
+                </label>
+                <textarea
+                  className="min-w-0 flex-1 gray-input text-xs font-mono resize-none"
+                  rows={1}
+                  value=""
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={T.vertexPastePlaceholder}
+                  // 붙여넣기만 받는다(받은 글은 칸에 남기지 않는다). 손으로 친 글자는 받지 않는다.
+                  onChange={() => undefined}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    onVertexKeyText(e.clipboardData.getData('text'));
+                  }}
+                  data-agent-chat-vertex-paste
+                />
+              </div>
+            </>
+          )}
+          <p className="text-xs text-faint">{T.vertexKeyNote}</p>
+        </div>
+      ) : (
+        <>
+          <label className={LABEL}>
+            {T.key}
+            <input
+              type="password"
+              className={INPUT + ' font-mono'}
+              value={d.apiKey}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={editing?.hasKey && !bindingChanged ? T.keyPlaceholderReplace : T.keyPlaceholderNew}
+              onChange={(e) => setDraft({ ...d, apiKey: e.target.value })}
+              data-agent-chat-key
+            />
+          </label>
+          <p className="text-xs text-faint">{T.keyNote}</p>
+        </>
+      )}
       {bindingChanged && !d.apiKey && (
         <p className="text-xs text-amber-600 dark:text-amber-400" data-agent-chat-binding-note="">
           {T.keyBindingNote}
@@ -739,15 +874,17 @@ const ConfigAgentChatSection = () => {
               onChange={(e) => setDraft({ ...d, model: e.target.value })}
               data-agent-chat-model
             />
-            <button
-              type="button"
-              className={GRAY_BTN + ' flex-none'}
-              disabled={busy || models.state === 'loading'}
-              onClick={() => void loadModels(d)}
-              data-agent-chat-load-models
-            >
-              {models.state === 'loading' ? T.loadingModels : T.loadModels}
-            </button>
+            {!vertex && (
+              <button
+                type="button"
+                className={GRAY_BTN + ' flex-none'}
+                disabled={busy || models.state === 'loading'}
+                onClick={() => void loadModels(d)}
+                data-agent-chat-load-models
+              >
+                {models.state === 'loading' ? T.loadingModels : T.loadModels}
+              </button>
+            )}
           </div>
         </label>
         <datalist id={DATALIST_ID}>
@@ -776,7 +913,7 @@ const ConfigAgentChatSection = () => {
             {T.modelsFailed(models.message)}
           </p>
         )}
-        <p className="text-xs text-faint">{T.modelNote}</p>
+        <p className="text-xs text-faint">{vertex ? T.vertexModelNote : T.modelNote}</p>
       </div>
       {d.provider === 'anthropic' && (
         <div className="space-y-1">

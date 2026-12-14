@@ -43,6 +43,8 @@ const FORMATS: Record<AgentChatProviderKind, ChatFormat> = {
   'openai-responses': openaiResponsesFormat,
   gemini: geminiFormat,
   openrouter: openrouterFormat,
+  // Vertex AI 의 본문·응답은 Gemini 전용 형식과 같다(인증·주소만 다리가 따로 한다)
+  vertex: geminiFormat,
 };
 
 /** 형식 이름 → 형식. 모르는 이름이면 가장 보수적인 Chat Completions. */
