@@ -65,6 +65,8 @@ interface ExternalImageViewProps {
 export const ExternalImageView = observer(
   ({ image, onClose, scene }: ExternalImageViewProps) => {
     const [job, setJob] = useState<ImportableMetadata | undefined>(undefined);
+    // 추출이 끝났는데 생성 정보가 없음(메타데이터 없는 이미지, 읽기 실패). 「추출하는 중」에 머물지 않게 따로 둔다.
+    const [extractFailed, setExtractFailed] = useState(false);
     // 바깥 클릭은 누름·뗌 모두 배경일 때만 닫기(글자 드래그 선택 중 닫힘 방지, 2026-10-03 U1·X6).
     // Esc·뒤로 가기는 감싼 FloatView 가 닫기 관문으로 처리한다.
     const backdrop = useBackdropClose(onClose);
@@ -89,10 +91,22 @@ export const ExternalImageView = observer(
     }, [target]);
 
     useEffect(() => {
+      let cancelled = false;
+      setJob(undefined);
+      setExtractFailed(false);
       (async () => {
         if (!image) return;
-        const newJob = await extractPromptDataFromBase64(image);
-        if (!newJob) return;
+        let newJob: ImportableMetadata | undefined;
+        try {
+          newJob = await extractPromptDataFromBase64(image);
+        } catch (e) {
+          newJob = undefined;
+        }
+        if (cancelled) return;
+        if (!newJob) {
+          setExtractFailed(true);
+          return;
+        }
         newJob.prompt = newJob.prompt ?? '';
         newJob.uc = newJob.uc ?? '';
         newJob.characterPrompts = newJob.characterPrompts ?? [];
@@ -104,6 +118,9 @@ export const ExternalImageView = observer(
           resolution: !!newJob.resolution,
         }));
       })();
+      return () => {
+        cancelled = true;
+      };
     }, [image]);
 
     const setOpt = (key: keyof ImportOptions, value: boolean) => {
@@ -508,8 +525,10 @@ export const ExternalImageView = observer(
             {/* 왼쪽: 설정 패널 */}
             <div className="flex-1 overflow-y-auto p-4 md:p-5">
               {!job && (
-                <div className="text-muted text-sm py-8 text-center">
-                  메타데이터를 추출하는 중...
+                <div className="text-muted text-sm py-8 text-center" data-extract-state={extractFailed ? 'none' : 'loading'}>
+                  {extractFailed
+                    ? '이 이미지에서 생성 정보를 찾지 못했습니다.'
+                    : '메타데이터를 추출하는 중...'}
                 </div>
               )}
 

@@ -99,7 +99,7 @@ import { resolutionMap } from '../backends/imageGen';
 
 // PC 이미지 그리드 머리줄 아이콘 버튼의 아래 이름(2026-11-18 버튼 이름 표시) — 이 머리줄 버튼은 툴바 레지스트리가
 // 없어 이 표가 단일 출처. 글자 버튼(이상형 월드컵·예약 추가·예약 제거)에는 이름을 달지 않는다.
-// (「씬 편집」 버튼은 2026-11-25 머리줄 [이미지 | 편집] 택일로 옮겨 빠짐)
+// (「씬 편집」 버튼은 2026-11-25 머리줄 [이미지 | 편집] 택일로 옮겼다가 2026-12-14 사용자 요청으로 버튼 줄에도 되살림)
 export const GRID_HEADER_NAMES = {
   folder: '폴더',
   selectMode: '선택',
@@ -3251,6 +3251,8 @@ const ResultViewer = forwardRef<ResultVieweRef, ResultViewerProps>(
       ? [
           tierItem('queue-add', '예약 추가', 'back-green', <ActionIcon id="queue-add" />, () => void actQueueAdd()),
           tierItem('queue-remove', '예약 제거', 'back-gray', <ActionIcon id="queue-remove" />, actQueueRemove),
+          // 「씬 편집」 버튼(2026-12-14 사용자 요청으로 되살림. 머리줄 [이미지 | 편집] 칸과 같은 onEdit)
+          tierItem('edit', '씬 편집', 'back-orange', <ActionIcon id="edit" />, () => onEdit(scene)),
           tierItem('download', '다운로드', 'back-green', <ActionIcon id="download" />, () => void actDownload()),
           tierItem('capture', CAPTURE_TEXT.button, 'back-gray', <ActionIcon id="scene-capture" />, actCapture, captureDisabled),
           tierItem('copy', '복사', 'back-sky', <ActionIcon id="copy" />, actCopyImages),
@@ -3434,6 +3436,19 @@ const ResultViewer = forwardRef<ResultVieweRef, ResultViewerProps>(
                   }}
                 >
                   {!isMobile ? '예약 제거' : <ActionIcon id="queue-remove" />}
+                </button>
+              </Tooltip>
+              {/* 「씬 편집」 버튼(2026-12-14 되살림): 머리줄의 [편집] 칸을 못 찾는 사용자가 많아 예전 자리에 다시 둔다.
+                  머리줄 칸도 그대로이고 둘 다 같은 onEdit(편집 창이 위에 쌓임). */}
+              <Tooltip content="씬 편집">
+                <button
+                  className={`round-button${isMobile ? ' icon-only' : ''} back-orange`}
+                  data-grid-scene-edit=""
+                  onClick={() => {
+                    onEdit(scene);
+                  }}
+                >
+                  {!isMobile ? '씬 편집' : <ActionIcon id="edit" />}
                 </button>
               </Tooltip>
               {!isMobile && hn('folder', (

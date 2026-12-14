@@ -257,12 +257,10 @@ describe('배선 소스 계약', () => {
     }
   });
 
-  test('그리드: 머리줄 포털로 씬 화면 머리, 종전 제목 줄·「씬 편집」 버튼 없음', () => {
+  test('그리드: 머리줄 포털로 씬 화면 머리, 종전 제목 줄 없음', () => {
     expect(rv).toContain('<SceneModeHeaderPortal');
     expect(rv).not.toContain('의 생성된 이미지');
     expect(rv).not.toContain('🖼️ 일반 씬');
-    expect(rv).not.toContain("tierItem('edit'");
-    expect(rv).not.toContain("{!isMobile ? '씬 편집' : <ActionIcon id=\"edit\" />}");
     expect(rv).toContain('if (m === \'edit\') onEdit(scene);');
     expect(rv).toMatch(/imageGridShortcutsActive\(\{[\s\S]*?coveredByEditor,\s*\}\)/);
   });

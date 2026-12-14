@@ -31,6 +31,7 @@ import {
 } from './PromptService';
 import { buildArtistPromptVariants } from './promptTransforms';
 import { selectedScenesOfType } from './sceneSelection';
+import { scenesOfSceneSet } from './sceneSets';
 import {
   ArtistPrefixMode,
   hasArtistNamed,
@@ -396,10 +397,14 @@ export const addScenesToQueue = async (
   type: 'scene' | 'inpaint',
   selectedOnly: boolean,
   filter: SceneQueueFilter = 'all',
+  // 씬 묶음 이름(sceneSets.ts). 주면 선택과 무관하게 그 묶음의 씬만 예약한다.
+  sceneSet?: string,
 ) => {
   try {
     let scenes = session.getScenes(type);
-    if (selectedOnly) {
+    if (sceneSet !== undefined) {
+      scenes = scenesOfSceneSet(session, type, sceneSet);
+    } else if (selectedOnly) {
       // 선택 종류가 다른 탭이면 같은 이름의 씬을 예약하지 않는다(빈 목록).
       scenes = selectedScenesOfType(
         { names: appState.selectedScenes, type: appState.selectedScenesType },
