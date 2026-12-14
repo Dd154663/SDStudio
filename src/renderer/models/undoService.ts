@@ -213,6 +213,8 @@ export const UNDO_TEXT = {
   baseCharacterOrder: '기본 캐릭터 순서 변경',
   seedGroupSet: (count: number) => `시드 그룹 설정 ${count}개 씬`,
   seedGroupRemove: '시드 그룹 해제',
+  queueGroupSet: (count: number) => `예약 그룹 설정 ${count}개 씬`,
+  queueGroupRemove: '예약 그룹 해제',
   seedGroupSeed: (label: string) => `그룹 ${label} 시드 변경`,
   sceneContentCopy: (source: string, count: number) => `씬 내용 복제: ${source} → ${count}개`,
   // U3a 이미지 상태(즐겨찾기·북마크·순서·순위·생성 설정 적용) — imageStateUndo.ts

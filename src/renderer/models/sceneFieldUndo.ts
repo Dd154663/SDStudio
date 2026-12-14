@@ -15,6 +15,7 @@
 import { runInAction } from 'mobx';
 import { isTextEntryElement } from './keyTargetGuard';
 import { SCENE_SEED_GROUP_META_KEY } from './sceneSeedGroups';
+import { SCENE_QUEUE_GROUP_META_KEY } from './sceneQueueGroups';
 import type { SeedGroupScene, SeedGroupSceneKind } from './sceneSeedGroups';
 import { sceneInSession } from './sceneStructureUndo';
 import { PromptPiece } from './types';
@@ -445,18 +446,18 @@ export function openSceneFieldEditOwner(): OpenEditOwnerView {
 
 // ── 시드 그룹(씬 meta 의 한 키만) ─────────────────────────────────────────
 
-function seedGroupMetaAdapter(session: Session, scene: SeedGroupScene): UndoSnapshotAdapter<unknown> {
+function sceneMetaKeyAdapter(session: Session, scene: SeedGroupScene, key: string): UndoSnapshotAdapter<unknown> {
   const ref = undoRef(scene);
   return {
     detectConflict: true,
     verify: sceneGoneCheck(session, scene),
-    snapshot: () => undoDeepClone((ref.current as SeedGroupScene).meta.get(SCENE_SEED_GROUP_META_KEY)),
+    snapshot: () => undoDeepClone((ref.current as SeedGroupScene).meta.get(key)),
     restore: (snap) =>
       runInAction(() => {
         const meta = (ref.current as SeedGroupScene).meta;
         const v = undoDeepClone(snap);
-        if (v === undefined) meta.delete(SCENE_SEED_GROUP_META_KEY);
-        else meta.set(SCENE_SEED_GROUP_META_KEY, v);
+        if (v === undefined) meta.delete(key);
+        else meta.set(key, v);
       }),
   };
 }
@@ -471,12 +472,32 @@ export function editSeedGroups<R>(
   mutate: () => R,
   opts: { service?: UndoService; type?: SeedGroupSceneKind } = {},
 ): R {
+  return editSceneMetaKey(session, label, SCENE_SEED_GROUP_META_KEY, mutate, opts);
+}
+
+/** 예약 그룹 묶기·추가·해제(sceneQueueGroups.ts). 시드 그룹과 같은 방식으로 그 탭 씬들의 그룹 키만 보관한다. */
+export function editQueueGroups<R>(
+  session: Session | undefined,
+  label: string,
+  mutate: () => R,
+  opts: { service?: UndoService; type?: SeedGroupSceneKind } = {},
+): R {
+  return editSceneMetaKey(session, label, SCENE_QUEUE_GROUP_META_KEY, mutate, opts);
+}
+
+function editSceneMetaKey<R>(
+  session: Session | undefined,
+  label: string,
+  key: string,
+  mutate: () => R,
+  opts: { service?: UndoService; type?: SeedGroupSceneKind } = {},
+): R {
   const service = opts.service ?? undoService;
   if (!session || !service.canRecord(session)) return mutate();
   flushSceneFieldEdit();
   const group = service.beginGroup(session, label);
   const pendings = (session.getScenes(opts.type ?? 'scene') as SeedGroupScene[]).map((s) =>
-    service.track(session, label, seedGroupMetaAdapter(session, s)),
+    service.track(session, label, sceneMetaKeyAdapter(session, s, key)),
   );
   try {
     return mutate();

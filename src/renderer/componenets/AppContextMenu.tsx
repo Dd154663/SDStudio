@@ -88,7 +88,16 @@ import {
 } from '../models/deleteUndo';
 import { UNDO_TEXT } from '../models/undoService';
 import { suggestFolderCopyName } from '../models/nameInput';
-import { editSeedGroups } from '../models/sceneFieldUndo';
+import { editQueueGroups, editSeedGroups } from '../models/sceneFieldUndo';
+import {
+  assignScenesToQueueGroup,
+  createSceneQueueGroup,
+  dissolveSceneQueueGroup,
+  getSceneQueueGroupInfo,
+  listSceneQueueGroups,
+  removeScenesFromQueueGroups,
+  SCENE_QUEUE_GROUP_TEXT,
+} from '../models/sceneQueueGroups';
 import {
   copyScenesToProjectFlow,
   defaultSceneCopyDeps,
@@ -170,6 +179,76 @@ export const AppContextMenu = observer(() => {
     appState.pushMessage(
       `${scenes.length}개 씬을 시드 그룹 ${group.label}로 설정했습니다.`,
     );
+  };
+
+  // ── 예약 그룹(2026-12-14): 시드 그룹과 같은 흐름. 선택한 씬을 이름 없이 묶고, 예약은 예약 버튼 옆 화살표 메뉴에서 ──
+  const configureSceneQueueGroup = async (ctx: SceneContextAlt) => {
+    const session = appState.curSession;
+    if (!session) return;
+    const type = ctx.scene.type;
+    const scenes = selectedSeedGroupScenes(type, ctx.scene) as GenericScene[];
+    if (scenes.length < 2) {
+      appState.pushMessage(SCENE_QUEUE_GROUP_TEXT.needTwo(type === 'inpaint'));
+      return;
+    }
+    const groups = listSceneQueueGroups(session, type);
+    // 그룹이 하나도 없으면 물을 것이 없다. 바로 묶는다.
+    const choice =
+      groups.length === 0
+        ? '__new__'
+        : await appState.pushDialogAsync({
+            type: 'select',
+            text: SCENE_QUEUE_GROUP_TEXT.ask(scenes.length),
+            items: [
+              { text: SCENE_QUEUE_GROUP_TEXT.askNew, value: '__new__' },
+              ...groups.map((group) => ({
+                text: SCENE_QUEUE_GROUP_TEXT.askAdd(group.label),
+                value: group.id,
+              })),
+            ],
+          });
+    if (!choice || appState.curSession !== session) return;
+    const group = editQueueGroups(
+      session,
+      UNDO_TEXT.queueGroupSet(scenes.length),
+      () =>
+        choice === '__new__'
+          ? createSceneQueueGroup(session, scenes)
+          : assignScenesToQueueGroup(session, scenes, choice)
+            ? listSceneQueueGroups(session, type).find((item) => item.id === choice)
+            : undefined,
+      { type },
+    );
+    if (!group) {
+      appState.pushMessage(SCENE_QUEUE_GROUP_TEXT.failed);
+      return;
+    }
+    sessionService.markDirty(session.name);
+    appState.pushMessage(SCENE_QUEUE_GROUP_TEXT.done(scenes.length, group.label));
+  };
+
+  const removeSceneQueueGroup = (ctx: SceneContextAlt) => {
+    const session = appState.curSession;
+    if (!session) return;
+    const ctxScene = ctx.scene;
+    const type = ctxScene.type;
+    const selected = selectedSeedGroupScenes(type) as GenericScene[];
+    const changed = editQueueGroups(
+      session,
+      UNDO_TEXT.queueGroupRemove,
+      () => {
+        if (selected.length > 0) return removeScenesFromQueueGroups(selected);
+        const group = getSceneQueueGroupInfo(session, ctxScene);
+        return group ? dissolveSceneQueueGroup(session, group.id, type) : 0;
+      },
+      { type },
+    );
+    if (changed === 0) {
+      appState.pushMessage(SCENE_QUEUE_GROUP_TEXT.nothing);
+      return;
+    }
+    sessionService.markDirty(session.name);
+    appState.pushMessage(SCENE_QUEUE_GROUP_TEXT.removed);
   };
 
   const removeSceneSeedGroup = (ctx: SceneContextAlt) => {
@@ -602,6 +681,10 @@ export const AppContextMenu = observer(() => {
       void configureSceneSeedGroup(ctx);
     } else if (id === 'seed-group-remove') {
       removeSceneSeedGroup(ctx);
+    } else if (id === 'queue-group-set') {
+      void configureSceneQueueGroup(ctx);
+    } else if (id === 'queue-group-remove') {
+      removeSceneQueueGroup(ctx);
     }
   };
   const deleteAllImagesFromSelected = async (
@@ -1160,6 +1243,19 @@ export const AppContextMenu = observer(() => {
             {selCount > 0
               ? '선택한 씬을 시드 그룹에서 제외'
               : '현재 시드 그룹 해제'}
+          </MenuItemLabel>
+        </Item>
+        {/* 예약 그룹(2026-12-14): 시드 그룹과 같은 두 줄. 예약은 예약 버튼 옆 화살표 메뉴에서 */}
+        {selCount > 1 && (
+          <Item id="queue-group-set" onClick={handleSceneItemClick}>
+            <MenuItemLabel>{SCENE_QUEUE_GROUP_TEXT.menuSet(selCount)}</MenuItemLabel>
+          </Item>
+        )}
+        <Item id="queue-group-remove" onClick={handleSceneItemClick}>
+          <MenuItemLabel>
+            {selCount > 0
+              ? SCENE_QUEUE_GROUP_TEXT.menuRemoveSelected
+              : SCENE_QUEUE_GROUP_TEXT.menuDissolve}
           </MenuItemLabel>
         </Item>
         <Separator />

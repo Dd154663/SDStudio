@@ -382,6 +382,14 @@
     "by": "queue_edit",
     "note": "예약 넣기(2026-12-06 묶음 4) — op add, scenes 또는 all, count(1~99), filter(빈 씬만·즐겨찾기 없는 씬만), 생성 씬의 preset. 출처 'agent' 로 들어가고 생성은 시작하지 않음. 미러 씬·없는 조각·원본 없는 변형 씬은 사유와 함께 빠짐"
   },
+  "menu:Scene:queue-group-remove": {
+    "excluded": "not-yet",
+    "note": "예약 그룹(2026-12-14): 사람이 미리 묶어 두고 예약 메뉴에서 한 번에 예약하기 위한 표식. 에이전트는 queue_edit 에 씬 이름을 직접 줄 수 있어 열지 않음(요청이 있으면 scene_manage 에 넣는다)"
+  },
+  "menu:Scene:queue-group-set": {
+    "excluded": "not-yet",
+    "note": "예약 그룹(2026-12-14): 사람이 미리 묶어 두고 예약 메뉴에서 한 번에 예약하기 위한 표식. 에이전트는 queue_edit 에 씬 이름을 직접 줄 수 있어 열지 않음(요청이 있으면 scene_manage 에 넣는다)"
+  },
   "menu:Scene:queue-remove-all-or-selected": {
     "by": "queue_edit",
     "partial": true,
@@ -1072,6 +1080,10 @@
     "by": "scene_prompt_edit",
     "partial": true,
     "note": "프롬프트 글자(scene_prompt_edit)·조합 구조(scene_slots_edit — 실행기가 이 함수 한 번)·생성 씬 내용 통째로 쓰기(scene_write — 조합·씬 네거티브·씬 캐릭터 프롬프트 칸의 추가·삭제·순서·켬끔·위치·방식, 씬 전용 시드 sceneSeed(2026-12-06), 해상도 resolution(1MP 이하, 2026-12-06 묶음 4), 여러 씬 = 이 함수 한 번)"
+  },
+  "undo:editQueueGroups": {
+    "excluded": "not-yet",
+    "note": "예약 그룹(2026-12-14): 사람이 미리 묶어 두고 예약 메뉴에서 한 번에 예약하기 위한 표식. 에이전트는 queue_edit 에 씬 이름을 직접 줄 수 있어 열지 않음(요청이 있으면 scene_manage 에 넣는다)"
   },
   "undo:editSeedGroups": {
     "by": "scene_manage",

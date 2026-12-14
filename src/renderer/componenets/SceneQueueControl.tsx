@@ -168,6 +168,7 @@ import {
   setSceneSeedGroupSeed,
 } from '../models/sceneSeedGroups';
 import type { SeedGroupScene } from '../models/sceneSeedGroups';
+import { getSceneQueueGroupInfo, SCENE_QUEUE_GROUP_TEXT } from '../models/sceneQueueGroups';
 import {
   activeCombinationPieceKeys,
   allCombinationPieceKeys,
@@ -274,7 +275,7 @@ const SceneSeedGroupBadge = observer(
 
     return (
       <div
-        className={`absolute ${isMobile ? 'right-10' : 'right-9'} top-1 z-30`}
+        className="relative flex-none"
         onClick={(event) => event.stopPropagation()}
         onContextMenu={(event) => event.stopPropagation()}
       >
@@ -310,6 +311,29 @@ const SceneSeedGroupBadge = observer(
           />
         )}
       </div>
+    );
+  },
+);
+
+/**
+ * 예약 그룹 배지(2026-12-14): 네모 숫자. 누르는 버튼이 아니라 표식이며 누름은 카드로 그대로 넘어간다.
+ * 색은 시드 그룹과 같은 순서로 돈다. 자리는 바깥 줄(SceneGroupBadgeRow)이 잡는다.
+ */
+const SceneQueueGroupBadge = observer(
+  ({ session, scene }: { session: Session; scene: GenericScene }) => {
+    const group = getSceneQueueGroupInfo(session, scene);
+    if (!group) return null;
+    const colorClass =
+      SCENE_SEED_GROUP_COLOR_CLASSES[group.displayIndex % SCENE_SEED_GROUP_COLOR_CLASSES.length];
+    return (
+      <span
+        data-queue-group-badge={group.label}
+        title={SCENE_QUEUE_GROUP_TEXT.badge(group.label)}
+        aria-label={SCENE_QUEUE_GROUP_TEXT.badge(group.label)}
+        className={`flex-none w-7 h-7 rounded-md ${colorClass} opacity-80 text-xs font-bold shadow flex items-center justify-center`}
+      >
+        {group.label}
+      </span>
     );
   },
 );
@@ -973,8 +997,16 @@ export const SceneCell = observer(
     );
     // 시드 그룹 배지 — 이미지생성 씬·변형 씬 공통(2026-11-03). 변형 카드는 연필·조합 토글이 없고 R 만 right-1 top-1 이라
     // 배지(right-9/right-10 top-1)와 8px 간격이 그대로 유지된다.
+    // 그룹 배지 줄(2026-12-14 사용자 지시): 카드 위쪽, 종전 시드 그룹 배지 자리에서 왼쪽으로 붙여 나간다.
+    // 순서는 늘 예약 그룹(왼) · 시드 그룹(오). 하나만 있으면 그것이 종전 자리에 온다.
     const seedGroupBadge = (
-      <SceneSeedGroupBadge session={curSession} scene={scene} />
+      <div
+        data-scene-group-badges=""
+        className={`absolute ${isMobile ? 'right-10' : 'right-9'} top-1 z-30 flex items-center gap-1`}
+      >
+        <SceneQueueGroupBadge session={curSession} scene={scene} />
+        <SceneSeedGroupBadge session={curSession} scene={scene} />
+      </div>
     );
     const combinationQuickToggle =
       scene.type === 'scene' ? (

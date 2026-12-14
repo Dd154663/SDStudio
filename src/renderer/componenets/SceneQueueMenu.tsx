@@ -1,23 +1,14 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FaChevronDown, FaTrash } from 'react-icons/fa';
+import { FaChevronDown } from 'react-icons/fa';
 import { Session } from '../models/types';
 import { addScenesToQueue, SceneQueueFilter } from '../models/sceneQueueActions';
 import { backStackService } from '../models/BackStackService';
-import { appState } from '../models/AppService';
-import { sessionService } from '../models';
-import { selectedScenesOfType } from '../models/sceneSelection';
 import {
-  deleteSceneSet,
-  listSceneSets,
-  normalizeSceneSetName,
-  saveSceneSet,
-  SCENE_SET_NAME_MAX,
-  SCENE_SET_TEXT,
-  SceneSetInfo,
-} from '../models/sceneSets';
-import { ActionIcon } from './ActionIcon';
-import { promptName } from '../models/nameInput';
+  listSceneQueueGroups,
+  SCENE_QUEUE_GROUP_TEXT,
+  SceneQueueGroupInfo,
+} from '../models/sceneQueueGroups';
 import Tooltip from './Tooltip';
 import { themePortalRoot } from './themePortal';
 
@@ -67,7 +58,7 @@ export default function SceneQueueMenu({ children, session, type, selectedOnly }
       if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); toggle.current?.focus(); }
     };
     const dismiss = () => setOpen(false);
-    // 메뉴 안(씬 묶음 목록)의 스크롤로는 닫지 않는다
+    // 메뉴 안(예약 그룹 목록)의 스크롤로는 닫지 않는다
     const dismissOnScroll = (e: Event) => {
       if (e.target instanceof Node && panel.current?.contains(e.target)) return;
       setOpen(false);
@@ -88,74 +79,13 @@ export default function SceneQueueMenu({ children, session, type, selectedOnly }
     if (session) void addScenesToQueue(session, type, selectedOnly, filter);
   };
 
-  // ── 씬 묶음(2026-12-14, models/sceneSets.ts): 미리 저장해 둔 씬들에 한 번에 예약 ──
+  // ── 예약 그룹(2026-12-14, models/sceneQueueGroups.ts): 미리 묶어 둔 씬들에 한 번에 예약 ──
+  // 묶기와 풀기는 씬 우클릭 메뉴(시드 그룹과 같은 자리)에서 하고, 여기서는 예약만 한다.
   // 목록은 메뉴를 열 때마다 씬 메타에서 다시 읽는다(따로 든 상태 없음).
-  const sceneSets: SceneSetInfo[] = open && session ? listSceneSets(session, type) : [];
-  const selectedForSet = () =>
-    session
-      ? selectedScenesOfType(
-          { names: appState.selectedScenes, type: appState.selectedScenesType },
-          type,
-          session.getScenes(type),
-        )
-      : [];
-  const selectedForSetCount = open ? selectedForSet().length : 0;
-  const reserveSet = (name: string) => {
+  const queueGroups: SceneQueueGroupInfo[] = open && session ? listSceneQueueGroups(session, type) : [];
+  const reserveGroup = (group: SceneQueueGroupInfo) => {
     setOpen(false);
-    if (session) void addScenesToQueue(session, type, false, 'all', name);
-  };
-  const selectSet = (set: SceneSetInfo) => {
-    setOpen(false);
-    appState.clearSceneSelection();
-    appState.addScenesToSelection(set.scenes.map((scene) => scene.name), type);
-    appState.sceneSelectionMode = true;
-    appState.pushMessage(SCENE_SET_TEXT.selected(set.name, set.scenes.length));
-  };
-  const removeSet = async (set: SceneSetInfo) => {
-    setOpen(false);
-    if (!session) return;
-    const ok = await appState.confirmAsync({
-      text: SCENE_SET_TEXT.askRemove(set.name),
-      confirmText: '삭제',
-      danger: true,
-    });
-    if (!ok || appState.curSession !== session) return;
-    if (deleteSceneSet(session, type, set.name) === 0) return;
-    sessionService.markDirty(session.name);
-    appState.pushMessage(SCENE_SET_TEXT.removed(set.name));
-  };
-  const saveSet = async () => {
-    setOpen(false);
-    if (!session) return;
-    // 같은 이름은 막지 않는다(아래에서 바꿀지 묻는다)
-    const input = await promptName({
-      title: SCENE_SET_TEXT.askName,
-      kind: 'sceneSet',
-      maxLength: SCENE_SET_NAME_MAX,
-    });
-    if (input === undefined) return;
-    const name = normalizeSceneSetName(input);
-    if (!name) {
-      appState.pushMessage(SCENE_SET_TEXT.badName);
-      return;
-    }
-    if (appState.curSession !== session) return;
-    // 이름을 적는 동안 선택이 바뀌었을 수 있어 저장 직전의 선택을 쓴다
-    let scenes = selectedForSet();
-    if (scenes.length === 0) return;
-    if (listSceneSets(session, type).some((set) => set.name === name)) {
-      const ok = await appState.confirmAsync({
-        text: SCENE_SET_TEXT.askOverwrite(name, scenes.length),
-        confirmText: SCENE_SET_TEXT.overwrite,
-      });
-      if (!ok || appState.curSession !== session) return;
-      scenes = selectedForSet();
-      if (scenes.length === 0) return;
-    }
-    const saved = saveSceneSet(session, type, name, scenes);
-    if (saved === 0) return;
-    sessionService.markDirty(session.name);
-    appState.pushMessage(SCENE_SET_TEXT.saved(name, saved));
+    if (session) void addScenesToQueue(session, type, false, 'all', group.id);
   };
   return <span ref={anchor} className="inline-flex items-center">
     {children}
@@ -180,45 +110,22 @@ export default function SceneQueueMenu({ children, session, type, selectedOnly }
       style={{ ...position, maxWidth: 'calc(100vw - 8px)' }}>
       <button type="button" className="btn-ghost text-left px-3 py-2" onClick={() => reserve('empty')}>빈 씬만 일괄 예약</button>
       <button type="button" className="btn-ghost text-left px-3 py-2" onClick={() => reserve('no-favorites')}>즐겨찾기 이미지 없는 씬만 예약</button>
-      {/* 씬 묶음: 이름을 누르면 그 묶음의 씬에 예약, 오른쪽 두 버튼 = 선택으로 불러오기·삭제 */}
-      <div className="border-t line-color mt-1 pt-1 flex flex-col gap-1" data-scene-sets="">
-        <div className="px-3 pt-1 text-xs text-muted">{SCENE_SET_TEXT.section}</div>
-        {sceneSets.length === 0 && (
-          <p className="px-3 pb-1 text-xs text-faint max-w-64">{SCENE_SET_TEXT.empty}</p>
+      {/* 예약 그룹: 줄을 누르면 그 그룹의 씬에만 예약(지금 선택과 무관) */}
+      <div className="border-t line-color mt-1 pt-1 flex flex-col gap-1" data-queue-groups="">
+        <div className="px-3 pt-1 text-xs text-muted">{SCENE_QUEUE_GROUP_TEXT.section}</div>
+        {queueGroups.length === 0 && (
+          <p className="px-3 pb-1 text-xs text-faint max-w-64">{SCENE_QUEUE_GROUP_TEXT.empty}</p>
         )}
         <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
-          {sceneSets.map((set) => (
-            <div key={set.name} className="flex items-center gap-1" data-scene-set={set.name}>
-              <button type="button" className="btn-ghost text-left px-3 py-2 flex-1 min-w-0 flex items-center gap-2"
-                aria-label={SCENE_SET_TEXT.reserveLabel(set.name, set.scenes.length)}
-                title={SCENE_SET_TEXT.reserveLabel(set.name, set.scenes.length)}
-                onClick={() => reserveSet(set.name)}>
-                <span className="truncate">{set.name}</span>
-                <span className="text-xs text-muted flex-none tabular-nums">{SCENE_SET_TEXT.count(set.scenes.length)}</span>
-              </button>
-              <Tooltip content={SCENE_SET_TEXT.select}>
-                <button type="button" className="btn-ghost rounded p-2 flex-none text-muted"
-                  aria-label={`${set.name}: ${SCENE_SET_TEXT.select}`}
-                  onClick={() => selectSet(set)}>
-                  <ActionIcon id="multi-select" size={16} />
-                </button>
-              </Tooltip>
-              <Tooltip content={SCENE_SET_TEXT.remove}>
-                <button type="button" className="btn-ghost rounded p-2 flex-none text-muted hover:text-red-500"
-                  aria-label={`${set.name}: ${SCENE_SET_TEXT.remove}`}
-                  onClick={() => void removeSet(set)}>
-                  <FaTrash size={14} />
-                </button>
-              </Tooltip>
-            </div>
+          {queueGroups.map((group) => (
+            <button key={group.id} type="button" className="btn-ghost text-left px-3 py-2 flex items-center gap-2"
+              data-queue-group={group.label}
+              onClick={() => reserveGroup(group)}>
+              <span className="flex-1">{SCENE_QUEUE_GROUP_TEXT.reserve(group.label)}</span>
+              <span className="text-xs text-muted flex-none tabular-nums">{SCENE_QUEUE_GROUP_TEXT.count(group.scenes.length)}</span>
+            </button>
           ))}
         </div>
-        <button type="button" className="btn-ghost text-left px-3 py-2 disabled:opacity-50"
-          disabled={selectedForSetCount === 0}
-          data-scene-set-save=""
-          onClick={() => void saveSet()}>
-          {SCENE_SET_TEXT.save(selectedForSetCount)}
-        </button>
       </div>
     </div>, themePortalRoot(anchor.current))}
   </span>;

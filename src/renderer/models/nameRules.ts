@@ -20,7 +20,6 @@ export const NAME_KIND_LABEL = {
   themePreset: '테마 프리셋',
   exportPreset: '내보내기 프리셋',
   token: '토큰',
-  sceneSet: '씬 묶음',
   // 삭제 확인 문구(deleteFlowRules.deleteConfirmText)에서만 쓰는 종류 — 이름 입력에는 쓰지 않는다
   image: '이미지',
   inpaintScene: '변형 씬',
