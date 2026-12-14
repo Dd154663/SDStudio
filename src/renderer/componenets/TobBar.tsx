@@ -18,6 +18,8 @@ import { appState } from '../models/AppService';
 import { resolveLayout } from '../models/layoutTemplates';
 import { observer } from 'mobx-react-lite';
 import OpusUsageBadge from './OpusUsageBadge';
+import { useNaiRelay } from './NaiRelaySection';
+import { NAI_RELAY_TEXT } from '../models/naiRelay';
 import { forgetAnlasBalance, rememberAnlasBalance } from '../models/anlasBalanceCache';
 import { normalizeTokenRotateWarning } from '../models/tokenAutoRotation';
 import ModelFamilySwitch from './ModelFamilySwitch';
@@ -52,6 +54,8 @@ const TobBar = observer(() => {
   const projectSidebar = resolved.projectSidebar || resolved.projectStrip;
   const [loggedIn, setLoggedIn] = useState(false);
   const [credits, setCredits] = useState(0);
+  // 사용자 지정 API 주소를 쓰는 중이면 잔량 자리는 「?」(알 수 없음)
+  const relay = useNaiRelay();
   const [warningPercent, setWarningPercent] = useState(10);
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -205,11 +209,15 @@ const TobBar = observer(() => {
             {/* tabular-nums: 잔량이 줄어도 자릿수 폭이 고정돼 출렁이지 않게 */}
             <span
               className="account-status-control back-yellow tabular-nums text-sm gap-1.5"
-              aria-label={`Anlas ${credits}` + (referenceSpendTitle ? `, ${referenceSpendTitle}` : '')}
-              title={referenceSpendTitle}
+              aria-label={
+                relay.active
+                  ? `Anlas ${NAI_RELAY_TEXT.unknownShort}`
+                  : `Anlas ${credits}` + (referenceSpendTitle ? `, ${referenceSpendTitle}` : '')
+              }
+              title={relay.active ? NAI_RELAY_TEXT.unknownTitle : referenceSpendTitle}
             >
               <FaCoins size={15} aria-hidden="true" />
-              <span>{credits}</span>
+              <span>{relay.active ? NAI_RELAY_TEXT.unknownMark : credits}</span>
               {/* 장당 소모(캐릭터 레퍼런스) — 있을 때만 */}
               {referenceSpend > 0 && (
                 <span className="opacity-80" data-reference-spend="">-{referenceSpend}</span>

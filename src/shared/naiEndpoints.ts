@@ -28,6 +28,48 @@ export interface NaiEndpoints {
   image: string;
   /** 개발자용 주소로 바뀌었는가 */
   overridden: boolean;
+  /** 사용자가 고급 설정에서 바꾼 주소(중계 서버)인가. 이때는 계정 정보(검증, 잔량, 할당량)를 알 수 없다. */
+  custom?: boolean;
+}
+
+// ─── 사용자 지정 API 주소(고급, 안전하지 않음. 2026-12-14 사용자 결정) ───
+// 환경설정 → 로그인 → 「고급(안전하지 않음)」에서 넣는 주소. config 의 `naiCustomApiBase` 한 칸이 전부다.
+// 켜져 있으면 nai.ts 의 생성 계열 요청(generate-image, upscale, augment-image, encode-vibe)이 모두 이 주소로 간다.
+// 계정 조회(`/user/data`)와 이메일 로그인은 **보내지 않는다**: 중계 서버는 보통 생성만 넘겨주고, 비밀번호에서
+// 만든 키를 제3자에게 보낼 이유가 없다. 그래서 토큰 검증은 건너뛰고(알 수 없음), 잔량과 할당량도 알 수 없음이다.
+// 설정 내보내기에는 싣지 않는다(configSync 제외 목록): 받은 설정 파일이 토큰이 가는 곳을 바꾸면 안 된다.
+// 개발자용 환경 변수 전환이 켜져 있으면 그쪽이 우선한다(가짜 서버 시험이 설정값에 흔들리지 않게).
+
+/** config 키 이름(main/config.ts 의 Config 와 1:1). */
+export const NAI_CUSTOM_API_BASE_KEY = 'naiCustomApiBase';
+const NAI_CUSTOM_API_BASE_MAX = 300;
+
+/**
+ * 사용자 지정 주소를 검사해 `프로토콜://호스트[:포트][/경로]` 형태(끝 `/` 없음)로 돌려준다.
+ * https 만 받는다(이 PC 안 주소는 http 도 됨). 계정 정보가 든 주소, 쿼리, 해시가 있으면 undefined.
+ */
+export function normalizeCustomNaiApiBase(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const text = raw.trim();
+  if (!text || text.length > NAI_CUSTOM_API_BASE_MAX) return undefined;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopbackHost(url.hostname))) {
+    return undefined;
+  }
+  if (!url.hostname || url.username || url.password || url.search || url.hash) return undefined;
+  const path = url.pathname.replace(/\/+$/, '');
+  return `${url.protocol}//${url.host}${path}`;
+}
+
+/** config 에서 사용자 지정 주소를 읽는다. 없거나 형식이 틀리면 undefined(= 공식 주소). */
+export function customNaiApiBaseOf(config: unknown): string | undefined {
+  if (!config || typeof config !== 'object') return undefined;
+  return normalizeCustomNaiApiBase((config as Record<string, unknown>)[NAI_CUSTOM_API_BASE_KEY]);
 }
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
@@ -62,11 +104,12 @@ export function normalizeDevNaiApiBase(raw: unknown): string | undefined {
 /**
  * nai.ts 가 쓸 주소 두 개. base 가 없거나 무효면 실제 NovelAI 상수 그대로(`overridden:false`).
  * 유효하면 api·image 모두 그 주소(가짜 서버 하나가 두 역할을 한다).
+ * base 가 없고 customBase(사용자 지정 주소)가 유효하면 api·image 모두 그 주소(`custom:true`).
  */
-export function resolveNaiEndpoints(base?: string | null): NaiEndpoints {
+export function resolveNaiEndpoints(base?: string | null, customBase?: string | null): NaiEndpoints {
   const normalized = normalizeDevNaiApiBase(base);
-  if (!normalized) {
-    return { api: NAI_API_ENDPOINT, image: NAI_IMAGE_ENDPOINT, overridden: false };
-  }
-  return { api: normalized, image: normalized, overridden: true };
+  if (normalized) return { api: normalized, image: normalized, overridden: true };
+  const custom = normalizeCustomNaiApiBase(customBase);
+  if (custom) return { api: custom, image: custom, overridden: false, custom: true };
+  return { api: NAI_API_ENDPOINT, image: NAI_IMAGE_ENDPOINT, overridden: false };
 }

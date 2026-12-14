@@ -39,6 +39,11 @@ function makeService() {
   return new NovelAiImageGenService({ fetchArrayBuffer: jest.fn() });
 }
 
+// 조회는 설정(사용자 지정 API 주소)을 읽은 뒤에 나간다. 요청이 실제로 나갈 때까지 마이크로태스크를 비운다.
+async function flush() {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
 test('잔량과 Opus 할당량은 같은 토큰이면 10초 안에 한 번만 조회', async () => {
   const service = makeService();
   await expect(service.getRemainCredits('tokenA')).resolves.toBe(120);
@@ -82,6 +87,7 @@ test('동시 호출은 하나로 합친다', async () => {
   const service = makeService();
   const a = service.getRemainCredits('tokenA');
   const b = service.getOpusUsageStatus('tokenA');
+  await flush();
   resolve(okResponse());
   await expect(a).resolves.toBe(120);
   await expect(b).resolves.toMatchObject({ opusSubscribed: true });
@@ -122,7 +128,7 @@ test('응답이 없으면 30초에 시간 초과(토큰 검증은 error 로 상�
   const credits = service.getRemainCredits('tokenA');
   const assertion = expect(credits).rejects.toBeInstanceOf(RequestTimeoutError);
   const validity = service.validateToken('tokenB');
-  await Promise.resolve();
+  await flush();
   jest.advanceTimersByTime(30000);
   await assertion;
   await expect(validity).resolves.toBe('error');

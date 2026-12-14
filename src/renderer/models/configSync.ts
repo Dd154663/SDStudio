@@ -128,6 +128,8 @@ export const CONFIG_SYNC_EXCLUDED = [
   'multiTokenRotateBalancePercent',
   // 「할당량 경고 하지 않음」 — Anlas 를 확인 없이 쓰게 하는 과금 관련 동의라 기기마다 직접 켠다.
   'opusUsageQuiet',
+  // 사용자 지정 API 주소: 토큰이 가는 곳을 바꾸는 값이라 받은 설정 파일로는 절대 바뀌지 않게 한다.
+  'naiCustomApiBase',
   // 부스트 모드(다계정 동시 생성) — 제재·과금 위험 동의라 기기마다 직접 켠다(B2).
   'boostMode',
   'boostAccountScope',

@@ -19,6 +19,7 @@ import {
   isOpusPaidRisk,
 } from './opusUsageRules';
 import { unclaimedImageCount, type ImageClaimState } from './queueWorkerPool';
+import { customNaiApiBaseOf } from '../../shared/naiEndpoints';
 
 export type BoostMode = 'off' | 'replicate' | 'split';
 export type BoostAccountScope = 'free' | 'purchased' | 'anlas';
@@ -48,7 +49,8 @@ export function normalizeBoostAccountScope(raw: unknown): BoostAccountScope {
 export function resolveBoostSettings(config: unknown): BoostSettings {
   const c = (config ?? {}) as Record<string, unknown>;
   return {
-    mode: normalizeBoostMode(c.boostMode),
+    // 사용자 지정 API 주소를 쓰는 동안에는 계정의 할당량을 알 수 없어 부스트를 쓰지 않는다(설정값은 그대로 둔다).
+    mode: customNaiApiBaseOf(c) ? 'off' : normalizeBoostMode(c.boostMode),
     scope: normalizeBoostAccountScope(c.boostAccountScope),
     variantTasks: c.boostVariantTasks === true,
   };

@@ -9,6 +9,7 @@ import { presentOpusUsage } from '../models/opusUsagePresentation';
 import OpusUsageMeter, { OpusUsageBar, OpusUsageHelp } from './OpusUsageMeter';
 import OpusUsageQuietToggle from './OpusUsageQuietToggle';
 import { useBoostAccountLock } from './boostAccountLock';
+import { NAI_RELAY_TEXT, naiRelayService } from '../models/naiRelay';
 
 export function useOpusUsage() {
   const [, redraw] = useState(0);
@@ -16,9 +17,11 @@ export function useOpusUsage() {
     const onChange = () => redraw((n) => n + 1);
     opusUsageService.addEventListener('change', onChange);
     loginService.addEventListener('token-profiles-change', onChange);
+    naiRelayService.addEventListener('change', onChange);
     return () => {
       opusUsageService.removeEventListener('change', onChange);
       loginService.removeEventListener('token-profiles-change', onChange);
+      naiRelayService.removeEventListener('change', onChange);
     };
   }, []);
   return opusUsageService;
@@ -54,7 +57,12 @@ const OpusUsageBadge = observer(
     const downOnBackdrop = useRef(false);
     const [position, setPosition] = useState({ left: 8, top: 8 });
     const warning = warningPercent;
-    const view = presentOpusUsage(usage.status, warning);
+    // 사용자 지정 API 주소를 쓰는 중이면 잔량·할당량을 알 수 없다: 숫자 자리에 「?」
+    const relayActive = naiRelayService.active;
+    const baseView = presentOpusUsage(relayActive ? undefined : usage.status, warning);
+    const view = relayActive
+      ? { ...baseView, text: NAI_RELAY_TEXT.unknownMark, detailText: NAI_RELAY_TEXT.unknownMark }
+      : baseView;
     const busy = usage.refreshing || !!switchingId;
     const profiles = loginService.listTokenProfiles();
     const activeName = profiles
@@ -172,14 +180,14 @@ const OpusUsageBadge = observer(
           aria-label={`${mobile ? `Anlas ${credits}${spend > 0 ? `, 이미지 1장마다 ${spend} Anlas` : ''}, ` : ''}${usage.status?.opusSubscribed === false ? 'Opus 미구독' : `Opus 생성 할당량 ${view.text}${view.purchased > 0 ? `(무료 ${view.free}% + 추가 충전 ${view.purchased}%)` : ''}`}, 상세 보기`}
           aria-haspopup="dialog"
           aria-expanded={open}
-          title={usage.status?.opusSubscribed === false ? 'Opus 미구독 · 무료 할당량 대상 아님' : view.purchased > 0 ? `Opus 생성 할당량 · 무료 ${view.free}% + 추가 충전 ${view.purchased}%` : 'Opus 무료 생성 할당량'}
+          title={relayActive ? NAI_RELAY_TEXT.unknownTitle : usage.status?.opusSubscribed === false ? 'Opus 미구독 · 무료 할당량 대상 아님' : view.purchased > 0 ? `Opus 생성 할당량 · 무료 ${view.free}% + 추가 충전 ${view.purchased}%` : 'Opus 무료 생성 할당량'}
           onClick={() => setOpen(!open)}
         >
           {mobile && (
             <span
               className={`back-yellow ${inline ? 'px-[7px]' : 'px-2 text-xs leading-4'}`}
             >
-              {credits}
+              {relayActive ? NAI_RELAY_TEXT.unknownMark : credits}
               {spend > 0 && <span className="opacity-80 ml-1" data-reference-spend="">-{spend}</span>}
             </span>
           )}
@@ -189,7 +197,7 @@ const OpusUsageBadge = observer(
             {view.text}
           </span>
           <OpusUsageBar
-            status={usage.status}
+            status={relayActive ? undefined : usage.status}
             warningPercent={warning}
             line={mobile && inline}
             onTone
@@ -245,12 +253,16 @@ const OpusUsageBadge = observer(
                   {switchingId ? '계정 전환 중…' : activeName || '현재 로그인 계정'}
                 </div>
                 <OpusUsageMeter
-                  status={switchingId ? undefined : usage.status}
+                  status={switchingId || relayActive ? undefined : usage.status}
                   checkedAt={switchingId ? 0 : usage.fetchedAt}
                   warningPercent={warning}
                   loading={!!switchingId || (busy && !usage.status)}
                   stale={usage.state === 'stale'}
-                  error={usage.state === 'error' ? '조회 실패' : undefined}
+                  error={
+                    relayActive
+                      ? `${NAI_RELAY_TEXT.unknownMark} ${NAI_RELAY_TEXT.unknownShort}`
+                      : usage.state === 'error' ? '조회 실패' : undefined
+                  }
                 />
                 <div className="flex justify-end">
                   <button

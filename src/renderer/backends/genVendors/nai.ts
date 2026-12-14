@@ -49,6 +49,7 @@ import {
 } from '../../models/requestTiming';
 import {
   DEV_NAI_API_BASE_WARNING,
+  customNaiApiBaseOf,
   resolveNaiEndpoints,
 } from '../../../shared/naiEndpoints';
 
@@ -94,6 +95,10 @@ function fetchUserData<T>(
   });
 }
 
+/** 사용자 지정 API 주소를 쓰는 동안 계정 조회를 하지 않고 던지는 오류(요청은 보내지 않는다). */
+export const NAI_ACCOUNT_UNKNOWN_MESSAGE =
+  'API 주소를 바꿔 쓰는 동안에는 계정 정보를 확인할 수 없습니다';
+
 export class NovelAiImageGenService implements ImageGenService {
   private configCache: { config: any; timestamp: number } | null = null;
   private readonly CONFIG_CACHE_TTL = 30000; // 30초 캐시
@@ -127,6 +132,7 @@ export class NovelAiImageGenService implements ImageGenService {
             if (!resolved.overridden) return;
             this.apiEndpoint = resolved.api;
             this.apiEndpoint2 = resolved.image;
+            this.devOverridden = true;
             console.warn(`${DEV_NAI_API_BASE_WARNING}: ${resolved.image}`);
           },
           () => undefined, // 조회 실패 = 전환 안 함(실제 주소)
@@ -140,6 +146,19 @@ export class NovelAiImageGenService implements ImageGenService {
   // 주소가 정해진 뒤 run 을 부른다(대기할 것이 없으면 바로 — 종전 경로와 같은 동기 호출).
   private afterEndpoints<T>(run: () => Promise<T>): Promise<T> {
     return this.endpointsPending ? this.endpointsPending.then(run) : run();
+  }
+
+  // 사용자 지정 API 주소(고급 설정, shared/naiEndpoints.ts). 요청마다 config(30초 캐시)를 읽어 정한다.
+  // 개발자용 전환이 켜져 있으면 그쪽이 우선이고, config 를 못 읽으면 공식 주소로 본다.
+  private devOverridden = false;
+  private async customApiBase(): Promise<string | undefined> {
+    if (this.endpointsPending) await this.endpointsPending;
+    if (this.devOverridden) return undefined;
+    try {
+      return customNaiApiBaseOf(await this.getCachedConfig());
+    } catch (e) {
+      return undefined;
+    }
   }
 
   private async getCachedConfig() {
@@ -202,7 +221,10 @@ export class NovelAiImageGenService implements ImageGenService {
         libsodium_wrappers_sumo_1.crypto_pwhash_ALG_ARGON2ID13,
         'base64',
       ).slice(0, 64);
-      if (this.endpointsPending) await this.endpointsPending;
+      // 비밀번호에서 만든 키는 공식 주소에만 보낸다.
+      if (await this.customApiBase()) {
+        throw new Error('API 주소를 바꿔 쓰는 동안에는 이메일 로그인을 쓸 수 없습니다');
+      }
       const url = this.apiEndpoint;
       const reponse = await fetch(url + '/user/login', {
         method: 'POST',
@@ -575,10 +597,9 @@ export class NovelAiImageGenService implements ImageGenService {
       Authorization: `Bearer ${authorization}`,
       'Content-Type': 'application/json',
     };
-    if (this.endpointsPending) await this.endpointsPending;
     const arrayBuffer = await fetchWithOptions(
       this.fetcher,
-      this.apiEndpoint2 + '/ai/generate-image',
+      ((await this.customApiBase()) ?? this.apiEndpoint2) + '/ai/generate-image',
       body,
       headers,
       params.request,
@@ -613,8 +634,15 @@ export class NovelAiImageGenService implements ImageGenService {
     );
   }
 
+  // 잔량과 할당량 조회의 공통 입구. 사용자 지정 주소를 쓰는 동안에는 요청 없이 「알 수 없음」으로 끝낸다
+  // (캐시에 남은 공식 주소 때의 값도 쓰지 않는다).
+  private async readAccountData(token: string, options?: RecentRequestOptions): Promise<any> {
+    if (await this.customApiBase()) throw new Error(NAI_ACCOUNT_UNKNOWN_MESSAGE);
+    return this.readUserData(token, options);
+  }
+
   async getRemainCredits(token: string, options?: RecentRequestOptions) {
-    const res = await this.readUserData(token, options);
+    const res = await this.readAccountData(token, options);
     const steps = res['subscription']['trainingStepsLeft'];
     return steps['fixedTrainingStepsLeft'] + steps['purchasedTrainingSteps'];
   }
@@ -626,7 +654,7 @@ export class NovelAiImageGenService implements ImageGenService {
     // Opus V5 회복형 할당량은 체험판 trial-status가 아니라 user/data의
     // subscription.usage에 있다. getRemainCredits와 같은 사용자 데이터 원본을
     // 사용해야 공식 웹의 Opus 잔량 표시와 일치한다.
-    const raw = await this.readUserData(token, options);
+    const raw = await this.readAccountData(token, options);
     const subscription = raw?.subscription;
     // A non-Opus account can still carry usage.percent=100. Check entitlement
     // before reading usage; renewal/cancellation timestamps are not entitlement.
@@ -667,7 +695,8 @@ export class NovelAiImageGenService implements ImageGenService {
   async validateToken(token: string): Promise<LoginValidity> {
     if (!token || !token.trim()) return 'invalid';
     try {
-      if (this.endpointsPending) await this.endpointsPending;
+      // 사용자 지정 주소에서는 검증할 길이 없다. 요청 없이 통과시키고, 화면은 「?」(알 수 없음)로 보인다.
+      if (await this.customApiBase()) return 'valid';
       // getRemainCredits 와 동일 사유로 image.novelai.net 사용 (api.novelai.net 은
       // 서드파티에 400 을 반환해 'error' 판정 → 로그인 상태가 영영 갱신되지 않았음)
       return await fetchUserData(
@@ -687,10 +716,9 @@ export class NovelAiImageGenService implements ImageGenService {
   async upscaleImage(authorization: string, params: ImageUpscaleInput) {
     const { width, height } = await getImageDimensions(params.image);
     estimateNaiUpscaleCost(width, height); // UI를 거치지 않는 위임 요청도 전송 전 검증
-    if (this.endpointsPending) await this.endpointsPending;
     const response = await fetchWithOptions(
       this.fetcher,
-      this.apiEndpoint2 + '/ai/upscale',
+      ((await this.customApiBase()) ?? this.apiEndpoint2) + '/ai/upscale',
       { image: params.image, model: NAI_UPSCALE_MODEL, declared_blur_sigma: 0 },
       { Authorization: `Bearer ${authorization}`, 'Content-Type': 'application/json', Accept: 'application/zip' },
       params.request,
@@ -739,10 +767,9 @@ export class NovelAiImageGenService implements ImageGenService {
       'Content-Type': 'application/json',
     };
 
-    if (this.endpointsPending) await this.endpointsPending;
     const arrayBuffer = await fetchWithOptions(
       this.fetcher,
-      this.apiEndpoint2 + '/ai/augment-image',
+      ((await this.customApiBase()) ?? this.apiEndpoint2) + '/ai/augment-image',
       body,
       headers,
       params.request,
@@ -758,8 +785,7 @@ export class NovelAiImageGenService implements ImageGenService {
   }
 
   async encodeVibeImage(authorization: string, params: EncodeVibeImageInput) {
-    if (this.endpointsPending) await this.endpointsPending;
-    const url = this.apiEndpoint2;
+    const url = (await this.customApiBase()) ?? this.apiEndpoint2;
     const config = await this.getCachedConfig();
     const modelValue = this.translateModel(
       Model.Anime,

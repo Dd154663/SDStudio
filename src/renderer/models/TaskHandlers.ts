@@ -115,6 +115,7 @@ import {
   recordImageAccount,
   shouldSkipAutoRotation,
 } from './boostMode';
+import { customNaiApiBaseOf } from '../../shared/naiEndpoints';
 import {
   AGENT_RUN_SCOPE_STOP_ERROR,
   agentScopeAllowsQuota,
@@ -703,7 +704,7 @@ class GenerateImageTaskHandler implements TaskHandler {
         boostQuotaRefresh = true;
       }
     }
-    if (
+    const opusFreeEligible =
       onDefaultAccount &&
       isOpusFreeEligible({
         version: curModelVersion,
@@ -711,8 +712,20 @@ class GenerateImageTaskHandler implements TaskHandler {
         height: arg.resolution.height,
         steps: Math.min(arg.steps, 50),
         hasCharacterReference: finalReferences.length > 0,
-      })
-    ) {
+      });
+    // 사용자 지정 API 주소(고급 설정, shared/naiEndpoints.ts): 계정 정보를 알 수 없어 할당량 확인, 자동 순회,
+    // 저잔량 경고, Anlas 확인 창을 모두 건너뛰고 바로 보낸다(사용자가 설정 때 동의한 동작).
+    // 에이전트가 시작한 실행만 예외로, 'anlas' 범위가 아니면 범위를 지킬 길이 없으므로 멈춘다.
+    const customApiBaseActive =
+      opusFreeEligible && !!customNaiApiBaseOf(await backend.getConfig());
+    if (customApiBaseActive) {
+      const agentScope = ctx?.agentScope;
+      if (agentScope && agentScope !== 'anlas') {
+        throwIfAborted(ctx?.signal);
+        taskQueueService.stopAgentRunForScope(run, agentScopeStopDetail(undefined));
+        throw new Error(AGENT_RUN_SCOPE_STOP_ERROR);
+      }
+    } else if (opusFreeEligible) {
       let usage = await opusUsageService.refresh(true);
       const runtimeConfig = await backend.getConfig();
       const rotateWarning = normalizeTokenRotateWarning(

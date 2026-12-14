@@ -95,6 +95,8 @@ import {
 import { useBoostAccountLock } from './boostAccountLock';
 import Tooltip from './Tooltip';
 import { SettingCheckRow, SettingField, SettingGroup } from './SettingControls';
+import NaiRelaySection, { useNaiRelay } from './NaiRelaySection';
+import { NAI_RELAY_TEXT } from '../models/naiRelay';
 import { normalizeUiZoomPercent, uiZoomPercentForSave, UiZoomPercent } from '../../shared/uiZoom';
 
 // PC 에서 섹션 단위 2단 흐름(cfg-two-col)을 쓰는 탭 key — 칸이 많고 세로로만 쌓이던 탭(2026-11-11 오버레이 묶음 1).
@@ -119,6 +121,8 @@ const LoginTab = ({
   boostModeChoice, setBoostModeChoice,
 }: any) => {
   const currentUsage = useOpusUsage();
+  // 사용자 지정 API 주소를 쓰는 중이면 검증·할당량 자리는 「?」(알 수 없음)
+  const relay = useNaiRelay();
   // 부스트 다중 계정 실행 중이면 계정 전환·토큰 로그인·토큰 삭제를 막는다(B3 — 서비스도 같은 조건으로 거부).
   const switchLocked = useBoostAccountLock();
   const [profiles, setProfiles] = useState<LoginTokenProfile[]>([]);
@@ -391,7 +395,11 @@ const LoginTab = ({
         <div className="flex items-center">
           <p className="flex items-center gap-1">
             <span className="text-sm gray-label">로그인 상태:</span>{' '}
-            {loggedIn
+            {loggedIn && relay.active
+              ? <span className={`${roundTag} back-yellow`} title={NAI_RELAY_TEXT.unknownTitle} data-login-unknown="">
+                  {NAI_RELAY_TEXT.unknownMark} {NAI_RELAY_TEXT.unknownShort}
+                </span>
+              : loggedIn
               ? <span className={`${roundTag} back-green`}>Yes</span>
               : <span className={`${roundTag} back-red`}>No</span>}
           </p>
@@ -593,9 +601,11 @@ const LoginTab = ({
               const active = loginService.activeProfileId === profile.id;
               const usageCheck = profileUsageChecks[profile.id];
               const useCurrent = active && currentUsage.fetchedAt > (usageCheck?.checkedAt ?? 0);
-              const status = useCurrent ? currentUsage.status : usageCheck?.usage;
+              const status = relay.active ? undefined : useCurrent ? currentUsage.status : usageCheck?.usage;
               const checkedAt = useCurrent ? currentUsage.fetchedAt : usageCheck?.checkedAt ?? 0;
-              const error = useCurrent
+              const error = relay.active
+                ? `${NAI_RELAY_TEXT.unknownMark} ${NAI_RELAY_TEXT.unknownShort}`
+                : useCurrent
                 ? currentUsage.state === 'error' ? '조회 실패' : undefined
                 : usageCheck?.validity === 'invalid' ? '로그인 실패'
                   : usageCheck?.validity === 'error' ? '조회 실패' : undefined;
@@ -781,6 +791,8 @@ const LoginTab = ({
         {boostOn && <SettingField>{multiAccountWarning}</SettingField>}
        </SettingGroup>
       </div>
+      {/* 고급(안전하지 않음): API 주소 바꾸기. 즉시 저장, 접어 둠 */}
+      <NaiRelaySection />
     </div>
   );
 };

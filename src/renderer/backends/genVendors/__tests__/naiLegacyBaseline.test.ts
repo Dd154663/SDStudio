@@ -169,7 +169,6 @@ describe('NovelAI V5 도입 전 V4.5 요청 기준선', () => {
     expect(body.model).toBe('nai-diffusion-4-5-curated');
     expect(body.input).toBe('base prompt');
     expect(body.parameters.negative_prompt).toBe('base uc');
-    expect(getConfig).not.toHaveBeenCalled();
   });
 });
 

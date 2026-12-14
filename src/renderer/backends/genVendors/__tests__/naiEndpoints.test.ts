@@ -7,9 +7,11 @@ jest.mock('../../../models', () => ({ backend: { getConfig: jest.fn(async () => 
 jest.mock('../../../componenets/BrushTool', () => ({ getImageDimensions: jest.fn() }));
 
 import { NovelAiImageGenService } from '../nai';
+import { backend } from '../../../models';
 import {
   NAI_API_ENDPOINT,
   NAI_IMAGE_ENDPOINT,
+  normalizeCustomNaiApiBase,
   normalizeDevNaiApiBase,
   resolveNaiEndpoints,
 } from '../../../../shared/naiEndpoints';
@@ -99,5 +101,47 @@ describe('NovelAiImageGenService 주소', () => {
     expect((fetchArrayBuffer.mock.calls[0] as any[])[0]).toBe('http://127.0.0.1:18080/ai/encode-vibe');
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+});
+
+// 사용자 지정 API 주소(고급 설정, 2026-12-14): 토큰이 가는 곳을 바꾸는 값이라 경계만 지킨다.
+describe('사용자 지정 API 주소', () => {
+  const fetchMock = jest.fn();
+  const realFetch = (global as any).fetch;
+  beforeEach(() => {
+    fetchMock.mockReset();
+    (global as any).fetch = fetchMock;
+  });
+  afterEach(() => {
+    (global as any).fetch = realFetch;
+    (backend.getConfig as jest.Mock).mockImplementation(async () => ({}));
+  });
+
+  test('https 만 받고(이 PC 안 주소는 http 도), 계정 정보·쿼리가 든 주소는 버린다', () => {
+    expect(normalizeCustomNaiApiBase(' https://relay.example.com/nai/ ')).toBe('https://relay.example.com/nai');
+    expect(normalizeCustomNaiApiBase('http://127.0.0.1:18080')).toBe('http://127.0.0.1:18080');
+    for (const bad of ['http://relay.example.com', 'https://user:pw@relay.example.com', 'https://relay.example.com/?k=1', 'relay.example.com', '', 5]) {
+      expect(normalizeCustomNaiApiBase(bad)).toBeUndefined();
+    }
+  });
+
+  test('생성 요청만 그 주소로 가고, 계정 조회와 이메일 로그인은 어디로도 보내지 않는다', async () => {
+    (backend.getConfig as jest.Mock).mockImplementation(async () => ({
+      naiCustomApiBase: 'https://relay.example.com/nai',
+    }));
+    const fetchArrayBuffer = jest.fn(async () => new ArrayBuffer(0));
+    const service = new NovelAiImageGenService({ fetchArrayBuffer });
+    await expect(service.validateToken('t')).resolves.toBe('valid');
+    await expect(service.getRemainCredits('t')).rejects.toThrow();
+    await expect(service.getOpusUsageStatus('t')).rejects.toThrow();
+    await expect(service.login('a@b.c', 'password')).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await service.encodeVibeImage('t', { image: 'x', info: 1 } as any).catch(() => {});
+    expect((fetchArrayBuffer.mock.calls[0] as any[])[0]).toBe('https://relay.example.com/nai/ai/encode-vibe');
+  });
+
+  test('개발자용 전환이 켜져 있으면 설정값보다 그쪽이 우선', () => {
+    expect(resolveNaiEndpoints('http://127.0.0.1:18080', 'https://relay.example.com').image).toBe('http://127.0.0.1:18080');
+    expect(resolveNaiEndpoints(undefined, 'https://relay.example.com')).toMatchObject({ image: 'https://relay.example.com', custom: true });
   });
 });
