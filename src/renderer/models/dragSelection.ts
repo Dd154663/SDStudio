@@ -1,12 +1,15 @@
 // Keep native reordering on content in normal mode; padding can start a box.
+// draggableSelector(선택 모드에서도 끌어서 옮기는 내용, 예: 선택된 씬 카드)를 주면 그 위에서는 상자를 시작하지 않는다.
 export function canStartSelectionBox(
   target: EventTarget | null,
   selectionMode: boolean,
   contentSelector: string,
+  draggableSelector?: string,
 ): boolean {
   if (!(target instanceof Element)) return false;
   // react-select 드롭다운(.my-react-select-container)은 mousedown 에서 메뉴를 열므로 시작점에서 제외한다(2026-11-01: 작업모드 드롭다운 좌클릭 무반응).
   if (target.closest('button,input,textarea,select,a,[contenteditable="true"],.my-react-select-container,.scrollbar-thumb,.scrollbar-track,.scene-btn,[data-no-scene-drag]')) return false;
+  if (selectionMode && draggableSelector && target.closest(draggableSelector)) return false;
   return selectionMode || !target.closest(contentSelector);
 }
 

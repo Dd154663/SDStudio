@@ -872,9 +872,17 @@ export const SceneCell = observer(
       };
     }, [isActive, scene, curSession]);
 
+    // 선택 모드의 끌기 규칙(2026-12-14 사용자 결정): 선택된 씬은 끌면 선택한 씬 전체가 그 자리로 옮겨지고,
+    // 선택되지 않은 씬은 끌 수 없다(그 위에서 끌면 선택 상자). 놓을 자리는 모든 카드가 받는다.
+    // 선택 모드가 아니면 종전 그대로(카드 하나 끌기, Ctrl+클릭으로 고른 뒤 끌면 여러 개).
+    const selectionModeOn = appState.sceneSelectionMode;
     const cardRef = (node: any) => {
       cardElRef.current = node;
-      drag(drop(appState.sceneSelectionMode ? null : node));
+      const draggable =
+        !selectionModeOn ||
+        isSceneSelected({ names: appState.selectedScenes, type: appState.selectedScenesType }, scene);
+      drop(node);
+      drag(draggable ? node : null);
     };
     const onContext = (e: any) => {
       // 메뉴 라벨의 "선택한 씬(N)" 수는 우클릭한 씬과 같은 종류의 선택만 센다
@@ -885,6 +893,9 @@ export const SceneCell = observer(
       if (isDragging) return;
       // 선택 모드에서는 데스크톱/모바일 모두 카드 클릭으로 선택을 토글한다.
       if (event.ctrlKey || appState.sceneSelectionMode) {
+        // Ctrl+클릭은 선택 모드도 함께 켠다. 선택만 되고 모드가 꺼져 있으면 선택 버튼이 꺼진 모양으로 남아
+        // 두 번 눌러야 풀렸다(2026-12-14 사용자 보고).
+        if (!appState.sceneSelectionMode) appState.sceneSelectionMode = true;
         appState.toggleSceneSelection(scene.name, scene.type);
         return;
       }
@@ -1039,6 +1050,7 @@ export const SceneCell = observer(
       return (
         <div
           id={`scene-cell-${scene.type}-${scene.name}`}
+          data-scene-selected={isSelected ? '' : undefined}
           className={`relative z-0 ${isMobile ? 'm-[5px]' : 'm-[10.5px]'} p-1 bg-[var(--c-surface-2)] border line-color ${
             isDragging ? 'opacity-0 no-touch ' : ''
           }${isOver ? ' card-drop-target' : ''}${
@@ -1132,6 +1144,7 @@ export const SceneCell = observer(
     return (
       <div
         id={`scene-cell-${scene.type}-${scene.name}`}
+        data-scene-selected={isSelected ? '' : undefined}
         className={`${disableHover ? '' : 'group '}relative z-0 ${isMobile ? 'm-[5px]' : 'm-[8.5px]'} p-1 rounded-lg bg-[var(--c-surface-2)] border-2 ${
           // 즐겨찾기 노랑 테두리가 앞선다(종전 그대로). 선택 = 테두리 바깥 2px 실선(선택 덮개가 이미 있어 체크 표식 없음),
           // 놓을 자리 = 점선(UI 정돈 그룹 2-b — 종전 둘 다 하늘 링)
@@ -1652,7 +1665,8 @@ const QueueControl = observer(
       ) {
         return;
       }
-      if (!canStartSelectionBox(e.target, appState.sceneSelectionMode, '[id^="scene-cell-"]')) return;
+      // 선택 모드에서도 선택된 카드 위에서는 상자를 시작하지 않는다(끌어서 옮기기가 받는다)
+      if (!canStartSelectionBox(e.target, appState.sceneSelectionMode, '[id^="scene-cell-"]', '[data-scene-selected]')) return;
 
       const grid = gridContainerRef.current;
       if (mainDragSurface) {
