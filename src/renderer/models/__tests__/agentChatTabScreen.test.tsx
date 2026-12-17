@@ -494,31 +494,37 @@ describe('입력 칸 아래 줄', () => {
   });
 });
 
-describe('방금 대화의 캐시 표시', () => {
-  const setTurn = (u: Record<string, number> | null) =>
+describe('사용량 줄: 마지막 요청과 이번 답', () => {
+  const set = (last: Record<string, number> | null, turn: Record<string, number> | null) =>
     act(async () =>
       runInAction(() => {
-        (agentChatSession as any).turnUsage = u;
+        (agentChatSession as any).lastCallUsage = last;
+        (agentChatSession as any).turnUsage = turn;
       }),
     );
 
-  test('사용량 줄 끝에 캐시 성공 여부(Y/N)와 캐시율이 붙는다. 방금 대화가 없으면 없다', async () => {
+  test('마지막 요청 한 번의 입력 크기와, 이번 답의 캐시 성공 여부(Y/N)·캐시율을 따로 보인다. 없으면 없다', async () => {
     await act(async () => root.render(<AgentChatTab isActive />));
     await flush();
+    expect(q('[data-agent-chat-last-call]')).toBeNull();
     expect(q('[data-agent-chat-turn-cache]')).toBeNull();
 
-    await setTurn({ inputTokens: 190, outputTokens: 5, totalTokens: 1005, cacheReadTokens: 810 });
-    const mark = q('[data-agent-chat-usage] [data-agent-chat-turn-cache]')!;
-    expect(mark.getAttribute('data-agent-chat-turn-cache')).toBe('Y');
-    expect(mark.textContent).toBe(T.turnCache(true, '81%'));
-    expect(mark.textContent).toBe('방금 대화: 캐시 Y(81%)');
-    expect(q('[data-agent-chat-usage]')!.getAttribute('title')).toContain(T.turnCacheTip(1000, 810));
+    // 마지막 요청 = 입력 1,000 / 이번 답 = 요청 여러 번의 합(입력 3,000 가운데 810 을 읽음 = 27%)
+    await set(
+      { inputTokens: 190, outputTokens: 5, totalTokens: 1005, cacheReadTokens: 810 },
+      { inputTokens: 2190, outputTokens: 15, totalTokens: 3015, cacheReadTokens: 810 },
+    );
+    expect(q('[data-agent-chat-usage] [data-agent-chat-last-call]')!.textContent).toContain((1000).toLocaleString());
+    const turn = q('[data-agent-chat-usage] [data-agent-chat-turn-cache]')!;
+    expect(turn.getAttribute('data-agent-chat-turn-cache')).toBe('Y');
+    expect(turn.textContent).toContain('27%');
+    // 합친 입력(3,000)은 줄에 내놓지 않는다(한 번의 크기로 읽히지 않게)
+    expect(q('[data-agent-chat-usage]')!.textContent).not.toContain((3000).toLocaleString());
 
-    await setTurn({ inputTokens: 500, outputTokens: 5, totalTokens: 505 });
+    await set(null, { inputTokens: 500, outputTokens: 5, totalTokens: 505 });
     expect(q('[data-agent-chat-turn-cache]')!.getAttribute('data-agent-chat-turn-cache')).toBe('N');
-    expect(q('[data-agent-chat-turn-cache]')!.textContent).toBe('방금 대화: 캐시 N(0%)');
 
-    await setTurn(null);
+    await set(null, null);
     expect(q('[data-agent-chat-turn-cache]')).toBeNull();
   });
 

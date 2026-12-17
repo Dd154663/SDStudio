@@ -430,6 +430,12 @@ export class AgentChatSession {
    * 저장하지 않는다: 저장된 대화를 열거나 새 대화로 넘어가면 비운다. 「계속」·「다시 시도」는 같은 글의 이어짐이라 더한다.
    */
   turnUsage: TurnUsage | null = null;
+  /** 방금 대화의 예상 비용(달러, 가격을 아는 호출만). turnUsage 와 함께 비우고 함께 더한다. 저장하지 않는다. */
+  turnCost = 0;
+  /** 방금 대화에서 모델을 부른 횟수(사용량이 온 호출). 저장하지 않는다. */
+  turnCalls = 0;
+  /** 마지막 요청(모델 호출 한 번)의 사용량 — 화면의 「마지막 요청」에 쓴다. 저장하지 않는다. */
+  lastCallUsage: TurnUsage | null = null;
   /** 이 대화의 예상 비용(달러) — 가격을 아는 호출만 더한다 */
   cost: AgentChatCost = emptyCost();
   /** 가격을 몰라 비용에 넣지 못한 호출이 있다 */
@@ -565,9 +571,30 @@ export class AgentChatSession {
     return { hit: cacheRead > 0, rate: cacheRead / input, input, cacheRead };
   }
 
+  /**
+   * 마지막 요청(모델 호출 한 번) — input = 그 요청의 입력 전체(새 입력 + 캐시 읽기 + 캐시 쓰기), rate = 그 가운데 캐시에서 읽은 몫.
+   * 제공자가 응답에 실어 준 값 그대로다. 아직 호출이 없거나 입력이 0 이면 null.
+   */
+  get lastCall(): { hit: boolean; rate: number; input: number; newInput: number; cacheRead: number; cacheWrite: number; output: number } | null {
+    const u = this.lastCallUsage;
+    if (!u) return null;
+    const cacheRead = u.cacheReadTokens ?? 0;
+    const cacheWrite = u.cacheWriteTokens ?? 0;
+    const input = u.inputTokens + cacheRead + cacheWrite;
+    if (input <= 0) return null;
+    return { hit: cacheRead > 0, rate: cacheRead / input, input, newInput: u.inputTokens, cacheRead, cacheWrite, output: u.outputTokens };
+  }
+
+  private clearTurn(): void {
+    this.turnUsage = null;
+    this.turnCost = 0;
+    this.turnCalls = 0;
+    this.lastCallUsage = null;
+  }
+
   private clearTotals(): void {
     this.usage = emptyUsage();
-    this.turnUsage = null;
+    this.clearTurn();
     this.cost = emptyCost();
     this.costUnknown = false;
   }
@@ -649,7 +676,7 @@ export class AgentChatSession {
         for (const e of saved.entries) this.push(e);
         this.messages = saved.messages;
         this.usage = saved.usage;
-        this.turnUsage = null;
+        this.clearTurn();
         this.cost = saved.cost;
         this.costUnknown = saved.costUnknown;
         this.provider = saved.provider;
@@ -876,7 +903,7 @@ export class AgentChatSession {
     this.messages = this.messages.slice(0, point.messageIndex);
     if (!whole) this.resume = null;
     this.progress = '';
-    this.turnUsage = null;
+    this.clearTurn();
     if (!whole) this.lastInput = 0;
     this.lastImageSend = null;
     if (hadEdits && !this.pendingNotes.includes(AGENT_CHAT_CUT_NOTE)) this.pendingNotes.push(AGENT_CHAT_CUT_NOTE);
@@ -1089,9 +1116,15 @@ export class AgentChatSession {
         // 새 글이면 방금 대화의 사용량을 새로 세고, 「계속」·「다시 시도」면 이어서 더한다
         if (!turnOpened) {
           turnOpened = true;
-          if (userText !== null || !this.turnUsage) this.turnUsage = emptyUsage();
+          if (userText !== null || !this.turnUsage) {
+            this.turnUsage = emptyUsage();
+            this.turnCost = 0;
+            this.turnCalls = 0;
+          }
         }
         if (this.turnUsage) addUsage(this.turnUsage, u);
+        this.turnCalls += 1;
+        if (u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0) > 0) this.lastCallUsage = { ...u };
         const callInput = u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
         if (callInput > 0) this.lastInput = callInput;
         if (!this.longNoticed && callInput >= AGENT_CHAT_LONG_INPUT_TOKENS) {
@@ -1101,12 +1134,15 @@ export class AgentChatSession {
         // 제공자가 실제 비용을 실어 줬으면 합계는 그 값으로(가격을 몰라도 된다). 나눈 값은 가격을 알 때만 예상으로 더한다.
         const reported = u.reportedCost;
         if (!price) {
-          if (reported !== undefined) this.cost.total += reported;
-          else if (u.totalTokens > 0) this.costUnknown = true;
+          if (reported !== undefined) {
+            this.cost.total += reported;
+            this.turnCost += reported;
+          } else if (u.totalTokens > 0) this.costUnknown = true;
           return;
         }
         const c = estimateAgentChatCost(u, price);
         this.cost.total += reported ?? c.total;
+        this.turnCost += reported ?? c.total;
         this.cost.input += c.input;
         this.cost.cacheRead += c.cacheRead;
         this.cost.cacheWrite += c.cacheWrite;

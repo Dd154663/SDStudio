@@ -109,18 +109,21 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   toolDetailResult: '결과',
   toolDetailReason: '사유',
   toolDetailImages: (count: number) => `이미지 ${count}장`,
-  costEstimate: (cost: string) => `예상 ${cost}`,
-  costPartial: (cost: string) => `예상 ${cost} 이상`,
-  costUnknown: '비용 모름(가격 미등록)',
-  usage: (input: number, cached: number, output: number) =>
-    `새 입력 ${input.toLocaleString()} · 캐시 ${cached.toLocaleString()} · 출력 ${output.toLocaleString()}`,
-  turnCache: (hit: boolean, percent: string) => `방금 대화: 캐시 ${hit ? 'Y' : 'N'}(${percent})`,
-  turnCacheTip: (input: number, cacheRead: number) =>
-    `방금 대화(마지막으로 보낸 글 한 번): 입력 ${input.toLocaleString()}토큰 가운데 ${cacheRead.toLocaleString()}토큰을 캐시에서 읽었습니다. 제공자가 응답에 알려 준 값입니다.`,
+  // 사용량 줄: 마지막 요청 한 번의 크기 → 이번 답(보낸 글 한 번) → 대화 누적 순서. 합친 수치에는 무엇의 합인지 이름을 붙인다
+  lastCall: (input: number) => `마지막 요청 ${input.toLocaleString()}토큰`,
+  turn: (calls: number, hit: boolean, percent: string, cost: string) =>
+    `이번 답: 요청 ${calls.toLocaleString()}번 · 캐시 ${hit ? 'Y' : 'N'}(${percent})` + (cost ? ` · ${cost}` : ''),
+  costEstimate: (cost: string) => `대화 누적 ${cost}`,
+  costPartial: (cost: string) => `대화 누적 ${cost} 이상`,
+  costUnknown: '대화 누적 비용 모름(가격 미등록)',
+  lastCallTip: (p: { input: number; newInput: number; cacheRead: number; cacheWrite: number; output: number }) =>
+    `마지막 요청(모델을 한 번 부른 것): 입력 ${p.input.toLocaleString()}토큰(새 입력 ${p.newInput.toLocaleString()} · 캐시 읽기 ${p.cacheRead.toLocaleString()} · 캐시 쓰기 ${p.cacheWrite.toLocaleString()}) · 출력 ${p.output.toLocaleString()}토큰. 제공자가 응답에 알려 준 값입니다.`,
+  turnTip: (p: { calls: number; input: number; cacheRead: number; output: number }) =>
+    `이번 답(마지막으로 보낸 글에 답하느라 모델을 ${p.calls.toLocaleString()}번 부른 것의 합): 입력 ${p.input.toLocaleString()}토큰 가운데 캐시 읽기 ${p.cacheRead.toLocaleString()} · 출력 ${p.output.toLocaleString()}토큰. 요청마다 대화 전체를 다시 보내므로 입력은 요청 수만큼 겹쳐 셉니다.`,
   usageTip: (p: { input: number; cacheRead: number; cacheWrite: number; output: number }) =>
-    `새 입력 ${p.input.toLocaleString()} · 캐시 읽기 ${p.cacheRead.toLocaleString()} · 캐시 쓰기 ${p.cacheWrite.toLocaleString()} · 출력 ${p.output.toLocaleString()} 토큰`,
+    `대화 누적(이 대화에서 모델을 부른 것 전부의 합): 새 입력 ${p.input.toLocaleString()} · 캐시 읽기 ${p.cacheRead.toLocaleString()} · 캐시 쓰기 ${p.cacheWrite.toLocaleString()} · 출력 ${p.output.toLocaleString()} 토큰`,
   costTip: (p: { input: string; cacheRead: string; cacheWrite: string; output: string }) =>
-    `예상 비용: 새 입력 ${p.input} · 캐시 읽기 ${p.cacheRead} · 캐시 쓰기 ${p.cacheWrite} · 출력 ${p.output}. 실제 청구와 다를 수 있습니다.`,
+    `대화 누적 예상 비용: 새 입력 ${p.input} · 캐시 읽기 ${p.cacheRead} · 캐시 쓰기 ${p.cacheWrite} · 출력 ${p.output}. 실제 청구와 다를 수 있습니다.`,
   list: '목록',
   listBack: '대화로 돌아가기',
   listTitle: '저장된 대화',
@@ -998,8 +1001,29 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
         })
       : '');
 
+  const lastCall = session.lastCall;
   const turnCache = session.turnCache;
-  const lineTip = [session.hasUsage ? usageTip : '', turnCache ? T.turnCacheTip(turnCache.input, turnCache.cacheRead) : '']
+  const turnText = turnCache
+    ? T.turn(
+        Math.max(1, session.turnCalls),
+        turnCache.hit,
+        agentChatCacheRateText(turnCache.hit, turnCache.rate),
+        session.turnCost > 0 ? formatAgentChatCost(session.turnCost) : '',
+      )
+    : '';
+  const totalText = session.hasUsage ? costText : '';
+  const lineTip = [
+    lastCall ? T.lastCallTip(lastCall) : '',
+    turnCache
+      ? T.turnTip({
+          calls: Math.max(1, session.turnCalls),
+          input: turnCache.input,
+          cacheRead: turnCache.cacheRead,
+          output: session.turnUsage?.outputTokens ?? 0,
+        })
+      : '',
+    session.hasUsage ? usageTip : '',
+  ]
     .filter(Boolean)
     .join('\n');
 
@@ -1147,21 +1171,17 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
           </div>
         </div>
         <div className="mt-1 min-h-[1rem] truncate px-1.5 text-xs text-faint" title={lineTip || undefined} data-agent-chat-usage="">
-          {session.hasUsage && (
-            <>
-              {costText && (
-                <span className="text-muted" data-agent-chat-cost="">
-                  {costText}
-                  {' · '}
-                </span>
-              )}
-              {T.usage(usage.inputTokens, cacheRead + cacheWrite, usage.outputTokens)}
-            </>
+          {lastCall && <span data-agent-chat-last-call="">{T.lastCall(lastCall.input)}</span>}
+          {turnText && (
+            <span data-agent-chat-turn-cache={turnCache!.hit ? 'Y' : 'N'}>
+              {lastCall ? ' · ' : ''}
+              {turnText}
+            </span>
           )}
-          {turnCache && (
-            <span data-agent-chat-turn-cache={turnCache.hit ? 'Y' : 'N'}>
-              {session.hasUsage ? ' · ' : ''}
-              {T.turnCache(turnCache.hit, agentChatCacheRateText(turnCache.hit, turnCache.rate))}
+          {totalText && (
+            <span className="text-muted" data-agent-chat-cost="">
+              {lastCall || turnText ? ' · ' : ''}
+              {totalText}
             </span>
           )}
         </div>

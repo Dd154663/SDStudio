@@ -718,7 +718,8 @@ describe('임시 대화 창', () => {
     expect(container.textContent).toContain('안녕하세요.');
     // 새 입력 12 × $4 + 캐시 읽기 20,000 × $0.20 + 캐시 쓰기 1,000 × $5 + 출력 3 × $20 (100만 토큰당) = $0.009108
     expect(q('[data-agent-chat-cost]')!.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.costEstimate('$0.0091'));
-    expect(q('[data-agent-chat-usage]')!.textContent).toContain(AGENT_CHAT_WINDOW_TEXT.usage(12, 21_000, 3));
+    // 앞에는 누적이 아니라 마지막 요청 한 번의 입력 크기(12 + 20,000 + 1,000)
+    expect(q('[data-agent-chat-last-call]')!.textContent).toContain((21_012).toLocaleString());
     expect(q('[data-agent-chat-thinking]')).toBeNull();
     expect((q('[data-agent-chat-input]') as HTMLTextAreaElement).value).toBe('');
   });

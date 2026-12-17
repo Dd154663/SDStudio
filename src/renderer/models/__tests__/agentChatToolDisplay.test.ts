@@ -349,6 +349,8 @@ describe('AgentChatSession: 방금 대화의 캐시', () => {
     // 첫 글: 입력 3,000(새 1,200 + 읽기 1,300 + 쓰기 500) 가운데 1,300 을 읽음
     await session.send('하나');
     expect(session.turnCache).toEqual({ hit: true, rate: 1300 / 3000, input: 3000, cacheRead: 1300 });
+    // 마지막 요청은 글 전체의 합이 아니라 마지막 호출 하나(새 200 + 읽기 1,300)
+    expect(session.lastCall).toMatchObject({ hit: true, input: 1500, newInput: 200, cacheRead: 1300 });
     // 둘째 글: 읽은 것이 없다. 앞 글의 수치가 섞이지 않는다
     await session.send('둘');
     expect(session.turnCache).toEqual({ hit: false, rate: 0, input: 900, cacheRead: 0 });
