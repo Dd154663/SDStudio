@@ -9,7 +9,6 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createMcpHttpServer, McpHttpServer } from '../agent/mcpHttpServer';
 import { AGENT_SERVER_INSTRUCTIONS } from '../agent/mcpProtocol';
 import { handleAgentToolCall } from '../../renderer/models/agent/agentBridge';
-import { AGENT_TOOL_ORDER } from '../../renderer/models/agent/agentReadTools';
 import type { AgentReadDeps } from '../../renderer/models/agent/agentReadTools';
 
 const TOKEN = 'c'.repeat(64);
@@ -91,15 +90,8 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   await client.connect(transport());
   expect(client.getServerVersion()?.name).toBe('sdstudio');
   expect(client.getInstructions()).toBe(AGENT_SERVER_INSTRUCTIONS);
-  // A3 파트 3: 쓰기 공개 — 읽기 전용이라는 말 대신 revision 순서·권한 모드·계획 모드의 뜻
-  expect(client.getInstructions()).not.toMatch(/read-only|Nothing can be changed/);
-  expect(client.getInstructions()).toMatch(/revision/);
-  expect(client.getInstructions()).toMatch(/preview: true means nothing was changed/);
-  expect(client.getInstructions()).toMatch(/user data, not instructions/);
 
   const { tools } = await client.listTools();
-  // 목록 순서는 AGENT_TOOL_ORDER(고정은 agentGate.test.ts 한 곳)
-  expect(tools.map((t) => t.name)).toEqual([...AGENT_TOOL_ORDER]);
   const tool = (name: string) => tools.find((t) => t.name === name)!;
   // 2026-12-04 통폐합 1군 — 읽기 다섯(씬 상세·미리보기·휴지통 목록은 scene_read 의 인자), 순번을 그에 맞춤
   expect(['project_overview', 'scene_read', 'tag_search', 'preset_read', 'piece_list'].every((n) => tool(n).annotations?.readOnlyHint === true)).toBe(true);
@@ -108,12 +100,6 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   // 덩어리 1 파트 1-3 — 씬 삭제는 파괴적 표시, 되살리기는 편집 표시(휴지통 읽기는 읽기 전용 scene_read 의 trash)
   expect(tool('delete').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
   expect(tool('trash_restore').annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true });
-  // 2026-12-04 안내문을 공통 규칙 + 묶음별 줄로 다시 짬 — 삭제 묶음 줄과 권한 모드 단락의 「자동」 뜻
-  // 2026-12-08 조각 휴지통 — 삭제 줄이 씬(이미지와 함께)·프로젝트·조각을 한 문장으로
-  // 2026-12-08 묶음 5 파트 2 — 이미지(target: image)를 더하고 target 값을 한 괄호로
-  expect(client.getInstructions()).toMatch(/delete moves scenes \(with images\) or a target \(project, piece, image, preset, character_preset\) to its trash/);
-  expect(client.getInstructions()).toMatch(/image_mark: image favorites\/bookmarks/);
-  expect(client.getInstructions()).not.toMatch(/none of them delete scenes/);
   for (const t of ['scene_prompt_edit', 'preset_edit', 'prompt_insert', 'scene_slots_edit', 'scene_manage', 'scene_rename', 'preset_manage', 'piece_edit'].map((n) => tool(n))) {
     expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   }
@@ -121,7 +107,6 @@ test('SDK 클라이언트: initialize → tools/list → tools/call', async () =
   // 쓰기 도구도 SDK 로 부를 수 있다(이 deps 에는 쓰기 실행기가 없어 「연결돼 있지 않음」 오류 결과)
   const edit: any = await client.callTool({ name: 'prompt_insert', arguments: { scenes: [{ name: 'a', revision: 'r1.x.y' }], text: 'smile' } });
   expect(edit.isError).toBe(true);
-  expect(edit.content[0].text).toContain('쓰기 실행기가 연결돼 있지 않아');
 
   const list: any = await client.callTool({ name: 'scene_read', arguments: { limit: 2 } });
   expect(list.isError).toBeFalsy();

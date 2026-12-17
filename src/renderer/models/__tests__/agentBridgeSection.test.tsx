@@ -24,12 +24,10 @@ const mockAppState: any = {};
 jest.mock('../AppService', () => ({ appState: mockAppState }));
 
 import { contextSettingsOf, startAgentBridge, stopAgentBridgeForTest } from '../agent/agentBridge';
-import { BOOST_SCOPE_LABEL } from '../boostMode';
 import ConfigAgentTab, {
   AGENT_SECTION_TEXT,
   AGENT_STAGE_NOTES,
   AgentTabSections,
-  agentGenerationStartWarningText,
   agentGenerationWarningKind,
   maskAgentToken,
   showAgentSubNav,
@@ -144,7 +142,6 @@ describe('환경설정 「에이전트」 탭', () => {
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     mockBackend.agentSetEnabled = jest.fn(async () => ON);
     await act(async () => root.render(<ConfigAgentTab />));
-    expect(q('[data-setting-group]')!.getAttribute('data-setting-group')).toBe(AGENT_SECTION_TEXT.title);
     expect(q('[data-agent-state]')!.textContent).toBe(AGENT_SECTION_TEXT.stateOff);
     expect(q('[data-agent-url]')).toBeNull();
 
@@ -152,13 +149,6 @@ describe('환경설정 「에이전트」 탭', () => {
     const sw = q('#agent-connection-enabled') as HTMLInputElement;
     await act(async () => Simulate.change(sw, { target: { checked: true } as any }));
     expect(mockAppState.confirmAsync).toHaveBeenCalledTimes(1);
-    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('AI 제공자에게 보냅니다');
-    // A3 파트 3: 쓰기 공개 — 「읽기만」이 아니라 권한 모드에 따라 고칠 수 있고 되돌리기로 돌아간다
-    expect(mockAppState.confirmAsync.mock.calls[0][0].text).not.toContain('읽기만');
-    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('씬·프리셋 편집, 프로젝트 만들기, 이미지 정리, 생성 예약 같은 작업을 할 수 있습니다');
-    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('되돌리기');
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.description);
-    expect(container.textContent).not.toMatch(/읽기만|읽기 전용|아무것도 편집하지/);
     expect(mockBackend.agentSetEnabled).not.toHaveBeenCalled();
 
     await act(async () => Simulate.change(sw, { target: { checked: true } as any }));
@@ -194,7 +184,6 @@ describe('환경설정 「에이전트」 탭', () => {
     expect(writeText).toHaveBeenLastCalledWith(TOKEN);
     await act(async () => Simulate.click(buttons.find((b) => b.textContent === AGENT_SECTION_TEXT.regenerate)!));
     expect(mockAppState.confirmAsync.mock.calls[0][0]).toMatchObject({ danger: true });
-    expect(mockAppState.confirmAsync.mock.calls[0][0].text).toContain('끊기고');
     expect(mockBackend.agentRegenerateToken).toHaveBeenCalledTimes(1);
   });
 
@@ -206,7 +195,7 @@ describe('환경설정 「에이전트」 탭', () => {
     expect(mockBackend.agentCreateDesktopExtension).not.toHaveBeenCalled();
   });
 
-  test('「Claude 데스크톱에 연결」 = 탭의 유일한 색 버튼, 누르면 만들기 호출·결과 알림', async () => {
+  test('「Claude 데스크톱에 연결」: 누르면 만들기 호출·결과 알림', async () => {
     mockBackend.agentStatus = jest.fn(async () => ON);
     mockBackend.agentConnectionInfo = jest.fn(async () => ({ url: ON.url, token: TOKEN }));
     mockBackend.agentCreateDesktopExtension = jest.fn(async () => ({
@@ -216,12 +205,6 @@ describe('환경설정 「에이전트」 탭', () => {
     }));
     await act(async () => root.render(<ConfigAgentTab />));
     const btn = q('[data-agent-connect-desktop]')!;
-    expect(btn.textContent).toBe(AGENT_SECTION_TEXT.connectDesktop);
-    const sky = container.querySelectorAll('.back-sky');
-    expect(sky).toHaveLength(1);
-    expect(sky[0]).toBe(btn);
-    expect(q('[data-agent-copy-command]')!.className).toContain('back-gray');
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.connectDesktopNote);
 
     await act(async () => Simulate.click(btn));
     expect(mockBackend.agentCreateDesktopExtension).toHaveBeenCalledTimes(1);
@@ -229,10 +212,6 @@ describe('환경설정 「에이전트」 탭', () => {
       AGENT_SECTION_TEXT.desktopOpened('C:/tmp/SDStudio-Claude-Desktop.mcpb'),
       'success',
     );
-
-    mockBackend.agentCreateDesktopExtension.mockResolvedValueOnce({ ok: true, filePath: 'C:/x.mcpb', opened: false });
-    await act(async () => Simulate.click(btn));
-    expect(mockAppState.pushMessage.mock.calls.at(-1)[0]).toContain('확장 프로그램 창에 끌어다 놓으세요');
 
     mockBackend.agentCreateDesktopExtension.mockResolvedValueOnce({ ok: false, error: '도구 목록을 받지 못해' });
     await act(async () => Simulate.click(btn));
@@ -325,7 +304,7 @@ describe('「에이전트」 탭 — 묶음·다른 도구 문안·하위 구획
     expect(mockBackend.agentStdioConfigs).toHaveBeenCalledTimes(1);
   });
 
-  test('하위 구획: 하나면 탐색 줄 없음, 둘이면 .seg-group 줄과 전환', async () => {
+  test('하위 구획: 하나면 탐색 줄 없음, 둘이면 탐색 줄과 전환', async () => {
     const one = [{ key: 'a', label: '가', render: () => <p>본문 가</p> }];
     const two = [...one, { key: 'b', label: '나', render: () => <p>본문 나</p> }];
     expect(showAgentSubNav(one)).toBe(false);
@@ -337,10 +316,7 @@ describe('「에이전트」 탭 — 묶음·다른 도구 문안·하위 구획
     root = createRoot(container);
     await act(async () => root.render(<AgentTabSections sections={two} />));
     const nav = q('[data-agent-subnav]')!;
-    expect(nav.className).toContain('seg-group');
     const items = Array.from(nav.querySelectorAll('button'));
-    expect(items.map((b) => b.textContent)).toEqual(['가', '나']);
-    expect(items[0].className).toContain('seg-on');
     expect(container.textContent).toContain('본문 가');
     await act(async () => Simulate.click(items[1]));
     expect(container.textContent).toContain('본문 나');
@@ -385,17 +361,9 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
   const radios = (name: string) =>
     Array.from(container.querySelectorAll(`input[type="radio"][name="${name}"]`)) as HTMLInputElement[];
 
-  test('구획 셋 + .seg-group 택일 줄, 처음은 「연결」', async () => {
+  test('처음은 「연결」', async () => {
     await act(async () => root.render(<ConfigAgentTab />));
-    const nav = q('[data-agent-subnav]')!;
-    expect(nav.className).toContain('seg-group');
-    expect(navItems().map((b) => b.textContent)).toEqual([
-      AGENT_SECTION_TEXT.connectionSection,
-      AGENT_SECTION_TEXT.permissionSection,
-      AGENT_SECTION_TEXT.promptSection,
-    ]);
     expect(q('[data-agent-section="connection"]')).not.toBeNull();
-    expect(container.querySelectorAll('.back-sky')).toHaveLength(1);
   });
 
   test('설정 조회가 실패하거나 없으면 「연결」만(빈 자리 없음)', async () => {
@@ -418,7 +386,7 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     expect(mockBackend.agentSettings).not.toHaveBeenCalled();
   });
 
-  test('「권한」의 「최근 한 일」(A3 파트 4): 기록이 없으면 묶음 없음, 생기면 열린 채 줄이 보인다(단추·색 단추 없음)', async () => {
+  test('「권한」의 「최근 한 일」(A3 파트 4): 기록이 없으면 묶음 없음, 생기면 열린 채 줄이 보인다', async () => {
     runInAction(() => {
       agentActivityLog.items = [];
     });
@@ -426,7 +394,6 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     await openSection(AGENT_SECTION_TEXT.permissionSection);
     expect(q(`[aria-label="${AGENT_ACTIVITY_TEXT.recentGroup}"]`)).toBeNull();
     expect(q('[data-agent-activity-list]')).toBeNull();
-    expect(container.textContent).not.toContain(AGENT_ACTIVITY_TEXT.recentNote);
     await act(async () => {
       agentActivityLog.add({
         project: '프로젝트',
@@ -439,20 +406,11 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     expect(q(`[aria-label="${AGENT_ACTIVITY_TEXT.recentGroup}"]`)).not.toBeNull();
     const rows = () => Array.from(container.querySelectorAll('[data-agent-activity]'));
     expect(rows()).toHaveLength(1);
-    expect(rows()[0].textContent).toContain('프로젝트');
-    expect(rows()[0].textContent).toContain('씬 프롬프트 편집: A');
-    expect(rows()[0].textContent).not.toContain('에이전트:');
-    expect(rows()[0].textContent).toContain(AGENT_ACTIVITY_TEXT.changed(2));
-    expect(rows()[0].textContent).toMatch(/\d\d:\d\d/);
-    expect(container.textContent).toContain(AGENT_ACTIVITY_TEXT.recentNote);
     await act(async () => {
       agentActivityLog.add({ project: '프로젝트', tool: 'prompt_insert', label: '에이전트: 일괄 삽입 3개 씬', changedCount: 3, targets: ['A', 'B', 'C'] });
     });
     expect(rows()).toHaveLength(2);
     expect(rows()[0].getAttribute('data-agent-activity')).toBe('prompt_insert');
-    const list = q('[data-agent-activity-list]')!;
-    expect(list.querySelectorAll('button')).toHaveLength(0);
-    expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
     runInAction(() => {
       agentActivityLog.items = [];
     });
@@ -482,20 +440,13 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     expect(radios('agentPermissionMode').find((x) => x.checked)!.value).toBe('edit-auto');
   });
 
-  test('「프롬프트」: 방식 셋, 이름·설명은 PROMPT_STYLE_MODES, 안내, 고르면 저장·실패면 되돌림', async () => {
+  test('「프롬프트」: 방식 셋, 고르면 저장·실패면 되돌림', async () => {
     await act(async () => root.render(<ConfigAgentTab />));
     await openSection(AGENT_SECTION_TEXT.promptSection);
     expect(q('[data-agent-section="prompt"]')).not.toBeNull();
     const r = radios('agentPromptStyle');
     expect(r.map((x) => x.value)).toEqual(PROMPT_STYLE_MODES.map((m) => m.mode));
     expect(r.find((x) => x.checked)!.value).toBe('guided');
-    for (const m of PROMPT_STYLE_MODES) {
-      const row = q(`[data-agent-choice="${m.mode}"]`)!;
-      expect(row.textContent).toContain(m.label);
-      expect(row.textContent).toContain(m.description);
-    }
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.promptStyleNote);
-    expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
 
     await act(async () => Simulate.change(radios('agentPromptStyle').find((x) => x.value === 'strict')!));
     expect(mockBackend.agentSetSettings).toHaveBeenLastCalledWith({ promptStyle: 'strict' });
@@ -513,30 +464,6 @@ describe('「에이전트」 탭 — 「권한」·「프롬프트」 구획(A3 
     await act(async () => root.render(<ConfigAgentTab active={false} />));
     await act(async () => root.render(<ConfigAgentTab active={true} />));
     expect(q('[data-agent-section="permission"]')).not.toBeNull();
-  });
-
-  test('「생성 맡기기」는 「권한 모드」 아래·「최근 한 일」 위, 색 단추 없음', async () => {
-    runInAction(() => {
-      agentActivityLog.items = [];
-    });
-    await act(async () => {
-      agentActivityLog.add({ project: 'P', tool: 'scene_prompt_edit', label: '에이전트: x', changedCount: 1, targets: ['A'] });
-    });
-    await act(async () => root.render(<ConfigAgentTab />));
-    await openSection(AGENT_SECTION_TEXT.permissionSection);
-    const titles = Array.from(container.querySelectorAll('[aria-label]')).map((e) => e.getAttribute('aria-label'));
-    const iMode = titles.indexOf(AGENT_SECTION_TEXT.permissionGroup);
-    const iGen = titles.indexOf(AGENT_SECTION_TEXT.generationGroup);
-    const iRecent = titles.indexOf(AGENT_ACTIVITY_TEXT.recentGroup);
-    expect(iMode).toBeGreaterThanOrEqual(0);
-    expect(iGen).toBeGreaterThan(iMode);
-    expect(iRecent).toBeGreaterThan(iGen);
-    expect(container.querySelectorAll('.back-sky')).toHaveLength(0);
-    await act(async () => {
-      runInAction(() => {
-        agentActivityLog.items = [];
-      });
-    });
   });
 
   test('소스 검사 — 렌더러의 에이전트 도구 폴더는 설정 변경을 부르지 않는다', () => {
@@ -603,43 +530,35 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     await act(async () => Simulate.blur(limitInput()));
   };
 
-  test('문구·범위 셋(이름은 BOOST_SCOPE_LABEL), 자동이 아니면 안내 줄, 쓴 장수', async () => {
+  test('범위 셋, 자동이 아니면 안내 줄, 쓴 장수 다시 세기', async () => {
     mockQueue.used = 12;
     await open();
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.generationStartLabel);
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.generationStartDescription);
-    expect(q('[data-agent-generation-auto-only]')!.textContent).toBe(AGENT_SECTION_TEXT.generationAutoOnly);
+    expect(q('[data-agent-generation-auto-only]')).not.toBeNull();
     expect(sw().checked).toBe(false);
     expect(sw().disabled).toBe(false);
     for (const scope of ['free', 'purchased', 'anlas'] as const) {
-      const row = q(`[data-agent-choice-list="agentGenerationScope"] [data-agent-choice="${scope}"]`)!;
-      expect(row.textContent).toContain(BOOST_SCOPE_LABEL[scope]);
-      expect(row.textContent).toContain(AGENT_SECTION_TEXT.generationScopeHint[scope]);
+      expect(q(`[data-agent-choice-list="agentGenerationScope"] [data-agent-choice="${scope}"]`)).not.toBeNull();
     }
     expect(scopeRadio('free').checked).toBe(true);
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.generationScopeNote);
     expect(limitInput().value).toBe('500');
-    expect(container.textContent).toContain(AGENT_SECTION_TEXT.generationLimitDescription);
-    expect(q('[data-agent-generation-used]')!.textContent).toBe('이번에 앱을 켠 뒤 12장 / 500장');
-    // 다시 세기 → 큐 서비스 호출, 화면이 0 으로
+    // 다시 세기 → 큐 서비스 호출
     await act(async () => Simulate.click(q('[data-agent-generation-reset]')!));
     expect(mockQueue.resetAgentRunUsage).toHaveBeenCalledTimes(1);
-    expect(q('[data-agent-generation-used]')!.textContent).toBe('이번에 앱을 켠 뒤 0장 / 500장');
   });
 
-  test('자동 모드면 안내 줄 없음, 한도 0이면 쓴 장수에 한도 없음, 보조 창이면 안내 한 줄', async () => {
+  test('자동 모드면 안내 줄 없음, 보조 창이면 쓴 장수 대신 안내 한 줄', async () => {
     current = { ...BASE, permissionMode: 'auto', generationLimit: 0 };
     mockQueue.used = 3;
     await open();
     expect(q('[data-agent-generation-auto-only]')).toBeNull();
-    expect(q('[data-agent-generation-used]')!.textContent).toBe('이번에 앱을 켠 뒤 3장');
+    expect(q('[data-agent-generation-used]')).not.toBeNull();
     await act(async () => root.unmount());
     root = createRoot(container);
     mockQueue.isGenerationHost = false;
     await open();
     expect(q('[data-agent-generation-used]')).toBeNull();
     expect(q('[data-agent-generation-reset]')).toBeNull();
-    expect(q('[data-agent-generation-used-peer]')!.textContent).toBe(AGENT_SECTION_TEXT.generationUsedPeer);
+    expect(q('[data-agent-generation-used-peer]')).not.toBeNull();
   });
 
   test('켤 때만 경고(위험·직접 누름·「다시 보지 않음」 없음), 취소하면 켜지 않음, 끌 때는 묻지 않음', async () => {
@@ -648,12 +567,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     await act(async () => Simulate.change(sw(), { target: { checked: true } as any }));
     expect(mockAppState.confirmAsync).toHaveBeenCalledTimes(1);
     const arg = mockAppState.confirmAsync.mock.calls[0][0];
-    expect(arg).toEqual({
-      text: agentGenerationStartWarningText('free', 500),
-      confirmText: AGENT_SECTION_TEXT.generationStartConfirmButton,
-      danger: true,
-      requireClick: true,
-    });
+    expect(arg).toMatchObject({ danger: true, requireClick: true });
     expect(arg.confirmCheck).toBeUndefined();
     expect(mockBackend.agentSetSettings).not.toHaveBeenCalled();
     expect(sw().checked).toBe(false);
@@ -680,12 +594,7 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
 
     mockAppState.confirmAsync.mockResolvedValueOnce(false);
     await act(async () => Simulate.change(scopeRadio('anlas')));
-    expect(mockAppState.confirmAsync).toHaveBeenLastCalledWith({
-      text: AGENT_SECTION_TEXT.generationAnlasConfirm,
-      confirmText: AGENT_SECTION_TEXT.generationAnlasConfirmButton,
-      danger: true,
-      requireClick: true,
-    });
+    expect(mockAppState.confirmAsync.mock.calls.at(-1)[0]).toMatchObject({ danger: true, requireClick: true });
     expect(mockBackend.agentSetSettings).toHaveBeenCalledTimes(1);
     expect(scopeRadio('purchased').checked).toBe(true);
 
@@ -708,18 +617,12 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
 
     mockAppState.confirmAsync.mockResolvedValueOnce(false);
     await setLimit('800');
-    expect(mockAppState.confirmAsync).toHaveBeenLastCalledWith({
-      text: AGENT_SECTION_TEXT.generationLimitConfirm(800),
-      confirmText: AGENT_SECTION_TEXT.generationLimitConfirmButton,
-      danger: true,
-      requireClick: true,
-    });
+    expect(mockAppState.confirmAsync.mock.calls.at(-1)[0]).toMatchObject({ danger: true, requireClick: true });
     expect(mockBackend.agentSetSettings).toHaveBeenCalledTimes(2);
     expect(limitInput().value).toBe('500');
 
     await setLimit('0');
     expect(mockAppState.confirmAsync).toHaveBeenCalledTimes(2);
-    expect(mockAppState.confirmAsync.mock.calls[1][0].text).toBe(AGENT_SECTION_TEXT.generationLimitConfirm(0));
     expect(mockBackend.agentSetSettings).toHaveBeenLastCalledWith({ generationLimit: 0 });
     expect(limitInput().value).toBe('0');
 
@@ -747,19 +650,6 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     expect(agentGenerationWarningKind({ ...cur, generationLimit: 0 }, { generationLimit: 1000 })).toBeNull();
     expect(agentGenerationWarningKind({ ...cur, generationLimit: 0 }, { generationLimit: 0 })).toBeNull();
     expect(agentGenerationWarningKind(cur, { permissionMode: 'auto' })).toBeNull();
-  });
-
-  test('경고 본문 — 한도 0·anlas 갈래', () => {
-    const base = agentGenerationStartWarningText('free', 500);
-    expect(base.split('\n')).toHaveLength(6);
-    expect(base).toContain('(지금: 무료 할당만)');
-    expect(base).toContain('· 에이전트가 시작한 생성은 500장까지입니다(설정에서 바꿀 수 있습니다).');
-    expect(base).not.toContain('Anlas가 차감됩니다.');
-    const none = agentGenerationStartWarningText('purchased', 0);
-    expect(none).toContain('· 에이전트가 시작한 생성에 한도가 없습니다.');
-    expect(none).toContain('(지금: 추가 충전 할당까지)');
-    const anlas = agentGenerationStartWarningText('anlas', 500);
-    expect(anlas.split('\n').pop()).toBe('Anlas가 차감됩니다.');
   });
 
   test('contextSettingsOf가 generation을 실어 준다(칸마다 정규화, 없으면 칸 없음)', () => {

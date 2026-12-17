@@ -1,5 +1,5 @@
 {
-  "about": "에이전트 폴더 소스 검사의 값(금지 이름·실제 앱에 잇는 파일의 import·정확한 호출식 예외)의 단일 출처. agentGuard.test.ts 와 agentUnrecoverable.test.ts 가 함께 읽는다(__tests__ 아래 .ts 는 jest 가 테스트로 읽어 공용 값을 JSON 으로 둔다). 금지 이름은 줄이지 않고 더하기만 한다. re 는 RegExp 원문, flags 는 그 플래그.",
+  "about": "에이전트 폴더 소스 검사의 값(금지 이름·실제 앱에 잇는 파일의 import·정확한 호출식 예외)의 단일 출처. agentGuard.test.ts 가 읽는다. 금지 이름은 줄이지 않고 더하기만 한다. re 는 RegExp 원문, flags 는 그 플래그.",
   "forbidden": [
     { "re": "sessionService", "flags": "" },
     { "re": "\\brefreshList\\b", "flags": "" },
@@ -125,7 +125,7 @@
       "why": "묶음 6 갈래 A: 폴더 복제 원본(기록 없음 — 프로젝트 하나의 실패를 삼키고 계속하며, 이미지 포함 복사 인자가 있다). 에이전트는 project_manage 의 duplicate 로 앱 쪽 파일(agentProjectFolderApp — 이미지 없이·다른 창 잠금 먼저·만들기 작업 표시·전후 목록 대조)을 거쳐서만 닿는다. 이름 바꾸기도 같은 앱 파일의 기록 래퍼(renameProjectRecorded·renameFolderRecorded)로만 — renameProject·renameFolder( 원본은 B3-1 금지 그대로"
     }
   ],
-  "runtimeImportsAbout": "실제 앱에 잇는 파일(agentRuntime.ts·agentWriteRuntime.ts)이 불러오는 모듈. 새 모듈을 들이면 여기에 이유와 함께 더한다(이름 단위 고정은 2026-12-13에 걷어 냄. models/index에서 불러오는 이름은 agentUnrecoverable.test.ts가 소스에서 읽는다).",
+  "runtimeImportsAbout": "실제 앱에 잇는 파일(agentRuntime.ts·agentWriteRuntime.ts)이 불러오는 모듈. 새 모듈을 들이면 여기에 이유와 함께 더한다(이름 단위 고정은 2026-12-13에 걷어 냄.).",
   "runtimeImports": {
     "agentRuntime.ts": [
       { "spec": "..", "why": "덩어리 1 파트 1-3 에서 trashService(씬 휴지통 목록 getDeletedScenes — 화면 씬 휴지통과 같은 조회, 메모리 기록 읽기만)를 더함" },

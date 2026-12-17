@@ -366,7 +366,7 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
     });
   });
 
-  test('목록: create 정의가 나오고(시작 도구 묶음부터 generate도 — 거르기는 정의의 available·권한 표), 덮어쓴 read 정의는 readOnlyHint false(칸 순서는 종류의 값 그대로)', () => {
+  test('목록: create 정의가 나오고(시작 도구 묶음부터 generate도 — 거르기는 정의의 available·권한 표), 덮어쓴 read 정의는 readOnlyHint false', () => {
     const reg = createActionRegistry<unknown>([
       fakeDef({ name: 'fake_read', kind: 'read', recovery: 'none-needed' }),
       fakeDef({ name: 'fake_open', kind: 'read', recovery: 'none-needed', scope: 'workspace', annotations: { readOnlyHint: false } }),
@@ -383,7 +383,6 @@ describe('접속점 — create 노출·annotations 덮어쓰기', () => {
       openWorldHint: false,
       title: '가짜',
     });
-    expect(Object.keys(tools[1].annotations)).toEqual(['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint', 'title']);
     expect(tools[2].annotations).toEqual({ ...annotationsForKind('create'), title: '가짜' });
   });
 

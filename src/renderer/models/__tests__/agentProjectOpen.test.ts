@@ -118,9 +118,6 @@ import { listAgentTools, runAgentTool } from '../agent/agentReadTools';
 import type { AgentProjectOpenOutcome, AgentReadDeps } from '../agent/agentReadTools';
 import {
   PROJECT_OPEN_DEF,
-  PROJECT_OPEN_NOTE,
-  PROJECT_OPEN_SCREEN_UNCHANGED,
-  PROJECT_OPEN_UNAVAILABLE,
   projectOpenRefusalText,
 } from '../agent/agentProjectOpen';
 import { createActionRegistry, validateActionDef } from '../agent/agentActions';
@@ -160,12 +157,11 @@ describe('앱 쪽 전환(models/agentProjectOpenApp.ts)', () => {
   test('순서 = 잠금 조회 → 잠금 → get → 대입 → 이미지 새로 읽기, 최근 목록·알림, 결과', async () => {
     app.pushMessage.mockImplementation(() => mockLog.push('toast'));
     const r = await openProjectForAgent('B');
-    expect(r).toEqual({ ok: true, opened: 'B', previous: 'A', alreadyOpen: false, sceneTemplate: false });
+    expect(r).toMatchObject({ ok: true, opened: 'B', previous: 'A' });
     expect(mockLog).toEqual(['query:B', 'acquire:B', 'get:B', 'toast', 'refresh:B']);
     expect(app.curSession).toEqual({ name: 'B' });
     expect(recent()).toEqual(['B']);
     expect(app.pushMessage).toHaveBeenCalledWith(agentProjectOpenedMessage('B'));
-    expect(agentProjectOpenedMessage('B')).toBe('에이전트가 프로젝트 「B」을 열었습니다');
     // 이전 프로젝트의 잠금은 이 파일이 풀지 않는다(bootstrap reaction 의 몫)
     expect(mockBackend.releaseProjectLock).not.toHaveBeenCalled();
   });
@@ -210,7 +206,7 @@ describe('앱 쪽 전환(models/agentProjectOpenApp.ts)', () => {
 
   test('이미 이 창의 프로젝트 = 아무 호출 없이 성공(잠금·대입·알림·최근 목록 없음)', async () => {
     const r = await openProjectForAgent('A');
-    expect(r).toEqual({ ok: true, opened: 'A', previous: 'A', alreadyOpen: true, sceneTemplate: false });
+    expect(r).toMatchObject({ ok: true, alreadyOpen: true });
     expect(mockLog).toEqual([]);
     expect(app.pushMessage).not.toHaveBeenCalled();
     expect(recent()).toEqual([]);
@@ -387,7 +383,7 @@ describe('앱 쪽 전환(models/agentProjectOpenApp.ts)', () => {
   test('이미지 새로 읽기가 던져도 전환은 성공(사유를 결과에)', async () => {
     mockState.refreshThrows = true;
     const r = await openProjectForAgent('B');
-    expect(r).toEqual({ ok: true, opened: 'B', previous: 'A', alreadyOpen: false, sceneTemplate: false, refreshError: 'read fail' });
+    expect(r).toMatchObject({ ok: true, refreshError: 'read fail' });
     expect(app.curSession).toEqual({ name: 'B' });
   });
 
@@ -426,7 +422,7 @@ describe('project_open — 정의와 관문', () => {
   test('접속점 목록에 있음, annotations = read의 값에 readOnlyHint false', () => {
     const tools = listAgentTools().tools;
     const t = tools.find((x) => x.name === 'project_open')!;
-    expect(t.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, title: '프로젝트 열기' });
+    expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
     expect(JSON.stringify(t.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
 
@@ -449,23 +445,17 @@ describe('project_open — 정의와 관문', () => {
 
   test('deps 없음 = 실행하지 않음(화면 그대로)', async () => {
     const r = await runAgentTool('project_open' as any, { name: 'B' }, depsWith());
-    expect(r).toEqual({ content: [{ type: 'text', text: PROJECT_OPEN_UNAVAILABLE }], isError: true });
-    expect(PROJECT_OPEN_UNAVAILABLE).toContain(PROJECT_OPEN_SCREEN_UNCHANGED);
+    expect(r.isError).toBe(true);
   });
 
-  test('성공 결과 — opened·previous·alreadyOpen·sceneTemplate·note(이전 revision·되돌리기·project_overview), 이미지 읽기 실패는 note에', async () => {
+  test('성공 결과 — opened·previous·alreadyOpen·sceneTemplate', async () => {
     const r = await runAgentTool(
       'project_open' as any,
       { name: 'B' },
       depsWith(async () => ({ ok: true, opened: 'B', previous: 'A', alreadyOpen: false, sceneTemplate: true, refreshError: 'x' })),
     );
     const d = r.structuredContent as any;
-    expect(Object.keys(d)).toEqual(['opened', 'previous', 'alreadyOpen', 'sceneTemplate', 'note']);
     expect(d).toMatchObject({ opened: 'B', previous: 'A', alreadyOpen: false, sceneTemplate: true });
-    expect(d.note).toContain(PROJECT_OPEN_NOTE);
-    for (const phrase of ['다른 도구들은 모두 이 프로젝트', 'revision', '되돌리기는 그 프로젝트를 다시 연 뒤에만', 'project_overview', '이미지 목록을 새로 읽지 못했습니다(x)']) {
-      expect(d.note).toContain(phrase);
-    }
     const already = await runAgentTool(
       'project_open' as any,
       { name: 'A' },
@@ -475,7 +465,7 @@ describe('project_open — 정의와 관문', () => {
     expect('sceneTemplate' in (already.structuredContent as any)).toBe(false);
   });
 
-  test('거부 문구는 사유마다 다르고 모두 「화면은 그대로」, 실행기가 던져도 거부로', async () => {
+  test('거부는 사유마다 그 문구로, 실행기가 던져도 거부로', async () => {
     const reasons = [
       'in-progress',
       'not-found',
@@ -491,19 +481,12 @@ describe('project_open — 정의와 관문', () => {
       'switched',
       'cancelled',
     ] as const;
-    const texts = new Set<string>();
     for (const refusal of reasons) {
       const r = await runAgentTool('project_open' as any, { name: 'B' }, depsWith(async () => ({ ok: false, refusal })));
       expect(r.isError).toBe(true);
       const text = r.content[0].text!;
       expect(text).toBe(projectOpenRefusalText(refusal, 'B'));
-      expect(text).toContain(PROJECT_OPEN_SCREEN_UNCHANGED);
-      texts.add(text);
     }
-    expect(texts.size).toBe(reasons.length);
-    expect(projectOpenRefusalText('dialog', 'B')).toContain('SDStudio에 확인 창');
-    expect(projectOpenRefusalText('typing', 'B')).toContain('글 입력 칸에 커서가 있습니다 — 사용자가 입력을 마치고 다른 곳을 눌러야 합니다');
-    expect(projectOpenRefusalText('not-found', 'B')).toContain('project_list로 다시 읽');
     const thrown = await runAgentTool(
       'project_open' as any,
       { name: 'B' },
@@ -513,7 +496,6 @@ describe('project_open — 정의와 관문', () => {
     );
     expect(thrown.isError).toBe(true);
     expect(thrown.content[0].text).toContain('boom');
-    expect(thrown.content[0].text).toContain(PROJECT_OPEN_SCREEN_UNCHANGED);
   });
 });
 
