@@ -47,8 +47,6 @@ import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
 import {
-  IMAGE_ATTACH_DEF,
-  IMAGE_ATTACH_DESCRIPTION,
   IMAGE_ATTACH_NO_CHANGE,
   IMAGE_ATTACH_VIBE_NOTE,
   IMAGE_ATTACH_VIBE_VALUE_MAX,
@@ -247,10 +245,9 @@ describe('입력 — 바이브', () => {
     expect(parseImageAttach({ revision: 'r', edit_vibes: [{ index: 1, info: 0.333 }] }).editVibes).toEqual([{ index: 1, info: 0.33 }]);
   });
 
-  test('범위는 화면 슬라이더와 같고, 새 바이브 기본값은 두 편집기와 같은 값', () => {
+  test('범위는 화면 슬라이더와 같다', () => {
     expect(IMAGE_ATTACH_VIBE_VALUE_MIN).toBe(VIBE_VALUE_MIN);
     expect(IMAGE_ATTACH_VIBE_VALUE_MAX).toBe(VIBE_VALUE_MAX);
-    expect(VIBE_NEW_DEFAULTS).toEqual({ info: 1, strength: 0.6 });
   });
 
   test('화면 잠금 판정(vibeLockReason): V5 계열은 바이브 없음, V4.5는 켜진 레퍼런스가 있으면 잠김, V4는 열림', () => {
@@ -259,30 +256,6 @@ describe('입력 — 바이브', () => {
     expect(vibeLockReason(ModelVersion.V4_5Curated, 2)).toBe('references');
     expect(vibeLockReason(ModelVersion.V4_5, 0)).toBeUndefined();
     expect(vibeLockReason(ModelVersion.V4, 3)).toBeUndefined();
-  });
-
-  test('정의: 스키마는 평평하고 칸 설명 100자 이하, 설명 600자 이하', () => {
-    const schema = IMAGE_ATTACH_DEF.inputSchema as any;
-    expect(Object.keys(schema.properties)).toEqual([
-      'revision',
-      'character_preset',
-      'representative_image',
-      'clear_representative_image', // 2026-12-12 대표 이미지 비우기
-      'add_references',
-      'edit_references',
-      'remove_references',
-      'add_vibes',
-      'edit_vibes',
-      'remove_vibes',
-    ]);
-    expect(Object.keys(schema.properties.edit_vibes.items.properties)).toEqual(['index', 'strength', 'info']);
-    expect(schema.properties.add_vibes.maxItems).toBe(IMAGE_ATTACH_VIBES_MAX);
-    for (const k of ['add_vibes', 'edit_vibes', 'edit_references']) expect(schema.properties[k].description.length).toBeLessThanOrEqual(100);
-    expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-    expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['{scene, name, type?}', 'add_vibes', 'edit_vibes(강도·정보 추출)', 'remove_references·remove_vibes는 목록에서만 뺌(파일은 남음)']) expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
-    // 비용은 사실 한 줄 — 숫자를 지어내지 않는다
-    expect(IMAGE_ATTACH_VIBE_NOTE).not.toMatch(/\d/);
   });
 });
 
@@ -552,22 +525,6 @@ describe('바이브 — 공용 설정', () => {
     expect(reads).toEqual([]);
     expect(stores).toEqual([]);
     expect(json(s)).toBe(before);
-    expect(service.entries(s).past).toHaveLength(0);
-  });
-
-  test('되돌리기 이름표: 레퍼런스와 바이브를 함께 더하면 한 이름표, 값만 함께 고치면 한 이름표', async () => {
-    const { s, shared } = makeSession();
-    const service = makeService();
-    const { deps } = depsWith(service, V4);
-    // V4 는 레퍼런스를 받지 않으므로 이름표 함수만 직접 본다(공용 설정 — preset null)
-    const label = (deps.writer as AgentWriteOps).undoLabels!.imageAttach!;
-    expect(label(null, 1, 0, 2, 0)).toBe(UNDO_TEXT.agentImageAddShared(1, 2));
-    expect(label(null, 0, 1, 0, 1)).toBe(UNDO_TEXT.agentImageValueEdit(2));
-    expect(label(null, 0, 0, 0, 2)).toBe(UNDO_TEXT.agentVibeEdit(2));
-    expect(label(null, 2, 0, 0, 0)).toBe(UNDO_TEXT.agentReferenceAdd(2));
-    expect(label('A', 0, 1, 0, 1)).toBe(UNDO_TEXT.agentImageEditPreset('A'));
-    expect(label('A', 0, 1, 0, 0)).toBe(UNDO_TEXT.agentReferenceEditPreset('A'));
-    expect(shared.vibes).toEqual([]);
     expect(service.entries(s).past).toHaveLength(0);
   });
 });

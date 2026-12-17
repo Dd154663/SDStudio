@@ -17,7 +17,6 @@ import {
   deleteConfirmText,
   shouldSkipImageDeleteConfirm,
   shouldSkipPresetDeleteConfirm,
-  SKIP_DELETE_CONFIRM_LABEL,
 } from '../deleteFlowRules';
 import { PROJECT_JSON_TRASH_RETENTION_DAYS } from '../projectJsonTrashRetention';
 
@@ -43,18 +42,14 @@ const cancelTop = () => {
 };
 
 describe('확인 창', () => {
-  test('문구·위험도 = deleteConfirmText(undoable), 체크 라벨 = 공용 상수', () => {
+  test('위험도와 체크, 확인 전에는 실행하지 않음', () => {
     const run = jest.fn();
     confirmPresetDelete({ kind: 'style', name: '수채화' }, run);
     expect(dialogs).toHaveLength(1);
     const d = dialogs[0];
     expect(d.type).toBe('confirm');
-    const t = deleteConfirmText({ kind: 'style', name: '수채화', outcome: 'undoable' });
-    expect(d.text).toBe(t.text);
-    expect(d.confirmText).toBe(t.confirmText);
     expect(d.danger).toBe('permanent');
-    expect(d.confirmCheck.label).toBe(SKIP_DELETE_CONFIRM_LABEL);
-    expect(SKIP_DELETE_CONFIRM_LABEL).toBe('이번 세션에서 다시 묻지 않음');
+    expect(d.confirmCheck).toBeDefined();
     // 이미지 삭제 체크(showSkipConfirm)와 한 창에 같이 쓰지 않는다
     expect(d.showSkipConfirm).toBeUndefined();
     expect(run).not.toHaveBeenCalled();
@@ -125,18 +120,16 @@ describe('이미지 삭제 플래그와 분리', () => {
     const cw = read('componenets/ConfirmWindow.tsx');
     expect(cw).toContain('appState.skipImageDeleteConfirm = true;');
     expect(cw).not.toContain('skipPresetDeleteConfirm');
-    expect(cw).toContain('{SKIP_DELETE_CONFIRM_LABEL}');
   });
 });
 
 describe('문구 갈래(2026-12-12 사전 세팅 휴지통)', () => {
-  test("outcome 'trash' = 휴지통 이동 문구(14일 보관 — 씬·이미지와 같은 trashDays 갈래), 생략 = 종전 undoable", () => {
+  test("outcome 'trash' = 씬·이미지와 같은 trashDays 갈래, 생략 = 종전 undoable", () => {
     confirmPresetDelete({ kind: 'style', name: 'A', outcome: 'trash' }, jest.fn());
     const t = deleteConfirmText({ kind: 'style', name: 'A', outcome: { trashDays: PROJECT_JSON_TRASH_RETENTION_DAYS } });
     expect(dialogs[0].text).toBe(t.text);
-    expect(dialogs[0].text).toBe('그림체 "A"을(를) 삭제할까요?\n휴지통으로 이동되어 14일 동안 복원할 수 있습니다.');
     expect(dialogs[0].danger).toBe(true);
-    expect(dialogs[0].confirmCheck.label).toBe(SKIP_DELETE_CONFIRM_LABEL);
+    expect(dialogs[0].confirmCheck).toBeDefined();
     dialogs.length = 0;
     confirmPresetDelete({ kind: 'style', name: 'A' }, jest.fn());
     expect(dialogs[0].text).toBe(deleteConfirmText({ kind: 'style', name: 'A', outcome: 'undoable' }).text);

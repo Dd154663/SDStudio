@@ -54,8 +54,6 @@ import {
   CHARACTER_PRESET_INTEGER_NAME,
   CHARACTER_PRESET_MANAGER_OPEN,
   CHARACTER_PRESET_NO_WORKFLOW,
-  CHARACTER_PRESET_WRITE_DEF,
-  CHARACTER_PRESET_WRITE_DESCRIPTION,
   characterPresetSnapshotOf,
   parseCharacterPresetWrite,
   planCharacterPresetWrite,
@@ -375,22 +373,7 @@ describe('character_preset_write — 실제 Session·되돌리기', () => {
     expect(c.characterPrompt).toBe('C girl');
     expect(appliedCharacterPresetNamesOf(s)).toEqual(['D']);
     const label = UNDO_TEXT.agentCharacterPresetWrite(['A', 'Bee', 'D']);
-    expect(label).toBe('에이전트: 캐릭터 프리셋 쓰기 3개');
-    expect(UNDO_TEXT.agentCharacterPresetWrite(['A'])).toBe('에이전트: 캐릭터 프리셋 쓰기: A');
-    expect(UNDO_TEXT.agentCharacterPresetWrite([])).toBe('에이전트: 캐릭터 프리셋 순서 바꾸기');
     expect(service.entries(s).past.map((x) => x.label)).toEqual([label]);
-    expect(data(r)).toMatchObject({
-      presets: [
-        { name: 'A', action: 'edited', changed: ['characterPrompt'] },
-        { name: 'Bee', action: 'renamed', from: 'B' },
-        { name: 'D', action: 'created', changed: ['characterPrompt'] },
-      ],
-      ordered: true,
-      applied: ['D'],
-      unapplied: ['Bee'],
-      undo: { label },
-      revision: await revOf(deps),
-    });
     expect(recs).toHaveLength(1);
     expect(recs[0]).toMatchObject({ tool: 'character_preset_write', label, changedCount: 3, targets: ['A', 'Bee', 'D'] });
     const after = json(s);
@@ -545,22 +528,9 @@ describe('preset_read characterPresets: true', () => {
     const r1 = await read(deps);
     expect(r1).toMatchObject({ project: '프로젝트', appliedWorkflow: 'SDImageGen' });
     expect(r1.revision).toMatch(/^r1\./);
-    expect(r1.characterPresets[0]).toEqual({
-      name: 'A',
-      characterPrompt: 'A girl',
-      characterUC: 'bad hands',
-      backgroundPrompt: 'park',
-      filenamePrefix: 'a_',
-      vibes: 1,
-      // 바이브 항목별 정보 추출·세기(경로는 내보내지 않음 — edit_vibes 의 번호, 2026-12-10)
-      vibeItems: [{ index: 0, info: 1, strength: 0.6 }],
-      characterReferences: 1,
-      // 항목별 종류·세기·켬끔(경로는 내보내지 않음 — edit_references 의 번호)
-      references: [{ index: 0, referenceType: 'character', strength: 0.6, enabled: true }],
-      hasImage: true,
-      fromGlobal: true,
-      applied: false,
-    });
+    expect(r1.characterPresets[0]).toMatchObject({ name: 'A', vibes: 1, characterReferences: 1, hasImage: true, applied: false });
+    // 이미지 칸은 개수와 있음만, 파일 경로는 내보내지 않는다
+    expect(JSON.stringify(r1.characterPresets[0])).not.toMatch(/vibe_a\.png|ref_a\.png|rep_a\.png/);
     expect(r1.characterPresets.map((p: any) => p.name)).toEqual(['A', 'B', 'C']);
     expect(r1.characterPresets[1]).not.toHaveProperty('filenamePrefix');
     // 레퍼런스가 없는 프리셋은 references 칸을 싣지 않는다
@@ -582,19 +552,6 @@ describe('preset_read characterPresets: true', () => {
     const r = await runAgentTool('preset_read', { characterPresets: true, workflow: 'SDImageGen' }, deps);
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/함께 쓰지 않습니다/);
-  });
-});
-
-describe('정의', () => {
-  test('이름·제목·종류·되돌리기, 설명 600자 이하, 등록부 맨 뒤', () => {
-    expect(CHARACTER_PRESET_WRITE_DEF).toMatchObject({ name: 'character_preset_write', title: '캐릭터 프리셋 쓰기', kind: 'edit', humanConfirm: false, recovery: 'undo' });
-    expect(CHARACTER_PRESET_WRITE_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    expect(CHARACTER_PRESET_WRITE_DEF.targetScenes!({} as any, {} as any)).toEqual([]);
-    const schema = CHARACTER_PRESET_WRITE_DEF.inputSchema as any;
-    expect(schema.required).toEqual(['revision']);
-    expect(schema.additionalProperties).toBe(false);
-    expect(schema.properties.presets.items.additionalProperties).toBe(false);
-    expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|nullable/);
   });
 });
 

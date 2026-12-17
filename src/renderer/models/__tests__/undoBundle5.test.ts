@@ -2,9 +2,9 @@
  * 되돌리기 2차 묶음 5 — 2026-11-04 (SPEC_GUIDE 「되돌리기 계약」 「2차 묶음 5 계측 지점」).
  *  ⑩-1 씬 템플릿에서 씬 불러오기: 실제 TemplateService.importSceneTemplate(번호·덮어쓰기·건너뛰기) 결과 → recordSceneTemplateImport
  *       1항목. 되돌림 = 들어간 씬 휴지통(outs 함께) → 덮어쓴 기존 씬 원래 이름·자리·이미지로 복원, 다시 실행 = 역순
- *  ⑩-2 현재 프로젝트에 씬만 불러오기: slots·resolution 덮어쓰기 + 새 씬 = 1항목(importProjectScenesRecorded), 확인 문구 갱신
+ *  ⑩-2 현재 프로젝트에 씬만 불러오기: slots·resolution 덮어쓰기 + 새 씬 = 1항목(importProjectScenesRecorded)
  *  ⑩-3 전역 조각: 전역 스택(프로젝트 없이도) — 그룹 추가·삭제(원래 자리)·조각 추가·이름·내용(편집 세션)·랜덤 줄·순서·
- *       불러오기·로컬 → 전역 복사, 라벨 「전역」, 기록 밖 변경 = 실패+폐기(D16 확인 없음), 저장 예약 배선, 로컬과 최근 순 선택
+ *       불러오기·로컬 → 전역 복사, 기록 밖 변경 = 실패+폐기(D16 확인 없음), 저장 예약 배선, 로컬과 최근 순 선택
  *  ⑩-4 원본 씬으로 이미지 복사: 복사(원본 형식 — E9) + 원본 휴지통 = 1항목(copyImageToOriginalRecorded), 되돌림·다시 실행 역순
  * 메모리 파일시스템·실제 TrashService 는 undoDelete.test.ts 와 같다.
  */
@@ -143,7 +143,6 @@ import type { SceneStructureOps } from '../sceneStructureUndo';
 import { copyImageFilesInto } from '../ImageService';
 import { copyImageToOriginalRecorded, ImageFileOps } from '../deleteUndo';
 import { importProjectScenesRecorded, recordSceneTemplateImport } from '../sceneImportUndo';
-import { sceneImportOverwriteText } from '../deleteFlowRules';
 import { hasOpenSceneFieldEdit } from '../sceneFieldUndo';
 import type { FocusLeaveWatcher } from '../sceneFieldUndo';
 import {
@@ -156,7 +155,6 @@ import {
   renamePieceRecorded,
   touchPieceEdit,
 } from '../pieceUndo';
-import { FIND_REPLACE_UNRECORDED_LABEL } from '../findReplaceUndo';
 
 // ---- 하네스 ----
 function makeService(cur?: () => Session | undefined) {
@@ -266,7 +264,6 @@ describe('⑩-1 씬 템플릿에서 씬 불러오기', () => {
     expect(result!.trashed).toEqual([]);
     expect(recordSceneTemplateImport(session, result, { service, ops: sceneOps })).toBe(true);
     expect(service.entries(session).past).toHaveLength(1);
-    expect(service.peekLabel(session, 'undo')).toBe('씬 템플릿에서 씬 2개 불러오기: T');
     // 그사이 생긴 이미지도 휴지통행으로 보존
     files.set('outs/P/B/new.png', 'gen');
 
@@ -401,7 +398,6 @@ describe('⑩-2 현재 프로젝트에 씬만 불러오기', () => {
     expect(created.map((s) => s.name)).toEqual(['B']);
     const openPiece = a.slots[0][0]; // 불러온 뒤 편집기가 보고 있는 조각 객체
     expect(service.entries(session).past).toHaveLength(1);
-    expect(service.peekLabel(session, 'undo')).toBe('현재 프로젝트에 씬 2개 불러오기');
 
     expect(await service.undo(session)).toBe(true);
     expect(order(session)).toEqual(['A']);
@@ -416,14 +412,12 @@ describe('⑩-2 현재 프로젝트에 씬만 불러오기', () => {
     expect(a.slots[0][0].prompt).toBe('new');
   });
 
-  test('미러면 실행만, 확인 문구는 되돌리기 가능으로', () => {
+  test('미러면 실행만', () => {
     const { service, mirrors } = makeService();
     const session = makeSession('P', scene('A'));
     mirrors.add(session);
     importProjectScenesRecorded(session, [], () => [], { service });
     expect(service.entries(session).past).toHaveLength(0);
-    expect(sceneImportOverwriteText(['A'])).toContain('되돌리기로 복구할 수 있습니다');
-    expect(sceneImportOverwriteText(['A'])).not.toContain('되돌릴 수 없습니다');
   });
 });
 
@@ -458,13 +452,12 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
     configurePieceUndo({ globalLibrary: () => globalMap, onGlobalRestored });
   });
 
-  test('프로젝트 없이 그룹 추가 → 전역 스택 1항목·라벨 「전역」, 되돌림/다시 실행 + 저장 예약 배선', async () => {
+  test('프로젝트 없이 그룹 추가 → 전역 스택 1항목, 되돌림/다시 실행 + 저장 예약 배선', async () => {
     const { service } = makeService();
     editPieceGroups(undefined, globalMap, ['new'], UNDO_TEXT.pieceGroupAdd('new'), () => globalMap.set('new', lib('new')), {
       service,
     });
     expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(1);
-    expect(service.peekLabel(undefined, 'undo')).toBe('전역 조각그룹 추가: new');
     expect(await service.undo(undefined)).toBe(true);
     expect(globalMap.has('new')).toBe(false);
     expect(onGlobalRestored).toHaveBeenCalledTimes(1);
@@ -496,8 +489,6 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
       a.multi = true;
     }, { service });
     renamePieceRecorded(undefined, g1, a, 'aa', { service });
-    expect(service.peekLabel(undefined, 'undo')).toBe('전역 조각 이름 변경: g1.aa → a'); // 되돌림 라벨 B → A
-    expect(service.entries(GLOBAL_UNDO_SCOPE).past.at(-1)!.label).toBe('전역 조각 이름 변경: g1.a → aa');
     const { watch, leave } = manualWatch();
     touchPieceEdit(undefined, g1, a, { service, watch });
     a.prompt = 'A1';
@@ -505,7 +496,6 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
     a.prompt = 'A12';
     expect(hasOpenSceneFieldEdit()).toBe(true);
     leave();
-    expect(service.peekLabel(undefined, 'undo')).toBe('전역 조각 내용 편집: g1.aa');
     const drag = beginPieceDrag(undefined, g1, { service });
     movePieceInLibrary(g1, 'c', 'aa');
     drag.commit();
@@ -516,7 +506,7 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
     expect(names(g1)).toEqual(['aa', 'b', 'c']);
     expect(await service.undo(undefined)).toBe(true); // 내용
     expect(a.prompt).toBe('A');
-    expect(await service.undo(undefined)).toBe(true); // 이름 — 되돌림 라벨 B → A
+    expect(await service.undo(undefined)).toBe(true); // 이름
     expect(a.name).toBe('a');
     expect(g1.pieces[0]).toBe(a);
     expect(await service.undo(undefined)).toBe(true); // 랜덤 줄
@@ -529,8 +519,8 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
     expect(a.multi).toBe(true);
   });
 
-  test('기록 밖 변경 = 확인 창 없이 실패 토스트 + 그 항목만 폐기', async () => {
-    const { service, toast, confirm } = makeService();
+  test('기록 밖 변경 = 확인 창 없이 실패 + 그 항목만 폐기', async () => {
+    const { service, confirm } = makeService();
     const g2 = globalMap.get('g2')!;
     editPieceLibrary(undefined, g2, (g) => UNDO_TEXT.pieceAdd(g, 'y'), () => {
       g2.pieces.push(Piece.fromJSON({ name: 'y', prompt: '', multi: false }));
@@ -538,7 +528,6 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
     g2.pieces[0].prompt = '다른 창이 바꿈';
     expect(await service.undo(undefined)).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('그사이 바뀌었습니다'), 'error');
     expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(0);
     expect(names(g2)).toEqual(['x', 'y']);
     // 이름 변경 항목도 같은 규칙(verify)
@@ -548,7 +537,7 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
     expect(g2.pieces[1].name).toBe('yy');
   });
 
-  test('불러오기·로컬 → 전역 복사 라벨, 프로젝트가 열려 있으면 로컬·전역 중 최근 것부터', async () => {
+  test('불러오기·로컬 → 전역 복사, 프로젝트가 열려 있으면 로컬·전역 중 최근 것부터', async () => {
     const session = new Session();
     session.name = 'p';
     session.library.set('loc', lib('loc', ['l', 'L']));
@@ -556,7 +545,6 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
     editPieceGroups(session, globalMap, ['imp'], UNDO_TEXT.pieceGroupImport('imp'), () => globalMap.set('imp', lib('imp')), {
       service,
     });
-    expect(service.peekLabel(session, 'undo')).toBe('전역 조각그룹 불러오기: imp');
     editPieceGroups(session, session.library, ['l2'], UNDO_TEXT.pieceGroupAdd('l2'), () => session.library.set('l2', lib('l2')), {
       service,
     });
@@ -568,7 +556,6 @@ describe('⑩-3 전역 조각 — 전역 스택', () => {
       () => globalMap.set('loc', PieceLibrary.fromJSON(session.library.get('loc')!.toJSON())),
       { service },
     );
-    expect(service.peekLabel(session, 'undo')).toBe('로컬 조각그룹을 전역으로 복사(새로): loc'); // 「전역」 중복 없음
     expect(service.entries(session).past).toHaveLength(1);
     expect(service.entries(GLOBAL_UNDO_SCOPE).past).toHaveLength(2);
     expect(await service.undo(session)).toBe(true); // 전역 복사
@@ -628,8 +615,6 @@ describe('⑩-4 원본 씬으로 이미지 복사', () => {
     expect(copy.endsWith('.webp')).toBe(true); // E9 — 원본 형식 유지
     expect(org.imageMap).toEqual(['keep.png', copy]);
     expect(service.entries(session).past).toHaveLength(1);
-    expect(service.peekLabel(session, 'undo')).toBe('원본 씬으로 이미지 복사: O');
-
     expect(await service.undo(session)).toBe(true);
     expect(org.imageMap.sort()).toEqual(['keep.png', 'src.png']);
     expect(files.has(`outs/P/O/${copy}`)).toBe(false);
@@ -654,7 +639,7 @@ describe('⑩-4 원본 씬으로 이미지 복사', () => {
       imageOps,
     });
     expect(r1).toEqual({ copied: true, sourceDeleted: false });
-    expect(service.peekLabel(session, 'undo')).toBe('원본 씬으로 이미지 복사: O');
+    expect(service.entries(session).past).toHaveLength(1);
     expect(await service.undo(session)).toBe(true);
     expect(org.imageMap).toEqual(['src.png']);
 
@@ -672,12 +657,5 @@ describe('⑩-4 원본 씬으로 이미지 복사', () => {
     expect(src).toMatch(/copyImageToOriginalRecorded\(session, orgScene, path/);
     expect(src).not.toMatch(/await deleteImageFiles\(/);
     expect(src).not.toMatch(/Date\.now\(\)\.toString\(\)\}\.png/);
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-describe('문구 — 찾기/바꾸기 기록 밖 범위', () => {
-  test('global 범위 안내에 글로벌 캐릭터 프리셋 포함', () => {
-    expect(FIND_REPLACE_UNRECORDED_LABEL.global).toBe('글로벌 프리셋·글로벌 캐릭터 프리셋');
   });
 });

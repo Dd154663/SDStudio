@@ -1,8 +1,7 @@
 // 앱 안 대화 — 대화 상태(chatSession)의 2026-12-13 결정 반영 묶음:
-// 대화 저장·다시 열기·지우기, 안내문·도구가 바뀐 대화(추론 블록 빼기), 「이 답변의 편집 되돌리기」, 긴 대화 알림.
+// 대화 저장·다시 열기·지우기, 안내문·도구가 바뀐 대화(추론 블록 빼기), 「이 답변의 편집 되돌리기」.
 import {
   AgentChatSession,
-  AGENT_CHAT_LONG_INPUT_TOKENS,
   AGENT_CHAT_TEXT,
   AGENT_CHAT_UNDO_NOTE,
   decodeSavedAgentChat,
@@ -323,7 +322,7 @@ describe('AgentChatSession: 안내문·도구가 바뀐 대화', () => {
   });
 });
 
-describe('AgentChatSession: 이 답변의 편집 되돌리기·긴 대화 알림', () => {
+describe('AgentChatSession: 이 답변의 편집 되돌리기', () => {
   function fakeUndo() {
     const proj = { name: 'P' };
     const stacks = new Map<object, { past: any[]; future: any[] }>([
@@ -466,21 +465,5 @@ describe('AgentChatSession: 이 답변의 편집 되돌리기·긴 대화 알림
     await session.whenSaved();
     expect(session.entries.some((e) => e.kind === 'turnUndo')).toBe(true);
     expect(saves[0].payload).not.toContain('turnUndo');
-  });
-
-  it('호출 하나의 입력이 기준을 넘으면 대화마다 한 번 「새 대화」를 권한다', async () => {
-    const big = { inputTokens: 1000, outputTokens: 5, totalTokens: 1005, cacheReadTokens: AGENT_CHAT_LONG_INPUT_TOKENS };
-    const { session } = make((opts) => {
-      opts.onEvent?.({ type: 'usage', usage: big, total: big });
-      return { status: 'done', text: '끝', usage: big, modelCalls: 1 };
-    });
-    await session.send('a');
-    await session.send('b');
-    const notices = session.entries.filter((e) => e.kind === 'notice');
-    expect(notices).toHaveLength(1);
-    expect((notices[0] as any).text).toBe(AGENT_CHAT_TEXT.longChat(AGENT_CHAT_LONG_INPUT_TOKENS + 1000));
-    session.reset();
-    await session.send('c');
-    expect(session.entries.filter((e) => e.kind === 'notice')).toHaveLength(1);
   });
 });

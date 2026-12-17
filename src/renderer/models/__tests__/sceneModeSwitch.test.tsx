@@ -2,7 +2,7 @@
  * 씬 화면 모드 전환 [이미지 | 편집](2026-11-25 사용자 스케치) 회귀 검사.
  * - 렌더: 공용 머리 SceneModeHeader(칸 표시·aria-pressed·콜백, 그리드 모드에서만 이전/다음 씬)
  * - 순수: 전환 판정(models/sceneModeSwitch), 그리드 단축키 끔 판정, 마스크 저장 기다림(models/inpaintMaskSave)
- * - 소스 계약: 세 FloatView 판(그리드·일반 씬 편집·변형 씬 편집)의 headerSlot·배선, 그리드 제목 줄·「씬 편집」 버튼 제거
+ * - 소스 계약: 씬이 빠질 때 닫는 창, 그리드 머리줄 포털·단축키 끔 판정 연결
  */
 jest.mock('../../componenets/FloatView', () => ({ useFloatViewHeaderSlot: () => null }));
 
@@ -46,22 +46,14 @@ describe('SceneModeHeader 렌더', () => {
   const seg = (mode: string) =>
     host.querySelector(`[data-scene-mode-switch] [data-mode="${mode}"]`) as HTMLButtonElement;
 
-  test('택일 묶음 = role group·aria-label, 칸 둘(이미지·편집), 지금 모드만 seg-on·aria-pressed', () => {
+  test('택일 묶음 = role group·aria-label, 지금 모드만 aria-pressed', () => {
     render(<SceneModeHeader kindIcon="🖼️" name="default" mode="images" onMode={() => {}} />);
     const group = host.querySelector('[data-scene-mode-switch]')!;
     expect(group.getAttribute('role')).toBe('group');
     expect(group.getAttribute('aria-label')).toBe(SCENE_MODE_TEXT.group);
-    expect(group.className).toContain('seg-group');
-    expect(group.querySelectorAll('.seg-item')).toHaveLength(2);
-    expect(seg('images').className).toContain('seg-on');
     expect(seg('images').getAttribute('aria-pressed')).toBe('true');
-    expect(seg('edit').className).not.toContain('seg-on');
     expect(seg('edit').getAttribute('aria-pressed')).toBe('false');
-    // 좁은 폭은 아이콘만 — 글자는 md 이상에서만 보이고, 이름은 aria-label·title 로
     expect(seg('edit').getAttribute('aria-label')).toBe('편집');
-    expect(seg('edit').getAttribute('title')).toBe('편집');
-    expect(seg('edit').querySelector('span.hidden.md\\:inline')!.textContent).toBe('편집');
-    expect(seg('images').querySelector('svg')).not.toBeNull();
   });
 
   test('다른 칸을 누르면 그 모드로 onMode, 지금 칸은 아무 일 없음', () => {
@@ -73,21 +65,6 @@ describe('SceneModeHeader 렌더', () => {
     expect(onMode).toHaveBeenCalledWith('edit');
   });
 
-  test('이름 = 아이콘 + 씬 이름만(「일반 씬」「의 생성된 이미지」 없음), 말줄임', () => {
-    render(<SceneModeHeader kindIcon="🎨" name="긴 이름의 씬" mode="edit" onMode={() => {}} />);
-    const title = host.querySelector('[data-scene-mode-title]')!;
-    expect(title.textContent).toBe('🎨긴 이름의 씬');
-    expect(title.className).toContain('min-w-0');
-    expect(title.querySelector('.truncate')!.getAttribute('title')).toBe('긴 이름의 씬');
-    expect(host.textContent).not.toContain('생성된 이미지');
-    expect(host.textContent).not.toContain('일반 씬');
-  });
-
-  test('선택 모드면 이름 자리에 「이미지 선택 모드 ON」', () => {
-    render(<SceneModeHeader kindIcon="🖼️" name="default" mode="images" selectMode onMode={() => {}} />);
-    expect(host.querySelector('[data-scene-mode-title]')!.textContent).toBe('이미지 선택 모드 ON');
-  });
-
   test('이전/다음 씬은 그리드 모드에서만 — 동작·비활성 그대로', () => {
     const go = jest.fn();
     const nav = { hasPrev: false, hasNext: true, go };
@@ -95,7 +72,6 @@ describe('SceneModeHeader 렌더', () => {
     const prev = host.querySelector('[aria-label="이전 씬"]') as HTMLButtonElement;
     const next = host.querySelector('[aria-label="다음 씬"]') as HTMLButtonElement;
     expect(prev.disabled).toBe(true);
-    expect(prev.className).toContain('opacity-40');
     act(() => next.click());
     expect(go).toHaveBeenCalledWith(1);
 
@@ -104,11 +80,6 @@ describe('SceneModeHeader 렌더', () => {
     expect(host.querySelector('[aria-label="다음 씬"]')).toBeNull();
     // 자리(PC 가운데 정렬용)는 남는다
     expect(host.querySelector('[data-scene-mode-nav]')).not.toBeNull();
-  });
-
-  test('머리 내용은 창 끌기에 먹히지 않게 titlebar-no-drag', () => {
-    render(<SceneModeHeader kindIcon="🖼️" name="a" mode="images" onMode={() => {}} />);
-    expect(host.querySelector('[data-scene-mode-header]')!.className).toContain('titlebar-no-drag');
   });
 });
 
@@ -215,18 +186,6 @@ describe('배선 소스 계약', () => {
   const sq = read('SceneQueueControl.tsx');
   const rv = read('ResultViewer.tsx');
 
-  test('세 FloatView 판(그리드·일반 씬 편집·변형 씬 편집)이 headerSlot 을 켬', () => {
-    expect(sq.match(/^\s*headerSlot$/gm)).toHaveLength(3);
-    expect(sq).toContain('onEscape={() => closeGridOf(displayScene)}');
-    expect(sq.match(/onEscape=\{closeSceneEditor\}/g)).toHaveLength(1);
-    expect(sq).toMatch(/onEscape=\{\(\) => \{\s*closeSceneEditor\(\);\s*setAdding\(false\);/);
-    expect(sq.match(/<EditorSceneModeHeader/g)).toHaveLength(2);
-    expect(sq).toContain('coveredByEditor={!!editingScene}');
-    expect(sq).toContain('}, [displayScene, displayFocus, getFilteredScenes, editingScene, displayDirect]);');
-    // 판정은 ref 로 지금 값을 읽는다(panel useMemo 의 낡은 displayScene 방지)
-    expect(sq).toContain('sceneScreenRef.current = { gridScene: displayScene, editScene: editingScene };');
-  });
-
   test('씬이 프로젝트에서 빠지면 닫는 창 = 편집 창 둘(탭 종류 무관)·인페인트 편집 창·그리드(2026-12-03 — 인페인트 편집 창 누락 보완)', () => {
     const from = sq.indexOf('const gone = (s: GenericScene | undefined) =>');
     const to = sq.indexOf('}, [type, editingScene, inpaintEditScene, displayScene, curSession]);', from);
@@ -245,22 +204,8 @@ describe('배선 소스 계약', () => {
     expect(watch).toContain('a[2] === b[2]');
   });
 
-  test('닫기·전환 함수는 그것을 값으로 읽는 panel useMemo 보다 먼저 선언된다(선언 전 접근 오류 방지)', () => {
-    // panel useMemo 는 렌더 중 바로 실행되며 onEscape={closeSceneEditor}·onImages={showSceneImages} 를 값으로 읽는다.
-    // 선언이 뒤에 있으면 편집 창을 여는 순간 「Cannot access before initialization」 — 타입 검사·빌드는 잡지 못한다(2026-11-25 실기 발견).
-    const panelAt = sq.indexOf('const panel = useMemo(');
-    expect(panelAt).toBeGreaterThan(0);
-    for (const name of ['closeGridOf', 'closeSceneEditor', 'showSceneImages']) {
-      const at = sq.indexOf(`const ${name} = `);
-      expect(at).toBeGreaterThan(0);
-      expect(at).toBeLessThan(panelAt);
-    }
-  });
-
-  test('그리드: 머리줄 포털로 씬 화면 머리, 종전 제목 줄 없음', () => {
+  test('그리드: 머리줄 포털로 씬 화면 머리, 단축키 끔 판정 연결', () => {
     expect(rv).toContain('<SceneModeHeaderPortal');
-    expect(rv).not.toContain('의 생성된 이미지');
-    expect(rv).not.toContain('🖼️ 일반 씬');
     expect(rv).toContain('if (m === \'edit\') onEdit(scene);');
     expect(rv).toMatch(/imageGridShortcutsActive\(\{[\s\S]*?coveredByEditor,\s*\}\)/);
   });

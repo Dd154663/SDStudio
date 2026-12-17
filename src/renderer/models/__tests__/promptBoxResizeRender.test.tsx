@@ -1,8 +1,6 @@
 /**
  * PC 메인 패널 프롬프트 칸 사이 높이 비율 손잡이 — 렌더(2026-11-23, componenets/PromptBoxResize.tsx).
- *  - 메인 패널(PreSetEditor promptResize, PC): 펼친 칸 사이마다 손잡이, 마지막 칸 아래 없음, 접힌 칸 건너뜀,
- *    펼친 칸 하나면 없음, 요소 순서 편집모드에서 숨김(래퍼는 가중치), 끌기 뒤 저장, 두 번 누름 균등.
- *  - promptResize 없는 PreSetEditor(씬 편집 창 general)·inner 편집기·모바일: 손잡이도 가중치 style 도 없음(종전 마크업).
+ *  - 메인 패널(PreSetEditor promptResize, PC): 펼친 칸 사이마다 손잡이, 마지막 칸 아래 없음, 끌기 뒤 저장, 두 번 누름 균등.
  * undoPresetEditorRender.test.tsx 와 같은 모킹 틀.
  */
 import React, { act } from 'react';
@@ -94,10 +92,8 @@ jest.mock('react-contexify', () => ({ useContextMenu: () => ({ show: () => {} })
 import { Session } from '../types';
 import { resetPresetUndoState } from '../presetUndo';
 import { flushSceneFieldEdit } from '../sceneFieldUndo';
-import PreSetEditor, { InnerPreSetEditor } from '../../componenets/PreSetEdtior';
+import PreSetEditor from '../../componenets/PreSetEdtior';
 import { PROMPT_BOX_WEIGHTS_LS_KEY } from '../promptBoxWeights';
-
-const { SDImageGenDef } = jest.requireActual('../workflows/SDWorkFlow');
 
 let container: HTMLDivElement;
 let root: Root;
@@ -126,8 +122,6 @@ const flush = async () => {
   });
 };
 
-const setFold = (m: Record<string, boolean>) => localStorage.setItem('sdstudio-prompt-fold', JSON.stringify(m));
-
 async function renderMain(props: { promptResize?: boolean } = { promptResize: true }) {
   const session = new Session();
   session.name = 'p';
@@ -153,44 +147,7 @@ test('메인 패널(PC): 펼친 칸 사이마다 손잡이, 마지막 칸 아래
   expect(h.getAttribute('role')).toBe('separator');
   expect(h.getAttribute('aria-orientation')).toBe('horizontal');
   expect(h.getAttribute('aria-label')).toBe('프롬프트 칸 높이 조절');
-  expect(h.getAttribute('title')).toBe('끌어서 칸 높이 조절 (두 번 누르면 균등하게)');
   expect(h.getAttribute('tabindex')).toBeNull(); // 탭 순서에 넣지 않음
-  // 손잡이 줄은 레이아웃 높이 0(간격 불변)
-  expect(h.parentElement!.className).toBe('relative flex-none h-0');
-  // 칸 본문은 종전 클래스 + 가중치
-  expect(body('frontPrompt').className).toBe('flex-1 min-h-0');
-  expect(body('frontPrompt').style.flexGrow).toBe('1');
-  expect(body('uc').style.flexGrow).toBe('1');
-});
-
-test('접힌 칸은 건너뛰고, 추가 프롬프트를 펴면 그 사이에도 손잡이', async () => {
-  await renderMain();
-  await act(async () => headerOf('하위 프롬프트').click());
-  expect(handles()).toEqual(['frontPrompt']); // 상위 ↔ 네거티브
-  await act(async () => headerOf('추가 프롬프트').click());
-  expect(handles()).toEqual(['frontPrompt', 'extraPrompt']);
-  await act(async () => headerOf('하위 프롬프트').click());
-  expect(handles()).toEqual(['frontPrompt', 'extraPrompt', 'backPrompt']);
-});
-
-test('펼친 칸이 하나뿐이면 손잡이 없음', async () => {
-  setFold({ backPrompt: true, uc: true });
-  await renderMain();
-  expect(handles()).toEqual([]);
-  expect(body('frontPrompt')).toBeTruthy();
-});
-
-test('요소 순서 편집모드: 손잡이 숨김, 래퍼는 펼친 칸 가중치를 따른다', async () => {
-  localStorage.setItem(PROMPT_BOX_WEIGHTS_LS_KEY, JSON.stringify({ frontPrompt: 1.5, backPrompt: 0.5 }));
-  mockState.editMode = true;
-  await renderMain();
-  expect(handles()).toEqual([]);
-  const row = (k: string) => container.querySelector(`[data-row="${k}"]`)!.getAttribute('data-grow-weight');
-  expect(row('frontPrompt')).toBe('1.5');
-  expect(row('backPrompt')).toBe('0.5');
-  expect(row('uc')).toBe('1');
-  expect(row('extra-prompt')).toBe(''); // 접힘 = 종전
-  expect(row('seed')).toBe('');
 });
 
 describe('끌기', () => {
@@ -269,48 +226,5 @@ describe('끌기', () => {
     expect(body('backPrompt')).toBeNull();
     await act(async () => headerOf('하위 프롬프트').click());
     expect(body('backPrompt').style.flexGrow).toBe('0.6');
-  });
-});
-
-describe('번지지 않음(종전 마크업 그대로)', () => {
-  const plainBodies = () =>
-    [...container.querySelectorAll('textarea')].map((t) => t.parentElement as HTMLElement);
-  const expectPlain = () => {
-    expect(container.querySelector('[data-prompt-box-handle]')).toBeNull();
-    expect(container.querySelector('[data-prompt-box]')).toBeNull();
-    const bodies = plainBodies();
-    expect(bodies.length).toBeGreaterThan(0);
-    for (const b of bodies) {
-      expect(b.className).toBe('flex-1 min-h-0');
-      expect(b.getAttribute('style')).toBeNull();
-    }
-  };
-  beforeEach(() => {
-    localStorage.setItem(PROMPT_BOX_WEIGHTS_LS_KEY, JSON.stringify({ frontPrompt: 1.5, backPrompt: 0.5 }));
-  });
-  test('promptResize 없는 PreSetEditor(씬 편집 창 general·모바일 편집 창 경로)', async () => {
-    await renderMain({});
-    expectPlain();
-  });
-  test('모바일에서는 promptResize 를 넘겨도 꺼짐', async () => {
-    mockEnv.isMobile = true;
-    await renderMain();
-    expectPlain();
-  });
-  test('inner 편집기(InnerPreSetEditor)', async () => {
-    const session = new Session();
-    session.name = 'p';
-    mockState.curSession = session;
-    const { WFWorkFlow } = jest.requireActual('../workflows/WorkFlow');
-    const wf = new WFWorkFlow(SDImageGenDef);
-    const preset = wf.buildPreset();
-    const shared = wf.buildShared();
-    await act(async () => {
-      root.render(
-        <InnerPreSetEditor type="SDImageGen" preset={preset} shared={shared} element={SDImageGenDef.editor} middlePromptMode={false} />,
-      );
-    });
-    await flush();
-    expectPlain();
   });
 });

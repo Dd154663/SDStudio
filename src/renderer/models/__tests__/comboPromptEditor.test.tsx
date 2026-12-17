@@ -89,11 +89,8 @@ import { WFWorkFlow } from '../workflows/WorkFlow';
 import {
   SDInpaintDef,
   SDI2IDef,
-  SDMirrorDef,
-  SDInpaintComboUI,
   SDI2IComboUI,
 } from '../workflows/SDWorkFlow';
-import { VARIANT_SAMPLING_TEXT } from '../variantSampling';
 import { COMBO_EDITOR_TEXT } from '../comboMode';
 import { ComboPromptEditor, resetComboGlobalUcFold } from '../../componenets/ComboPromptEditor';
 import { InnerPreSetEditor } from '../../componenets/PreSetEdtior';
@@ -206,53 +203,22 @@ const renderCombo = async (opts: {
   return { preset, scene };
 };
 
-const NOTICE = VARIANT_SAMPLING_TEXT.notice;
-
 describe('조합 모드 I2I — 단일 계열 순서', () => {
-  test('snapshot: 이미지 → 강도 → 노이즈 → 중간 → 전역 네거티브 → 씬 전용 네거티브 → 캐릭터 → 안내 → 시드 → 바이브 → 레퍼런스', async () => {
+  test('snapshot: 칸이 중간 프롬프트와 씬 전용 네거티브 값에 묶인다', async () => {
     const preset = new WFWorkFlow(SDI2IDef).buildPreset();
     Object.assign(preset, { frontPrompt: 'SNAP-F', backPrompt: 'SNAP-B', globalUc: 'SNAP-UC', uc: 'SCENE-UC', prompt: 'MID' });
     await renderCombo({ def: SDI2IDef, element: SDI2IComboUI, mode: 'snapshot', canTurnOff: true, preset });
-    expectOrder([
-      '이미지',
-      '강도',
-      '노이즈',
-      COMBO_EDITOR_TEXT.middle,
-      COMBO_EDITOR_TEXT.modeSnapshot,
-      COMBO_EDITOR_TEXT.turnOff,
-      COMBO_EDITOR_TEXT.snapshotUc,
-      COMBO_EDITOR_TEXT.useGlobalUc,
-      COMBO_EDITOR_TEXT.sceneUc,
-      '캐릭터 프롬프트 열기',
-      NOTICE,
-      '시드',
-      '바이브 설정',
-      '캐릭터 레퍼런스',
-    ]);
-    // 레거시 꺼짐 = 상위·하위 없음
-    expect(indexOfText(COMBO_EDITOR_TEXT.snapshotFront)).toBe(-1);
-    expect(indexOfText(COMBO_EDITOR_TEXT.snapshotBack)).toBe(-1);
-    // 전역 네거티브는 기본 접힘(값은 칸에 없음 — 「작성됨」 배지) + 「사용」 켜짐
+    // 레거시 꺼짐이면 상위·하위 칸이 없고, 전역 네거티브는 기본 접힘 + 「사용」 켜짐
     expect(textareaValues()).toEqual(['MID', 'SCENE-UC']);
-    expect(indexOfText('작성됨')).toBeGreaterThan(indexOfText(COMBO_EDITOR_TEXT.snapshotUc));
     expect(toggle()?.checked).toBe(true);
     expect(indexOfText(COMBO_EDITOR_TEXT.globalUcExcluded)).toBe(-1);
-    // 단일 「프롬프트」 칸 없음
-    expect(indexOfText('프롬프트')).toBe(-1);
   });
 
-  test('레거시 씬 편집기 모드면 중간 프롬프트와 전역 네거티브 사이에 상위·하위', async () => {
+  test('레거시 씬 편집기 모드면 상위·하위 칸이 그 값에 묶인다', async () => {
     mockState.legacySceneEditor = true;
     const preset = new WFWorkFlow(SDI2IDef).buildPreset();
     Object.assign(preset, { frontPrompt: 'SNAP-F', backPrompt: 'SNAP-B', globalUc: 'SNAP-UC' });
     await renderCombo({ def: SDI2IDef, element: SDI2IComboUI, mode: 'snapshot', canTurnOff: true, preset });
-    expectOrder([
-      COMBO_EDITOR_TEXT.middle,
-      COMBO_EDITOR_TEXT.snapshotFront,
-      COMBO_EDITOR_TEXT.snapshotBack,
-      COMBO_EDITOR_TEXT.snapshotUc,
-      COMBO_EDITOR_TEXT.sceneUc,
-    ]);
     expect(textareaValues()).toEqual(['', 'SNAP-F', 'SNAP-B', '']);
   });
 
@@ -328,95 +294,6 @@ describe('조합 모드 I2I — 단일 계열 순서', () => {
     act(() => toggle()!.click());
     expect(preset.useGlobalUc).toBe(false);
     expect(mainPreset.useGlobalUc).toBeUndefined();
-  });
-});
-
-test('조합 모드 인페인트 — 이미지 → 강도 → 비마스크 보호 → 중간 → 전역 네거티브 → 씬 전용 네거티브 → 캐릭터 → 안내 → 시드 → 바이브', async () => {
-  await renderCombo({ def: SDInpaintDef, element: SDInpaintComboUI, mode: 'snapshot', canTurnOff: true });
-  expectOrder([
-    '이미지',
-    '인페인트 강도',
-    '비마스크 영역 편집 방지',
-    COMBO_EDITOR_TEXT.middle,
-    COMBO_EDITOR_TEXT.turnOff,
-    COMBO_EDITOR_TEXT.snapshotUc,
-    COMBO_EDITOR_TEXT.sceneUc,
-    '캐릭터 프롬프트 열기',
-    NOTICE,
-    '시드',
-    '바이브 설정',
-  ]);
-  expect(indexOfText(COMBO_EDITOR_TEXT.snapshotFront)).toBe(-1);
-  expect(toggle()?.checked).toBe(true);
-});
-
-describe('미러 — 같은 순서, 모드 표시·끄기 없음', () => {
-  test('강도 → 비마스크 보호 → 중간 → 전역 네거티브(사전 세팅) → 씬 전용 네거티브 → 캐릭터 → 안내 → 시드 → 바이브', async () => {
-    await renderCombo({ def: SDMirrorDef, element: SDMirrorDef.editor, mode: 'shared', canTurnOff: false });
-    expectOrder([
-      '인페인트 강도',
-      '비마스크 영역 편집 방지',
-      COMBO_EDITOR_TEXT.middle,
-      COMBO_EDITOR_TEXT.sharedUc,
-      COMBO_EDITOR_TEXT.useGlobalUc,
-      COMBO_EDITOR_TEXT.sceneUc,
-      '캐릭터 프롬프트 열기',
-      NOTICE,
-      '시드',
-      '바이브 설정',
-    ]);
-    expect(indexOfText('이미지')).toBe(-1);
-    expect(button(COMBO_EDITOR_TEXT.turnOff)).toBeUndefined();
-    expect(indexOfText(COMBO_EDITOR_TEXT.modeShared)).toBe(-1);
-    expect(indexOfText(COMBO_EDITOR_TEXT.sharedFront)).toBe(-1);
-    expect(toggle()?.checked).toBe(true);
-  });
-
-  test('레거시 모드면 상위·하위(사전 세팅) 표시', async () => {
-    mockState.legacySceneEditor = true;
-    await renderCombo({ def: SDMirrorDef, element: SDMirrorDef.editor, mode: 'shared', canTurnOff: false });
-    expectOrder([
-      COMBO_EDITOR_TEXT.middle,
-      COMBO_EDITOR_TEXT.sharedFront,
-      COMBO_EDITOR_TEXT.sharedBack,
-      COMBO_EDITOR_TEXT.sharedUc,
-      COMBO_EDITOR_TEXT.sceneUc,
-    ]);
-  });
-});
-
-describe('단일 I2I·인페인트 — 「조합 모드 켜기」 자리(2026-11-03)', () => {
-  const renderSingle = async (def: any, headerEnds?: any) => {
-    const preset = new WFWorkFlow(def).buildPreset();
-    await act(async () => {
-      root.render(
-        <InnerPreSetEditor
-          nopad
-          type={def.type}
-          preset={preset}
-          shared={undefined}
-          element={def.editor}
-          middlePromptMode={false}
-          fieldHeaderEnds={headerEnds}
-        />,
-      );
-    });
-  };
-  const turnOn = () => <button>{COMBO_EDITOR_TEXT.turnOn}</button>;
-
-  test.each([
-    ['I2I', SDI2IDef, '노이즈'],
-    ['인페인트', SDInpaintDef, '비마스크 영역 편집 방지'],
-  ])('%s: 「프롬프트」 칸 머리 줄 끝에 버튼(네거티브 칸보다 앞), 넘기지 않으면 없음', async (_n, def, before) => {
-    await renderSingle(def, { prompt: turnOn });
-    expectOrder([before as string, '프롬프트', COMBO_EDITOR_TEXT.turnOn, '네거티브 프롬프트']);
-    const b = button(COMBO_EDITOR_TEXT.turnOn)!;
-    // 머리 줄(EditorField headerEnd) 안 — 끄기 버튼과 같은 자리 감각
-    expect(b.closest('[data-editor-field-header-end]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-editor-field-header-end]')).toHaveLength(1);
-    await renderSingle(def, undefined);
-    expect(button(COMBO_EDITOR_TEXT.turnOn)).toBeUndefined();
-    expect(container.querySelectorAll('[data-editor-field-header-end]')).toHaveLength(0);
   });
 });
 

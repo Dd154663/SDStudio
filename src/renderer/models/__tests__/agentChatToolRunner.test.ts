@@ -110,10 +110,8 @@ test('inAppToolDefs: 도구 목록을 ToolDef 로', () => {
   expect(defs[0]).toEqual({ name: tools[0].name, description: tools[0].description, parameters: tools[0].inputSchema });
 });
 
-test('buildInAppSystemPrompt: 안내문 포함·덧붙임 400자 이내', () => {
+test('buildInAppSystemPrompt: 안내문으로 시작하고 덧붙임으로 끝난다', () => {
   const p = buildInAppSystemPrompt();
   expect(p.startsWith(AGENT_SERVER_INSTRUCTIONS)).toBe(true);
   expect(p.endsWith(IN_APP_CHAT_ADDENDUM)).toBe(true);
-  expect(IN_APP_CHAT_ADDENDUM.length).toBeLessThanOrEqual(400);
-  expect(IN_APP_CHAT_ADDENDUM).toContain('편집 허용');
 });

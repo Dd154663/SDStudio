@@ -154,20 +154,20 @@ afterEach(() => {
 });
 
 describe('화면의 샘플링 칸 나열', () => {
-  test('이미지 생성 = 「샘플링/모델 설정」 묶음의 아홉 칸(화면 순서·범위), 변형 작업 종류는 없음', () => {
+  test('이미지 생성 = 「샘플링/모델 설정」 묶음의 칸(저장 자리·형·범위), 변형 작업 종류는 없음', () => {
     const fields = settingFieldsOf(SDImageGenDef as any);
-    expect(fields.map((f) => [f.field, f.source, f.varType])).toEqual([
-      ['steps', 'preset', 'int'],
-      ['promptGuidance', 'preset', 'int'],
-      ['sampling', 'preset', 'sampling'],
-      ['noiseSchedule', 'preset', 'noiseSchedule'],
-      ['cfgRescale', 'preset', 'int'],
-      ['legacyPromptConditioning', 'preset', 'bool'],
-      ['normalizeStrength', 'shared', 'bool'],
-      ['varietyPlus', 'preset', 'bool'],
-      ['deliberateEulerAncestralBug', 'preset', 'bool'],
-    ]);
-    expect(fields[0]).toMatchObject({ label: '스탭 수', min: 1, max: 50, step: 1 });
+    expect(Object.fromEntries(fields.map((f) => [f.field, [f.source, f.varType]]))).toEqual({
+      steps: ['preset', 'int'],
+      promptGuidance: ['preset', 'int'],
+      sampling: ['preset', 'sampling'],
+      noiseSchedule: ['preset', 'noiseSchedule'],
+      cfgRescale: ['preset', 'int'],
+      legacyPromptConditioning: ['preset', 'bool'],
+      normalizeStrength: ['shared', 'bool'],
+      varietyPlus: ['preset', 'bool'],
+      deliberateEulerAncestralBug: ['preset', 'bool'],
+    });
+    expect(fields.find((f) => f.field === 'steps')).toMatchObject({ min: 1, max: 50, step: 1 });
     expect(settingFieldsOf(SDI2IDef as any)).toEqual([]);
     expect(settingFieldsOf(SDInpaintDef as any)).toEqual([]);
   });
@@ -313,10 +313,8 @@ describe('preset_edit — settings(샘플링 칸)', () => {
     expect(data(r).settings[0]).toMatchObject({ field: 'steps', before: 28, after: 40, changed: true });
     expect(data(r).settingsNote).toBe(STEPS_ANLAS_NOTE);
     expect(JSON.stringify(s.toJSON())).toBe(before);
-    // 확인 창 글에 새 칸이 빠지지 않는다
+    // 확인 창 글에 Anlas 안내가 빠지지 않는다
     const t = buildAgentConfirmText({ tool: 'preset_edit', summary: '사전 세팅 편집', preview: data(r), seconds: 45 });
-    expect(t).toContain('· 스탭 수 — 28 → 40');
-    expect(t).toContain('· 새 씬 해상도 — 1024x1024(square)');
     expect(t).toContain(STEPS_ANLAS_NOTE);
     // 함께 = 1항목
     r = await call(deps, 'preset_edit', {

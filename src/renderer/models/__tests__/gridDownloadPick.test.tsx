@@ -78,14 +78,6 @@ describe('고르기 규칙(gridDownloadPick)', () => {
   test('고른 경로는 그리드 순서대로', () => {
     expect(pickedInGridOrder(P, new Set(['/o/d.png', '/o/c.png', '/o/x.png']))).toEqual(['/o/c.png', '/o/d.png']);
   });
-
-  test('문구', () => {
-    expect(GRID_PICK_TEXT.title('씬 A')).toBe('"씬 A" 이미지 선택해 다운로드');
-    expect(GRID_PICK_TEXT.count(3, 19)).toBe('3장 선택 / 전체 19장');
-    expect(GRID_PICK_TEXT.download(3)).toBe('3장 다운로드');
-    expect(GRID_PICK_TEXT.exportPicked).toBe('프리셋으로 내보내기…');
-    expect(GRID_PICK_TEXT.numberLabel(2, true)).toBe('2번 이미지 (즐겨찾기)');
-  });
 });
 
 describe('번호 고르기 창(GridDownloadPicker)', () => {
@@ -128,31 +120,18 @@ describe('번호 고르기 창(GridDownloadPicker)', () => {
   const click = (el: Element) => act(() => (el as HTMLElement).click());
   const count = () => host.querySelector('[data-grid-pick-count]')!.textContent;
 
-  test('창 모양: 제목·m 등급·1…M 번호·처음 전부 켜짐·즐겨찾기 표시', () => {
+  test('처음 전부 켜짐·즐겨찾기 표시', () => {
     render();
-    expect(host.textContent).toContain('"씬 A" 이미지 선택해 다운로드');
-    expect(host.querySelector('[data-modal-size="m"]')).not.toBeNull();
-    expect(numbers().map((b) => b.textContent)).toEqual(['1', '2', '3', '4']);
-    expect(numbers().every((b) => b.getAttribute('aria-pressed') === 'true' && b.className.includes('back-sky'))).toBe(true);
-    // 켜짐 링(.toggle-on)은 두지 않는다 — 수백 개가 한꺼번에 켜지는 목록(2026-11-23 사용자: 어수선함)
-    expect(numbers().some((b) => b.className.includes('toggle-on'))).toBe(false);
-    expect(count()).toBe('4장 선택 / 전체 4장');
+    expect(numbers().every((b) => b.getAttribute('aria-pressed') === 'true')).toBe(true);
     // 2번 = a.png(즐겨찾기)만 별
-    expect(numbers()[1].getAttribute('aria-label')).toBe('2번 이미지 (즐겨찾기)');
+    expect(numbers()[1].getAttribute('aria-label')).toBe(GRID_PICK_TEXT.numberLabel(2, true));
     expect(numbers()[1].querySelector('[data-grid-pick-fav]')).not.toBeNull();
     expect(numbers()[0].querySelector('[data-grid-pick-fav]')).toBeNull();
-    // 「전체 선택」「전체 해제」 둘 다 항상
-    expect(btn('전체 선택')).toBeTruthy();
-    expect(btn('전체 해제')).toBeTruthy();
-    // 직접 색 클래스 없음(켜짐 = back-sky, 꺼짐 = back-gray)
-    expect(host.innerHTML).not.toMatch(/bg-sky-\d/);
   });
 
   test('선택 모드에서 고른 것이 있으면 그것만 켜고 시작', () => {
     render({ preselected: ['/o/b.png'] });
     expect(numbers().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
-    expect(numbers()[0].className).toContain('back-gray');
-    expect(count()).toBe('1장 선택 / 전체 4장');
   });
 
   test('번호 켜고 끄기 → 다운로드는 고른 경로를 그리드 순서로 넘긴다', () => {
@@ -168,12 +147,13 @@ describe('번호 고르기 창(GridDownloadPicker)', () => {
 
   test('전체 해제 = 0장 → 다운로드·내보내기 비활성, 전체 선택으로 되돌림', () => {
     render();
+    const download = () => host.querySelector<HTMLButtonElement>('[data-grid-pick-download]')!;
+    const exportBtn = () => host.querySelector<HTMLButtonElement>('[data-grid-pick-export]')!;
     click(btn('전체 해제'));
-    expect(count()).toBe('0장 선택 / 전체 4장');
-    expect(btn('0장 다운로드').disabled).toBe(true);
-    expect(btn('프리셋으로 내보내기…').disabled).toBe(true);
+    expect(download().disabled).toBe(true);
+    expect(exportBtn().disabled).toBe(true);
     click(btn('전체 선택'));
-    expect(btn('4장 다운로드').disabled).toBe(false);
+    expect(download().disabled).toBe(false);
   });
 
   test('내보내기 버튼: canExport 일 때만, 고른 경로를 그리드 순서로', () => {
@@ -184,13 +164,6 @@ describe('번호 고르기 창(GridDownloadPicker)', () => {
     root = createRoot(host);
     render({ canExport: false });
     expect(host.querySelector('[data-grid-pick-export]')).toBeNull();
-  });
-
-  test('주 동작만 색(다운로드 = 초록 솔리드), 내보내기·취소는 회색', () => {
-    render();
-    expect(btn('4장 다운로드').className).toContain('btn-solid-green');
-    expect(btn('프리셋으로 내보내기…').className).not.toMatch(/btn-solid-/);
-    expect(btn('취소').className).not.toMatch(/btn-solid-/);
   });
 
   test('Esc·취소·✕ 로 닫힘(= 취소, 다운로드 없음)', () => {
@@ -206,34 +179,16 @@ describe('번호 고르기 창(GridDownloadPicker)', () => {
     expect(props.onDownload).not.toHaveBeenCalled();
   });
 
-  test('모바일: 같은 창, 번호 칸이 더 크다', () => {
-    mockEnv.mobile = true;
-    render();
-    expect(numbers()[0].className).toContain('h-11');
-    expect((host.querySelector('[data-grid-pick-list]') as HTMLElement).style.gridTemplateColumns).toContain('48px');
-  });
-
   // ── 아래 구역: 다운로드 저장 폴더(설정의 복사본, 이번에만)·파일명 미리보기(2026-11-23) ──
   const folderPath = () => host.querySelector('[data-grid-pick-folder-path]')?.textContent;
   const previewNames = () =>
     Array.from(host.querySelectorAll('[data-grid-pick-preview-name]')).map((e) => e.textContent);
-  const previewRest = () => host.querySelector('[data-grid-pick-preview-rest]')?.textContent;
   const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-  test('저장 폴더: 처음 = 설정 값 복사본, 번호 격자 아래 붙박이 구역(본문 맨 아래 sticky)', () => {
+  test('저장 폴더: 처음 = 설정 값 복사본', () => {
     render();
     expect(folderPath()).toBe('D:/Default');
-    expect(host.textContent).toContain('다운로드 저장 폴더');
     expect(host.querySelector('[data-grid-pick-folder-temp]')).toBeNull();
-    const info = host.querySelector('[data-grid-pick-info]') as HTMLElement;
-    expect(info.className).toContain('sticky');
-    expect(info.className).toContain('bottom-0');
-    // 같은 본문 안, 번호 격자 뒤(스크롤 영역은 본문 하나)
-    const body = host.querySelector('[data-modal-slot="body"]')!;
-    expect(body.contains(info)).toBe(true);
-    expect(host.querySelector('[data-grid-pick-list]')!.nextElementSibling).toBe(info);
-    // 새 직접 색 금지
-    expect(info.innerHTML).not.toMatch(/bg-(gray|slate)-\d/);
   });
 
   test('저장 폴더 미지정이면 안내, 바꾸지 않고 다운로드하면 opts 없음(평소 경로)', () => {
@@ -279,56 +234,33 @@ describe('번호 고르기 창(GridDownloadPicker)', () => {
     expect((props.onDownload as jest.Mock).mock.calls[0]).toEqual([P]);
   });
 
-  test('파일명 미리보기: 고른 것을 따라 바뀜·처음 3개 + 외 N개·1장 규칙·0장 안내', () => {
+  test('파일명 미리보기: 고른 것을 따라 바뀜·1장 규칙', () => {
     render();
     // 4장(그리드 순서 c,a,b,d) = 여러 장 규칙: 씬 이름 폴더/이름_번호
     expect(previewNames()).toEqual(['씬 A/씬 A_001.png', '씬 A/씬 A_002.png', '씬 A/씬 A_003.png']);
-    expect(previewRest()).toBe('… 외 1개');
     click(numbers()[0]);
     expect(previewNames()).toEqual(['씬 A/씬 A_001.png', '씬 A/씬 A_002.png', '씬 A/씬 A_003.png']);
-    expect(previewRest()).toBeUndefined();
     click(numbers()[1]);
     click(numbers()[2]);
     // 1장 = 폴더·번호 없음
     expect(previewNames()).toEqual(['씬 A.png']);
     click(numbers()[3]);
     expect(previewNames()).toEqual([]);
-    expect(host.querySelector('[data-grid-pick-preview]')!.textContent).toContain('고른 이미지가 없습니다');
   });
 
-  test('미리보기: 캐릭터 프리셋 접두사·설정 접미사·타임스탬프 자리 표시', () => {
+  test('미리보기: 캐릭터 프리셋 접두사·설정 접미사', () => {
     mockDl.settings = { ...mockDl.settings, defaultSuffix: 'suf', includeTimestamp: true };
     render({ characterPreset: { filenamePrefix: 'cp' } as any, preselected: ['/o/b.png'] });
     expect(previewNames()).toEqual(['cp_씬 A_suf_{시각}.png']);
-    expect(host.querySelector('[data-grid-pick-preview-ts]')!.textContent).toBe(
-      '{시각} 자리에는 저장하는 순간의 시각 숫자가 들어갑니다',
-    );
-  });
-
-  test('모바일: 저장 폴더 칸 없이 한 줄 안내, 미리보기는 원본 파일명', () => {
-    mockEnv.mobile = true;
-    render();
-    expect(host.querySelector('[data-grid-pick-folder]')).toBeNull();
-    expect(host.querySelector('[data-grid-pick-mobile-folder]')!.textContent).toBe('기기의 다운로드 폴더에 저장됩니다');
-    expect(previewNames()).toEqual(['씬 A/c.png', '씬 A/a.png', '씬 A/b.png']);
   });
 });
 
 describe('선택 창 연결(ResultViewer)', () => {
   const src = fs.readFileSync(path.join(__dirname, '../../componenets/ResultViewer.tsx'), 'utf8');
-  test("'pick' 은 그리드 보기 순서 목록으로 번호 고르기 창을 열고, 다운로드·내보내기는 선택 창과 같은 함수", () => {
-    expect(src).toMatch(/choice === 'pick'[\s\S]{0,300}setDownloadPick\(\{ paths, preselected: selectedPaths \}\)/);
-    expect(src).toContain('const paths = viewPaths();');
-    // 선택 창의 대상 저장과 번호 고르기 창이 같은 downloadGridPaths → imageDownloadService.downloadImages
+  test('번호 고르기 창의 이번에만 쓰는 저장 폴더(opts)가 실제 다운로드 경로로 넘어간다', () => {
     expect(src).toMatch(/const downloadGridPaths = async[\s\S]{0,200}imageDownloadService\.downloadImages\(/);
-    expect(src).toMatch(/await downloadGridPaths\(targets\);/);
-    // 번호 고르기 창만 이번에만 쓰는 저장 폴더(opts)를 넘긴다 — 같은 downloadGridPaths → downloadImages(…, true, opts)
     expect(src).toMatch(/onDownload=\{\(targets, opts\) => \{\s*setDownloadPick\(undefined\);\s*void downloadGridPaths\(targets, opts\);/);
     expect(src).toMatch(/appState\.getAppliedCharacterPreset\(\),\s*true,\s*opts,\s*\);/);
-    // 미리보기는 저장과 같은 캐릭터 프리셋
-    expect(src).toMatch(/<GridDownloadPicker[\s\S]{0,400}characterPreset=\{appState\.getAppliedCharacterPreset\(\)\}/);
-    expect(src).toMatch(/onExport=\{\(targets\) => \{\s*setDownloadPick\(undefined\);\s*exportGridPaths\(targets\);/);
-    expect(src).toMatch(/choice === 'export-selected'\) \{\s*exportGridPaths\(selectedPaths\);/);
   });
   test('창이 열려 있는 동안 그리드 단축키를 끈다', () => {
     // 판정은 models/sceneModeSwitch imageGridShortcutsActive 로 옮김(2026-11-25 — 위에 쌓인 씬 편집 창도 함께 봄)

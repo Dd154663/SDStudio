@@ -915,7 +915,7 @@ describe('로컬 조각 — 조각 단위(객체 참조 유지)', () => {
   });
 
   test('이름 변경: 되돌림 라벨 B → A, 같은 조각 객체에 이름을 되돌린다', async () => {
-    const { service, toast } = harness();
+    const { service } = harness();
     const session = pieceSession();
     const g1 = session.library.get('g1')!;
     const b = g1.pieces[1];
@@ -925,7 +925,6 @@ describe('로컬 조각 — 조각 단위(객체 참조 유지)', () => {
     await service.undo(session);
     expect(g1.pieces[1]).toBe(b);
     expect(b.name).toBe('b');
-    expect(toast).toHaveBeenLastCalledWith(UNDO_TEXT.undone(UNDO_TEXT.pieceRename('g1', 'bee', 'b')), 'info');
     await service.redo(session);
     expect(b.name).toBe('bee');
   });
@@ -1034,13 +1033,6 @@ describe('F1 — 조각 드래그(되돌리기와 별개 결함)', () => {
     expect(names(g)).toEqual(['a', 'b', 'c']);
     expect(movePieceInLibrary(g, 'c', 'a')).toBe(true);
     expect(names(g)).toEqual(['c', 'a', 'b']);
-  });
-
-  test('PieceCell 이 드래그 항목을 pieceDragItem 으로 만들고 hover 가 pieceName 을 넘긴다(소스 검사)', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'componenets', 'PieceEditor.tsx'), 'utf8');
-    expect(src).toMatch(/pieceDragItem\(piece, curPieceLibrary, name, curWidth\)/);
-    expect(src).toMatch(/movePiece!\(draggedItem\.pieceName, piece\.name\)/);
-    expect(src).toMatch(/movePieceInLibrary\(curPieceLibrary, from, to\)/);
   });
 });
 

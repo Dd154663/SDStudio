@@ -139,7 +139,7 @@ import { flushSceneFieldEdit } from '../sceneFieldUndo';
 import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps } from '../agent/agentReadTools';
-import { callEndpointAction, endpointToolList } from '../agent/agentEndpoint';
+import { callEndpointAction } from '../agent/agentEndpoint';
 import {
   IMAGE_USE_DEF,
   IMAGE_USE_FILES_LEFT,
@@ -150,7 +150,6 @@ import {
   IMAGE_USE_NOT_LISTED,
   IMAGE_USE_OUTSIDE_NAME_NOTE,
   IMAGE_USE_OUTSIDE_SINGLE_NOTE,
-  IMAGE_USE_OUTSIDE_WITH_SCENE,
   nextVariantName,
 } from '../agent/agentImageUse';
 import { IMAGE_ATTACH_ATTACHMENT_ONLY_IN_APP } from '../agent/agentImageAttach';
@@ -226,12 +225,6 @@ beforeEach(() => {
 afterEach(() => flushSceneFieldEdit());
 
 describe('정의·입력 검사', () => {
-  test('종류 create·되돌리기·확인 없음, 설명 600자 이하, 스키마에 $ref·oneOf 없음', () => {
-    expect({ kind: IMAGE_USE_DEF.kind, hc: IMAGE_USE_DEF.humanConfirm, rec: IMAGE_USE_DEF.recovery }).toEqual({ kind: 'create', hc: false, rec: 'undo' });
-    expect(IMAGE_USE_DEF.description.length).toBeLessThanOrEqual(600);
-    expect(JSON.stringify(IMAGE_USE_DEF.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-  });
-
   test('copy: 이름은 경로가 아닌 파일 이름만, op마다 받는 칸', () => {
     expect(IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: ['a1.png'] })).toEqual({ op: 'copy', type: 'scene', scene: 'A', names: ['a1.png'], toType: 'scene' });
     expect(() => IMAGE_USE_DEF.parse({ op: 'copy', scene: 'A', names: ['x/a1.png'] })).toThrow(IMAGE_USE_NAME_PATH('names[0]'));

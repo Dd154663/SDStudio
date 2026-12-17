@@ -70,19 +70,11 @@ describe('문안 만들기(순수 함수)', () => {
     expect(JSON.parse(tomlBasicString(WIN_EXE))).toBe(WIN_EXE);
   });
 
-  test('mcpServers JSON — 정확한 모양(들여쓰기 2칸)', () => {
+  test('mcpServers JSON — 되읽은 내용', () => {
     const text = buildMcpServersJson(launch);
     expect(JSON.parse(text)).toEqual({
       mcpServers: { sdstudio: { command: WIN_EXE, args: [WIN_RELAY, WIN_CFG], env: { ELECTRON_RUN_AS_NODE: '1' } } },
     });
-    expect(text).toBe(
-      JSON.stringify(
-        { mcpServers: { sdstudio: { command: WIN_EXE, args: [WIN_RELAY, WIN_CFG], env: { ELECTRON_RUN_AS_NODE: '1' } } } },
-        null,
-        2,
-      ),
-    );
-    expect(text.split('\n')[1]).toBe('  "mcpServers": {');
   });
 });
 

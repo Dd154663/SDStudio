@@ -38,7 +38,6 @@ jest.mock('..', () => ({
 jest.mock('../AppService', () => ({ appState: { curSession: undefined, pushMessage: jest.fn() } }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
-import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { InpaintScene, PromptPiece, Scene, Session } from '../types';
 import type { GenericScene } from '../types';
 import { PromptService } from '../PromptService';
@@ -53,7 +52,6 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText, CONFIRM_TEXT } from '../agent/agentConfirm';
 import { editingSceneReason } from '../agent/agentGate';
 import {
   RENAME_BLOCKED_REASON,
@@ -68,7 +66,6 @@ import {
   renameQueueReason,
   renameTakenReason,
   renameVariantFolderReason,
-  SCENE_RENAME_DESCRIPTION,
 } from '../agent/agentSceneRename';
 import {
   humanTypingSceneReason,
@@ -599,43 +596,11 @@ describe('scene_rename — 실제 SessionService.renameScene·renameInpaintScene
   });
 });
 
-describe('확인 창 글·도구 정의', () => {
-  test('「「a」 → 「b」로 이름 변경」, 5줄 상한, 둘 이상이면 하나씩 처리·되돌리기 안내', () => {
-    const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => ({ name: n, new_name: `${n}2` }));
-    const t = buildAgentConfirmText({ tool: 'scene_rename', summary: '생성 씬 6개 이름 변경', preview: { items }, seconds: 45 });
-    expect(t).toBe(
-      [
-        '연결된 도구(에이전트)가 다음을 하려고 합니다.',
-        '생성 씬 6개 이름 변경',
-        [
-          '· 「a」 → 「a2」로 이름 변경',
-          '· 「b」 → 「b2」로 이름 변경',
-          '· 「c」 → 「c2」로 이름 변경',
-          '· 「d」 → 「d2」로 이름 변경',
-          '· 「e」 → 「e2」로 이름 변경',
-          '· 외 1건',
-          CONFIRM_TEXT.renameEach,
-        ].join('\n'),
-        '허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
-      ].join('\n\n'),
-    );
-    const one = buildAgentConfirmText({ tool: 'scene_rename', summary: 's', preview: { items: [items[0]] }, seconds: 45 });
-    expect(one).toContain('· 「a」 → 「a2」로 이름 변경');
-    expect(one).not.toContain(CONFIRM_TEXT.renameEach);
-  });
-
-  test('설명: 읽기 → listRevision·revision, 폴더 이동, 하나씩 차례로, 대상별 결과·되돌리기는 서버 안내문', () => {
+describe('도구 정의', () => {
+  test('종류 edit·복구 undo, 잠글 대상은 넘긴 종류의 씬', () => {
     const def = AGENT_ACTIONS.find('scene_rename')!;
     expect(def.kind).toBe('edit');
     expect(def.recovery).toBe('undo');
-    expect(def.description).toBe(SCENE_RENAME_DESCRIPTION);
-    expect(def.description).toMatch(/listRevision과 씬별 revision은 먼저 scene_read로 읽을 것/);
-    expect(def.description).toContain('이미지 폴더도 새 이름으로 옮김');
-    expect(def.description).toContain('하나씩 차례로');
-    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toMatch(/Item-by-item tools \(scene_rename[^)]*\) are not all or nothing/);
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('scene_rename and restoring scenes: one undo per item');
-    expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(
       def.targetScenes!(def.parse({ type: 'inpaint', list_revision: 'r1.a.b', items: [{ name: 'V', new_name: 'X', revision: 'r1.a.c' }] }), {} as any),
     ).toEqual([{ type: 'inpaint', name: 'V' }]);

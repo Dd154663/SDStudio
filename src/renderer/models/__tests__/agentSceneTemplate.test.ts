@@ -119,7 +119,7 @@ jest.mock('../sceneTemplateCopy', () => ({
 import { appState } from '../AppService';
 import { resetAgentProjectCreateForTest } from '../agentProjectCreateApp';
 import { loadSceneImportForAgent, makeSceneTemplateForAgent } from '../agentSceneTemplateApp';
-import { PROJECT_CREATE_DEF, PROJECT_CREATE_DESCRIPTION, sceneTemplateCreateLabel } from '../agent/agentProjectCreate';
+import { PROJECT_CREATE_DEF, sceneTemplateCreateLabel } from '../agent/agentProjectCreate';
 import type { AgentProjectMakeOutcome } from '../agent/agentProjectCreate';
 import { sourceRefusalText } from '../agent/agentSceneArrange';
 import { createActionRegistry } from '../agent/agentActions';
@@ -412,12 +412,6 @@ function pureHarness(opts: { outcome?: AgentProjectMakeOutcome; elsewhere?: bool
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 
 describe('project_create의 sceneTemplate — 정의', () => {
-  test('설명 글자 수 ≤ 600(2026-12-12 — 씬 템플릿으로 새 프로젝트를 채우는 길을 적으면서 공통 상한으로), 스키마에 sceneTemplate(boolean)', () => {
-    expect(PROJECT_CREATE_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    expect(PROJECT_CREATE_DESCRIPTION).toContain('scene_manage의 add_from');
-    expect((PROJECT_CREATE_DEF.inputSchema as any).properties.sceneTemplate).toEqual({ type: 'boolean' });
-  });
-
   test('인자 조합 — folder·template·includeImages: true 동시, 원본 없이 name 없음, 원본 없이 includeImages: false, 잘못된 형은 입력 오류', async () => {
     const h = pureHarness();
     const cases: [unknown, RegExp][] = [

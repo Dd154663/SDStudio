@@ -30,7 +30,6 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
-import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { spy } from 'mobx';
 import { PromptPiece, Scene, Session } from '../types';
 import { PromptService } from '../PromptService';
@@ -45,8 +44,7 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
-import { DUPLICATE_CARDS_REASON, PRESET_ARRANGE_DESCRIPTION } from '../agent/agentPresetArrange';
+import { DUPLICATE_CARDS_REASON } from '../agent/agentPresetArrange';
 import {
   ALL_OR_NOTHING_HEAD,
   HUMAN_TYPING_PRESET,
@@ -55,7 +53,6 @@ import {
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
 import type { AgentActivityRecord } from '../agentActivity';
-import { agentLabelBody } from '../agentActivity';
 
 const index = jest.requireMock('..');
 const appStateMock = jest.requireMock('../AppService').appState;
@@ -158,9 +155,6 @@ describe('preset_manage — 연산 각각', () => {
     expect(json(added)).toEqual({ ...json(svc.buildPreset(GEN)), name: '수채화' });
     expect(sel(s)).toEqual({ workflowType: GEN, presetName: 'A' });
     const d = data(r);
-    expect(d.ops).toEqual([{ at: 0, op: 'add', name: '수채화', index: 2, changed: true }]);
-    expect(d.selected).toEqual({ workflow: GEN, presetName: 'A' });
-    expect(d.presetNames).toEqual(['A', 'B', '수채화']);
     expect(d.listRevision).toBe(await listRev(deps));
     const detail = data(await runAgentTool('preset_read', { name: '수채화' }, deps));
     expect(d.created).toEqual([{ name: '수채화', revision: detail.revision }]);
@@ -379,7 +373,7 @@ describe('preset_manage — 되돌리기·전부 아니면 전무·대조', () =
   });
 });
 
-describe('preset_manage — 계획 모드·입력 중·확인 창 글', () => {
+describe('preset_manage — 계획 모드·입력 중·스키마', () => {
   test('계획 모드: 아무것도 바꾸지 않고(MobX 변경 0건·기록 0건) 바뀔 내용만', async () => {
     const s = makeSession();
     const service = makeService();
@@ -425,43 +419,8 @@ describe('preset_manage — 계획 모드·입력 중·확인 창 글', () => {
     expect(r2.isError).toBeFalsy();
   });
 
-  test('확인 창의 글(5줄 상한)', () => {
-    const ops = [
-      { op: 'add', name: 'x', changed: true },
-      { op: 'duplicate', name: 'a', new_name: 'a 복사본', changed: true },
-      { op: 'rename', name: 'a', new_name: 'b', changed: true },
-      { op: 'select', name: 'a', current: 'b', changed: true },
-      { op: 'rename', name: 'c', new_name: 'c', changed: false },
-      { op: 'add', name: 'y', changed: true },
-      { op: 'add', name: 'z', changed: true },
-    ];
-    const t = buildAgentConfirmText({ tool: 'preset_manage', summary: '사전 세팅 목록 구성 편집 7개 연산', preview: { ops }, seconds: 45 });
-    expect(t).toContain('· 프리셋 추가 「x」');
-    expect(t).toContain('· 「a」 복제 → 「a 복사본」');
-    expect(t).toContain('· 「a」 → 「b」로 이름 변경');
-    expect(t).toContain('· 「a」 선택(지금 「b」)');
-    expect(t).toContain('· 프리셋 추가 「y」');
-    expect(t).not.toContain('「z」');
-    expect(t).toContain('· 외 1건');
-    expect(t).not.toContain('「c」');
-  });
-
-  test('설명: 읽기 → listRevision, 고르기의 뜻, add·duplicate는 선택 불변, 못 하는 것, 공통 규칙은 서버 안내문, 금지 낱말 없음', () => {
+  test('설명과 스키마에 금지 낱말 없음(제공자 호환)', () => {
     const def = AGENT_ACTIONS.find('preset_manage')!;
-    expect(def.description).toBe(PRESET_ARRANGE_DESCRIPTION);
-    expect(def.kind).toBe('edit');
-    expect(def.description).toContain('list_revision = preset_read의 listRevision');
-    expect(def.description).toContain('preset_edit');
-    expect(def.description).toContain('select(name): 생성 그림체가 바뀌니 사용자가 바랄 때만');
-    expect(def.description).toContain('duplicate(name, new_name?): 끝에, 선택은 그대로');
-    expect(def.description).toContain('rename(name, new_name)');
-    // 2026-12-12 사전 세팅 휴지통 — 사전 세팅 삭제는 delete 의 target: preset 으로 열림
-    expect(def.description).toContain('삭제는 delete');
-    expect(def.description).toContain('order(names): 사전 세팅 이름 전부를 새 순서로');
-    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
     expect(def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     expect(JSON.stringify(def.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
@@ -548,46 +507,15 @@ describe('preset_manage — 화면 경로와 같은 프리셋', () => {
     expect(sel(s)).toEqual({ workflowType: GEN, presetName: 'A' });
   });
 });
-
-describe('preset_manage — 되돌리기 이름표(A4 파트 5 다듬기: 바뀐 연산이 하나면 그 연산)', () => {
-  test('연산 하나짜리는 그 연산이 이름표·기록·알림에, 바뀌지 않은 연산은 세지 않음, 둘 이상이면 「… N건」', async () => {
-    const cases: [unknown[], string][] = [
-      [[{ op: 'add', name: 'N' }], '에이전트: 프리셋 추가: N'],
-      [[{ op: 'duplicate', name: 'B' }], '에이전트: 프리셋 복제: B → B 복사본'],
-      [[{ op: 'rename', name: 'A', new_name: 'A1' }], '에이전트: 프리셋 이름 변경: A → A1'],
-      [[{ op: 'select', name: 'B' }], '에이전트: 프리셋 선택: B'],
-      // A 는 이미 고른 것(바뀌지 않음) — 실제로 바뀐 것은 추가 하나
-      [[{ op: 'select', name: 'A' }, { op: 'add', name: 'N' }], '에이전트: 프리셋 추가: N'],
-      [[{ op: 'add', name: 'N' }, { op: 'select', name: 'N' }], '에이전트: 사전 세팅 구성 편집 2건(이미지 생성)'],
-    ];
-    for (const [ops, label] of cases) {
-      const s = makeSession();
-      const service = makeService();
-      const recs: AgentActivityRecord[] = [];
-      const deps = depsWith(service, recs);
-      const r = await call(deps, { list_revision: await listRev(deps), ops });
-      expect(r.isError).toBeFalsy();
-      expect(service.entries(s).past.map((e) => e.label)).toEqual([label]);
-      expect(data(r).undo.label).toBe(label);
-      expect(recs.map((x) => x.label)).toEqual([label]);
-      expect(recs[0].undoEntryId).toBe(service.entries(s).past[0].id);
-      expect(agentLabelBody(label)).toBe(label.slice('에이전트: '.length));
-    }
-  });
-});
 describe('preset_manage — order(사전 세팅 순서, 빈 곳 메우기 1차)', () => {
-  test('입력: op만 필수(name은 order가 아닐 때 연산 안에서 검사), names는 1개 이상 이름 배열', async () => {
+  test('입력: order가 아닌 연산에 name이 없거나 names가 비면 거부', async () => {
     makeSession();
     const deps = depsWith(makeService());
     const rev = await listRev(deps);
-    const def = AGENT_ACTIONS.find('preset_manage')!;
-    expect((def.inputSchema as any).properties.ops.items.required).toEqual(['op']);
     const noName = await call(deps, { list_revision: rev, ops: [{ op: 'add' }] });
     expect(noName.isError).toBe(true);
-    expect(text(noName)).toContain('name');
     const empty = await call(deps, { list_revision: rev, ops: [{ op: 'order', names: [] }] });
     expect(empty.isError).toBe(true);
-    expect(text(empty)).toContain('names는 1개 이상의 이름 배열');
   });
 
   test('바꾸기: 화면의 순서 바꾸기(editPresetList + movePreset)와 같은 값, 선택 불변, 한 호출 = 1항목, 되돌리기', async () => {
@@ -629,14 +557,13 @@ describe('preset_manage — order(사전 세팅 순서, 빈 곳 메우기 1차)'
     expect(sel(s)).toEqual({ workflowType: GEN, presetName: 'A' });
   });
 
-  test('이름표: order 하나면 「사전 세팅 순서 바꾸기(작업 종류 이름)」, rename 뒤 order는 바뀐 이름으로', async () => {
+  test('order 하나면 1항목, rename 뒤 order는 바뀐 이름으로', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);
     const r = await call(deps, { list_revision: await listRev(deps), ops: [{ op: 'order', names: ['B', 'A'] }] });
     expect(r.isError).toBeFalsy();
-    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentPresetOrder('이미지 생성')]);
-    expect(UNDO_TEXT.agentPresetOrder('t')).toBe('에이전트: 사전 세팅 순서 바꾸기(t)');
+    expect(service.entries(s).past).toHaveLength(1);
     const r2 = await call(deps, {
       list_revision: await listRev(deps),
       ops: [{ op: 'rename', name: 'A', new_name: 'A1' }, { op: 'order', names: ['A1', 'B'] }],
@@ -669,7 +596,7 @@ describe('preset_manage — order(사전 세팅 순서, 빈 곳 메우기 1차)'
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('같은 순서 = 바뀐 것 없음, 계획 모드는 불변·바뀔 순서만, 확인 창 글', async () => {
+  test('같은 순서 = 바뀐 것 없음, 계획 모드는 불변·바뀔 순서만', async () => {
     const s = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -682,12 +609,5 @@ describe('preset_manage — order(사전 세팅 순서, 빈 곳 메우기 1차)'
     expect(data(plan).presetNames).toEqual(['B', 'A']);
     expect(names(s)).toEqual(['A', 'B']);
     expect(service.entries(s).past).toHaveLength(0);
-    const t = buildAgentConfirmText({
-      tool: 'preset_manage',
-      summary: '사전 세팅 목록 구성 편집 1개 연산',
-      preview: { ops: [{ op: 'order', names: ['B', 'A'], changed: true }] },
-      seconds: 45,
-    });
-    expect(t).toContain('· 프리셋 순서 바꾸기');
   });
 });

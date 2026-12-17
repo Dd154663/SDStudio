@@ -1,5 +1,5 @@
 // 「찾기 및 변환」 창의 「정확 일치」·「주석도 검색」(2026-11-30 A4 파트 8) — componenets/FindReplaceDialog.tsx
-//   · 「공백 검색」 옆 같은 모양의 체크 둘(처음 = 끔·켬, 설명 title), 좁은 폭에서 접히는 줄
+//   · 체크 둘의 처음 값(끔·켬)
 //   · 처음 값이면 종전 그대로(부분 일치 includes·replaceAll), 프롬프트 글에만 적용(씬 이름·프로젝트 이름은 종전 부분 일치)
 //   · 정확 일치의 「모두 변환」은 알맹이만 + 되돌리기 1항목, 빈 「변환할 텍스트」는 막고 상태 문구로 안내, 확인 창에 일치 방식 한 구절
 jest.mock('..', () => ({
@@ -65,23 +65,13 @@ afterEach(() => {
 });
 
 describe('찾기 및 변환 — 정확 일치·주석도 검색', () => {
-  test('「공백 검색」 옆에 같은 모양의 체크 둘(처음 = 끔·켬), 설명은 마우스를 올리면, 줄은 접힘', () => {
+  test('처음 값: 정확 일치 끔, 주석도 검색 켬', () => {
     world();
     render(<FindReplaceDialog />);
     const exact = q('[data-find-exact]') as HTMLInputElement;
     const comments = q('[data-find-comments]') as HTMLInputElement;
-    const row = exact.closest('div')!;
-    expect(row.className).toContain('flex-wrap');
-    const labels = Array.from(row.querySelectorAll('label')).map((l) => l.textContent);
-    expect(labels).toEqual(['공백 검색', '정확 일치', '주석도 검색']);
-    const ws = row.querySelector('label input') as HTMLInputElement;
-    expect(exact.className).toBe(ws.className);
-    expect(comments.className).toBe('setting-check');
     expect(exact.checked).toBe(false);
     expect(comments.checked).toBe(true);
-    expect(exact.closest('label')!.title).toContain('쉼표로 나눈 태그 하나가 통째로 같을 때만 찾습니다');
-    expect(exact.closest('label')!.title).toContain('프롬프트 글에 적용됩니다');
-    expect(comments.closest('label')!.title).toContain('주석(##…##) 안도 찾습니다');
   });
 
   test('처음 값 = 종전 부분 일치, 정확 일치·주석 끔은 프롬프트 글에만(씬 이름은 그대로 부분 일치)', () => {

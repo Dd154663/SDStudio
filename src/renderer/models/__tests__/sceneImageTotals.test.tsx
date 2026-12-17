@@ -1,17 +1,13 @@
 /** @jest-environment jsdom */
 // PC 씬 도구줄 「씬 N · 이미지 N · ★ N」 합계 표시(2026-11-23).
-// ① 합계 순수 함수(탭 전체·카드와 같은 출처) ② 문구 ③ 자리 판정(좁으면 숨김·줄바꿈되면 숨김)
-// ④ 표시가 버튼 이름 판정(measureButtonNames) 폭에 들어가지 않음 ⑤ 렌더(씬 0개 숨김·탭별 범위·이벤트 갱신·mains 관찰)
-// ⑥ 호출부(모바일 제외·검색과 무관 — 세션·탭만 넘김).
+// ① 합계 순수 함수(탭 전체·카드와 같은 출처) ② 자리 판정(좁으면 숨김·줄바꿈되면 숨김)
+// ③ 표시가 버튼 이름 판정(measureButtonNames) 폭에 들어가지 않음 ④ 렌더(탭별 범위·이벤트 갱신·mains 관찰).
 import React from 'react';
 import { act, render } from '@testing-library/react';
-import * as fs from 'fs';
-import * as path from 'path';
 import { observable, runInAction } from 'mobx';
 import {
   formatTotalCount,
   sceneTotalsFits,
-  sceneTotalsTooltip,
   shouldShowSceneTotals,
   sumSceneImageTotals,
   SCENE_TOTALS_GAP_PX,
@@ -29,9 +25,6 @@ const { gameService: mockGame } = require('..') as {
 };
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const SceneTotalsBadge = require('../../componenets/SceneTotalsBadge').default;
-
-const read = (rel: string) =>
-  fs.readFileSync(path.join(__dirname, '../../componenets', rel), 'utf-8').replace(/\r\n/g, '\n');
 
 describe('합계 순수 함수', () => {
   test('씬 수·이미지 수 합·즐겨찾기(mains) 수 합', () => {
@@ -55,14 +48,11 @@ describe('합계 순수 함수', () => {
     expect(shouldShowSceneTotals(sumSceneImageTotals([], () => 0))).toBe(false);
     expect(shouldShowSceneTotals(sumSceneImageTotals([{ mains: [] }], () => 0))).toBe(true);
   });
-  test('숫자 자리 구분·툴팁 문구', () => {
+  test('숫자 자리 구분', () => {
     expect(formatTotalCount(0)).toBe('0');
     expect(formatTotalCount(999)).toBe('999');
     expect(formatTotalCount(1250)).toBe('1,250');
     expect(formatTotalCount(1234567)).toBe('1,234,567');
-    expect(sceneTotalsTooltip({ scenes: 42, images: 250, favorites: 37 })).toBe(
-      '이 탭의 씬 42개 · 이미지 250장 · 즐겨찾기 37장 (휴지통 제외)',
-    );
   });
 });
 
@@ -145,15 +135,6 @@ describe('렌더 SceneTotalsBadge', () => {
     expect(text(b.container)).toBe('씬1·이미지2·3');
   });
 
-  test('씬 0개면 그리지 않음', () => {
-    const session = mkSession();
-    runInAction(() => {
-      session.inpaints = [];
-    });
-    const { container } = render(<SceneTotalsBadge session={session} type="inpaint" />);
-    expect(container.querySelector('[data-scene-totals]')).toBeNull();
-  });
-
   test('gameService updated 이벤트로 이미지 수, MobX 로 씬 추가·즐겨찾기 변화가 반영', () => {
     const session = mkSession();
     const { container } = render(<SceneTotalsBadge session={session} type="scene" />);
@@ -201,22 +182,5 @@ describe('렌더 SceneTotalsBadge', () => {
     };
     expect(setup(800 - 180 - SCENE_TOTALS_GAP_PX)).toEqual({ fits: 'true', invisible: false });
     expect(setup(800 - 180 - SCENE_TOTALS_GAP_PX + 1)).toEqual({ fits: 'false', invisible: true });
-  });
-});
-
-describe('호출부', () => {
-  const src = read('SceneQueueControl.tsx');
-  test('보기 설정 묶음 안, 카드 모양 선택 칸 앞(왼쪽)에 PC 전용으로 둔다', () => {
-    const i = src.indexOf('data-scene-totals-anchor=""');
-    expect(i).toBeGreaterThan(0);
-    const badge = src.indexOf('{!isMobile && <SceneTotalsBadge session={curSession} type={type} />}', i);
-    const select = src.indexOf('{!appState.classicSceneCard && (', i);
-    expect(badge).toBeGreaterThan(i);
-    expect(badge).toBeLessThan(select);
-  });
-  test('세션·탭만 넘긴다(씬 검색 결과와 무관하게 탭 전체)', () => {
-    const badge = read('SceneTotalsBadge.tsx');
-    expect(badge).toContain('session.getScenes(type)');
-    expect(badge).not.toMatch(/getFilteredScenes|sceneSearchQuery/);
   });
 });

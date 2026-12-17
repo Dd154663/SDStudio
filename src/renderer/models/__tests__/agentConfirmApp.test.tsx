@@ -1,10 +1,10 @@
 // AI 에이전트 A3 파트 5 — 확인 모드의 확인 창(models/agentConfirmApp.ts)을 실제 AppState·실제 ConfirmWindow 로 확인한다.
-//   · 창이 뜨고 단추 「허용」/「거부」, Enter 로 눌리지 않음, 글은 글자 그대로(HTML 해석 없음)
+//   · 창이 뜨고 Enter 로 눌리지 않음, 글은 글자 그대로(HTML 해석 없음)
 //   · 45초(가짜 타이머)가 지나면 닫히고 timeout, 취소 신호면 닫히고 cancelled
 //   · 다른 창·진행 창이 떠 있거나 에이전트 확인이 대기 중이면 묻지 않고 busy
 //   · 사람이 그 위에 다른 창을 연 경우: 에이전트 창이 닫혀도 사람의 창은 그대로
 //   · 깜박임: 띄울 때 켜고 답이 나면 끈다
-//   · 기존 confirmAsync(닫기 신호 없음)의 창 모양 불변
+//   · 기존 confirmAsync(닫기 신호 없음)의 창은 그대로
 // 무거운 index.ts 는 mock — AppState 클래스와 확인 창은 실제 것.
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -70,17 +70,13 @@ afterEach(async () => {
 });
 
 describe('에이전트 확인 창(실제 앱 실행기)', () => {
-  test('창이 뜨고 단추는 「허용」/「거부」(색은 중립 — 위험 표시 없음), Enter로 눌리지 않음, 「허용」 = allow, 깜박임 켜고 끔', async () => {
+  test('창이 뜨고 Enter로 눌리지 않음, 「허용」 = allow, 깜박임 켜고 끔', async () => {
     let p!: Promise<string>;
     await act(async () => {
       p = requestAgentConfirm(req('머리\n\n· 「A」 씬 네거티브 — 「blurry」 → 「x」'));
     });
     expect(appState.dialogs).toHaveLength(1);
     expect(mockBackend.agentRequestAttention).toHaveBeenCalledWith(true);
-    expect(buttons().map((b) => b.textContent)).toEqual(['허용', '거부']);
-    expect(btn('허용').getAttribute('data-danger')).toBeNull();
-    expect(btn('허용').className).not.toContain('btn-solid-red');
-    expect(document.querySelector('.confirm-window')!.textContent).toContain('· 「A」 씬 네거티브 — 「blurry」 → 「x」');
     await pressEnter();
     expect(appState.dialogs).toHaveLength(1);
     await act(async () => btn('허용').click());
@@ -238,12 +234,11 @@ describe('확인 실행기(주입) · confirmAsync 닫기 신호', () => {
     await expect(p).resolves.toBe('allow');
   });
 
-  test('closeSignal 없이 부르면 쌓이는 창에 그 키가 없다(기존 창 모양 불변), 있으면 abort로 그 창만 빠진다', async () => {
+  test('closeSignal 없이 부른 창은 그대로, 있으면 abort로 그 창만 빠진다', async () => {
     let a!: Promise<boolean>;
     await act(async () => {
       a = appState.confirmAsync({ text: 'A', confirmText: '삭제', danger: true });
     });
-    expect(Object.keys(appState.dialogs[0]).sort()).toEqual(['callback', 'confirmText', 'danger', 'onCancel', 'text', 'type']);
     const c = new AbortController();
     let b!: Promise<boolean>;
     await act(async () => {

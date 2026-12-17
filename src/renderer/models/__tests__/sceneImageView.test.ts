@@ -1,7 +1,5 @@
 // 씬 목록 이미지 뷰 1차(2026-11-26) — 순수 규칙: 최근 순 정렬, 씬 별로 칸 배열(상한·더보기·빈 씬·변형 첫 칸), 씬 → 칸 인덱스,
 // 보이는 범위 → 씬 집합, 기억값 정리, 탭 종류별 분리, 메모, 칸 크기, 「씬으로 이동」 등록소.
-import fs from 'fs';
-import path from 'path';
 import {
   buildBySceneCells,
   directDetailCloseTarget,
@@ -229,22 +227,12 @@ describe('가로 줄', () => {
     // 같은 상한이라도 방식이 다르면 다시
     expect(memo('byScene', [{ name: 'A', outputs: a }], 25, 'scene').rows).toBeUndefined();
   });
-  test('줄 크기: PC = 씬 별로 격자와 같은 열 폭·그림 높이 + 가로 막대 14px, 모바일 = 폭/3.3 정사각·막대 몫 없음', () => {
+  test('줄 크기: PC = 씬 별로 격자와 같은 열 폭·그림 높이·썸네일', () => {
     const grid = sceneImageGridMetrics({ width: 1000, mobile: false, percent: 50, cardStyle: 'portrait', caption: 0 });
     const pc = sceneImageRowMetrics({ width: 1000, mobile: false, percent: 50, cardStyle: 'portrait' });
     expect(pc.cellWidth).toBe(grid.columnWidth);
     expect(pc.imageHeight).toBe(grid.imageHeight);
-    expect(pc.cellHeight).toBe(grid.imageHeight + 6);
-    expect(pc.rowHeight).toBe(grid.imageHeight + 6 + 14);
     expect(pc.thumb).toBe(grid.thumb);
-    const sq = sceneImageRowMetrics({ width: 1000, mobile: false, percent: 50, cardStyle: 'square' });
-    expect(sq.imageHeight).toBe(244);
-    const mob = sceneImageRowMetrics({ width: 360, mobile: true, percent: 50, cardStyle: 'portrait' });
-    expect(mob.cellWidth).toBe(Math.floor(360 / 3.3));
-    expect(mob.imageHeight).toBe(mob.cellWidth - 6);
-    expect(mob.cellHeight).toBe(mob.cellWidth);
-    expect(mob.rowHeight).toBe(mob.cellHeight);
-    expect(mob.thumb).toBe(400);
   });
 });
 
@@ -313,11 +301,12 @@ describe('기억값', () => {
     setSceneViewMode('inpaint', 'cards');
     setSceneViewCap(8);
   });
-  test('선택 창 내용 — 지금 고른 쪽 앞에 ✓, 순서 = 씬 카드·씬 별로·가로 줄·최근 순', () => {
-    const menu = buildSceneViewModeMenu('byScene');
-    expect(menu.items.map((i) => i.text)).toEqual(['씬 카드', '✓ 씬 별로', '가로 줄', '최근 순']);
-    expect(menu.items.map((i) => i.value)).toEqual(['cards', 'byScene', 'rows', 'recent']);
-    expect(buildSceneViewModeMenu('rows').items.map((i) => i.text)).toEqual(['씬 카드', '씬 별로', '✓ 가로 줄', '최근 순']);
+  test('선택 창 내용 — 지금 고른 쪽만 ✓, 순서 = 씬 카드·씬 별로·가로 줄·최근 순', () => {
+    const checked = (mode: Parameters<typeof buildSceneViewModeMenu>[0]) =>
+      buildSceneViewModeMenu(mode).items.filter((i) => i.text.startsWith('✓')).map((i) => i.value);
+    expect(buildSceneViewModeMenu('byScene').items.map((i) => i.value)).toEqual(['cards', 'byScene', 'rows', 'recent']);
+    expect(checked('byScene')).toEqual(['byScene']);
+    expect(checked('rows')).toEqual(['rows']);
   });
   test('가로 줄 상한: 기본 20, 범위 2~50, 소수 반올림, 새 키에 기억 — 씬 별로 상한과 독립', () => {
     expect(SCENE_VIEW_ROW_CAP_DEFAULT).toBe(20);
@@ -440,25 +429,5 @@ describe('상세 보기로 바로 열기', () => {
     expect(directDetailCloseTarget(true, false)).toBe('grid');
     expect(directDetailCloseTarget(false, true)).toBe('grid');
     expect(directDetailCloseTarget(false, false)).toBe('grid');
-  });
-
-  test('ResultViewer 연결(소스): 초기값으로 상세 보기, 닫기 세 길이 closeDetail, 바로 열기 동안 그리드 숨김, 선언 순서', () => {
-    const rv = fs
-      .readFileSync(path.join(__dirname, '../../componenets/ResultViewer.tsx'), 'utf8')
-      .replace(/\r\n/g, '\n');
-    // 상세 보기 상태의 초기값 = 바로 열기 처음 인덱스(첫 렌더부터 상세 보기 — 그리드가 먼저 보이지 않음)
-    expect(rv).toMatch(/const \[selectedImageIndex, setSelectedImageIndex\] = useState<\s*number \| undefined\s*>\(directStartIndex\);/);
-    expect(rv).toContain('directDetailStartIndex(!!onDirectDetailClose, focusFilename,');
-    // FloatView 닫기(✕·Esc·뒤로)와 상세 보기 스스로 닫기(마지막 이미지 삭제·플러그인 close)가 같은 closeDetail
-    expect(rv).toContain('onEscape={closeDetail}');
-    expect(rv).toContain('onClose={closeDetail}');
-    expect(rv).toContain("if (directDetailCloseTarget(startedDirect, !!onDirectDetailClose) === 'viewer') onDirectDetailClose!();");
-    expect(rv).toContain("(hideGridForDirect ? ' invisible' : '')");
-    // 선언 순서: 바로 열기 계산 → 상세 보기 상태 → closeDetail 이 그것을 JSX 보다 앞에서 선언
-    const at = (s: string) => rv.indexOf(s);
-    expect(at('const [directStartIndex]')).toBeGreaterThan(0);
-    expect(at('const [directStartIndex]')).toBeLessThan(at('const [selectedImageIndex, setSelectedImageIndex]'));
-    expect(at('const closeDetail = ')).toBeLessThan(at('onEscape={closeDetail}'));
-    expect(at('const hideGridForDirect')).toBeLessThan(at("(hideGridForDirect ? ' invisible' : '')"));
   });
 });

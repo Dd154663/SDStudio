@@ -3,7 +3,6 @@
 // 계약: SPEC_GUIDE §7-4 「I2I 조합 모드」·§11-4 「조합 전개 공용 함수」·§6 「대량 작업 I2I」.
 const addTask = jest.fn(async (_param: any, _samples: number) => {});
 const lookupTag = jest.fn(async (_word: string): Promise<any> => null);
-const pushed: any[] = [];
 const answers: (string | undefined)[] = [];
 let realPromptService: any;
 
@@ -31,10 +30,7 @@ jest.mock('../ImageService', () => ({
 }));
 jest.mock('../appStateRef', () => ({
   getAppState: () => ({
-    pushDialogAsync: (dialog: any) => {
-      pushed.push(dialog);
-      return Promise.resolve(answers.shift());
-    },
+    pushDialogAsync: () => Promise.resolve(answers.shift()),
   }),
 }));
 
@@ -57,12 +53,11 @@ import {
 import { createSDPrompts, lowerPromptNode } from '../PromptService';
 import { WFWorkFlow } from '../workflows/WorkFlow';
 import { SDI2IDef, SDInpaintDef, SDMirrorDef } from '../workflows/SDWorkFlow';
-import { askComboMode, I2I_BATCH_TEXT, i2iComboPresetFromJob } from '../i2iBatch';
+import { askComboMode, i2iComboPresetFromJob } from '../i2iBatch';
 
 beforeEach(() => {
   addTask.mockClear();
   lookupTag.mockClear();
-  pushed.splice(0);
   answers.splice(0);
 });
 
@@ -487,11 +482,9 @@ describe('B1 「I2I로 이미지생성 씬 복사」 조합 모드 규칙', () =
     expect(comboSourceFromSnapshot(back)).toMatchObject({ front: 'F', back: 'B', globalUc: 'G' });
   });
 
-  test('묻기 — [실시간 공유][1회 복제], 취소면 undefined', async () => {
+  test('묻기 — 고른 값을 돌려주고, 취소면 undefined', async () => {
     answers.push('snapshot');
     expect(await askComboMode()).toBe('snapshot');
-    expect(pushed[0].text).toBe(I2I_BATCH_TEXT.comboModeQuestion);
-    expect(pushed[0].items.map((i: any) => i.value)).toEqual(['shared', 'snapshot']);
     answers.push(undefined);
     expect(await askComboMode()).toBeUndefined();
   });

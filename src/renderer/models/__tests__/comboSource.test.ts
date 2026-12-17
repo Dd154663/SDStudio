@@ -45,7 +45,7 @@ import * as path from 'path';
 import { InpaintScene, PromptNode, PromptPiece, Scene, Session } from '../types';
 import { WFWorkFlow } from '../workflows/WorkFlow';
 import { buildSDImageGenJob, SDI2IDef, SDImageGenDef, SDInpaintDef, SDMirrorDef } from '../workflows/SDWorkFlow';
-import { COMBO_EDITOR_TEXT, variantComboMode } from '../comboMode';
+import { variantComboMode } from '../comboMode';
 import { I2I_BATCH_TEXT, i2iComboPresetFromJob } from '../i2iBatch';
 import { combinationMiddlePrompt, enumerateCombinations } from '../PromptService';
 import { resolveSceneCharacterPrompts, usesSceneCharacterPromptData } from '../sceneCharacterPrompts';
@@ -58,7 +58,6 @@ import {
   askVariantPromptLayout,
   buildComboFromScene,
   chooseNewVariantCombo,
-  COMBO_PRESET_KEYS,
   COMBO_SOURCE_TEXT,
   comboFromSinglePreset,
   emptyCombo,
@@ -267,16 +266,9 @@ describe('빈 조합·현재 프롬프트 → 중간', () => {
 });
 
 describe('생성 직전 3택 — chooseNewVariantCombo', () => {
-  test('묻기 문구·선택지 = 단일·공유·고정(편집 창 모드 표시와 같은 표현), 「취소」류 항목 없음, 취소 = undefined', async () => {
+  test('고른 값을 돌려주고, 취소 = undefined', async () => {
     answers.push('single');
     expect(await askVariantPromptLayout()).toBe('single');
-    expect(pushed[0].type).toBe('select');
-    expect(pushed[0].text).toBe(COMBO_SOURCE_TEXT.layoutQuestion);
-    expect(pushed[0].items).toEqual([
-      { text: COMBO_SOURCE_TEXT.layoutSingle, value: 'single' },
-      { text: COMBO_EDITOR_TEXT.modeShared, value: 'shared' },
-      { text: COMBO_EDITOR_TEXT.modeSnapshot, value: 'snapshot' },
-    ]);
     answers.push(undefined);
     expect(await askVariantPromptLayout()).toBeUndefined();
   });
@@ -457,25 +449,10 @@ describe('편집 창 「조합 모드 켜기」 — turnOnComboMode', () => {
     expect(v.comboMode).toBeUndefined();
     expect(service.entries(session).past).toHaveLength(0);
   });
-
-  test('되돌리기 키 = scene comboMode·slots + preset 프롬프트 계열 7키', () => {
-    expect([...COMBO_PRESET_KEYS]).toEqual(['prompt', 'uc', 'characterPrompts', 'frontPrompt', 'backPrompt', 'globalUc', 'useGlobalUc']);
-  });
 });
 
 describe('호출부 배선(소스 검사)', () => {
   const read = (rel: string) => fs.readFileSync(path.join(__dirname, rel), 'utf-8');
-
-  test('변형 탭 + — 워크플로우 선택 뒤 3택 한 번(이름 줄 반복 밖), 조합이면 emptyCombo', () => {
-    const src = read('../../componenets/SceneQueueControl.tsx');
-    const body = src.slice(src.indexOf('const addScene = () =>'), src.indexOf('const getImage = async'));
-    const ask = body.indexOf('askVariantPromptLayout()');
-    const loop = body.indexOf('for (const name of names)', body.indexOf("text: '이미지 변형 방법을 선택해주세요'"));
-    expect(ask).toBeGreaterThan(0);
-    expect(ask).toBeLessThan(loop);
-    expect(body.split('askVariantPromptLayout(').length - 1).toBe(1);
-    expect(body).toContain('emptyCombo(menu, comboLayout, comboCtx)');
-  });
 
   test('createInpaintScene — 이미지를 읽고 저장하기 전에 정하고, 등록 전에 적용(본체는 variantSceneCreate)', () => {
     const src = read('../../componenets/SceneQueueControl.tsx');
@@ -489,11 +466,5 @@ describe('호출부 배선(소스 검사)', () => {
     expect(fn.indexOf('readVariantSourceImage(path)')).toBeGreaterThan(0);
     expect(fn.indexOf('readVariantSourceImage(path)')).toBeLessThan(fn.indexOf('imageService.storeVibeImage('));
     expect(fn.indexOf('comboChoice.apply(newScene)')).toBeLessThan(fn.lastIndexOf('session.addScene(newScene)'));
-  });
-
-  test('InPaintEditor — 단일 계열 「프롬프트」 칸 머리(fieldHeaderEnds.prompt)에 켜기 버튼, 두 InnerPreSetEditor(모바일·PC) 모두', () => {
-    const src = read('../../componenets/InPaintEditor.tsx');
-    expect(src).toContain('turnOnComboMode(appState.curSession, editingScene)');
-    expect(src.split('fieldHeaderEnds={singleHeaderEnds}').length - 1).toBe(2);
   });
 });

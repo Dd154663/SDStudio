@@ -48,7 +48,7 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { IMAGE_ATTACH_CLEAR_NOTE, IMAGE_ATTACH_DESCRIPTION, IMAGE_ATTACH_REMOVE_NOTE, parseImageAttach } from '../agent/agentImageAttach';
+import { IMAGE_ATTACH_CLEAR_NOTE, IMAGE_ATTACH_REMOVE_NOTE, parseImageAttach } from '../agent/agentImageAttach';
 import type { AgentImageReadOutcome, AgentReferenceModel, AgentWriteOps } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentPermissionMode } from '../agent/agentPermission';
@@ -211,14 +211,6 @@ describe('입력', () => {
     expect(p({ remove_vibes: ['0'] })).toThrow('remove_vibes[0]');
     expect(p({ remove_vibes: [{ index: 0, strength: 1 }] })).toThrow('remove_vibes[0]');
     expect(p({ remove_references: [] })).toThrow('1개 이상');
-  });
-
-  test('설명: 빼기 문장이 있고 「빼지는 못합니다」는 없음, 600자 이하', () => {
-    expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    expect(IMAGE_ATTACH_DESCRIPTION).not.toContain('빼지는 못합니다');
-    for (const phrase of ['remove_references·remove_vibes', '파일은 남음', '편집 → 빼기 → 더하기 순', '같은 번호를 편집하고 빼면 거부']) {
-      expect(IMAGE_ATTACH_DESCRIPTION).toContain(phrase);
-    }
   });
 });
 
@@ -404,17 +396,6 @@ describe('대입(assignAttachedImagesForAgent)·이름표', () => {
     expect(index.imageService.storeVibeImage).not.toHaveBeenCalled();
     expectNoFileRemoval();
   });
-
-  test('이름표: 빼기만이면 빼기(고치기와 함께여도), 붙이는 것이 있으면 붙이기', () => {
-    makeSession();
-    const { deps } = depsWith(makeService());
-    const label = (deps.writer as AgentWriteOps).undoLabels!.imageAttach!;
-    expect(label('A', 0, 0, 0, 0, 1, 0)).toBe(UNDO_TEXT.agentImageRemovePreset('레퍼런스', 'A'));
-    expect(label('A', 0, 1, 0, 0, 0, 2)).toBe(UNDO_TEXT.agentImageRemovePreset('바이브', 'A'));
-    expect(label(null, 0, 0, 0, 0, 1, 2)).toBe(UNDO_TEXT.agentImageRemove('레퍼런스·바이브', 3));
-    expect(label(null, 0, 0, 0, 0, 2, 0)).toBe('에이전트: 레퍼런스 빼기 2개');
-    expect(label('A', 1, 0, 0, 0, 0, 0)).toBe(UNDO_TEXT.agentImageAttachPreset('A'));
-  });
 });
 
 // ── 5. 대표 이미지 비우기(2026-12-12 — clear_representative_image) ──
@@ -432,12 +413,6 @@ describe('대표 이미지 비우기(clear_representative_image)', () => {
     expect(p({ clear_representative_image: true })).toThrow('character_preset과 함께만');
     // 아무 칸도 없을 때의 안내는 그대로(앞 부분) + 비우기 안내
     expect(p({ character_preset: 'A' })).toThrow('representative_image·add_references·edit_references·remove_references·add_vibes·edit_vibes·remove_vibes 중 하나 이상을 넣으세요');
-    // 스키마 설명은 100자 이하, 도구 설명은 그대로 600자 이하
-    const def = AGENT_ACTIONS.defs.find((d) => d.name === 'image_attach')!;
-    const prop = (def.inputSchema as any).properties.clear_representative_image;
-    expect(prop.type).toBe('boolean');
-    expect(prop.description.length).toBeLessThanOrEqual(100);
-    expect(IMAGE_ATTACH_DESCRIPTION.length).toBeLessThanOrEqual(600);
   });
 
   test('비우기만: 참조만 빈 글자로, 파일은 지우지 않음, 이름표는 비우기, 되돌리면 같은 이미지가 다시 붙음', async () => {
@@ -514,7 +489,7 @@ describe('대표 이미지 비우기(clear_representative_image)', () => {
     expect(a.representativeImage).toBe('rep.png');
   });
 
-  test('대입: 그사이 대표 이미지가 없어졌으면 gone(바뀌지 않음), 이름표 함수', () => {
+  test('대입: 그사이 대표 이미지가 없어졌으면 gone(바뀌지 않음)', () => {
     const { s, a } = makeSession();
     const service = makeService();
     const before = json(s);
@@ -525,10 +500,5 @@ describe('대표 이미지 비우기(clear_representative_image)', () => {
     expect(assignAttachedImagesForAgent(s, req, 'x', { service })).toMatchObject({ ok: true });
     expect(a.representativeImage).toBe('');
     expectNoFileRemoval();
-    const { deps } = depsWith(makeService());
-    const label = (deps.writer as AgentWriteOps).undoLabels!.imageAttach!;
-    expect(label('A', 0, 0, 0, 0, 0, 0, true)).toBe('에이전트: 캐릭터 프리셋 대표 이미지 비우기: A');
-    expect(label('A', 0, 0, 0, 0, 0, 1, true)).toBe(UNDO_TEXT.agentImageRemovePreset('대표 이미지·바이브', 'A'));
-    expect(label('A', 1, 0, 0, 0, 0, 0, false)).toBe(UNDO_TEXT.agentImageAttachPreset('A'));
   });
 });

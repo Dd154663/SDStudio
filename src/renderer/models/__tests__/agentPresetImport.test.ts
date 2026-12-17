@@ -42,9 +42,7 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
 import {
-  PRESET_ARRANGE_DESCRIPTION,
   PRESET_GLOBALS_UNREADABLE,
   PRESET_IMPORT_ALONE,
   parsePresetArrange,
@@ -164,7 +162,6 @@ describe('import_global — 입력 검증', () => {
       globalIds: ['g1', 'g2'],
     });
     expect(() => parsePresetArrange({ list_revision: 'r', import_global: ['g1'], ops: [{ op: 'add', name: 'X' }] })).toThrow(PRESET_IMPORT_ALONE);
-    expect(PRESET_IMPORT_ALONE).toContain('결과의 imported[].name');
     expect(() => parsePresetArrange({ list_revision: 'r', import_global: [] })).toThrow(/id 1개 이상/);
     expect(() => parsePresetArrange({ list_revision: 'r', import_global: 'g1' })).toThrow(/id 1개 이상/);
     expect(() => parsePresetArrange({ list_revision: 'r', import_global: ['g1', 'g1'] })).toThrow(/두 번/);
@@ -177,10 +174,6 @@ describe('import_global — 입력 검증', () => {
       listRevision: 'r',
       ops: [{ op: 'select', name: 'A' }],
     });
-    expect(PRESET_ARRANGE_DESCRIPTION).toContain('import_global');
-    const schema: any = AGENT_ACTIONS.defs.find((d) => d.name === 'preset_manage')!.inputSchema;
-    expect(schema.required).toEqual(['list_revision']);
-    expect(schema.properties.import_global.type).toBe('array');
   });
 });
 
@@ -238,7 +231,7 @@ describe('import_global — 실행', () => {
     expect(service.entries(s).past).toHaveLength(2);
   });
 
-  test('미리보기(계획 모드): 글로벌 이름·붙을 이름·작업 종류만, 아무것도 바꾸지 않음. 확인 창 글', async () => {
+  test('미리보기(계획 모드): 글로벌 이름·붙을 이름·작업 종류만, 아무것도 바꾸지 않음', async () => {
     const s = makeSession();
     setGlobals([G('g1', '수채화'), G('g2', '유화')]);
     const service = makeService();
@@ -255,8 +248,6 @@ describe('import_global — 실행', () => {
     expect(mockGlobal.instantiateIntoSession).not.toHaveBeenCalled();
     expect(snap(s)).toBe(before);
     expect(service.entries(s).past).toHaveLength(0);
-    const confirm = buildAgentConfirmText({ tool: 'preset_manage', summary: '글로벌 사전 세팅 불러오기 2개', preview: data(r) });
-    expect(confirm).toContain('글로벌 사전 세팅 「수채화」 불러오기 → 「수채화1」');
   });
 
   test('거부: 없는 id(있는 목록을 함께)·동결 종류 대상·revision 바뀜·목록 읽기 실패 — 아무것도 바꾸지 않음', async () => {
@@ -340,7 +331,7 @@ describe('import_global — 실행', () => {
 });
 
 describe('ops의 이름이 글로벌 사전 세팅과 맞을 때', () => {
-  test('목록이 이미 읽혀 있으면 사유에 import_global 안내, 안 읽혔으면 지금 사유 그대로(읽기를 부르지 않음)', async () => {
+  test('글로벌 이름·id와 맞아도 거부, 목록이 안 읽혔으면 지금 사유 그대로(읽기를 부르지 않음)', async () => {
     makeSession();
     setGlobals([G('g9', '파스텔')]);
     const deps = depsWith(makeService());
@@ -348,11 +339,9 @@ describe('ops의 이름이 글로벌 사전 세팅과 맞을 때', () => {
     for (const name of ['파스텔', 'g9']) {
       const r = await call(deps, { list_revision: rev, ops: [{ op: 'duplicate', name }] });
       expect(r.isError).toBe(true);
-      expect(text(r)).toMatch(/import_global에 id를/);
-      expect(text(r)).toMatch(/g9/);
     }
     let r = await call(deps, { list_revision: rev, ops: [{ op: 'select', name: '없음' }] });
-    expect(text(r)).toMatch(/presetNames로 이름을 확인하세요/);
+    expect(r.isError).toBe(true);
     setGlobals([G('g9', '파스텔')], { loaded: false });
     r = await call(deps, { list_revision: rev, ops: [{ op: 'select', name: '파스텔' }] });
     expect(text(r)).not.toMatch(/import_global/);

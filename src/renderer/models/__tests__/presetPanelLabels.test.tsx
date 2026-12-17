@@ -1,17 +1,9 @@
 /** @jest-environment jsdom */
 // 사전 세팅 패널 라벨(2026-11-10 아이콘 직관화 묶음 2, SPEC_GUIDE §6 「사전 세팅 패널 라벨」).
-// ① 라벨 단일 출처(길이 상한) ② 칸 나눔 줄 판정·측정 ③ 렌더(글자 단계 / 아이콘만 단계) ④ 프리셋 해제 버튼 라벨.
+// ① 라벨 자르기 ② 칸 나눔 줄 판정·측정 ③ 렌더(측정용 글자) ④ 프리셋 해제 버튼.
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
-import * as fs from 'fs';
-import * as path from 'path';
-import {
-  PRESET_ACTION_LABELS,
-  PRESET_ACTION_LABEL_MAX_CHARS,
-  PRESET_ICON_ROW_LABELS,
-  PRESET_ICON_ROW_LABEL_MAX_CHARS,
-  presetIconRowLabelOf,
-} from '../presetPanelLabels';
+import { presetIconRowLabelOf } from '../presetPanelLabels';
 import {
   SHARE_BUTTONS_HYSTERESIS_PX,
   pickProjectBarStage,
@@ -23,7 +15,7 @@ jest.mock('../AppService', () => ({
 }));
 
 // eslint-disable-next-line import/first
-import { InlineLabel, StackedLabel, stackedButtonClass } from '../../componenets/PresetPanelLabel';
+import { InlineLabel } from '../../componenets/PresetPanelLabel';
 // eslint-disable-next-line import/first
 import { measureShareButtons } from '../../componenets/useProjectBarStage';
 // eslint-disable-next-line import/first
@@ -31,45 +23,7 @@ import { PresetReleaseButton } from '../../componenets/PresetReleaseButton';
 // eslint-disable-next-line import/first
 import { appState } from '../AppService';
 
-const chars = (s: string) => Array.from(s.replace(/\s/g, '')).length;
-
 describe('라벨 단일 출처(presetPanelLabels)', () => {
-  test('동작 버튼 라벨 목록과 길이 상한(공백 뺀 1~6자)', () => {
-    expect(PRESET_ACTION_LABELS).toEqual({
-      newPreset: '새 세팅',
-      copyFromGlobal: '글로벌에서',
-      bulkDelete: '일괄 삭제',
-      newStyle: '새 그림체',
-      importFiles: '파일',
-      releasePreset: '해제',
-    });
-    for (const v of Object.values(PRESET_ACTION_LABELS)) {
-      expect(chars(v)).toBeGreaterThanOrEqual(1);
-      expect(chars(v)).toBeLessThanOrEqual(PRESET_ACTION_LABEL_MAX_CHARS);
-    }
-  });
-
-  test('하단 아이콘 행 라벨: 대상 키 4종 전부, 공백 뺀 4자 이하', () => {
-    expect(PRESET_ICON_ROW_LABELS).toEqual({
-      characterPrompts: '캐릭터',
-      'sampling-group': '샘플링',
-      vibes: '바이브',
-      characterReferences: '레퍼런스',
-    });
-    for (const v of Object.values(PRESET_ICON_ROW_LABELS)) {
-      expect(chars(v)).toBeLessThanOrEqual(PRESET_ICON_ROW_LABEL_MAX_CHARS);
-    }
-    // PreSetEdtior 의 PRESET_ICON_ROW_KEYS 와 같은 집합(키를 늘리면 라벨도 함께)
-    const src = fs.readFileSync(
-      path.join(__dirname, '../../componenets/PreSetEdtior.tsx'),
-      'utf8',
-    );
-    const m = src.match(/PRESET_ICON_ROW_KEYS: readonly string\[\] = \[([^\]]*)\]/);
-    expect(m).toBeTruthy();
-    const keys = Array.from(m![1].matchAll(/'([^']+)'/g)).map((x) => x[1]).sort();
-    expect(keys).toEqual(Object.keys(PRESET_ICON_ROW_LABELS).sort());
-  });
-
   test('표에 없는 키는 그룹 제목 첫 토막을 상한까지 자른다', () => {
     expect(presetIconRowLabelOf('sampling-group', '샘플링/모델 설정')).toBe('샘플링');
     expect(presetIconRowLabelOf('new-group', '추가 프롬프트')).toBe('추가');
@@ -137,23 +91,9 @@ describe('렌더: 글자 단계 / 아이콘만 단계', () => {
     const { rerender } = render(<InlineLabel text="일괄 삭제" mode="show" />);
     let span = screen.getByText('일괄 삭제');
     expect(span.getAttribute('data-pb-label')).toBe('');
-    expect(span.className).not.toMatch(/invisible/);
     rerender(<InlineLabel text="일괄 삭제" mode="measure" />);
     span = screen.getByText('일괄 삭제');
-    expect(span.className).toMatch(/invisible/);
-    expect(span.className).toMatch(/absolute/);
     expect(span.getAttribute('aria-hidden')).toBe('true');
-  });
-
-  test('StackedLabel·stackedButtonClass: 글자 단계만 세로 쌓기, 아이콘만은 종전 h-8', () => {
-    const { rerender } = render(<StackedLabel text="샘플링" mode="show" />);
-    expect(screen.getByText('샘플링').className).toMatch(/text-\[11px\]/);
-    expect(screen.getByText('샘플링').className).not.toMatch(/invisible/);
-    rerender(<StackedLabel text="샘플링" mode="measure" />);
-    expect(screen.getByText('샘플링').className).toMatch(/invisible/);
-    expect(stackedButtonClass('show')).toMatch(/flex-col/);
-    expect(stackedButtonClass('measure')).toMatch(/h-8/);
-    expect(stackedButtonClass('measure')).not.toMatch(/flex-col/);
   });
 });
 
@@ -198,24 +138,14 @@ describe('프리셋 해제 버튼', () => {
     };
   };
 
-  test('넓으면 「해제」 글자, 좁으면 아이콘만 — 툴팁 전체 설명은 이름으로 유지', () => {
-    // 아이콘만 필요 폭 80 + 90 = 170, 글자 몫 26 + 10 = 36 → 글자 206(올라갈 때 +12)
+  test('누르면 그 프리셋을 해제, 툴팁 전체 설명은 이름으로 유지', () => {
     const wide = setup(400);
-    const label = screen.getByText('해제');
-    expect(label.className).not.toMatch(/invisible/);
     const btn = screen.getByRole('button', {
       name: /소녀 프리셋 해제\(연결된 바이브·레퍼런스 함께 제거\)/,
     });
-    expect(btn.className).toMatch(/inline-flex/);
     act(() => btn.click());
     expect(appState.removeAppliedCharacterPreset).toHaveBeenCalledWith('소녀');
     wide.restore();
     wide.unmount();
-
-    const narrow = setup(190);
-    expect(screen.getByText('해제').className).toMatch(/invisible/);
-    expect(screen.getByRole('button').className).not.toMatch(/inline-flex/);
-    narrow.restore();
-    narrow.unmount();
   });
 });

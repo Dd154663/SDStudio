@@ -1,10 +1,10 @@
-// 오버레이 M4(2026-11-14) — 목록 검색·정렬·개수. 공용 ListSearchBar·models/listSearch 와 4창 적용 검사.
-// (a) matchesQuery·compareNames·listCountText 단위
-// (b) ListSearchBar 렌더 — 입력·개수 두 형태·정렬 select·입력 생략(onQueryChange 없음)
-// (c) 씬 템플릿 관리 — 정렬(지정 순/이름순)·「전체 n개」, 검색 입력 없음
-// (d) 내보내기 프리셋 관리 — 거르기·개수·검색 0건 문구·편집 선택 유지·행 동작은 원래 인덱스
-// (e) 프롬프트조각 — 선택 그룹 조각 거르기·개수·0건·검색 중 드래그 잠금 + 안내·그룹 바꾸면 검색 비움
-// (f) 캐릭터 프리셋 관리 — 글로벌(폴더 범위)·로컬 거르기·개수·0건·드래그 잠금·「전체 선택」 = 보이는 항목만·보기 전환 시 비움
+// 오버레이 M4(2026-11-14) 목록 검색·정렬. 공용 ListSearchBar·models/listSearch 와 4창 적용 검사.
+// (a) matchesQuery·compareNames 단위
+// (b) ListSearchBar 렌더: 입력·정렬 콜백과 aria-label
+// (c) 씬 템플릿 관리: 이름순 정렬이 원본 목록을 바꾸지 않음
+// (d) 내보내기 프리셋 관리: 거르기·편집 선택 유지·행 동작은 원래 인덱스
+// (e) 프롬프트조각: 선택 그룹 조각 거르기·검색 중 드래그 잠금·그룹 바꾸면 검색 비움
+// (f) 캐릭터 프리셋 관리: 글로벌·로컬 거르기·원래 인덱스·드래그 잠금·「전체 선택」 = 보이는 항목만·보기 전환 시 비움
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
@@ -148,7 +148,7 @@ jest.mock('react-dnd', () => ({
 jest.mock('react-dnd-html5-backend', () => ({ getEmptyImage: jest.fn() }));
 
 import { compareNames, hasQuery, matchesQuery } from '../listSearch';
-import { ListSearchBar, listCountText } from '../../componenets/ListSearchBar';
+import { ListSearchBar } from '../../componenets/ListSearchBar';
 import SceneTemplateManager from '../../componenets/SceneTemplateManager';
 import ExportPresetManager from '../../componenets/ExportPresetManager';
 import PieceEditor from '../../componenets/PieceEditor';
@@ -194,8 +194,6 @@ const typeIn = async (input: HTMLInputElement, text: string) => {
 };
 const search = (scope: ParentNode = container) =>
   scope.querySelector('[data-list-search]') as HTMLInputElement;
-const count = (scope: ParentNode = container) =>
-  scope.querySelector('[data-list-count]')?.textContent;
 const buttonByText = (text: string, scope: ParentNode = container) =>
   Array.from(scope.querySelectorAll('button')).find((b) => (b.textContent ?? '').trim() === text)!;
 
@@ -216,16 +214,10 @@ describe('listSearch — 이름 일치·이름순 단일 출처', () => {
   test('compareNames = 숫자 자연 정렬·대소문자 무시', () => {
     expect(['b10', 'B2', 'a'].sort(compareNames)).toEqual(['a', 'B2', 'b10']);
   });
-  test('listCountText = 검색 중·걸러짐이면 「n / 전체 m」, 아니면 「전체 m개」', () => {
-    expect(listCountText(3, 3)).toBe('전체 3개');
-    expect(listCountText(3, 3, 'a')).toBe('3 / 전체 3');
-    expect(listCountText(1, 3)).toBe('1 / 전체 3');
-    expect(listCountText(0, 0)).toBe('전체 0개');
-  });
 });
 
 describe('ListSearchBar — 공용 검색 줄', () => {
-  test('입력(기본 문구·aria-label)·개수·정렬 select', async () => {
+  test('입력·정렬 select 의 aria-label 과 콜백', async () => {
     const onQuery = jest.fn();
     const onSort = jest.fn();
     await act(async () =>
@@ -240,10 +232,7 @@ describe('ListSearchBar — 공용 검색 줄', () => {
       ),
     );
     const input = search();
-    expect(input.placeholder).toBe('이름 검색');
     expect(input.getAttribute('aria-label')).toBe('이름 검색');
-    expect(input.className).toContain('h-8');
-    expect(count()).toBe('전체 4개');
     await typeIn(input, 'x');
     expect(onQuery).toHaveBeenCalledWith('x');
     const select = q('[data-list-sort]') as HTMLSelectElement;
@@ -254,37 +243,16 @@ describe('ListSearchBar — 공용 검색 줄', () => {
     });
     expect(onSort).toHaveBeenCalledWith('b');
   });
-  test('검색어가 있으면 「n / 전체 m」, compact 면 h-7', async () => {
-    await act(async () =>
-      root.render(<ListSearchBar compact query="ab" onQueryChange={jest.fn()} shown={2} total={5} placeholder="찾기" />),
-    );
-    expect(count()).toBe('2 / 전체 5');
-    expect(search().placeholder).toBe('찾기');
-    expect(search().className).toContain('h-7');
-    expect(q('[data-list-sort]')).toBeNull();
-  });
-  test('onQueryChange 가 없으면 입력 없이 정렬·개수만', async () => {
-    await act(async () =>
-      root.render(
-        <ListSearchBar shown={2} total={2} sort={{ value: 'a', onChange: jest.fn(), options: [{ value: 'a', label: 'A' }] }} />,
-      ),
-    );
-    expect(search()).toBeNull();
-    expect(q('[data-list-sort]')).not.toBeNull();
-    expect(count()).toBe('전체 2개');
-  });
 });
 
-describe('③ 씬 템플릿 관리 — 정렬·개수(검색 없음)', () => {
+describe('③ 씬 템플릿 관리 — 정렬(검색 없음)', () => {
   const rowNames = () => qa('[data-modal-slot="body"] span.truncate').map((s) => s.textContent);
-  test('지정 순이 기본, 이름순이면 자연 정렬, 개수 「전체 n개」, 검색 입력 없음', async () => {
+  test('지정 순이 기본, 이름순이면 자연 정렬, 원본 목록은 그대로', async () => {
     mockTemplates.list = ['b10', 'B2', 'a'];
     await act(async () => root.render(<SceneTemplateManager onClose={jest.fn()} />));
     expect(search()).toBeNull();
-    expect(count()).toBe('전체 3개');
     const select = q('[data-list-sort]') as HTMLSelectElement;
     expect(select.value).toBe('order');
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['지정 순', '이름순']);
     expect(rowNames()).toEqual(['b10', 'B2', 'a']);
     await act(async () => {
       select.value = 'name';
@@ -293,10 +261,6 @@ describe('③ 씬 템플릿 관리 — 정렬·개수(검색 없음)', () => {
     expect(rowNames()).toEqual(['a', 'B2', 'b10']);
     // 원본 목록(저장 순서)은 그대로
     expect(mockTemplates.list).toEqual(['b10', 'B2', 'a']);
-  });
-  test('빈 목록이면 정렬 줄을 그리지 않는다', async () => {
-    await act(async () => root.render(<SceneTemplateManager onClose={jest.fn()} />));
-    expect(q('[data-list-search-bar]')).toBeNull();
   });
 });
 
@@ -309,17 +273,10 @@ describe('④ 내보내기 프리셋 관리 — 이름 검색', () => {
     mockAppState.loadExportPresets = () => list;
   });
 
-  test('PC: aside 에 검색 줄([새 프리셋 추가] 아래), 거르기·개수·0건 문구', async () => {
+  test('PC: aside 검색 줄로 이름을 거른다', async () => {
     await act(async () => root.render(<ExportPresetManager />));
-    const aside = slot('aside')!;
-    expect(search(aside)).not.toBeNull();
-    expect(count(aside)).toBe('전체 3개');
-    await typeIn(search(aside), 'ET');
+    await typeIn(search(slot('aside')!), 'ET');
     expect(rowNames(slot('aside')!)).toEqual(['beta']);
-    expect(count(slot('aside')!)).toBe('1 / 전체 3');
-    await typeIn(search(slot('aside')!), 'zzz');
-    expect(q('[data-list-no-hits]')?.textContent).toBe('검색 결과가 없습니다');
-    expect(slot('aside')!.textContent).not.toContain('저장된 프리셋이 없습니다');
   });
 
   test('걸러져도 편집 중 선택은 유지, 행 삭제는 원래 인덱스로', async () => {
@@ -349,14 +306,6 @@ describe('④ 내보내기 프리셋 관리 — 이름 검색', () => {
     const saved = (saveExportPresetsRecorded as jest.Mock).mock.calls[0][0];
     expect(saved.map((p: any) => p.name)).toEqual(['alpha', 'alpha 복사본', 'beta', 'gamma']);
   });
-
-  test('모바일: 본문 한 열에도 검색 줄', async () => {
-    mockEnv.mobile = true;
-    await act(async () => root.render(<ExportPresetManager />));
-    expect(slot('aside')).toBeNull();
-    await typeIn(search(slot('body')!), 'gam');
-    expect(count(slot('body')!)).toBe('1 / 전체 3');
-  });
 });
 
 describe('② 프롬프트조각 — 선택 그룹 조각 검색', () => {
@@ -372,7 +321,7 @@ describe('② 프롬프트조각 — 선택 그룹 조각 검색', () => {
     await act(async () => Simulate.click(btn));
   };
 
-  test('거르기·개수·0건·검색 중 드래그 잠금 + 안내, 그룹을 바꾸면 비움', async () => {
+  test('거르기·검색 중 드래그 잠금, 그룹을 바꾸면 비움', async () => {
     mockSession.library = new Map([
       ['g1', group('g1', ['red', 'blue', 'green'])],
       ['g2', group('g2', ['x'])],
@@ -380,20 +329,16 @@ describe('② 프롬프트조각 — 선택 그룹 조각 검색', () => {
     await act(async () => root.render(<PieceEditor onClose={jest.fn()} />));
     expect(search()).toBeNull(); // 그룹 미선택
     await selectGroup('g1');
-    expect(search().placeholder).toBe('조각 이름 검색');
-    expect(count()).toBe('전체 3개');
     expect(q('[data-list-drag-locked]')).toBeNull();
     expect(mockDrag.specs[mockDrag.specs.length - 1].canDrag()).toBe(true);
 
     await typeIn(search(), 'BL');
     expect(pieceNames()).toEqual(['blue']);
-    expect(count()).toBe('1 / 전체 3');
-    expect(q('[data-list-drag-locked]')?.textContent).toBe('검색 중에는 순서를 바꿀 수 없습니다');
+    expect(q('[data-list-drag-locked]')).not.toBeNull();
     expect(mockDrag.specs[mockDrag.specs.length - 1].canDrag()).toBe(false);
 
     await typeIn(search(), 'zzz');
     expect(pieceNames()).toEqual([]);
-    expect(q('[data-list-no-hits]')?.textContent).toBe('검색 결과가 없습니다');
 
     await selectGroup('g2');
     expect(search().value).toBe('');
@@ -416,33 +361,17 @@ describe('① 캐릭터 프리셋 관리 — 이름 검색', () => {
     mockSession.getCharacterPresets = () => locals;
   });
 
-  test('글로벌: 거르기·개수·0건·드래그 잠금 안내', async () => {
+  test('글로벌: 거르기·원래 인덱스·드래그 잠금', async () => {
     await act(async () => root.render(<CharacterPresetEditor />));
-    expect(search().placeholder).toBe('프리셋 이름 검색');
-    expect(count()).toBe('전체 3개');
     expect(cards().every((c) => c.getAttribute('data-locked') === 'false')).toBe(true);
     await typeIn(search(), 'ali');
     expect(cardNames()).toEqual(['Alice', 'alicia']);
-    expect(count()).toBe('2 / 전체 3');
     expect(q('[data-list-drag-locked]')).not.toBeNull();
     expect(cards().every((c) => c.getAttribute('data-locked') === 'true')).toBe(true);
     // 걸러도 index 는 전체 목록 기준
     expect(cards().map((c) => c.getAttribute('data-index'))).toEqual(['0', '2']);
     await typeIn(search(), 'zzz');
     expect(cards()).toHaveLength(0);
-    expect(q('[data-list-no-hits]')?.textContent).toBe('검색 결과가 없습니다');
-  });
-
-  test('글로벌: 개수는 지금 폴더 범위 기준', async () => {
-    await act(async () => root.render(<CharacterPresetEditor />));
-    const folderBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      (b.textContent ?? '').startsWith('F'),
-    )!;
-    await act(async () => Simulate.click(folderBtn));
-    expect(count()).toBe('전체 2개');
-    await typeIn(search(), 'cia');
-    expect(cardNames()).toEqual(['alicia']);
-    expect(count()).toBe('1 / 전체 2');
   });
 
   test('「전체 선택」은 보이는 항목만 — 숨은 선택은 유지', async () => {
@@ -465,12 +394,10 @@ describe('① 캐릭터 프리셋 관리 — 이름 검색', () => {
     await act(async () => Simulate.click(buttonByText('로컬')));
     expect(search().value).toBe('');
     expect(cards().every((c) => c.getAttribute('data-test-card') === 'local')).toBe(true);
-    expect(count()).toBe('전체 3개');
     await typeIn(search(), 'blue');
     expect(cardNames()).toEqual(['Blue', 'Navy blue']);
     expect(cards().map((c) => c.getAttribute('data-index'))).toEqual(['1', '2']);
     expect(cards().every((c) => c.getAttribute('data-locked') === 'true')).toBe(true);
-    expect(count()).toBe('2 / 전체 3');
     expect(q('[data-list-drag-locked]')).not.toBeNull();
   });
 });

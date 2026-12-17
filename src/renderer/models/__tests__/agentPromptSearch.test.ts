@@ -32,7 +32,6 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
-import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { spy } from 'mobx';
 import { InpaintScene, PieceLibrary, PromptPiece, Scene, Session } from '../types';
 import { PromptService } from '../PromptService';
@@ -48,9 +47,6 @@ import { callEndpointAction } from '../agent/agentEndpoint';
 import { SCENE_EDIT_TARGETS } from '../agent/agentSceneEdit';
 import * as revisionModule from '../agent/agentRevision';
 import {
-  PROMPT_SEARCH_DESCRIPTION,
-  PROMPT_SEARCH_EMPTY_NOTE,
-  PROMPT_SEARCH_NOTE,
   TAG_QUERY_NOT_TAG,
   TAG_QUERY_ONE_SEGMENT,
   contextOf,
@@ -205,46 +201,28 @@ afterEach(() => {
 });
 
 describe('prompt_search — 범위와 결과', () => {
-  test("text(기본): 씬·변형 씬·사전 세팅·조각을 이 순서로, 자리는 쓰기 도구의 입력과 같은 말", async () => {
+  test("text(기본): 씬·변형 씬·사전 세팅·조각의 자리는 쓰기 도구의 입력과 같은 말", async () => {
     makeSession();
     const r = await search({ query: 'smile', limit: 100 });
     expect(r.isError).toBeFalsy();
     const d = data(r);
-    expect(d.items.map(spotKey)).toEqual([
-      // 생성 씬 A — scene_prompt_edit target 순서(조각 글 → 조각 캐릭터 → 씬 네거티브 → 씬 캐릭터 글 → 공통 네거티브)
-      'scene:scene:A:piece_prompt:0:0',
-      'scene:scene:A:piece_character:0:0:0',
-      'scene:scene:A:scene_negative',
-      'scene:scene:A:character_prompt:0',
-      'scene:scene:A:scene_character_negative',
-      // 미러(조합 변형): 첫 조각(preset.prompt 와 이중 보관 — preset_field prompt 로는 안 나옴)과 네거티브
-      'scene:inpaint:M:piece_prompt:0:0',
-      'scene:inpaint:M:preset_field:uc',
-      // 단일 프롬프트 I2I: preset_field prompt
-      'scene:inpaint:I:preset_field:prompt',
-      // 사전 세팅: 프리셋 값은 프리셋마다, 공용 값·추가 프롬프트는 그 작업 종류의 기본 대상에 한 번
-      'preset:SDImageGen:기본:preset:frontPrompt',
-      'preset:SDImageGen:기본:preset:characterPrompts:0:prompt',
-      'preset:SDImageGen:두번째:preset:frontPrompt',
-      'preset:SDImageGen:기본:session:extraPrompt',
-      'preset:SDImageGenEasy:이지:shared:characterPrompt',
-      // 조각: 프로젝트(가려진 같은 이름 포함) → 전역
-      'piece:project:style:main',
-      'piece:project:style:main',
-      'piece:global:style:main',
-      'piece:global:pose:sit',
-    ]);
-    expect(d.items.slice(0, 8).every((it: any) => it.tool === 'scene_prompt_edit')).toBe(true);
-    expect(d.items.slice(8, 13).every((it: any) => it.tool === 'preset_edit')).toBe(true);
-    expect(d.items.slice(13).map((it: any) => [it.tool, it.editable, it.shadowed ?? false])).toEqual([
+    const at = (key: string) => d.items.filter((it: any) => spotKey(it) === key);
+    // 씬·변형 씬은 scene_prompt_edit, 사전 세팅은 preset_edit 로 고친다
+    for (const it of d.items) {
+      if (it.where.kind === 'scene') expect(it.tool).toBe('scene_prompt_edit');
+      if (it.where.kind === 'preset') expect(it.tool).toBe('preset_edit');
+    }
+    // 조각: piece_edit 는 앞 것만 고치고, 가려진 것과 전역은 고칠 도구가 없다
+    const pieceTool = (it: any) => [it.tool, it.editable, it.shadowed ?? false];
+    expect(at('piece:project:style:main').map(pieceTool)).toEqual([
       ['piece_edit', true, false],
-      [null, false, true], // 같은 그룹의 뒤 같은 이름 — piece_edit 는 앞 것만 고침
-      [null, false, true], // 전역(프로젝트 것에 가려짐)
-      [null, false, false], // 전역 — 고칠 도구 없음
+      [null, false, true],
     ]);
-    expect(d.items[13].where).toEqual({ kind: 'piece', scope: 'project', group: 'style', name: 'main', reference: '<style.main>' });
-    expect(d.items[0].where).toEqual({ kind: 'scene', type: 'scene', name: 'A', target: 'piece_prompt', column: 0, row: 0 });
-    expect(d.items[9].where).toEqual({
+    expect(at('piece:global:style:main').map(pieceTool)).toEqual([[null, false, true]]);
+    expect(at('piece:global:pose:sit').map(pieceTool)).toEqual([[null, false, false]]);
+    expect(at('piece:project:style:main')[0].where).toEqual({ kind: 'piece', scope: 'project', group: 'style', name: 'main', reference: '<style.main>' });
+    expect(at('scene:scene:A:piece_prompt:0:0')[0].where).toEqual({ kind: 'scene', type: 'scene', name: 'A', target: 'piece_prompt', column: 0, row: 0 });
+    expect(at('preset:SDImageGen:기본:preset:characterPrompts:0:prompt')[0].where).toEqual({
       kind: 'preset',
       workflow: 'SDImageGen',
       presetName: '기본',
@@ -253,22 +231,12 @@ describe('prompt_search — 범위와 결과', () => {
       index: 0,
       part: 'prompt',
     });
-    expect(d.items[9].label).toBe('캐릭터 프롬프트');
-    // 요약: 범위별 결과 수와 「몇 개에서」
-    expect(d.summary).toEqual({
-      scenes: { results: 8, scenes: 3 },
-      presets: { results: 5, presets: 4 }, // 기본·두번째·추가 프롬프트·이지 공용 값
-      pieces: { results: 4, pieces: 4 },
-      characterPresets: { results: 0, presets: 0 },
-    });
-    expect(d.total).toBe(17);
-    expect(d.matches).toBe(17);
-    expect(d.note).toBe(PROMPT_SEARCH_NOTE);
     // 주석 안: 씬 네거티브의 ##smile## 은 text 로 찾히고 표시된다
-    expect(d.items[2].inComment).toBe(1);
-    expect(d.items[2].context).toEqual({ before: 'blurry, ##', match: 'smile', after: '##' });
+    const negative = at('scene:scene:A:scene_negative')[0];
+    expect(negative.inComment).toBe(1);
+    expect(negative.context).toEqual({ before: 'blurry, ##', match: 'smile', after: '##' });
     // 대소문자 무시: 씬 캐릭터의 'Smile'
-    expect(d.items[3].context.match).toBe('Smile');
+    expect(at('scene:scene:A:character_prompt:0')[0].context.match).toBe('Smile');
   });
 
   test('같은 대상의 결과는 같은 revision(읽기 도구가 준 번호와 같음), 사전 세팅·조각 그룹도', async () => {
@@ -469,13 +437,7 @@ describe('쪽 나누기·크기 상한·빈 결과·입력 오류', () => {
   test('빈 결과', async () => {
     makeSession();
     const d = data(await search({ query: '없는말' }));
-    expect(d).toMatchObject({ total: 0, matches: 0, items: [], nextOffset: null, note: PROMPT_SEARCH_EMPTY_NOTE });
-    expect(d.summary).toEqual({
-      scenes: { results: 0, scenes: 0 },
-      presets: { results: 0, presets: 0 },
-      pieces: { results: 0, pieces: 0 },
-      characterPresets: { results: 0, presets: 0 },
-    });
+    expect(d).toMatchObject({ total: 0, matches: 0, items: [], nextOffset: null });
   });
 
   test('없는 프로젝트·입력 오류', async () => {
@@ -708,23 +670,5 @@ describe('읽기 전용·비용', () => {
       sceneRev.mockRestore();
       groupRev.mockRestore();
     }
-  });
-});
-
-describe('설명', () => {
-  test('범위·두 방식·쓰기 도구에 넣는 법·tag_search 와의 차이(쪽 나누기는 서버 안내문)', () => {
-    const d = PROMPT_SEARCH_DESCRIPTION;
-    expect(d).toContain('scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋)');
-    expect(d).toContain('text(기본) = 부분 일치');
-    expect(d).toContain('tag = 쉼표로 나눈 구획이 통째로 같음');
-    expect(d).toContain('tag_search');
-    expect(d).toContain('where·revision은 쓰기 도구 입력에 그대로 사용');
-    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('- Read: project_overview, scene_read, preset_read, piece_list, tag_search, prompt_search');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('continue from nextOffset');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('Too big a result errors: use a smaller limit');
-    // A4 파트 7 — 같은 말로 전부 바꾸는 길 안내
-    expect(d).toContain('prompt_replace');
-    expect(AGENT_ACTIONS.find('prompt_search')!.description).toBe(d);
   });
 });

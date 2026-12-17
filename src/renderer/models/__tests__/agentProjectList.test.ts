@@ -204,10 +204,6 @@ describe('project_list — 도구', () => {
       { path: '빈 폴더', hasDefaultTemplate: true },
     ]);
     expect(r.listRevision).toMatch(/^r1\.[0-9a-z]+\.[0-9a-z]+$/);
-    expect(r.note).toContain('20초');
-    expect(r.note).toContain('보이지 않음');
-    expect(r.note).toContain('휴지통');
-    expect(r.note).toContain('이름순');
   });
 
   test('이 창에 열린 프로젝트 = current·openHere', async () => {

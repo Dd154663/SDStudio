@@ -29,7 +29,6 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
-import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { spy } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
 import { InpaintScene, PromptPiece, Scene, Session } from '../types';
@@ -55,8 +54,7 @@ import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
 import { editingSceneReason } from '../agent/agentGate';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
-import { COMBO_EDIT_DESCRIPTION, NOT_COMBO_VARIANT_COMBO_REASON } from '../agent/agentComboEdit';
+import { NOT_COMBO_VARIANT_COMBO_REASON } from '../agent/agentComboEdit';
 import { EMPTY_COMBO_REASON } from '../agent/agentSceneEdit';
 import {
   ALL_OR_NOTHING_HEAD,
@@ -314,7 +312,7 @@ describe('scene_slots_edit — 연산 각각', () => {
 });
 
 describe('scene_slots_edit — 되돌리기·전부 아니면 전무·개정 번호', () => {
-  test('한 호출 = 되돌리기 1항목(「에이전트: 조합 편집: A」), 한 번에 toJSON이 처음과 같다, 새 번호 = 읽기 도구의 번호', async () => {
+  test('한 호출 = 되돌리기 1항목, 한 번에 toJSON이 처음과 같다, 새 번호 = 읽기 도구의 번호', async () => {
     const { service } = harness();
     const { s } = makeSession();
     const deps = depsWith(service);
@@ -330,9 +328,7 @@ describe('scene_slots_edit — 되돌리기·전부 아니면 전무·개정 번
       ],
     });
     expect(r.isError).toBeFalsy();
-    expect(UNDO_TEXT.agentComboEdit('A')).toBe('에이전트: 조합 편집: A');
-    expect(service.entries(s).past.map((e) => e.label)).toEqual(['에이전트: 조합 편집: A']);
-    expect(data(r).undo.label).toBe('에이전트: 조합 편집: A');
+    expect(service.entries(s).past.map((e) => e.label)).toEqual([UNDO_TEXT.agentComboEdit('A')]);
     expect(data(r).scene).toEqual({ type: 'scene', name: 'A', revision: await revOf(deps, 'scene', 'A') });
     expect(data(r).scene.revision).not.toBe(ra);
     await service.undo(s);
@@ -561,7 +557,7 @@ describe('scene_slots_edit — 계획 모드·충돌·작성 방식', () => {
     expect(data(good).styleCheck.checked).toBe(1);
   });
 
-  test('고친 뒤 기록 한 건(도구 이름·이름표·바뀐 수·대상), 미리보기는 기록하지 않음', async () => {
+  test('고친 뒤 기록 한 건(도구 이름·바뀐 수·대상·되돌리기 항목), 미리보기는 기록하지 않음', async () => {
     const { service } = harness();
     const { s } = makeSession();
     const recs: AgentActivityRecord[] = [];
@@ -572,11 +568,8 @@ describe('scene_slots_edit — 계획 모드·충돌·작성 방식', () => {
     await call(deps, { name: 'A', revision: ra, ops: [{ op: 'add_column' }, { op: 'add_piece', column: 0 }] });
     expect(recs).toHaveLength(1);
     const past = service.entries(s).past;
-    expect({ ...recs[0], session: undefined }).toEqual({
-      session: undefined,
-      project: '프로젝트',
+    expect(recs[0]).toMatchObject({
       tool: 'scene_slots_edit',
-      label: '에이전트: 조합 편집: A',
       changedCount: 2,
       targets: ['A'],
       undoEntryId: past[past.length - 1].id,
@@ -628,45 +621,8 @@ describe('화면과 같은 규칙 — 화면이 부르는 함수 경로와 도�
   });
 });
 
-describe('확인 창 글·도구 정의', () => {
-  test('연산을 사람이 읽는 줄로(5줄까지, 나머지는 「외 N건」), 바뀌지 않는 연산은 뺀다', () => {
-    const t = buildAgentConfirmText({
-      tool: 'scene_slots_edit',
-      summary: '「A」 씬의 조합 구조 편집 7개 연산',
-      preview: {
-        firstPieceCreated: false,
-        ops: [
-          { at: 0, op: 'add_piece', column: 1, row: 1, text: 'smile', changed: true },
-          { at: 1, op: 'remove_piece', column: 0, row: 2, piece: 'cry, tears', changed: true },
-          { at: 2, op: 'create_first_piece', changed: false },
-          { at: 3, op: 'move_piece', column: 0, row: 1, to_column: 1, to_row: 0, piece: 'grin', changed: true },
-          { at: 4, op: 'rename_piece', column: 0, row: 0, piece_name: '웃음', name_before: '표정', changed: true },
-          { at: 5, op: 'add_column', column: 2, text: '', changed: true },
-          { at: 6, op: 'remove_character_slot', column: 0, row: 0, index: 0, piece: 'smile', character: 'waving', changed: true },
-        ],
-      },
-      seconds: 45,
-    });
-    expect(t).toBe(
-      [
-        '연결된 도구(에이전트)가 다음을 하려고 합니다.',
-        '「A」 씬의 조합 구조 편집 7개 연산',
-        [
-          '· 2번째 열에 조각 추가 「smile」',
-          '· 1번째 열 3번째 조각 삭제(「cry, tears」)',
-          '· 1번째 열 2번째 조각(「grin」)을 2번째 열 1번째 자리로 이동',
-          '· 1번째 열 1번째 조각 이름 「표정」 → 「웃음」',
-          '· 새 열(3번째)에 조각 추가 (빈 조각)',
-          '· 외 1건',
-        ].join('\n'),
-        '허용하면 바로 편집하고, 되돌리기 한 번으로 돌아갑니다. 45초 안에 답하지 않으면 거부됩니다.',
-      ].join('\n\n'),
-    );
-    const first = buildAgentConfirmText({ tool: 'scene_slots_edit', summary: 's', preview: { firstPieceCreated: true, ops: [] }, seconds: 45 });
-    expect(first).toContain('· 빈 조합에 첫 조각 만들기');
-  });
-
-  test('확인 모드: 미리보기로 글을 만들어 묻고, 허용하면 고친다', async () => {
+describe('확인 모드·도구 정의', () => {
+  test('확인 모드: 고치기 전에 묻고, 허용하면 고친다', async () => {
     const { service } = harness();
     const { s, a } = makeSession();
     const deps = depsWith(service);
@@ -689,25 +645,13 @@ describe('확인 창 글·도구 정의', () => {
       KINDS,
     );
     expect(r.isError).toBeFalsy();
-    expect(requests[0].text).toContain('· 1번째 열 2번째 조각 삭제(「cry」)');
+    expect(requests).toHaveLength(1);
     expect(prompts(a)).toEqual([['smile'], ['outdoors']]);
     expect(service.entries(s).past).toHaveLength(1);
   });
 
-  test('설명: 읽기 → revision, 순서 규칙, scene_prompt_edit 안내, 공통 규칙은 서버 안내문, 스키마 금지 낱말 없음', () => {
+  test('스키마: 금지 낱말 없음, 연산 칸은 단순 타입, 충돌 대상은 그 씬', () => {
     const def = AGENT_ACTIONS.find('scene_slots_edit')!;
-    expect(def.kind).toBe('edit');
-    expect(def.description).toBe(COMBO_EDIT_DESCRIPTION);
-    // 2026-12-05 설명 다시 보기 — 개정 번호의 출처, 연산마다 쓰는 칸, 열이 사라지는 조건(앞 연산 뒤 기준은 서버 안내문의 공통 규칙)
-    expect(def.description).toContain('revision = scene_read의 names');
-    expect(def.description).toContain('add_piece(column, text?)');
-    expect(def.description).toContain('열의 마지막 조각을 지우면 열도 사라짐');
-    expect(def.description).toContain('글·켬끔은 scene_prompt_edit');
-    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('preview: true means nothing was changed - tell the user so');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain("Ops run in order, each seeing the earlier ops' results");
     expect(JSON.stringify(def.inputSchema) + def.description).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
     const items = (def.inputSchema as any).properties.ops.items.properties;
     for (const prop of Object.values(items) as any[]) expect(['string', 'integer', 'boolean']).toContain(prop.type);

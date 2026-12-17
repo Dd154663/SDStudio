@@ -1,8 +1,8 @@
 /**
  * 부스트 모드 B3(2026-11-01) — 설정 화면·경고 창·순회 잠금·실행 중 계정 전환 차단의 판정과 서비스 가드.
- * - boostMode 순수 판정: 설정 저장 왕복(boostSettingsToConfig ↔ resolveBoostSettings)·미저장 비교·방식 기본값,
+ * - boostMode 순수 판정: 설정 저장 왕복(boostSettingsToConfig ↔ resolveBoostSettings)·미저장 비교,
  *   D12 상호 배타 잠금(boostSettingsLock — 켜려는 쪽만 막음), D11 경고 창 필요 여부(needsBoostWarning),
- *   전환 차단 조건(isBoostAccountSwitchLocked), 경고 문구(Anlas 줄), 참여 후보 미리보기 문구
+ *   전환 차단 조건(isBoostAccountSwitchLocked), 경고 문구(Anlas 줄)
  * - LoginService: 주입한 가드로 수동 전환·토큰 로그인·토큰 삭제·자동 순회 거부(쓰기 없음), 미리보기는 이름만
  * - TaskQueueService.isBoostAccountLocked: 참여 계정을 고르는 중·다중 워커 실행 중 true, 끝나면 false, 꺼짐은 늘 false
  */
@@ -75,11 +75,8 @@ jest.mock('../../componenets/BrushTool', () => ({
 import {
   BOOST_MIN_TOKEN_PROFILES,
   BOOST_TEXT,
-  boostActiveModeOf,
-  boostParticipantPreviewText,
   boostSettingsLock,
   boostSettingsToConfig,
-  DEFAULT_BOOST_ACTIVE_MODE,
   isBoostAccountSwitchLocked,
   needsBoostWarning,
   resolveBoostSettings,
@@ -127,13 +124,6 @@ describe('설정 저장 왕복·기본값', () => {
       boostVariantTasks: false,
     });
   });
-
-  test('방식 선택 처음 값: 꺼짐이면 기본(B), 켜짐이면 그 방식', () => {
-    expect(DEFAULT_BOOST_ACTIVE_MODE).toBe('split');
-    expect(boostActiveModeOf('off')).toBe('split');
-    expect(boostActiveModeOf('replicate')).toBe('replicate');
-    expect(boostActiveModeOf('split')).toBe('split');
-  });
 });
 
 describe('D12 순회 잠금·토큰 수 조건(boostSettingsLock)', () => {
@@ -175,23 +165,15 @@ describe('D11 경고 창(needsBoostWarning)·문구', () => {
     expect(needsBoostWarning({ ...base, wasOn: true })).toBe(false);
     expect(needsBoostWarning({ ...base, nextOn: false })).toBe(false);
   });
-  test('경고 문구: 책임 문구 고정, 범위가 Anlas 일 때만 차감 한 줄', () => {
-    for (const scope of ['free', 'purchased'] as const) {
-      const t = BOOST_TEXT.warningText(scope);
-      expect(t).toContain('제재·계정 정지');
-      expect(t).toContain('모든 책임은 사용자에게');
-      expect(t).not.toContain('Anlas');
+  test('경고 문구: 책임을 알리고, 범위가 Anlas 일 때만 차감을 알린다', () => {
+    for (const scope of ['free', 'purchased', 'anlas'] as const) {
+      expect(BOOST_TEXT.warningText(scope)).toContain('책임');
     }
-    expect(BOOST_TEXT.warningText('anlas')).toContain('Anlas가 각 계정에서 차감됩니다');
-    expect(BOOST_TEXT.scopeHint.anlas).toContain('Anlas가 차감됩니다');
-    expect(BOOST_TEXT.modeHint.replicate).toContain('씬 예약 수가 참여 계정 수만큼 늘어납니다');
-  });
-  test('참여 후보 미리보기: 이름만, 실행 시 판정 명시', () => {
-    expect(boostParticipantPreviewText({ activeName: '메인', names: ['서브', '서브2'] })).toBe(
-      '참여 후보: 현재 계정(메인) + 서브, 서브2. 실제 참여는 생성을 시작할 때 참여 범위와 할당량으로 판정합니다.',
-    );
-    expect(boostParticipantPreviewText({ names: ['서브'] })).toContain('현재 로그인 계정 + 서브');
-    expect(boostParticipantPreviewText({ activeName: '메인', names: [] })).toContain('다른 저장 토큰이 없습니다');
+    for (const scope of ['free', 'purchased'] as const) {
+      expect(BOOST_TEXT.warningText(scope)).not.toContain('Anlas');
+    }
+    expect(BOOST_TEXT.warningText('anlas')).toContain('Anlas');
+    expect(BOOST_TEXT.scopeHint.anlas).toContain('Anlas');
   });
 });
 

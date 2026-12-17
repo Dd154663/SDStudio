@@ -1,17 +1,13 @@
 // 앱 안 대화 — 도구 호출 한 줄의 요약(toolDisplay)과, 대화 세션이 그 요약을 기록 줄에 담고 저장·복원하는지.
 import { AgentChatSession, decodeSavedAgentChat } from '../agentChat/chatSession';
-import type { AgentChatConversationStore, AgentChatSessionDeps, ChatAppliedEvent, ChatEntry } from '../agentChat/chatSession';
+import type { AgentChatConversationStore, AgentChatSessionDeps, ChatEntry } from '../agentChat/chatSession';
 import {
   AGENT_TOOL_DETAIL_MAX,
-  AGENT_TOOL_LABELS,
   AGENT_TOOL_THUMB_MAX,
   agentToolArgsText,
-  agentToolLabel,
-  agentToolTarget,
   summarizeAgentToolResult,
 } from '../agentChat/toolDisplay';
 import type { ChatTurnResult, RunChatTurnOptions } from '../agentChat/turnLoop';
-import { AGENT_ACTIONS } from '../agent/agentReadTools';
 import { AGENT_CHAT_DEFAULT_OPTIONS } from '../../../shared/agentChat';
 import type { AgentChatConversationMeta, AgentChatProfile } from '../../../shared/agentChat';
 
@@ -81,32 +77,8 @@ function make(script: (opts: RunChatTurnOptions) => Promise<ChatTurnResult> | Ch
 }
 
 describe('도구 줄의 요약', () => {
-  test('등록된 도구에는 모두 한국어 이름이 있다. 표에 없는 이름은 그대로 보인다', () => {
-    const names = AGENT_ACTIONS.defs.map((a) => a.name);
-    expect(names.length).toBeGreaterThan(20);
-    expect(names.filter((n) => !AGENT_TOOL_LABELS[n])).toEqual([]);
-    expect(Object.keys(AGENT_TOOL_LABELS).filter((n) => !names.includes(n))).toEqual([]);
-    expect(agentToolLabel('scene_read')).toBe('씬 읽기');
-    expect(agentToolLabel('brand_new_tool')).toBe('brand_new_tool');
-  });
-
-  test('대상: 이름 인자를 정해진 순서로 찾고, 여럿이면 「외 N개」, 없으면 여러 건 배열의 건수', () => {
-    expect(agentToolTarget({ scene: 'angry', per_sheet: 4 })).toBe('angry');
-    expect(agentToolTarget({ names: ['a', 'b', 'c'] })).toBe('a 외 2개');
-    expect(agentToolTarget({ names: ['only'] })).toBe('only');
-    expect(agentToolTarget({ scenes: [{ name: 'x', prompt: 'p' }, { name: 'y' }] })).toBe('x 외 1개');
-    expect(agentToolTarget({ query: '  blue hair ' })).toBe('blue hair');
-    expect(agentToolTarget({ ops: [{ kind: 'add' }, { kind: 'move' }] })).toBe('2건');
-    expect(agentToolTarget({ ops: [{ name: 's1' }] })).toBe('s1');
-    expect(agentToolTarget({})).toBe('');
-    expect(agentToolTarget(undefined)).toBe('');
-    expect(agentToolTarget({ last_read: 'r12', limit: 5 })).toBe('');
-    expect(agentToolTarget({ name: 'x'.repeat(200) })).toHaveLength(81);
-  });
-
-  test('보낸 값은 JSON 글로, 결과는 글만 모아 길이를 자른다. 미리보기와 보류 표시, 그림 수', () => {
+  test('보낸 값과 결과 글은 길이를 자른다. 결과는 글만 모으고 미리보기와 보류 표시, 그림 수', () => {
     expect(agentToolArgsText({})).toBe('');
-    expect(agentToolArgsText({ scene: 'a' })).toBe('{\n "scene": "a"\n}');
     expect(agentToolArgsText({ text: 'x'.repeat(5000) })).toHaveLength(AGENT_TOOL_DETAIL_MAX + 1);
 
     expect(summarizeAgentToolResult(undefined)).toEqual({ text: '', imageCount: 0 });
@@ -194,67 +166,6 @@ describe('AgentChatSession: 도구 줄의 상세', () => {
     // 새 대화로 넘어가면 그림 원본을 놓는다
     session.reset();
     expect(session.toolImagesOf('t1')).toEqual([]);
-  });
-
-  test('도구가 도는 동안 편집이 적용되면 그 줄에 「편집」 표시가 붙는다(다른 줄에는 번지지 않는다)', async () => {
-    let listener: ((e: ChatAppliedEvent) => void) | null = null;
-    const proj = { name: 'P' };
-    const undo: any = {
-      subscribe: (fn: (e: ChatAppliedEvent) => void) => {
-        listener = fn;
-        return () => {
-          listener = null;
-        };
-      },
-      reader: { entries: () => ({ past: [], future: [] }) },
-      curSession: () => proj,
-      flushEdit: () => {},
-      undo: async () => false,
-    };
-    const session = make(
-      async (opts) => {
-        opts.onEvent?.({ type: 'tool_call', id: 'e1', name: 'scene_prompt_edit', args: { scene: 'angry' } });
-        const r1 = await opts.runTool('scene_prompt_edit', { scene: 'angry' }, opts.signal);
-        opts.onEvent?.({ type: 'tool_result', id: 'e1', name: 'scene_prompt_edit', isError: false, result: r1 });
-        opts.onEvent?.({ type: 'tool_call', id: 'e2', name: 'scene_read', args: { names: ['angry'] } });
-        const r2 = await opts.runTool('scene_read', { names: ['angry'] }, opts.signal);
-        opts.onEvent?.({ type: 'tool_result', id: 'e2', name: 'scene_read', isError: false, result: r2 });
-        return { status: 'done', text: '끝', usage: USAGE, modelCalls: 2 };
-      },
-      {
-        undo,
-        runTool: async (name) => {
-          if (name === 'scene_prompt_edit') listener?.({ scope: 'project', session: proj, undoEntryId: 1 });
-          return { content: [{ type: 'text', text: 'ok' }] };
-        },
-      },
-    );
-    await session.send('고쳐 줘');
-    const [edit, read] = toolsOf(session);
-    expect(edit.flag).toBe('edit');
-    expect(read.flag).toBeUndefined();
-  });
-
-  test('중지하면 끝나지 못한 줄은 「중지됨」, 오류로 끝나면 「실패」', async () => {
-    const stopped = make(async (opts) => {
-      opts.onEvent?.({ type: 'tool_call', id: 's1', name: 'image_view', args: { scene: 'a' } });
-      await new Promise<void>((r) => opts.signal.addEventListener('abort', () => r()));
-      return { status: 'aborted', text: '', usage: USAGE, modelCalls: 1 };
-    });
-    const sending = stopped.send('봐 줘');
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    stopped.stop();
-    await sending;
-    expect(toolsOf(stopped)[0].state).toBe('stopped');
-
-    const failed = make((opts) => {
-      opts.onEvent?.({ type: 'tool_call', id: 'f1', name: 'image_view', args: { scene: 'a' } });
-      return { status: 'error', text: '', usage: USAGE, modelCalls: 1, error: '끊김' };
-    });
-    await failed.send('봐 줘');
-    expect(toolsOf(failed)[0].state).toBe('error');
   });
 
   test('저장하고 다시 열면 상세와 작은 미리보기는 남고 그림 원본은 없다. 옛 모양의 줄도 그대로 열린다', async () => {

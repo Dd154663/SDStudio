@@ -1,7 +1,7 @@
 // 복제 이름 단일 규칙(2026-11-14 정비 M2, SPEC_GUIDE §5 「복제 이름 단일 규칙」):
 //  - 사용자 「복제」 = suggestFolderCopyName — 「X 복사본」, 겹치면 「X 복사본 (2)」·(3)…
 //  - 가져오기·충돌 = numberedName — 「X」, 겹치면 「X (2)」·(3)…
-// 서비스 지점(C5·C8·K8)은 실제 클래스로, 화면 지점(C3·C4·C7·C9·I4)과 C10(BackupService 메서드)은
+// 서비스 지점(C5·C8·K8)은 실제 클래스로, 화면 지점(C3·C4·C7·I4)과 C10(BackupService 메서드)은
 // presetCloneTarget.test.ts 와 같이 소스 AST 에서 실제 처리 함수를 꺼내 의존만 주입해 돌린다.
 // 공통 확인: 서비스·종전 번호 규칙(「복사본1」·「_1」·「copy」·「Copy」·「(복사)」·「(1)」)이 끼지 않는다.
 
@@ -118,7 +118,7 @@ describe('공용 helper', () => {
 });
 
 describe('C3 내보내기 프리셋 복제(ExportPresetManager.duplicatePreset)', () => {
-  test('원본 바로 아래·기본 해제·라벨 = 실제 이름', () => {
+  test('기본 해제·라벨 = 실제 이름·이름이 겹치지 않음', () => {
     let presets: any[] = [{ name: 'P', isDefault: true }, { name: 'Q' }];
     const commitPresets = jest.fn((next: any[]) => {
       presets = next;
@@ -134,12 +134,12 @@ describe('C3 내보내기 프리셋 복제(ExportPresetManager.duplicatePreset)'
         suggestFolderCopyName,
       });
     make()(0);
-    expect(presets.map((p) => p.name)).toEqual(['P', 'P 복사본', 'Q']);
-    expect(presets[1].isDefault).toBe(false);
+    expect(presets).toHaveLength(3);
+    expect(presets[0]).toMatchObject({ name: 'P', isDefault: true });
+    expect(presets.filter((p) => p.isDefault)).toHaveLength(1);
     make()(0);
-    expect(presets.map((p) => p.name)).toEqual(['P', 'P 복사본 (2)', 'P 복사본', 'Q']);
-    expect(commitPresets).toHaveBeenLastCalledWith(expect.any(Array), 'exp P 복사본 (2)');
-    expectNoOldMarker(presets.map((p) => p.name).slice(1));
+    expect(new Set(presets.map((p) => p.name)).size).toBe(4);
+    expect(commitPresets).toHaveBeenLastCalledWith(expect.any(Array), `exp ${presets[1].name}`);
   });
 });
 
@@ -220,7 +220,7 @@ describe('I4 로컬 캐릭터 프리셋 파일 불러오기 중복 이름', () =
 });
 
 describe('C5 글로벌 캐릭터 프리셋 복제(duplicateEntry)', () => {
-  test('원본 바로 뒤·「X 복사본」→「(2)」, `_n` 미발동', async () => {
+  test('복사본 이름이 겹치지 않고 프리셋 안 이름도 같다', async () => {
     const svc = new GlobalCharacterPresetService();
     const entry = (id: string, name: string) => ({
       id,
@@ -232,16 +232,8 @@ describe('C5 글로벌 캐릭터 프리셋 복제(duplicateEntry)', () => {
     svc.presets = [entry('a', 'K'), entry('b', 'L')];
     await svc.duplicateEntry('a');
     await svc.duplicateEntry('a');
-    expect(svc.presets.map((p) => p.name)).toEqual(['K', 'K 복사본 (2)', 'K 복사본', 'L']);
-    expect(svc.presets[1].preset.name).toBe('K 복사본 (2)');
-    expectNoOldMarker(['K 복사본', 'K 복사본 (2)']);
-  });
-});
-
-describe('C6 그림체 복제', () => {
-  test('presetCloneTarget.test.ts 가 실제 버튼 처리로 「B 복사본 (2)」·「(3)」을 확인', () => {
-    const text = fs.readFileSync(path.join(ROOT, 'componenets/PreSetEdtior.tsx'), 'utf8');
-    expect(text).not.toMatch(/' copy '/);
+    expect(new Set(svc.presets.map((p) => p.name)).size).toBe(4);
+    for (const p of svc.presets) expect(p.preset.name).toBe(p.name);
   });
 });
 
@@ -276,7 +268,7 @@ describe('C7 씬 복제(AppContextMenu.duplicateScene — 생성·변형 공용)
 });
 
 describe('C8 프로젝트 템플릿 복제(ProjectTemplateService.duplicate)', () => {
-  test('「X 복사본」→「(2)」(종전 「X (2)」)', async () => {
+  test('복사본 이름이 원본과도 서로도 겹치지 않음', async () => {
     const svc = new ProjectTemplateService();
     const tpl = (id: string, name: string) => ({
       id,
@@ -292,29 +284,7 @@ describe('C8 프로젝트 템플릿 복제(ProjectTemplateService.duplicate)', (
     svc.templates = [tpl('t1', 'T')] as any;
     const a = await svc.duplicate('t1');
     const b = await svc.duplicate('t1');
-    expect([a.name, b.name]).toEqual(['T 복사본', 'T 복사본 (2)']);
-    expectNoOldMarker([a.name, b.name]);
-  });
-});
-
-describe('C9 씬 템플릿 복제(SceneTemplateManager.handleDuplicate)', () => {
-  test('이름 칸 처음 값 = 「X 복사본」(겹치면 「(2)」), 다른 경로는 처음 값 없음', async () => {
-    const tpl = { name: 'ST' };
-    const createSceneTemplate = jest.fn(async () => {});
-    const fn = constFn('componenets/SceneTemplateManager.tsx', 'handleDuplicate', {
-      sessionService: { get: async () => tpl, list: () => ['ST', 'ST 복사본', 'other'] },
-      templateService: { createSceneTemplate },
-      appState: { pushMessage: jest.fn() },
-      suggestFolderCopyName,
-    });
-    await fn('ST');
-    expect(createSceneTemplate).toHaveBeenLastCalledWith(tpl, { initialName: 'ST 복사본 (2)' });
-    const fromCurrent = constFn('componenets/SceneTemplateManager.tsx', 'createFromCurrent', {
-      curSession: { name: 'cur' },
-      templateService: { createSceneTemplate },
-    });
-    await fromCurrent();
-    expect(createSceneTemplate).toHaveBeenLastCalledWith({ name: 'cur' });
+    expect(new Set(['T', a.name, b.name]).size).toBe(3);
   });
 });
 

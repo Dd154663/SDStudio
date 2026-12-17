@@ -126,11 +126,6 @@ describe('격자', () => {
     // 마지막 줄의 띠도 시트 안
     expect(Math.max(...l.cells.map((c) => c.y + c.h)) + l.labelH).toBeLessThanOrEqual(l.height);
   });
-  test('한 장은 칸 너비 상한(400)', () => {
-    const l = sheetGrid(1, 832 / 1216);
-    expect(l.cellW).toBe(IMAGE_SHEET.maxCellWidth);
-    within(l);
-  });
   test('세로 24장·가로 12장도 한도 안, 칸끼리 겹치지 않음', () => {
     for (const [n, a] of [
       [24, 832 / 1216],

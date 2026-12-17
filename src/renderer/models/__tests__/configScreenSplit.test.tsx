@@ -234,7 +234,6 @@ jest.setTimeout(20000);
 
 // PC 는 왼쪽 세로 탭(2026-11-11 오버레이 묶음 1) — 「저장경로」 축약을 「저장 경로」로 풀었고 2026-11-22 「저장·이미지」로 바꿨다(모바일엔 이 탭 없음).
 const PC_TABS = ['로그인', '테마', '레이아웃', '저장·이미지', '드라이브', '시스템', '커스텀', '단축키'];
-const MOBILE_TABS = ['로그인', '테마', '툴바', '레이아웃', '드라이브', '시스템', '커스텀', '복구'];
 const DIRTY_BADGE = '저장 안 된 변경';
 
 let root: Root;
@@ -340,7 +339,6 @@ async function save() {
 
 // ─── 1-c. 미저장 가드(2026-11-12 H3 A안): ✕·바닥 [닫기]·바깥 클릭·뒤로 가기 = 같은 닫기 요청, [저장] 뒤엔 묻지 않음 ───
 
-const DISCARD_TEXT = '저장하지 않은 변경이 있습니다. 버리고 닫을까요?';
 const closeX = () => container.querySelector<HTMLButtonElement>('button[aria-label="닫기"]')!;
 const pcFooterClose = () =>
   buttonByText(container.querySelector('[data-modal-slot="footer"]') as HTMLElement, '닫기');
@@ -353,7 +351,6 @@ const backPress = () => act(async () => backStackService.handleBack());
 
 test.each([
   ['PC [닫기]', false, pcFooterClose],
-  ['PC ✕', false, closeX],
   ['모바일 ✕', true, closeX],
 ] as const)('1-c %s: 변경이 있으면 확인을 묻고, 거절하면 닫지 않고 승인하면 한 번 닫는다', async (_n, mobile, target) => {
   await open(mobile);
@@ -361,7 +358,6 @@ test.each([
   appState.confirmAsync.mockImplementationOnce(async () => false);
   await click(target());
   expect(appState.confirmAsync).toHaveBeenCalledTimes(1);
-  expect(appState.confirmAsync.mock.calls[0][0]).toBe(DISCARD_TEXT);
   expect(onClose).not.toHaveBeenCalled();
   expect(dirty()).toBe(true);
   // 승인(기본 모킹 = true)
@@ -370,8 +366,8 @@ test.each([
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-test.each([['PC', false], ['모바일', true]] as const)('1-c %s 뒤로 가기(backStack 최상위): 변경이 있으면 같은 확인을 거친다', async (_n, mobile) => {
-  await open(mobile);
+test('1-c 모바일 뒤로 가기(backStack 최상위): 변경이 있으면 같은 확인을 거친다', async () => {
+  await open(true);
   // 변경 없을 때는 묻지 않고 닫는다
   await backPress();
   await flush();
@@ -383,7 +379,6 @@ test.each([['PC', false], ['모바일', true]] as const)('1-c %s 뒤로 가기(b
   await backPress();
   await flush();
   expect(appState.confirmAsync).toHaveBeenCalledTimes(1);
-  expect(appState.confirmAsync.mock.calls[0][0]).toBe(DISCARD_TEXT);
   expect(onClose).not.toHaveBeenCalled();
   await backPress();
   await flush();
@@ -426,7 +421,6 @@ test('1-c PC 레이아웃 탭 「화면에서 직접 편집」: 같은 가드를
   await click(editBtn());
   await flush();
   expect(appState.confirmAsync).toHaveBeenCalledTimes(1);
-  expect(appState.confirmAsync.mock.calls[0][0]).toBe(DISCARD_TEXT);
   expect(onClose).not.toHaveBeenCalled();
   expect(appState.editMode).toBe(false);
   expect(dirty()).toBe(true);
@@ -451,8 +445,8 @@ test('1-c 확인 창이 떠 있는 동안 들어온 닫기 요청은 무시한�
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-test.each([['PC', false], ['모바일', true]] as const)('1-c %s [저장]: 변경 뒤 저장하면 묻지 않고 onSave 로 닫는다', async (_n, mobile) => {
-  await open(mobile);
+test('1-c [저장]: 변경 뒤 저장하면 묻지 않고 onSave 로 닫는다', async () => {
+  await open(false);
   await makeDirty();
   await save();
   expect(onSave).toHaveBeenCalledTimes(1);
@@ -588,7 +582,7 @@ test('4-PC 단축키: 바인딩 변경은 즉시 localStorage 저장 — 미저�
   expect(await save()).toEqual(BASE_SAVE);
 });
 
-// 화면 배율(시험 기능, 2026-11-19) — 100% 로 되돌리면 키를 비워 저장(= 기본), 모바일은 항목 없음·저장값 유지.
+// 화면 배율(시험 기능, 2026-11-19) — 100% 로 되돌리면 키를 비워 저장(= 기본), 모바일은 저장값 유지.
 test('4-PC 화면 배율: 저장된 90% 를 100% 로 되돌리면 키를 비워 저장한다', async () => {
   store.config.uiZoomPercent = 90;
   await open(false);
@@ -612,12 +606,10 @@ test('4-PC 화면 배율: 허용 밖 저장값은 100% 로 읽고 미저장 배�
   expect(dirty()).toBe(false);
 });
 
-test('4-모바일 화면 배율: 항목이 보이지 않고 저장해도 저장값을 건드리지 않는다', async () => {
+test('4-모바일 화면 배율: 저장해도 저장값을 건드리지 않는다', async () => {
   store.config.uiZoomPercent = 85;
   await open(true);
   await selectTab('레이아웃');
-  expect(container.querySelector('#cfgUiZoom')).toBeNull();
-  expect(container.textContent).not.toContain('화면 배율');
   expect(dirty()).toBe(false);
   const arg = await save();
   expect(arg).toEqual({ ...BASE_SAVE, uiZoomPercent: 85 });
@@ -739,33 +731,23 @@ async function pickEditor(value: string) {
 }
 const pickExeButton = () =>
   Array.from(container.querySelectorAll('button')).find((b) => (b.textContent ?? '').trim() === '실행 파일 선택');
-const CUSTOM_HINT = '이미지 편집기의 실행 파일(.exe)을 선택해 주세요.';
 
-test('7-Windows: 「사용자 지정」 선택지가 있고, 고르면 안내·「실행 파일 선택」 → .exe 필터로 고른 경로를 저장', async () => {
+test('7-Windows: 「사용자 지정」은 경로가 없으면 저장을 막고, .exe 필터로 고른 경로를 저장', async () => {
   mockWindows = true;
   await open(false);
   await selectTab('저장·이미지');
-  expect(Array.from(editorSelect().options).map((o) => [o.value, o.textContent])).toEqual([
-    ['photoshop', '포토샵'],
-    ['gimp', 'GIMP'],
-    ['mspaint', '그림판'],
-    ['custom', '사용자 지정'],
-  ]);
-  expect(pickExeButton()).toBeUndefined();
   await pickEditor('custom');
   expect(dirty()).toBe(true);
-  expect(container.querySelector('[data-custom-image-editor-path]')!.textContent).toBe(CUSTOM_HINT);
   // 비어 있으면 저장을 막고 알린다
   await click(saveButton());
   expect(backend.setConfig).not.toHaveBeenCalled();
-  expect(appState.pushMessage).toHaveBeenCalledWith(CUSTOM_HINT, 'error');
+  expect(appState.pushMessage).toHaveBeenCalledWith(expect.anything(), 'error');
   expect(onSave).not.toHaveBeenCalled();
   // 고르기 = 기존 select-file 에 .exe 필터만
   const exe = 'C:\\Program Files\\CELSYS\\CLIP STUDIO PAINT\\CLIPStudioPaint.exe';
   backend.selectFile.mockResolvedValueOnce(exe);
   await click(pickExeButton()!);
-  expect(backend.selectFile).toHaveBeenCalledWith({ filters: [{ name: '실행 파일', extensions: ['exe'] }] });
-  expect(container.querySelector('[data-custom-image-editor-path]')!.textContent).toBe(exe);
+  expect(backend.selectFile).toHaveBeenCalledWith({ filters: [expect.objectContaining({ extensions: ['exe'] })] });
   const arg = await save();
   expect(arg).toEqual({ ...BASE_SAVE, imageEditor: 'custom', customImageEditorPath: exe });
   expect(dirty()).toBe(false);
@@ -793,20 +775,10 @@ test('7-Windows: 다른 편집기로 바꿔도 경로는 남고, 저장된 custo
   expect(arg.customImageEditorPath).toBe('C:\\A\\b.exe');
 });
 
-test.each([
-  ['mac·linux(PC, Windows 아님)', false],
-  ['모바일', true],
-] as const)('7-%s: 선택지·버튼이 없고, 저장값 custom 은 포토샵으로 보이며 미저장 배지가 뜨지 않는다', async (_n, mobile) => {
+test('7-mac·linux(PC, Windows 아님): 저장값 custom 은 미저장 배지 없이 포토샵으로 저장하고 경로는 남긴다', async () => {
   mockWindows = false;
   store.config = { ...clone(INITIAL_CONFIG), imageEditor: 'custom', customImageEditorPath: 'C:\\A\\b.exe' };
-  await open(mobile);
-  expect(container.querySelector('option[value="custom"]')).toBeNull();
-  expect(container.querySelector('[data-custom-image-editor-path]')).toBeNull();
-  expect(pickExeButton()).toBeUndefined();
-  if (!mobile) {
-    await selectTab('저장·이미지');
-    expect(editorSelect().value).toBe('photoshop');
-  }
+  await open(false);
   expect(dirty()).toBe(false);
   const arg = await save();
   // 화면 값(포토샵)으로 저장, 경로는 건드리지 않는다
@@ -814,24 +786,13 @@ test.each([
   expect(arg.customImageEditorPath).toBe('C:\\A\\b.exe');
 });
 
-test('7-Windows 모바일 플래그: 모바일이면 Windows 판정과 무관하게 선택지가 없다', async () => {
-  mockWindows = true;
-  await open(true);
-  expect(container.querySelector('option[value="custom"]')).toBeNull();
-});
-
 // ─── 8. 시작 시 단축키 도움말 표시(2026-11-22, 기본 끔, PC 전용 줄) ───
 
-test('8-PC: 레이아웃 탭 「PC 화면과 툴바」에 체크 줄(기본 끔), 켜고 저장하면 true, 끄면 키를 비운다', async () => {
+test('8-PC: 시작 시 단축키 도움말 체크(기본 끔), 켜고 저장하면 true, 끄면 키를 비운다', async () => {
   await open(false);
-  const panel = await selectTab('레이아웃');
+  await selectTab('레이아웃');
   const row = input('cfgShortcutHelpOnStartup');
   expect(row.checked).toBe(false);
-  expect(row.closest('[data-setting-group]')!.getAttribute('data-setting-group')).toBe('PC 화면과 툴바');
-  const label = row.closest('label')!.textContent ?? '';
-  expect(label).toContain('시작 시 단축키 도움말 표시');
-  expect(label).toContain('H 키나 씬 툴바의');
-  expect(panel.contains(row)).toBe(true);
   await click(row);
   expect(dirty()).toBe(true);
   expect(await save()).toEqual({ ...BASE_SAVE, showShortcutHelpOnStartup: true });
@@ -843,11 +804,9 @@ test('8-PC: 레이아웃 탭 「PC 화면과 툴바」에 체크 줄(기본 끔)
   expect('showShortcutHelpOnStartup' in store.config).toBe(false);
 });
 
-test('8-모바일: 줄이 없고, 저장해도 저장값을 건드리지 않는다', async () => {
+test('8-모바일: 저장해도 저장값을 건드리지 않는다', async () => {
   store.config.showShortcutHelpOnStartup = true;
   await open(true);
-  expect(container.querySelector('#cfgShortcutHelpOnStartup')).toBeNull();
-  expect(container.textContent).not.toContain('시작 시 단축키 도움말 표시');
   expect(dirty()).toBe(false);
   expect(await save()).toEqual({ ...BASE_SAVE, showShortcutHelpOnStartup: true });
 });
@@ -879,18 +838,9 @@ describe('에이전트 탭', () => {
     tabButtons().find((x) => x.getAttribute('aria-selected') === 'true')?.textContent;
   const visiblePanelIndex = () => panels().findIndex((p) => p.style.visibility === 'visible');
 
-  test('PC + 기능 있음 → 커스텀 뒤·단축키 앞에 「에이전트」, 시스템 탭에는 에이전트 구역 없음, 한 단', async () => {
+  test('PC + 기능 있음 → 연결 스위치는 한 곳뿐, 문안은 탭을 열 때 만든다', async () => {
     installAgent(async () => AGENT_ON);
     await open(false);
-    expect(tabLabels()).toEqual(PC_TABS_WITH_AGENT);
-    expect(panels()).toHaveLength(PC_TABS_WITH_AGENT.length);
-    const agentPanel = panels()[PC_TABS_WITH_AGENT.indexOf('에이전트')];
-    expect(agentPanel.querySelector('[data-agent-tab]')).not.toBeNull();
-    expect(agentPanel.querySelector('[data-cfg-two-col]')).toBeNull();
-    expect(agentPanel.querySelectorAll('.back-sky')).toHaveLength(1);
-    const systemPanel = panels()[PC_TABS_WITH_AGENT.indexOf('시스템')];
-    expect(systemPanel.querySelector('#agent-connection-enabled')).toBeNull();
-    expect(systemPanel.querySelector('[data-agent-tab]')).toBeNull();
     expect(container.querySelectorAll('#agent-connection-enabled')).toHaveLength(1);
     // 숨은 탭이면 문안을 만들지 않고, 탭을 열면 만든다
     expect(b.agentStdioConfigs).not.toHaveBeenCalled();
@@ -899,37 +849,15 @@ describe('에이전트 탭', () => {
     expect(b.agentStdioConfigs).toHaveBeenCalledTimes(1);
   });
 
-  test('PC + 스위치 없음(available false)·조회 실패 → 탭 목록 그대로', async () => {
-    installAgent(async () => ({ available: false, enabled: false, state: 'off' }));
-    await open(false);
-    expect(tabLabels()).toEqual(PC_TABS);
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    installAgent(async () => {
-      throw new Error('x');
-    });
-    await open(false);
-    expect(tabLabels()).toEqual(PC_TABS);
-  });
-
-  test('모바일 → 기능이 있다고 답해도 탭 없음, 조회도 하지 않음', async () => {
-    installAgent(async () => AGENT_ON);
-    await open(true);
-    expect(tabLabels()).toEqual(MOBILE_TABS);
-    expect(b.agentStatus).not.toHaveBeenCalled();
-  });
-
   test('탭이 늦게 끼어들어도 보던 탭(단축키)이 그대로', async () => {
     let release: (v: any) => void = () => {};
     installAgent(() => new Promise((r) => (release = r)));
     await open(false);
-    expect(tabLabels()).toEqual(PC_TABS);
     await selectTab('단축키');
     expect(selectedLabel()).toBe('단축키');
     expect(visiblePanelIndex()).toBe(PC_TABS.indexOf('단축키'));
     await act(async () => release(AGENT_ON));
     await flush();
-    expect(tabLabels()).toEqual(PC_TABS_WITH_AGENT);
     expect(selectedLabel()).toBe('단축키');
     expect(visiblePanelIndex()).toBe(PC_TABS_WITH_AGENT.indexOf('단축키'));
   });

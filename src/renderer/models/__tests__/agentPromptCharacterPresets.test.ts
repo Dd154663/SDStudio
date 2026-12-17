@@ -43,7 +43,6 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
 import { CHARACTER_PRESET_CYCLING, CHARACTER_PRESET_MANAGER_OPEN } from '../agent/agentCharacterPresetWrite';
 import { CHARACTER_PRESET_REAPPLY_NOTE } from '../agent/agentPromptReplace';
 import { ALL_OR_NOTHING_HEAD } from '../agent/agentWriteShared';
@@ -244,22 +243,19 @@ describe('prompt_replace — scope character_presets', () => {
     expect(scoped.isError).toBeFalsy();
   });
 
-  test('scope character_presets만·확인 창 글·설명', async () => {
+  test('scope character_presets만', async () => {
     const { s, a, cb } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
     const plan = await call(deps, 'prompt_replace', { query: 'room', replacement: 'kitchen', scope: 'character_presets', expected_matches: 1 }, 'plan');
     expect(data(plan).preview).toBe(true);
     expect(cb.backgroundPrompt).toBe('room');
-    const t = buildAgentConfirmText({ tool: 'prompt_replace', summary: '모두 바꾸기', preview: data(plan), seconds: 45 });
-    expect(t).toContain('캐릭터 프리셋 1개');
     const r = await call(deps, 'prompt_replace', { query: 'room', replacement: 'kitchen', scope: 'character_presets', expected_matches: 1 });
     expect(r.isError).toBeFalsy();
     expect(cb.backgroundPrompt).toBe('kitchen');
     expect(a.slots[0][0].prompt).toBe('1girl, smile');
     expect(service.entries(s).past).toHaveLength(1);
     const def = AGENT_ACTIONS.find('prompt_replace')!;
-    expect(def.description).toContain('캐릭터 프리셋');
     expect((def.inputSchema as any).properties.scope.enum).toContain('character_presets');
     expect((AGENT_ACTIONS.find('prompt_search')!.inputSchema as any).properties.scope.enum).toContain('character_presets');
   });

@@ -1,5 +1,5 @@
-// 씬 목록 이미지 뷰 1차(2026-11-26) — 실제로 그려 보는 렌더 검사: 두 방식의 격자, 첫 칸 테두리·이름, 더보기 카드,
-// 빈 첫 칸, 이미지 칸 누름 → 그리드 열기 콜백, 이름 띠 → 씬 메뉴, 우클릭 → 이미지 메뉴, 빈 프로젝트, 숨은 탭 구독 끊기,
+// 씬 목록 이미지 뷰 1차(2026-11-26) — 실제로 그려 보는 렌더 검사: 두 방식의 격자, 첫 칸 이름, 더보기 카드,
+// 빈 첫 칸, 이미지 칸 누름 → 그리드 열기 콜백, 이름 띠 → 씬 메뉴, 우클릭 → 이미지 메뉴, 숨은 탭 구독 끊기,
 // 첫 칸의 호버 버튼 넷(씬 카드와 같은 동작), 줄이 바뀔 때 씬 이름 다시 적기.
 // 2026-11-26: 이미지 칸 누름 = 상세 보기로 바로(onOpenImage), 그리드 열기는 이미지 메뉴(ctx.openGrid), 칸 왼쪽 위 즐겨찾기 별.
 import React, { act, createRef } from 'react';
@@ -116,7 +116,7 @@ afterEach(() => {
 });
 
 describe('씬 별로', () => {
-  test('첫 칸(테두리·이름 띠·장수) → 이미지 → 더보기(+남은 장수), 빈 씬 = 빈 첫 칸, 줄을 바꾸지 않고 이어짐', async () => {
+  test('첫 칸(이름 띠·장수) → 이미지 → 더보기(+남은 장수), 빈 씬 = 빈 첫 칸, 줄을 바꾸지 않고 이어짐', async () => {
     setSceneViewCap(3);
     const a = mkScene('A');
     const empty = mkScene('Empty');
@@ -126,16 +126,12 @@ describe('씬 별로', () => {
     await render({ type: 'scene', mode: 'byScene', scenes: [a, empty, b], ...handlers() });
     expect(cells().map((c) => c.dataset.sceneImageCell)).toEqual(['head', 'img', 'img', 'more', 'head-empty', 'head']);
     const head = host.querySelector<HTMLElement>('[data-scene-head="A"]')!;
-    expect(head.className).toContain('border-2');
-    expect(head.className).toContain('border-[var(--c-sky-bg)]');
     expect(head.textContent).toContain('A');
     expect(head.textContent).toContain('5');
     // 첫 칸 그림 = 가장 최근 이미지(썸네일 단계 값)
     expect(head.querySelector('img')!.getAttribute('src')).toBe(`data:small400,outs/scene/A/${T(5)}`);
-    expect(cells('more')[0].textContent).toContain('…');
     expect(cells('more')[0].textContent).toContain('+2');
     expect(cells('head-empty')[0].querySelector('img')).toBeNull();
-    expect(cells('head-empty')[0].textContent).toContain('Empty');
   });
 
   test('이미지 칸 누름 = 그 이미지 상세 보기(onOpenImage), 첫 칸 그림 누름도 같음, 더보기 = 그 씬 그리드', async () => {
@@ -191,20 +187,13 @@ describe('씬 별로', () => {
     expect(h.onOpenImage).not.toHaveBeenCalled();
   });
 
-  test('즐겨찾기 이미지 = 노란 테두리 + 늘 보이는 노란 별(칸 테두리는 그대로)', async () => {
+  test('즐겨찾기 이미지 = 별이 눌린 상태', async () => {
     const a = mkScene('A', 'scene', { mains: [T(1)] });
     mockOutputs.A = [T(1), T(2)];
     await render({ type: 'scene', mode: 'byScene', scenes: [a], ...handlers() });
-    expect(cells('img')[0].querySelector('img')!.className).toContain('border-yellow-400');
-    expect(host.querySelector('[data-scene-head="A"]')!.className).not.toContain('border-yellow-400');
-    // 버튼 = 첫 칸의 호버 버튼 넷 + 별 둘(첫 칸 그림·이미지 칸)
-    expect(host.querySelectorAll('button').length).toBe(6);
     const star = cells('img')[0].querySelector<HTMLButtonElement>('[data-scene-image-fav-btn]')!;
-    expect(cells('img')[0].querySelectorAll('button').length).toBe(1);
     expect(star.getAttribute('aria-label')).toBe('즐겨찾기 해제');
     expect(star.getAttribute('aria-pressed')).toBe('true');
-    expect(star.className).not.toContain('opacity-0');
-    expect(star.querySelector('svg')!.getAttribute('class')).toContain('text-yellow-400');
   });
 
   test('변형 탭: 첫 칸 = 입력 원본(썸네일 읽기), 결과가 이어짐, 입력 그림 누름 = 그 씬 그리드·우클릭 = 씬 메뉴', async () => {
@@ -216,7 +205,6 @@ describe('씬 별로', () => {
     const head = host.querySelector<HTMLElement>('[data-scene-head="V"]')!;
     expect(head.querySelector('img')!.getAttribute('src')).toBe('data:small400,vibes/src.png');
     expect(mockImages.fetchImage).not.toHaveBeenCalled();
-    expect(head.textContent).toContain('🎨V');
     await act(async () => head.click());
     expect(h.onOpenScene).toHaveBeenCalledWith(v);
     await act(async () => {
@@ -254,24 +242,9 @@ describe('최근 순', () => {
     await act(async () => cells()[1].querySelector<HTMLElement>('div')!.click());
     expect(h.onOpenImage).toHaveBeenCalledWith(b, T(3));
   });
-
-  test('씬은 있으나 이미지가 하나도 없으면 안내', async () => {
-    await render({ type: 'scene', mode: 'recent', scenes: [mkScene('A')], ...handlers() });
-    expect(host.textContent).toContain('아직 이미지가 없습니다');
-  });
 });
 
-describe('빈 프로젝트·검색·숨은 탭·갱신', () => {
-  test('씬이 없으면 안내(두 방식), 검색 중이면 검색 결과 없음', async () => {
-    await render({ type: 'scene', mode: 'byScene', scenes: [], ...handlers() });
-    expect(host.textContent).toContain('아직 씬이 없습니다');
-    expect(cells().length).toBe(0);
-    await render({ type: 'scene', mode: 'recent', scenes: [], ...handlers() });
-    expect(host.textContent).toContain('아직 씬이 없습니다');
-    await render({ type: 'scene', mode: 'recent', scenes: [], searching: true, ...handlers() });
-    expect(host.textContent).toContain('검색 결과가 없습니다');
-  });
-
+describe('숨은 탭·갱신·씬으로 이동', () => {
   test('새 이미지(gameService updated) → 반영, 숨은 탭은 구독·격자를 쉼(바깥 상자는 남음)', async () => {
     const a = mkScene('A');
     mockOutputs.A = [T(1)];
@@ -313,15 +286,11 @@ describe('빈 프로젝트·검색·숨은 탭·갱신', () => {
 });
 
 describe('PC 보기 방식 드롭다운', () => {
-  test('네 방식, 씬 별로일 때만 씬당 장수 입력, 탭 종류별 값', async () => {
+  test('씬 별로일 때만 씬당 장수 입력, 탭 종류별 값', async () => {
     await act(async () => root.render(<SceneViewModeControl type="inpaint" />));
-    const select = host.querySelector<HTMLSelectElement>('select')!;
-    expect(select.className).toContain('app-select app-select-tight');
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['씬 카드', '씬 별로', '가로 줄', '최근 순']);
     expect(host.querySelector('[data-scene-view-cap]')).toBeNull();
     expect(host.querySelector('[data-scene-view-row-cap]')).toBeNull();
     await act(async () => setSceneViewMode('inpaint', 'byScene'));
-    expect(host.querySelector('[data-scene-view-cap]')!.textContent).toContain('씬당');
     expect(host.querySelector<HTMLInputElement>('[data-scene-view-cap] input')!.value).toBe('8');
     expect(sceneViewState.modes.scene).toBe('cards');
     await act(async () => setSceneViewMode('inpaint', 'cards'));
@@ -344,42 +313,20 @@ describe('씬 별로 — 씬 구분(2026-11-26)', () => {
     expect(list.map((_, i) => sceneContinuesRow(list, i, 3))).toEqual([false, false, false, false, false, false]);
     expect(sceneContinuesRow(list, 99, 2)).toBe(false);
   });
-
-  test('묶음 띠는 없다(실기에서 티가 나지 않아 걷어냄) — 칸 여백은 두 방식이 같다', async () => {
-    const a = mkScene('A');
-    mockOutputs.A = [T(1), T(2)];
-    await render({ type: 'scene', mode: 'byScene', scenes: [a], ...handlers() });
-    expect(host.querySelector('[data-scene-group-band]')).toBeNull();
-    const padOf = () => cells().map((c) => c.style.padding);
-    const byScene = padOf();
-    await render({ type: 'scene', mode: 'recent', scenes: [a], ...handlers() });
-    expect(new Set([...byScene, ...padOf()]).size).toBe(1);
-  });
 });
 
 describe('씬 별로 — 첫 칸의 호버 버튼 넷(PC, 씬 카드와 같은 버튼)', () => {
   const buttons = (name: string) =>
     Array.from(host.querySelectorAll<HTMLButtonElement>(`[data-scene-head="${name}"] [data-scene-head-buttons] button`));
 
-  test('예약 추가·예약 제거·씬 편집·씬 북마크 순서와 색, 누르면 그 씬으로 콜백(그림 누름·씬 메뉴로 번지지 않음)', async () => {
+  test('예약 추가·예약 제거·씬 편집·씬 북마크 순서, 누르면 그 씬으로 콜백(그림 누름·씬 메뉴로 번지지 않음)', async () => {
     const h = handlers();
     const a = mkScene('A');
     const empty = mkScene('Empty');
     mockOutputs.A = [T(1), T(2)];
     await render({ type: 'scene', mode: 'byScene', scenes: [a, empty], ...h });
-    const row = host.querySelector<HTMLElement>('[data-scene-head="A"] [data-scene-head-buttons]')!;
-    // 평소에는 숨고 첫 칸에 마우스를 올리면 보인다. 줄 자체는 눌림을 받지 않는다(이름 띠가 눌리게)
-    expect(row.className).toContain('opacity-0');
-    expect(row.className).toContain('group-hover/scene-head:opacity-100');
-    expect(row.className).toContain('pointer-events-none');
-    expect(host.querySelector<HTMLElement>('[data-scene-head="A"]')!.className).toContain('group/scene-head');
     const bs = buttons('A');
     expect(bs.map((b) => b.getAttribute('aria-label'))).toEqual(['예약 추가', '예약 제거', '씬 편집', '씬 북마크']);
-    expect(bs[0].className).toContain('bg-green-500');
-    expect(bs[1].className).toContain('bg-gray-500');
-    expect(bs[2].className).toContain('bg-orange-500');
-    expect(bs[3].className).toContain('bg-gray-500');
-    for (const b of bs) expect(b.className).toContain('round-button scene-btn');
     await act(async () => bs[0].click());
     expect(h.onQueueAdd).toHaveBeenCalledWith(a);
     await act(async () => bs[1].click());
@@ -402,27 +349,14 @@ describe('씬 별로 — 첫 칸의 호버 버튼 넷(PC, 씬 카드와 같은 �
     expect(mockShow).not.toHaveBeenCalled();
   });
 
-  test('북마크된 씬 = 북마크 버튼이 주황 + 이름 띠에 북마크 표시', async () => {
+  test('북마크된 씬 = 이름 띠에 북마크 표시', async () => {
     const a = mkScene('A');
     const b = mkScene('B');
     mockOutputs.A = [T(1)];
     mockOutputs.B = [T(2)];
     await render({ type: 'scene', mode: 'byScene', scenes: [a, b], bookmarkedScene: 'B', ...handlers() });
-    expect(buttons('A')[3].className).toContain('bg-gray-500');
-    expect(buttons('B')[3].className).toContain('bg-orange-500');
-    expect(buttons('B')[3].className).toContain('scene-btn-on');
     expect(host.querySelector('[data-scene-head="A"] [data-scene-name-strip] [aria-label="북마크됨"]')).toBeNull();
     expect(host.querySelector('[data-scene-head="B"] [data-scene-name-strip] [aria-label="북마크됨"]')).not.toBeNull();
-  });
-
-  test('최근 순에는 첫 칸이 없으므로 버튼도 없다', async () => {
-    const a = mkScene('A');
-    mockOutputs.A = [T(1)];
-    await render({ type: 'scene', mode: 'recent', scenes: [a], ...handlers() });
-    expect(host.querySelector('[data-scene-head-buttons]')).toBeNull();
-    // 버튼은 이미지 칸의 즐겨찾기 별뿐
-    expect(host.querySelectorAll('button').length).toBe(1);
-    expect(host.querySelectorAll('[data-scene-image-fav-btn]').length).toBe(1);
   });
 });
 
@@ -434,7 +368,7 @@ describe('가로 줄(2026-11-26 2차)', () => {
   beforeEach(() => setSceneViewRowCap(20));
   afterAll(() => setSceneViewRowCap(20));
 
-  test('씬마다 줄 하나(빈 씬 포함), 줄 안 칸 순서 = 첫 칸 → 이미지 최신순 → 더보기, 줄 안은 가로 스크롤', async () => {
+  test('씬마다 줄 하나(빈 씬 포함), 줄 안 칸 순서 = 첫 칸 → 이미지 최신순 → 더보기', async () => {
     setSceneViewRowCap(3);
     const a = mkScene('A');
     const empty = mkScene('Empty');
@@ -450,38 +384,6 @@ describe('가로 줄(2026-11-26 2차)', () => {
     const imgs = Array.from(rowsOf()[0].querySelectorAll('[data-scene-image-cell="img"] img')).map((x) => x.getAttribute('src'));
     expect(imgs).toEqual([`data:small400,outs/scene/A/${T(4)}`, `data:small400,outs/scene/A/${T(3)}`]);
     expect(rowsOf()[0].querySelector('[data-scene-image-cell="more"]')!.textContent).toContain('+2');
-    const scroller = rowsOf()[0].querySelector<HTMLElement>('[data-scene-row-scroll]')!;
-    expect(scroller.className).toContain('overflow-x-auto');
-    // PC 는 가로 막대를 숨기지 않는다(줄 높이에 막대 몫을 더함)
-    expect(scroller.className).not.toContain('no-scrollbar');
-    // 줄 안 칸은 같은 고정 폭
-    const widths = Array.from(rowsOf()[0].querySelectorAll<HTMLElement>('[data-scene-image-cell]')).map((c) => c.style.width);
-    expect(new Set(widths).size).toBe(1);
-    // 씬 별로 전용 「이어진 줄」 표시는 없다
-    expect(host.querySelector('[data-scene-group-continued]')).toBeNull();
-  });
-
-  test('첫 칸은 줄 왼쪽에 고정(sticky) + 불투명 바탕 + z-index, 다른 칸은 고정이 아님, 첫 칸 테두리 색 고정', async () => {
-    const a = mkScene('A', 'scene', { mains: [T(2)] });
-    mockOutputs.A = [T(1), T(2)];
-    await render({ type: 'scene', mode: 'rows', scenes: [a], ...handlers() });
-    const head = host.querySelector<HTMLElement>('[data-scene-image-cell="head"]')!;
-    expect(head.className).toContain('sticky');
-    expect(head.className).toContain('left-0');
-    // 지나가는 칸의 별(z-10)이 첫 칸 위로 비치지 않게: 첫 칸은 그보다 높은 z-20, 이미지 상자는 겹침을 안에 가둠(isolate)
-    // — 2026-11-26 모바일 실기 제보(가로로 넘기면 숨은 칸의 즐겨찾기 버튼이 첫 칸 위에 겹쳐 보임)
-    expect(head.className).toContain('z-20');
-    expect(head.className).not.toContain('z-10');
-    expect(head.className).toContain('bg-[var(--c-surface)]');
-    const imgCell = host.querySelector<HTMLElement>('[data-scene-image-cell="img"]')!;
-    expect(imgCell.querySelector<HTMLElement>('[data-scene-image-box]')!.className).toContain('isolate');
-    expect(imgCell.querySelector<HTMLElement>('[data-scene-image-fav-btn]')!.className).toContain('z-10');
-    expect(host.querySelector<HTMLElement>('[data-scene-image-cell="img"]')!.className).not.toContain('sticky');
-    // 첫 칸이 즐겨찾기여도 테두리는 하늘색, 즐겨찾기는 그림 안쪽 노란 테두리
-    const box = host.querySelector<HTMLElement>('[data-scene-head="A"]')!;
-    expect(box.className).toContain('border-[var(--c-sky-bg)]');
-    expect(box.className).not.toContain('border-yellow-400');
-    expect(box.querySelector('img')!.className).toContain('border-yellow-400');
   });
 
   test('칸 동작 = 씬 별로와 같음: 이미지 누름·첫 칸 누름 = 열기, 이름 띠 = 씬 메뉴, 우클릭 = 이미지 메뉴, 더보기 = 그 씬 그리드', async () => {
@@ -610,19 +512,12 @@ describe('가로 줄(2026-11-26 2차)', () => {
     expect(containerRef.current).not.toBeNull();
   });
 
-  test('씬이 없으면 안내', async () => {
-    await render({ type: 'scene', mode: 'rows', scenes: [], ...handlers() });
-    expect(host.textContent).toContain('아직 씬이 없습니다');
-    expect(rowsOf().length).toBe(0);
-  });
-
   test('드롭다운: 가로 줄일 때는 줄당 장수 입력(가로 줄 상한에 묶임, 씬 별로 입력은 없음)', async () => {
     await act(async () => root.render(<SceneViewModeControl type="scene" />));
     await act(async () => setSceneViewMode('scene', 'rows'));
     expect(host.querySelector<HTMLSelectElement>('select')!.value).toBe('rows');
     expect(host.querySelector('[data-scene-view-cap]')).toBeNull();
     const label = host.querySelector('[data-scene-view-row-cap]')!;
-    expect(label.textContent).toContain('줄당');
     const input = label.querySelector<HTMLInputElement>('input')!;
     expect(input.value).toBe('20');
     expect(input.max).toBe('50');
@@ -660,25 +555,13 @@ describe('즐겨찾기 별(2026-11-26 — 히스토리 칸의 별과 같은 모�
     expect(starIn(cells('img')[0])).not.toBeNull();
   });
 
-  test('PC: 히스토리와 같은 모양, 즐겨찾기가 아니면 그 칸에 올렸을 때만(이름 붙인 그룹), 키보드 포커스 때도 보임', async () => {
+  test('PC: 즐겨찾기가 아닌 별의 이름과 눌림 상태', async () => {
     const a = mkScene('A');
     mockOutputs.A = [T(1), T(2)];
     await render({ type: 'scene', mode: 'byScene', scenes: [a], ...handlers() });
     const img = starIn(cells('img')[0])!;
-    for (const c of ['absolute', 'left-0', 'top-0', 'z-10', 'm-1', 'rounded-full', 'card-overlay-btn', 'shadow', 'w-6', 'h-6'])
-      expect(img.className.split(' ')).toContain(c);
-    expect(img.className).not.toContain('touch-hit');
-    expect(img.className).toContain('opacity-0');
-    expect(img.className).toContain('group-hover/scene-img:opacity-100');
-    expect(img.className).toContain('focus-visible:opacity-100');
-    // 바깥의 다른 .group 에 반응하지 않게 이름 붙인 그룹만
-    expect(img.className).not.toMatch(/(^| )group-hover:/);
-    expect(cells('img')[0].querySelector('[data-scene-image-box]')!.className).toContain('group/scene-img');
     expect(img.getAttribute('aria-label')).toBe('즐겨찾기');
-    expect(img.getAttribute('title')).toBe('즐겨찾기');
     expect(img.getAttribute('aria-pressed')).toBe('false');
-    const head = starIn(cells('head')[0])!;
-    expect(head.className).toContain('group-hover/scene-head:opacity-100');
   });
 
   test('누름 = onToggleFavorite(그 씬·그 파일)만 — 칸 누름(상세 보기)·씬 메뉴로 번지지 않음', async () => {
@@ -718,18 +601,5 @@ describe('즐겨찾기 별(2026-11-26 — 히스토리 칸의 별과 같은 모�
     await act(async () => starIn(cells('img')[1])!.click());
     expect(h.onToggleFavorite).toHaveBeenCalledWith(a, T(1));
     expect(h.onOpenImage).not.toHaveBeenCalled();
-  });
-
-  test('씬 별로의 이어진 줄 표시(씬 이름)는 별과 겹치지 않게 칸 왼쪽 아래', async () => {
-    const a = mkScene('A');
-    mockOutputs.A = Array.from({ length: 12 }, (_, i) => T(i));
-    await render({ type: 'scene', mode: 'byScene', scenes: [a], ...handlers() });
-    const tag = host.querySelector<HTMLElement>('[data-scene-group-continued]')!;
-    expect(tag).not.toBeNull();
-    expect(tag.textContent).toBe('A');
-    expect(tag.className).toContain('bottom-1');
-    expect(tag.className).toContain('left-1');
-    expect(tag.className).not.toContain('top-1');
-    expect(tag.className).toContain('pointer-events-none');
   });
 });

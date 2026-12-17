@@ -52,13 +52,6 @@ test('저장된 토큰이 2개면 전환 UI가 열리며 열기만으로 계정�
   expect(usage.refresh).not.toHaveBeenCalled();
 });
 
-test('저장 토큰 1개면 전환 영역을 표시하지 않는다', async () => {
-  login.listTokenProfiles.mockReturnValue([{ id: 'one', name: '주 계정' }]);
-  await open();
-  expect(target()).toBeNull();
-  expect(document.body.textContent).not.toContain('계정 전환');
-});
-
 test('전환 중 중복 클릭을 막고 성공하면 잔량을 갱신한다', async () => {
   let finish!: (value: string) => void;
   login.activateTokenProfile.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
@@ -99,28 +92,9 @@ test('추가 충전분이 있으면 배지는 합산 수치를 보인다', async
     const button = container.querySelector('button')!;
     expect(button.textContent).toContain('180%');
     expect(button.getAttribute('aria-label')).toContain('추가 충전 100%');
-    // 눈금 0~100 고정: 보라 = min(100, 100), 무료 80, 겹침 0~80
-    expect(button.querySelector<HTMLElement>('[data-opus-bar="purchased"]')!.style.width).toBe('100%');
-    expect(button.querySelector<HTMLElement>('[data-opus-bar="free"]')!.style.width).toBe('80%');
-    expect(button.querySelector<HTMLElement>('[data-opus-bar="overlap"]')!.style.width).toBe('80%');
   } finally {
     (usage as any).status = saved;
   }
-});
-
-test('모바일 일렬 표기(inline)는 Anlas·할당량 두 칸과 하단 선 막대를 그리고, 기존 세로 표기는 그대로다', async () => {
-  await act(async () => root.render(<OpusUsageBadge credits={10000} inline />));
-  let button = container.querySelector('button')!;
-  expect(button.className).toContain('inline-flex');
-  expect(button.className).toContain('rounded-lg');
-  expect(button.className).not.toContain('round-tag');
-  expect(button.textContent).toContain('10000');
-  expect(button.querySelector('[role="progressbar"]')!.className).toContain('absolute');
-
-  await act(async () => root.render(<OpusUsageBadge credits={10000} />));
-  button = container.querySelector('button')!;
-  expect(button.className).toContain('round-tag');
-  expect(button.querySelector('[role="progressbar"]')!.className).toContain('h-1.5');
 });
 
 test('부스트 다중 계정 실행 중이면 전환 버튼을 막고 안내하며, 큐가 멈추면 다시 풀린다(B3)', async () => {

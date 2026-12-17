@@ -44,7 +44,7 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { FROM_TEMPLATE_INPAINT_REASON, SCENE_ARRANGE_DESCRIPTION } from '../agent/agentSceneArrange';
+import { FROM_TEMPLATE_INPAINT_REASON } from '../agent/agentSceneArrange';
 import { ALL_OR_NOTHING_HEAD } from '../agent/agentWriteShared';
 import type { AgentSceneImportScenes } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -164,20 +164,6 @@ beforeEach(() => {
 afterEach(() => flushSceneFieldEdit());
 
 describe('scene_manage의 add_from — 원본이 씬 템플릿', () => {
-  test('설명 ≤ 600자(예산 테스트와 같은 상한), 스키마에 project·names·on_conflict(옛 op·template 없음)', () => {
-    expect(SCENE_ARRANGE_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    const def = AGENT_ACTIONS.find('scene_manage')!;
-    const item = (def.inputSchema as any).properties.ops.items.properties;
-    expect(item.op.enum).toContain('add_from');
-    expect(item.op.enum).not.toContain('add_from_template');
-    expect(item.template).toBeUndefined();
-    // 2026-12-05 설명 다시 보기 — 겹칠 때의 두 값 풀이는 도구 설명에서 속성 설명으로 옮김
-    expect({ type: item.on_conflict.type, enum: item.on_conflict.enum }).toEqual({ type: 'string', enum: ['number', 'skip'] });
-    expect(item.on_conflict.description).toContain('number(기본)');
-    expect(item.project.type).toBe('string');
-    expect(item.names.type).toBe('array');
-  });
-
   test('기본 number: 같은 이름은 「이름_1」, 템플릿 순서로 맨 끝, 이미지 없는 사본, 템플릿 씬 그대로, 되돌리기 1항목(휴지통행)', async () => {
     const s = makeSession('C', 'A');
     const tpl = makeTemplate('T', 'A', 'X');

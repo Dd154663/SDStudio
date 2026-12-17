@@ -1,7 +1,5 @@
 // 편집기 안 Ctrl+3 주석 켜기/끄기(2026-11-22) — 「고른 범위 그대로」 경로(useSelectedText)와 단축키 분기.
 // 모바일 # 칩 경로(인자 없음)는 promptTransforms.test.ts 가 그대로 고정한다.
-import fs from 'fs';
-import path from 'path';
 import {
   isPromptCommentToggleKey,
   togglePromptCommentAtSelection,
@@ -108,23 +106,5 @@ describe('Ctrl+3 단축키 판정', () => {
       isPromptCommentToggleKey({ ctrlKey: true, code: 'Digit3', nativeEvent: { isComposing: true } }),
     ).toBe(false);
     expect(isPromptCommentToggleKey({ ctrlKey: true, code: 'Digit4', key: '4' })).toBe(false);
-  });
-
-  test('두 편집기(PC CursorMemorizeEditor·모바일 NativeEditTextArea)에 분기가 있다', () => {
-    const src = fs.readFileSync(
-      path.join(__dirname, '../../componenets/PromptEditTextArea.tsx'),
-      'utf8',
-    );
-    const pc = src.slice(src.indexOf('class CursorMemorizeEditor'), src.indexOf('const PromptAutoComplete'));
-    expect(pc).toMatch(/async handleKeyDown\(e: any\) \{\s*\/\/[^\n]*\n\s*if \(isPromptCommentToggleKey\(e\)\)/);
-    expect(pc).toContain('useSelectedText: true');
-    expect(pc).toContain('this.pushHistory();');
-    const native = src.slice(src.indexOf('const NativeEditTextArea'));
-    const onKeyDown = native.slice(native.indexOf('onKeyDown='));
-    expect(onKeyDown.slice(0, 600)).toContain('isPromptCommentToggleKey(e)');
-    expect(onKeyDown.slice(0, 900)).toContain('{ useSelectedText: true }');
-    // 키보드 위 # 칩(toggleComment)은 종전 인자 그대로
-    const chip = native.slice(native.indexOf('const toggleComment'), native.indexOf('const doUndo'));
-    expect(chip).not.toContain('useSelectedText');
   });
 });

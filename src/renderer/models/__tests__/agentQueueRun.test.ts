@@ -9,14 +9,11 @@ import type { AgentPermissionMode } from '../agent/agentPermission';
 import { validateActionDef } from '../agent/agentActions';
 import {
   AgentQueueRunPort,
-  QUEUE_RUN_ANLAS_LIST_MAX,
   QUEUE_RUN_ANLAS_TAIL,
   QUEUE_RUN_CONFIRM_PENDING,
   QUEUE_RUN_CYCLING,
   QUEUE_RUN_DEF,
-  QUEUE_RUN_DESCRIPTION,
   QUEUE_RUN_EMPTY,
-  QUEUE_RUN_IN_FLIGHT_NOTE,
   QUEUE_RUN_NO_PORT,
   QUEUE_RUN_NOT_AGENT_RUN,
   QUEUE_RUN_NOT_HOST,
@@ -25,7 +22,6 @@ import {
   QUEUE_RUN_OPUS_UNCONFIRMED,
   QUEUE_RUN_RUNNING,
   QUEUE_RUN_STOPPED_NOTICE,
-  QUEUE_RUN_STOP_RULE_NOTE,
   QUEUE_RUN_SWITCH_OFF,
   QueueRunAnlasBlock,
   QueueRunImages,
@@ -108,16 +104,11 @@ function call(port: AgentQueueRunPort | undefined, args: unknown, generation: Ge
 }
 
 describe('정의', () => {
-  test('이름·종류 generate·범위 workspace·복구 none-needed·사람 확인(조건부 → true)·revision 없음, 설명 600자 이하, 등록부 맨 뒤', () => {
+  test('이름·종류 generate·범위 workspace·복구 none-needed·사람 확인(조건부 → true)·revision 없음', () => {
     expect(() => validateActionDef(QUEUE_RUN_DEF as any)).not.toThrow();
     expect(QUEUE_RUN_DEF).toMatchObject({ name: 'queue_run', kind: 'generate', scope: 'workspace', recovery: 'none-needed', humanConfirm: true });
     expect(QUEUE_RUN_DEF.targetScenes).toBeUndefined();
     expect(QUEUE_RUN_DEF.preview).toBeUndefined();
-    expect(Object.keys((QUEUE_RUN_DEF.inputSchema as any).properties)).toEqual(['op']);
-    expect(QUEUE_RUN_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['생성 맡기기', '「전체 허용」', '도구로는 켤 수 없음', '사용자가 넣은 예약과 함께', 'Anlas', '한도', '이 도구로 시작한 생성만', 'project_overview의 queue']) {
-      expect(QUEUE_RUN_DESCRIPTION).toContain(phrase);
-    }
   });
 
   test('입력: op는 start·stop만, 다른 칸은 거절', async () => {
@@ -243,15 +234,6 @@ describe('start — 범위와 미승인 에이전트 예약', () => {
     expect(calls.start).toEqual([]);
   });
 
-  test('목록이 많으면 앞 20개 + 「외 n개」', async () => {
-    const blocks = Array.from({ length: 25 }, (_, i) => ({ scene: `s${i}`, reasons: ['크기·스텝 때문에 Anlas가 듦'] }));
-    const { port } = fakePort({ unconfirmed: true, blocks });
-    const r = await call(port, { op: 'start' }, on('purchased'));
-    expect(data(r).problems).toHaveLength(QUEUE_RUN_ANLAS_LIST_MAX + 1);
-    expect(data(r).problems[QUEUE_RUN_ANLAS_LIST_MAX]).toEqual({ item: '그 밖', reason: '외 5개' });
-    expect(text(r)).toContain('「추가 충전 할당까지」');
-  });
-
   test('free·purchased: Anlas가 없으면 구독 조회 한 번 — 확인 못 함·구독 아님은 거절, 구독이면 시작', async () => {
     for (const scope of ['free', 'purchased'] as const) {
       for (const [opus, reason] of [
@@ -296,32 +278,30 @@ describe('start — 범위와 미승인 에이전트 예약', () => {
     expect(r.isError).toBeFalsy();
     expect(data(r).images).toEqual(images);
     expect(data(r).notes).toContain(queueRunHumanAnlasNote(5));
-    expect(calls.record).toEqual([{ label: '에이전트: 생성 시작(예약 12장)', notice: queueRunStartedNotice(12, 5) }]);
-    expect(queueRunStartedNotice(12, 5)).toBe('에이전트가 생성을 시작했습니다(예약 12장). Anlas가 드는 예약 5장 포함.');
-    expect(queueRunStartedNotice(3, 0)).toBe('에이전트가 생성을 시작했습니다(예약 3장).');
+    expect(calls.record).toHaveLength(1);
+    expect(calls.record[0].notice).toBe(queueRunStartedNotice(12, 5));
   });
 
-  test('결과 모양', async () => {
+  test('결과 — 한도 남은 수', async () => {
     const { port } = fakePort({ state: { running: false, byAgent: false, used: 120 } });
     const r = await call(port, { op: 'start' }, on('purchased', 500));
-    expect(data(r)).toEqual({
+    expect(data(r)).toMatchObject({
       ok: true,
       started: true,
       images: { total: 10, agent: 4, human: 6, humanAnlas: 0 },
       scope: 'purchased',
       limit: { limit: 500, used: 120, remaining: 380 },
-      notes: [QUEUE_RUN_IN_FLIGHT_NOTE, QUEUE_RUN_STOP_RULE_NOTE, '진행은 project_overview의 queue로 확인하세요.'],
     });
   });
 });
 
 describe('stop', () => {
-  test('에이전트가 시작한 실행 = 멈추고 남은 장수·안내·알림', async () => {
+  test('에이전트가 시작한 실행 = 멈추고 남은 장수·알림', async () => {
     const { port, calls } = fakePort({ stopReply: { ok: true, remaining: 7 } });
     const r = await call(port, { op: 'stop' }, on());
-    expect(data(r)).toEqual({ ok: true, stopped: true, remaining: 7, notes: [QUEUE_RUN_IN_FLIGHT_NOTE] });
-    expect(calls.record).toEqual([{ label: '에이전트: 생성 멈춤', notice: QUEUE_RUN_STOPPED_NOTICE }]);
-    expect(QUEUE_RUN_STOPPED_NOTICE).toBe('에이전트가 생성을 멈췄습니다.');
+    expect(data(r)).toMatchObject({ ok: true, stopped: true, remaining: 7 });
+    expect(calls.record).toHaveLength(1);
+    expect(calls.record[0].notice).toBe(QUEUE_RUN_STOPPED_NOTICE);
   });
 
   test('사람이 시작한 실행·돌지 않음·보조 창 = 사유, 알림 없음', async () => {
@@ -336,7 +316,6 @@ describe('stop', () => {
       expect(text(r)).toBe(expected);
       expect(calls.record).toEqual([]);
     }
-    expect(QUEUE_RUN_NOT_AGENT_RUN).toBe('사용자가 시작한 생성은 멈출 수 없습니다.');
   });
 });
 

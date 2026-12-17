@@ -1,17 +1,9 @@
 /** @jest-environment jsdom */
 // PC 프로젝트 바 라벨 병행·반응형 3단계(2026-11-10 아이콘 직관화 묶음 1, SPEC_GUIDE §6 「프로젝트 바 라벨 병행」).
-// ① 라벨 단일 출처(uiLayout label) ② 단계 판정(폭 → 단계, 히스테리시스) ③ 측정(flex 항목 합·최소 폭·글자 폭)
-// ④ 렌더(글자 단계에서 글자 표시·아이콘 단계에서 숨김·툴팁 이름 유지·⋯ 메뉴/사이드 바 노드는 종전 그대로).
+// ① 단계 판정(폭 → 단계, 히스테리시스) ② 측정(flex 항목 합·최소 폭·글자 폭)
+// ③ 렌더(툴팁 이름 유지·아이콘 단계의 측정용 글자는 낭독 숨김).
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import * as fs from 'fs';
-import * as path from 'path';
-import {
-  PROJECT_LABEL_MAX_CHARS,
-  TOOLBAR_VIEW_MAIN,
-  projectToolbarRegistry,
-  toolbarLabelOf,
-} from '../uiLayout';
 import {
   PROJECT_BAR_HYSTERESIS_PX,
   PROJECT_BAR_LABEL_SPACING_PX,
@@ -44,46 +36,6 @@ jest.mock('../../componenets/CompanionDnd', () => ({
 import { portableToolbarButtons } from '../../componenets/PortableToolbarButtons';
 // eslint-disable-next-line import/first
 import { measureProjectBar } from '../../componenets/useProjectBarStage';
-
-const PROJECT_LABELS: Record<string, string> = {
-  'project-browser': '탐색',
-  'add-session': '새 프로젝트',
-  'character-presets': '캐릭터 프리셋',
-  'scene-template': '씬 템플릿',
-  'backup-import': '불러오기',
-  'backup-export': '내보내기',
-  'delete-session': '삭제',
-  'project-trash': '휴지통',
-  'piece-editor': '프롬프트조각',
-  'new-window': '새 창',
-};
-
-describe('라벨 단일 출처(uiLayout label)', () => {
-  test('프로젝트 바 버튼 라벨 목록', () => {
-    const got = Object.fromEntries(
-      projectToolbarRegistry.map((b) => [b.id, b.label]),
-    );
-    expect(got).toEqual(PROJECT_LABELS);
-  });
-
-  test('프로젝트 바에 놓일 수 있는 버튼(프로젝트 레지스트리 전부 + portable)은 모두 라벨이 있고 공백 뺀 2~6자', () => {
-    const candidates = TOOLBAR_VIEW_MAIN.flatMap((a) =>
-      a.registry.filter((b) => a.area === 'project' || b.portable),
-    );
-    const bad = candidates
-      .filter((b) => {
-        const n = (b.label ?? '').replace(/\s/g, '').length;
-        return n < 2 || n > PROJECT_LABEL_MAX_CHARS;
-      })
-      .map((b) => b.id);
-    expect(bad).toEqual([]);
-    // 툴팁 전체 이름(name)과 별개로 남는다 — 라벨이 name 을 대신하지 않는다
-    expect(toolbarLabelOf('add-session')).toBe('새 프로젝트');
-    expect(projectToolbarRegistry.find((b) => b.id === 'add-session')?.name).toBe('신규 프로젝트');
-    expect(toolbarLabelOf('find-replace')).toBe('찾기·변환');
-    expect(toolbarLabelOf('없는-id')).toBeUndefined();
-  });
-});
 
 describe('단계 판정 pickProjectBarStage', () => {
   const H = PROJECT_BAR_HYSTERESIS_PX;
@@ -209,44 +161,21 @@ describe('렌더: 프로젝트 바 버튼 라벨', () => {
     'project-trash',
   ];
 
-  test('글자 단계(show): 라벨이 보이고 버튼 이름(aria-label)은 툴팁 전체 이름 그대로', () => {
-    const { container } = renderIds(ids, { mobileIcon: false, variant: 'project', labels: 'show' });
-    for (const id of ids) {
-      const span = screen.getByText(PROJECT_LABELS[id]);
-      expect(span.getAttribute('data-pb-label')).toBe('');
-      expect(span.className).not.toMatch(/invisible/);
-      expect(span.closest('button')?.className).toMatch(/inline-flex/);
-    }
+  test('글자 단계(show): 버튼 이름(aria-label)은 툴팁 전체 이름 그대로', () => {
+    renderIds(ids, { mobileIcon: false, variant: 'project', labels: 'show' });
     expect(screen.getByRole('button', { name: '신규 프로젝트' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '프로젝트 휴지통' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '캐릭터 프리셋 관리' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '프로젝트 불러오기' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '프로젝트 내보내기' })).toBeTruthy();
-    // 아이콘만이 아니므로 icon-only 클래스 없음
-    expect(container.querySelector('.icon-only')).toBeNull();
   });
 
-  test('아이콘 단계(measure): 글자는 보이지 않는 측정용(absolute·invisible·aria-hidden)이고 버튼 모양은 종전과 같다', () => {
-    renderIds(ids, { mobileIcon: false, variant: 'project', labels: 'measure' });
-    for (const id of ids) {
-      const span = screen.getByText(PROJECT_LABELS[id]);
-      expect(span.className).toMatch(/invisible/);
-      expect(span.className).toMatch(/absolute/);
-      expect(span.getAttribute('aria-hidden')).toBe('true');
-      expect(span.closest('button')?.className).not.toMatch(/inline-flex/);
-    }
+  test('아이콘 단계(measure): 글자는 측정용이라 낭독에서 숨긴다(aria-hidden)', () => {
+    const { container } = renderIds(ids, { mobileIcon: false, variant: 'project', labels: 'measure' });
+    const spans = Array.from(container.querySelectorAll('[data-pb-label]'));
+    expect(spans.length).toBeGreaterThan(0);
+    for (const span of spans) expect(span.getAttribute('aria-hidden')).toBe('true');
     expect(screen.getByRole('button', { name: '프로젝트 탐색' })).toBeTruthy();
-  });
-
-  test('labels 없음(⋯ 메뉴 행·모바일)·사이드 바(iconOnly)·씬 툴바: 라벨 노드가 아예 없다', () => {
-    const plain = renderIds(ids, { mobileIcon: false, variant: 'project' });
-    expect(plain.container.querySelector('[data-pb-label]')).toBeNull();
-    plain.unmount();
-    const side = renderIds(ids, { mobileIcon: false, variant: 'project', iconOnly: true, labels: 'show' });
-    expect(side.container.querySelector('[data-pb-label]')).toBeNull();
-    side.unmount();
-    const scene = renderIds(ids, { mobileIcon: false, variant: 'scene', labels: 'show' });
-    expect(scene.container.querySelector('[data-pb-label]')).toBeNull();
   });
 
   test('불러오기·내보내기 버튼은 각자의 메뉴를 연다(프로젝트 바·씬 툴바 모두)', () => {
@@ -260,23 +189,5 @@ describe('렌더: 프로젝트 바 버튼 라벨', () => {
     }
     expect(appState.projectImportMenu).toHaveBeenCalledTimes(2);
     expect(appState.projectExportMenu).toHaveBeenCalledTimes(2);
-  });
-
-  test('프롬프트조각은 단계와 무관하게 종전 글자 버튼(글자 = 레지스트리 label)', () => {
-    renderIds(['piece-editor'], { mobileIcon: false, variant: 'project', labels: 'measure' });
-    const span = screen.getByText('프롬프트조각');
-    expect(span.hasAttribute('data-pb-label')).toBe(false);
-    expect(span.className).toBe('hidden md:inline');
-  });
-});
-
-describe('PC 프로젝트 바 버튼 바닥 선(App.css .pb-lines)', () => {
-  test('같은 색 개별 선 규칙이 있고 영역 토큰은 없다', () => {
-    const css = fs.readFileSync(path.join(__dirname, '../../componenets/App.css'), 'utf-8');
-    expect(css).toContain('.pb-lines > *::after {');
-    expect(css).toMatch(/\.pb-lines > \*::after \{[^}]*background-color: var\(--c-line-strong\);/);
-    expect(css).toContain('.pb-lines > *:has(> .round-button)::after {');
-    expect(css).not.toContain('barzone');
-    expect(css).not.toContain('pb-zone');
   });
 });

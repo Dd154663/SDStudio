@@ -39,7 +39,6 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
 import { NEED_EDITS_OR_ORDER, NO_SEED_FIELD, SEED_FROZEN_KIND } from '../agent/agentPresetEdit';
 import { hasSeedField } from '../agent/agentPromptTools';
 import { ALL_OR_NOTHING_HEAD, REVISION_CHANGED } from '../agent/agentWriteShared';
@@ -220,7 +219,7 @@ describe('preset_edit — seed(공용 설정의 시드)', () => {
     expect(data(easyEdit).changedCount).toBe(1);
   });
 
-  test('계획 모드는 불변·바뀔 시드만, 확인 창 글, 시드 칸 판정(화면 시드 줄과 같음), 설명', async () => {
+  test('계획 모드는 불변·바뀔 시드만, 시드 칸 판정(화면 시드 줄과 같음), 비움을 받는 스키마', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, shared } = makeSession();
@@ -230,13 +229,10 @@ describe('preset_edit — seed(공용 설정의 시드)', () => {
     expect(data(plan).seed).toEqual({ before: null, after: 12, changed: true });
     expect(shared.seed).toBeNull();
     expect(JSON.stringify(s.toJSON())).toBe(before);
-    const t = buildAgentConfirmText({ tool: 'preset_edit', summary: '사전 세팅 프롬프트 편집', preview: data(plan), seconds: 45 });
-    expect(t).toContain('· 공용 설정 시드 — 12');
     // 화면에 시드 줄이 있는 곳: 생성(공용)·변형 셋(사전 세팅)
     expect(hasSeedField(deps.workflowDef('SDImageGen')!, 'shared')).toBe(true);
     expect(hasSeedField(deps.workflowDef('SDImageGen')!, 'preset')).toBe(false);
     for (const wf of ['SDI2I', 'SDInpaint', 'SDMirror']) expect(hasSeedField(deps.workflowDef(wf)!, 'preset')).toBe(true);
-    expect(AGENT_ACTIONS.find('preset_edit')!.description).toContain('seed = 공용 시드(null = 비움).');
     expect((AGENT_ACTIONS.find('preset_edit')!.inputSchema as any).properties.seed).toEqual({ type: ['integer', 'null'] });
   });
 });

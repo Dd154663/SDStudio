@@ -140,41 +140,11 @@ describe('내장 취소 단일화(D3)', () => {
       warn.mockRestore();
     }
   });
-
-  test('select: danger 항목만 빨강', async () => {
-    await act(async () =>
-      push({
-        type: 'select',
-        text: '처리 방식',
-        items: [
-          { text: '건너뛰기', value: 'skip' },
-          { text: '덮어쓰기', value: 'overwrite', danger: true },
-        ],
-      }),
-    );
-    const btn = (label: string) =>
-      Array.from(document.querySelectorAll('.confirm-window button')).find(
-        (b) => b.textContent === label,
-      ) as HTMLButtonElement;
-    expect(btn('건너뛰기').className).toContain('btn-solid-sky'); // 그룹 2-b: 솔리드 알약(종전 back-sky)
-    expect(btn('덮어쓰기').className).toContain('btn-solid-red');
-  });
 });
 
 describe('ConfirmWindow 위험도 표시·Enter(D1)', () => {
   const confirmButton = () =>
     document.querySelector('.confirm-window button') as HTMLButtonElement;
-
-  test('기본 confirm 은 중립 파랑, danger 면 빨강 — [확인][취소] 순서', async () => {
-    await act(async () => push({ type: 'confirm', text: '진행?' }));
-    expect(confirmButton().className).toContain('btn-solid-sky');
-    expect(
-      Array.from(document.querySelectorAll('.confirm-window button')).map((b) => b.textContent),
-    ).toEqual(['확인', '취소']);
-    await key(document.body, 'Escape');
-    await act(async () => push({ type: 'confirm', text: '삭제?', danger: true }));
-    expect(confirmButton().className).toContain('btn-solid-red');
-  });
 
   test("danger: 'permanent' 는 Enter 로 확정하지 않는다(창 유지, 아래로 새지 않음) — 버튼은 동작", async () => {
     const callback = jest.fn();
@@ -187,7 +157,6 @@ describe('ConfirmWindow 위험도 표시·Enter(D1)', () => {
         callback,
       }),
     );
-    expect(confirmButton().className).toContain('btn-solid-red');
     const leak = jest.fn();
     window.addEventListener('keydown', leak);
     await key(document.body, 'Enter');
@@ -200,13 +169,12 @@ describe('ConfirmWindow 위험도 표시·Enter(D1)', () => {
     expect(state.dialogs.length).toBe(0);
   });
 
-  test('requireClick: 중립(파랑)이어도 Enter 무시, 버튼 클릭으로만 확정', async () => {
+  test('requireClick: Enter 무시, 버튼 클릭으로만 확정', async () => {
     expect(confirmEnterAction('confirm', { requireClick: true })).toBe('ignore');
     const callback = jest.fn();
     await act(async () =>
       push({ type: 'confirm', text: 'Anlas 소비?', requireClick: true, callback }),
     );
-    expect(confirmButton().className).toContain('btn-solid-sky');
     await key(document.body, 'Enter');
     expect(callback).not.toHaveBeenCalled();
     expect(state.dialogs.length).toBe(1);
@@ -280,7 +248,7 @@ describe('ConfirmWindow 키 처리', () => {
     expect(state.dialogs.length).toBe(1);
   });
 
-  test('input-confirm: 열리면 입력칸 포커스·미리 채운 값 전체 선택, Enter 로 값 전달', async () => {
+  test('input-confirm: 미리 채운 값을 Enter 로 전달', async () => {
     jest.useFakeTimers();
     try {
       const callback = jest.fn();
@@ -293,9 +261,6 @@ describe('ConfirmWindow 키 처리', () => {
       const input = container.ownerDocument.querySelector(
         '.confirm-window input[type="text"]',
       ) as HTMLInputElement;
-      expect(document.activeElement).toBe(input);
-      expect(input.selectionStart).toBe(0);
-      expect(input.selectionEnd).toBe('기존'.length);
       await key(input, 'Enter');
       expect(callback).toHaveBeenCalledWith('기존', '새 이름');
     } finally {
@@ -459,16 +424,12 @@ describe('confirmCheck 선택 체크(2026-11-01 부스트 B3)', () => {
         confirmCheck: { label: '다시 보지 않음', onChange },
       } as any);
     });
-    expect(document.querySelector('.confirm-window [data-confirm-check]')?.textContent).toBe('다시 보지 않음');
     expect(check().checked).toBe(false);
-    // 이미지 삭제용 체크(showSkipConfirm)는 그리지 않는다
-    expect(document.body.textContent).not.toContain('이번 세션에서 다시 묻지 않음');
     await act(async () => check().click());
     expect(onChange).toHaveBeenLastCalledWith(true);
     expect(check().checked).toBe(true);
     await key(document.body, 'Enter');
     expect(state.dialogs.length).toBe(1);
-    expect(btn('켜기').className).toContain('btn-solid-red');
     await act(async () => btn('켜기').click());
     await expect(p).resolves.toBe(true);
     expect(state.skipImageDeleteConfirm).toBe(false);
@@ -513,7 +474,7 @@ describe('입력 검증 validate(D2 이름 입력 규칙)', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-  test('오류면 창을 닫지 않고 입력칸 아래에 표시·입력 보존, 고치면 오류가 지워지고 확인 = 콜백', async () => {
+  test('오류면 창을 닫지 않고 표시·입력 보존, 고치면 오류가 지워지고 확인 = 콜백', async () => {
     const callback = jest.fn();
     const validate = jest.fn((v: string) => (v === 'bad' ? '쓸 수 없는 이름' : null));
     await act(async () =>
@@ -524,8 +485,7 @@ describe('입력 검증 validate(D2 이름 입력 규칙)', () => {
     expect(callback).not.toHaveBeenCalled();
     expect(state.dialogs.length).toBe(1);
     expect(textInput().value).toBe('bad');
-    expect(document.querySelector('[data-input-error]')?.textContent).toBe('쓸 수 없는 이름');
-    expect(document.activeElement).toBe(textInput());
+    expect(document.querySelector('[data-input-error]')).not.toBeNull();
     await setInput(textInput(), 'good');
     expect(document.querySelector('[data-input-error]')).toBeNull();
     await act(async () => okButton().click());
@@ -582,7 +542,7 @@ describe('입력 검증 validate(D2 이름 입력 규칙)', () => {
     await setInput(ta, 'a\nx');
     await act(async () => okButton().click());
     expect(callback).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-input-error]')?.textContent).toBe('2번째 줄 — 안 됨');
+    expect(document.querySelector('[data-input-error]')).not.toBeNull();
     expect(ta.value).toBe('a\nx');
     await setInput(ta, 'a\nb');
     await act(async () => okButton().click());

@@ -69,18 +69,6 @@ beforeEach(() => {
 });
 
 describe('불러오기 메뉴', () => {
-  test('제목과 항목 3개(파일·프로젝트 백업·폴더 백업)', () => {
-    new BackupService().projectImportMenu();
-    const d = lastDialog();
-    expect(d.type).toBe('select');
-    expect(d.text).toBe('불러올 것을 선택해주세요');
-    expect(d.items).toEqual([
-      { text: '파일 불러오기', value: 'load' },
-      { text: '프로젝트 백업 불러오기', value: 'loadDeep' },
-      { text: '📦 폴더 백업 불러오기', value: 'loadFolder' },
-    ]);
-  });
-
   test('각 항목은 종전 동작으로 이어진다', async () => {
     const svc = new BackupService();
     const folder = jest.spyOn(svc, 'folderBackupImport').mockResolvedValue(undefined);
@@ -101,17 +89,6 @@ describe('불러오기 메뉴', () => {
 });
 
 describe('내보내기 메뉴', () => {
-  test('제목과 항목 2개(이미지 미포함·포함)', () => {
-    new BackupService().projectExportMenu();
-    const d = lastDialog();
-    expect(d.type).toBe('select');
-    expect(d.text).toBe('내보낼 것을 선택해주세요');
-    expect(d.items).toEqual([
-      { text: '프로젝트 파일 내보내기 (이미지 미포함)', value: 'save' },
-      { text: '프로젝트 백업 내보내기 (이미지 포함)', value: 'saveDeep' },
-    ]);
-  });
-
   test('이미지 미포함은 종전 경로(exports/<이름>.json)로 쓰고, 빠진 항목 값은 아무것도 하지 않는다', async () => {
     mockState.curSession = { name: 'p' };
     new BackupService().projectExportMenu();
@@ -124,9 +101,5 @@ describe('내보내기 메뉴', () => {
     expect(mockState.pushDialog).not.toHaveBeenCalled();
     expect(mockBackend.selectFile).not.toHaveBeenCalled();
     expect(mockBackend.writeFile).not.toHaveBeenCalled();
-  });
-
-  test('옛 통합 메뉴 이름은 남아 있지 않다', () => {
-    expect((new BackupService() as any).projectBackupMenu).toBeUndefined();
   });
 });

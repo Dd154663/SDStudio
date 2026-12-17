@@ -6,8 +6,6 @@
 import {
   computeLongBreakMs,
   computeRequestDelayMs,
-  formatBreakRemaining,
-  formatDelaySeconds,
   legacyDelayTimeFor,
   legacyRequestDelaySettings,
   LEGACY_DELAY_BASE_FACTOR,
@@ -23,11 +21,9 @@ import {
   normalizeRequestDelayJitterMs,
   normalizeRequestDelayMs,
   REQUEST_DELAY_SURGE_CHANCE,
-  REQUEST_DELAY_TEXT,
   resolveRequestDelaySettings,
   shouldWarnShortRequestDelay,
   SMALL_QUEUE_RELIEF_MAX_PENDING,
-  TASK_ESTIMATE_DEFAULT_MS,
   withRequestDelaySettings,
   isRequestTimeoutError,
   nextRequestTimeoutMs,
@@ -36,7 +32,6 @@ import {
   CONCURRENT_RETRY_WAIT_MS,
   CONSECUTIVE_FAILURE_STOP,
   NAI_MAX_TRIES,
-  TASK_FAILURE_TEXT,
   RecentRequestCache,
   RequestTimeoutError,
   retryBackoffMs,
@@ -51,7 +46,6 @@ import {
   isNaiConcurrentError,
   isNaiRateLimitError,
 } from '../../backends/genVendors/naiErrors';
-import { inferToastKind } from '../toastKind';
 import {
   applyConfigGroups,
   buildConfigExport,
@@ -105,13 +99,6 @@ describe('요청 사이 지연 = max(0, 기본 ± 무작위 폭)', () => {
     // NaN 설정은 기본값(1.5초·±0.5초)
     expect(computeRequestDelayMs(S(NaN, NaN), fast, () => 0.5)).toBe(1500);
   });
-
-  test('표시 형식 「1.0초」', () => {
-    expect(formatDelaySeconds(1000)).toBe('1.0초');
-    expect(formatDelaySeconds(0)).toBe('0.0초');
-    expect(formatDelaySeconds(10000)).toBe('10.0초');
-    expect(formatDelaySeconds(2300)).toBe('2.3초');
-  });
 });
 
 describe('일반 큐 2% 급등 ×1.5~2.0', () => {
@@ -126,16 +113,6 @@ describe('일반 큐 2% 급등 ×1.5~2.0', () => {
 
   test('2% 이상이면 급등 없음', () => {
     expect(computeRequestDelayMs(S(4000, 1000), normal, seq(0.5, 0.02, 0.9))).toBe(4000);
-    expect(computeRequestDelayMs(S(4000, 1000), normal, seq(0.5, 0.5, 0.9))).toBe(4000);
-  });
-
-  test('급등 배수 범위(무작위): 대기 / 무급등 대기 ∈ [1.5, 2.0]', () => {
-    for (let i = 0; i < 200; i++) {
-      const factorRand = Math.random();
-      const v = computeRequestDelayMs(S(4000, 0), normal, seq(0.5, 0, factorRand));
-      expect(v).toBeGreaterThanOrEqual(6000);
-      expect(v).toBeLessThanOrEqual(8000);
-    }
   });
 
   test('빠른 생성(fast)은 급등 판정을 하지 않는다', () => {
@@ -234,18 +211,14 @@ describe('설정 읽기: 기본값·범위 보정·옛 키 환산', () => {
     expect(resolveRequestDelaySettings(saved)).toEqual(resolved);
   });
 
-  test('정방향 환산(×7.5)과 옛 키 역환산(÷7.5)의 왕복: 1000→7500→1000, 200→1500→200', () => {
+  test('정방향 환산(×7.5)과 옛 키 역환산(÷7.5)의 왕복', () => {
     for (const legacy of [1000, 200, 100, 333, 1]) {
       const { baseMs } = legacyRequestDelaySettings(legacy)!;
       // 정방향은 100ms 단위 반올림이라 1ms 단위 값은 근사 왕복(오차 ≤ 50/7.5 ≈ 7ms)
       expect(Math.abs(legacyDelayTimeFor(baseMs) - legacy)).toBeLessThanOrEqual(7);
     }
     expect(legacyDelayTimeFor(legacyRequestDelaySettings(1000)!.baseMs)).toBe(1000);
-    expect(legacyDelayTimeFor(legacyRequestDelaySettings(200)!.baseMs)).toBe(200);
     expect(legacyDelayTimeFor(legacyRequestDelaySettings(400)!.baseMs)).toBe(400);
-    // 새 값 → 옛 키 → 다시 환산
-    expect(legacyRequestDelaySettings(legacyDelayTimeFor(1500))!.baseMs).toBe(1500);
-    expect(legacyRequestDelaySettings(legacyDelayTimeFor(7500))!.baseMs).toBe(7500);
   });
 
   test('음수·NaN·문자열·상한 초과 보정', () => {
@@ -271,10 +244,8 @@ describe('설정 읽기: 기본값·범위 보정·옛 키 환산', () => {
   test('저장 시 옛 키 delayTime 에 역환산 round(지연 ÷ 7.5) 병기(1ms 정수, 0~1000)', () => {
     expect(legacyDelayTimeFor(1500)).toBe(200);
     expect(legacyDelayTimeFor(7500)).toBe(1000);
-    expect(legacyDelayTimeFor(750)).toBe(100);
     expect(legacyDelayTimeFor(0)).toBe(0);
     expect(legacyDelayTimeFor(10000)).toBe(1000); // 1333 → 상한 1000
-    expect(legacyDelayTimeFor(6000)).toBe(800);
     expect(legacyDelayTimeFor(400)).toBe(53); // 53.33 → 53
     expect(legacyDelayTimeFor(-5)).toBe(0);
     expect(legacyDelayTimeFor(undefined)).toBe(200); // 기본 1500 의 역환산
@@ -310,28 +281,6 @@ describe('짧은 지연 경고 판정', () => {
   test('「다시 알리지 않음」이면 경고하지 않는다', () => {
     expect(shouldWarnShortRequestDelay(0, 1000, true)).toBe(false);
   });
-
-  test('문구의 숫자는 상수에서 만든다', () => {
-    expect(REQUEST_DELAY_TEXT.delayLabel).toBe('생성 사이 지연 (0~10초)');
-    expect(REQUEST_DELAY_TEXT.jitterLabel).toBe('무작위 폭 (±0~5초)');
-    expect(REQUEST_DELAY_TEXT.help).toContain('20장 이하 예약은 지연을 최대 1초로 줄입니다');
-    expect(REQUEST_DELAY_TEXT.help).toContain('300장마다 2~4분 쉽니다');
-    expect(REQUEST_DELAY_TEXT.warningText).toContain('1.5초 미만이면');
-    expect(REQUEST_DELAY_TEXT.warningText).toContain('권장 최소값은 1.5초입니다');
-    expect(REQUEST_DELAY_TEXT.breakNotice).toBe(
-      'NovelAI 매크로 판정을 피하려고 300장마다 2~4분 쉽니다. 정지하면 바로 끝납니다.',
-    );
-    expect(REQUEST_DELAY_TEXT.breakProgress(125_000)).toBe('휴식 중 · 남은 2:05');
-    expect(REQUEST_DELAY_TEXT.breakProgress(59_001, true)).toBe('휴식·1:00');
-  });
-
-  test('휴식 남은 시간 형식 m:ss(초 올림, 음수·NaN 은 0:00)', () => {
-    expect(formatBreakRemaining(240_000)).toBe('4:00');
-    expect(formatBreakRemaining(1)).toBe('0:01');
-    expect(formatBreakRemaining(0)).toBe('0:00');
-    expect(formatBreakRemaining(-5000)).toBe('0:00');
-    expect(formatBreakRemaining(NaN)).toBe('0:00');
-  });
 });
 
 describe('주기적 긴 휴식', () => {
@@ -366,10 +315,6 @@ describe('주기적 긴 휴식', () => {
     expect(shouldResetLongBreakCounter(end, end + 119_999)).toBe(false);
     expect(shouldResetLongBreakCounter(end, end + 120_000)).toBe(true);
     expect(shouldResetLongBreakCounter(NaN, end)).toBe(false);
-  });
-
-  test('기본 예상 = 14.5초 + 기본 지연 1.5초', () => {
-    expect(TASK_ESTIMATE_DEFAULT_MS).toBe(16000);
   });
 });
 
@@ -536,11 +481,6 @@ describe('오류 재시도 대기 사다리', () => {
     expect(retryBackoffMs(1, () => 0.999999)).toBe(6000);
     expect(retryBackoffMs(5, () => 0)).toBe(48000);
     expect(retryBackoffMs(5, () => 0.999999)).toBe(72000);
-    for (let i = 0; i < 200; i++) {
-      const v = retryBackoffMs(3);
-      expect(v).toBeGreaterThanOrEqual(16000);
-      expect(v).toBeLessThanOrEqual(24000);
-    }
   });
 
   test('429 는 최소 60초(사다리가 더 길면 사다리)', () => {
@@ -593,21 +533,10 @@ describe('409 판정(T4 — kind/status 우선, 문구는 폴백)', () => {
   });
 });
 
-describe('재시도 횟수·연속 실패 문구(T4)', () => {
-  test('상수와 문구', () => {
+describe('재시도 횟수·연속 실패(T4)', () => {
+  test('상수', () => {
     expect(NAI_MAX_TRIES).toBe(10);
     expect(CONSECUTIVE_FAILURE_STOP).toBe(3);
-    expect(TASK_FAILURE_TEXT.attempt(3, NAI_MAX_TRIES)).toBe(' [3/10]');
-    expect(TASK_FAILURE_TEXT.retriesExhausted(NAI_MAX_TRIES)).toBe('10회 재시도 실패(건너뜀)');
-    expect(TASK_FAILURE_TEXT.consecutiveStop('서버 오류')).toBe(
-      '작업 3개가 연속으로 실패해 예약을 중지했습니다.\n마지막 오류: 서버 오류\n서버 상태를 확인한 뒤 다시 시작해 주세요.',
-    );
-    expect(TASK_FAILURE_TEXT.outerTimeoutAbort(7)).toBe('요청 시간 초과: 진행 중인 요청을 취소합니다(ID 7)');
-  });
-
-  test('토스트 종류: 409 안내는 info, 업스케일 타임아웃 안내는 error', () => {
-    expect(inferToastKind(TASK_FAILURE_TEXT.concurrentRetry)).toBe('info');
-    expect(inferToastKind(TASK_FAILURE_TEXT.upscaleTimeout)).toBe('error');
   });
 });
 

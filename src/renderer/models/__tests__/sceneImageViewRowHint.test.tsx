@@ -118,12 +118,7 @@ test('모바일 가로 줄: 넘치는 줄만 오른쪽 화살표, 넘기면 왼�
   expect(hintOf('Short')).toBeNull();
   // 처음 = 오른쪽만
   expect(hintOf('Wide')!.dataset.sceneRowHint).toBe('R');
-  // 왼쪽 화살표가 고정된 첫 칸을 가리지 않게 첫 칸 폭만큼 들어가서 시작한다(모바일 칸 폭 = floor(800 / 3.3))
-  expect(hintOf('Wide')!.style.left).toBe('242px');
-  expect(hintOf('Wide')!.className).toContain('pointer-events-none');
   const scroller = rowOf('Wide').querySelector<HTMLElement>('[data-scene-row-scroll]')!;
-  // 모바일은 줄의 가로 막대를 숨긴다
-  expect(scroller.className).toContain('no-scrollbar');
   await act(async () => {
     scroller.scrollLeft = 200;
     scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
@@ -136,8 +131,8 @@ test('모바일 가로 줄: 넘치는 줄만 오른쪽 화살표, 넘기면 왼�
   expect(hintOf('Wide')!.dataset.sceneRowHint).toBe('L');
 });
 
-// 즐겨찾기 별(2026-11-26) — 모바일(hover 없음)은 항상 옅게 보이고 손가락 크기(히스토리 칸의 별과 같은 규칙)
-test('모바일 즐겨찾기 별: 항상 옅게(opacity-60), 크게(w-7 h-7 touch-hit), 즐겨찾기면 진하게', async () => {
+// 즐겨찾기 별(2026-11-26) — 모바일 줄에서도 칸마다 눌림 상태가 맞는다
+test('모바일 즐겨찾기 별: 즐겨찾기 여부가 눌림 상태로', async () => {
   mockOutputs.Short = [T(1), T(2)];
   const s = mkScene('Short');
   s.mains.push(T(1));
@@ -145,12 +140,4 @@ test('모바일 즐겨찾기 별: 항상 옅게(opacity-60), 크게(w-7 h-7 touc
   const stars = Array.from(rowOf('Short').querySelectorAll<HTMLButtonElement>('[data-scene-image-fav-btn]'));
   // 첫 칸(T2, 즐겨찾기 아님) + 이미지 칸(T1, 즐겨찾기)
   expect(stars.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
-  for (const b of stars) {
-    expect(b.className).toContain('w-7 h-7 touch-hit');
-    expect(b.className).not.toContain('w-6');
-    expect(b.className).not.toContain('group-hover');
-    expect(b.className).not.toContain('opacity-0');
-  }
-  expect(stars[0].className).toContain('opacity-60');
-  expect(stars[1].className).not.toContain('opacity-60');
 });

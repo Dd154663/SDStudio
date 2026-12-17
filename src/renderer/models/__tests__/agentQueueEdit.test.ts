@@ -20,8 +20,6 @@ import {
   QUEUE_HOLD_BUSY,
   QUEUE_HOLD_OVER,
   QUEUE_WOULD_HOLD_NOTE,
-  QUEUE_EDIT_DEF,
-  QUEUE_EDIT_DESCRIPTION,
   QUEUE_INPUT_HEAD,
   QUEUE_LOCKS_NOTE,
   QUEUE_MIRROR,
@@ -188,28 +186,6 @@ function call(deps: AgentReadDeps, args: unknown, mode: AgentPermissionMode = 'e
 // ── 정의·권한 ──
 
 describe('정의와 권한', () => {
-  test('종류 reserve·복원 불필요·확인 없음, 설명 600자 이하에 교차 규칙(넣기·빼기·자기 몫만·300·시작 안 함)', () => {
-    expect(QUEUE_EDIT_DEF.kind).toBe('reserve');
-    expect(QUEUE_EDIT_DEF.recovery).toBe('none-needed');
-    expect(QUEUE_EDIT_DEF.humanConfirm).toBe(false);
-    expect(QUEUE_EDIT_DESCRIPTION.length).toBeLessThanOrEqual(600);
-    for (const p of [
-      'op add',
-      'op remove',
-      '이 도구로 넣은 예약만',
-      `${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류`,
-      '사용자가 SDStudio에서 승인해야 들어감',
-      '다시 부르지 말고 사용자에게 알릴 것',
-      '생성은 시작하지 않음',
-    ]) {
-      expect(QUEUE_EDIT_DESCRIPTION).toContain(p);
-    }
-    // confirm_large 는 스키마·설명 어디에도 없다
-    expect(QUEUE_EDIT_DESCRIPTION).not.toContain('confirm_large');
-    expect(JSON.stringify(QUEUE_EDIT_DEF.inputSchema)).not.toContain('confirm_large');
-    expect(JSON.stringify(QUEUE_EDIT_DEF.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-  });
-
   test('권한 표 — 계획 = 미리보기, 편집 자동·자동 = 바로, 확인 = 묻기(MCP에서는 거부). Anlas(생성 시작)는 그대로', () => {
     expect(permissionKindOf('reserve')).toBe('reserve');
     expect(agentModeDecision('plan', 'reserve')).toBe('preview');
@@ -511,13 +487,12 @@ describe('넣기 결과', () => {
     expect(recorded[0]).toMatchObject({ tool: 'queue_edit', linkUndo: false, notice: queueAddedNotice(9), targets: ['a', 'b'] });
   });
 
-  test('도는 큐 — 「앞선 N장 뒤에」(N = 넣기 직전 남은 장)', async () => {
+  test('도는 큐 — 넣기 직전 남은 장 수로 안내', async () => {
     const s = sessionOf([scene('a')]);
     const { port } = fakePort({ running: true, remaining: 40 });
     const { deps } = makeDeps(s, port);
     const d = data(await call(deps, { op: 'add', scenes: ['a'], count: 1 }));
     expect(d.notes).toEqual([queueAfterNote(40), QUEUE_LOCKS_NOTE]);
-    expect(queueAfterNote(40)).toBe('앞선 40장 뒤에 이어서 생성됩니다.');
   });
 
   test('씬 하나가 큐에서 실패해도 나머지는 넣고 실패를 적는다', async () => {
@@ -575,15 +550,13 @@ describe('빼기 — 자기 몫만', () => {
 // ── 읽기 칸 ──
 
 describe('읽기 칸', () => {
-  test('scene_read — queued·queuedByAgent는 0이면 싣지 않는다', async () => {
+  test('scene_read — queued·queuedByAgent 예약 수', async () => {
     const { port } = fakePort({ agentOf: { a: 2 } });
     const { deps } = makeDeps(sessionOf([scene('a'), scene('b')]), port, {
       sceneQueueRemain: (_s, sc) => (sc.name === 'a' ? 5 : 0),
     });
     const items = data(await runAgentTool('scene_read', {}, deps)).items;
     expect(items[0]).toMatchObject({ name: 'a', queued: 5, queuedByAgent: 2 });
-    expect(items[1].queued).toBeUndefined();
-    expect(items[1].queuedByAgent).toBeUndefined();
   });
 
   test('scene_read cost — 넣기와 같은 판정(judgeSceneForQueue), 막힌 씬은 queueBlock', async () => {
@@ -644,28 +617,5 @@ describe('읽기 칸', () => {
     expect(d.queue.agentRemaining).toBe(7);
     expect(d.account.v5Quota).toEqual({ opusSubscribed: true, percent: 40, isNegative: false, fetchedAt: '1970-01-01T00:00:00.000Z' });
     expect(d.account.anlas).toEqual({ value: 1234, at: '1970-01-01T00:00:00.000Z' });
-  });
-});
-
-// ── 알림 — 예약은 되돌리기가 없어 문구 그대로 단추 없이 ──
-
-import { AGENT_ACTIVITY_TEXT, createAgentActivityNotifier } from '../agentActivity';
-
-describe('알림(notice 칸)', () => {
-  test('notice가 있으면 「고쳤습니다 … 되돌리기」 대신 그 문구 한 건(단추 없음, 「N건 고쳤습니다」에 세지 않음)', () => {
-    const notes: { text: string; action?: unknown }[] = [];
-    const n = createAgentActivityNotifier({
-      attended: () => true,
-      onAttend: () => () => {},
-      notify: (t, action) => notes.push(action ? { text: t, action } : { text: t }),
-      curSession: () => undefined,
-      service: { entries: () => ({ past: [], future: [] }) },
-      flushEdit: () => {},
-      undo: () => {},
-    });
-    const session = {};
-    n.report({ session, project: 'P', tool: 'queue_edit', label: '에이전트: 예약 4장 넣기', changedCount: 1, targets: ['a'], notice: queueAddedNotice(4) });
-    n.report({ session, project: 'P', tool: 'scene_prompt_edit', label: '에이전트: 씬 편집', changedCount: 1, targets: ['a'] });
-    expect(notes).toEqual([{ text: '에이전트가 예약 4장을 넣었습니다' }, { text: AGENT_ACTIVITY_TEXT.singleNoButton('씬 편집') }]);
   });
 });

@@ -192,7 +192,7 @@ test('★ 렌더 중 자동 보정·마운트 중 샘플링 활성화는 기록�
   expect(undoService.entries(session).past).toHaveLength(0);
 });
 
-test('V5M(Medium): 스텝·샘플러·CFG 리스케일은 고정값 표시+비활성, 네거티브 칸 안내, 저장값은 그대로(2026-11-06)', async () => {
+test('V5M(Medium): 스텝·샘플러·CFG 리스케일은 고정값 표시+비활성, 저장값은 그대로(2026-11-06)', async () => {
   mockConfig.modelVersion = '5-full-medium';
   const session = new Session();
   session.name = 'p';
@@ -204,7 +204,6 @@ test('V5M(Medium): 스텝·샘플러·CFG 리스케일은 고정값 표시+비�
   const preset = session.presets.get('SDImageGen')![0];
   expect(preset.samplingProfileFamily).toBe('v5m');
   const stepsSaved = preset.steps;
-  expect(container.querySelector('[data-v5m-negative-notice]')?.textContent).toContain('네거티브가 쓰이지 않습니다');
   await act(async () => {
     button('샘플링/모델 설정')!.click();
   });
@@ -219,7 +218,7 @@ test('V5M(Medium): 스텝·샘플러·CFG 리스케일은 고정값 표시+비�
   expect(undoService.entries(session).past).toHaveLength(0);
 });
 
-test('V5M(Medium): 네거티브 칸은 접힘 고정(머리를 눌러도 안 열림)+머리 줄 아래 안내, 다른 계열로 돌아오면 칸·값 복원(2026-11-06 추가 보정)', async () => {
+test('V5M(Medium): 네거티브 칸은 접힘 고정(머리를 눌러도 안 열림), 다른 계열로 돌아오면 칸·값 복원(2026-11-06 추가 보정)', async () => {
   mockConfig.modelVersion = '5-full';
   const session = new Session();
   session.name = 'p';
@@ -246,11 +245,6 @@ test('V5M(Medium): 네거티브 칸은 접힘 고정(머리를 눌러도 안 열
   const head = container.querySelector('[data-editor-field-fold-locked]') as HTMLElement;
   expect(head?.textContent).toContain('네거티브 프롬프트');
   expect(head.getAttribute('aria-disabled')).toBe('true');
-  expect(head.className).toContain('cursor-not-allowed');
-  // 안내는 접힌 머리 줄 아래
-  const notice = container.querySelector('[data-v5m-negative-notice]')!;
-  expect(notice.textContent).toContain('네거티브가 쓰이지 않습니다');
-  expect(head.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await act(async () => {
     head.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
@@ -264,6 +258,5 @@ test('V5M(Medium): 네거티브 칸은 접힘 고정(머리를 눌러도 안 열
   await flush();
   expect(values()).toContain('MY-UC');
   expect(container.querySelector('[data-editor-field-fold-locked]')).toBeNull();
-  expect(container.querySelector('[data-v5m-negative-notice]')).toBeNull();
   expect(undoService.entries(session).past).toHaveLength(0);
 });

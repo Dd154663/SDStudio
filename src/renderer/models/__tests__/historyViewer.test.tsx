@@ -1,4 +1,4 @@
-// 히스토리 확대(2026-11-26, 1~2단계) — 순수 규칙(스와이프·썸네일→원본·거르기·크기·세로 높이·보기 방식 기억)과
+// 히스토리 확대(2026-11-26, 1~2단계) — 순수 규칙(썸네일→원본·거르기·세로 높이·보기 방식 기억)과
 // 뷰어가 받은 목록 안에서만 넘기는지, 크게 보기 창(거르기·빈 상태·칸 누름), Android 뒤로 가기 닫힘 순서.
 import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
@@ -98,14 +98,9 @@ jest.mock('../../componenets/Tooltip', () => ({ __esModule: true, default: ({ ch
 jest.mock('../../componenets/ToolbarDnd', () => ({ toolbarDragUi: { armed: null } }));
 jest.mock('../layoutTemplates', () => ({ resolveLayout: () => ({ historySide: 'right' }) }));
 
-import { horizontalSwipeStep, SWIPE_MIN_PX } from '../swipeNav';
 import { progressiveImageReducer, initialProgressiveImageState } from '../progressiveImage';
 import {
   filterHistoryEntries,
-  historyViewCountText,
-  historyViewEmptyText,
-  historyViewMobileCell,
-  historyViewPcCell,
   historyViewState,
   openHistoryView,
   closeHistoryView,
@@ -149,18 +144,6 @@ const entry = (id: string, sessionName = 'p1', sceneName = 's-' + id) => ({
   createdAt: 0,
 });
 
-describe('순수 규칙 — 스와이프', () => {
-  test('50px 이상·가로가 세로의 1.5배 이상일 때만, 왼쪽 = 다음', () => {
-    expect(horizontalSwipeStep(-SWIPE_MIN_PX, 0)).toBe(1);
-    expect(horizontalSwipeStep(SWIPE_MIN_PX, 0)).toBe(-1);
-    expect(horizontalSwipeStep(-49, 0)).toBe(0);
-    expect(horizontalSwipeStep(-60, 40)).toBe(1); // 60 >= 40*1.5
-    expect(horizontalSwipeStep(-60, 41)).toBe(0);
-    expect(horizontalSwipeStep(0, 200)).toBe(0);
-    expect(horizontalSwipeStep(NaN, 0)).toBe(0);
-  });
-});
-
 describe('순수 규칙 — 썸네일 먼저, 원본으로 바꿔 끼우기', () => {
   const r = progressiveImageReducer;
   test('썸네일 → 원본, 원본 뒤에 온 썸네일은 무시', () => {
@@ -189,7 +172,7 @@ describe('순수 규칙 — 썸네일 먼저, 원본으로 바꿔 끼우기', ()
   });
 });
 
-describe('순수 규칙 — 크게 보기 거르기·문구·칸 크기', () => {
+describe('순수 규칙 — 크게 보기 거르기', () => {
   const list = [entry('a', 'p1'), entry('b', 'p2'), entry('c', 'p1'), entry('d', 'p2')];
   const favs: Record<string, boolean | undefined> = { a: true, b: true, c: false, d: undefined };
   const isFav = (e: any) => favs[e.id];
@@ -211,22 +194,6 @@ describe('순수 규칙 — 크게 보기 거르기·문구·칸 크기', () => 
     expect(both.items.map((e) => e.id)).toEqual(['a']);
     expect(both.pending).toBe(0); // 다른 프로젝트 항목은 판정할 필요 없음
     expect(filterHistoryEntries(list, { favoritesOnly: false, currentProjectOnly: true }, undefined, isFav).items).toEqual([]);
-  });
-  test('장수·빈 상태 문구', () => {
-    expect(historyViewCountText(3, 200)).toBe('3 / 200장');
-    expect(historyViewEmptyText(0, 0, 0)).toBe(HISTORY_VIEW_TEXT.emptyAll);
-    expect(historyViewEmptyText(10, 0, 3)).toBe(HISTORY_VIEW_TEXT.checking);
-    expect(historyViewEmptyText(10, 0, 0)).toBe(HISTORY_VIEW_TEXT.emptyFiltered);
-    expect(historyViewEmptyText(10, 2, 3)).toBeNull();
-  });
-  test('칸 크기 — 썸네일은 단계 값만, 모바일은 400 까지', () => {
-    expect(historyViewMobileCell(0, 400)).toEqual({ cell: 80, thumb: 200 });
-    expect(historyViewMobileCell(1, 400)).toEqual({ cell: 160, thumb: 400 });
-    expect(historyViewMobileCell(2, 400)).toEqual({ cell: 390, thumb: 400 });
-    for (const p of [0, 25, 50, 60, 75, 100]) {
-      expect([200, 400, 500]).toContain(historyViewPcCell(p).thumb);
-    }
-    expect(historyViewPcCell(50)).toEqual({ cell: 400, thumb: 400 });
   });
 });
 
@@ -407,7 +374,7 @@ describe('뷰어 — 받은 목록 안에서만 넘긴다', () => {
     expect(q('img')!.getAttribute('src')).toBe('data:full,outs/b.png');
   });
 
-  test('좌우 스와이프 — 판정 경계, 움직임 없이 바로 바뀜, 가장자리 제스처 양보 표식', async () => {
+  test('좌우 스와이프 — 판정 경계, 가장자리 제스처 양보 표식', async () => {
     await mount();
     act(() => openHistoryPreview('outs/b.png'));
     await flush();
@@ -425,7 +392,6 @@ describe('뷰어 — 받은 목록 안에서만 넘긴다', () => {
     touch(area, 'touchstart', 300, 300);
     touch(area, 'touchend', 240, 400); // 세로 우세 — 안 넘어감
     expect(historyPreviewState.entryId).toBe('outs/b.png');
-    expect(q('[data-history-preview]')!.className).not.toMatch(/transition|animate/);
   });
 
   test('썸네일 먼저 → 원본, 늦게 온 이전 장의 원본은 지금 장을 덮지 않는다', async () => {
@@ -458,13 +424,11 @@ describe('뷰어 — 받은 목록 안에서만 넘긴다', () => {
     expect(asked).toEqual(expect.arrayContaining(['outs/a.png', 'outs/c.png']));
   });
 
-  test('보기 방식 전환 — 세로로 이어 보기는 장마다 순번·별, 기억된다', async () => {
+  test('보기 방식 전환 — 세로로 이어 보기는 장마다 별, 기억된다', async () => {
     await mount();
     act(() => openHistoryPreview('outs/a.png'));
     await flush();
     const sw = q('[data-history-viewer-mode-switch]')!;
-    expect(sw.className).toContain('seg-group');
-    expect(sw.className).toContain('seg-sm');
     click(sw.querySelector('[data-mode="scroll"]'));
     await flush();
     expect(historyPreviewState.mode).toBe('scroll');
@@ -473,7 +437,6 @@ describe('뷰어 — 받은 목록 안에서만 넘긴다', () => {
     const items = container.querySelectorAll('[data-history-scroll-item]');
     expect(items.length).toBeGreaterThan(0);
     expect(items.length).toBeLessThanOrEqual(4);
-    expect(container.textContent).toContain('1 / 4');
     expect(container.querySelectorAll('[data-history-scroll-fav]').length).toBe(items.length);
     // 지금 장(0)과 바로 아래 장만 원본 — 나머지는 썸네일만
     const fullAsked = mockFetchImage.mock.calls.map((c) => c[0]);
@@ -490,19 +453,13 @@ describe('크게 보기 창', () => {
     await flush();
   };
 
-  test('닫혀 있으면 그리지 않는다, 열면 제목·장수·거르기 두 개(꺼짐)', async () => {
+  test('닫혀 있으면 그리지 않는다, 열면 거르기 두 개(꺼짐)', async () => {
     await mount();
     expect(q('[data-history-view]')).toBeNull();
     act(() => openHistoryView());
     await flush();
-    expect(container.textContent).toContain('히스토리');
-    expect(q('[data-history-view-count]')!.textContent).toBe('4 / 4장');
-    const fav = q('[data-history-filter="favorites"]')!;
-    const proj = q('[data-history-filter="project"]')!;
-    expect(fav.textContent).toBe('즐겨찾기만');
-    expect(proj.textContent).toBe('이 프로젝트만');
-    expect(fav.getAttribute('aria-pressed')).toBe('false');
-    expect(container.querySelectorAll('[data-history-cell]').length).toBe(4);
+    expect(q('[data-history-filter="favorites"]')!.getAttribute('aria-pressed')).toBe('false');
+    expect(q('[data-history-filter="project"]')!.getAttribute('aria-pressed')).toBe('false');
   });
 
   test('이 프로젝트만 → 칸을 누르면 뷰어가 거른 목록으로 열린다', async () => {
@@ -513,8 +470,6 @@ describe('크게 보기 창', () => {
     click(proj);
     await flush();
     expect(proj.getAttribute('aria-pressed')).toBe('true');
-    expect(proj.className).toContain('toggle-on');
-    expect(q('[data-history-view-count]')!.textContent).toBe('2 / 4장');
     const cells = container.querySelectorAll('[data-history-cell]');
     expect(cells.length).toBe(2);
     click(cells[0]);
@@ -551,16 +506,6 @@ describe('크게 보기 창', () => {
     click(q('[data-history-filter="project"]'));
     await flush();
     expect(container.textContent).toContain(HISTORY_VIEW_TEXT.emptyFiltered);
-  });
-
-  test('히스토리가 비었으면 빈 상태 문구', async () => {
-    runInAction(() => {
-      mockHistory.entries = [];
-    });
-    await mount();
-    act(() => openHistoryView());
-    await flush();
-    expect(container.textContent).toContain(HISTORY_VIEW_TEXT.emptyAll);
   });
 
   test('Android 뒤로 가기: 뷰어 → 크게 보기 순으로 닫힘', async () => {

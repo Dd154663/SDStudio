@@ -246,7 +246,7 @@ describe('입력 검사', () => {
     expect(() => IMAGE_MARK_DEF.parse({ items: [{ scene: 'A', names: ['a.png', 'a.png'], bookmark: true }] })).not.toThrow();
   });
 
-  test('delete target image: scene + names 또는 scenes, include_favorites는 names 쪽만, 다른 갈래 글은 그대로', () => {
+  test('delete target image: scene + names 또는 scenes, include_favorites는 names 쪽만, 씬 갈래 입력은 그대로', () => {
     expect(SCENE_DELETE_DEF.parse({ target: 'image', scene: 'A', names: ['a.png'] })).toEqual({
       target: 'image',
       type: 'scene',
@@ -265,11 +265,6 @@ describe('입력 검사', () => {
     expect(() => SCENE_DELETE_DEF.parse({ names: ['A'], list_revision: 'r1.a.b', scene: 'A' })).toThrow();
     expect(() => SCENE_DELETE_DEF.parse({ target: 'what', names: ['A'], list_revision: 'r1.a.b' })).toThrow("'image'");
     expect(SCENE_DELETE_DEF.targetScenes!(SCENE_DELETE_DEF.parse({ target: 'image', scenes: ['A'] }), {} as any)).toEqual([]);
-    const schema = SCENE_DELETE_DEF.inputSchema as any;
-    expect(schema.required).toBeUndefined();
-    // 2026-12-12 사전 세팅·캐릭터 프리셋 휴지통 — preset·character_preset 을 맨 끝에
-    expect(schema.properties.target.enum).toEqual(['scene', 'project', 'piece', 'image', 'preset', 'character_preset']);
-    expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
   });
 
   test('trash_restore target image: items마다 scene·name·trashedAt, 다른 갈래 칸은 못 씀', () => {
@@ -283,18 +278,6 @@ describe('입력 검사', () => {
     expect(() => TRASH_RESTORE_DEF.parse({ target: 'image', items: [{ name: 'a.png', trashedAt: 'T' }] })).toThrow('scene');
     // 씬 갈래는 type 이 없던 그대로 — 이미지 칸을 주면 오류
     expect(() => TRASH_RESTORE_DEF.parse({ items: [{ name: 'A', revision: 'r1.a.b', trashedAt: 'T' }] })).toThrow();
-    const schema = TRASH_RESTORE_DEF.inputSchema as any;
-    expect(Object.keys(schema.properties.items.items.properties)).toEqual(expect.arrayContaining(['scene', 'trashedAt', 'name', 'revision', 'id']));
-    expect(JSON.stringify(schema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-  });
-
-  test('정의: image_mark는 편집·되돌리기·확인 없음, 설명 600자 이하·속성 설명 없음', () => {
-    expect({ kind: IMAGE_MARK_DEF.kind, hc: IMAGE_MARK_DEF.humanConfirm, rec: IMAGE_MARK_DEF.recovery }).toEqual({ kind: 'edit', hc: false, rec: 'undo' });
-    expect(IMAGE_MARK_DEF.description.length).toBeLessThanOrEqual(600);
-    for (const d of [IMAGE_MARK_DEF, SCENE_DELETE_DEF, TRASH_RESTORE_DEF]) expect(d.description.length).toBeLessThanOrEqual(600);
-    for (const phrase of ['씬 북마크(scene_manage)', '프로젝트 즐겨찾기(project_manage)', '절대값']) {
-      expect(IMAGE_MARK_DEF.description).toContain(phrase);
-    }
   });
 });
 

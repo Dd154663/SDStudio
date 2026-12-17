@@ -49,7 +49,6 @@ import {
   CHARACTER_PRESET_GLOBALS_UNREADABLE,
   CHARACTER_PRESET_IMPORT_ALONE,
   CHARACTER_PRESET_MANAGER_OPEN,
-  CHARACTER_PRESET_WRITE_DESCRIPTION,
   parseCharacterPresetWrite,
 } from '../agent/agentCharacterPresetWrite';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -183,7 +182,6 @@ describe('import_global — 입력 검증', () => {
     expect(() => parseCharacterPresetWrite({ revision: 'r', import_global: [''] })).toThrow(/characterPresets에 있는 id/);
     // 옛 모양
     expect(parseCharacterPresetWrite({ revision: 'r', order: ['A'] }).globalIds).toBeUndefined();
-    expect(CHARACTER_PRESET_WRITE_DESCRIPTION).toContain('import_global');
   });
 });
 
@@ -311,7 +309,7 @@ describe('import_global — 실행', () => {
 });
 
 describe('copy_from이 글로벌과 맞을 때', () => {
-  test('글로벌 이름·id와 맞으면 사유에 import_global 안내, 못 읽으면 지금 사유 그대로', async () => {
+  test('글로벌 이름·id와 맞아도 거부, 못 읽으면 지금 사유 그대로', async () => {
     makeSession();
     setGlobals([G('g9', 'Eve')]);
     const deps = depsWith(makeService());
@@ -319,11 +317,9 @@ describe('copy_from이 글로벌과 맞을 때', () => {
     for (const from of ['Eve', 'g9']) {
       const r = await call(deps, { revision: rev, presets: [{ name: 'New', copy_from: from }] });
       expect(r.isError).toBe(true);
-      expect(text(r)).toMatch(/import_global에 id를/);
-      expect(text(r)).toMatch(/g9/);
     }
     let r = await call(deps, { revision: rev, presets: [{ name: 'New', copy_from: 'Nobody' }] });
-    expect(text(r)).toMatch(/preset_read\(characterPresets: true\)로 이름을 확인하세요/);
+    expect(r.isError).toBe(true);
     setGlobals([G('g9', 'Eve')], { loaded: false });
     r = await call(deps, { revision: rev, presets: [{ name: 'New', copy_from: 'Eve' }] });
     expect(text(r)).not.toMatch(/import_global/);

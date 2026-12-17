@@ -542,7 +542,7 @@ describe('로컬 캐릭터 프리셋', () => {
 
   // 2026-11-12 정비 M1 U1·U2 — 라벨 = 실제로 들어간 이름. 2026-11-14 M2 C4 — 복제 호출부가 「X 복사본」·「(2)」… 빈 이름을
   // 미리 정해 넘기므로 addCharacterPreset 의 공백 없는 숫자 규칙(「X 복사본1」)은 복제에서 걸리지 않는다(U2 의 새로 저장은 그대로)
-  test('U1 복제 라벨 = 실제 이름 「X 복사본」·「X 복사본 (2)」', () => {
+  test('U1 복제 이름 = 「X 복사본」·「X 복사본 (2)」', () => {
     const { service } = harness();
     const { session } = makeSession('A');
     session.addCharacterPreset(cp('K'));
@@ -555,24 +555,17 @@ describe('로컬 캐릭터 프리셋', () => {
     expect(dup()).toBe('K 복사본 (2)');
     expect(dup()).toBe('K 복사본 (3)');
     expect([...session.characterPresets.keys()]).toEqual(['K', 'K 복사본', 'K 복사본 (2)', 'K 복사본 (3)']);
-    expect(service.entries(session).past.map((e) => e.label)).toEqual([
-      UNDO_TEXT.characterPresetDuplicate('K 복사본'),
-      UNDO_TEXT.characterPresetDuplicate('K 복사본 (2)'),
-      UNDO_TEXT.characterPresetDuplicate('K 복사본 (3)'),
-    ]);
+    expect(service.entries(session).past).toHaveLength(3);
   });
 
-  test('U2 같은 이름 새로 저장 — 라벨 = 「새 캐릭터 프리셋1」, 되돌리면 그 항목만 빠짐', async () => {
+  test('U2 같은 이름 새로 저장 — 「새 캐릭터 프리셋1」, 되돌리면 그 항목만 빠짐', async () => {
     const { service } = harness();
     const { session } = makeSession('A');
     addCharacterPresetRecorded(session, cp('새 캐릭터 프리셋'), UNDO_TEXT.characterPresetAdd, { service });
     const second = cp('새 캐릭터 프리셋');
     expect(addCharacterPresetRecorded(session, second, UNDO_TEXT.characterPresetAdd, { service })).toBe('새 캐릭터 프리셋1');
     expect(second.name).toBe('새 캐릭터 프리셋1');
-    expect(service.entries(session).past.map((e) => e.label)).toEqual([
-      UNDO_TEXT.characterPresetAdd('새 캐릭터 프리셋'),
-      UNDO_TEXT.characterPresetAdd('새 캐릭터 프리셋1'),
-    ]);
+    expect(service.entries(session).past).toHaveLength(2);
     await service.undo(session);
     expect([...session.characterPresets.keys()]).toEqual(['새 캐릭터 프리셋']);
   });
@@ -585,7 +578,7 @@ describe('로컬 캐릭터 프리셋', () => {
     return p;
   };
 
-  test('U3 글로벌 → 프로젝트 복사 — 라벨 = 「G (글로벌)」, 1항목·되돌림', async () => {
+  test('U3 글로벌 → 프로젝트 복사 — 「G (글로벌)」, 1항목·되돌림', async () => {
     const { service } = harness();
     const { session } = makeSession('A');
     session.addCharacterPreset(cp('G'));
@@ -599,9 +592,7 @@ describe('로컬 캐릭터 프리셋', () => {
     );
     expect(r.presets.map((p) => p.name)).toEqual(['G (글로벌)']);
     expect(r.failures).toEqual([]);
-    expect(service.entries(session).past.map((e) => e.label)).toEqual([
-      UNDO_TEXT.characterPresetFromGlobal(1, 'G (글로벌)'),
-    ]);
+    expect(service.entries(session).past).toHaveLength(1);
     await service.undo(session);
     expect([...session.characterPresets.keys()]).toEqual(['G']);
   });

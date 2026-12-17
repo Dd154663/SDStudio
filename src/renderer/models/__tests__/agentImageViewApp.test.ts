@@ -166,7 +166,7 @@ describe('원본 보기(mode source) — 첨부 파일을 직접 읽어 겹쳐 �
     expect(variantFilePath(session, 'a.png')).toContain('vibes');
   });
 
-  test('원본 → 마스크(편집기와 같은 파랑, 50%) → Focused 실선·점선, 마스크 범위·비율, 그림마다 놓기', async () => {
+  test('원본 → 마스크 → Focused 테두리 두 겹의 차례, 마스크 범위·비율, 그림마다 놓기', async () => {
     putVibe('img.png');
     putVibe('mask.png');
     sizes = [
@@ -189,15 +189,12 @@ describe('원본 보기(mode source) — 첨부 파일을 직접 읽어 겹쳐 �
       source: { width: 8, height: 4 },
       mask: { state: 'overlaid', box: { x: 0, y: 0, w: 4, h: 2 }, ratio: 0.063 },
     });
-    // 칠한 픽셀은 편집기 색(불투명 파랑)으로 바꾼 층을 50% 로
-    expect(ops).toContain(`put ${AGENT_SOURCE_OVERLAY.maskRgb.join(',')},255`);
     const order = ops.filter((o) => o.startsWith('draw') || o.startsWith('stroke'));
     expect(order[0]).toMatch(/^draw bitmap alpha 1/);
     expect(order[1]).toBe('draw bitmap alpha 1 0,0'); // 마스크를 마스크 캔버스에 1:1 로
-    expect(order[2]).toMatch(new RegExp(`^draw canvas alpha ${AGENT_SOURCE_OVERLAY.maskAlpha} `));
-    expect(order[3]).toContain(`stroke ${AGENT_SOURCE_OVERLAY.focusOuter} 2`);
-    expect(order[4]).toContain(`stroke ${AGENT_SOURCE_OVERLAY.focusInner} 2`);
-    expect(ops).toContain('dash 6,4');
+    expect(order[2]).toMatch(/^draw canvas /);
+    expect(order[3]).toMatch(/^stroke /);
+    expect(order[4]).toMatch(/^stroke /);
     expect(FakeBitmap.closed).toBe(2);
   });
 

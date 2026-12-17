@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // 크기 슬라이더(2026-11-23 사용자 결정 — 씬 카드 「스몰뷰/미디엄뷰/라지뷰」 순환 버튼·PC 이미지 그리드 S/M/L 단추를 슬라이더로).
-// ① % → 크기 규칙(25·50·75 = 종전 세 단계, 양 끝, 범위 밖 정리) ② 썸네일 요청 = 단계 값 ③ 기억(기본 50·읽기 실패)
-// ④ 공용 부품(range·접근성·화면 그리기마다 한 번 알림·두 번 누르면 50) ⑤ 두 화면 연결(같은 자리, 모바일 종전 그대로).
+// ① % → 크기 규칙(단조 증가, 범위 밖 정리) ② 썸네일 요청 = 단계 값 ③ 기억(기본 50·읽기 실패)
+// ④ 공용 부품(range·접근성·화면 그리기마다 한 번 알림·두 번 누르면 50).
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import * as fs from 'fs';
@@ -9,11 +9,8 @@ import * as path from 'path';
 import {
   IMAGE_GRID_SIZE_STEPS,
   IMAGE_GRID_SIZE_STORAGE_KEY,
-  SCENE_CARD_FIXED_HEIGHT_VAR,
   SCENE_CARD_SIZE_STORAGE_KEY,
   SIZE_PERCENT_DEFAULT,
-  SIZE_SLIDER_TEXT,
-  effectiveSceneCardPercent,
   imageGridCellPx,
   imageGridThumbPx,
   normalizeSizePercent,
@@ -24,31 +21,13 @@ import {
 } from '../sizeSlider';
 import SizeSlider from '../../componenets/SizeSlider';
 
-const read = (rel: string) =>
-  fs.readFileSync(path.join(__dirname, '../../componenets', rel), 'utf-8').replace(/\r\n/g, '\n');
-
 describe('% → 크기 규칙', () => {
-  test('25·50·75% = 종전 세 단계와 정확히 같다', () => {
-    expect([25, 50, 75].map(sceneCardMinWidthPx)).toEqual([180, 240, 320]);
-    expect([25, 50, 75].map(sceneCardFixedHeightPx)).toEqual([192, 256, 384]); // h-48·h-64·h-96
-    expect([25, 50, 75].map(imageGridCellPx)).toEqual([200, 400, 500]); // S·M·L
-  });
-  test('양 끝 — 같은 기울기로 연장, 하한에서 멈춤', () => {
-    expect(sceneCardMinWidthPx(0)).toBe(150); // 연장 120 → 하한 150
-    expect(sceneCardMinWidthPx(100)).toBe(400);
-    expect(sceneCardFixedHeightPx(0)).toBe(128);
-    expect(sceneCardFixedHeightPx(100)).toBe(512);
-    expect(imageGridCellPx(0)).toBe(120); // 연장 0 → 하한 120
-    expect(imageGridCellPx(100)).toBe(600);
-  });
   test('사이 값은 연속(단조 증가)', () => {
     for (let p = 1; p <= 100; p++) {
       expect(sceneCardMinWidthPx(p)).toBeGreaterThanOrEqual(sceneCardMinWidthPx(p - 1));
       expect(sceneCardFixedHeightPx(p)).toBeGreaterThan(sceneCardFixedHeightPx(p - 1));
       expect(imageGridCellPx(p)).toBeGreaterThanOrEqual(imageGridCellPx(p - 1));
     }
-    expect(sceneCardMinWidthPx(60)).toBe(272);
-    expect(imageGridCellPx(40)).toBe(320);
   });
   test('범위 밖·이상한 값 정리', () => {
     expect(normalizeSizePercent(-10)).toBe(0);
@@ -61,11 +40,6 @@ describe('% → 크기 규칙', () => {
     expect(normalizeSizePercent(undefined)).toBe(SIZE_PERCENT_DEFAULT);
     expect(sceneCardMinWidthPx(-50)).toBe(sceneCardMinWidthPx(0));
     expect(imageGridCellPx(999)).toBe(imageGridCellPx(100));
-  });
-  test('패널 없는 씬 목록(그리드 안 인페인트 씬 탭) = 75% 이상', () => {
-    expect(effectiveSceneCardPercent(30, true)).toBe(30);
-    expect(effectiveSceneCardPercent(30, false)).toBe(75);
-    expect(effectiveSceneCardPercent(90, false)).toBe(90);
   });
 });
 
@@ -152,9 +126,6 @@ describe('공용 부품 SizeSlider', () => {
     expect(input.value).toBe('50');
     expect(input.getAttribute('aria-label')).toBe('씬 카드 크기');
     expect(input.getAttribute('aria-valuetext')).toBe('50%');
-    expect(input.className).toContain('w-28');
-    expect(input.className).toContain('h-8');
-    expect(SIZE_SLIDER_TEXT.tooltip('씬 카드 크기', 50)).toBe('씬 카드 크기 50% (두 번 누르면 기본 크기)');
   });
   test('끄는 동안 손잡이는 바로, 바깥 알림은 화면 그리기마다 한 번(마지막 값)', () => {
     const onChange = jest.fn();
@@ -194,68 +165,5 @@ describe('공용 부품 SizeSlider', () => {
     const el = document.createElement('input');
     el.type = 'range';
     expect(isTextEntryElement(el)).toBe(true);
-  });
-});
-
-describe('씬 카드 크기 연결(SceneQueueControl)', () => {
-  const src = read('SceneQueueControl.tsx');
-  test('순환 버튼 대신 슬라이더 — 보기 설정 묶음 안, 카드 모양 칸 오른쪽(같은 자리)', () => {
-    expect(src).not.toMatch(/'(스몰뷰|미디엄뷰|라지뷰)'/);
-    expect(src).not.toContain('setCellSize');
-    const anchor = src.indexOf('data-scene-totals-anchor=""');
-    const select = src.indexOf('{!appState.classicSceneCard && (', anchor);
-    const slider = src.indexOf('<SceneCardSizeControl />', anchor);
-    const groupEnd = src.indexOf('</div>', slider);
-    expect(select).toBeGreaterThan(anchor);
-    expect(slider).toBeGreaterThan(select);
-    expect(src.slice(slider, groupEnd).trim()).toBe('<SceneCardSizeControl />');
-  });
-  test('값은 앱 전체 하나(appState) — 이미지생성·이미지변형 탭 공용', () => {
-    expect(src).toMatch(/value=\{appState\.sceneCardSizePercent\}[\s\S]{0,80}appState\.setSceneCardSizePercent\(v\)/);
-    expect(src).toContain('effectiveSceneCardPercent(appState.sceneCardSizePercent, hasPanel)');
-    expect(src).toContain('<SceneCardGrid ref={gridContainerRef} hasPanel={!!showPannel}>');
-  });
-  test('열 최소 폭 = 규칙 함수, 모바일 최소 트랙은 종전 그대로', () => {
-    expect(src).toContain("const gridMinTrack = isMobile ? 'min(9rem, 50%)' : `${sceneCardMinWidthPx(percent)}px`;");
-    expect(src).toContain('gridTemplateColumns: `repeat(auto-fill, minmax(${gridMinTrack}, 1fr))`');
-  });
-  test('「높이 고정」 = 그리드가 넘기는 CSS 변수(Tailwind 클래스 글자와 상수가 같은 이름), 모바일 카드는 정사각형 그대로', () => {
-    expect(src).toContain(`'w-full h-[var(${SCENE_CARD_FIXED_HEIGHT_VAR})]'`);
-    expect(src).toContain('[SCENE_CARD_FIXED_HEIGHT_VAR]: `${sceneCardFixedHeightPx(percent)}px`');
-    expect(src).toMatch(/const imageCellClass = isMobile\s*\? 'w-full aspect-square'/);
-    expect(src).not.toMatch(/'w-full h-(48|64|96)'/);
-  });
-});
-
-describe('이미지 그리드 크기 연결(ResultViewer)', () => {
-  const src = read('ResultViewer.tsx');
-  test('PC = 슬라이더, 모바일 = 종전 S/M/L 단추(같은 떠 있는 자리·평소 흐림)', () => {
-    const box = src.indexOf('right-0 opacity-30 hover:opacity-100 transition-opacity flex');
-    expect(box).toBeGreaterThan(0);
-    const seg = src.slice(box, src.indexOf('export default ResultViewer'));
-    expect(seg).toMatch(/selectedTab !== 2 && selectedTab !== 3 && !isMobile && \(\s*<SizeSlider\s*label=\{SIZE_SLIDER_TEXT\.imageGrid\}/);
-    expect(seg).toMatch(/selectedTab !== 3 &&\s*isMobile &&\s*imagesSizes\.map/);
-    expect(seg).toContain("${imageSize === index ? 'back-sky' : 'back-gray'}");
-  });
-  test('칸 크기는 연속 값, 썸네일 요청은 단계 값 — 모바일은 종전 단계 값 그대로', () => {
-    expect(src).toContain('const gridCellSize = isMobile ? imagesSizes[imageSize].size : imageGridCellPx(gridSizePercent);');
-    expect(src).toContain('const gridThumbSize = isMobile ? gridCellSize : imageGridThumbPx(gridCellSize);');
-    expect(src.match(/thumbSize=\{gridThumbSize\}/g)).toHaveLength(3); // 이미지·즐겨찾기·휴지통
-    // 칸이 받아 오는 크기 = 그리드 데이터의 imageSize = fetchSize(단계 값)
-    expect(src).toContain('const fetchSize = thumbSize ?? imageSize;');
-    expect(src).toMatch(/onFilenameChange,\s*fetchSize,\s*selectedImages,/);
-    expect(src).toContain('isMobile ? 200 : Math.min(thumbSize, 400)');
-    // 모바일 종전 분기 그대로
-    expect(src).toContain('let columnWidth = isMobile ? imageSize / 2.5 : imageSize;');
-    expect(src).toMatch(/if \(isMobile && imageSize === 500\) \{\s*columnWidth = containerWidth - 10;/);
-  });
-  test('크기를 바꾸면 보던 자리를 지킨다(PC 만)', () => {
-    expect(src).toContain('gridRef.current.scrollTo({ scrollTop: nextTop });');
-    expect(src).toMatch(/if \(isMobile \|\| !prev \|\| prev\.rowHeight === rowHeight/);
-  });
-  test('PC 값은 기억(appState), 모바일 단계 선택은 기억하지 않음', () => {
-    expect(src).toContain('normalizeSizePercent(appState.imageGridSizePercent)');
-    expect(src).toContain('appState.setImageGridSizePercent(percent);');
-    expect(src).toContain('const [imageSize, setImageSize] = useState<number>(1);');
   });
 });

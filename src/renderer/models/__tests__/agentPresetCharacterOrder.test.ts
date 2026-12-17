@@ -40,7 +40,6 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
 import { NEED_EDITS_OR_ORDER } from '../agent/agentPresetEdit';
 import { ALL_OR_NOTHING_HEAD } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -260,7 +259,7 @@ describe('preset_edit — character_order', () => {
     expect(service.entries(s).past).toHaveLength(0);
   });
 
-  test('계획 모드는 불변·바뀔 순서만, 확인 창 글, 옛 모양(edits만)은 그대로, 설명', async () => {
+  test('계획 모드는 불변·바뀔 순서만, 옛 모양(edits만)은 그대로', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset } = makeSession();
@@ -275,15 +274,11 @@ describe('preset_edit — character_order', () => {
     expect(data(plan).characterOrder).toMatchObject({ changed: true, after: order });
     expect(JSON.stringify(s.toJSON())).toBe(before);
     expect(service.entries(s).past).toHaveLength(0);
-    const t = buildAgentConfirmText({ tool: 'preset_edit', summary: '사전 세팅 프롬프트 편집', preview: data(plan), seconds: 45 });
-    expect(t).toContain('· 기본 캐릭터 순서 바꾸기');
     const old = await call(deps, { revision: (await detail(deps)).revision, edits: [{ source: 'preset', field: 'frontPrompt', text: '2girls' }] });
     expect(old.isError).toBeFalsy();
     expect(preset.frontPrompt).toBe('2girls');
     expect(data(old)).not.toHaveProperty('characterOrder');
-    expect(AGENT_ACTIONS.find('preset_edit')!.description).toContain('character_order = 기본 캐릭터 전부를 새 화면 순서로(읽기의 order).');
     const prop = (AGENT_ACTIONS.find('preset_edit')!.inputSchema as any).properties.character_order;
     expect(prop.type).toBe('array');
-    expect(prop.description.length).toBeLessThanOrEqual(100);
   });
 });

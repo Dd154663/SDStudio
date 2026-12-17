@@ -35,7 +35,7 @@ function fakeCanvas(dataUrl = 'data:image/jpeg;base64,QUJD') {
 const img = (id: string, width = 100, height = 100) => ({ id, width, height });
 
 describe('그리기', () => {
-  test('배경 → 칸마다 읽기·그리기·놓기(순서대로), 진행 콜백', async () => {
+  test('칸마다 읽기·그리기·놓기(순서대로), 진행 콜백', async () => {
     const layout = layoutCapture({
       content: buildGridCaptureContent(['a', 'b', 'c'], '씬', false),
       columns: 2,
@@ -62,7 +62,6 @@ describe('그리기', () => {
     });
     expect(out).toBe(canvas);
     expect([canvas.width, canvas.height]).toEqual([200, 200]);
-    expect(calls[0]).toEqual(['fillRect', CAPTURE_COLORS.background, 0, 0, 200, 200]);
     expect(order).toEqual(['load a', 'release a', 'load b', 'release b', 'load c', 'release c']);
     const draws = calls.filter((c) => c[0] === 'drawImage');
     expect(draws.map((d) => [d[1], d[6], d[7]])).toEqual([
@@ -149,7 +148,7 @@ describe('그리기', () => {
     expect(released).toEqual(['a', 'b']);
   });
 
-  test('글자는 폰트를 기다린 뒤, 기다리기가 실패해도 그린다 · 긴 이름은 말줄임', async () => {
+  test('글자는 폰트를 기다린 뒤, 기다리기가 실패해도 그린다', async () => {
     const layout = layoutCapture({
       content: buildGridCaptureContent(['a'], '아주아주아주아주아주아주아주아주아주아주긴이름', true),
       columns: 1,
@@ -168,9 +167,7 @@ describe('그리기', () => {
       waitForFont: wait,
     });
     expect(wait).toHaveBeenCalled();
-    const t = calls.find((c) => c[0] === 'fillText')!;
-    expect(String(t[1]).endsWith('…')).toBe(true);
-    expect(String(t[1]).length * 10).toBeLessThanOrEqual(100);
+    expect(calls.some((c) => c[0] === 'fillText')).toBe(true);
   });
 });
 

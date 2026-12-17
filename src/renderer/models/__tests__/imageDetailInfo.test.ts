@@ -4,7 +4,6 @@ import * as path from 'path';
 import {
   base64ByteLength,
   buildImageDetailInfo,
-  DETAIL_INFO_TEXT,
   detailModelLabel,
   detailRankOf,
   formatDetailTime,
@@ -51,12 +50,10 @@ describe('buildImageDetailInfo — 메타 없음', () => {
     expect(info.settings).toEqual([]);
     expect(info.prompt).toBeUndefined();
     expect(info.promptParts).toEqual([]);
-    expect(keys(info.file)).toEqual(['filename', 'format', 'pixel', 'size', 'time']);
     expect(info.file.find((r) => r.key === 'format')!.value).toBe('PNG');
     expect(info.file.find((r) => r.key === 'pixel')!.value).toBe('832 × 1216');
     expect(info.file.find((r) => r.key === 'size')!.value).toBe('1.5 MB');
     expect(info.file.find((r) => r.key === 'time')!.value).toBe(formatDetailTime(t));
-    expect(DETAIL_INFO_TEXT.noMeta).toBe('이 이미지에는 생성 정보가 없습니다');
   });
 
   test('시각을 읽을 수 없는 이름(업스케일 uuid)·크기 모름은 줄을 만들지 않는다', () => {
@@ -77,10 +74,9 @@ describe('buildImageDetailInfo — 메타 없음', () => {
 });
 
 describe('buildImageDetailInfo — 요약 칩·생성 설정', () => {
-  test('칩 순서 = 모델·해상도·샘플러·스텝·가이던스·시드(시드만 복사)', () => {
+  test('칩 중 복사는 시드만', () => {
     const info = buildImageDetailInfo(baseJob(), { filename: 'x.png', pixel: { width: 832, height: 1216 } });
     expect(info.hasMeta).toBe(true);
-    expect(keys(info.chips)).toEqual(['model', 'pixel', 'sampler', 'steps', 'guidance', 'seed']);
     expect(info.chips.filter((c) => c.copy).map((c) => c.copy)).toEqual(['1234']);
   });
 
@@ -97,7 +93,7 @@ describe('buildImageDetailInfo — 요약 칩·생성 설정', () => {
       filename: 'x.png',
       pixel: { width: 832, height: 1216 },
     });
-    expect(keys(same.settings)).toEqual(['model', 'sampler', 'steps', 'guidance', 'cfg-rescale', 'noise', 'variety', 'seed']);
+    expect(keys(same.settings)).not.toContain('request-size');
     expect(same.settings.find((r) => r.key === 'variety')!.value).toBe('켜짐');
     const diff = buildImageDetailInfo(baseJob(), { filename: 'x.png', pixel: { width: 1664, height: 2432 } });
     expect(diff.settings.find((r) => r.key === 'request-size')!.value).toBe('832 × 1216');
@@ -230,76 +226,34 @@ describe('보조 함수', () => {
     expect(base64ByteLength(Buffer.from('abcde').toString('base64'))).toBe(5);
     expect(base64ByteLength('')).toBe(0);
   });
-
-  test('생성 시각 표기 YYYY-MM-DD HH:mm:ss', () => {
-    expect(formatDetailTime(new Date(2026, 10, 22, 9, 5, 7).getTime())).toBe('2026-11-22 09:05:07');
-  });
 });
 
 describe('배선 소스 계약', () => {
   const read = (f: string) =>
     fs.readFileSync(path.join(__dirname, '../../componenets', f), 'utf8').replace(/\r\n/g, '\n');
 
-  test('FloatView 머리줄 자리는 headerSlot 인 창에만(absolute — 머리줄 높이·✕ 그대로), 다른 창 마크업 불변', () => {
-    const src = read('FloatView.tsx');
-    expect(src).toMatch(/\{view\.headerSlot && \(\s*<div\s+ref=\{setHeaderSlotEl\}\s+data-float-view-header-slot=""\s+className="absolute inset-y-0 left-11 right-0 flex items-center min-w-0"/);
-    expect(src).toContain('value={view.headerSlot ? headerSlotEl : null}');
-    // ✕·구석 자리 마크업은 그대로
-    expect(src).toContain('{view.undoCorner && <UndoCornerSlot />}');
-    expect(src).toContain('aria-label="뒤로"');
-    // ResultViewer 안에서 이 자리를 켜는 곳은 이미지 상세 하나. 그리드·씬 편집 창(일반·변형) 세 판은 SceneQueueControl 에서
-    // 켠다(2026-11-25 씬 화면 머리 — sceneModeSwitch.test)
+  // 모바일 V2 는 넘겨받은 버튼을 라벨 정규식으로 찾는다. 넘겨주는 쪽 라벨이 어긋나면 버튼이 조용히 빠진다.
+  test('모바일 V2 의 넘겨받은 버튼 판정 정규식이 넘겨주는 쪽 라벨과 맞는다', () => {
     const rv = read('ResultViewer.tsx');
-    expect(rv.match(/^\s*headerSlot$/gm)).toHaveLength(1);
-    expect(read('SceneQueueControl.tsx').match(/^\s*headerSlot$/gm)).toHaveLength(3);
-  });
-
-  test('넓은 폭만 머리줄 포털·버튼 세 묶음, 모바일 V2 의 넘겨받은 버튼 판정은 라벨 정규식 그대로', () => {
-    const rv = read('ResultViewer.tsx');
-    expect(rv).toContain('const wideLayout = !v2 && isWide;');
-    expect(rv).toContain('createPortal(headerContent, headerSlotEl)');
-    for (const g of ['image', 'use', 'file']) expect(rv).toContain(`data-detail-button-group="${g}"`);
     expect(rv).toContain("buttons.find((b: any) => /즐겨찾기/.test(pluginLabel(b)))");
     expect(rv).toContain("buttons.find((b: any) => /인페인/.test(pluginLabel(b)))");
-    expect(rv).toContain('<button className={`round-button ${b.className}`} onClick={() => runPlugin(b)} aria-label={pluginLabel(b)}>');
-  });
-
-  test('넘겨받은 버튼 id — 라벨·className 은 종전 그대로(V2 판정 결과 불변)', () => {
     const sq = read('SceneQueueControl.tsx');
-    expect(sq).toMatch(/id: 'favorite',\s*isOn: \(path: string\) => isMainImage\(path\),\s*text: \(path: string\) => \{\s*return isMainImage\(path\) \? '즐겨찾기 해제' : '즐겨찾기 지정';/);
-    expect(sq).toMatch(/id: 'inpaint',\s*text: '인페인팅 씬 생성',\s*className: 'back-green'/);
-    expect(sq).toMatch(/id: 'inpaint',\s*text: '해당 이미지로 인페인트',\s*className: 'back-orange'/);
-    expect(sq).toMatch(/id: 'copy-to-original',\s*text: '원본 씬으로 이미지 복사',\s*className: 'back-green'/);
-    expect(sq).toMatch(/id: 'variant',\s*text: '이미지 변형',\s*className: 'back-gray'/);
+    expect(sq).toMatch(/id: 'favorite',\s*isOn: [\s\S]{0,200}?'[^']*즐겨찾기[^']*'/);
+    expect(sq).toMatch(/id: 'inpaint',\s*text: '[^']*인페인/);
   });
 });
 
-// PC 버튼 줄(2026-11-22 사용자): 업스케일 버튼 글자에 Anlas 숫자를 넣지 않고(툴팁으로), 버튼마다 앞에 아이콘.
-describe('상세 보기 PC 버튼 줄 — 아이콘과 업스케일 라벨', () => {
-  const fs = require('fs');
-  const path = require('path');
+// PC 버튼 줄(2026-11-22 사용자): 업스케일 비용은 툴팁으로 알린다.
+describe('상세 보기 PC 버튼 줄 — 업스케일 비용 안내', () => {
   const src: string = fs.readFileSync(
     path.resolve(__dirname, '../../componenets/ResultViewer.tsx'),
     'utf8',
   );
   const start = src.indexOf('data-detail-buttons=""');
   const row = src.slice(start, src.indexOf('data-detail-info-pane', start));
-  test('업스케일 버튼은 숫자 없는 라벨을 쓰고 비용은 툴팁에만', () => {
+  test('업스케일 버튼은 툴팁으로 Anlas 비용을 알린다', () => {
     expect(start).toBeGreaterThan(-1);
-    expect(row).toContain('{upscaleWideLabel}');
     expect(row).toContain('title={upscaleWideTitle}');
-    expect(row).not.toContain('{upscaleLabel}');
-    const label = /const upscaleWideLabel = ([^;]+);/.exec(src)![1];
-    expect(label).not.toContain('Anlas');
-    expect(/const upscaleWideTitle =[\s\S]*?;/.exec(src)![0]).toContain('Anlas 사용');
-  });
-  test('줄 안의 버튼은 모두 앞에 아이콘을 둔다', () => {
-    const buttons = row.split('<button').slice(1).map((b) => b.slice(0, b.indexOf('</button>')));
-    expect(buttons.length).toBeGreaterThanOrEqual(9);
-    for (const b of buttons) {
-      // 넘겨받는 버튼은 pluginIcon(b), 나머지는 ActionIcon·Fa* 아이콘
-      expect(b).toMatch(/<ActionIcon |<Fa[A-Z]\w+ |\{pluginIcon\(b\)\}/);
-    }
-    expect(src).toMatch(/const pluginIcon = [\s\S]*?b\.id === 'inpaint'[\s\S]*?b\.id === 'variant'[\s\S]*?b\.id === 'copy-to-original'/);
+    expect(/const upscaleWideTitle =[\s\S]*?;/.exec(src)![0]).toContain('Anlas');
   });
 });

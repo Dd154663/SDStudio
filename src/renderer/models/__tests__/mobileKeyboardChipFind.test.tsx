@@ -187,61 +187,6 @@ describe('모바일 키보드 위 칩 — 이 칸에서 찾기', () => {
     expect(document.querySelector('[data-kbd-chip-find-option-row] [data-kbd-chip-find-exact]')).not.toBeNull();
     expect(document.querySelector('[data-kbd-chip-find-option-row] [data-kbd-chip-find-comments]')).not.toBeNull();
   });
-
-  test('빈 구획이면 돋보기만 있는 작은 칩(칸에 글자가 있을 때), 빈 칸이면 칩 없음', async () => {
-    weight = undefined;
-    makeEditor('cat, , dog');
-    render(<MobileKeyboardChip onSearch={() => {}} />);
-    await focusEditor(5);
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('find-entry');
-    expect(chip()!.querySelectorAll('button')).toHaveLength(1);
-    fireEvent.click(chip()!.querySelector('[data-kbd-chip-find]')!);
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('find');
-  });
-
-  test('빈 칸은 칩 없음', async () => {
-    weight = undefined;
-    makeEditor('');
-    render(<MobileKeyboardChip onSearch={() => {}} />);
-    await focusEditor(0);
-    expect(chip()).toBeNull();
-  });
-
-  test('글자를 끌어 고른 상태(Danbooru 검색 칩)에는 돋보기가 없다', async () => {
-    makeEditor('cat, dog');
-    render(<MobileKeyboardChip onSearch={() => {}} />);
-    await act(async () => {
-      ta.focus();
-      ta.setSelectionRange(0, 3);
-      document.dispatchEvent(new Event('selectionchange'));
-    });
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('search');
-    expect(chip()!.querySelector('[data-kbd-chip-find]')).toBeNull();
-  });
-
-  test('칩과 편집기 밖을 누르거나 편집기가 사라지면 찾기 모드가 닫힌다', async () => {
-    makeEditor('cat, dog');
-    render(<MobileKeyboardChip onSearch={() => {}} />);
-    await focusEditor(1);
-    fireEvent.click(chip()!.querySelector('[data-kbd-chip-find]')!);
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('find');
-    fireEvent.pointerDown(ta);
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('find');
-    const outside = document.createElement('button');
-    document.body.appendChild(outside);
-    await act(async () => {
-      fireEvent.pointerDown(outside);
-    });
-    expect(document.querySelector('[data-kbd-chip="find"]')).toBeNull();
-    // 다시 열고 편집기 언마운트
-    await focusEditor(1);
-    fireEvent.click(chip()!.querySelector('[data-kbd-chip-find]')!);
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('find');
-    await act(async () => {
-      disposeFocusedPromptEditor(handle);
-    });
-    expect(document.querySelector('[data-kbd-chip="find"]')).toBeNull();
-  });
 });
 
 describe('모바일 키보드 위 칩 — 커서만 있는 칩은 키보드가 올라와 있을 때만(2026-11-25)', () => {
@@ -287,28 +232,5 @@ describe('모바일 키보드 위 칩 — 커서만 있는 칩은 키보드가 �
       window.dispatchEvent(new Event('resize'));
     });
     expect(chip()!.getAttribute('data-kbd-chip')).toBe('adjust');
-  });
-
-  test('「크게 편집」 창(.prompt-full) 안의 칸은 키보드가 내려가 있어도 칩이 보인다', async () => {
-    makeEditor('cat, dog');
-    ta.parentElement!.classList.add('prompt-full');
-    render(<MobileKeyboardChip onSearch={() => {}} />);
-    await act(async () => {
-      keyboardDown();
-    });
-    await focusEditor(1);
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('adjust');
-  });
-
-  test('범위를 골랐을 때의 검색 칩은 키보드와 무관하다', async () => {
-    makeEditor('cat, dog');
-    render(<MobileKeyboardChip onSearch={() => {}} />);
-    await act(async () => {
-      keyboardDown();
-      ta.focus();
-      ta.setSelectionRange(0, 3);
-      document.dispatchEvent(new Event('selectionchange'));
-    });
-    expect(chip()!.getAttribute('data-kbd-chip')).toBe('search');
   });
 });

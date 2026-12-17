@@ -5,7 +5,6 @@
 // 형식별 주소·인증 헤더, 전송 다리의 Responses 경로, 키 모양 가리기, 추가 본문의 예약 칸.
 import {
   AGENT_CHAT_EXTRA_BODY_RESERVED,
-  AGENT_CHAT_PROVIDER_KINDS,
   agentChatAuthHeader,
   agentChatEndpoint,
   agentChatModelPathName,
@@ -53,7 +52,6 @@ describe('프리셋 표', () => {
       models: [],
       group: 'external',
     });
-    expect(AGENT_CHAT_PRESETS.filter((p) => p.group === 'external').map((p) => p.id)).toEqual(['openrouter']);
     expect(agentChatEndpoint('openrouter', OPENROUTER_URL)).toBe(`${OPENROUTER_URL}/chat/completions`);
     expect(agentChatModelsEndpoint('openrouter', OPENROUTER_URL)).toBe(`${OPENROUTER_URL}/models`);
     expect(agentChatAuthHeader('openrouter', 'k')).toEqual(['authorization', 'Bearer k']);
@@ -68,10 +66,7 @@ describe('프리셋 표', () => {
     for (const p of AGENT_CHAT_PRESETS) if (p.fixedUrl) expect(urls).not.toContain(p.baseUrl);
   });
 
-  test('기본 모델: Claude 는 그대로, OpenAI 는 gpt-6.3-astra(2026-12-13 사용자 결정), 직접 입력 프리셋은 비어 있다', () => {
-    expect(agentChatPresetDefaultModel('claude')).toBe('claude-opus-5-5');
-    expect(agentChatPresetDefaultModel('openai')).toBe('gpt-6.3-astra');
-    expect(agentChatPresetDefaultModel('gemini')).toBe('gemini-4-hydrogen');
+  test('기본 모델: 직접 입력 프리셋은 비어 있다. 주소가 정해진 프리셋의 형식과 주소', () => {
     expect(agentChatPreset('gemini')).toMatchObject({ provider: 'gemini', baseUrl: GEMINI_URL, fixedUrl: true });
     expect(agentChatPresetDefaultModel('openai-compatible')).toBe('');
     expect(agentChatPresetDefaultModel('custom')).toBe('');

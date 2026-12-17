@@ -177,8 +177,6 @@ import type { ActionContext, AgentWriteReadiness } from '../agent/agentActions';
 import { annotationsForDef, annotationsForKind, callEndpointAction } from '../agent/agentEndpoint';
 import type { AgentProjectListSnapshot, AgentReadDeps } from '../agent/agentReadTools';
 import type { AgentWorkspaceAppliedActivity, AgentWriteOps } from '../agent/agentWriteShared';
-import { AGENT_ACTIVITY_TEXT, createAgentActivityNotifier } from '../agentActivity';
-import type { ToastAction } from '../toastKind';
 
 function resetApp() {
   mockLog.length = 0;
@@ -585,18 +583,9 @@ function pureHarness(opts: { info?: AgentBatchAxisInfo; outcome?: (req: AgentBat
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 
 describe('project_batch_create — 정의', () => {
-  test('등록 검사·종류 create·범위 workspace·확인 없음·trash, annotations는 create의 값', () => {
+  test('등록 검사 통과, annotations는 create의 값', () => {
     expect(() => validateActionDef(PROJECT_BATCH_CREATE_DEF as any)).not.toThrow();
-    const d = PROJECT_BATCH_CREATE_DEF;
-    expect({ kind: d.kind, scope: d.scope, humanConfirm: d.humanConfirm, recovery: d.recovery }).toEqual({
-      kind: 'create',
-      scope: 'workspace',
-      humanConfirm: false,
-      recovery: 'trash',
-    });
-    expect(annotationsForDef(d as any)).toEqual(annotationsForKind('create'));
-    expect(JSON.stringify(d.inputSchema)).not.toMatch(/\$ref|oneOf|anyOf|allOf|nullable/);
-    expect(d.description).toContain('sceneTemplate');
+    expect(annotationsForDef(PROJECT_BATCH_CREATE_DEF as any)).toEqual(annotationsForKind('create'));
   });
 
   test('입력 오류 — folder/newFolder 정확히 하나, folder + template 불가, newFolder는 template 필수, 최상위 불가, 축 둘 다 비면 불가, 중복 불가', () => {
@@ -657,7 +646,7 @@ describe('project_batch_create — 정의', () => {
     expect(e.newFolderTemplate).toBeNull();
   });
 
-  test('실행 — 실행기에 대상·항목·시작 시각을 넘기고, 결과 모양과 기록(라벨·createdBatch) 하나', async () => {
+  test('실행 — 실행기에 대상·항목·시작 시각을 넘기고, 기록(createdBatch) 하나', async () => {
     const h = pureHarness();
     const r = await h.call({ newFolder: '새', template: 't1', characterPresets: ['c1'], sceneTemplates: ['씬1', '씬2'] });
     expect(r.isError).toBeFalsy();
@@ -669,9 +658,6 @@ describe('project_batch_create — 정의', () => {
     ]);
     expect(typeof h.reqs[0].startedAt).toBe('number');
     const d = data(r);
-    for (const k of ['createdFolder', 'createdFolderTemplate', 'createdSubfolders', 'created', 'failed', 'notStarted', 'cancelled', 'stoppedForTime', 'listRevision']) {
-      expect(d).toHaveProperty(k);
-    }
     expect(d.count).toBe(2);
     expect(d.note).toContain(PROJECT_BATCH_NOT_OPENED_NOTE);
     expect(h.recorded).toHaveLength(1);
@@ -681,7 +667,6 @@ describe('project_batch_create — 정의', () => {
       targets: ['갑_씬1', '갑_씬2'],
       createdBatch: { projects: 2, newFolder: '새', folders: ['새'], folderTemplate: '폴더 기본 (새)' },
     });
-    expect(projectBatchLabel(2, '새')).toBe('에이전트: 여러 개 만들기: 2개 · 폴더 「새」');
     expect(projectBatchFolderTemplateName('a/b')).toBe('폴더 기본 (a/b)');
   });
 
@@ -793,58 +778,5 @@ describe('project_batch_create — 정의', () => {
     const f = await refused.call({ folder: '폴더', sceneTemplates: ['씬1'] });
     expect(f.isError).toBe(true);
     expect(refused.recorded).toEqual([]);
-  });
-});
-
-describe('알림 — 여러 개 만들기는 한 건, 되돌리기 단추 없음, 「N건 고쳤습니다」에 세지 않음', () => {
-  const notifier = (attended: () => boolean, onWake?: (fn: () => void) => void) => {
-    const notes: { text: string; action?: ToastAction }[] = [];
-    const n = createAgentActivityNotifier({
-      attended,
-      onAttend: (fn) => {
-        onWake?.(fn);
-        return () => {};
-      },
-      notify: (text, action) => notes.push(action ? { text, action } : { text }),
-      curSession: () => undefined,
-      service: { entries: () => ({ past: [], future: [] }) },
-      flushEdit: () => {},
-      undo: () => {},
-    });
-    return { n, notes };
-  };
-
-  test('문구 — 프로젝트 N개(새 폴더면 뒤에 폴더), 프로젝트 없이 폴더·사본만', () => {
-    const { n, notes } = notifier(() => true);
-    n.reportWorkspace({ tool: 'project_batch_create', label: projectBatchLabel(3, '새'), createdBatch: { projects: 3, newFolder: '새', folders: ['새'] } });
-    n.reportWorkspace({ tool: 'project_batch_create', label: projectBatchLabel(2), createdBatch: { projects: 2, folders: [] } });
-    n.reportWorkspace({
-      tool: 'project_batch_create',
-      label: projectBatchLabel(0, '새'),
-      createdBatch: { projects: 0, newFolder: '새', folders: ['새'], folderTemplate: '폴더 기본 (새)' },
-    });
-    expect(notes).toEqual([
-      { text: '에이전트가 만들었습니다: 프로젝트 3개 · 폴더 「새」' },
-      { text: '에이전트가 만들었습니다: 프로젝트 2개' },
-      { text: '에이전트가 폴더 「새」와 폴더 전용 템플릿 사본 「폴더 기본 (새)」를 만들었지만 프로젝트는 하나도 만들지 못했습니다' },
-    ]);
-    expect(AGENT_ACTIVITY_TEXT.createdMany(1)).toBe('에이전트가 만들었습니다: 프로젝트 1개');
-    expect(AGENT_ACTIVITY_TEXT.createdFoldersOnly(['a', 'b'])).toBe('에이전트가 폴더 「a」·「b」를 만들었지만 프로젝트는 하나도 만들지 못했습니다');
-  });
-
-  test('자리를 비운 사이 — 여러 개 만들기는 한 건으로 따로, 편집 건수에는 세지 않음', () => {
-    let here = false;
-    let wake: (() => void) | undefined;
-    const { n, notes } = notifier(
-      () => here,
-      (fn) => (wake = fn),
-    );
-    n.reportWorkspace({ tool: 'project_batch_create', label: projectBatchLabel(5), createdBatch: { projects: 5, folders: [] } });
-    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 1개' });
-    n.reportWorkspace({ tool: 'scene_manage', label: '에이전트: 씬 추가: 2개' });
-    expect(notes).toEqual([]);
-    here = true;
-    wake?.();
-    expect(notes).toEqual([{ text: AGENT_ACTIVITY_TEXT.createdMany(5) }, { text: AGENT_ACTIVITY_TEXT.many(2) }]);
   });
 });

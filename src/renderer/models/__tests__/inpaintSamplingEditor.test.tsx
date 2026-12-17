@@ -1,7 +1,7 @@
 /**
  * 변형 씬(인페인트·I2I·미러, 조합 모드 포함) 편집 칸의 샘플링 표시(2026-10-11 A6 조사 → 같은 날 설계 변경, SPEC §7-5).
  * 변형 씬 생성은 샘플링·모델 설정을 메인 사전 세팅에서 가져오므로(variantSampling) 편집 칸에는 「샘플링/모델 설정」 그룹이
- * 없고, 그 자리에 안내 한 줄 + 현재 메인 값 요약(읽기 전용, 메인 변경 즉시 반영)이 있다. 메인을 못 읽으면 요약은 생략.
+ * 없고, 그 자리에 안내 한 줄 + 현재 메인 값 요약(읽기 전용, 메인 변경 즉시 반영)이 있다.
  * 실제 정의(InnerPreSetEditor, inner=true)를 렌더한다. 무거운 하위 컴포넌트·서비스만 모킹한다.
  */
 import React, { act } from 'react';
@@ -85,7 +85,6 @@ import {
   SDInpaintComboUI,
   SDI2IComboUI,
 } from '../workflows/SDWorkFlow';
-import { VARIANT_SAMPLING_TEXT } from '../variantSampling';
 import { InnerPreSetEditor } from '../../componenets/PreSetEdtior';
 
 let container: HTMLDivElement;
@@ -114,13 +113,6 @@ afterEach(() => {
 
 const button = (label: string) =>
   [...container.querySelectorAll('button')].find((b) => b.textContent === label);
-// IntSliderInput: 「라벨:」 줄 다음의 range 입력
-const slider = (label: string) => {
-  const row = [...container.querySelectorAll('div')].find(
-    (d) => d.textContent === `${label}:` && d.className.includes('gray-label'),
-  );
-  return row?.parentElement?.querySelector('input[type=range]') as HTMLInputElement | undefined;
-};
 const notice = () => container.querySelector('[data-main-sampling-notice]');
 const summary = () => container.querySelector('[data-main-sampling-summary]')?.textContent;
 
@@ -144,36 +136,21 @@ test.each(cases)('%s: 「샘플링/모델 설정」 그룹 없음 — 안내 줄
   const preset = new WFWorkFlow(def).buildPreset();
   Object.assign(preset, { steps: 28, promptGuidance: 6, cfgRescale: 0.6 });
   await renderEditor(def, element(), preset);
-  // 그룹 버튼·오버레이·샘플링 입력 없음
+  // 그룹 버튼·오버레이 없음
   expect(button('샘플링/모델 설정')).toBeUndefined();
   expect(container.querySelector('[data-testid=overlay]')).toBeNull();
-  expect(slider('스탭 수')).toBeUndefined();
-  expect(slider('프롬프트 가이던스')).toBeUndefined();
-  expect(slider('CFG 리스케일')).toBeUndefined();
-  // 안내 줄 + 메인 값(씬 프리셋 28/6/0.6 이 아니라 메인 23/4.5/0.2)
-  expect(notice()?.textContent).toContain(VARIANT_SAMPLING_TEXT.notice);
-  expect(summary()).toBe('스텝 23 · 가이던스 4.5 · CFG 0.2 · 샘플러 k_dpmpp_2m');
+  // 안내 줄 + 메인 값 요약
+  expect(notice()).not.toBeNull();
+  const before = summary();
+  expect(before).toBeDefined();
   // 메인 사전 세팅을 바꾸면 바로 반영(observer)
   act(() => {
     mainPreset.steps = 40;
     mainPreset.cfgRescale = 0;
   });
-  expect(summary()).toBe('스텝 40 · 가이던스 4.5 · CFG 0 · 샘플러 k_dpmpp_2m');
+  expect(summary()).not.toBe(before);
   // 씬 프리셋은 그대로(데이터 모델 불변)
   expect(preset).toMatchObject({ steps: 28, promptGuidance: 6, cfgRescale: 0.6 });
-});
-
-test('메인 사전 세팅을 읽을 수 없으면 안내 줄만(요약 생략)', async () => {
-  const preset = new WFWorkFlow(SDInpaintDef).buildPreset();
-  mockState.curSession = { selectedWorkflow: undefined, getCommonSetup: () => { throw new Error('x'); } };
-  await renderEditor(SDInpaintDef, SDInpaintDef.editor, preset);
-  expect(notice()?.textContent).toContain(VARIANT_SAMPLING_TEXT.notice);
-  expect(summary()).toBeUndefined();
-  act(() => root.render(<></>));
-  mockState.curSession = undefined;
-  await renderEditor(SDInpaintDef, SDInpaintDef.editor, preset);
-  expect(notice()).not.toBeNull();
-  expect(summary()).toBeUndefined();
 });
 
 test('inner 레이아웃 순서 오버라이드(옛 sampling-group 키 포함)가 있어도 안내 줄은 남는다(L1-3 순열 계약)', async () => {

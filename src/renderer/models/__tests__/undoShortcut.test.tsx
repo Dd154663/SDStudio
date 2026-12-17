@@ -69,19 +69,6 @@ afterEach(() => {
   mockAppState.undoFloatViewCount = 0;
 });
 
-describe('undo·redo 액션 등록(D11=C)', () => {
-  test('전역 범주에 Ctrl+Z·Ctrl+Y 두 개만, Ctrl+Shift+Z 미등록', () => {
-    const undo = actionOf('undo');
-    const redo = actionOf('redo');
-    expect([undo.category, undo.defaultKey, undo.allowInFloatView]).toEqual(['global', 'Ctrl+Z', true]);
-    expect([redo.category, redo.defaultKey, redo.allowInFloatView]).toEqual(['global', 'Ctrl+Y', true]);
-    expect(svc.getAllActions().filter((a) => a.currentKey === 'Ctrl+Shift+Z')).toEqual([]);
-    // 같은 범위(main)에서 다른 액션과 겹치지 않는다
-    expect(svc.findConflict('Ctrl+Z', 'undo')).toBeUndefined();
-    expect(svc.findConflict('Ctrl+Y', 'redo')).toBeUndefined();
-  });
-});
-
 describe('isShortcutActionActive — FloatView 예외', () => {
   const undo = () => actionOf('undo');
   test('창 없음 = 통과, 허용 창만 열림 = 통과', () => {

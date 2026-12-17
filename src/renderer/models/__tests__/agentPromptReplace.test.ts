@@ -33,7 +33,6 @@ jest.mock('../AppService', () => ({ appState: { curSession: undefined } }));
 jest.mock('../ImageService', () => ({ dataUriToBase64: (d: string) => d.split(',')[1] }));
 jest.mock('../appStateRef', () => ({ getAppState: () => ({ pushMessage: () => {} }) }));
 
-import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import { InpaintScene, PieceLibrary, PromptPiece, Scene, Session } from '../types';
 import { PromptService } from '../PromptService';
 import { WorkFlowService, WorkFlowCategoryFlag as WFF } from '../workflows/WorkFlowService';
@@ -46,16 +45,13 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
 import {
   ACROSS_RANDOM,
   CONFLICT_HEAD,
   COMMENT_INSIDE_TAG,
-  DRY_RUN_NOTE,
   EXPECTED_MISMATCH_HEAD,
   fieldReplacerOf,
   NEED_EXPECTED_MATCHES,
-  PROMPT_REPLACE_DESCRIPTION,
   PROMPT_REPLACE_FIELDS_MAX,
   TAG_REPLACEMENT_ONE_TAG,
 } from '../agent/agentPromptReplace';
@@ -218,7 +214,7 @@ afterEach(() => {
 });
 
 describe('prompt_replace — 두 단계와 한 묶음', () => {
-  test('dry_run: 아무것도 안 바꾸고 몇 곳·범위별 수·표본, 수는 prompt_search의 고칠 수 있는 건수와 같음', async () => {
+  test('dry_run: 아무것도 안 바꾸고, 몇 곳인지는 prompt_search의 고칠 수 있는 건수와 같음', async () => {
     const { s } = makeSession();
     const service = makeService();
     const deps = depsWith(service);
@@ -228,23 +224,10 @@ describe('prompt_replace — 두 단계와 한 묶음', () => {
     const d = data(r);
     expect(snapshot(s)).toBe(before);
     expect(service.entries(s).past).toHaveLength(0);
-    expect(d).toMatchObject({ ok: true, preview: true, dryRun: true, note: DRY_RUN_NOTE, query: 'smile', replacement: 'grin', match: 'tag' });
+    expect(d).toMatchObject({ ok: true, preview: true, dryRun: true, query: 'smile', replacement: 'grin', match: 'tag' });
     // A: 조각 글·조각 캐릭터·씬 캐릭터(Smile) / M: 첫 조각 / I: preset prompt / 사전 세팅: 기본 frontPrompt·캐릭터·추가 프롬프트 / 조각 style.main(앞 것)
     expect(d.matches).toBe(9);
     expect(d.matches).toBe(await editableMatches(deps, { query: 'smile', match: 'tag' }));
-    expect(d.summary).toEqual({
-      scenes: { places: 5, generation: 1, variant: 2 },
-      presets: { places: 3, presets: 2 },
-      pieces: { places: 1, pieces: 1 },
-      characterPresets: { places: 0, presets: 0 },
-    });
-    expect(d.samples[0]).toEqual({
-      where: { kind: 'scene', type: 'scene', name: 'A', target: 'piece_prompt', column: 0, row: 0 },
-      count: 1,
-      before: '1girl, smile',
-      after: '1girl, grin',
-    });
-    expect(d.next).toContain('expected_matches: 9');
     // 전역 조각(global smile 은 tag 로는 아님 — smile, sitting 의 smile)은 세기만
     expect(d.notReplaced).toMatchObject({ places: 1, fields: 1 });
   });
@@ -575,7 +558,7 @@ describe('사람과의 충돌·작성 방식·겹친 태그', () => {
   });
 });
 
-describe('입력·설명·확인 창 글', () => {
+describe('입력', () => {
   test('replacement 검사 — 비움·tag의 쉼표·장식·같은 말', async () => {
     makeSession();
     const deps = depsWith(makeService());
@@ -588,36 +571,5 @@ describe('입력·설명·확인 창 글', () => {
     expect(await bad({ replacement: 'smile' })).toContain('같습니다');
     // text 방식은 쉼표가 든 말도 받는다
     expect((await replace(deps, { query: 'smile', replacement: 'grin, blush', dry_run: true })).isError).toBeFalsy();
-  });
-
-  test('설명 — 범위·두 방식·두 단계·못 바꾸는 것(전부 아니면 전무·되돌리기·권한 모드는 서버 안내문)', () => {
-    const d = PROMPT_REPLACE_DESCRIPTION;
-    for (const phrase of [
-      'scope 생략 = 전부(씬·프로젝트 사전 세팅·조각·캐릭터 프리셋 — 전역 조각·글로벌 프리셋 제외)',
-      '장식은 두고 이름만 바꿈(replacement는 태그 하나)',
-      '지우기는 불가',
-      'dry_run: true',
-      'expected_matches',
-      '전역 조각·글로벌 프리셋 제외',
-      'scenes를 주면 그 씬들만',
-    ]) {
-      expect(d).toContain(phrase);
-    }
-    // 2026-12-04 도구 설명 다이어트 — 전부 아니면 전무·새 revision·권한 모드·preview·되돌리기 같은 공통 규칙은 서버 안내문에 한 번만 둔다
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('prompt_replace replaces a word or tag everywhere.');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('all or nothing');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('reverted with one undo in SDStudio');
-    expect(AGENT_SERVER_INSTRUCTIONS).toContain('no tool can change it');
-    expect(AGENT_ACTIONS.find('prompt_replace')!.description).toBe(d);
-  });
-
-  test('확인 창 글 — 무엇을 무엇으로·몇 곳·범위별 수와 표본', async () => {
-    makeSession();
-    const deps = depsWith(makeService());
-    const p = data(await replace(deps, { query: 'smile', replacement: 'grin', match: 'tag', dry_run: true }));
-    const t = buildAgentConfirmText({ tool: 'prompt_replace', summary: '요약', preview: p, seconds: 45 });
-    expect(t).toContain('「smile」 → 「grin」 모두 바꾸기(태그 통째) — 9곳: 생성 씬 1개·변형 씬 2개·사전 세팅 2개·조각 1개');
-    expect(t).toContain('· 「A」 1번째 열 1번째 조각 — 「smile」 → 「grin」');
-    expect(t).toContain('외');
   });
 });

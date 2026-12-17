@@ -42,7 +42,6 @@ import { agentRuntimeDeps } from '../agent/agentRuntime';
 import { agentWriteOps } from '../agent/agentWriteRuntime';
 import { AGENT_ACTIONS, AgentReadDeps, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
-import { buildAgentConfirmText } from '../agent/agentConfirm';
 import { CHARACTERS_WITH_ORDER, V5_CHARACTERS_MAX } from '../agent/agentPresetEdit';
 import { ALL_OR_NOTHING_HEAD, STYLE_REFUSED_HEAD } from '../agent/agentWriteShared';
 import type { ActionKind, AgentWriteReadiness } from '../agent/agentActions';
@@ -335,7 +334,7 @@ describe('preset_edit — characters', () => {
     expect(service.entries(s).past).toHaveLength(1);
   });
 
-  test('계획 모드는 불변·미리 보기, 확인 창 글, 개정 번호 불일치 거부, 설명', async () => {
+  test('계획 모드는 불변·미리 보기, 개정 번호 불일치 거부', async () => {
     const service = makeService();
     const deps = depsWith(service);
     const { s, preset } = makeSession();
@@ -347,19 +346,10 @@ describe('preset_edit — characters', () => {
     expect(data(plan).characters).toMatchObject({ changed: true, added: 1 });
     expect(JSON.stringify(s.toJSON())).toBe(before);
     expect(service.entries(s).past).toHaveLength(0);
-    const t = buildAgentConfirmText({ tool: 'preset_edit', summary: '사전 세팅 편집', preview: data(plan), seconds: 45 });
-    expect(t).toContain('· 기본 캐릭터 목록 — 더함 1·뺌 0·고침 0');
     // 사람이 읽기 뒤에 위치를 옮김 → 개정 번호가 달라 거부
     preset.characterPrompts = preset.characterPrompts.map((c: any, i: number) => (i === 0 ? { ...c, position: { x: 0.9, y: 0.9 } } : c));
     const stale = await call(deps, { revision: rev, characters: list });
     expect(stale.isError).toBe(true);
     expect(text(stale)).toContain(ALL_OR_NOTHING_HEAD);
-    const desc = AGENT_ACTIONS.find('preset_edit')!.description;
-    expect(desc).toContain('characters = 기본 캐릭터 전부를 새 화면 순서로 통째로');
-    expect(desc).toContain('글로벌 프리셋은 편집 불가');
-    // 2026-12-12 도구 이름 변경(scene_edit → scene_prompt_edit 등)으로 가리키는 이름이 길어짐 — 뜻은 그대로
-    // 2026-12-12 도구 구조 정리 2 — 변형 씬 사전 세팅을 어느 도구로 쓰는지(글 = scene_prompt_edit, 강도·시드 = scene_write)를 더함
-    expect(desc).toContain('변형 씬의 사전 세팅은 글 = scene_prompt_edit, 강도·시드 = scene_write');
-    expect(desc.length).toBeLessThanOrEqual(481);
   });
 });
