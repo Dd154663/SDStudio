@@ -1,7 +1,7 @@
 // 긴 도움말 패널 문구(2026-11-20 UI 정돈 그룹 1-b — 종전 HelpIcon 한 덩어리 툴팁 문자열 대체).
 // 원칙: 종전 문구의 뜻을 그대로 나눠 옮긴다(새 사실을 더하지 않음). 그리기는 componenets/HelpPanel.tsx(HelpPanelButton).
 // 예시 칩의 범위·버튼 이름은 화면 라벨과 글자까지 같게 둔다(FindReplaceDialog scopeBoxes·「공백 검색」 체크,
-// 템플릿 관리 [복사해 오기]·바닥줄 [저장]) — jest helpPanel.test.tsx 가 대조한다.
+// 템플릿 관리 [복사해 오기]·바닥줄 [저장]). 화면 라벨을 바꾸면 여기도 함께 바꾼다.
 // 프롬프트 문법 패널 문구는 models/promptSyntaxHelp.ts.
 import type { HelpPanelData } from './helpPanel';
 

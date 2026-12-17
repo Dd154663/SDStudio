@@ -73,7 +73,7 @@ interface BookmarkDialogProps {
   onClose: () => void;
 }
 
-// 테스트(labelNoticesM1.test.tsx)용으로 내보낸다
+// 테스트(overlayBundleD.test.tsx)용으로 내보낸다
 export const BookmarkDialog: React.FC<BookmarkDialogProps> = ({ mode, initialLabel, initialUrl, onConfirm, onDelete, onClose }) => {
   const [label, setLabel] = useState(initialLabel);
   const [url, setUrl] = useState(initialUrl);

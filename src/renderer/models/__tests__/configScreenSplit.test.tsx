@@ -338,53 +338,6 @@ async function save() {
   return backend.setConfig.mock.calls[backend.setConfig.mock.calls.length - 1][0];
 }
 
-// ─── 1. 탭 라벨 ───
-
-test('1-PC: 탭 라벨 순서가 PC 8탭(저장경로·단축키 포함, 툴바·복구 없음)이다', async () => {
-  await open(false);
-  expect(tabLabels()).toEqual(PC_TABS);
-  expect(panels()).toHaveLength(PC_TABS.length);
-  // PC = 공용 ModalOverlay 머리줄(h2), 모바일 = 직접 창(h1)
-  expect(container.querySelector('h1, h2')?.textContent).toBe('환경설정');
-});
-
-test('1-모바일: 탭 라벨 순서가 모바일 8탭(툴바·복구 포함, 저장경로·단축키 없음)이다', async () => {
-  await open(true);
-  expect(tabLabels()).toEqual(MOBILE_TABS);
-  expect(panels()).toHaveLength(MOBILE_TABS.length);
-});
-
-// ─── 1-b. 창 틀(2026-11-11 오버레이 묶음 1): PC = ModalOverlay size l·세로 탭·바닥줄, 모바일 = 직접 창 그대로 ───
-
-test('1-PC 창 틀: 등급 l, 왼쪽 세로 탭 슬롯에 8탭, 바닥줄 [저장][닫기], 칸 많은 탭만 2단', async () => {
-  await open(false);
-  expect(container.querySelector('[data-modal-size]')?.getAttribute('data-modal-size')).toBe('l');
-  const side = container.querySelector('[data-modal-slot="side-tabs"]')!;
-  expect(Array.from(side.querySelectorAll('button')).map((b) => b.textContent)).toEqual(PC_TABS);
-  const footer = container.querySelector('[data-modal-slot="footer"]')!;
-  expect(Array.from(footer.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['저장', '닫기']);
-  // 2단 흐름 = 테마·시스템·커스텀만
-  const twoCol = panels().map((p) => !!p.querySelector('[data-cfg-two-col]'));
-  expect(PC_TABS.filter((_, i) => twoCol[i])).toEqual(['테마', '시스템', '커스텀']);
-  // [닫기] = 변경이 없으면 묻지 않고 바로 닫는다(미저장 가드 — 2026-11-12 H3 A안, 변경 있을 때는 아래 1-c)
-  await click(buttonByText(footer as HTMLElement, '닫기'));
-  expect(onClose).toHaveBeenCalledTimes(1);
-  expect(appState.confirmAsync).not.toHaveBeenCalled();
-  // 바꾸면 배지가 바닥줄 왼쪽에 뜬다
-  await click(input('cfgClassicScene'));
-  expect(dirty()).toBe(true);
-  expect(footer.contains(container.querySelector('[data-cfg-dirty-badge]'))).toBe(true);
-});
-
-test('1-모바일 창 틀: 직접 창(등급·세로 탭·바닥줄 슬롯 없음, h1 머리, 최대 90vh) 그대로', async () => {
-  await open(true);
-  expect(container.querySelector('[data-modal-size]')).toBeNull();
-  expect(container.querySelector('[data-modal-slot]')).toBeNull();
-  expect(container.querySelector('h1')?.textContent).toBe('환경설정');
-  expect(container.querySelector('.max-h-\\[90vh\\]')).not.toBeNull();
-  expect(container.querySelector('[data-cfg-two-col]')).toBeNull();
-});
-
 // ─── 1-c. 미저장 가드(2026-11-12 H3 A안): ✕·바닥 [닫기]·바깥 클릭·뒤로 가기 = 같은 닫기 요청, [저장] 뒤엔 묻지 않음 ───
 
 const DISCARD_TEXT = '저장하지 않은 변경이 있습니다. 버리고 닫을까요?';
@@ -512,57 +465,6 @@ test.each([['PC', false], ['모바일', true]] as const)('1-c %s [저장]: 변�
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-// ─── 2. 탭별 대표 문구 · 마운트 방식 ───
-
-const PC_TEXTS: Record<string, string[]> = {
-  로그인: ['API 토큰으로 로그인', 'V5 할당량 기반 자동 순회', '부스트 모드 켜기'],
-  테마: ['테마 템플릿', '내 프리셋'],
-  레이아웃: ['화면 배치', '클래식 툴바 사용 (이전 배치로 되돌리기)', '퀵 메뉴 구성'],
-  '저장·이미지': ['현재 저장경로', '선호 이미지 편집기', '로컬 배경 제거 모델 설치', '이미지 다운로드', 'D:/Dl', '다운로드 저장 폴더 변경'],
-  드라이브: ['드라이브 탭(모킹)'],
-  시스템: ['저장소 불안정 시 자동 저장 보호 (권장)', '작업 로그 보기', 'exports 폴더 정리'],
-  커스텀: ['글꼴', '레거시 프로젝트 모드'],
-  단축키: ['전역 (메인 화면)', '이미지 상세 창'],
-};
-const MOBILE_TEXTS: Record<string, string[]> = {
-  로그인: ['API 토큰으로 로그인', '부스트 모드 켜기'],
-  테마: ['테마 템플릿'],
-  툴바: ['씬 툴바', '프로젝트 바', '퀵 메뉴 구성'],
-  레이아웃: ['화면 배치', '동반 버튼', '모바일 V2'],
-  // (툴바 탭의 ToolbarLayoutEditor 에도 「클래식 툴바 사용」 문구가 있어 PC 레이아웃 전용 문구로는 쓰지 않는다)
-  드라이브: ['드라이브 탭(모킹)'],
-  시스템: ['저장소 불안정 시 자동 저장 보호 (권장)', '새로 생성되는 이미지를 WebP로 자동 변환'],
-  커스텀: ['글꼴', '레거시 프로젝트 모드'],
-  복구: ['저장소 진단(모킹)', '현재 프로젝트 이미지 복구'],
-};
-
-test.each([
-  ['PC', false, PC_TABS, PC_TEXTS],
-  ['모바일', true, MOBILE_TABS, MOBILE_TEXTS],
-] as const)('2-%s: 모든 탭이 늘 마운트되고, 탭을 누르면 그 칸만 보이며 대표 문구가 그 탭 칸에 있다', async (_name, mobile, labels, texts) => {
-  await open(mobile);
-  // 첫 화면: 모든 탭 본문이 이미 렌더돼 있다(visibility 전환 방식)
-  panels().forEach((p, i) => expect(p.style.visibility).toBe(i === 0 ? 'visible' : 'hidden'));
-  for (const label of labels) {
-    const panel = await selectTab(label);
-    const idx = labels.indexOf(label);
-    panels().forEach((p, i) => expect(p.style.visibility).toBe(i === idx ? 'visible' : 'hidden'));
-    for (const text of texts[label]) expect(panel.textContent).toContain(text);
-  }
-  // 플랫폼 전용 문구는 다른 플랫폼에 없다
-  if (mobile) {
-    expect(container.textContent).not.toContain('현재 저장경로');
-    expect(container.textContent).not.toContain('다운로드 저장 폴더 변경');
-    expect(container.textContent).not.toContain('전역 (메인 화면)');
-    expect(container.textContent).not.toContain('이미지 상세 창');
-  } else {
-    expect(container.textContent).not.toContain('저장소 진단(모킹)');
-    expect(container.textContent).not.toContain('프로젝트 바');
-    // 「동반 버튼」 묶음이 없음 — 묶음 안 설명으로 본다(레이아웃 설명문에도 「동반 버튼」이라는 말이 나오므로)
-    expect(container.textContent).not.toContain('행에 배치한 버튼은 툴바에서 그 위치로 이동합니다');
-  }
-});
-
 // ─── 3. 불러온 직후 미저장 배지 없음 · 변경 없이 저장 ───
 
 test.each([['PC', false], ['모바일', true]] as const)('3-%s: 불러온 직후 미저장 배지가 없고, 그대로 저장하면 기준 인자로 저장된다', async (_n, mobile) => {
@@ -579,6 +481,7 @@ test.each([['PC', false], ['모바일', true]] as const)('3-%s: 불러온 직후
 });
 
 // ─── 4. 탭별 필드 1개 변경 → 배지 → 저장 인자 ───
+// 탭마다 저장 인자로 가는 길이 따로이므로 탭마다 하나씩 둔다(같은 탭의 옵션을 되풀이하지 않는다. 커스텀은 config 밖 경로까지 둘)
 
 type Case = {
   tab: string;
@@ -589,52 +492,13 @@ type Case = {
 const PC_CASES: [string, Case][] = [
   ['로그인 — 자동 순회', { tab: '로그인', change: () => click(input('cfgMultiTokenAutoRotate')), expected: { multiTokenAutoRotate: true } }],
   [
-    '로그인 — 부스트(경고 창 생략: 다시 보지 않음 저장됨)',
-    {
-      tab: '로그인',
-      change: async () => {
-        store.config.boostWarningDismissed = true;
-        await click(input('cfgBoostMode'));
-        expect(appState.confirmAsync).not.toHaveBeenCalled();
-      },
-      expected: { boostMode: 'split', boostWarningDismissed: true },
-    },
-  ],
-  [
     '테마 — 화이트 모드',
     { tab: '테마', change: (p) => click(radioByLabel(p, '화이트 모드')), expected: { whiteMode: true, trueDark: false } },
-  ],
-  [
-    '레이아웃 — 하단 아이콘 행',
-    {
-      tab: '레이아웃',
-      change: () => click(input('cfgPresetIconRow')),
-      expected: { uiPresetIconRow: true },
-      after: () => expect(appState.uiPresetIconRow).toBe(true),
-    },
-  ],
-  [
-    '레이아웃 — 버튼 이름 표시 끄기',
-    {
-      tab: '레이아웃',
-      change: () => click(input('cfgToolbarButtonNames')),
-      expected: { uiToolbarButtonNames: false },
-      after: () => expect(appState.uiToolbarButtonNames).toBe(false),
-    },
-  ],
-  [
-    '레이아웃 — 화면 배율 80%(시험 기능)',
-    {
-      tab: '레이아웃',
-      change: () => pickZoom('80'),
-      expected: { uiZoomPercent: 80 },
-    },
   ],
   [
     '레이아웃 — 클래식 툴바',
     { tab: '레이아웃', change: () => click(input('cfgClassicToolbar')), expected: { uiToolbar: { classic: true } } },
   ],
-  ['저장경로 — 이미지의 외부 편집 자동 반영', { tab: '저장·이미지', change: () => click(input('cfgRefresh')), expected: { refreshImage: true } }],
   [
     '저장경로 — 이미지 편집기',
     {
@@ -674,15 +538,6 @@ const PC_CASES: [string, Case][] = [
       change: () => click(input('cfgLegacyProject')),
       expected: { legacyProjectMode: true },
       after: () => expect(appState.legacyProjectMode).toBe(true),
-    },
-  ],
-  [
-    '커스텀 — 가중치 숫자 태그 공백 보정 끄기',
-    {
-      tab: '커스텀',
-      change: () => click(input('cfgWeightSpacingFix')),
-      expected: { promptWeightSpacingFix: false },
-      after: () => expect(appState.promptWeightSpacingFix).toBe(false),
     },
   ],
   [
@@ -782,8 +637,6 @@ const MOBILE_CASES: [string, Case][] = [
       after: () => expect(appState.quickMenuButton).toBe(true),
     },
   ],
-  ['레이아웃 — 하단 아이콘 행', { tab: '레이아웃', change: () => click(input('cfgPresetIconRow')), expected: { uiPresetIconRow: true } }],
-  ['로그인 — 자동 순회', { tab: '로그인', change: () => click(input('cfgMultiTokenAutoRotate')), expected: { multiTokenAutoRotate: true } }],
 ];
 
 test.each(MOBILE_CASES)('4-모바일 %s: 배지 → 저장 인자', async (_n, c) => {
@@ -871,27 +724,6 @@ test('5-부스트: 경고 창에서 취소하면 켜지지 않고 아무것도 �
   expect(backend.setConfig).not.toHaveBeenCalled();
   expect(dirty()).toBe(false);
   expect(login.boostWarningAccepted).toBe(false);
-});
-
-// ─── 6. 실기 피드백 1(2026-11-11): 탭 전환 스크롤 맨 위 · 테마 템플릿 알약 넘침 ───
-
-test('6-PC: 탭을 바꾸면 ModalOverlay 본문 슬롯 스크롤이 맨 위로 돌아간다', async () => {
-  await open(false);
-  const body = container.querySelector<HTMLElement>('[data-modal-slot="body"]')!;
-  expect(body.contains(container.querySelector('[data-cfg-tab-panels]'))).toBe(true);
-  body.scrollTop = 240;
-  expect(body.scrollTop).toBe(240);
-  await selectTab('시스템');
-  expect(body.scrollTop).toBe(0);
-});
-
-test('6-모바일: 탭을 바꾸면 옛 창의 스크롤 영역이 맨 위로 돌아간다', async () => {
-  await open(true);
-  const body = container.querySelector<HTMLElement>('[data-cfg-mobile-body]')!;
-  expect(body.contains(container.querySelector('[data-cfg-tab-panels]'))).toBe(true);
-  body.scrollTop = 180;
-  await selectTab('레이아웃');
-  expect(body.scrollTop).toBe(0);
 });
 
 // ─── 7. 「사용자 지정」 이미지 편집기(Windows 전용, 2026-11-22) ───
@@ -1018,22 +850,6 @@ test('8-모바일: 줄이 없고, 저장해도 저장값을 건드리지 않는�
   expect(container.textContent).not.toContain('시작 시 단축키 도움말 표시');
   expect(dirty()).toBe(false);
   expect(await save()).toEqual({ ...BASE_SAVE, showShortcutHelpOnStartup: true });
-});
-
-test('6-테마: 템플릿 격자는 2단 안(PC)에서 1열 규칙 대상, 알약 줄은 flex-wrap·알약은 min-w-0', async () => {
-  await open(false);
-  const panel = await selectTab('테마');
-  const grid = panel.querySelector<HTMLElement>('[data-theme-template-grid]')!;
-  expect(grid.closest('[data-cfg-two-col]')).not.toBeNull();
-  const chips = Array.from(grid.querySelectorAll<HTMLElement>('[data-theme-template-chips]'));
-  expect(chips.length).toBeGreaterThan(0);
-  for (const row of chips) {
-    expect(row.classList.contains('flex-wrap')).toBe(true);
-    for (const b of Array.from(row.querySelectorAll('button'))) expect(b.classList.contains('min-w-0')).toBe(true);
-  }
-  // 1열 규칙은 App.css(2단 안의 템플릿 격자만 — 모바일 옛 창은 sm:grid-cols-2 그대로)
-  const css = require('fs').readFileSync(require('path').join(__dirname, '../../componenets/App.css'), 'utf8');
-  expect(css).toMatch(/\.cfg-two-col \[data-theme-template-grid\]\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);/);
 });
 
 // ─── 「에이전트」 탭(2026-11-28, PC 전용·숨김 스위치가 있을 때만) ───

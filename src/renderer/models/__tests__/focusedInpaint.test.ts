@@ -259,14 +259,19 @@ describe('요청 마스크 8px 격자 스냅', () => {
       }
     }
     expect([x0, y0, x1 + 1, y1 + 1]).toEqual([240, 240, 792, 792]);
-    // 입력의 모든 칠한 픽셀(중심 표본)이 결과에 포함
-    for (let y = 0; y < 1024; y++) {
+    // 입력의 모든 칠한 픽셀(중심 표본)이 결과에 포함 — 전부 보되 처음 빠진 좌표 하나만 단언한다(픽셀마다 expect 를 부르면 30만 번)
+    let missing: [number, number] | null = null;
+    for (let y = 0; y < 1024 && !missing; y++) {
       for (let x = 0; x < 1024; x++) {
         const sx = Math.floor(((x + 0.5) * rw) / 1024);
         const sy = Math.floor(((y + 0.5) * rw) / 1024);
-        if (rect[sy * rw + sx]) expect(out[y * 1024 + x]).toBe(1);
+        if (rect[sy * rw + sx] && out[y * 1024 + x] !== 1) {
+          missing = [x, y];
+          break;
+        }
       }
     }
+    expect(missing).toBeNull();
   });
 
   test('비정수 비율 664×648→1024×960 · 안쪽 사각형 전체 마스크도 일부만 칠해진 칸 0', () => {

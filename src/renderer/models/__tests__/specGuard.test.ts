@@ -599,7 +599,22 @@ const RULES: Rule[] = [
   },
 ];
 
+// 규칙마다 같은 폴더를 다시 훑고 같은 파일을 다시 읽지 않게, 이 실행 안에서만 기억해 둔다
+const listCache = new Map<string, string[]>();
+const contentCache = new Map<string, string>();
+const readSource = (abs: string): string => {
+  let c = contentCache.get(abs);
+  if (c === undefined) {
+    c = fs.readFileSync(abs, 'utf8');
+    contentCache.set(abs, c);
+  }
+  return c;
+};
+
 function listFiles(dirAbs: string, exts: string[]): string[] {
+  const key = `${dirAbs}|${exts.join(',')}`;
+  const cached = listCache.get(key);
+  if (cached) return cached;
   const out: string[] = [];
   const walk = (d: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -610,6 +625,7 @@ function listFiles(dirAbs: string, exts: string[]): string[] {
     }
   };
   walk(dirAbs);
+  listCache.set(key, out);
   return out;
 }
 
@@ -678,7 +694,7 @@ describe('SPEC_GUIDE 가드 (하드코딩 신규 유입 차단)', () => {
         const rel = toRel(f);
         if (rule.exclude.includes(rel)) continue;
         if (rule.include && !rule.include.includes(rel)) continue;
-        const content = fs.readFileSync(f, 'utf8');
+        const content = readSource(f);
         const n = rule.count(content);
         if (n > 0) {
           actual[rel] = n;
