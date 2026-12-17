@@ -821,16 +821,22 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     onScroll: updateTabScrollHint,
   } = useHScrollHint<HTMLDivElement>();
 
-  // 「에이전트」 탭(PC 전용. 2026-12-13 부터 일반 사용자에게 열림, 끄는 스위치 SDSTUDIO_AGENT_PREVIEW=0): 화면이 열릴 때 한 번 조회해
-  // available 일 때만 탭을 끼운다. 조회 실패·기능 없음(구 backend·Android)은 「없음」.
+  // 「에이전트」 탭(2026-12-13 부터 일반 사용자에게 열림, 끄는 스위치 SDSTUDIO_AGENT_PREVIEW=0): 화면이 열릴 때 한 번 조회해
+  // 기능이 있을 때만 탭을 끼운다. PC = MCP 연결 상태가 available, 모바일 = 앱 안 대화 상태가 있음(Android 6 이상.
+  // MCP 연결은 PC 전용이라 모바일 탭에는 앱 안 대화와 공통 설정만 나온다). 조회 실패·기능 없음(구 backend)은 「없음」.
   const [agentTabAvailable, setAgentTabAvailable] = useState(false);
   useEffect(() => {
-    if (isMobile) return;
     let alive = true;
     Promise.resolve()
-      .then(() => backend.agentStatus())
-      .then((s) => {
-        if (alive) setAgentTabAvailable(s?.available === true);
+      .then(() =>
+        isMobile
+          ? Promise.resolve(typeof backend.agentChatState === 'function' ? backend.agentChatState() : null).then(
+              (s) => s !== null && s !== undefined,
+            )
+          : backend.agentStatus().then((s) => s?.available === true),
+      )
+      .then((ok) => {
+        if (alive) setAgentTabAvailable(ok);
       })
       .catch(() => {});
     return () => {
@@ -1296,10 +1302,10 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     { key: 'drive', label: '드라이브', icon: <FaGoogleDrive size={14} /> },
     { key: 'system', label: '시스템', icon: <ActionIcon id="system-settings" size={14} /> },
     { key: 'personal', label: '커스텀', icon: <FaSlidersH size={14} /> },
+    // 에이전트(기능이 있을 때만 — 위 agentTabAvailable). 자리 = 커스텀 바로 뒤(PC 는 단축키 앞, 모바일은 복구 앞).
+    ...(agentTabAvailable ? [{ key: 'agent', label: '에이전트', icon: <FaRobot size={14} /> }] : []),
     // 복구는 모바일 전용 탭(데스크탑은 '저장경로' 탭 안에 동일 기능 존재)
     ...(mobileMode ? [{ key: 'recovery', label: '복구', icon: <FaWrench size={14} /> }] : []),
-    // 에이전트(PC 전용, 기능이 있을 때만 — 위 agentTabAvailable). 자리 = 커스텀 뒤·단축키 앞.
-    ...(!mobileMode && agentTabAvailable ? [{ key: 'agent', label: '에이전트', icon: <FaRobot size={14} /> }] : []),
     ...(!mobileMode ? [{ key: 'keybindings', label: '단축키', icon: <FaKeyboard size={14} /> }] : []),
   ];
   const activeTab = Math.max(0, tabs.findIndex((t) => t.key === activeTabKey));
@@ -1326,7 +1332,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
       case 'recovery':
         return <RecoveryTab />;
       case 'agent':
-        return <ConfigAgentTab active={activeTab === tabIdx} />;
+        return <ConfigAgentTab active={activeTab === tabIdx} onClose={requestClose} />;
       case 'keybindings':
         return <KeyBindingsTab />;
       default:

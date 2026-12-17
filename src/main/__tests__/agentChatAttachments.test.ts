@@ -24,7 +24,7 @@ const warn = jest.fn();
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'agent-chat-att-'));
   warn.mockClear();
-  store = new AgentChatAttachmentStore({ dir: () => dir, io: agentChatAttachmentIo, log: { warn } });
+  store = new AgentChatAttachmentStore({ dir: () => dir, join: path.join, io: agentChatAttachmentIo, log: { warn } });
 });
 afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });

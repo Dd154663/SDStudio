@@ -233,6 +233,8 @@ const DnDPreview = () => {
   return res;
 };
 
+const WEB_SEARCH_TAB_LABEL = '웹 검색';
+
 export const App = observer(() => {
   useEffect(() => {
     return () => {
@@ -575,11 +577,10 @@ export const App = observer(() => {
     });
   }, []);
 
-  // 「에이전트」 탭(앱 안 대화의 대화형 화면 — PC 전용): 상태 조회가 되는 앱에서만 탭을 끼운다.
-  // 맨 끝에 붙이므로 다른 탭의 순서와 탭 단축키(tab-N)의 뜻은 바뀌지 않는다.
+  // 「에이전트」 탭(앱 안 대화의 대화형 화면 — PC 와 Android 6 이상): 상태 조회가 되는 앱에서만 탭을 끼운다.
+  // 맨 끝에 붙이므로 다른 탭의 순서와 탭 단축키(tab-N)의 뜻은 바뀌지 않는다. 모바일은 아이콘 탭 줄의 맨 끝.
   const [agentChatTab, setAgentChatTab] = useState(false);
   useEffect(() => {
-    if (isMobile) return;
     let alive = true;
     Promise.resolve()
       .then(() => backend.agentChatState())
@@ -642,7 +643,7 @@ export const App = observer(() => {
       },
     },
     ...(!isMobile ? [{
-      label: '웹 검색',
+      label: WEB_SEARCH_TAB_LABEL,
       content: <EmbeddedBrowser />,
       emoji: <FaGlobe />,
       banToggle: true,
@@ -650,7 +651,7 @@ export const App = observer(() => {
         appState.curMainTab = 'other';
       },
     }] : []),
-    ...(!isMobile && agentChatTab ? [{
+    ...(agentChatTab ? [{
       label: AGENT_CHAT_WINDOW_TEXT.tabLabel,
       content: (isActive: boolean) => <AgentChatTab isActive={isActive} />,
       emoji: <FaRobot />,
@@ -658,8 +659,8 @@ export const App = observer(() => {
       onClick: () => {
         appState.curMainTab = 'other';
       },
-      // 대화를 작은 창으로 띄우고 바로 전에 보던 탭으로 돌아간다
-      lineEnd: ({ back }: { back: () => void }) => (
+      // 대화를 작은 창으로 띄우고 바로 전에 보던 탭으로 돌아간다(작은 창은 PC 전용 — 모바일은 버튼 없음)
+      lineEnd: isMobile ? undefined : ({ back }: { back: () => void }) => (
         <button
           type="button"
           className={AGENT_CHAT_HEAD_BTN}
@@ -691,6 +692,8 @@ export const App = observer(() => {
 
   // 모바일 키보드 위 칩(Danbooru 검색·가중치 조정)은 MobileKeyboardChip 으로 분리(2026-09-26).
   // 텍스트 드래그 → "Danbooru로 검색"
+  // 웹 검색 탭의 번호(이름으로 찾는다: 맨 끝에는 「에이전트」 탭이 올 수 있다). 없으면 0.
+  const webSearchTabNo = tabs.findIndex((t) => t.label === WEB_SEARCH_TAB_LABEL) + 1;
   const goDanbooruSearch = useCallback(
     (text: string) => {
       const url = buildDanbooruSearchUrl(text);
@@ -706,11 +709,11 @@ export const App = observer(() => {
       );
       window.dispatchEvent(
         new CustomEvent('shortcut-action', {
-          detail: { action: `tab-${tabs.length}` },
+          detail: { action: `tab-${webSearchTabNo}` },
         }),
       );
     },
-    [tabs.length],
+    [webSearchTabNo],
   );
 
   useEffect(() => {

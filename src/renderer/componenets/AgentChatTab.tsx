@@ -1,12 +1,16 @@
-// 앱 안 대화 — 대화형 화면(상단 탭 「에이전트」, PC 전용).
+// 앱 안 대화 — 대화형 화면(상단 탭 「에이전트」, PC 와 Android 6 이상).
 // 탭 전체를 대화에 쓴다: 왼쪽에 저장된 대화 목록(접을 수 있다), 가운데에 대화, 아래에 입력 칸.
-// 위젯형(AgentChatWindow)과 같은 부품으로 같은 대화를 본다(AgentChatParts) — 이 탭이 열려 있는 동안 위젯은 숨는다.
+// 모바일은 한 단: 머리의 「목록」 버튼이 대화 위에 서랍으로 목록을 연다(고르거나 바깥을 누르거나 뒤로 가기면 닫힌다).
+// 위젯형(AgentChatWindow, PC 전용)과 같은 부품으로 같은 대화를 본다(AgentChatParts) — 이 탭이 열려 있는 동안 위젯은 숨는다.
 import { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { FaChevronLeft, FaChevronRight, FaPlus } from 'react-icons/fa';
+import { isMobile } from '../models';
+import { useBackLayer } from '../models/BackStackService';
 import { agentChatControls, agentChatSession, agentChatWindow } from '../models/agentChat/chatApp';
 import {
   AGENT_CHAT_HEAD_BTN,
+  AGENT_CHAT_MOBILE_HEAD_BTN,
   AGENT_CHAT_WINDOW_TEXT,
   AgentChatComposer,
   AgentChatConversations,
@@ -29,6 +33,8 @@ export const AgentChatTab = observer(({ isActive }: { isActive: boolean }) => {
     }
     return () => agentChatWindow.setTabActive(false);
   }, [isActive, session]);
+
+  if (isMobile) return <AgentChatTabMobile isActive={isActive} />;
 
   const hasList = session.conversations !== null;
   const sideOpen = hasList && listShown;
@@ -99,6 +105,81 @@ export const AgentChatTab = observer(({ isActive }: { isActive: boolean }) => {
         <AgentChatTranscript wide stamp={isActive} />
         <AgentChatComposer wide />
       </div>
+    </div>
+  );
+});
+
+/**
+ * 모바일 한 단 배치 — 머리 [목록] 제목 [새 대화], 본문(스크롤), 바닥에 붙은 입력 칸.
+ * 키보드가 뜨면 웹뷰 높이가 줄어 입력 칸이 키보드 바로 위로 올라온다(앱의 다른 모바일 입력 칸과 같은 방식, 따로 계산하지 않음).
+ * 목록 서랍은 이 탭 안에만 덮는다(탭 줄과 하단 바는 가리지 않는다). 탭이 안 보이면 닫는다.
+ */
+const AgentChatTabMobile = observer(({ isActive }: { isActive: boolean }) => {
+  const session = agentChatSession;
+  const [drawer, setDrawer] = useState(false);
+  const hasList = session.conversations !== null;
+  const drawerOpen = drawer && hasList && isActive;
+
+  useEffect(() => {
+    if (!isActive) setDrawer(false);
+  }, [isActive]);
+  // Android 뒤로 가기(와 Esc)는 먼저 서랍을 닫는다
+  useBackLayer(drawerOpen, () => setDrawer(false));
+
+  return (
+    <div className="relative h-full min-h-0 flex flex-col" data-agent-chat-tab="">
+      <div className="flex-none flex items-center gap-2 px-2 py-1.5 border-b line-color" data-agent-chat-head="">
+        {hasList && (
+          <button
+            type="button"
+            className={AGENT_CHAT_MOBILE_HEAD_BTN}
+            aria-expanded={drawerOpen}
+            onClick={() => {
+              const next = !drawerOpen;
+              setDrawer(next);
+              if (next) void session.refreshConversations();
+            }}
+            data-agent-chat-list-toggle
+          >
+            {T.list}
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold text-default truncate">{T.title}</div>
+          {session.profileLabel && <div className="text-xs text-faint truncate">{session.profileLabel}</div>}
+        </div>
+        <button
+          type="button"
+          className={AGENT_CHAT_MOBILE_HEAD_BTN}
+          disabled={!session.hasConversation}
+          onClick={() => {
+            session.reset();
+            setDrawer(false);
+          }}
+          data-agent-chat-new
+        >
+          {T.newChat}
+        </button>
+      </div>
+      <AgentChatTranscript stamp={isActive} />
+      <div className="flex-none">
+        <AgentChatComposer onSent={() => setDrawer(false)} />
+      </div>
+      {drawerOpen && (
+        // 서랍: 어두운 바깥을 누르면 닫힌다. 층은 이 탭 안의 것이라 전역 z 값을 쓰지 않는다.
+        <div
+          className="absolute inset-0 z-10 flex"
+          style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDrawer(false);
+          }}
+          data-agent-chat-drawer=""
+        >
+          <div className="h-full w-[85%] max-w-[340px] min-h-0 bg-[var(--c-zone)] border-r line-color shadow-2xl" data-agent-chat-tab-list="">
+            <AgentChatConversations onOpened={() => setDrawer(false)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 });

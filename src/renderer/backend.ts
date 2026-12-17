@@ -248,7 +248,8 @@ export abstract class Backend {
   abstract agentCreateDesktopExtension(): Promise<AgentDesktopExtensionResult>;
   // 다른 도구(Codex·mcpServers 형식)용 stdio 설정 문안(토큰 없음, PC 전용 — Android 는 「쓸 수 없음」).
   abstract agentStdioConfigs(): Promise<AgentStdioConfigsResult>;
-  // 에이전트 설정(권한 모드·작성 방식, A3 파트 1 — shared/agentSettings.ts). null = 기능 없음(스위치 없음·Android).
+  // 에이전트 설정(권한 모드·작성 방식, A3 파트 1 — shared/agentSettings.ts). null = 기능 없음(스위치 없음·Android 6 미만).
+  // Android 는 네이티브 플러그인 폴더에 같은 글로 둔다(backends/androidAgentChat.ts).
   // 변경은 환경설정 「에이전트」 탭만 부른다(MCP 도구에는 이 길이 없다). 잘못된 값·저장 실패면 PC 는 던진다.
   abstract agentSettings(): Promise<AgentSettings | null>;
   abstract agentSetSettings(patch: AgentSettingsPatch): Promise<AgentSettings | null>;
@@ -396,6 +397,9 @@ export abstract class Backend {
   // ─── 프로젝트 배타 락 (W6 P1) ───
   // 데스크톱 멀티 윈도우에서 같은 프로젝트의 이중 열기를 차단한다.
   // 모바일/단일 창은 락 개념이 없으므로 기본 구현은 "항상 성공" no-op.
+  // hasProjectLocks = 이 플랫폼에 락이 있는가. false(기본, 단일 창)면 열린 프로젝트는 늘 이 창의 것이다 —
+  // 에이전트 쓰기 판정(agentWriteRuntime readiness)이 이것을 보고 lockMine 을 채운다. queryProjectLock 기본값은 그대로 둔다.
+  readonly hasProjectLocks: boolean = false;
   async acquireProjectLock(_name: string): Promise<boolean> {
     return true;
   }

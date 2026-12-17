@@ -8,7 +8,7 @@
 // 주소 대신 위치를 고르며, 모델 목록은 받지 않는다. 등록 뒤에는 프로젝트 ID 만 보인다.
 // 기능이 없으면(상태 조회 null) 아무것도 그리지 않는다.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { backend } from '../models';
+import { backend, isMobile } from '../models';
 import { appState } from '../models/AppService';
 import {
   AGENT_CHAT_DEFAULT_BASE_URL,
@@ -129,6 +129,8 @@ export const AGENT_CHAT_SECTION_TEXT = {
   testNote: '짧은 글 하나를 보내 응답이 오는지 확인합니다(토큰을 조금 씁니다).',
   openChat: '대화 열기',
   openChatNeedsProfile: '프로필을 먼저 등록해 주세요.',
+  // 모바일의 「대화 열기」는 작업 화면의 「에이전트」 탭으로 간다(작은 창은 PC 전용) — 그 탭은 프로젝트를 연 동안에만 있다
+  openChatNeedsProject: '프로젝트를 먼저 열어 주세요.',
   presetLabel: {
     claude: 'Claude',
     openai: 'OpenAI',
@@ -178,7 +180,12 @@ export const AGENT_CHAT_SECTION_TEXT = {
 } as const;
 
 const T = AGENT_CHAT_SECTION_TEXT;
-const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
+// 모바일은 손가락으로 누르기 좋게 크게, 칸 묶음은 좁은 폭(360px)에서 둘씩
+const GRAY_BTN = isMobile
+  ? 'btn text-sm back-gray px-3 py-1.5 rounded disabled:opacity-50'
+  : 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
+const GRID_3 = isMobile ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2';
+const GRID_4 = isMobile ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-4 gap-2';
 const DATALIST_ID = 'agent-chat-preset-models';
 const LOCATION_DATALIST_ID = 'agent-chat-vertex-locations';
 const OPENAI_HOST = 'https://api.openai.com';
@@ -286,7 +293,7 @@ function NumberField({
   );
 }
 
-const ConfigAgentChatSection = () => {
+const ConfigAgentChatSection = ({ onClose }: { onClose?: () => void } = {}) => {
   const [state, setState] = useState<AgentChatState | null | undefined>(undefined);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -576,7 +583,7 @@ const ConfigAgentChatSection = () => {
               {T.thinking}
             </label>
           )}
-          <div className="grid grid-cols-3 gap-2">
+          <div className={GRID_3}>
             <NumberField
               label={T.maxTokens}
               name="maxTokens"
@@ -628,7 +635,7 @@ const ConfigAgentChatSection = () => {
           </label>
           <p className="text-xs text-faint">{T.extraBodyNote}</p>
           <div className="text-xs text-muted">{T.price}</div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className={GRID_4}>
             <NumberField label={T.priceInput} name="priceInput" value={o.price.input} min={0} max={10000} step={0.01} onChange={(v) => setPrice('input', v)} />
             <NumberField label={T.priceOutput} name="priceOutput" value={o.price.output} min={0} max={10000} step={0.01} onChange={(v) => setPrice('output', v)} />
             <NumberField label={T.priceCacheRead} name="priceCacheRead" value={o.price.cacheRead} min={0} max={10000} step={0.01} onChange={(v) => setPrice('cacheRead', v)} />
@@ -827,7 +834,11 @@ const ConfigAgentChatSection = () => {
                   autoComplete="off"
                   placeholder={T.vertexPastePlaceholder}
                   // 붙여넣기만 받는다(받은 글은 칸에 남기지 않는다). 손으로 친 글자는 받지 않는다.
-                  onChange={() => undefined}
+                  // 모바일 키보드의 클립보드 제안은 붙여넣기 이벤트 없이 글을 한 번에 넣으므로, 통째로 맞는 키일 때만 받는다(틀리면 조용히 버림).
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    if (isMobile && text.length <= AGENT_CHAT_VERTEX_KEY_MAX && parseAgentChatVertexKey(text)) onVertexKeyText(text);
+                  }}
                   onPaste={(e) => {
                     e.preventDefault();
                     onVertexKeyText(e.clipboardData.getData('text'));
@@ -967,7 +978,18 @@ const ConfigAgentChatSection = () => {
               className="btn flex-none px-3 py-1.5 text-sm back-gray rounded disabled:opacity-50"
               disabled={state.profiles.length === 0}
               title={state.profiles.length === 0 ? T.openChatNeedsProfile : undefined}
-              onClick={() => agentChatWindow.show()}
+              onClick={() => {
+                if (!isMobile) {
+                  agentChatWindow.show();
+                  return;
+                }
+                if (!agentChatWindow.canOpenTab) {
+                  appState.pushMessage(T.openChatNeedsProject, 'error');
+                  return;
+                }
+                agentChatWindow.toTab();
+                onClose?.();
+              }}
               data-agent-chat-open
             >
               {T.openChat}

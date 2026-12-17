@@ -875,6 +875,7 @@ export class ElectornBackend extends Backend {
   }
 
   // ─── 프로젝트 배타 락 (W6 P1) — main 의 창 간 등록부에 위임 ───
+  readonly hasProjectLocks: boolean = true;
   async acquireProjectLock(name: string): Promise<boolean> {
     return await invoke('project-lock-acquire', name);
   }

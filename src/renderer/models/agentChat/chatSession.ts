@@ -216,6 +216,11 @@ export interface AgentChatSessionDeps {
   attachments?: AgentChatAttachmentDeps;
   /** 결과 그림 하나를 작은 미리보기(data URL)로 — 없거나 null 이면 미리보기를 담지 않는다 */
   thumbnail?: (image: AgentToolImageContent) => Promise<string | null>;
+  /**
+   * 턴(요청·도구 실행)이 도는 동안 앱을 깨어 있게 붙잡기·놓기(모바일 — 백그라운드에서 약 1분 뒤 JS 가 멈추지 않게).
+   * 턴이 어떻게 끝나든(완료·오류·중지) 한 번씩 짝을 맞춘다. 없으면 아무것도 하지 않는다.
+   */
+  keepAwake?: { acquire: () => void; release: () => void };
   /** 테스트용 */
   runTurn?: typeof runChatTurn;
   now?: () => number;
@@ -1095,6 +1100,13 @@ export class AgentChatSession {
         turnPlain += 1;
       }
     });
+    let held = false;
+    try {
+      this.deps.keepAwake?.acquire();
+      held = !!this.deps.keepAwake;
+    } catch {
+      held = false;
+    }
     try {
       let profile: AgentChatProfile | null = null;
       try {
@@ -1281,6 +1293,13 @@ export class AgentChatSession {
         this.queueSave();
       });
       if (this.abort === abort) this.abort = null;
+      if (held) {
+        try {
+          this.deps.keepAwake?.release();
+        } catch {
+          // 놓기 실패는 대화와 무관
+        }
+      }
     }
   }
 

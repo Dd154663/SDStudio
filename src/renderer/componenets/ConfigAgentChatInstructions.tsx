@@ -5,7 +5,7 @@
 // 권한 모드는 코드가 판정한다 — 안내문을 어떻게 고쳐도 권한이 풀리지 않는다(문구로도 알린다).
 // 저장은 main 의 agent-chat.json(instructions 칸). 저장한 지시문은 다음에 보내는 글부터 적용된다(chatApp 이 턴마다 읽는다).
 import { useEffect, useState } from 'react';
-import { backend } from '../models';
+import { backend, isMobile } from '../models';
 import { appState } from '../models/AppService';
 import {
   AGENT_CHAT_CUSTOM_PROMPT_MAX,
@@ -43,7 +43,13 @@ export const AGENT_CHAT_INSTRUCTIONS_TEXT = {
 } as const;
 
 const T = AGENT_CHAT_INSTRUCTIONS_TEXT;
-const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
+// 모바일은 손가락으로 누르기 좋게 크게
+// 기본 안내문은 플랫폼마다 다르다(대화가 실제로 쓰는 것과 같은 판정: toolRunner currentAgentPlatform)
+const PLATFORM = isMobile ? 'android' : 'desktop';
+
+const GRAY_BTN = isMobile
+  ? 'btn text-sm back-gray px-3 py-1.5 rounded disabled:opacity-50'
+  : 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
 const AREA = 'mt-0.5 w-full gray-input text-sm';
 
 interface Props {
@@ -53,7 +59,7 @@ interface Props {
 
 const ConfigAgentChatInstructions = ({ state, onState }: Props) => {
   const saved = state.instructions;
-  const defaultText = defaultInAppSystemPrompt();
+  const defaultText = defaultInAppSystemPrompt(PLATFORM);
   const [extra, setExtra] = useState(saved.extra);
   const [custom, setCustom] = useState(saved.custom ?? defaultText);
   const [busy, setBusy] = useState(false);
@@ -67,7 +73,7 @@ const ConfigAgentChatInstructions = ({ state, onState }: Props) => {
   }, [saved.custom, defaultText]);
 
   const usingCustom = saved.custom !== null;
-  const baseChanged = usingCustom && saved.customBase !== defaultInAppSystemPromptMark();
+  const baseChanged = usingCustom && saved.customBase !== defaultInAppSystemPromptMark(PLATFORM);
   const extraDirty = extra !== saved.extra;
   const customDirty = custom !== (saved.custom ?? defaultText);
   // 기본 안내문과 같은 글은 「편집한 안내문」으로 저장하지 않는다(앱 업데이트 때 새 기본을 따라가게)
@@ -95,7 +101,7 @@ const ConfigAgentChatInstructions = ({ state, onState }: Props) => {
   };
 
   const onSaveCustom = () =>
-    send(customIsDefault ? { custom: null } : { custom, customBase: defaultInAppSystemPromptMark() }, T.saved);
+    send(customIsDefault ? { custom: null } : { custom, customBase: defaultInAppSystemPromptMark(PLATFORM) }, T.saved);
 
   const onReset = async () => {
     if (usingCustom) {

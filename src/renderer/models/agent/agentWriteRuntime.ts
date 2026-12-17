@@ -678,6 +678,16 @@ export function agentWriteOps(options: AgentWriteRuntimeOptions = {}): AgentWrit
       const session = appState.curSession;
       if (!session) return NOT_OPEN;
       const name = session.name;
+      // 잠금이 없는 플랫폼(창이 하나뿐인 Android) — 열린 프로젝트는 늘 이 창의 것이다. 값이 없으면(옛 backend·테스트 대역) 조회한다.
+      if (backend.hasProjectLocks === false) {
+        return {
+          projectOpen: true,
+          readOnlyMirror: sessionService.isMirror(name),
+          lockMine: true,
+          resourceBusy: resourceBusyOf(name),
+          editingScenes: editingScenesNow(),
+        };
+      }
       let lockMine = false;
       // 잠금을 아무 창도 잡지 않음(연 직후 잡기 전) — 조회가 locked 를 분명히 false 로 답할 때만. 실패하면 채우지 않는다.
       let lockFree: boolean | undefined;

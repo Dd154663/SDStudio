@@ -80,6 +80,7 @@ function setup() {
   const warns: string[] = [];
   const store = new AgentChatConversationStore({
     dir: () => DIR,
+    join: path.join,
     io: m.io,
     now: () => ++clock,
     log: { warn: (...a: any[]) => warns.push(a.join(' ')) },

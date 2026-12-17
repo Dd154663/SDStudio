@@ -1,0 +1,601 @@
+{
+  "note": "Generated from the TypeScript functions in src/shared/agentChat.ts and agentChatVertex.ts. Read by src/shared/__tests__/agentChatNativeParity.test.ts and AgentChatCoreTest.kt.",
+  "baseUrl": [
+    {
+      "input": "https://api.anthropic.com/v1",
+      "expected": "https://api.anthropic.com/v1"
+    },
+    {
+      "input": "https://api.openai.com/v1/",
+      "expected": "https://api.openai.com/v1"
+    },
+    {
+      "input": "  https://API.OpenAI.com/v1//  ",
+      "expected": "https://api.openai.com/v1"
+    },
+    {
+      "input": "HTTP://localhost:11434/v1",
+      "expected": "http://localhost:11434/v1"
+    },
+    {
+      "input": "https://example.com:443/v1",
+      "expected": "https://example.com/v1"
+    },
+    {
+      "input": "https://example.com:0443/",
+      "expected": "https://example.com"
+    },
+    {
+      "input": "http://example.com:80",
+      "expected": "http://example.com"
+    },
+    {
+      "input": "http://A.COM:/x",
+      "expected": "http://a.com/x"
+    },
+    {
+      "input": "http://127.0.0.1:8080/v1",
+      "expected": "http://127.0.0.1:8080/v1"
+    },
+    {
+      "input": "http://[::1]:8080/v1",
+      "expected": "http://[::1]:8080/v1"
+    },
+    {
+      "input": "http://[0:0:0:0:0:0:0:1]/",
+      "expected": "http://[::1]"
+    },
+    {
+      "input": "http://[2001:DB8:0:0:1:0:0:1]:9000/api",
+      "expected": "http://[2001:db8::1:0:0:1]:9000/api"
+    },
+    {
+      "input": "https://example.com",
+      "expected": "https://example.com"
+    },
+    {
+      "input": "https://example.com/",
+      "expected": "https://example.com"
+    },
+    {
+      "input": "https://openrouter.ai/api/v1/chat/completions",
+      "expected": "https://openrouter.ai/api/v1/chat/completions"
+    },
+    {
+      "input": "https://a.example.com/v1/projects/x:y",
+      "expected": "https://a.example.com/v1/projects/x:y"
+    },
+    {
+      "input": "https://example.com/a%20b/c:d@e",
+      "expected": "https://example.com/a%20b/c:d@e"
+    },
+    {
+      "input": "https://example.com//v1//",
+      "expected": "https://example.com//v1"
+    },
+    {
+      "input": "https://example.com/v1/(x)!$&*+,;=~",
+      "expected": "https://example.com/v1/(x)!$&*+,;=~"
+    },
+    {
+      "input": "http://my_host.local:8080/v1",
+      "expected": "http://my_host.local:8080/v1"
+    },
+    {
+      "input": "https://example.com:8443",
+      "expected": "https://example.com:8443"
+    },
+    {
+      "input": "",
+      "expected": null
+    },
+    {
+      "input": "   ",
+      "expected": null
+    },
+    {
+      "input": "ftp://example.com",
+      "expected": null
+    },
+    {
+      "input": "javascript:alert(1)",
+      "expected": null
+    },
+    {
+      "input": "https://user:pw@example.com/v1",
+      "expected": null
+    },
+    {
+      "input": "https://example.com/v1?x=1",
+      "expected": null
+    },
+    {
+      "input": "https://example.com/#frag",
+      "expected": null
+    },
+    {
+      "input": "not a url",
+      "expected": null
+    },
+    {
+      "input": "https://",
+      "expected": null
+    },
+    {
+      "input": "https://:443/v1",
+      "expected": null
+    },
+    {
+      "input": "https://example.com:99999/v1",
+      "expected": null
+    },
+    {
+      "input": "https://example.com:12ab/v1",
+      "expected": null
+    },
+    {
+      "input": "https://a.123/v1",
+      "expected": null
+    },
+    {
+      "input": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "expected": null
+    },
+    {
+      "input": 12345,
+      "expected": null
+    },
+    {
+      "input": null,
+      "expected": null
+    }
+  ],
+  "endpoint": [
+    {
+      "provider": "anthropic",
+      "baseUrl": "https://api.anthropic.com/v1",
+      "expected": "https://api.anthropic.com/v1/messages"
+    },
+    {
+      "provider": "anthropic",
+      "baseUrl": "https://proxy.example.com/v1/messages",
+      "expected": "https://proxy.example.com/v1/messages"
+    },
+    {
+      "provider": "openai-compatible",
+      "baseUrl": "https://api.openai.com/v1",
+      "expected": "https://api.openai.com/v1/chat/completions"
+    },
+    {
+      "provider": "openai-compatible",
+      "baseUrl": "http://localhost:11434/v1/",
+      "expected": "http://localhost:11434/v1/chat/completions"
+    },
+    {
+      "provider": "openai-responses",
+      "baseUrl": "https://api.openai.com/v1",
+      "expected": "https://api.openai.com/v1/responses"
+    },
+    {
+      "provider": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "expected": "https://openrouter.ai/api/v1/chat/completions"
+    },
+    {
+      "provider": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1/chat/completions",
+      "expected": "https://openrouter.ai/api/v1/chat/completions"
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "gemini-4-hydrogen",
+      "stream": true,
+      "expected": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse"
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": " models/gemini-2.5-pro ",
+      "stream": false,
+      "expected": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "a/b",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "..",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "x:streamGenerateContent",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "model": null,
+      "stream": false,
+      "expected": null
+    },
+    {
+      "provider": "vertex",
+      "baseUrl": "https://aiplatform.googleapis.com/v1",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    }
+  ],
+  "modelsEndpoint": [
+    {
+      "provider": "anthropic",
+      "baseUrl": "https://api.anthropic.com/v1",
+      "expected": "https://api.anthropic.com/v1/models?limit=1000"
+    },
+    {
+      "provider": "anthropic",
+      "baseUrl": "https://proxy.example.com/v1/messages",
+      "expected": "https://proxy.example.com/v1/models?limit=1000"
+    },
+    {
+      "provider": "openai-compatible",
+      "baseUrl": "https://api.openai.com/v1",
+      "expected": "https://api.openai.com/v1/models"
+    },
+    {
+      "provider": "openai-compatible",
+      "baseUrl": "http://localhost:11434/v1/chat/completions",
+      "expected": "http://localhost:11434/v1/models"
+    },
+    {
+      "provider": "openai-responses",
+      "baseUrl": "https://api.openai.com/v1/responses",
+      "expected": "https://api.openai.com/v1/models"
+    },
+    {
+      "provider": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "expected": "https://openrouter.ai/api/v1/models"
+    },
+    {
+      "provider": "gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "expected": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+    },
+    {
+      "provider": "vertex",
+      "baseUrl": "https://aiplatform.googleapis.com/v1",
+      "expected": "https://aiplatform.googleapis.com/v1/models?pageSize=1000"
+    }
+  ],
+  "headers": [
+    {
+      "pairs": [
+        [
+          "Anthropic-Version",
+          " 2023-06-01 "
+        ]
+      ],
+      "expected": {
+        "anthropic-version": "2023-06-01"
+      }
+    },
+    {
+      "pairs": [
+        [
+          "anthropic-beta",
+          "prompt-caching-2024-07-31"
+        ],
+        [
+          "anthropic-version",
+          "2023-06-01"
+        ]
+      ],
+      "expected": {
+        "anthropic-beta": "prompt-caching-2024-07-31",
+        "anthropic-version": "2023-06-01"
+      }
+    },
+    {
+      "pairs": [
+        [
+          " anthropic-beta ",
+          "x"
+        ]
+      ],
+      "expected": {
+        "anthropic-beta": "x"
+      }
+    },
+    {
+      "pairs": [
+        [
+          "authorization",
+          "Bearer secret"
+        ],
+        [
+          "x-api-key",
+          "k"
+        ],
+        [
+          "host",
+          "evil.example.com"
+        ]
+      ],
+      "expected": {}
+    },
+    {
+      "pairs": [
+        [
+          "anthropic-beta",
+          "a\nb"
+        ]
+      ],
+      "expected": {}
+    },
+    {
+      "pairs": [
+        [
+          "anthropic-beta",
+          "a\rb"
+        ]
+      ],
+      "expected": {}
+    },
+    {
+      "pairs": [
+        [
+          "anthropic-beta",
+          5
+        ]
+      ],
+      "expected": {}
+    },
+    {
+      "pairs": [
+        [
+          "anthropic-beta",
+          ""
+        ]
+      ],
+      "expected": {}
+    },
+    {
+      "pairs": [
+        [
+          "anthropic-beta",
+          "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+        ]
+      ],
+      "expected": {
+        "anthropic-beta": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+      }
+    },
+    {
+      "pairs": [
+        [
+          "anthropic-beta",
+          "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+        ]
+      ],
+      "expected": {}
+    },
+    {
+      "pairs": [
+        [
+          "ANTHROPIC-BETA",
+          "first"
+        ],
+        [
+          "anthropic-beta",
+          "second"
+        ]
+      ],
+      "expected": {
+        "anthropic-beta": "second"
+      }
+    },
+    {
+      "pairs": [],
+      "expected": {}
+    },
+    {
+      "pairs": null,
+      "expected": {}
+    }
+  ],
+  "vertexEndpoint": [
+    {
+      "projectId": "my-project-123",
+      "location": "global",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": "https://aiplatform.googleapis.com/v1/projects/my-project-123/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent"
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "us",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": "https://aiplatform.us.rep.googleapis.com/v1/projects/my-project-123/locations/us/publishers/google/models/gemini-4-hydrogen:generateContent"
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "eu",
+      "model": "gemini-4-hydrogen",
+      "stream": true,
+      "expected": "https://aiplatform.eu.rep.googleapis.com/v1/projects/my-project-123/locations/eu/publishers/google/models/gemini-4-hydrogen:streamGenerateContent?alt=sse"
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "us-central1",
+      "model": "gemini-4-hydrogen",
+      "stream": true,
+      "expected": "https://us-central1-aiplatform.googleapis.com/v1/projects/my-project-123/locations/us-central1/publishers/google/models/gemini-4-hydrogen:streamGenerateContent?alt=sse"
+    },
+    {
+      "projectId": "my-project-123",
+      "location": " Asia-Northeast3 ",
+      "model": "models/gemini-4-hydrogen",
+      "stream": false,
+      "expected": "https://asia-northeast3-aiplatform.googleapis.com/v1/projects/my-project-123/locations/asia-northeast3/publishers/google/models/gemini-4-hydrogen:generateContent"
+    },
+    {
+      "projectId": "my-project-123",
+      "location": null,
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": "https://aiplatform.googleapis.com/v1/projects/my-project-123/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent"
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": "https://aiplatform.googleapis.com/v1/projects/my-project-123/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent"
+    },
+    {
+      "projectId": "example.com:my-proj",
+      "location": "global",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": "https://aiplatform.googleapis.com/v1/projects/example.com:my-proj/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent"
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "us_central1",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "us-",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "1us",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "evil.example.com/x",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "My-Project",
+      "location": "global",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "ab",
+      "location": "global",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "a..bcd",
+      "location": "global",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "proj/../x",
+      "location": "global",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": "my-project-123",
+      "location": "global",
+      "model": "a/b",
+      "stream": false,
+      "expected": null
+    },
+    {
+      "projectId": null,
+      "location": "global",
+      "model": "gemini-4-hydrogen",
+      "stream": false,
+      "expected": null
+    }
+  ],
+  "vertexKey": [
+    {
+      "input": "{\"type\":\"service_account\",\"project_id\":\"my-project-123\",\"private_key_id\":\"abc123\",\"private_key\":\"<<PEM-BEGIN>>\\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASC\\n<<PEM-END>>\\n\",\"client_email\":\"bot@my-project-123.iam.gserviceaccount.com\",\"token_uri\":\"https://evil.example.com/token\"}",
+      "expected": {
+        "projectId": "my-project-123",
+        "clientEmail": "bot@my-project-123.iam.gserviceaccount.com",
+        "privateKeyId": "abc123"
+      }
+    },
+    {
+      "input": "﻿{\"type\":\"service_account\",\"project_id\":\"my-project-123\",\"private_key\":\"<<PEM-BEGIN>>\\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASC\\n<<PEM-END>>\\n\",\"client_email\":\"bot@x.iam.gserviceaccount.com\",\"private_key_id\":\"bad id!\"}",
+      "expected": {
+        "projectId": "my-project-123",
+        "clientEmail": "bot@x.iam.gserviceaccount.com",
+        "privateKeyId": ""
+      }
+    },
+    {
+      "input": "{\"type\":\"authorized_user\",\"project_id\":\"my-project-123\",\"private_key\":\"<<PEM-BEGIN>>\\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASC\\n<<PEM-END>>\\n\",\"client_email\":\"bot@x.com\"}",
+      "expected": null
+    },
+    {
+      "input": "{\"type\":\"service_account\",\"project_id\":\"My-Project\",\"private_key\":\"<<PEM-BEGIN>>\\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASC\\n<<PEM-END>>\\n\",\"client_email\":\"bot@x.com\"}",
+      "expected": null
+    },
+    {
+      "input": "{\"type\":\"service_account\",\"project_id\":\"my-project-123\",\"private_key\":\"not a pem\",\"client_email\":\"bot@x.com\"}",
+      "expected": null
+    },
+    {
+      "input": "{\"type\":\"service_account\",\"project_id\":\"my-project-123\",\"private_key\":\"<<PEM-BEGIN>>\\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASC\\n<<PEM-END>>\\n\",\"client_email\":\"bot at x.com\"}",
+      "expected": null
+    },
+    {
+      "input": "not json",
+      "expected": null
+    },
+    {
+      "input": "",
+      "expected": null
+    }
+  ]
+}

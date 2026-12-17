@@ -6,6 +6,7 @@
 // attachmentSave·attachmentCopy 는 false, cancel 은 아무것도 하지 않는다.
 // 붙인 이미지의 원본은 대화를 따라간다: 대화를 지우거나 상한을 넘어 정리되면 그 대화의 원본 폴더도 지운다.
 
+import path from 'path';
 import type { IpcMain } from 'electron';
 import { AGENT_CHAT_CHANNEL, AgentChatConversationSaveResult, AgentChatResponse } from '../../shared/agentChat';
 import { isAgentPreviewEnabled } from '../../shared/agentPreview';
@@ -90,11 +91,12 @@ export function registerAgentChatIpc(deps: AgentChatIpcDeps): AgentChatHandle {
   const service = new AgentChatService(deps);
   const conversations = new AgentChatConversationStore({
     dir: deps.conversationDir,
+    join: path.join,
     io: deps.conversationIo,
     log: deps.log,
     now: deps.now,
   });
-  const attachments = new AgentChatAttachmentStore({ dir: deps.attachmentDir, io: deps.attachmentIo, log: deps.log });
+  const attachments = new AgentChatAttachmentStore({ dir: deps.attachmentDir, join: path.join, io: deps.attachmentIo, log: deps.log });
   // 창이 닫히면 그 창의 진행 중 요청을 취소한다(창마다 한 번만 건다).
   const watched = new Set<number>();
   const watch = (wc: SenderLike | null) => {

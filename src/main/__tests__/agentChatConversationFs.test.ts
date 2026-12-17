@@ -28,7 +28,7 @@ const input = (id: string, payload: string, title = '제목') => ({
 beforeEach(async () => {
   dir = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'sdstudio-chat-')), 'agent-chat-conversations');
   clock = 1000;
-  store = new AgentChatConversationStore({ dir: () => dir, io: agentChatConversationIo, now: () => (clock += 1) });
+  store = new AgentChatConversationStore({ dir: () => dir, join: path.join, io: agentChatConversationIo, now: () => (clock += 1) });
 });
 
 afterEach(async () => {

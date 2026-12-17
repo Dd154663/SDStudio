@@ -3,7 +3,7 @@
 // 올리면 에이전트의 확인 창이 늘 「다른 창이 떠 있음」으로 막힌다.
 
 import { makeAutoObservable, runInAction } from 'mobx';
-import { backend } from '..';
+import { backend, backgroundKeepAliveService, isMobile } from '..';
 import { appState } from '../AppService';
 import { onAgentApplied } from '../agentActivityApp';
 import { readChatAttachmentForAgent } from '../agentImageAttachApp';
@@ -74,7 +74,8 @@ export const agentChatSession = new AgentChatSession({
     } catch {
       state = null;
     }
-    return buildInAppSystemPrompt(state?.instructions);
+    // 플랫폼은 도구 실행기(toolRunner currentAgentPlatform)와 같은 판정
+    return buildInAppSystemPrompt(state?.instructions, isMobile ? 'android' : 'desktop');
   },
   store: {
     list: () => backend.agentChatConversationList(),
@@ -98,6 +99,11 @@ export const agentChatSession = new AgentChatSession({
     copy: (from, to) => backend.agentChatAttachmentCopy(from, to),
   },
   thumbnail: toolImageThumb,
+  // 모바일: 턴 동안 백그라운드 동결을 막는다(무음 오디오 유지 — PC 에서는 아무것도 하지 않는다)
+  keepAwake: {
+    acquire: () => backgroundKeepAliveService.acquireHold(),
+    release: () => backgroundKeepAliveService.releaseHold(),
+  },
 });
 
 class AgentChatWindowState {

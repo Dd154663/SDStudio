@@ -1,4 +1,4 @@
-// 앱 안 대화 — 대화 화면의 공용 부품(PC 전용).
+// 앱 안 대화 — 대화 화면의 공용 부품(PC 와 Android 6 이상. 모바일에서 달라지는 것은 isMobile 로 갈라 PC 모양은 그대로 둔다).
 // 두 화면이 같은 부품으로 대화 하나(models/agentChat/chatApp 의 agentChatSession)를 함께 본다:
 // 상단 탭의 대화형(AgentChatTab)과 프로젝트 위에 띄우는 위젯형(AgentChatWindow).
 // 대화는 턴이 끝날 때마다 앱 설정 폴더에 저장된다(최근 20개, 넘으면 오래된 것부터 자동 삭제).
@@ -24,6 +24,7 @@ import {
 import { AGENT_CHAT_ATTACHMENT_MIME_TYPES, AGENT_CHAT_ATTACHMENTS_PER_MESSAGE, AGENT_CHAT_CONVERSATION_MAX } from '../../shared/agentChat';
 import type { AgentChatConversationMeta } from '../../shared/agentChat';
 import { AGENT_SELECTABLE_PERMISSION_MODES, agentModeIgnoresHuman } from '../../shared/agentSettings';
+import { isMobile } from '../models';
 import type { AgentPermissionMode } from '../../shared/agentSettings';
 import { appState } from '../models/AppService';
 import { AGENT_MODE_INFO, agentModeDescription } from '../models/agent/agentPermission';
@@ -53,6 +54,8 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   listHide: '목록 접기',
   listShow: '목록 펼치기',
   placeholder: '메시지 입력(Enter 전송, Shift+Enter 줄바꿈)',
+  // 모바일 키보드의 Enter 는 줄바꿈이고 보내기는 버튼으로 한다
+  placeholderMobile: '메시지 입력',
   send: '보내기',
   stop: '중지',
   resumeContinue: '계속',
@@ -129,6 +132,7 @@ export const AGENT_CHAT_WINDOW_TEXT = {
   listTitle: '저장된 대화',
   listEmpty: '저장된 대화가 없습니다. 글을 보내면 그 대화가 저장됩니다.',
   listNote: `대화는 이 PC의 앱 설정 폴더에 최근 ${AGENT_CHAT_CONVERSATION_MAX}개까지 저장됩니다. 넘으면 가장 오래 쓰지 않은 대화부터 자동으로 지워집니다. 백업, 동기화, 내보내기에는 들어가지 않습니다.`,
+  listNoteMobile: `대화는 이 기기의 앱 설정 폴더에 최근 ${AGENT_CHAT_CONVERSATION_MAX}개까지 저장됩니다. 넘으면 가장 오래 쓰지 않은 대화부터 자동으로 지워집니다. 백업, 동기화, 내보내기에는 들어가지 않습니다.`,
   listRunning: '대화가 진행 중일 때는 다른 대화를 열 수 없습니다.',
   listCurrent: '열려 있음',
   listDelete: '지우기',
@@ -172,8 +176,11 @@ const T = AGENT_CHAT_WINDOW_TEXT;
 export const AGENT_CHAT_HEAD_BTN = 'btn text-sm back-gray px-2.5 py-1 rounded-md disabled:opacity-50';
 /** 아이콘 하나짜리 버튼(28px, 마우스를 올리면 옅은 덮개) — 창 머리의 접기·닫기, 목록의 휴지통 */
 export const AGENT_CHAT_ICON_BTN = 'setting-icon-btn disabled:opacity-50';
+/** 모바일 머리의 글자 버튼 — 손가락으로 누르기 좋은 높이(36px) */
+export const AGENT_CHAT_MOBILE_HEAD_BTN = 'btn flex-none text-sm back-gray px-3 h-9 rounded-md disabled:opacity-50';
 const HEAD_BTN = AGENT_CHAT_HEAD_BTN;
-const ICON_BTN = AGENT_CHAT_ICON_BTN;
+// 모바일은 아이콘 버튼을 36px 로 키운다(PC 는 28px 그대로)
+const ICON_BTN = AGENT_CHAT_ICON_BTN + (isMobile ? ' !h-9 !w-9' : '');
 /** 대화형(넓은 화면)에서 본문과 입력 칸이 맞추는 가운데 단의 폭 */
 const WIDE_COLUMN = 'mx-auto w-full max-w-[760px]';
 
@@ -681,7 +688,7 @@ export const AgentChatConversations = observer(({ onOpened, onNew }: { onOpened?
           <ConversationRow key={meta.id} meta={meta} onOpened={onOpened} />
         ))}
       </div>
-      <p className="flex-none border-t line-color px-3 py-2 text-xs leading-relaxed text-faint">{T.listNote}</p>
+      <p className="flex-none border-t line-color px-3 py-2 text-xs leading-relaxed text-faint">{isMobile ? T.listNoteMobile : T.listNote}</p>
     </div>
   );
 });
@@ -757,7 +764,10 @@ interface ChipMenuItem {
 const DANGER_TEXT = 'text-red-500 dark:text-red-400';
 
 const CHIP =
-  'btn-ghost flex h-8 min-w-0 items-center gap-1.5 rounded-lg border line-color px-2.5 text-sm text-default disabled:opacity-50';
+  'btn-ghost flex h-8 min-w-0 items-center gap-1.5 rounded-lg border line-color px-2.5 text-sm text-default disabled:opacity-50' +
+  (isMobile ? ' !h-9' : '');
+/** 보내기·중지 버튼 크기(모바일은 손가락으로 누르기 좋게 40px) */
+const SEND_SIZE = isMobile ? 'h-10 w-11' : 'h-8 w-9';
 
 /** 권한 모드 설명 — 환경설정 화면의 글을 그대로 쓰되, 그 화면의 자리를 가리키는 말(「아래」)만 이 메뉴에 맞게 바꾼다. */
 export function agentChatModeNote(mode: AgentPermissionMode): string {
@@ -839,7 +849,11 @@ const ComposerControls = observer(() => {
   };
   // 좁은 위젯에서는 프로필 버튼이 먼저 줄어든다(글자는 말줄임). 메뉴는 이 줄의 왼쪽 끝에 맞춰 위로 연다(창 밖으로 나가지 않게).
   return (
-    <div ref={rootRef} className="relative flex min-w-0 max-w-full items-center gap-1.5" data-agent-chat-controls="">
+    <div
+      ref={rootRef}
+      className={'relative flex min-w-0 max-w-full items-center gap-1.5' + (isMobile ? ' flex-1 flex-wrap' : '')}
+      data-agent-chat-controls=""
+    >
       {controls.profiles.length > 0 && (
         <button
           type="button"
@@ -883,7 +897,11 @@ const ComposerControls = observer(() => {
         <div
           role="menu"
           aria-label={menu === 'profile' ? T.profilePick : T.modePick}
-          className="absolute bottom-full left-0 z-10 mb-2 max-h-[340px] w-[19rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border line-color bg-[var(--c-surface-2)] p-1.5 shadow-xl"
+          className={
+            'absolute bottom-full left-0 z-10 mb-2 max-h-[340px] w-[19rem] overflow-y-auto rounded-xl border line-color bg-[var(--c-surface-2)] p-1.5 shadow-xl ' +
+            // 모바일: 메뉴가 줄 왼쪽(첨부 버튼 오른쪽)에서 시작하므로 화면 오른쪽 밖으로 나가지 않게 더 줄인다
+            (isMobile ? 'max-w-[calc(100vw-5rem)]' : 'max-w-[calc(100vw-2rem)]')
+          }
           data-agent-chat-menu={menu}
         >
           <div className="px-2.5 pb-1 pt-1.5 text-xs text-faint">{menu === 'profile' ? T.profilePick : T.modePick}</div>
@@ -1027,9 +1045,27 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
     .filter(Boolean)
     .join('\n');
 
+  const usageParts = (
+    <>
+      {lastCall && <span data-agent-chat-last-call="">{T.lastCall(lastCall.input)}</span>}
+      {turnText && (
+        <span data-agent-chat-turn-cache={turnCache!.hit ? 'Y' : 'N'}>
+          {lastCall ? ' · ' : ''}
+          {turnText}
+        </span>
+      )}
+      {totalText && (
+        <span className="text-muted" data-agent-chat-cost="">
+          {lastCall || turnText ? ' · ' : ''}
+          {totalText}
+        </span>
+      )}
+    </>
+  );
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // 한글 조합 중의 Enter 는 보내지 않는다
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (!isMobile && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
     }
@@ -1103,7 +1139,7 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
             className="block w-full resize-none border-0 bg-transparent px-1.5 py-1 text-sm leading-relaxed text-[var(--c-input-text)] outline-none placeholder:text-[var(--c-text-faint)] focus:ring-0"
             rows={2}
             value={input}
-            placeholder={T.placeholder}
+            placeholder={isMobile ? T.placeholderMobile : T.placeholder}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
             onPaste={(e) => {
@@ -1148,7 +1184,7 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
               <Tooltip content={T.stop}>
                 <button
                   type="button"
-                  className="btn flex h-8 w-9 flex-none items-center justify-center rounded-lg back-gray"
+                  className={'btn flex flex-none items-center justify-center rounded-lg back-gray ' + SEND_SIZE}
                   onClick={() => session.stop()}
                   data-agent-chat-stop
                 >
@@ -1159,7 +1195,7 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
               <Tooltip content={T.send}>
                 <button
                   type="button"
-                  className="btn-solid-sky flex h-8 w-9 flex-none items-center justify-center rounded-lg"
+                  className={'btn-solid-sky flex flex-none items-center justify-center rounded-lg ' + SEND_SIZE}
                   disabled={(!input.trim() && !pending.length) || preparing > 0 || session.busy}
                   onClick={submit}
                   data-agent-chat-send
@@ -1170,21 +1206,24 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
             )}
           </div>
         </div>
-        <div className="mt-1 min-h-[1rem] truncate px-1.5 text-xs text-faint" title={lineTip || undefined} data-agent-chat-usage="">
-          {lastCall && <span data-agent-chat-last-call="">{T.lastCall(lastCall.input)}</span>}
-          {turnText && (
-            <span data-agent-chat-turn-cache={turnCache!.hit ? 'Y' : 'N'}>
-              {lastCall ? ' · ' : ''}
-              {turnText}
-            </span>
-          )}
-          {totalText && (
-            <span className="text-muted" data-agent-chat-cost="">
-              {lastCall || turnText ? ' · ' : ''}
-              {totalText}
-            </span>
-          )}
-        </div>
+        {isMobile ? (
+          // 모바일: 좁은 폭에서 잘리지 않게 줄을 바꾸고, 풀이는 길게 눌러 보는 도움말로(마우스 올림이 없다)
+          lineTip ? (
+            <Tooltip content={lineTip} placement="top">
+              <div className="mt-1 min-h-[1rem] break-words px-1.5 text-xs text-faint" data-agent-chat-usage="">
+                {usageParts}
+              </div>
+            </Tooltip>
+          ) : (
+            <div className="mt-1 min-h-[1rem] break-words px-1.5 text-xs text-faint" data-agent-chat-usage="">
+              {usageParts}
+            </div>
+          )
+        ) : (
+          <div className="mt-1 min-h-[1rem] truncate px-1.5 text-xs text-faint" title={lineTip || undefined} data-agent-chat-usage="">
+            {usageParts}
+          </div>
+        )}
       </div>
     </div>
   );

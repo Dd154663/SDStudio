@@ -5,11 +5,12 @@
 //   첫 줄 = 머리 JSON 한 줄 { version: 1, id, title, createdAt, updatedAt, provider, model, profileName, bytes }
 //   그 뒤 = 렌더러가 만든 본문 글 그대로(main 은 열어 보지도, 로그에 남기지도 않는다).
 // 따로 색인 파일은 두지 않는다. 목록은 파일마다 앞부분만 읽어 머리를 본다.
-// - 경로는 id 가 isAgentChatConversationId 를 통과한 뒤에만 path.join(dir, id + '.json') 으로 만든다.
+// - 경로는 id 가 isAgentChatConversationId 를 통과한 뒤에만 join(dir, id + '.json') 으로 만든다.
+//   join 은 주입받는다(PC = path.join, Android = '/' 잇기 — 화면 쪽 번들에는 path 가 없다). Buffer 는 'buffer' 에서(main = node 내장).
 // - 읽을 수 없는 파일(머리가 깨짐·이름과 머리의 id 가 다름·tmp)은 목록에서 빼기만 하고 지우지 않는다.
 // - 모든 동작은 한 줄로 세운다(저장과 정리, 저장 둘이 섞이지 않게).
 
-import path from 'path';
+import { Buffer } from 'buffer';
 import {
   AGENT_CHAT_CONVERSATION_BYTES_MAX,
   AGENT_CHAT_CONVERSATION_MAX,
@@ -54,6 +55,8 @@ export interface AgentChatConversationIo {
 
 export interface AgentChatConversationStoreDeps {
   dir: () => string;
+  /** 폴더와 파일 이름 잇기(PC = path.join) */
+  join: (dir: string, name: string) => string;
   io: AgentChatConversationIo;
   log?: { warn: (...a: any[]) => void };
   now?: () => number;
@@ -167,7 +170,7 @@ export class AgentChatConversationStore {
 
   /** id 가 검증된 뒤에만 부른다. */
   private fileOf(id: string): string {
-    return path.join(this.deps.dir(), id + EXT);
+    return this.deps.join(this.deps.dir(), id + EXT);
   }
 
   private warn(message: string, e?: any): void {

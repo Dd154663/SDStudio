@@ -930,6 +930,18 @@ describe('쓰기 가능 판정 재료·창이 숨겨져 있을 때', () => {
     const failed = await ops.readiness();
     expect(failed.lockMine).toBe(false);
     expect('lockFree' in failed).toBe(false);
+    // 잠금이 없는 플랫폼(Android, 창 하나) → 조회 없이 이 창의 것. 잠금이 있는 플랫폼은 그대로 조회 결과를 따른다.
+    try {
+      index.backend.hasProjectLocks = false;
+      index.backend.queryProjectLock.mockClear();
+      expect(await ops.readiness()).toMatchObject({ projectOpen: true, lockMine: true });
+      expect(index.backend.queryProjectLock).not.toHaveBeenCalled();
+      index.backend.hasProjectLocks = true;
+      index.backend.queryProjectLock.mockResolvedValueOnce({ locked: false, mine: false });
+      expect(await ops.readiness()).toMatchObject({ lockMine: false, lockFree: true });
+    } finally {
+      delete index.backend.hasProjectLocks;
+    }
     appStateMock.curSession = undefined;
     expect(await ops.readiness()).toMatchObject({ projectOpen: false });
   });

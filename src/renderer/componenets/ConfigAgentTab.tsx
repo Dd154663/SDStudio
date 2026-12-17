@@ -1,4 +1,6 @@
-// 환경설정 「에이전트」 탭(PC 전용. 2026-12-13 부터 일반 사용자에게 열림. 끄는 스위치는 shared/agentPreview.ts).
+// 환경설정 「에이전트」 탭(2026-12-13 부터 일반 사용자에게 열림. 끄는 스위치는 shared/agentPreview.ts).
+// 모바일(Android 6 이상, 앱 안 대화가 있을 때): MCP 구획(연결 스위치·토큰·확장·다른 도구 설정·알아 둘 것)은 PC 전용이라
+// 그리지 않고(상태 조회도 하지 않는다), API·권한·작성 규칙 구획만 같은 모양으로 낸다. 안내 한 줄로 MCP 는 PC 에서만이라고 알린다.
 // 하위 구획(2026-12-13 정비, 사용자 결정): MCP(외부 도구 연결) / API(앱 안 대화의 프로필) / 권한(두 방법 공통) / 작성 규칙(작성 방식과 지시문).
 // 종전 「시스템」 탭 끝의 「에이전트 연결(실험)」 구역(ConfigAgentSection)을 옮겨 왔다. ConfigScreen 이 상태 조회로
 // available 일 때만 탭을 끼우고, 이 컴포넌트도 「없음」이면 아무것도 그리지 않는다(DOM 없음).
@@ -60,6 +62,8 @@ export const AGENT_SECTION_TEXT = {
   // 탭 머리(2026-12-13 정비): 구획 이름은 사용자 결정으로 도구 이름 그대로(MCP, API)
   tabIntro:
     '에이전트는 AI가 프로젝트를 읽고 편집과 관리를 돕는 기능입니다. Claude 같은 외부 AI 도구를 붙이려면 「MCP」를, SDStudio 안에서 바로 대화하려면 「API」를 쓰세요.',
+  tabIntroMobile:
+    '에이전트는 AI가 프로젝트를 읽고 편집과 관리를 돕는 기능입니다. 「API」에 프로필을 등록하면 작업 화면의 「에이전트」 탭에서 대화할 수 있습니다. 외부 AI 앱 연결(MCP)은 PC에서만 쓸 수 있습니다.',
   connectionSection: 'MCP',
   title: 'MCP 연결',
   description:
@@ -117,6 +121,7 @@ export const AGENT_SECTION_TEXT = {
   promptSection: '작성 규칙',
   permissionGroup: '권한 모드',
   permissionCommon: '이 구획의 설정은 MCP 연결과 API 대화에 똑같이 적용됩니다. 에이전트는 이 설정을 바꿀 수 없습니다.',
+  permissionCommonMobile: '에이전트는 이 설정을 바꿀 수 없습니다.',
   permissionMcpDiffers: (text: string) => `MCP 연결에서는 ${text}`,
   mcpNotesGroup: '알아 둘 것',
   more: '자세히',
@@ -143,6 +148,7 @@ export const AGENT_SECTION_TEXT = {
   promptGroup: '프롬프트 작성 방식',
   promptStyleNote:
     '에이전트가 새로 쓴 부분의 표기만 검사하며, 프롬프트 내용은 제한하지 않습니다. MCP 연결과 API 대화에 똑같이 적용됩니다.',
+  promptStyleNoteMobile: '에이전트가 새로 쓴 부분의 표기만 검사하며, 프롬프트 내용은 제한하지 않습니다.',
   settingsFailed: '에이전트 설정을 바꾸지 못했습니다.',
   // ── 「권한」 구획의 「생성 맡기기」(시작 도구 묶음 파트 2, 2026-12-06 — 사용자가 본 초안 그대로) ──
   generationGroup: '생성 맡기기',
@@ -344,7 +350,7 @@ function AgentChoiceList<T extends string>({
  * 「권한」 구획에 보일 모드. 이름과 설명은 AGENT_MODE_INFO(두 입구 공통의 글)이고, MCP 연결에서 뜻이 다른 모드
  * (AGENT_MODE_MCP_DESCRIPTIONS)는 그 차이를 아래 한 줄로 붙인다.
  */
-export function agentPermissionChoices(): AgentChoice<AgentPermissionMode>[] {
+export function agentPermissionChoices(withMcpNotes = true): AgentChoice<AgentPermissionMode>[] {
   return AGENT_SELECTABLE_PERMISSION_MODES.map((mode) => {
     const common = agentModeDescription(mode);
     const mcp = agentModeDescription(mode, 'mcp');
@@ -352,7 +358,9 @@ export function agentPermissionChoices(): AgentChoice<AgentPermissionMode>[] {
       value: mode,
       label: AGENT_MODE_INFO[mode].label,
       description: common,
-      note: AGENT_STAGE_NOTES.modeNotes[mode] ?? (mcp !== common ? AGENT_SECTION_TEXT.permissionMcpDiffers(mcp) : undefined),
+      note:
+        AGENT_STAGE_NOTES.modeNotes[mode] ??
+        (withMcpNotes && mcp !== common ? AGENT_SECTION_TEXT.permissionMcpDiffers(mcp) : undefined),
     };
   });
 }
@@ -423,8 +431,10 @@ export const AgentRecentActivity = observer(({ log = agentActivityLog }: { log?:
 
 // ─── 「연결」 구획 ───
 
-/** 줄 안의 보조 버튼 */
-const GRAY_BTN = 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
+/** 줄 안의 보조 버튼(모바일은 손가락으로 누르기 좋게 크게) */
+const GRAY_BTN = isMobile
+  ? 'btn text-sm back-gray px-3 py-1.5 rounded disabled:opacity-50'
+  : 'btn text-xs back-gray px-2 py-0.5 rounded disabled:opacity-50';
 /** 묶음의 주 동작 버튼 */
 const GROUP_BTN = 'btn text-sm back-gray px-3 py-1.5 rounded disabled:opacity-50';
 
@@ -475,7 +485,7 @@ function SnippetBlock({
   );
 }
 
-const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
+const ConfigAgentTab = ({ active = true, onClose }: { active?: boolean; onClose?: () => void }) => {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [info, setInfo] = useState<AgentConnectionInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -507,28 +517,17 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     };
   }, [applyStatus]);
 
-  // 에이전트 설정 — 기능이 있을 때 한 번 조회. 실패·없음이면 「권한」·「프롬프트」 구획을 그리지 않는다(빈 자리 없음).
-  const available = !!status?.available;
-  useEffect(() => {
-    if (!available) return;
-    let alive = true;
-    Promise.resolve()
-      .then(() => backend.agentSettings())
-      .then((s) => {
-        if (alive) setSettings(s ?? null);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [available]);
+  // MCP 연결 — PC 에서 상태가 available 일 때만(모바일은 조회하지 않아 늘 false: 연결 구획을 그리지 않는다)
+  const available = !isMobile && !!status?.available;
 
   // 앱 안 대화 — 기능이 있을 때만 「API」 구획을 낸다(조회 실패·없음·옛 backend 면 내지 않음).
+  // PC 는 MCP 가 available 일 때 조회하고(탭 자체가 그때만 열린다), 모바일은 이것이 탭을 여는 조건이라 바로 조회한다.
   const [chatAvailable, setChatAvailable] = useState(false);
   // 조회가 끝나기 전에는 구획을 그리지 않는다(맨 앞 구획이 바뀌며 깜박이지 않게)
   const [chatChecked, setChatChecked] = useState(false);
+  const chatGate = isMobile || available;
   useEffect(() => {
-    if (!available) return;
+    if (!chatGate) return;
     let alive = true;
     Promise.resolve()
       .then(() => (typeof backend.agentChatState === 'function' ? backend.agentChatState() : null))
@@ -542,7 +541,24 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     return () => {
       alive = false;
     };
-  }, [available]);
+  }, [chatGate]);
+
+  // 에이전트 설정 — 기능이 있을 때 한 번 조회(PC = MCP available, 모바일 = 앱 안 대화 있음).
+  // 실패·없음이면 「권한」·「프롬프트」 구획을 그리지 않는다(빈 자리 없음).
+  const settingsGate = isMobile ? chatAvailable : available;
+  useEffect(() => {
+    if (!settingsGate) return;
+    let alive = true;
+    Promise.resolve()
+      .then(() => backend.agentSettings())
+      .then((s) => {
+        if (alive) setSettings(s ?? null);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [settingsGate]);
 
   /** 고르면 바로 저장. 실패(던짐·없음)면 오류 알림 후 고르기 전 값으로 되돌린다. */
   const changeSettings = async (patch: AgentSettingsPatch) => {
@@ -698,16 +714,19 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
     await run(() => backend.agentRegenerateToken());
   };
 
-  if (isMobile || !status || !status.available) return null;
+  // 그릴 것이 없으면 DOM 없음 — PC 는 MCP 가 available 일 때만, 모바일은 앱 안 대화가 있을 때만
+  if (isMobile ? !chatAvailable : !status || !available) return null;
 
-  const stateText =
-    status.state === 'on'
+  const stateText = !status
+    ? ''
+    : status.state === 'on'
       ? AGENT_SECTION_TEXT.stateOn
       : status.state === 'error'
         ? `${AGENT_SECTION_TEXT.stateError}${status.error ? ': ' + status.error : ''}`
         : AGENT_SECTION_TEXT.stateOff;
 
-  const renderConnection = () => (
+  const renderConnection = () =>
+    status && (
     <>
       <SettingGroup title={AGENT_SECTION_TEXT.title}>
         <SettingField>
@@ -920,14 +939,14 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
   const renderPermission = (cur: AgentSettings) => (
     <>
       <p className="text-xs text-muted" data-agent-permission-common="">
-        {AGENT_SECTION_TEXT.permissionCommon}
+        {isMobile ? AGENT_SECTION_TEXT.permissionCommonMobile : AGENT_SECTION_TEXT.permissionCommon}
       </p>
       <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
         <SettingField>
           <AgentChoiceList
             name="agentPermissionMode"
             legend={AGENT_SECTION_TEXT.permissionGroup}
-            choices={agentPermissionChoices()}
+            choices={agentPermissionChoices(!isMobile)}
             value={cur.permissionMode}
             disabled={settingsBusy}
             onChange={(permissionMode) => void changePermissionMode(permissionMode)}
@@ -944,7 +963,8 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
             disabled={settingsBusy}
             onChange={(projectScope) => void changeSettings({ projectScope })}
           />
-          <p className="text-xs text-amber-600 dark:text-amber-400">{AGENT_SECTION_TEXT.projectScopeLimit}</p>
+          {/* 컴퓨터의 파일을 직접 읽는 AI 앱 이야기(MCP 쪽)라 모바일에서는 내지 않는다 */}
+          {!isMobile && <p className="text-xs text-amber-600 dark:text-amber-400">{AGENT_SECTION_TEXT.projectScopeLimit}</p>}
           <MoreNote>{AGENT_SECTION_TEXT.projectScopeNote}</MoreNote>
         </SettingField>
       </SettingGroup>
@@ -965,7 +985,9 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
             disabled={settingsBusy}
             onChange={(promptStyle) => void changeSettings({ promptStyle })}
           />
-          <p className="text-xs text-muted">{AGENT_SECTION_TEXT.promptStyleNote}</p>
+          <p className="text-xs text-muted">
+            {isMobile ? AGENT_SECTION_TEXT.promptStyleNoteMobile : AGENT_SECTION_TEXT.promptStyleNote}
+          </p>
         </SettingField>
       </SettingGroup>
       {chatAvailable && <ConfigAgentChatInstructionsLoader />}
@@ -973,11 +995,12 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
   );
 
   // 구획 순서(2026-12-13 사용자 결정): MCP, API, 권한, 작성 규칙. 처음 열리는 구획은 맨 앞의 MCP.
+  // 모바일은 MCP 구획 없이 API 부터.
   const sections: AgentTabSection[] = [
-    { key: 'connection', label: AGENT_SECTION_TEXT.connectionSection, render: renderConnection },
+    ...(available ? [{ key: 'connection', label: AGENT_SECTION_TEXT.connectionSection, render: renderConnection }] : []),
     // API 대화의 프로필(기능이 있을 때만 구획을 낸다)
     ...(chatAvailable
-      ? [{ key: 'api', label: AGENT_CHAT_SECTION_TEXT.section, render: () => <ConfigAgentChatSection /> }]
+      ? [{ key: 'api', label: AGENT_CHAT_SECTION_TEXT.section, render: () => <ConfigAgentChatSection onClose={onClose} /> }]
       : []),
     ...(settings
       ? [
@@ -990,7 +1013,7 @@ const ConfigAgentTab = ({ active = true }: { active?: boolean }) => {
   return (
     <div data-agent-tab="">
       <p className="text-xs text-muted mb-3" data-agent-tab-intro="">
-        {AGENT_SECTION_TEXT.tabIntro}
+        {isMobile ? AGENT_SECTION_TEXT.tabIntroMobile : AGENT_SECTION_TEXT.tabIntro}
       </p>
       {chatChecked && <AgentTabSections sections={sections} />}
     </div>

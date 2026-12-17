@@ -6,7 +6,7 @@
 // - 대화를 지우면(사용자가 지움·상한을 넘어 정리됨) 그 대화의 폴더를 통째로 지운다. 대화를 갈라내면 폴더를 복사한다.
 // - 내용을 로그에 남기지 않는다.
 
-import path from 'path';
+import { Buffer } from 'buffer';
 import {
   AGENT_CHAT_ATTACHMENT_BYTES_MAX,
   AgentChatAttachmentLoaded,
@@ -37,6 +37,8 @@ export interface AgentChatAttachmentIo {
 
 export interface AgentChatAttachmentStoreDeps {
   dir: () => string;
+  /** 폴더와 이름 잇기(PC = path.join, Android = '/' 잇기 — 화면 쪽 번들에는 path 가 없다) */
+  join: (dir: string, name: string) => string;
   io: AgentChatAttachmentIo;
   log?: { warn: (...a: any[]) => void };
 }
@@ -81,7 +83,7 @@ export class AgentChatAttachmentStore {
 
   /** id 가 검증된 뒤에만 부른다. */
   private dirOf(conversationId: string): string {
-    return path.join(this.deps.dir(), conversationId);
+    return this.deps.join(this.deps.dir(), conversationId);
   }
 
   private warn(message: string, e?: any): void {
@@ -111,8 +113,8 @@ export class AgentChatAttachmentStore {
       const name = `${index}.${EXT[format]}`;
       try {
         const old = await this.namesOf(dir, index);
-        await this.deps.io.write(path.join(dir, name), bytes);
-        for (const other of old) if (other !== name) await this.deps.io.remove(path.join(dir, other));
+        await this.deps.io.write(this.deps.join(dir, name), bytes);
+        for (const other of old) if (other !== name) await this.deps.io.remove(this.deps.join(dir, other));
         return true;
       } catch (e) {
         this.warn('붙인 이미지 저장 실패', e);
@@ -131,7 +133,7 @@ export class AgentChatAttachmentStore {
       try {
         const [name] = await this.namesOf(dir, index);
         if (!name) return null;
-        const bytes = await this.deps.io.read(path.join(dir, name));
+        const bytes = await this.deps.io.read(this.deps.join(dir, name));
         if (!bytes || !bytes.length || bytes.length > AGENT_CHAT_ATTACHMENT_BYTES_MAX) return null;
         const format = agentChatAttachmentFormatOf(bytes);
         if (!format) return null;
@@ -153,7 +155,7 @@ export class AgentChatAttachmentStore {
       const dst = this.dirOf(to);
       try {
         const names = (await this.deps.io.readDir(src)).filter((name) => typeof name === 'string' && FILE.test(name));
-        for (const name of names) await this.deps.io.copy(path.join(src, name), path.join(dst, name));
+        for (const name of names) await this.deps.io.copy(this.deps.join(src, name), this.deps.join(dst, name));
         return true;
       } catch (e) {
         this.warn('붙인 이미지 복사 실패', e);

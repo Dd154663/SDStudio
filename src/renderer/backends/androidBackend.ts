@@ -100,6 +100,22 @@ import {
   type AgentToolCallResponse,
 } from '../../shared/agentPreview';
 import type { AgentSettings, AgentSettingsPatch } from '../../shared/agentSettings';
+import type {
+  AgentChatAttachmentLoaded,
+  AgentChatAttachmentSave,
+  AgentChatConversationLoaded,
+  AgentChatConversationMeta,
+  AgentChatConversationSave,
+  AgentChatConversationSaveResult,
+  AgentChatInstructionsInput,
+  AgentChatModelsRequest,
+  AgentChatProfileInput,
+  AgentChatRequest,
+  AgentChatResponse,
+  AgentChatSaveResult,
+  AgentChatState,
+} from '../../shared/agentChat';
+import { androidAgentChat } from './androidAgentChat';
 
 const APP_DIR = '.SDStudio';
 let config: Config = {};
@@ -1241,7 +1257,8 @@ export class AndroidBackend extends Backend {
     return data.data.toString();
   }
 
-  // 바깥 이미지 파일 읽기는 에이전트 image_attach 전용이고 에이전트는 PC 전용 — 던지지 않고 「지원하지 않음」을 돌려주는 의도된 no-op.
+  // 바깥 이미지 파일(경로) 읽기는 에이전트 image_attach 전용이고 PC 전용 — 던지지 않고 「지원하지 않음」을 돌려주는 의도된 no-op
+  // (Android 의 앱 안 대화는 생성 이미지와 대화에 붙인 이미지만 쓴다).
   async readExternalImage(_filePath: string, _maxBytes: number): Promise<ExternalImageReadResult> {
     return { ok: false, reason: 'unsupported' };
   }
@@ -1285,12 +1302,76 @@ export class AndroidBackend extends Backend {
     return { ok: false, error: '다른 도구용 설정은 PC 에서만 만들 수 있습니다.' };
   }
 
+  // ─── 에이전트 설정·앱 안 대화 — 네이티브 플러그인 AgentChat(androidAgentChat.ts). 쓸 수 없는 기기(Android 6 미만)는 「기능 없음」 ───
   async agentSettings(): Promise<AgentSettings | null> {
-    return null;
+    return (await androidAgentChat())?.settings() ?? null;
   }
 
-  async agentSetSettings(_patch: AgentSettingsPatch): Promise<AgentSettings | null> {
-    return null;
+  async agentSetSettings(patch: AgentSettingsPatch): Promise<AgentSettings | null> {
+    return (await androidAgentChat())?.setSettings(patch) ?? null;
+  }
+
+  async agentChatState(): Promise<AgentChatState | null> {
+    return (await androidAgentChat())?.state() ?? null;
+  }
+
+  async agentChatSaveProfile(input: AgentChatProfileInput): Promise<AgentChatSaveResult | null> {
+    return (await androidAgentChat())?.saveProfile(input) ?? null;
+  }
+
+  async agentChatDeleteProfile(id: string): Promise<AgentChatState | null> {
+    return (await androidAgentChat())?.deleteProfile(id) ?? null;
+  }
+
+  async agentChatSetActive(id: string): Promise<AgentChatState | null> {
+    return (await androidAgentChat())?.setActive(id) ?? null;
+  }
+
+  async agentChatRequest(request: AgentChatRequest, onChunk?: (text: string) => void): Promise<AgentChatResponse> {
+    const chat = await androidAgentChat();
+    return chat ? chat.request(request, onChunk) : super.agentChatRequest(request, onChunk);
+  }
+
+  async agentChatModels(request: AgentChatModelsRequest): Promise<AgentChatResponse> {
+    const chat = await androidAgentChat();
+    return chat ? chat.models(request) : super.agentChatModels(request);
+  }
+
+  async agentChatCancel(requestId: string): Promise<void> {
+    await (await androidAgentChat())?.cancel(requestId);
+  }
+
+  async agentChatSaveInstructions(input: AgentChatInstructionsInput): Promise<AgentChatState | null> {
+    return (await androidAgentChat())?.saveInstructions(input) ?? null;
+  }
+
+  async agentChatConversationList(): Promise<AgentChatConversationMeta[] | null> {
+    return (await androidAgentChat())?.conversationList() ?? null;
+  }
+
+  async agentChatConversationLoad(id: string): Promise<AgentChatConversationLoaded | null> {
+    return (await androidAgentChat())?.conversationLoad(id) ?? null;
+  }
+
+  async agentChatConversationSave(input: AgentChatConversationSave): Promise<AgentChatConversationSaveResult> {
+    const chat = await androidAgentChat();
+    return chat ? chat.conversationSave(input) : super.agentChatConversationSave(input);
+  }
+
+  async agentChatConversationDelete(id: string): Promise<AgentChatConversationMeta[] | null> {
+    return (await androidAgentChat())?.conversationDelete(id) ?? null;
+  }
+
+  async agentChatAttachmentSave(input: AgentChatAttachmentSave): Promise<boolean> {
+    return (await (await androidAgentChat())?.attachmentSave(input)) === true;
+  }
+
+  async agentChatAttachmentLoad(conversationId: string, index: number): Promise<AgentChatAttachmentLoaded | null> {
+    return (await androidAgentChat())?.attachmentLoad(conversationId, index) ?? null;
+  }
+
+  async agentChatAttachmentCopy(from: string, to: string): Promise<boolean> {
+    return (await (await androidAgentChat())?.attachmentCopy(from, to)) === true;
   }
 
   async searchTags(word: string, category?: number): Promise<any> {

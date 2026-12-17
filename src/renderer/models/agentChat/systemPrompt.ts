@@ -8,6 +8,7 @@
 
 import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
 import type { AgentChatInstructions } from '../../../shared/agentChat';
+import type { AgentPlatform } from '../agent/agentActions';
 import type { ToolDef } from './providers';
 
 /** 앱 안 대화용 덧붙임(400자 이내 — 테스트가 지킨다). */
@@ -19,14 +20,33 @@ export const IN_APP_CHAT_ADDENDUM =
 /** 추가 지시 앞에 붙는 머리(모델이 사용자가 쓴 지시임을 알게) */
 export const IN_APP_EXTRA_INSTRUCTIONS_HEAD = 'Additional instructions from the user:';
 
-/** 기본 안내문(고급 편집의 처음 값·「기본값으로 초기화」가 돌아가는 글) */
-export function defaultInAppSystemPrompt(): string {
-  return `${AGENT_SERVER_INSTRUCTIONS}\n\n${IN_APP_CHAT_ADDENDUM}`;
+/**
+ * Android 에서 사실이 아닌 두 구절만 바꾼다(앱 안 대화 전용 — MCP 안내문은 PC 에만 나가므로 그대로).
+ * 「데스크톱 앱」, image_attach 의 「PC 파일」(Android 는 바깥 파일 경로를 읽지 못한다 — readExternalImage = unsupported).
+ * 원문이 바뀌어 구절을 못 찾으면 그 구절은 그대로 둔다. 바꾼 글은 원문보다 길지 않게(안내문 4,000자 상한).
+ */
+const ANDROID_PHRASES: ReadonlyArray<readonly [string, string]> = [
+  ['SDStudio: desktop NovelAI image generation app.', 'SDStudio: Android NovelAI image generation app.'],
+  ['image_attach (PC or generated images:', 'image_attach (generated images:'],
+];
+
+/** 플랫폼에 맞춘 공통 안내문 */
+export function inAppServerInstructions(platform: AgentPlatform = 'desktop'): string {
+  if (platform !== 'android') return AGENT_SERVER_INSTRUCTIONS;
+  return ANDROID_PHRASES.reduce((text, [from, to]) => text.replace(from, to), AGENT_SERVER_INSTRUCTIONS);
 }
 
-export function buildInAppSystemPrompt(instructions?: Pick<AgentChatInstructions, 'extra' | 'custom'> | null): string {
+/** 기본 안내문(고급 편집의 처음 값·「기본값으로 초기화」가 돌아가는 글). platform 은 지금 플랫폼(toolRunner currentAgentPlatform)을 넘긴다. */
+export function defaultInAppSystemPrompt(platform: AgentPlatform = 'desktop'): string {
+  return `${inAppServerInstructions(platform)}\n\n${IN_APP_CHAT_ADDENDUM}`;
+}
+
+export function buildInAppSystemPrompt(
+  instructions?: Pick<AgentChatInstructions, 'extra' | 'custom'> | null,
+  platform: AgentPlatform = 'desktop',
+): string {
   const custom = typeof instructions?.custom === 'string' && instructions.custom.trim() ? instructions.custom : null;
-  const base = custom ?? defaultInAppSystemPrompt();
+  const base = custom ?? defaultInAppSystemPrompt(platform);
   const extra = typeof instructions?.extra === 'string' ? instructions.extra.trim() : '';
   return extra ? `${base}\n\n${IN_APP_EXTRA_INSTRUCTIONS_HEAD}\n${extra}` : base;
 }
@@ -44,8 +64,8 @@ export function agentChatTextMark(text: string): string {
 }
 
 /** 기본 안내문의 지문 — 고친 안내문을 저장할 때 함께 적어 두고, 앱 업데이트로 기본이 바뀌었는지 견준다. */
-export function defaultInAppSystemPromptMark(): string {
-  return agentChatTextMark(defaultInAppSystemPrompt());
+export function defaultInAppSystemPromptMark(platform: AgentPlatform = 'desktop'): string {
+  return agentChatTextMark(defaultInAppSystemPrompt(platform));
 }
 
 /** 대화가 묶이는 「안내문 + 도구 정의」의 지문. 이 값이 달라지면 Claude 의 앞선 추론 블록은 쓸 수 없다. */
