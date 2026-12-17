@@ -1,353 +1,36 @@
-// ConfigScreen 분리 리팩토링(guides 플랜 2026-11-01 S0) 전 특성 테스트 — 현재 동작을 그대로 고정한다.
-// 탭 라벨·탭별 대표 문구·미저장 배지·「저장」 인자·즉시 저장 필드 유지를 확인한다. 탭 본문을 다른 파일로
-// 옮겨도(C1~C7) 이 테스트는 그대로 통과해야 한다 — DOM 깊이·클래스 문자열에 기대지 않고 라벨·id·저장 인자만 본다.
-import React, { act } from 'react';
-import { createRoot, Root } from 'react-dom/client';
-
-let mockMobile = false;
-// 「사용자 지정」 이미지 편집기(Windows 전용, 2026-11-22) — 기본 false(종전 테스트는 Windows 가 아닌 것으로 본다)
-let mockWindows = false;
-
-// 가짜 config 저장소 — getConfig/setConfig 는 깊은 복사로 주고받아 실제 파일처럼 동작한다.
-const store: { config: Record<string, any> } = { config: {} };
-const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
-const backend = {
-  getConfig: jest.fn(async () => clone(store.config)),
-  setConfig: jest.fn(async (c: Record<string, any>) => {
-    store.config = clone(c);
-  }),
-  getDataRoot: jest.fn(async () => '/data-root'),
-  selectDir: jest.fn(async (): Promise<string | undefined> => undefined),
-  selectFile: jest.fn(async (_o?: any): Promise<string | undefined> => undefined),
-  checkWritable: jest.fn(async (_folder: string) => ({ ok: true as boolean, code: undefined as string | undefined })),
-  listFilesWithStats: jest.fn(async () => []),
-  getRuntimeDiag: jest.fn(async () => ({ cpus: 8, uvThreadpool: 8 })),
-  openWebPage: jest.fn(),
-  deleteDir: jest.fn(async () => {}),
-};
-
-const PROFILES = [
-  { id: 'p1', name: '주 계정' },
-  { id: 'p2', name: '보조 계정' },
-];
-const login = Object.assign(new EventTarget(), {
-  loggedIn: true,
-  activeProfileId: 'p1',
-  boostWarningAccepted: false,
-  listTokenProfiles: jest.fn(() => PROFILES.map((p) => ({ ...p }))),
-  loadTokenProfiles: jest.fn(async () => {}),
-  getBoostParticipantPreview: jest.fn(async () => ({ activeName: '주 계정', names: ['보조 계정'] })),
-  accountSwitchBlockedReason: jest.fn((): string | undefined => undefined),
-  loginWithToken: jest.fn(async () => {}),
-  saveToken: jest.fn(async () => {}),
-  activateTokenProfile: jest.fn(async () => 'valid'),
-  renameTokenProfile: jest.fn(async () => {}),
-  deleteTokenProfile: jest.fn(async () => {}),
-  checkTokenProfileUsages: jest.fn(async () => []),
-});
-const queue = Object.assign(new EventTarget(), {
-  taskLogs: [] as any[],
-  isRunning: jest.fn(() => false),
-  clearLogs: jest.fn(),
-});
-const localAI = Object.assign(new EventTarget(), {
-  ready: false,
-  downloading: false,
-  download: jest.fn(),
-  modelChanged: jest.fn(),
-});
-const session = { configChanged: jest.fn() };
-// 「할당량 경고 끄기」은 실제 OpusUsageService(setQuiet = 최신 config 를 읽어 합쳐 즉시 저장)를 가짜 backend 로 쓴다.
-const { OpusUsageService } = jest.requireActual('../OpusUsageService');
-const usage = new OpusUsageService({ getOpusUsageStatus: async () => undefined, getConfig: backend.getConfig, setConfig: backend.setConfig });
-
-jest.mock('..', () => ({
-  get isMobile() {
-    return mockMobile;
-  },
+// 설정 창: 미저장 닫기 확인, 즉시 저장 항목 유지, 이미지 편집기 사용자 지정, 시작 도움말, 에이전트 탭.
+// 저장 인자가 다른 값을 보존하는지는 configScreenSaveArgs.test.tsx 에 있다(두 파일이 동시에 돌도록 나눔).
+import { act } from 'react';
+import {
   backend,
-  loginService: login,
-  taskQueueService: queue,
-  localAIService: localAI,
-  sessionService: session,
-  opusUsageService: usage,
-  imageService: { cache: { cache: new Map() }, refreshBatch: jest.fn(async () => {}), getImageDir: () => '/img' },
-  appUpdateNoticeService: { checkForUpdate: jest.fn(), dismissVersion: jest.fn(), current: '0.0.0' },
-  // 저장 경로 탭 「이미지 다운로드」 구획(2026-11-19) — 값은 서비스가 즉시 저장, 여기서는 표시만 본다
-  imageDownloadService: {
-    settings: { autoNumbering: true, overwriteExisting: false, includeTimestamp: false, lastSavePath: 'D:/Dl' },
-    changeSavePath: jest.fn(async () => undefined),
-    updateSettings: jest.fn(async () => {}),
-  },
-}));
-
-const dialogs: any[] = [];
-const appState: Record<string, any> = {};
-const resetAppState = () => {
-  for (const k of Object.keys(appState)) delete appState[k];
-  Object.assign(appState, {
-    curSession: undefined,
-    fullWordAutoComplete: false,
-    saveLocationFallback: false,
-    uiLayoutTemplate: 'classic',
-    uiCompanionSlots: {},
-    dialogs: [],
-    pushMessage: jest.fn(),
-    pushDialog: jest.fn((d: any) => {
-      dialogs.push(d);
-    }),
-    pushDialogAsync: jest.fn(async () => undefined),
-    // 부스트 켜기 경고 창: 「다시 보지 않음」을 체크하고 확인한 것으로 처리
-    confirmAsync: jest.fn(async (opts: any) => {
-      opts?.confirmCheck?.onChange(true);
-      return true;
-    }),
-    recoverProjectImages: jest.fn(),
-    incrementModalOverlay: jest.fn(),
-    decrementModalOverlay: jest.fn(),
-  });
-};
-resetAppState();
-jest.mock('../AppService', () => ({ appState }));
-jest.mock('@capacitor/app', () => ({ App: { addListener: jest.fn(), minimizeApp: jest.fn() } }));
-// platform 은 window.electron 유무로 모듈 평가 때 고정된다 — 테스트별 PC/모바일 전환에 맞춰 필요한 값만 덮는다.
-jest.mock('../platform', () => {
-  const actual = jest.requireActual('../platform');
-  const platform = new Proxy(actual.platform, {
-    get(target: any, key: string) {
-      if (key === 'isMobile') return mockMobile;
-      if (key === 'isLinux') return false;
-      if (key === 'supportsRemoveBg') return !mockMobile;
-      if (key === 'maxImageConcurrency') return mockMobile ? 2 : 8;
-      if (key === 'supportsCustomImageEditor') return mockWindows && !mockMobile;
-      return target[key];
-    },
-  });
-  return { ...actual, platform };
-});
-jest.mock('../MigrationService', () => ({ migrationService: { readDiagStatus: jest.fn(async () => null) } }));
-jest.mock('../PersistenceService', () => ({ persistService: {} }));
-jest.mock('../legacyCleanup', () => ({ scanLegacyRemnants: jest.fn(), deleteLegacyRemnants: jest.fn() }));
-// 실제 단축키 서비스(localStorage 저장)를 쓰되, 모듈 평가 때 설치되는 전역 keydown 처리기는 뗀다.
-jest.mock('../KeyboardShortcutService', () => {
-  const actual = jest.requireActual('../KeyboardShortcutService');
-  actual.keyboardShortcutService?.uninstall();
-  return actual;
-});
-const driveProps: { current: any } = { current: undefined };
-jest.mock('../../componenets/DriveSettingsTab', () => (props: any) => {
-  driveProps.current = props;
-  return (
-    <div>
-      <span>드라이브 탭(모킹)</span>
-      <button onClick={() => props.setSyncFolder('/sync-folder')}>동기화 폴더 지정(모킹)</button>
-    </div>
-  );
-});
-// CompanionDnd 는 react-dnd(ESM)를 끌어와 jest 가 읽지 못한다 — ConfigScreen 이 쓰는 applyCompanionSlots 만
-// 실제와 같은 본문(appState 반영 + 최신 config 병합 즉시 저장)으로 대신한다.
-jest.mock('../../componenets/CompanionDnd', () => ({
-  applyCompanionSlots: async (next: Record<string, string[]>) => {
-    appState.uiCompanionSlots = next;
-    const config = await backend.getConfig();
-    await backend.setConfig({ ...config, uiCompanionSlots: next });
-  },
-}));
-jest.mock('../../componenets/StorageDiagnostics', () => ({
-  StorageDiagnosticsSection: () => <div>저장소 진단(모킹)</div>,
-}));
-
-import ConfigScreen from '../../componenets/ConfigScreen';
-import { keyboardShortcutService } from '../KeyboardShortcutService';
-import { normalizeV2Parts } from '../mobileV2';
-import { withRequestDelaySettings } from '../requestTiming';
-import { backStackService } from '../BackStackService';
-
-const INITIAL_CONFIG = {
-  saveLocation: '/data',
-  imageEditor: 'gimp',
-  useCUDA: false,
-  removeBgQuality: 'normal',
-  refreshImage: false,
-  autoConvertWebp: false,
-  autoConvertWebpQuality: 80,
-  whiteMode: false,
-  useLocalBgRemoval: false,
-  requestDelayMs: 2000,
-  requestDelayJitterMs: 500,
-  classicSceneCard: false,
-  legacyProjectMode: false,
-  legacySceneEditor: false,
-  legacyWorkflowMode: false,
-  sceneToolbarLegacyText: false,
-  storageWriteGuard: true,
-  exportConcurrency: 3,
-  trueDark: false,
-  uiTheme: {},
-  uiToolbar: {},
-  quickMenuButton: false,
-  uiLayoutTemplate: 'classic',
-  uiPresetIconRow: false,
-  uiFloatViewMode: 'cover',
-  uiFont: 'system',
-  uiClassicFinish: false,
-  uiPillButtons: false,
-  allowDuplicateProjectOpen: false,
-  promptWeightSpacingFix: true,
-  multiTokenAutoRotate: false,
-  multiTokenRotateWarningPercent: 10,
-  multiTokenRotateTargetPercent: 25,
-  multiTokenBalanceRotate: false,
-  multiTokenRotateBalancePercent: 80,
-  boostMode: 'off',
-  boostAccountScope: 'free',
-  boostVariantTasks: false,
-  opusUsageQuiet: false,
-  // 화면이 다루지 않는 키 — 저장 때 ...old 로 그대로 이어져야 한다
-  uiLayoutSlots: { history: 'left' },
-  genWidget: { x: 10 },
-  uiCompanionSlots: { 'preset-row': ['vibe'] },
-  modelVersion: 'v5',
-  unrelatedKey: 'keep-me',
-  // 이미지 다운로드 설정(2026-11-19 저장 경로 탭으로 이전, 서비스가 즉시 저장) — 「저장」이 덮어쓰거나 지우지 않는다
-  downloadSettings: { autoNumbering: true, overwriteExisting: false, includeTimestamp: false, lastSavePath: 'D:/Dl', defaultPrefix: 'p' },
-};
-
-// 아무것도 바꾸지 않고 「저장」했을 때 setConfig 인자(현재 HEAD 동작 그대로).
-const BASE_SAVE = {
-  ...INITIAL_CONFIG,
-  modelType: 'quality',
-  ...withRequestDelaySettings({}, 2000, 500),
-  requestDelayWarningDismissed: undefined,
-  defaultExportFolder: undefined,
-  syncFolder: undefined,
-  uiThemePresets: undefined,
-  quickMenu: undefined,
-  uiMobileV2Parts: normalizeV2Parts(undefined),
-  // 버튼 이름 표시(2026-11-18) — 저장값이 없으면 켬으로 읽어 그대로 저장한다
-  uiToolbarButtonNames: true,
-};
-
-// ConfigScreen 은 8개 탭을 늘 함께 렌더해 한 번 그리는 데 수백 ms 가 든다 — 전체 병렬 실행 중 기본 5초 제한에
-// 걸리지 않도록 여유를 둔다(실제 소요는 케이스당 0.2~1.2초).
-jest.setTimeout(20000);
-
-// PC 는 왼쪽 세로 탭(2026-11-11 오버레이 묶음 1) — 「저장경로」 축약을 「저장 경로」로 풀었고 2026-11-22 「저장·이미지」로 바꿨다(모바일엔 이 탭 없음).
-const PC_TABS = ['로그인', '테마', '레이아웃', '저장·이미지', '드라이브', '시스템', '커스텀', '단축키'];
-const DIRTY_BADGE = '저장 안 된 변경';
-
-let root: Root;
-let container: HTMLDivElement;
-let onSave: jest.Mock;
-let onClose: jest.Mock;
-
-beforeAll(() => {
-  (global as any).IS_REACT_ACT_ENVIRONMENT = true;
-  (global as any).ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-});
-beforeEach(() => {
-  jest.clearAllMocks();
-  mockMobile = false;
-  mockWindows = false;
-  store.config = clone(INITIAL_CONFIG);
-  dialogs.length = 0;
-  driveProps.current = undefined;
-  resetAppState();
-  login.boostWarningAccepted = false;
-  usage.quiet = false;
-  usage.quietLoaded = false;
-  localStorage.clear();
-  keyboardShortcutService.resetToDefaults();
-  onSave = jest.fn();
-  onClose = jest.fn();
-  container = document.createElement('div');
-  document.body.appendChild(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
-
-const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-async function open(mobile = false) {
-  mockMobile = mobile;
-  await act(async () => root.render(<ConfigScreen onSave={onSave} onClose={onClose} />));
-  await flush();
-  await flush();
-}
-// 탭 본문 칸 — 모든 탭이 같은 grid 칸에 늘 마운트되고 visibility 로만 전환된다(부모 골격, 분리 후에도 불변).
-const panels = () =>
-  Array.from(container.querySelectorAll<HTMLElement>('div')).filter(
-    (d) => d.style.gridRow === '1' && d.style.gridColumn === '1',
-  );
-const outsidePanels = (el: Element) => !panels().some((p) => p.contains(el));
-const tabButtons = () =>
-  Array.from(container.querySelectorAll('button')).filter(
-    // ✕(aria-label 닫기)·바닥줄 [저장][닫기](PC 2026-11-11) 는 탭이 아니다
-    (b) => outsidePanels(b) && b.getAttribute('aria-label') !== '닫기' && b.textContent !== '저장' && b.textContent !== '닫기',
-  );
-const tabLabels = () => tabButtons().map((b) => b.textContent);
-const saveButton = () =>
-  Array.from(container.querySelectorAll('button')).find((b) => outsidePanels(b) && b.textContent === '저장')!;
-const dirty = () => (container.textContent ?? '').includes(DIRTY_BADGE);
-async function selectTab(label: string) {
-  const button = tabButtons().find((b) => b.textContent === label);
-  if (!button) throw new Error(`탭 없음: ${label}`);
-  await act(async () => button.click());
-  const idx = tabLabels().indexOf(label);
-  return panels()[idx];
-}
-const input = (id: string) => {
-  const el = container.querySelector<HTMLInputElement>(`#${id}`);
-  if (!el) throw new Error(`입력 없음: #${id}`);
-  return el;
-};
-async function click(el: HTMLElement) {
-  await act(async () => el.click());
-  await flush();
-}
-const buttonByText = (scope: HTMLElement, text: string) => {
-  const b = Array.from(scope.querySelectorAll('button')).find((x) => (x.textContent ?? '').trim() === text);
-  if (!b) throw new Error(`버튼 없음: ${text}`);
-  return b as HTMLButtonElement;
-};
-const radioByLabel = (scope: HTMLElement, text: string) => {
-  const span = Array.from(scope.querySelectorAll('label span')).find((s) => s.textContent === text);
-  const radio = span?.closest('label')?.querySelector<HTMLInputElement>('input[type="radio"]');
-  if (!radio) throw new Error(`라디오 없음: ${text}`);
-  return radio;
-};
-async function pickZoom(value: string) {
-  const select = input('cfgUiZoom') as unknown as HTMLSelectElement;
-  await act(async () => {
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  await flush();
-}
-async function save() {
-  const before = backend.setConfig.mock.calls.length;
-  await click(saveButton());
-  expect(backend.setConfig.mock.calls.length).toBe(before + 1);
-  return backend.setConfig.mock.calls[backend.setConfig.mock.calls.length - 1][0];
-}
-
-// ─── 1-c. 미저장 가드(2026-11-12 H3 A안): ✕·바닥 [닫기]·바깥 클릭·뒤로 가기 = 같은 닫기 요청, [저장] 뒤엔 묻지 않음 ───
-
-const closeX = () => container.querySelector<HTMLButtonElement>('button[aria-label="닫기"]')!;
-const pcFooterClose = () =>
-  buttonByText(container.querySelector('[data-modal-slot="footer"]') as HTMLElement, '닫기');
-// 변경 하나 만들기(커스텀 탭 「클래식 씬 카드」 토글 — PC·모바일 공통)
-async function makeDirty() {
-  await click(input('cfgClassicScene'));
-  expect(dirty()).toBe(true);
-}
-const backPress = () => act(async () => backStackService.handleBack());
+  store,
+  clone,
+  login,
+  dialogs,
+  appState,
+  INITIAL_CONFIG,
+  BASE_SAVE,
+  PC_TABS,
+  container,
+  onSave,
+  onClose,
+  flush,
+  open,
+  panels,
+  tabButtons,
+  saveButton,
+  dirty,
+  selectTab,
+  input,
+  click,
+  buttonByText,
+  save,
+  closeX,
+  pcFooterClose,
+  makeDirty,
+  backPress,
+  setWindows,
+} from './helpers/configScreenHarness';
 
 test.each([
   ['PC [닫기]', false, pcFooterClose],
@@ -459,188 +142,6 @@ test('1-c [저장]: 변경 뒤 저장하면 묻지 않고 onSave 로 닫는다',
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-// ─── 3. 불러온 직후 미저장 배지 없음 · 변경 없이 저장 ───
-
-test.each([['PC', false], ['모바일', true]] as const)('3-%s: 불러온 직후 미저장 배지가 없고, 그대로 저장하면 기준 인자로 저장된다', async (_n, mobile) => {
-  await open(mobile);
-  expect(backend.getConfig).toHaveBeenCalled();
-  expect(dirty()).toBe(false);
-  expect(driveProps.current.dirty).toBe(false);
-  const arg = await save();
-  expect(arg).toEqual(BASE_SAVE);
-  expect(onSave).toHaveBeenCalledTimes(1);
-  expect(session.configChanged).toHaveBeenCalledTimes(1);
-  expect(localAI.modelChanged).not.toHaveBeenCalled();
-  expect(dirty()).toBe(false);
-});
-
-// ─── 4. 탭별 필드 1개 변경 → 배지 → 저장 인자 ───
-// 탭마다 저장 인자로 가는 길이 따로이므로 탭마다 하나씩 둔다(같은 탭의 옵션을 되풀이하지 않는다. 커스텀은 config 밖 경로까지 둘)
-
-type Case = {
-  tab: string;
-  change: (panel: HTMLElement) => Promise<void>;
-  expected: Record<string, unknown>;
-  after?: () => void;
-};
-const PC_CASES: [string, Case][] = [
-  ['로그인 — 자동 순회', { tab: '로그인', change: () => click(input('cfgMultiTokenAutoRotate')), expected: { multiTokenAutoRotate: true } }],
-  [
-    '테마 — 화이트 모드',
-    { tab: '테마', change: (p) => click(radioByLabel(p, '화이트 모드')), expected: { whiteMode: true, trueDark: false } },
-  ],
-  [
-    '레이아웃 — 클래식 툴바',
-    { tab: '레이아웃', change: () => click(input('cfgClassicToolbar')), expected: { uiToolbar: { classic: true } } },
-  ],
-  [
-    '저장경로 — 이미지 편집기',
-    {
-      tab: '저장·이미지',
-      change: async (p) => {
-        const select = Array.from(p.querySelectorAll('select')).find((s) => s.querySelector('option[value="mspaint"]'))!;
-        await act(async () => {
-          select.value = 'mspaint';
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-        });
-      },
-      expected: { imageEditor: 'mspaint' },
-    },
-  ],
-  [
-    '드라이브 — 동기화 폴더(부모 상태)',
-    {
-      tab: '드라이브',
-      change: (p) => click(buttonByText(p, '동기화 폴더 지정(모킹)')),
-      expected: { syncFolder: '/sync-folder' },
-      after: () => expect(driveProps.current.dirty).toBe(false),
-    },
-  ],
-  [
-    '시스템 — 저장 보호 끄기',
-    {
-      tab: '시스템',
-      change: () => click(input('cfgStorageGuard')),
-      expected: { storageWriteGuard: false },
-      after: () => expect(appState.storageWriteGuard).toBe(false),
-    },
-  ],
-  [
-    '커스텀 — 레거시 프로젝트 모드',
-    {
-      tab: '커스텀',
-      change: () => click(input('cfgLegacyProject')),
-      expected: { legacyProjectMode: true },
-      after: () => expect(appState.legacyProjectMode).toBe(true),
-    },
-  ],
-  [
-    '커스텀 — 단어 자동완성(config 밖, appState+localStorage)',
-    {
-      tab: '커스텀',
-      change: () => click(input('cfgFullWordAc')),
-      expected: {},
-      after: () => {
-        expect(appState.fullWordAutoComplete).toBe(true);
-        expect(localStorage.getItem('sdstudio-full-word-autocomplete')).toBe('true');
-      },
-    },
-  ],
-];
-
-test.each(PC_CASES)('4-PC %s: 바꾸면 배지가 뜨고 저장 인자에 바뀐 값과 나머지 값이 그대로 담긴다', async (_n, c) => {
-  await open(false);
-  const panel = await selectTab(c.tab);
-  await c.change(panel);
-  expect(dirty()).toBe(true);
-  if (c.tab === '드라이브') expect(driveProps.current.dirty).toBe(true);
-  const arg = await save();
-  expect(arg).toEqual({ ...BASE_SAVE, ...c.expected });
-  expect(store.config).toEqual(JSON.parse(JSON.stringify({ ...BASE_SAVE, ...c.expected })));
-  expect(onSave).toHaveBeenCalledTimes(1);
-  // 저장 뒤 savedCfg 가 갱신돼 배지가 사라진다
-  expect(dirty()).toBe(false);
-  c.after?.();
-});
-
-test('4-PC 단축키: 바인딩 변경은 즉시 localStorage 저장 — 미저장 배지·config 저장 인자와 무관', async () => {
-  await open(false);
-  const panel = await selectTab('단축키');
-  const first = keyboardShortcutService.getAllActions()[0];
-  const row = Array.from(panel.querySelectorAll('div')).find(
-    (d) => d.querySelector('span')?.textContent === first.label && d.querySelector('button'),
-  )!;
-  await click(buttonByText(row, '변경'));
-  expect(panel.textContent).toContain('입력 대기...');
-  await act(async () => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F7', bubbles: true }));
-  });
-  expect(keyboardShortcutService.getAllActions()[0].currentKey).toBe('F7');
-  expect(JSON.parse(localStorage.getItem('sdstudio-key-bindings') ?? '{}')[first.id]).toBe('F7');
-  expect(dirty()).toBe(false);
-  expect(backend.setConfig).not.toHaveBeenCalled();
-  expect(await save()).toEqual(BASE_SAVE);
-});
-
-// 화면 배율(시험 기능, 2026-11-19) — 100% 로 되돌리면 키를 비워 저장(= 기본), 모바일은 저장값 유지.
-test('4-PC 화면 배율: 저장된 90% 를 100% 로 되돌리면 키를 비워 저장한다', async () => {
-  store.config.uiZoomPercent = 90;
-  await open(false);
-  await selectTab('레이아웃');
-  expect(input('cfgUiZoom').value).toBe('90');
-  expect(dirty()).toBe(false);
-  await pickZoom('100');
-  expect(dirty()).toBe(true);
-  const arg = await save();
-  expect(arg.uiZoomPercent).toBeUndefined();
-  expect(arg).toEqual(BASE_SAVE);
-  expect('uiZoomPercent' in store.config).toBe(false);
-  expect(dirty()).toBe(false);
-});
-
-test('4-PC 화면 배율: 허용 밖 저장값은 100% 로 읽고 미저장 배지를 띄우지 않는다', async () => {
-  store.config.uiZoomPercent = 33;
-  await open(false);
-  await selectTab('레이아웃');
-  expect(input('cfgUiZoom').value).toBe('100');
-  expect(dirty()).toBe(false);
-});
-
-test('4-모바일 화면 배율: 저장해도 저장값을 건드리지 않는다', async () => {
-  store.config.uiZoomPercent = 85;
-  await open(true);
-  await selectTab('레이아웃');
-  expect(dirty()).toBe(false);
-  const arg = await save();
-  expect(arg).toEqual({ ...BASE_SAVE, uiZoomPercent: 85 });
-});
-
-const MOBILE_CASES: [string, Case][] = [
-  [
-    '시스템 — WebP 자동 변환(모바일만 시스템 탭)',
-    { tab: '시스템', change: () => click(input('cfgAutoWebpM')), expected: { autoConvertWebp: true } },
-  ],
-  [
-    '툴바 — 퀵 메뉴 플로팅 버튼',
-    {
-      tab: '툴바',
-      change: () => click(input('cfgQuickMenuButton')),
-      expected: { quickMenuButton: true },
-      after: () => expect(appState.quickMenuButton).toBe(true),
-    },
-  ],
-];
-
-test.each(MOBILE_CASES)('4-모바일 %s: 배지 → 저장 인자', async (_n, c) => {
-  await open(true);
-  const panel = await selectTab(c.tab);
-  await c.change(panel);
-  expect(dirty()).toBe(true);
-  expect(await save()).toEqual({ ...BASE_SAVE, ...c.expected });
-  expect(dirty()).toBe(false);
-  c.after?.();
-});
-
 // ─── 5. 즉시 저장 필드는 「저장」이 덮어쓰지 않는다 ───
 
 test('5: 할당량 경고 끄기·부스트 다시 보지 않음·레이아웃 배치 초기화·저장 위치는 즉시 저장되고, 이어서 다른 값을 저장해도 유지된다', async () => {
@@ -733,7 +234,7 @@ const pickExeButton = () =>
   Array.from(container.querySelectorAll('button')).find((b) => (b.textContent ?? '').trim() === '실행 파일 선택');
 
 test('7-Windows: 「사용자 지정」은 경로가 없으면 저장을 막고, .exe 필터로 고른 경로를 저장', async () => {
-  mockWindows = true;
+  setWindows(true);
   await open(false);
   await selectTab('저장·이미지');
   await pickEditor('custom');
@@ -762,7 +263,7 @@ test('7-Windows: 「사용자 지정」은 경로가 없으면 저장을 막고,
 });
 
 test('7-Windows: 다른 편집기로 바꿔도 경로는 남고, 저장된 custom 은 그대로 보인다', async () => {
-  mockWindows = true;
+  setWindows(true);
   store.config = { ...clone(INITIAL_CONFIG), imageEditor: 'custom', customImageEditorPath: 'C:\\A\\b.exe' };
   await open(false);
   await selectTab('저장·이미지');
@@ -776,7 +277,7 @@ test('7-Windows: 다른 편집기로 바꿔도 경로는 남고, 저장된 custo
 });
 
 test('7-mac·linux(PC, Windows 아님): 저장값 custom 은 미저장 배지 없이 포토샵으로 저장하고 경로는 남긴다', async () => {
-  mockWindows = false;
+  setWindows(false);
   store.config = { ...clone(INITIAL_CONFIG), imageEditor: 'custom', customImageEditorPath: 'C:\\A\\b.exe' };
   await open(false);
   expect(dirty()).toBe(false);

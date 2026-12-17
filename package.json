@@ -88,7 +88,8 @@
       "release/app/dist",
       ".erb/dll",
       "src/native",
-      "src/__tests__/App.test.tsx"
+      "src/__tests__/App.test.tsx",
+      "/__tests__/helpers/"
     ],
     "transform": {
       "\\.(ts|tsx|js|jsx)$": [
