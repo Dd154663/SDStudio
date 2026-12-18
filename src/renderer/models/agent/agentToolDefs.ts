@@ -145,7 +145,7 @@ export const JOB_ID_MAX_LENGTH = 100;
 export const JOB_WAIT_MAX_SECONDS = 30;
 
 export const JOB_STATUS_DESCRIPTION =
-  `긴 작업 조회. jobId = queue_edit 예약 또는 이미지 포함 복제의 job.id, 생략 = 목록. waitSeconds(최대 ${JOB_WAIT_MAX_SECONDS}) 동안 종료 대기. 현재 프로젝트 생성은 generation의 phase(queued·running·paused·finished), etaSeconds(null은 추정 불가), files(다음 쪽은 nextOffset을 offset에). 기록은 앱 종료 시 사라짐.`;
+  `긴 작업 조회. jobId = queue_edit 예약 또는 이미지 포함 복제의 job.id, 생략 = 목록. waitSeconds(최대 ${JOB_WAIT_MAX_SECONDS}) 동안 종료 대기. 열람 범위 안의 생성은 generation의 phase(queued·running·paused·finished), etaSeconds(null은 추정 불가), files(다음 쪽은 nextOffset을 offset에)를 반환하며, 긴 생성은 반복 대기 대신 안내된 권장 시간 뒤에 다시 조회. 기록은 앱 종료 시 사라짐.`;
 
 export const JOB_CANCEL_DESCRIPTION =
   '이미지 포함 복제 중단 및 되감기 요청. job_status로 cancelled를 확인. 생성은 queue_run·queue_edit 사용.';

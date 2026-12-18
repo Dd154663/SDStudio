@@ -20,10 +20,12 @@ import {
   JOB_CANCEL_ALREADY_NOTE,
   JOB_CANCEL_DEF,
   JOB_CANCEL_REQUESTED_NOTE,
+  JOB_CHECK_INITIAL_SECONDS,
   JOB_STATUS_DEF,
   JOBS_UNAVAILABLE,
   parseJobCancel,
   parseJobStatus,
+  recommendedNextCheckSeconds,
 } from '../agent/agentJobs';
 import { ActionInputError, createActionRegistry, validateActionDef } from '../agent/agentActions';
 import type { ActionContext } from '../agent/agentActions';
@@ -276,5 +278,127 @@ describe('job_status·job_cancel — 정의', () => {
     const again = data(await call('job_cancel', { jobId: job.jobId }, 'auto'));
     expect(again).toMatchObject({ cancelRequested: false, job: { status: 'cancelled', error: '중단 요청으로 그만두었습니다' } });
     expect(again.note).toBe(JOB_CANCEL_ALREADY_NOTE);
+  });
+
+  test('생성 작업 — nextCheckSeconds 경계(초기 90초·2분 이하 직행·60%·100%·비진행 상태 미포함)와 긴 생성 안내 분기', async () => {
+    expect(recommendedNextCheckSeconds(null, 100, 100)).toBe(JOB_CHECK_INITIAL_SECONDS);
+    expect(recommendedNextCheckSeconds(90, 5, 10)).toBe(90);
+    expect(recommendedNextCheckSeconds(5, 1, 10)).toBe(10);
+    // 80분 생성(100장): 초반 2% 완료(남은 4710초) → 60% 지점(약 46.5분), 60% 도달(남은 1920초) → 100% 완료(1920초)
+    expect(recommendedNextCheckSeconds(4710, 98, 100)).toBe(2788);
+    expect(recommendedNextCheckSeconds(1920, 40, 100)).toBe(1920);
+
+    let phase: 'queued' | 'running' | 'paused' | 'finished' = 'running';
+    let etaSeconds: number | null = null;
+    let remaining = 100;
+    const started = startAgentJob('queue_edit', {
+      exclusive: false,
+      generation: (offset) => ({
+        project: 'P1',
+        phase,
+        remaining,
+        failed: 0,
+        skipped: 0,
+        cancelled: 0,
+        etaSeconds: offset === undefined ? null : etaSeconds,
+        ...(offset === undefined ? {} : { files: [] }),
+      }),
+    });
+    if (!started.ok) throw new Error('생성 작업 등록 실패');
+    started.job.progress(0, 100, 'images');
+    const ctx = ctxOf({ jobs: agentJobsPort, getSession: () => ({ name: 'P1' } as any) });
+
+    // 목록 조회에는 nextCheckSeconds를 싣지 않는다
+    const listed = data(await call('job_status', {}, 'plan', ctx));
+    expect(listed.jobs[0].generation.nextCheckSeconds).toBeUndefined();
+
+    // 표본 부족(긴 생성 취급): 90초 권장 + 반복 대기 금지 안내
+    const initial = data(await call('job_status', { jobId: started.job.jobId }, 'plan', ctx));
+    expect(initial.job.generation.nextCheckSeconds).toBe(JOB_CHECK_INITIAL_SECONDS);
+    expect(initial.note).toContain('nextCheckSeconds');
+
+    // 짧은 생성(30초 이하): 짧은 대기 안내
+    etaSeconds = 20;
+    remaining = 1;
+    started.job.progress(99, 100, 'images');
+    const shortRes = data(await call('job_status', { jobId: started.job.jobId }, 'plan', ctx));
+    expect(shortRes.job.generation.nextCheckSeconds).toBe(20);
+    expect(shortRes.note).toContain('waitSeconds 최대 30초');
+
+    // queued·paused·finished 상태에는 nextCheckSeconds를 싣지 않는다
+    for (const st of ['queued', 'paused'] as const) {
+      phase = st;
+      const r = data(await call('job_status', { jobId: started.job.jobId }, 'plan', ctx));
+      expect(r.job.generation.nextCheckSeconds).toBeUndefined();
+    }
+    phase = 'finished';
+    remaining = 0;
+    started.job.finish('done');
+    const doneRes = data(await call('job_status', { jobId: started.job.jobId }, 'plan', ctx));
+    expect(doneRes.job.generation.nextCheckSeconds).toBeUndefined();
+  });
+
+  test('생성 작업 — 프로젝트 열람 범위(all·folder·project) 판정과 범위 밖 존재 비노출', async () => {
+    const mkGen = (project: string) => {
+      const s = startAgentJob('queue_edit', {
+        exclusive: false,
+        generation: () => ({
+          project,
+          phase: 'running',
+          remaining: 5,
+          failed: 0,
+          skipped: 0,
+          cancelled: 0,
+          etaSeconds: 600,
+        }),
+      });
+      if (!s.ok) throw new Error('등록 실패');
+      s.job.progress(0, 5, 'images');
+      return s.job.jobId;
+    };
+    const jobSameFolder = mkGen('P_same');
+    const jobOtherFolder = mkGen('P_other');
+    const snap = {
+      current: 'P_open',
+      names: ['P_open', 'P_same', 'P_other'],
+      folderOf: { P_open: 'work/sub', P_same: 'work', P_other: 'secret' },
+      folders: [{ path: 'work', color: null }, { path: 'work/sub', color: null }, { path: 'secret', color: null }],
+      favorites: [],
+      sceneTemplates: [],
+      hidden: [],
+      recent: [],
+    };
+    const scopedCtx = (level?: 'all' | 'folder' | 'project') =>
+      ctxOf({
+        jobs: agentJobsPort,
+        getSession: () => ({ name: 'P_open' } as any),
+        projectList: () => snap as any,
+        ...(level ? { projectScopeLevel: () => level } : {}),
+      });
+
+    // all: 다른 프로젝트 작업도 조회 허용 + 검수 전 project_open 안내
+    const allRes = data(await call('job_status', { jobId: jobOtherFolder }, 'plan', scopedCtx('all')));
+    expect(allRes.job.generation.project).toBe('P_other');
+    expect(allRes.note).toContain('project_open');
+    expect(allRes.note).toContain('P_other');
+
+    // folder: 같은 최상위 폴더 작업만 조회 허용, 다른 폴더 작업은 존재 비노출(job_status·job_cancel 공통)
+    const folderAllowed = data(await call('job_status', { jobId: jobSameFolder }, 'plan', scopedCtx('folder')));
+    expect(folderAllowed.job.generation.project).toBe('P_same');
+    expect(folderAllowed.note).toContain('project_open');
+    const folderHidden = await call('job_status', { jobId: jobOtherFolder }, 'plan', scopedCtx('folder'));
+    expect(folderHidden.isError).toBe(true);
+    expect(folderHidden.content[0].text).toContain('찾지 못했습니다');
+    expect(folderHidden.content[0].text).not.toContain('P_other');
+    const folderCancelHidden = await call('job_cancel', { jobId: jobOtherFolder }, 'plan', scopedCtx('folder'));
+    expect(folderCancelHidden.content[0].text).toContain('찾지 못했습니다');
+    const folderList = data(await call('job_status', {}, 'plan', scopedCtx('folder')));
+    expect(folderList.jobs.map((j: any) => j.id)).toEqual([jobSameFolder]);
+
+    // project: 열린 프로젝트 외 모든 생성 작업 존재 비노출
+    const projHidden = await call('job_status', { jobId: jobSameFolder }, 'plan', scopedCtx('project'));
+    expect(projHidden.isError).toBe(true);
+    expect(projHidden.content[0].text).toContain('찾지 못했습니다');
+    expect(projHidden.content[0].text).not.toContain('P_same');
   });
 });

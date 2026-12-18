@@ -21,6 +21,7 @@ import {
 } from './agentToolDefs';
 import type { AgentReadDeps } from './agentReadTools';
 import { DEEP_DUPLICATE_JOB_KIND, deepDuplicateJobNote } from './agentProjectDeepCopy';
+import { projectScopeOf, scopeAllowsProject } from './agentProjectScope';
 
 // ── 등록부와 주고받는 모양(앱 쪽 models/agentJobsApp.ts 가 채운다) ──
 
@@ -95,24 +96,85 @@ export const JOBS_UNAVAILABLE =
   '이 창에서는 긴 작업을 읽을 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 
 export function jobUnknownText(jobId: string): string {
-  return `작업 번호 「${jobId}」를 찾지 못했습니다 — 번호를 그대로 넣었는지 확인하세요. SDStudio를 다시 켜면 작업 기록이 사라지고(파일에 남기지 않음), 끝난 작업은 최근 20건만 남습니다. jobId를 빼고 job_status를 부르면 남아 있는 작업 목록을 봅니다.`;
+  return `작업 번호 「${jobId}」를 찾지 못했습니다. 번호를 그대로 넣었는지 확인하세요. SDStudio를 다시 켜면 작업 기록이 사라지고(파일에 남기지 않음), 끝난 작업은 최근 20건만 남습니다. jobId를 빼고 job_status를 부르면 남아 있는 작업 목록을 봅니다.`;
 }
 
 export const JOB_CANCEL_REQUESTED_NOTE =
-  '중단을 요청했습니다 — 작업은 파일과 파일 사이에서 멈추고, 이번에 만든 것을 되감습니다. 실제로 멈췄는지는 job_status로 확인하세요(status가 cancelled가 될 때까지 — 중단 직전에 끝났으면 done).';
+  '중단을 요청했습니다. 작업은 파일과 파일 사이에서 멈추고, 이번에 만든 것을 되감습니다. 실제로 멈췄는지는 job_status로 확인하세요(status가 cancelled가 될 때까지, 중단 직전에 끝났으면 done).';
 export const JOB_CANCEL_ALREADY_NOTE = '이미 끝난 작업이라 아무것도 하지 않았습니다. 아래 기록이 그 결과입니다.';
 export const JOB_LIST_NOTE =
   '이 SDStudio 창에서 시작한 긴 작업 기록입니다(진행 중 먼저, 그다음 최근 순). 앱을 다시 켜면 사라지고, 끝난 작업은 최근 20건만 남습니다.';
 export const JOB_RUNNING_NOTE =
-  '아직 진행 중입니다 — 잠시 뒤 job_status를 다시 부르세요(waitSeconds 최대 30초로 기다릴 수 있음).';
+  '아직 진행 중입니다. 잠시 뒤 job_status를 다시 부르세요(waitSeconds 최대 30초로 기다릴 수 있음).';
+
+/** 속도 표본이 아직 없을 때 권장 재조회 초(1분 30초) */
+export const JOB_CHECK_INITIAL_SECONDS = 90;
+/** 중간 확인(60%) 없이 완료 시점으로 바로 안내하는 남은 시간 상한(초) */
+export const JOB_CHECK_DIRECT_MAX_SECONDS = 120;
+
+/**
+ * 진행 중 생성 작업의 다음 확인 권장 시간(초).
+ * 초기 표본 없음 = 90초, 2분 이하 = 완료 시점 직행, 2분 초과 = 진행률 55% 미만이면 약 60% 지점·55% 이상이면 100% 완료 시점.
+ */
+export function recommendedNextCheckSeconds(
+  etaSeconds: number | null,
+  remaining: number,
+  total: number | undefined,
+): number {
+  if (etaSeconds === null || !Number.isFinite(etaSeconds)) return JOB_CHECK_INITIAL_SECONDS;
+  const eta = Math.max(0, Math.round(etaSeconds));
+  if (eta <= JOB_CHECK_DIRECT_MAX_SECONDS) return Math.max(10, eta);
+  const ratio = total && total > 0 ? Math.max(0, Math.min(1, (total - remaining) / total)) : 0;
+  if (ratio < 0.55) {
+    const fraction = (0.6 - ratio) / (1 - ratio);
+    return Math.max(30, Math.round(eta * fraction));
+  }
+  return Math.max(30, eta);
+}
+
+type GenerationView = ReturnType<NonNullable<AgentJobRecord['generation']>> & { nextCheckSeconds?: number };
+
+/** 프로젝트 열람 범위(agentProjectScope.ts 단일 출처)에 따라 생성 작업 조회 가능 여부를 판정한다. */
+function isGenerationProjectVisible(project: string, deps: AgentReadDeps): boolean {
+  const level = deps.projectScopeLevel?.();
+  if (level !== 'folder' && level !== 'project') return true;
+  const current = deps.getSession()?.name;
+  if (level === 'project') return !!current && project === current;
+  if (deps.projectList) {
+    try {
+      const snap = deps.projectList();
+      const scope = projectScopeOf('folder', snap);
+      if (scope) return scopeAllowsProject(scope, snap, project);
+    } catch {
+      // 목록 스냅숏을 읽을 수 없으면 열린 프로젝트만 허용(안전 폴백)
+    }
+  }
+  return !!current && project === current;
+}
 
 /** 종류별 안내(모르는 종류는 일반 문구) */
-function kindNote(rec: AgentJobRecord): string {
-  if (rec.generation) {
-    if (rec.status !== 'running') return '생성 추적 종료. 저장된 파일은 files, 다음 쪽은 nextOffset을 offset에 넣어 확인하세요.';
-    const { phase } = rec.generation();
-    if (phase === 'paused') return '생성이 멈췄으며 예약은 남아 있습니다. 자동으로 다시 시작하지 마세요.';
-    if (phase === 'queued') return '예약 대기 중입니다. 생성은 아직 시작되지 않았습니다.';
+function kindNote(rec: AgentJobRecord, generation?: GenerationView, openProject?: string): string {
+  if (generation) {
+    const openHint =
+      openProject !== generation.project
+        ? ` 현재 열린 프로젝트가 아니므로 이미지 검수 전에 project_open으로 「${generation.project}」을 여세요.`
+        : '';
+    if (rec.status !== 'running') {
+      return `생성 추적 종료. 저장된 파일은 files, 다음 쪽은 nextOffset을 offset에 넣어 확인하세요.${openHint}`;
+    }
+    if (generation.phase === 'paused') {
+      return `생성이 멈췄으며 예약은 남아 있습니다. 자동으로 다시 시작하지 마세요.${openHint}`;
+    }
+    if (generation.phase === 'queued') {
+      return `예약 대기 중입니다. 생성은 아직 시작되지 않았습니다.${openHint}`;
+    }
+    const next = generation.nextCheckSeconds;
+    if (generation.etaSeconds !== null && generation.etaSeconds <= JOB_WAIT_MAX_SECONDS) {
+      return `생성 중입니다. 잠시 기다리거나(waitSeconds 최대 ${JOB_WAIT_MAX_SECONDS}초) 약 ${next ?? generation.etaSeconds}초 뒤 다시 확인하세요.${openHint}`;
+    }
+    const waitGuide =
+      next !== undefined ? `약 ${next}초(nextCheckSeconds) 뒤 다시 조회하세요.` : '잠시 뒤 다시 조회하세요.';
+    return `생성 중입니다. waitSeconds로 반복 대기하지 말고 호스트의 예약이나 대기 기능으로 ${waitGuide} 예약 기능이 없으면 사용자에게 작업 번호와 예상 시간을 알리고 마치세요.${openHint}`;
   }
   if (rec.kind === DEEP_DUPLICATE_JOB_KIND) return deepDuplicateJobNote(rec.status);
   if (rec.status === 'running') return JOB_RUNNING_NOTE;
@@ -123,7 +185,14 @@ function kindNote(rec: AgentJobRecord): string {
 
 /** 결과에 싣는 기록 모양(시각은 ISO 글자, 진행 중이면 지난 초) */
 export function jobView(rec: AgentJobRecord, now: number = Date.now(), offset?: number) {
-  const generation = rec.generation?.(offset);
+  const rawGen = rec.generation?.(offset);
+  const generation: GenerationView | undefined =
+    rawGen && offset !== undefined && rawGen.phase === 'running'
+      ? {
+          ...rawGen,
+          nextCheckSeconds: recommendedNextCheckSeconds(rawGen.etaSeconds, rawGen.remaining, rec.progress?.total),
+        }
+      : rawGen;
   return {
     id: rec.jobId,
     kind: rec.kind,
@@ -182,7 +251,7 @@ export function parseJobStatus(args: unknown): JobStatusInput {
 async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadDeps>): Promise<AgentToolResult> {
   const jobs = ctx.deps.jobs;
   if (!jobs) return toolError(JOBS_UNAVAILABLE);
-  const visible = (r: AgentJobRecord) => !r.generation || r.generation().project === ctx.deps.getSession()?.name;
+  const visible = (r: AgentJobRecord) => !r.generation || isGenerationProjectVisible(r.generation().project, ctx.deps);
   if (input.jobId === undefined) {
     const list = jobs.list().filter(visible);
     return okResult({ jobs: list.map((r) => jobView(r)), note: JOB_LIST_NOTE }).result;
@@ -200,11 +269,12 @@ async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadD
     timedOut = w.timedOut;
   }
   if (!record || !visible(record)) return toolError(jobUnknownText(input.jobId));
+  const view = jobView(record, Date.now(), input.offset ?? 0);
   return okResult({
-    job: jobView(record, Date.now(), input.offset ?? 0),
+    job: view,
     waited: Math.round(waitedMs / 100) / 10,
     timedOut,
-    note: kindNote(record),
+    note: kindNote(record, view.generation, ctx.deps.getSession()?.name),
   }).result;
 }
 
@@ -256,7 +326,7 @@ async function jobCancelRun(input: JobCancelInput, ctx: ActionContext<AgentReadD
   // 생성은 조회 전용. read 권한인 job_cancel로 큐의 쓰기·정지 권한을 우회하지 않는다.
   const generation = jobs.get(input.jobId)?.generation;
   if (generation) {
-    if (generation().project !== ctx.deps.getSession()?.name) return toolError(jobUnknownText(input.jobId));
+    if (!isGenerationProjectVisible(generation().project, ctx.deps)) return toolError(jobUnknownText(input.jobId));
     return toolError('생성은 queue_run의 stop 또는 queue_edit의 remove를 사용하세요.');
   }
   const answer = jobs.requestCancel(input.jobId);
