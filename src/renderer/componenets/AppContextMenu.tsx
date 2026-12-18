@@ -1,5 +1,6 @@
 import { closeHistoryView } from '../models/historyView';
 import { observer } from 'mobx-react-lite';
+import { useEffect } from 'react';
 import { getSnapshot } from 'mobx-state-tree';
 import { Item, Menu, Separator } from 'react-contexify';
 // 메뉴가 떠 있는 동안 뒤로 가기·Esc 는 메뉴만 닫는다(닫기 관문, 2026-10-03 U1·X6)
@@ -18,6 +19,8 @@ import {
 } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { MenuItemLabel } from './ContextMenuList';
+import { AGENT_DELEGATE_TEXT, AgentDelegateHost, startAgentDelegate } from './AgentDelegateFlow';
+import { agentDelegate } from '../models/agentDelegate/delegateApp';
 import {
   sessionService,
   backend,
@@ -131,6 +134,10 @@ export const AppContextMenu = observer(() => {
   };
   // 메뉴 라벨 수: 우클릭한 씬 종류와 일치하는 선택만 센다
   const selCount = appState.selectedSceneCount(appState.contextSceneType);
+  // 「AI에게 맡기기」(2026-12-17): 쓸 수 있는 환경인지 한 번 조회한다(줄은 supported 일 때만)
+  useEffect(() => {
+    void agentDelegate.refresh();
+  }, []);
 
   const configureSceneSeedGroup = async (ctx: SceneContextAlt) => {
     const session = appState.curSession;
@@ -539,6 +546,9 @@ export const AppContextMenu = observer(() => {
           detail: { scene: ctx.scene, tabIndex: 1 },
         }),
       );
+    } else if (id === 'ai-delegate') {
+      // 씬 하나만(여러 씬을 고른 메뉴에는 줄이 없다). 생성·변형 탭 공용 — 종류는 우클릭한 씬에서
+      void startAgentDelegate({ kind: 'scene', sceneType: ctx.scene.type, name: ctx.scene.name });
     } else if (id === 'duplicate') {
       duplicateScene(ctx);
     } else if (id === 'regenerate-scene') {
@@ -1164,6 +1174,12 @@ export const AppContextMenu = observer(() => {
           {/* 씬 빠른 수정 창의 「전체 조합 에디터 열기」 버튼과 같은 아이콘 */}
           <MenuItemLabel icon={<FaExpand size={I} />}>조합 에디터로</MenuItemLabel>
         </Item>
+        {/* AI에게 맡기기(2026-12-17): 씬 하나에만 — 같은 종류의 선택이 둘 이상이면 감춘다(복사·해상도의 「여러 씬」 기준과 같음) */}
+        {agentDelegate.supported && selCount <= 1 && (
+          <Item id="ai-delegate" onClick={handleSceneItemClick}>
+            <MenuItemLabel icon={<ActionIcon id="agent" size={I} />}>{AGENT_DELEGATE_TEXT.menu}</MenuItemLabel>
+          </Item>
+        )}
         <Separator />
         <Item id="queue-add-all-or-selected" onClick={handleSceneItemClick}>
           <MenuItemLabel icon={<ActionIcon id="queue-add" size={I} />}>
@@ -1276,6 +1292,7 @@ export const AppContextMenu = observer(() => {
           <MenuItemLabel>선택한 씬 이미지 모두 삭제 (즐겨찾기 제외)</MenuItemLabel>
         </Item>
       </Menu>
+      <AgentDelegateHost />
       <Menu id={ContextMenuType.GallaryImage} onVisibilityChange={contextMenuBackLayer(ContextMenuType.GallaryImage)}>
         {/* 씬 목록 이미지 뷰에서 연 메뉴에만(2026-11-26 — 칸 누름이 상세 보기로 바뀌어 그리드 열기가 이리로). 글자는 히스토리 메뉴와 같게,
             자리도 히스토리처럼 위쪽. 그리드 안에서 연 같은 메뉴에는 ctx.openGrid 가 없어 가려진다 */}

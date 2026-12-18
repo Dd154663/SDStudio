@@ -52,6 +52,9 @@ interface ModalOverlayProps {
   // 미저장 가드(2026-10-03 E2-3): 참을 돌려주면 ✕·바깥 클릭·Esc·뒤로 가기로 닫을 때
   // 「저장하지 않은 변경이 있습니다. 버리고 닫을까요?」를 묻고 확인했을 때만 onClose. 없으면 예전과 같다.
   dirty?: () => boolean;
+  // 바깥(어두운 바탕) 누름으로 닫을지 — 기본 true. false 면 바깥 누름만 무시한다(✕·Esc·뒤로 가기는 그대로).
+  // 실수로 닿으면 손해가 나는 순간(AI에게 맡기기의 「쓰는 중」)에만 끈다.
+  backdropClose?: boolean;
 }
 
 // 바닥줄 모양 — 래퍼 바닥줄과 표시 전용 OverlayFooterBar 가 같은 클래스를 쓴다(단일 출처, 2026-11-15 C-3)
@@ -92,6 +95,7 @@ const ModalOverlay = ({
   fullscreen,
   zIndex,
   dirty,
+  backdropClose = true,
 }: ModalOverlayProps) => {
   const mouseDownOnBackdrop = useRef(false);
 
@@ -153,7 +157,7 @@ const ModalOverlay = ({
       onClick={(e) => {
         // mousedown도 backdrop에서 시작되고 click도 backdrop인 경우에만 닫기
         // (드래그로 밖에 나갔다 놓는 경우 방지)
-        if (e.target === e.currentTarget && mouseDownOnBackdrop.current) {
+        if (backdropClose && e.target === e.currentTarget && mouseDownOnBackdrop.current) {
           requestClose();
         }
         mouseDownOnBackdrop.current = false;
