@@ -1109,6 +1109,7 @@ export function useCharacterPresetPanel({
       body: (
         <CharacterPresetInnerEditor
           preset={editingPreset}
+          delegateDraft={editTarget === 'local'}
           onSave={handleSave}
           onCancel={handleCancel}
           isNew={isNew}

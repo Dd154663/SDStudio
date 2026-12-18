@@ -12,7 +12,11 @@ export interface FieldTarget {
   fields: Field[];
   negative?: boolean;
   session: object;
-  input: 'workflow' | 'scene' | 'piece';
+  input: 'workflow' | 'scene' | 'piece' | 'draft';
+  draft?: {
+    apply(values: Record<string, string>): void;
+    undo(): boolean;
+  };
   scene?: { type: 'scene' | 'inpaint'; name: string };
   current(): boolean;
   refresh(): FieldTarget | undefined;

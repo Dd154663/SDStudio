@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { DelegateButton } from './AgentDelegateFlow';
+import type { FieldTarget } from '../models/agentDelegate/fieldJob';
 import {
   FaArrowLeft,
   FaCheck,
@@ -37,6 +39,7 @@ import { OverlayFooterBar, DIALOG_PRIMARY_BTN, DIALOG_SECONDARY_BTN } from './Mo
 // CharacterPresetEditor.tsx 에서 분리된 프리셋 편집 폼.
 // ─── 편집 폼 ─────────────────────────────────────────────────
 interface CharacterPresetInnerEditorProps {
+  delegateDraft?: boolean;
   preset: CharacterPreset;
   onSave: (preset: CharacterPreset) => void;
   onCancel: () => void;
@@ -64,6 +67,7 @@ export const CharacterPresetInnerEditor = observer(({
   isNew,
   imageBackend,
   dirtyRef,
+  delegateDraft = false,
   layout = 'inline',
 }: CharacterPresetInnerEditorProps) => {
   // 레퍼런스 편집 규칙(상한·Fidelity·의상) — 전역 생성 모델 기준(세 편집기 공용 referenceEditorSpec).
@@ -86,6 +90,49 @@ export const CharacterPresetInnerEditor = observer(({
   );
   // 대표 이미지 선택 모드
   const [showRepImagePicker, setShowRepImagePicker] = useState(false);
+
+  // 편집 창이 닫히거나 다른 프리셋으로 바뀐 뒤 늦게 도착하는 결과는 반영하지 않는다.
+  const live = useRef<{ preset: CharacterPreset; name: string; prompt: string; uc: string } | null>(null);
+  React.useLayoutEffect(() => {
+    live.current = { preset, name, prompt: characterPrompt, uc: characterUC };
+    return () => { live.current = null; };
+  }, [preset, name, characterPrompt, characterUC]);
+
+  const draftTarget = (): FieldTarget | undefined => {
+    const session = appState.curSession;
+    const before = live.current;
+    if (!delegateDraft || !session || !before || before.preset !== preset) return;
+    let after: typeof before | undefined;
+    const same = (expected: typeof before) => appState.curSession === session && live.current?.preset === preset &&
+      live.current.name === expected.name && live.current.prompt === expected.prompt && live.current.uc === expected.uc;
+    const fill = (value: typeof before) => {
+      live.current = value;
+      setCharacterPrompt(value.prompt);
+      setCharacterUC(value.uc);
+    };
+    return {
+      kind: 'fields', input: 'draft', session, name: (before.name || '새 캐릭터 프리셋') + ' · 초안',
+      guide: '현재 초안만 바뀝니다. 저장을 눌러야 프리셋에 반영됩니다.',
+      fields: [
+        { key: 'prompt', label: '캐릭터 프롬프트', before: before.prompt },
+        { key: 'uc', label: '네거티브', before: before.uc, negative: true },
+      ],
+      current: () => same(before),
+      refresh: draftTarget,
+      request: values => ({ name: 'draft_prompt_edit', args: values }),
+      draft: {
+        apply(values) {
+          after = { ...before, prompt: values.prompt ?? before.prompt, uc: values.uc ?? before.uc };
+          fill(after);
+        },
+        undo() {
+          if (!after || !same(after)) return false;
+          fill(before);
+          return true;
+        },
+      },
+    };
+  };
 
   // ── 미저장 가드(2026-10-03 E2-3·E2-4) ──
   // 저장 대상 필드의 처음 값과 비교한다(바이브·레퍼런스는 toJSON 으로 비교).
@@ -366,7 +413,10 @@ export const CharacterPresetInnerEditor = observer(({
   // 캐릭터 프롬프트
   const promptSection = (
       <div className="mb-4">
-        <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">캐릭터 프롬프트</div>
+        <div className="flex items-center gap-2 text-sm font-medium text-default mb-1">
+          캐릭터 프롬프트
+          {delegateDraft && <DelegateButton make={draftTarget} />}
+        </div>
         {/* 프롬프트 칸 높이 규칙(2026-11-15 사용자 실기 피드백 2건): flex 열 min-h-20·max-h-40 + 편집기 flex-1 min-h-0 —
             비어 있어도 3줄(80px, 조각 칸 h-20 기준)로 클릭이 쉽고, 길어도 약 6줄(160px)까지만 자란 뒤 칸 안에서
             스크롤해 창 열의 스크롤이 밀리지 않는다(SPEC 높이 규칙 우선순위 (3) 입력칸 고정 높이 허용). */}

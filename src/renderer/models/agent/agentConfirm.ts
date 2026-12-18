@@ -547,6 +547,7 @@ export function buildAgentConfirmText(input: {
   let lines: string[] = [];
   if (input.tool === 'scene_prompt_edit') lines = changeLines(p.changes, sceneTargetOf);
   else if (input.tool === 'preset_edit') lines = presetEditLines(p);
+  else if (input.tool === 'draft_prompt_edit') lines = changeLines(p.changes, c => c.label);
   else if (input.tool === 'prompt_insert') lines = batchLines(p);
   else if (input.tool === 'scene_slots_edit') lines = comboLines(p);
   else if (input.tool === 'scene_manage') lines = arrangeLines(p);

@@ -175,6 +175,7 @@ class StyleNotes {
 
 export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
   let busy = false;
+  const draftUndo = new WeakMap<DelegateResult, () => boolean>();
   const refsByResult = new WeakMap<DelegateResult, TurnUndoRef[]>();
 
   /** 맡긴 일 하나가 도는 중인지는 빼고 본다(run 은 먼저 busy 를 세운 뒤 이것을 부른다) */
@@ -332,9 +333,10 @@ export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
         changes: mergeChanges(items),
         notes: notes.list(),
         usageText: calls > 0 ? DELEGATE_TEXT.usage(calls, cost) : '',
-        canUndo: unique.length > 0,
+        canUndo: field?.draft ? applied > 0 : unique.length > 0,
       };
-      if (unique.length) refsByResult.set(result, unique);
+      if (field?.draft && applied) draftUndo.set(result, field.draft.undo);
+      else if (unique.length) refsByResult.set(result, unique);
       return result;
     };
 
@@ -449,6 +451,11 @@ export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
   }
 
   async function undo(result: DelegateResult): Promise<{ ok: boolean; message: string }> {
+    const restore = draftUndo.get(result);
+    if (restore) {
+      draftUndo.delete(result);
+      return restore() ? { ok: true, message: '초안을 되돌렸습니다.' } : { ok: false, message: STALE };
+    }
     const refs = refsByResult.get(result);
     if (!refs || !refs.length) return { ok: false, message: DELEGATE_TEXT.noUndo };
     try {

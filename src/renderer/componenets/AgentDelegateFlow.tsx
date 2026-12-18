@@ -257,7 +257,10 @@ const PromptText = ({ text, secondary }: { text: string; secondary?: boolean }) 
 const ResultStep = ({ phase }: { phase: Extract<Phase, { kind: 'result' }> }) => {
   const { result } = phase;
   const statusText =
-    result.status === 'cancelled' ? '' : AGENT_DELEGATE_TEXT.status[result.status];
+    result.status === 'cancelled' ? '' :
+      result.status === 'applied' && phase.target.kind === 'fields' && phase.target.draft
+        ? '초안을 수정했습니다. 저장을 눌러야 프리셋에 반영됩니다.'
+        : AGENT_DELEGATE_TEXT.status[result.status];
   const statusColor =
     result.status === 'failed'
       ? 'text-[var(--c-red-fg)]'

@@ -13,6 +13,7 @@ import { createInAppToolRunner, inAppToolDefs } from '../agentChat/toolRunner';
 import type { InAppToolRunner } from '../agentChat/toolRunner';
 import { agentRuntimeDeps } from '../agent/agentRuntime';
 import type { AgentSceneRef } from '../agent/agentActions';
+import { draftRegistry } from './draftRegistry';
 import type { FieldTarget } from './fieldJob';
 import { createDelegateRunner } from './delegateRunner';
 import type { DelegateRunner } from './delegateRunner';
@@ -59,7 +60,13 @@ function appRunner(): DelegateRunner {
       cancelTransport: (requestId) => backend.agentChatCancel(requestId),
       // 대화와 같은 관문(handleAgentToolCall). 첨부 이미지는 없다(맡기기는 글만).
       runTool: (name, args, signal, field) => {
-        if (field) return createInAppToolRunner({ getDeps: () => fieldDeps(field, signal) })(name, args, signal);
+        if (field) {
+          const run = createInAppToolRunner({
+            getDeps: () => fieldDeps(field, signal),
+            ...(field.draft ? { registry: draftRegistry(field) } : {}),
+          });
+          return run(name, args, signal);
+        }
         if (!toolRunner) toolRunner = createInAppToolRunner();
         return toolRunner(name, args, signal);
       },
