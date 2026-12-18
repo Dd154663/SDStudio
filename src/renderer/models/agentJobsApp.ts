@@ -66,7 +66,7 @@ export function runningAgentJob(kind: string): AgentJobRecord | undefined {
  */
 export function startAgentJob(
   kind: string,
-  opts: { exclusive?: boolean; progress?: AgentJobProgress } = {},
+  opts: { exclusive?: boolean; progress?: AgentJobProgress; generation?: AgentJobRecord['generation'] } = {},
 ): AgentJobStart {
   if (opts.exclusive !== false) {
     const running = runningAgentJob(kind);
@@ -83,6 +83,7 @@ export function startAgentJob(
       startedAt: now(),
       ...(opts.progress ? { progress: { ...opts.progress } } : {}),
       cancelRequested: false,
+      ...(opts.generation ? { generation: opts.generation } : {}),
     },
     listeners: new Set(),
   };

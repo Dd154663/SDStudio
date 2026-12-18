@@ -1,7 +1,6 @@
 // AI 에이전트 덩어리 1 묶음 3 파트 3-6 — 긴 작업(한 번의 도구 호출 시간을 넘는 일) 읽기·중단 도구 둘: job_status·job_cancel. 순수 TypeScript.
 //
-// · 긴 작업의 흐름: 시작하는 도구(지금은 project_create 의 source + includeImages: true)가 바로 작업 번호를 답한다 → 호스트 모델이 job_status 를
-//   끝날 때까지 되풀이해 부른다(waitSeconds 로 한 번에 최대 30초 기다림) → 필요하면 job_cancel.
+// · 이미지 포함 복제와 생성 예약은 작업 번호를 답한다. job_status는 둘 다 조회하고 job_cancel은 복제만 중단한다.
 // · 등록부(작업 기록·중단 표시·기다리기)는 상태를 가지므로 이 폴더 밖 models/agentJobsApp.ts 에 있다. 이 파일은 deps.jobs(AgentJobsPort)로만
 //   읽고, 입력 검증·결과 모양·문구만 맡는다. 앱을 끄면 기록이 사라진다(파일에 쓰지 않음).
 // · 둘 다 종류 read + 범위 workspace — 관문이 권한 모드와 무관하게 통과시킨다(계획 모드 포함). 멈추는 쪽은 조심스러운 쪽이라
@@ -36,6 +35,19 @@ export interface AgentJobProgress {
 
 /** 작업 기록 하나(등록부가 돌려주는 사본 — 고쳐도 등록부에 번지지 않는다) */
 export interface AgentJobRecord {
+  /** 파일 목록은 상세 조회에서만 필요한 쪽을 읽는다. */
+  generation?: (offset?: number) => {
+    project: string;
+    phase: 'queued' | 'running' | 'paused' | 'finished';
+    pauseReason?: 'stopped' | 'limit' | 'scope' | 'failure';
+    remaining: number;
+    failed: number;
+    skipped: number;
+    cancelled: number;
+    etaSeconds: number | null;
+    files?: { scene: string; type: string; name: string }[];
+    nextOffset?: number;
+  };
   jobId: string;
   /** 작업 종류(시작한 도구 이름 — 예: project_create) */
   kind: string;
@@ -96,6 +108,12 @@ export const JOB_RUNNING_NOTE =
 
 /** 종류별 안내(모르는 종류는 일반 문구) */
 function kindNote(rec: AgentJobRecord): string {
+  if (rec.generation) {
+    if (rec.status !== 'running') return '생성 추적 종료. 저장된 파일은 files, 다음 쪽은 nextOffset을 offset에 넣어 확인하세요.';
+    const { phase } = rec.generation();
+    if (phase === 'paused') return '생성이 멈췄으며 예약은 남아 있습니다. 자동으로 다시 시작하지 마세요.';
+    if (phase === 'queued') return '예약 대기 중입니다. 생성은 아직 시작되지 않았습니다.';
+  }
   if (rec.kind === DEEP_DUPLICATE_JOB_KIND) return deepDuplicateJobNote(rec.status);
   if (rec.status === 'running') return JOB_RUNNING_NOTE;
   if (rec.status === 'done') return '끝났습니다.';
@@ -104,7 +122,8 @@ function kindNote(rec: AgentJobRecord): string {
 }
 
 /** 결과에 싣는 기록 모양(시각은 ISO 글자, 진행 중이면 지난 초) */
-export function jobView(rec: AgentJobRecord, now: number = Date.now()) {
+export function jobView(rec: AgentJobRecord, now: number = Date.now(), offset?: number) {
+  const generation = rec.generation?.(offset);
   return {
     id: rec.jobId,
     kind: rec.kind,
@@ -113,6 +132,7 @@ export function jobView(rec: AgentJobRecord, now: number = Date.now()) {
     ...(rec.finishedAt !== undefined ? { finishedAt: new Date(rec.finishedAt).toISOString() } : {}),
     elapsedSeconds: Math.max(0, Math.round(((rec.finishedAt ?? now) - rec.startedAt) / 1000)),
     ...(rec.progress ? { progress: { ...rec.progress } } : {}),
+    ...(generation ? { generation } : {}),
     ...(rec.status === 'running' ? { cancelRequested: rec.cancelRequested } : {}),
     ...(rec.result !== undefined ? { result: rec.result } : {}),
     ...(rec.error !== undefined ? { error: rec.error } : {}),
@@ -122,6 +142,7 @@ export function jobView(rec: AgentJobRecord, now: number = Date.now()) {
 // ── job_status ──
 
 export interface JobStatusInput {
+  offset?: number;
   jobId: string | undefined;
   /** 기다릴 초(0 = 바로 답함) */
   waitSeconds: number;
@@ -140,7 +161,7 @@ function parseJobId(obj: Record<string, unknown>, required: boolean): string | u
 }
 
 export function parseJobStatus(args: unknown): JobStatusInput {
-  const obj = readArgs(args, ['jobId', 'waitSeconds']);
+  const obj = readArgs(args, ['jobId', 'waitSeconds', 'offset']);
   const jobId = parseJobId(obj, false);
   const w = obj.waitSeconds;
   if (w !== undefined) {
@@ -151,31 +172,36 @@ export function parseJobStatus(args: unknown): JobStatusInput {
       throw new ActionInputError(`waitSeconds는 0~${JOB_WAIT_MAX_SECONDS} 사이의 정수여야 합니다.`);
     }
   }
-  return { jobId, waitSeconds: typeof w === 'number' ? w : 0 };
+  const offset = obj.offset;
+  if (offset !== undefined && (!jobId || typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0)) {
+    throw new ActionInputError('offset은 jobId와 함께 0 이상의 정수로 지정하세요.');
+  }
+  return { jobId, waitSeconds: typeof w === 'number' ? w : 0, ...(typeof offset === 'number' ? { offset } : {}) };
 }
 
 async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadDeps>): Promise<AgentToolResult> {
   const jobs = ctx.deps.jobs;
   if (!jobs) return toolError(JOBS_UNAVAILABLE);
+  const visible = (r: AgentJobRecord) => !r.generation || r.generation().project === ctx.deps.getSession()?.name;
   if (input.jobId === undefined) {
-    const list = jobs.list();
+    const list = jobs.list().filter(visible);
     return okResult({ jobs: list.map((r) => jobView(r)), note: JOB_LIST_NOTE }).result;
   }
   const first = jobs.get(input.jobId);
-  if (!first) return toolError(jobUnknownText(input.jobId));
+  if (!first || !visible(first)) return toolError(jobUnknownText(input.jobId));
   let record: AgentJobRecord | undefined = first;
   let waitedMs = 0;
   let timedOut = false;
-  if (first.status === 'running' && input.waitSeconds > 0) {
+  if (first.status === 'running' && input.waitSeconds > 0 && (!first.generation || first.generation().phase === 'running')) {
     // 기다림은 이 호출 안의 일이라 호출의 취소(ctx.signal — 호출한 쪽이 포기함)로 끊는다
     const w = await jobs.wait(input.jobId, input.waitSeconds * 1000, ctx.signal);
     record = w.record;
     waitedMs = w.waitedMs;
     timedOut = w.timedOut;
   }
-  if (!record) return toolError(jobUnknownText(input.jobId));
+  if (!record || !visible(record)) return toolError(jobUnknownText(input.jobId));
   return okResult({
-    job: jobView(record),
+    job: jobView(record, Date.now(), input.offset ?? 0),
     waited: Math.round(waitedMs / 100) / 10,
     timedOut,
     note: kindNote(record),
@@ -201,6 +227,7 @@ export const JOB_STATUS_DEF: ActionDef<JobStatusInput, AgentToolResult, AgentRea
         minimum: 0,
         maximum: JOB_WAIT_MAX_SECONDS,
       },
+      offset: { type: 'integer', minimum: 0 },
     },
     additionalProperties: false,
   },
@@ -226,6 +253,12 @@ export function parseJobCancel(args: unknown): JobCancelInput {
 async function jobCancelRun(input: JobCancelInput, ctx: ActionContext<AgentReadDeps>): Promise<AgentToolResult> {
   const jobs = ctx.deps.jobs;
   if (!jobs) return toolError(JOBS_UNAVAILABLE);
+  // 생성은 조회 전용. read 권한인 job_cancel로 큐의 쓰기·정지 권한을 우회하지 않는다.
+  const generation = jobs.get(input.jobId)?.generation;
+  if (generation) {
+    if (generation().project !== ctx.deps.getSession()?.name) return toolError(jobUnknownText(input.jobId));
+    return toolError('생성은 queue_run의 stop 또는 queue_edit의 remove를 사용하세요.');
+  }
   const answer = jobs.requestCancel(input.jobId);
   if (!answer.found) return toolError(jobUnknownText(input.jobId));
   return okResult({

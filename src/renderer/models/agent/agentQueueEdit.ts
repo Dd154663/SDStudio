@@ -70,6 +70,7 @@ export interface AgentQueueEstimator {
   reserve(session: AgentSessionView, scene: AgentSceneView, presetName: string | undefined, count: number): Promise<number>;
   /** 여러 씬 예약을 진행 표시 묶음 하나로(TaskQueueService.withProgressBatch). run 은 이 동기 흐름에서 바로 불린다. */
   batch<T>(run: () => Promise<T>): Promise<T>;
+  readonly jobId?: string;
 }
 
 /** 마지막으로 받아 둔 계정 값(표시용 — 새 NovelAI 요청 없음). */
@@ -487,6 +488,7 @@ function holdNeeded(port: AgentQueuePort, plan: AddPlan): boolean {
 }
 
 interface AddOutcome extends AsyncWriteOutcome {
+  jobId?: string;
   results: EachTargetResult<AddTarget, number>[];
   /** 넣기 직전 큐에 남아 있던 장 수(사람 + 에이전트) */
   ahead: number;
@@ -565,7 +567,7 @@ function applyQueueAdd(deps: AgentReadDeps, port: AgentQueuePort, est: AgentQueu
         { stopAfterFailure: false },
       ),
     )
-    .then((results) => ({ changed: results.some((r) => r.status === 'done'), results, ahead, runningBefore }));
+    .then((results) => ({ changed: results.some((r) => r.status === 'done'), results, ahead, runningBefore, jobId: est.jobId }));
 }
 
 const errorText = (e: unknown, fallback: string): string =>
@@ -622,6 +624,7 @@ function reportQueueAdd(port: AgentQueuePort, plan: AddPlan, outcome: AddOutcome
     project: plan.session.name,
     type: plan.type,
     queued: done.map((r) => ({ name: r.name, images: r.images, cost: costView(r.cost) })),
+    ...(outcome?.jobId ? { job: { id: outcome.jobId } } : {}),
     ...(plan.skipped.length > 0 ? { skipped: plan.skipped } : {}),
     ...(failed.length > 0 ? { failed } : {}),
     ...(plan.filterExcluded > 0 ? { filterExcluded: plan.filterExcluded } : {}),
@@ -836,7 +839,7 @@ async function runQueueEdit(input: QueueEditInput, ctx: ActionContext<AgentReadD
 // ── 7. 행동 정의 ──
 
 export const QUEUE_EDIT_DESCRIPTION =
-  `생성 예약 넣기·빼기. 생성은 시작하지 않음(시작은 queue_run 또는 사용자가 SDStudio에서). op add: scenes 또는 all: true(그 type의 씬 전부) 중 하나와 count(씬마다 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX}장). 장 수 = 조합 수 × count × 부스트 배수. 사용자가 승인하지 않은 에이전트 예약과 합쳐 ${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류하며, 사용자가 SDStudio에서 승인해야 들어감. 이때 다시 부르지 말고 사용자에게 알릴 것. 넣을 수 없는 씬은 결과에 사유와 함께 빠짐. op remove: 이 도구로 넣은 예약만 뺌(사용자가 넣은 예약은 그대로), scenes 또는 all: true(그 type의 전부).`;
+  `예약의 job.id로 job_status 조회. 시작은 queue_run 또는 사용자. op add: scenes 또는 all: true(그 type의 씬 전부) 중 하나와 count(씬마다 ${SAMPLE_COUNT_MIN}~${SAMPLE_COUNT_MAX}장). 장 수 = 조합 수 × count × 부스트 배수. 사용자가 승인하지 않은 에이전트 예약과 합쳐 ${QUEUE_HOLD_OVER}장을 넘으면 넣지 않고 보류하며, 사용자가 SDStudio에서 승인해야 들어감. 이때 다시 부르지 말고 사용자에게 알릴 것. 넣을 수 없는 씬은 결과에 사유와 함께 빠짐. op remove: 이 도구로 넣은 예약만 뺌(사용자가 넣은 예약은 그대로), scenes 또는 all: true(그 type의 전부).`;
 
 export const QUEUE_EDIT_DEF: ActionDef<QueueEditInput, AgentToolResult, AgentReadDeps> = {
   name: 'queue_edit',

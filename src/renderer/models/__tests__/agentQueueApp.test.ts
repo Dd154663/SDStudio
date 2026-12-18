@@ -4,7 +4,7 @@
 //   · 빼기에 빈 목록을 주면 큐를 건드리지 않는다(큐 쪽은 빈 인자를 「전부」로 읽음) · 계정 칸
 //   · 시작 도구 묶음 파트 4: 미승인 에이전트 몫(total − done)·보류함 넘기기·승인 대기 조회
 
-const mockAgentTasks: { id: string; params: any; total: number }[] = [];
+const mockReservations = new WeakMap<object, (task: any) => void>();
 const mockUnconfirmed: { total: number; done: number }[] = [];
 const mockHold = { hold: jest.fn(() => ({ status: 'held', id: 'h9', createdAt: 1 })), current: jest.fn(() => null as any) };
 const mockQueueWorkflow = jest.fn();
@@ -21,7 +21,10 @@ jest.mock('..', () => ({
     statsAllTasks: () => ({ done: 2, total: 9 }),
     agentRemainingImageCount: () => 3,
     agentRemainingFromScene: () => 1,
-    agentTasks: () => mockAgentTasks.slice(),
+    agentReservations: mockReservations,
+    taskSet: {},
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
     captureGenerationSnapshot: async () => ({ modelVersion: '5-full' }),
     withProgressBatch: async (cb: () => Promise<unknown>) => cb(),
     removeAgentTasks: jest.fn(() => ({ tasks: 1, images: 4 })),
@@ -52,7 +55,6 @@ function sessionWith(mainSteps: number, sharedRefs: unknown[] = []) {
 }
 
 beforeEach(() => {
-  mockAgentTasks.length = 0;
   mockQueueWorkflow.mockReset();
   mockQueueScene.mockReset();
   mockPlanner.getSettings.mockClear();
@@ -104,20 +106,19 @@ describe('넣기·빼기', () => {
   test('생성 씬은 고른 작업 종류 + 준 사전 세팅으로 queueWorkflow(출처 agent), 넣은 장 수 = 새 에이전트 작업 total', async () => {
     const s = sessionWith(28);
     const sc = { type: 'scene', name: 'a', resolution: 'portrait', mains: [] } as any;
-    mockAgentTasks.push({ id: 'old', params: { scene: sc }, total: 5 });
-    mockQueueWorkflow.mockImplementation(async () => {
-      mockAgentTasks.push({ id: 'n1', params: { scene: sc }, total: 4 }, { id: 'n2', params: { scene: sc }, total: 4 });
+    mockQueueWorkflow.mockImplementation(async (session, _flow, scene, _count, snapshot) => {
+      const add = mockReservations.get(snapshot)!;
+      for (const id of ['n1', 'n2']) add({ id, params: { session, scene }, done: 0, total: 4 });
     });
     const est = await agentQueuePort.begin({ boost: false });
-    const pending = est.reserve(s, sc, '긴스텝', 4);
+    const pending = est.batch(() => est.reserve(s, sc, '긴스텝', 4));
     // 첫 await 전에 예약 함수 호출이 시작됐다
     expect(mockQueueWorkflow).toHaveBeenCalledTimes(1);
     expect(await pending).toBe(8);
     const args = mockQueueWorkflow.mock.calls[0];
     expect(args[1]).toEqual({ workflowType: 'SDImageGen', presetName: '긴스텝' });
-    expect(args[3]).toBe(4);
-    expect(args[4]).toEqual({ modelVersion: '5-full' });
     expect(args[5]).toBe('agent');
+    expect(est.jobId).toBeDefined();
   });
 
   test('변형 씬은 queueScene(…, 스냅숏, undefined, agent)', async () => {

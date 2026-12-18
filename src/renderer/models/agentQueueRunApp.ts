@@ -136,16 +136,18 @@ export function createAgentQueueRunPort(deps: AgentQueueRunDeps): AgentQueueRunP
       let total = 0;
       let agent = 0;
       let humanAnlas = 0;
+      const jobIds = new Set<string>();
       for (const task of q.queue) {
         if (!task) continue;
         const left = remainingImageCount(task);
         if (left <= 0) continue;
         total += left;
+        if (task.agentJobId) jobIds.add(task.agentJobId);
         if (task.params.origin === 'agent') agent += left;
         // 사람이 넣었거나 승인한 예약 — 막지 않고 Anlas 가 드는 장만 센다(사실을 못 얻은 작업은 세지 않음)
         if (!isUnconfirmedAgent(task) && anlasReasons(q, task, model, false).length > 0) humanAnlas += left;
       }
-      return { total, agent, human: total - agent, humanAnlas };
+      return { total, agent, human: total - agent, humanAnlas, ...(jobIds.size ? { jobIds: [...jobIds] } : {}) };
     },
     start: (opts) => deps.queue().startByAgent(opts),
     stop: () => deps.queue().stopByAgent(),

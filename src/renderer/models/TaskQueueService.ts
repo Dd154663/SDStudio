@@ -246,6 +246,9 @@ export interface QueueMirror {
 export const MIRROR_COST_ITEM_LIMIT = 10;
 
 export interface Task {
+  agentJobId?: string;
+  /** 재시도 소진으로 잔여분을 폐기할 때만 표시. 사람의 예약 취소와 구별한다. */
+  failedRemainder?: boolean;
   id: string | undefined;
   cls: number;
   params: TaskParam;
@@ -549,6 +552,10 @@ interface QueuePool {
 }
 
 export class TaskQueueService extends EventTarget {
+  // 예약 묶음마다 별개의 스냅숏 객체를 사용한다. 생성·변형 모두 실제 삽입 시점에 연결한다.
+  readonly agentReservations = new WeakMap<GenerationSettingsSnapshot, (task: Task) => void>();
+  // 일시정지 사유만 노출한다. 계정 정보가 섞일 수 있는 오류 원문은 전달하지 않는다.
+  pauseReason: 'stopped' | 'limit' | 'scope' | 'failure' = 'stopped';
   queue: CircularQueue<Task>;
   handlers: TaskHandler[];
   timeEstimators: TaskTimeEstimator[];
@@ -953,6 +960,9 @@ export class TaskQueueService extends EventTarget {
       ...(shares >= 2 ? { boostShares: shares } : {}),
     };
     task.cls = this.getTaskCls(task);
+    if (params.origin === 'agent' && params.generationSnapshot) {
+      this.agentReservations.get(params.generationSnapshot)?.(task);
+    }
     this.addTaskInternal(task);
   }
 
@@ -1212,14 +1222,15 @@ export class TaskQueueService extends EventTarget {
   stopAgentRunForScope(run: TaskQueueRun, detail?: string) {
     const agent = run.agent;
     if (run.stopped || !agent) return;
-    this.haltAgentRun(run);
+    this.haltAgentRun(run, 'scope');
     this.emitAgentRunNotice({ kind: 'scope', used: this.agentRunUsed, limit: agent.limit, scope: agent.scope, ...(detail ? { detail } : {}) });
   }
 
   // 에이전트 실행을 사람의 「중지」와 같은 길로 멈춘다(지금 실행이면 stop — 'stop' 이벤트 그대로).
-  private haltAgentRun(run: TaskQueueRun) {
+  private haltAgentRun(run: TaskQueueRun, reason: 'limit' | 'scope') {
     if (run.stopped) return;
     if (run === this.currentRun) {
+      this.pauseReason = reason;
       this.stop();
       return;
     }
@@ -1262,7 +1273,7 @@ export class TaskQueueService extends EventTarget {
   private stopAgentRunForLimit(cur: TaskQueueRun) {
     const agent = cur.agent;
     if (cur.stopped || !agent) return;
-    this.haltAgentRun(cur);
+    this.haltAgentRun(cur, 'limit');
     this.emitAgentRunNotice({ kind: 'limit', used: this.agentRunUsed, limit: agent.limit, scope: agent.scope });
   }
 
@@ -1317,6 +1328,7 @@ export class TaskQueueService extends EventTarget {
         ...(agent ? { agent } : {}),
       };
       this.currentRun = cur;
+      this.pauseReason = 'stopped';
       // 사용자가 실행을 새로 시작하면 연속 실패 수를 새로 센다(T4).
       this.consecutiveTaskFailures = 0;
       // 실행 루프가 어떤 예외로 죽어도 currentRun 이 반드시 해제되도록 보장.
@@ -1324,6 +1336,7 @@ export class TaskQueueService extends EventTarget {
       // 나타나지 않고 생성이 완전히 멈춘다.
       this.runInternal(cur)
         .catch((e) => {
+          if (cur === this.currentRun) this.pauseReason = 'failure';
           console.error('큐 실행 루프 비정상 종료:', e);
         })
         .finally(() => {
@@ -2432,6 +2445,7 @@ export class TaskQueueService extends EventTarget {
           this.addLog('error', sceneName, 'IP 변경 감지로 중단');
           this.dispatchEvent(new CustomEvent('ip-check-fail', {}));
           this.finishClaim(w, claim, false);
+          this.pauseReason = 'failure';
           this.stop();
           return 'exit';
         }
@@ -2591,6 +2605,7 @@ export class TaskQueueService extends EventTarget {
         .catch(() => {});
     }
     this.finishClaim(w, claim, false);
+    task.failedRemainder = true;
     this.removeTaskInternal(task);
     // 긴 재시도 구간 동안 사용자가 예약을 취소해 큐가 비었거나 머리가
     // 바뀌었을 수 있다 — 빈 큐 dequeue 는 throw 라 반드시 머리 동일성 확인.
@@ -2609,6 +2624,7 @@ export class TaskQueueService extends EventTarget {
     cur.stopped = true;
     // 이 실행의 다른 워커가 꺼낸 장도 돌려준다(B1 — 단일 워커는 이미 돌려줬다).
     this.releasePoolClaimsOnStop(cur);
+    this.pauseReason = 'failure';
     this.stop();
     this.addLog('error', sceneName, text.replace(/\n/g, ' '));
     this.dispatchEvent(

@@ -33,6 +33,7 @@ export interface QueueRunAnlasBlock {
 
 /** 지금 큐에 남은 장(사람 + 에이전트) */
 export interface QueueRunImages {
+  jobIds?: string[];
   total: number;
   /** 에이전트(queue_edit)가 넣은 몫 */
   agent: number;
@@ -116,7 +117,7 @@ export const QUEUE_RUN_NOT_RUNNING = '돌고 있는 생성이 없습니다.';
 export const QUEUE_RUN_NOT_AGENT_RUN = '사용자가 시작한 생성은 멈출 수 없습니다.';
 export const QUEUE_RUN_IN_FLIGHT_NOTE = '이미 요청을 보낸 장은 끝까지 생성됩니다.';
 export const QUEUE_RUN_STOP_RULE_NOTE = '한도에 닿거나 범위를 벗어나면 멈추고, 남은 예약은 큐에 남습니다.';
-export const QUEUE_RUN_PROGRESS_NOTE = '진행은 project_overview의 queue로 확인하세요.';
+export const QUEUE_RUN_PROGRESS_NOTE = '전체 큐는 project_overview, 예약별 진행과 결과는 images.jobIds의 번호로 job_status에서 확인하세요.';
 export function queueRunHumanAnlasNote(images: number): string {
   return `사용자가 넣은 Anlas가 드는 예약 ${images}장도 함께 생성됩니다.`;
 }
@@ -242,7 +243,7 @@ function runStop(ctx: Ctx): AgentToolResult {
 // ── 행동 정의 ──
 
 export const QUEUE_RUN_DESCRIPTION =
-  '생성 큐 시작(op start)·멈춤(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」를 켜 두었고 권한 모드가 「전체 허용」일 때만 동작. 꺼져 있으면 사용자가 켜야 함(도구로는 켤 수 없음). 시작하면 큐 전체가 사용자가 넣은 예약과 함께 넣은 순서대로 진행. 사용자가 승인하지 않은 에이전트 예약에 Anlas가 들면 범위 설정에 따라 시작을 거절. 앱을 켠 동안 에이전트가 시작한 생성의 장 수에 한도가 있어, 닿으면 멈춤. stop은 이 도구로 시작한 생성만 멈춤. 시작한 뒤 진행은 project_overview의 queue로 확인할 것.';
+  '생성 큐 시작(op start)·멈춤(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」를 켜 두었고 권한 모드가 「전체 허용」·「권한 무시」일 때만 동작. 꺼져 있으면 사용자가 켜야 함(도구로는 켤 수 없음). 시작하면 큐 전체가 사용자가 넣은 예약과 함께 넣은 순서대로 진행. 사용자가 승인하지 않은 에이전트 예약에 Anlas가 들면 범위 설정에 따라 시작을 거절. 앱을 켠 동안 에이전트가 시작한 생성의 장 수에 한도가 있어, 닿으면 멈춤. stop은 이 도구로 시작한 생성만 멈춤. 전체는 project_overview, 예약별로 job_status 조회.';
 
 export const QUEUE_RUN_DEF: ActionDef<QueueRunInput, AgentToolResult, AgentReadDeps> = {
   name: 'queue_run',

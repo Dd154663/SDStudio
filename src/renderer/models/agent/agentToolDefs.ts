@@ -145,10 +145,10 @@ export const JOB_ID_MAX_LENGTH = 100;
 export const JOB_WAIT_MAX_SECONDS = 30;
 
 export const JOB_STATUS_DESCRIPTION =
-  `긴 작업의 상태(running·done·failed·cancelled)·진행·결과·사유 읽기. jobId = 긴 호출(project_create의 includeImages: true)이 바로 돌려준 job.id, 생략 = 최근 작업 목록. waitSeconds(최대 ${JOB_WAIT_MAX_SECONDS})를 주면 끝날 때까지 기다렸다가 답하니, done·failed·cancelled가 될 때까지 다시 부를 것. 작업이 도는 동안 SDStudio에 진행 창이 떠 있어 project_open은 거부됨. 작업 기록은 SDStudio를 끄면 사라짐.`;
+  `긴 작업 조회. jobId = queue_edit 예약 또는 이미지 포함 복제의 job.id, 생략 = 목록. waitSeconds(최대 ${JOB_WAIT_MAX_SECONDS}) 동안 종료 대기. 현재 프로젝트 생성은 generation의 phase(queued·running·paused·finished), etaSeconds(null은 추정 불가), files(다음 쪽은 nextOffset을 offset에). 기록은 앱 종료 시 사라짐.`;
 
 export const JOB_CANCEL_DESCRIPTION =
-  '진행 중인 긴 작업에 중단 요청(이번에 만든 것은 되감음). 바로 멈추지 않으니 job_status로 cancelled가 됐는지 확인할 것.';
+  '이미지 포함 복제 중단 및 되감기 요청. job_status로 cancelled를 확인. 생성은 queue_run·queue_edit 사용.';
 
 /** 태그 사전의 분류(Danbooru 분류 번호) — 사람이 읽을 이름 ↔ 번호. 자동완성 아이콘(PromptEditTextArea)과 같은 표. */
 export const TAG_CATEGORY_BY_NAME = {

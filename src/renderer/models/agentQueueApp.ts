@@ -12,7 +12,7 @@
 // 비용 추정은 비용 판정 모듈(generationCost)에 예약 사슬이 쓰는 것과 같은 값을 넘긴다(bundle4 API 문서의 「아직 예약하지 않은 씬에서
 // 사실 만들기」). 부스트(복제) 배수는 TaskQueueService.boostSharesFor 와 같은 판정(isBoostTargetJob → 참여 계정 수 → replicateFactor)을
 // 공개된 조각으로 되풀이한다 — 그 함수는 private 이라 큐 파일(파트 3 이 고치는 중)을 건드리지 않으려고. 실제로 들어간 장 수는 예약 뒤
-// agentTasks() 의 새 작업 total 로 센다(추정과 다르면 실제 값이 결과에 간다).
+// 묶음의 실제 삽입 장수로 센다. 예약 도중 다른 작업이 들어오거나 먼저 끝나도 집계가 섞이지 않는다.
 //
 // 새 NovelAI 요청: 부스트 참여 계정 조회(getParticipants)는 실제로 넣을 때만 — 사람 예약도 addTask 안에서 같은 조회를 하고(5분 캐시),
 // 여기서 먼저 부르면 뒤따르는 addTask 는 캐시를 쓴다. 미리보기·비용 읽기·계정 칸은 새 요청을 하지 않는다.
@@ -20,6 +20,7 @@
 import { imageService, opusUsageService, taskQueueService } from '.';
 import { queueScene } from './sceneQueueActions';
 import { queueWorkflow } from './TaskQueueService';
+import { AgentGenerationJob } from './agentGenerationJob';
 import type { GenericScene, Session } from './types';
 import type { GenerationSettingsSnapshot } from '../backends/imageGen';
 import { classifyGenerationCost, focusSpecForRequest, generationCostFacts, toBoostJobFacts } from './generationCost';
@@ -92,7 +93,8 @@ function factsOf(
 }
 
 async function openEstimator(opts: { boost: boolean }): Promise<AgentQueueEstimator> {
-  const snapshot = await taskQueueService.captureGenerationSnapshot();
+  const snapshot = { ...await taskQueueService.captureGenerationSnapshot() };
+  const job = new AgentGenerationJob(taskQueueService);
   const planner = taskQueueService.boostPlanner;
   let settings: (BoostSettings & { modelVersion?: unknown }) | undefined;
   let participants = 0;
@@ -133,20 +135,16 @@ async function openEstimator(opts: { boost: boolean }): Promise<AgentQueueEstima
     reserve(session, scene, presetName, count): Promise<number> {
       const s = asSession(session);
       const sc = asScene(scene);
-      const before = new Set(taskQueueService.agentTasks().map((t) => t.id));
+      const before = job.images;
       // 첫 await 전에 예약 함수 호출을 시작한다(호출부의 동기 확인과 사이에 틈이 없게)
       const pending =
         sc.type === 'scene'
           ? queueWorkflow(s, { workflowType: s.selectedWorkflow!.workflowType, presetName }, sc, count, snapshot, 'agent')
           : queueScene(s, sc, count, snapshot, undefined, 'agent');
-      return Promise.resolve(pending).then(() =>
-        taskQueueService
-          .agentTasks()
-          .filter((t) => !before.has(t.id) && t.params.scene === sc)
-          .reduce((n, t) => n + t.total, 0),
-      );
+      return Promise.resolve(pending).then(() => job.images - before);
     },
-    batch: (run) => taskQueueService.withProgressBatch(run),
+    batch: (run) => job.batch(snapshot, run),
+    get jobId() { return job.jobId; },
   };
 }
 

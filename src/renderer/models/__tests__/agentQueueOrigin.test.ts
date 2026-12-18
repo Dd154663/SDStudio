@@ -61,6 +61,8 @@ import * as taskQueueModule from '../TaskQueueService';
 import { queueScene } from '../sceneQueueActions';
 import { workFlowService } from '..';
 import type { BoostPlannerLike } from '../boostPlanner';
+import { AgentGenerationJob } from '../agentGenerationJob';
+import { getAgentJob, waitAgentJob } from '../agentJobsApp';
 
 function makeHandler(): TaskHandler {
   return {
@@ -111,6 +113,41 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+});
+
+test('같은 씬의 사람 예약과 다른 작업을 섞어도 저장 결과와 제거된 장수를 작업별로 구분한다', async () => {
+  const handler = makeHandler();
+  handler.handleTask = async task => {
+    task.params.onComplete?.('outs/project/a/saved.png');
+    return true;
+  };
+  const service = new TaskQueueService([handler]);
+  const reserve = async (scene: any, count: number) => {
+    const item = param(sessionP, scene, 'agent');
+    const job = new AgentGenerationJob(service);
+    await job.batch(item.generationSnapshot, () => service.addTask(item, count));
+    return job.jobId!;
+  };
+  try {
+    await service.addTask(param(sessionP, sceneA), 1);
+    const id = await reserve(sceneA, 1);
+    const removed = await reserve(sceneB, 2);
+    service.removeTasksFromScene(sceneB);
+    expect(getAgentJob(removed)?.status).toBe('cancelled');
+    expect(getAgentJob(removed)?.generation?.().cancelled).toBe(2);
+    expect(getAgentJob(id)?.generation?.().phase).toBe('queued');
+    const stopped = new Promise<void>(resolve => service.addEventListener('stop', () => resolve(), { once: true }));
+    service.startByAgent({ scope: 'free', limit: 1 });
+    await stopped;
+    expect(getAgentJob(id)?.generation?.()).toMatchObject({ phase: 'paused', pauseReason: 'limit', remaining: 1 });
+    service.startByAgent({ scope: 'free', limit: 10 });
+    const { record } = await waitAgentJob(id, 2000);
+    expect(record?.status).toBe('done');
+    expect(record?.generation?.(0).files).toEqual([{ scene: 'a', type: 'scene', name: 'saved.png' }]);
+  } finally {
+    service.stop();
+    cleanup(service);
+  }
 });
 
 describe('출처 칸', () => {
