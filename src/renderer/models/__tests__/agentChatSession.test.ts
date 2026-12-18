@@ -255,17 +255,17 @@ describe('AgentChatSession', () => {
   });
 
   it('새 대화는 줄·기록·사용량을 지우고, 도는 중이면 멈춘다', async () => {
-    let seen: AbortSignal | undefined;
+    let started!: (signal: AbortSignal) => void;
+    const running = new Promise<AbortSignal>(resolve => { started = resolve; });
     let release: (r: ChatTurnResult) => void = () => {};
     const { session } = make((opts) => {
-      seen = opts.signal;
+      started(opts.signal);
       return new Promise<ChatTurnResult>((resolve) => (release = resolve));
     });
     const turn = session.send('x');
-    await Promise.resolve();
-    await Promise.resolve();
+    const seen = await running;
     session.reset();
-    expect(seen?.aborted).toBe(true);
+    expect(seen.aborted).toBe(true);
     expect(session.running).toBe(false);
     release({ status: 'aborted', text: '', usage: USAGE, modelCalls: 1 });
     await turn;

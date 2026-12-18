@@ -20,6 +20,7 @@ import {
 } from './providers';
 import { ChatAbortedError, RetryInfo, SleepFn, TransportError, withRetry } from './retry';
 import { createTurnStreamParser } from './streamParse';
+import { agentChatTextMark } from './systemPrompt';
 
 export const DEFAULT_MAX_MODEL_CALLS = 20;
 
@@ -66,6 +67,7 @@ export interface RunChatTurnOptions {
   runTool: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<AgentToolResult>;
   signal: AbortSignal;
   maxModelCalls?: number;
+  automationCheck?: () => Promise<string>;
   timeoutMs?: number;
   onEvent?: (event: ChatTurnEvent) => void;
   /** 테스트용 주입 */
@@ -167,6 +169,10 @@ async function sendOnce(
 export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnResult> {
   const { provider, messages, signal } = opts;
   const maxCalls = Math.max(1, opts.maxModelCalls ?? DEFAULT_MAX_MODEL_CALLS);
+  const seen = new Set<string>();
+  let progress = false;
+  let failures = 0;
+  let pause = '';
   const usage: TurnUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
   let modelCalls = 0;
   let text = '';
@@ -201,7 +207,16 @@ export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnRes
   try {
     for (;;) {
       if (signal.aborted) return finish('aborted');
-      if (modelCalls >= maxCalls) return finish('limit');
+      if (opts.automationCheck) {
+        pause ||= await opts.automationCheck();
+        if (signal.aborted) return finish('aborted');
+        if (pause) return finish('stopped', pause);
+        if (modelCalls && modelCalls % maxCalls === 0) {
+          if (!progress) return finish('stopped', '같은 작업을 반복해 자동 진행을 멈췄습니다.');
+          if (modelCalls >= maxCalls * 10) return finish('limit');
+          progress = false;
+        }
+      } else if (modelCalls >= maxCalls) return finish('limit');
       modelCalls += 1;
       emit({ type: 'model_call', index: modelCalls });
       const { headers, body } = buildTurnRequest(provider, {
@@ -264,6 +279,18 @@ export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnRes
         }
         pending!.done.push({ call, result });
         emit({ type: 'tool_result', id: call.id, name: call.name, isError: !!result.isError, result });
+        if (opts.automationCheck) {
+          failures = result.isError ? failures + 1 : 0;
+          if (failures >= 3) {
+            pause = '도구 실행이 세 번 연속 실패해 자동 진행을 멈췄습니다. 마지막 도구 결과를 확인하세요.';
+            break;
+          }
+          if (!result.isError) {
+            const key = agentChatTextMark(call.name + JSON.stringify(call.args));
+            if (!seen.has(key) || call.name === 'automation_next') progress = true;
+            seen.add(key);
+          }
+        }
       }
       flushPending('not executed.');
     }

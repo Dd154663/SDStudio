@@ -3,7 +3,10 @@
 // 올리면 에이전트의 확인 창이 늘 「다른 창이 떠 있음」으로 막힌다.
 
 import { makeAutoObservable, runInAction } from 'mobx';
-import { backend, backgroundKeepAliveService, isMobile } from '..';
+import { backend, backgroundKeepAliveService, isMobile, taskQueueService } from '..';
+import { agentJobsPort } from '../agentJobsApp';
+import { AUTOMATION_NOTE, createAutomation, withAutomationTools } from './automation';
+import { watchAutomation } from './automationEvents';
 import { appState } from '../AppService';
 import { onAgentApplied } from '../agentActivityApp';
 import { readChatAttachmentForAgent } from '../agentImageAttachApp';
@@ -66,6 +69,40 @@ export const agentChatSession = new AgentChatSession({
     return runner(name, args, signal);
   },
   tools: () => inAppToolDefs(),
+  async automation(signal, progress) {
+    const settings = await backend.agentSettings();
+    const id = settings?.automationId;
+    if (!id || signal.aborted) return;
+    const active = async () => (await backend.agentSettings())?.automationId === id;
+    const turn = createAutomation({
+      signal, progress, active, run: this.runTool, jobs: agentJobsPort,
+      generationIssue: () => {
+        const state = taskQueueService.agentRunState(id);
+        if (state.running && state.automationId !== id) return '다른 생성이 진행 중입니다.';
+        if (settings.automationLimit && state.used >= settings.automationLimit) return '자동화 생성 한도를 모두 사용했습니다.';
+        return undefined;
+      },
+      project: () => appState.curSession, projectName: () => appState.curSession?.name,
+    });
+    const onStop = () => {
+      if (taskQueueService.pendingImageCount()) turn.blockGeneration();
+    };
+    let watching = true;
+    const unwatch = watchAutomation(() => {
+      void active().catch(() => false).then(ok => {
+        if (!ok && !signal.aborted && watching) agentChatSession.stop();
+      });
+    });
+    taskQueueService.addEventListener('stop', onStop);
+    return {
+      ...turn, note: AUTOMATION_NOTE, tools: withAutomationTools,
+      dispose() {
+        watching = false;
+        unwatch();
+        taskQueueService.removeEventListener('stop', onStop);
+      },
+    };
+  },
   // 지시문(추가 지시·고친 안내문)은 턴마다 지금 설정을 읽는다 — 읽지 못하면 기본 안내문
   system: async () => {
     let state: AgentChatState | null = null;

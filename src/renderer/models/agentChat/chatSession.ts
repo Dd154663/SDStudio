@@ -199,6 +199,13 @@ export interface AgentChatUndoDeps extends TurnUndoDeps {
 }
 
 export interface AgentChatSessionDeps {
+  automation?: (signal: AbortSignal, progress: (text: string) => void) => Promise<{
+    tools: (tools: ToolDef[]) => ToolDef[];
+    note: string;
+    check: () => Promise<string>;
+    runTool: AgentChatSessionDeps['runTool'];
+    dispose: () => void;
+  } | undefined>;
   /** 지금 쓰는 프로필(없으면 null) */
   activeProfile: () => Promise<AgentChatProfile | null>;
   /** onChunk = 스트리밍 조각(받은 글 그대로) */
@@ -1083,10 +1090,11 @@ export class AgentChatSession {
     let longHit = 0;
     // 이 대화가 부른 도구가 도는 동안의 일만 센다(같은 때 MCP 접속점으로 들어온 다른 에이전트의 편집을 섞지 않게)
     let toolDepth = 0;
+    let automation: Awaited<ReturnType<NonNullable<AgentChatSessionDeps['automation']>>>;
     const runTool: AgentChatSessionDeps['runTool'] = async (name, args, signal) => {
       toolDepth += 1;
       try {
-        return await this.deps.runTool(name, args, signal);
+        return await (automation?.runTool ?? this.deps.runTool)(name, args, signal);
       } finally {
         toolDepth -= 1;
       }
@@ -1160,8 +1168,13 @@ export class AgentChatSession {
         this.cost.cacheWrite += c.cacheWrite;
         this.cost.output += c.output;
       };
-      const tools = this.deps.tools();
-      const system = await this.deps.system();
+      if (this.deps.automation) {
+        automation = await this.deps.automation(abort.signal, text => {
+          if (live()) runInAction(() => { this.progress = text; });
+        });
+      }
+      const tools = automation ? automation.tools(this.deps.tools()) : this.deps.tools();
+      const system = (await this.deps.system()) + (automation ? '\n\n' + automation.note : '');
       if (!live()) return;
       const mark = agentChatPromptMark(system, tools);
       let persist: number[] = [];
@@ -1249,6 +1262,7 @@ export class AgentChatSession {
         transport: this.deps.transport,
         cancelTransport: this.deps.cancelTransport,
         runTool,
+        automationCheck: automation?.check,
         signal: abort.signal,
         onEvent: (e) => {
           if (!live()) return;
@@ -1274,6 +1288,7 @@ export class AgentChatSession {
         this.resume = 'retry';
       });
     } finally {
+      automation?.dispose();
       unsubscribe?.();
       if (live()) runInAction(() => {
         this.running = false;
@@ -1418,6 +1433,10 @@ export class AgentChatSession {
         this.resume = 'continue';
         break;
       case 'stopped':
+        if (result.error) {
+          this.push({ kind: 'notice', tone: 'error', text: result.error });
+          break;
+        }
         this.push({
           kind: 'notice',
           tone: 'error',

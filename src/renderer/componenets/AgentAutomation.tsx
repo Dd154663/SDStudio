@@ -6,19 +6,8 @@ import {
 import { backend, taskQueueService } from '../models';
 import { appState } from '../models/AppService';
 import { BOOST_SCOPE_LABEL } from '../models/boostMode';
+import { notifyAutomation, watchAutomation } from '../models/agentChat/automationEvents';
 import { SettingField, SettingGroup } from './SettingControls';
-
-// 다른 창에는 변경 사실만 전달한다. 권한과 한도는 항상 앱이 관리하는 설정에서 다시 읽는다.
-const changed = 'sdstudio-agent-automation';
-export function watchAutomation(refresh: () => void) {
-  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(changed) : null;
-  channel?.addEventListener('message', refresh);
-  window.addEventListener(changed, refresh);
-  return () => {
-    channel?.close();
-    window.removeEventListener(changed, refresh);
-  };
-}
 
 export function useAgentSettings(settingsGate = true) {
   const [settings, setSettings] = useState<AgentSettings | null>(null);
@@ -48,12 +37,7 @@ function useAutomationSwitch() {
         ? { automationEnabled: true, automationScope: start.scope, automationLimit: start.limit }
         : { automationEnabled: false });
       if (!saved) throw new Error();
-      window.dispatchEvent(new Event(changed));
-      if (typeof BroadcastChannel === 'function') {
-        const channel = new BroadcastChannel(changed);
-        channel.postMessage(null);
-        channel.close();
-      }
+      notifyAutomation();
     } catch {
       appState.pushMessage('자동화 모드를 바꾸지 못했습니다. 현재 상태를 확인해 주세요.', 'error');
     } finally {
@@ -87,6 +71,7 @@ export function AgentAutomationSettings({ settings, disabled, warning }: {
     <SettingGroup title="자동화 모드">
       <SettingField className="min-w-0 space-y-2 text-default">
         <p className="text-sm">앱 안 대화와 연결된 모든 에이전트에 권한 무시를 적용하고 생성 시작을 허용합니다.</p>
+        <p className="text-sm text-body">앱 안에서 새로 보낸 요청은 작업을 기다렸다가 자동으로 이어갑니다. 대화의 중지 버튼으로 자동 진행만 멈출 수 있습니다.</p>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-0 flex-col gap-1 text-sm">
             생성 한도 (장)

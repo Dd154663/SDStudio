@@ -214,6 +214,7 @@ async function runStart(ctx: Ctx): Promise<AgentToolResult> {
   if (gen.automationId && !(await port.automationActive?.(gen.automationId))) {
     return fail('자동화 모드가 바뀌어 생성을 시작하지 않았습니다.');
   }
+  if (ctx.signal?.aborted) return fail('요청이 취소되어 생성을 시작하지 않았습니다.');
   const r = port.start({ scope, limit, ...(gen.automationId ? { automationId: gen.automationId } : {}) });
   if (!r.ok) {
     const st = port.state(gen.automationId);

@@ -6,7 +6,7 @@
 // 답 아래의 「이 답변의 편집 N건 되돌리기」는 앱의 보통 되돌리기를 N번 부른다(조건·실행은 models/agentChat/turnUndo).
 // 입력 칸 아래 한 줄은 이 대화의 사용량과 「예상」 비용이다(제공자가 돌려준 토큰 수 × 가격표 — 실제 청구와 다를 수 있다).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { watchAutomation } from './AgentAutomation';
+import { watchAutomation } from '../models/agentChat/automationEvents';
 import { observer } from 'mobx-react-lite';
 import {
   FaArrowUp,

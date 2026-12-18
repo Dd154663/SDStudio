@@ -2,10 +2,46 @@
 // 그리고 끝난 뒤 대화 기록이 제공자 형식으로 정합한지(도구 호출마다 결과가 있음).
 import type { AgentChatProviderKind, AgentChatRequest, AgentChatResponse } from '../../../shared/agentChat';
 import { runChatTurn } from '../agentChat/turnLoop';
+import { createAutomation } from '../agentChat/automation';
+import { agentJobsPort, startAgentJob } from '../agentJobsApp';
 import type { ChatTurnEvent, RunChatTurnOptions } from '../agentChat/turnLoop';
 import type { AgentToolResult } from '../agent/agentEndpoint';
 
 type Call = { id: string; name: string; input?: unknown };
+
+test('자동화 대기는 완료와 타이머가 겹쳐도 한 번만 재개하고 취소 뒤에는 호출하지 않는다', async () => {
+  jest.useFakeTimers();
+  try {
+    for (const cancel of [false, true]) {
+      const entry = startAgentJob('test');
+      if (!entry.ok) throw Error();
+      const { job } = entry;
+      const abort = new AbortController();
+      let ready!: () => void;
+      const sleeping = new Promise<void>(resolve => { ready = resolve; });
+      const turn = createAutomation({
+        signal: abort.signal, active: async () => true, progress: ready, jobs: agentJobsPort,
+        project: () => 'p', projectName: () => 'p', generationIssue: () => undefined,
+        run: async () => okResult(agentJobsPort.get(job.jobId)!.status),
+      });
+      const { opts, requests, messages } = baseOpts('anthropic', [
+        { calls: [{ id: 'w', name: 'automation_wait', input: { jobId: job.jobId, seconds: 4800 } }] },
+        { text: '완료' },
+      ], { signal: abort.signal, runTool: turn.runTool, automationCheck: turn.check, maxModelCalls: 1 });
+      const running = runChatTurn(opts);
+      await sleeping;
+      jest.setSystemTime(Date.now() + 4800000);
+      expect(requests).toHaveLength(1);
+      if (cancel) abort.abort();
+      job.finish('done');
+      expect((await running).status).toBe(cancel ? 'aborted' : 'done');
+      expect(requests).toHaveLength(cancel ? 1 : 2);
+      assertConsistent('anthropic', messages);
+    }
+  } finally {
+    jest.useRealTimers();
+  }
+});
 type Step =
   | { text?: string; calls?: Call[]; stop?: string; usage?: [number, number] }
   | { http: number; body?: string; retryAfterMs?: number }

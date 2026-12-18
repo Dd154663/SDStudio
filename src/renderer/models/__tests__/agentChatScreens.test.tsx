@@ -81,6 +81,7 @@ beforeEach(() => {
   for (const k of Object.keys(mockBackend)) delete mockBackend[k];
   // 대화 저장은 기본 「기능 없음」 — 저장을 보는 테스트만 바꿔 끼운다
   mockBackend.agentChatConversationList = jest.fn(async () => null);
+  mockBackend.agentSettings = jest.fn(async () => null);
   mockBackend.agentChatConversationLoad = jest.fn(async () => null);
   mockBackend.agentChatConversationSave = jest.fn(async () => ({ ok: false, reason: 'unavailable', message: '' }));
   mockBackend.agentChatConversationDelete = jest.fn(async () => null);
@@ -476,9 +477,8 @@ describe('임시 대화 창', () => {
     expect(JSON.parse(req.body).stream).toBe(true);
     expect('thinking' in JSON.parse(req.body)).toBe(false);
     expect(req.headers).toEqual({ 'anthropic-version': '2023-06-01' });
-    const kinds = Array.from(container.querySelectorAll('[data-agent-chat-entry]')).map((e) => e.getAttribute('data-agent-chat-entry'));
-    expect(kinds).toEqual(['user', 'assistant']);
-    expect(container.textContent).toContain('안녕하세요.');
+    expect(q('[data-agent-chat-entry="user"]')?.textContent).toContain('안녕');
+    expect(q('[data-agent-chat-entry="assistant"]')?.textContent).toContain('안녕하세요.');
     expect(q('[data-agent-chat-thinking]')).toBeNull();
     expect((q('[data-agent-chat-input]') as HTMLTextAreaElement).value).toBe('');
   });

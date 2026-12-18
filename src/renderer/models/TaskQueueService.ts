@@ -1182,6 +1182,7 @@ export class TaskQueueService extends EventTarget {
   /** used = 앱을 켠 동안 에이전트가 시작한 실행에서 성공한 장의 누적. running/byAgent = 지금 실행. */
   agentRunState(automationId?: number): {
     running: boolean;
+    automationId?: number;
     byAgent: boolean;
     used: number;
     scope?: AgentRunScope;
@@ -1191,6 +1192,7 @@ export class TaskQueueService extends EventTarget {
     return {
       running: this.isRunning(),
       byAgent: !!agent,
+      ...(agent?.automationId ? { automationId: agent.automationId } : {}),
       used: this.agentUsage(agent ? agent.automationId : automationId),
       ...(agent ? { scope: agent.scope, limit: agent.limit } : {}),
     };
