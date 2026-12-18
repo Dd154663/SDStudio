@@ -62,6 +62,7 @@ import { confirmPresetDelete } from '../models/presetDeleteConfirm';
 import { deletePresetsRecorded } from '../models/presetTrashUndo';
 import { PresetTrashButton } from './PresetTrashView';
 import { observer } from 'mobx-react-lite';
+import { PromptDelegateButton } from './AgentDelegateFlow';
 import {
   WFAbstractVar,
   WFIElement,
@@ -990,7 +991,7 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
   const [bulkOpen, setBulkOpen] = useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const presets = curSession.presets.get(workflowType)!;
-  const { preset } = useContext(WFElementContext)!;
+  const { preset, modelVersion } = useContext(WFElementContext)!;
   useEffect(() => {
     if (!isOpen) return;
     const close = (e: PointerEvent) => {
@@ -1121,6 +1122,9 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
             data-preset-select-chevron=""
           />
         </button>
+      )}
+      {workflowType === 'SDImageGen' && isProjectPreset(curSession, preset) && (
+        <PromptDelegateButton owner={preset} lockNegative={!!naiFixedSettings(modelVersion)} />
       )}
       <Tooltip content="새 사전 세팅">
       <button
@@ -2494,6 +2498,9 @@ const CharacterPromptEditor = observer(
                   {/* 묶음 2(2026-11-10): 왼쪽은 줄 수 있게(min-w-0·이름 말줄임) — 오른쪽 해제 글자 판정은 최소 5rem 으로 센다(data-pb-flex). */}
                   <div data-pb-flex="" className="flex items-center gap-2 gray-label min-w-[5rem]">
                     <div className="flex-none w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: charColors[i % charColors.length] }}>{i + 1}</div>
+                    {!locked && input.fieldType === 'preset' && (type === 'SDImageGen' || workFlowService.getDef(type)?.i2i) && (
+                      <PromptDelegateButton owner={preset} character={{ id: character.id, number: i + 1 }} />
+                    )}
                     {locked ? (
                       <span className="flex min-w-0 items-center gap-1 text-green-700 dark:text-green-400">
                         <FaLock size={11} className="flex-none" />
@@ -2844,7 +2851,12 @@ const WFRInline = observer(({ element }: WFElementProps) => {
               : undefined
           }
           // 호출부가 넘긴 머리 줄 오른쪽 끝 요소(단일 I2I·인페인트 「조합 모드 켜기」) — 없으면 그대로
-          headerEnd={fieldHeaderEnds?.[input.field]?.() ?? undefined}
+          headerEnd={input.field === 'prompt' && fieldHeaderEnds?.prompt ? (
+            <>
+              <PromptDelegateButton owner={preset} layout="single" lockNegative={!!fixedSettings} />
+              {fieldHeaderEnds.prompt()}
+            </>
+          ) : fieldHeaderEnds?.[input.field]?.() ?? undefined}
         >
           <PromptEditTextArea
             key={key}

@@ -1,10 +1,9 @@
 // 기능 안의 「AI에게 맡기기」 — 화면과 실행기가 함께 쓰는 형식.
 //
-// 맡기기 = 보이는 대화와 따로 도는 짧은 턴 하나. 대상(지금은 씬 하나)과 지시 글을 받아, 그 대상만 고칠 수 있는 도구 몇 개로 돌린다.
-// 대상의 종류는 늘릴 수 있게 kind 로 가른다(뒤에 올 후보: 프롬프트 조각, 스타일 프리셋의 프롬프트, 캐릭터 프리셋).
+import type { FieldTarget } from './fieldJob';
 
 /** 맡기는 대상. sceneType 은 도구의 type 값과 같다('scene' = 생성 씬, 'inpaint' = 변형 씬). */
-export type DelegateTarget = { kind: 'scene'; sceneType: 'scene' | 'inpaint'; name: string };
+export type DelegateTarget = FieldTarget | { kind: 'scene'; sceneType: 'scene' | 'inpaint'; name: string };
 
 /** 바뀐 자리 하나(결과 창의 전후 글) */
 export interface DelegateChange {

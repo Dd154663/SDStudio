@@ -85,7 +85,7 @@ function sceneContextCalls(target: SceneDelegateTarget): DelegateContextCall[] {
   return calls;
 }
 
-const STYLE_LINES: Readonly<Record<PromptStyleMode, string>> = {
+export const STYLE_LINES: Readonly<Record<PromptStyleMode, string>> = {
   natural: 'natural: free sentences are fine; text is not checked against the tag dictionary.',
   guided:
     'guided: write mainly Danbooru-style tags. Words not in the tag dictionary and aliases are reported but allowed; use tag_search when unsure.',

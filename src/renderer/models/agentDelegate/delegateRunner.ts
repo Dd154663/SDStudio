@@ -23,6 +23,8 @@ import type { ChatTurnResult } from '../agentChat/turnLoop';
 import { runTurnUndo, uniqueTurnUndoRefs } from '../agentChat/turnUndo';
 import type { TurnUndoDeps, TurnUndoRef } from '../agentChat/turnUndo';
 import type { DelegateChangeItem, DelegateJobDef } from './jobDef';
+import { FIELD_JOB, fieldChanges, fieldTool, STALE } from './fieldJob';
+import type { FieldTarget } from './fieldJob';
 import { SCENE_JOB } from './sceneJob';
 import type { DelegateAvailability, DelegateChange, DelegateResult, DelegateTarget } from './types';
 
@@ -64,6 +66,7 @@ export const DELEGATE_TEXT = {
 /** 대상의 종류 → 일의 정의 */
 const JOBS: Readonly<Record<DelegateTarget['kind'], DelegateJobDef<any>>> = {
   scene: SCENE_JOB,
+  fields: FIELD_JOB,
 };
 
 export interface DelegateAppliedEvent {
@@ -80,7 +83,7 @@ export interface DelegateRunnerDeps {
   transport: (req: AgentChatRequest, onChunk?: (text: string) => void) => Promise<AgentChatResponse>;
   cancelTransport?: (requestId: string) => void | Promise<void>;
   /** 안쪽 실행기(대화와 같은 관문 — createInAppToolRunner) */
-  runTool: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<AgentToolResult>;
+  runTool: (name: string, args: Record<string, unknown>, signal: AbortSignal, field?: FieldTarget) => Promise<AgentToolResult>;
   /** 지금 플랫폼의 전체 도구 정의(여기서 그 일의 도구만 고른다) */
   toolDefs: () => ToolDef[];
   /** 보이는 대화가 턴을 돌고 있는가 */
@@ -206,6 +209,8 @@ export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
     const job = JOBS[target.kind];
     if (!job) return emptyResult('failed', DELEGATE_TEXT.unknownKind);
     const startSession = deps.curSession();
+    const field = target.kind === 'fields' ? target : undefined;
+    if (field && (field.session !== startSession || !field.current())) return emptyResult('failed', STALE);
     const abort = new AbortController();
     let stopReason: 'project' | 'chat' | null = null;
     const stoppedStatus = (): [DelegateResult['status'], string] => {
@@ -260,6 +265,10 @@ export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
     const execute = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<AgentToolResult> => {
       toolDepth += 1;
       try {
+        if (field && job.writeTools.includes(name)) {
+          const request = field.request(args as Record<string, string>);
+          return await deps.runTool(request.name, request.args, signal, field);
+        }
         return await deps.runTool(name, args, signal);
       } finally {
         toolDepth -= 1;
@@ -277,6 +286,7 @@ export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
         );
       }
       if (isWrite) {
+        if (field && (applied || previews || toolDepth)) return errorResult('Only one edit is allowed.');
         const refusal = job.checkWrite(name, args, target);
         if (refusal) {
           refusals = refusals.concat([refusal.human]);
@@ -291,12 +301,13 @@ export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
       }
       const sc = (result.structuredContent ?? {}) as Record<string, unknown>;
       notes.add(sc.styleCheck);
+      const changes = (done: boolean) => field ? fieldChanges(field, args as Record<string, string>) : job.changesOf(name, result, done);
       if (sc.preview === true) {
         previews += 1;
-        items.push(...job.changesOf(name, result, false));
+        items.push(...changes(false));
       } else if (Number(sc.changedCount) > 0) {
         applied += 1;
-        items.push(...job.changesOf(name, result, true));
+        items.push(...changes(true));
       }
       return result;
     };
@@ -367,6 +378,7 @@ export function createDelegateRunner(deps: DelegateRunnerDeps): DelegateRunner {
       const messages: unknown[] = [userTextMessage(profile.provider, job.firstMessage(target, instruction, context))];
       const allowed = job.readTools.concat(job.writeTools);
       const tools = deps.toolDefs().filter((t) => allowed.includes(t.name));
+      if (field) tools.push(fieldTool(field));
 
       let usageSeen = false;
       const turn: ChatTurnResult = await (deps.runTurn ?? runChatTurn)({

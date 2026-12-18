@@ -11,12 +11,44 @@ import { undoService } from '../undoService';
 import { agentChatSession } from '../agentChat/chatApp';
 import { createInAppToolRunner, inAppToolDefs } from '../agentChat/toolRunner';
 import type { InAppToolRunner } from '../agentChat/toolRunner';
+import { agentRuntimeDeps } from '../agent/agentRuntime';
+import type { AgentSceneRef } from '../agent/agentActions';
+import type { FieldTarget } from './fieldJob';
 import { createDelegateRunner } from './delegateRunner';
 import type { DelegateRunner } from './delegateRunner';
 import type { AgentDelegateApi, DelegateAvailability, DelegateResult, DelegateTarget } from './types';
 
 let toolRunner: InAppToolRunner | null = null;
 let runner: DelegateRunner | null = null;
+
+// 이 호출만 편집 창과 입력을 인계한다. 다른 도구와 대화의 권한 모드는 건드리지 않는다.
+function fieldDeps(field: FieldTarget, signal: AbortSignal) {
+  const deps = agentRuntimeDeps();
+  const writer = deps.writer;
+  if (!writer) return deps;
+  const other = (s: AgentSceneRef) => s.type !== field.scene?.type || s.name !== field.scene?.name;
+  const active = () => !signal.aborted && appState.curSession === field.session && !agentChatSession.running && field.current();
+  return {
+    ...deps,
+    getSession: () => active() ? deps.getSession() : undefined,
+    writer: {
+      ...writer,
+      readiness: async () => {
+        const ready = await writer.readiness();
+        return { ...ready, editingScenes: ready.editingScenes.filter(other) };
+      },
+      editingScenesNow: () => writer.editingScenesNow().filter(other),
+      humanEditOwner: () => {
+        const owner = writer.humanEditOwner();
+        if (owner.kind === 'workflow' || (owner.kind === 'scene' && !other(owner))) {
+          writer.settleHumanEdit?.();
+          return { kind: 'none' as const };
+        }
+        return owner;
+      },
+    },
+  };
+}
 
 function appRunner(): DelegateRunner {
   if (!runner) {
@@ -26,7 +58,8 @@ function appRunner(): DelegateRunner {
       transport: (req, onChunk) => backend.agentChatRequest(req, onChunk),
       cancelTransport: (requestId) => backend.agentChatCancel(requestId),
       // 대화와 같은 관문(handleAgentToolCall). 첨부 이미지는 없다(맡기기는 글만).
-      runTool: (name, args, signal) => {
+      runTool: (name, args, signal, field) => {
+        if (field) return createInAppToolRunner({ getDeps: () => fieldDeps(field, signal) })(name, args, signal);
         if (!toolRunner) toolRunner = createInAppToolRunner();
         return toolRunner(name, args, signal);
       },

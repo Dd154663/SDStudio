@@ -140,6 +140,7 @@ import {
 import { SCENE_RETENTION_DAYS } from '../models/TrashService';
 import { promptCustomResolution } from '../models/customResolutionPrompt';
 import { observer } from 'mobx-react-lite';
+import { PromptDelegateButton } from './AgentDelegateFlow';
 import {
   analyzePieceCharacterPrompts,
   buildComboCharacterPreviews,
@@ -1267,6 +1268,7 @@ const SceneCharacterPromptEditor = observer(({
               <CharacterNumberDot index={index} small />
               <div className="min-w-0">
                 <div className="font-medium text-default">씬 캐릭터 역할 {index + 1}</div>
+                <PromptDelegateButton owner={scene} character={{ id: character.id, number: index + 1 }} />
                 {mode === 'mix' && (
                   <div className="text-xs text-muted">{roleMixLine(index)}</div>
                 )}
@@ -1316,6 +1318,7 @@ const SceneCharacterPromptEditor = observer(({
             </span>
             <CharacterNumberDot index={index} small />
             <span className="font-medium text-default flex-none">역할 {index + 1}</span>
+            <PromptDelegateButton owner={scene} character={{ id: character.id, number: index + 1 }} />
             {roleToggle(character)}
             {mode === 'mix' && (
               <span className="text-xs text-muted">{roleMixLine(index)}</span>

@@ -92,6 +92,23 @@ test('계획 모드의 미리보기는 preview 로 끝나고 되돌릴 것이 �
   expect(result.changes).toEqual([expect.objectContaining({ before: '1girl', after: '1girl, eating cake' })]);
 });
 
+test('한 칸 맡기기는 다른 대상·허용하지 않은 네거티브를 섞은 호출을 통째로 거절한다', async () => {
+  const write = jest.fn(() => ({ name: 'preset_edit', args: {} }));
+  const { runner } = setup(() => ok({ preview: true }), scriptedTurn([
+    { name: 'preset_edit', args: { name: 'other' } },
+    { name: 'edit_prompt', args: { prompt: 'a', uc: 'b' } },
+    { name: 'edit_prompt', args: { prompt: 'c' } },
+  ], []));
+  const result = await runner.run({
+    kind: 'fields', session: SESSION, name: 'A', guide: '',
+    fields: [{ key: 'prompt', label: '본문', before: 'old' }, { key: 'uc', label: '네거티브', before: '', negative: true }],
+    current: () => true, refresh: () => undefined, request: write,
+  }, 'change');
+  expect(write.mock.calls).toEqual([[{ prompt: 'c' }]]);
+  expect(result.status).toBe('preview');
+  expect(result.changes[0]).toMatchObject({ before: 'old', after: 'c' });
+});
+
 test('취소하면 던지지 않고 cancelled', async () => {
   const abort = new AbortController();
   const { runner } = setup(

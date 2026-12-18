@@ -283,6 +283,7 @@ export class KeyboardShortcutService {
   }
 
   handleKeyDown = (e: KeyboardEvent) => {
+    if (document.querySelector('[data-delegate-panel]')) return;
     const normalized = KeyboardShortcutService.normalizeKey(e);
     if (!normalized) return;
 

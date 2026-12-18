@@ -10,6 +10,9 @@ import { observer } from 'mobx-react-lite';
 import { appState } from '../models/AppService';
 import { isMobile } from '../models';
 import { isImeComposing } from '../models/escapeGate';
+import { flushSceneFieldEdit } from '../models/sceneFieldUndo';
+import { promptTarget, PromptSelection } from '../models/agentDelegate/promptTarget';
+import { FieldTarget, STALE } from '../models/agentDelegate/fieldJob';
 import { agentDelegate } from '../models/agentDelegate/delegateApp';
 import type { DelegateResult, DelegateTarget } from '../models/agentDelegate/types';
 import ModalOverlay, { DIALOG_PRIMARY_BTN, DIALOG_SECONDARY_BTN } from './ModalOverlay';
@@ -25,7 +28,7 @@ export const AGENT_DELEGATE_TEXT = {
   cancelling: '취소하는 중입니다',
   unavailable: '지금은 맡길 수 없습니다.',
   status: {
-    applied: '씬을 고쳤습니다.',
+    applied: '수정했습니다.',
     preview: '권한 모드가 「계획」이라 고치지 않고 미리 보여 드립니다.',
     'no-change': '바뀐 것이 없습니다.',
     failed: '맡기지 못했습니다.',
@@ -61,7 +64,32 @@ function setPhase(next: Phase | null) {
   runInAction(() => state.set(next));
 }
 
-/** 씬 우클릭 메뉴에서 부른다. 지금 맡길 수 없으면 까닭을 알림으로 보이고 끝낸다. */
+export const DelegateButton = observer(({ make }: { make: () => FieldTarget | undefined }) => {
+  if (!agentDelegate.supported) return null;
+  return (
+    <button type="button" className="round-button back-gray btn-sm flex-none"
+      title={AGENT_DELEGATE_TEXT.menu} aria-label={AGENT_DELEGATE_TEXT.menu}
+      onClick={e => {
+        e.stopPropagation();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        flushSceneFieldEdit();
+        const target = make();
+        if (target) void startAgentDelegate(target);
+        else appState.pushMessage(STALE, 'error');
+      }}>AI 맡기기</button>
+  );
+});
+
+export const PromptDelegateButton = (props: PromptSelection) =>
+  <DelegateButton make={() => promptTarget(props)} />;
+
+function retry(phase: Extract<Phase, { kind: 'result' }>) {
+  const prev = phase.target;
+  const target = prev.kind === 'fields' ? prev.refresh() : prev;
+  if (!target) return appState.pushMessage(STALE, 'error');
+  if (target.kind === 'fields' && prev.kind === 'fields') target.negative = prev.negative;
+  setPhase({ kind: 'input', target, instruction: phase.instruction });
+}
 export async function startAgentDelegate(target: DelegateTarget): Promise<void> {
   if (state.get()) return;
   const avail = await agentDelegate.availability();
@@ -133,6 +161,9 @@ const touch = isMobile ? ' min-h-[44px]' : '';
 
 const InputStep = ({ phase }: { phase: Extract<Phase, { kind: 'input' }> }) => {
   const [value, setValue] = useState(phase.instruction);
+  const field = phase.target.kind === 'fields' ? phase.target : undefined;
+  const [negative, setNegative] = useState(!!field?.negative);
+  const send = () => submit(field ? { ...field, negative } : phase.target, value);
   const ref = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -144,7 +175,13 @@ const InputStep = ({ phase }: { phase: Extract<Phase, { kind: 'input' }> }) => {
   const ready = value.trim().length > 0;
   return (
     <div className="flex flex-col gap-3">
-      <div className="text-sm text-muted break-keep">{AGENT_DELEGATE_TEXT.guide}</div>
+      <div className="text-sm text-muted break-keep">{field?.guide ?? AGENT_DELEGATE_TEXT.guide}</div>
+      {field?.fields.some(f => f.negative) && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={negative} onChange={e => setNegative(e.target.checked)} />
+          네거티브 수정도 허용
+        </label>
+      )}
       <textarea
         ref={ref}
         value={value}
@@ -153,18 +190,18 @@ const InputStep = ({ phase }: { phase: Extract<Phase, { kind: 'input' }> }) => {
           // Enter 는 줄바꿈, Ctrl(⌘)+Enter 로 맡긴다(PC)
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !isImeComposing(e.nativeEvent)) {
             e.preventDefault();
-            if (ready) void submit(phase.target, value);
+            if (ready) void send();
           }
         }}
         className="gray-input resize-none w-full"
         rows={5}
-        placeholder={AGENT_DELEGATE_TEXT.placeholder}
+        placeholder={field ? '어떻게 바꾸면 될까요?' : AGENT_DELEGATE_TEXT.placeholder}
       />
       <div className="flex justify-end gap-2">
         <button
           className={DIALOG_PRIMARY_BTN + touch + ' disabled:opacity-50 disabled:cursor-not-allowed'}
           disabled={!ready}
-          onClick={() => void submit(phase.target, value)}
+          onClick={() => void send()}
         >
           {AGENT_DELEGATE_TEXT.submit}
         </button>
@@ -272,7 +309,7 @@ const ResultFooter = ({ phase }: { phase: Extract<Phase, { kind: 'result' }> }) 
       )}
       <button
         className={DIALOG_SECONDARY_BTN + touch}
-        onClick={() => setPhase({ kind: 'input', target: phase.target, instruction: phase.instruction })}
+        onClick={() => retry(phase)}
       >
         {AGENT_DELEGATE_TEXT.retry}
       </button>
@@ -286,6 +323,18 @@ const ResultFooter = ({ phase }: { phase: Extract<Phase, { kind: 'result' }> }) 
 /** 앱에 하나 둔다(AppContextMenu 안). 맡기기 창이 열려 있을 때만 그린다. */
 export const AgentDelegateHost = observer(() => {
   const phase = state.get();
+  const open = !!phase;
+  useEffect(() => {
+    if (!open) return;
+    // Tab으로 뒤쪽 편집 창에 들어가지 않게 한다. 승인 창은 별도로 입력을 받는다.
+    const contain = (event: FocusEvent) => {
+      if (appState.dialogs.length || !(event.target instanceof HTMLElement)) return;
+      const panel = document.querySelector<HTMLElement>('[data-delegate-panel]')?.closest<HTMLElement>('[data-modal-size]');
+      if (panel && !panel.contains(event.target)) panel.querySelector<HTMLElement>('textarea,button')?.focus();
+    };
+    document.addEventListener('focusin', contain);
+    return () => document.removeEventListener('focusin', contain);
+  }, [open]);
   if (!phase) return null;
   // 뒤로 가기·Esc·바깥 누름·✕ 하나로: 지시와 결과는 닫기, 쓰는 중은 취소(취소 중에는 끝날 때까지 기다림).
   // 쓰는 중에는 바깥 누름만 무시한다(실수로 닿아 요청을 버리지 않게).
@@ -296,12 +345,14 @@ export const AgentDelegateHost = observer(() => {
   return (
     <ModalOverlay
       isOpen={true}
+      zIndex="var(--z-modal-top)"
       onClose={onClose}
       title={AGENT_DELEGATE_TEXT.title(phase.target.name)}
       size={phase.kind === 'result' ? 'm' : 's'}
       backdropClose={phase.kind !== 'running'}
       footer={phase.kind === 'result' ? <ResultFooter phase={phase} /> : undefined}
     >
+      <span data-delegate-panel="" hidden />
       {phase.kind === 'input' && <InputStep key={seq} phase={phase} />}
       {phase.kind === 'running' && <RunningStep phase={phase} />}
       {phase.kind === 'result' && <ResultStep phase={phase} />}

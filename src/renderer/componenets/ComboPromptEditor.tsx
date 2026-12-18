@@ -9,6 +9,7 @@
 // frontPrompt·backPrompt·uc. 글자 칸은 InPaintEditor 의 setPromptRow·setMiddlePrompt(되돌리기 기록 포함)를 그대로 쓴다.
 import { ReactNode, useState } from 'react';
 import { observer } from 'mobx-react-lite';
+import { PromptDelegateButton } from './AgentDelegateFlow';
 import { appState } from '../models/AppService';
 import {
   COMBO_EDITOR_TEXT,
@@ -145,8 +146,11 @@ export const ComboPromptEditor = observer(
       [COMBO_SLOT_IDS.frontBack]: () =>
         appState.legacySceneEditor ? (
           <>
-            {frontBackRows().map((row) => (
-              <EditorField key={row.label} label={row.label} full>
+            {frontBackRows().map((row, index) => (
+              <EditorField key={row.label} label={row.label} full
+                headerEnd={index === 0 && owner ? (
+                  <PromptDelegateButton owner={owner} layout={snapshot ? 'snapshot' : undefined} lockNegative={v5mLocked} />
+                ) : undefined}>
                 <PromptEditTextArea value={row.value} disabled={false} onChange={row.onChange} />
               </EditorField>
             ))}
