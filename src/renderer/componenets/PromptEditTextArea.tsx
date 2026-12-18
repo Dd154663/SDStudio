@@ -1704,21 +1704,20 @@ const PromptEditTextArea = observer(
       const box = iconBoxRef.current;
       if (!root || !box || iconHosted) return undefined;
       const measure = () => {
-        const hasDelegate = box.querySelector('[data-prompt-delegate]');
-        if (hasDelegate && (isMobile || !iconStack)) {
-          root.style.setProperty('--prompt-tools-width', (box.offsetWidth + 4) + 'px');
-        } else root.style.removeProperty('--prompt-tools-width');
-        if (isMobile) return;
-        const expand = box.querySelector(
-          '[data-prompt-expand-toggle]',
-        ) as HTMLElement | null;
-        setIconStack(
-          fitsPromptIconStack(
+        // 항상 세로 배치의 본문 폭으로 판정한다. 가로 여백으로 늘어난 줄 수를
+        // 다시 판정에 쓰면 자동 높이 칸에서 두 배치가 서로를 계속 호출한다.
+        root.style.removeProperty('--prompt-tools-width');
+        if (!isMobile) {
+          const expand = box.querySelector<HTMLElement>('[data-prompt-expand-toggle]');
+          setIconStack(fitsPromptIconStack(
             root.clientHeight,
-            expand ? expand.offsetHeight : 0,
+            expand?.offsetHeight ?? 0,
             box.querySelectorAll('button').length,
-          ),
-        );
+          ));
+        }
+        if ((isMobile || !iconStack) && box.querySelector('[data-prompt-delegate]')) {
+          root.style.setProperty('--prompt-tools-width', (box.offsetWidth + 4) + 'px');
+        }
       };
       measure();
       if (typeof ResizeObserver === 'undefined') return undefined;
