@@ -456,7 +456,9 @@ export class AndroidAgentChat {
       await this.loadSettings();
       const next = applyAgentSettingsPatch(this.settingsValue, patch);
       if (!next) throw new Error(SETTINGS_INVALID);
-      await this.plugin.fileWriteText({ path: AGENT_SETTINGS_FILE, text: encodeAgentSettings(next) });
+      if (!this.settingsValue.automationId || next.automationId) {
+        await this.plugin.fileWriteText({ path: AGENT_SETTINGS_FILE, text: encodeAgentSettings(next) });
+      }
       this.settingsValue = next;
       return { ...this.settingsValue };
     };

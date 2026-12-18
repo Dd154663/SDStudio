@@ -9,7 +9,7 @@ jest.mock('../index', () => ({
 jest.mock('../agent/agentRuntime', () => ({ agentRuntimeDeps: () => ({}) }));
 
 import { AGENT_SERVER_INSTRUCTIONS } from '../../../main/agent/mcpProtocol';
-import { DEFAULT_AGENT_SETTINGS } from '../../../shared/agentSettings';
+import { DEFAULT_AGENT_SETTINGS, applyAgentSettingsPatch, decodeAgentSettings, encodeAgentSettings } from '../../../shared/agentSettings';
 import type { AgentSettings } from '../../../shared/agentSettings';
 import { handleAgentToolCall } from '../agent/agentBridge';
 import { createInAppToolRunner, inAppContextOf, inAppToolDefs } from '../agentChat/toolRunner';
@@ -27,6 +27,21 @@ const SETTINGS: AgentSettings = {
 };
 
 describe('createInAppToolRunner', () => {
+  test('자동화는 켜 둔 동안만 일반 권한과 생성 설정을 덮고, 중복 시작이나 파일로 되살릴 수 없다', () => {
+    const original: AgentSettings = { ...SETTINGS, permissionMode: 'plan', generationStart: false };
+    const start = { automationEnabled: true, automationScope: 'free', automationLimit: 3 };
+    const active = applyAgentSettingsPatch(original, start)!;
+    expect(inAppContextOf(active)).toMatchObject({
+      permissionMode: 'bypass',
+      generation: { start: true, scope: 'free', limit: 3, automationId: expect.any(Number) },
+    });
+    expect(applyAgentSettingsPatch(active, start)).toBeNull();
+    expect(applyAgentSettingsPatch(original, { automationId: 1 })).toBeNull();
+    const saved = decodeAgentSettings(encodeAgentSettings(active)).settings;
+    expect(inAppContextOf(saved)).toEqual(inAppContextOf(original));
+    expect(applyAgentSettingsPatch(active, { automationEnabled: false })).toEqual(saved);
+  });
+
   test('context 에 설정과 connection: in-app, platform·signal·registry 전달', async () => {
     const handle = jest.fn(async (req: any) => ({ id: req.id, ok: true as const, result: { content: [{ type: 'text', text: 'ok' }] } }));
     const deps = { marker: 1 } as any;

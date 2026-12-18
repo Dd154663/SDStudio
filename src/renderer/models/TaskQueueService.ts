@@ -120,6 +120,7 @@ export type { AgentRunScope } from './agentRunScope';
 
 /** 에이전트가 생성을 시작할 때 넘기는 것 — 범위와 한도(앱을 켠 동안 누적 장 수, 0 = 한도 없음). */
 export interface AgentRunOptions {
+  automationId?: number;
   scope: AgentRunScope;
   limit: number;
 }
@@ -129,6 +130,7 @@ export type AgentRunStopRefusal = 'not-host' | 'not-running' | 'not-agent-run';
 
 /** 에이전트가 시작한 실행이 큐 쪽 사정(한도·범위)으로 멈췄을 때 주입된 알림에 넘기는 것. */
 export interface AgentRunNoticeEvent {
+  automation?: boolean;
   kind: 'limit' | 'scope';
   used: number;
   limit: number;
@@ -357,7 +359,7 @@ export interface TaskQueueRun {
   // 에이전트가 시작한 실행이면 그 범위·한도(startByAgent 가 단다). 없으면 사람이 시작한 실행 = 종전 그대로.
   // 그룹 run(= pool.run)에만 둔다 — 추가 워커의 run 은 stopped 만 공유하므로 큐는 늘 pool.run 에서 읽는다.
   // 실행마다 새 객체라 다음 실행에 남지 않는다.
-  agent?: { scope: AgentRunScope; limit: number };
+  agent?: AgentRunOptions;
 }
 
 export interface TaskInfo {
@@ -619,6 +621,12 @@ export class TaskQueueService extends EventTarget {
   // ─── 에이전트가 시작한 실행(시작 도구 묶음) ───
   // 앱을 켠 동안 에이전트가 시작한 실행에서 성공한 장의 누적(메모리 전용 — 저장하지 않는다). 사람이 「다시 세기」로 0.
   private agentRunUsed = 0;
+  private automationUsage?: { id: number; used: number };
+
+  agentUsage(automationId?: number): number {
+    if (!automationId) return this.agentRunUsed;
+    return this.automationUsage?.id === automationId ? this.automationUsage.used : 0;
+  }
   // 에이전트가 시작한 실행이 한도·범위로 멈췄을 때 부르는 알림(bootstrap 이 토스트를 건다). 없으면 알리지 않는다.
   private agentRunNotice?: (e: AgentRunNoticeEvent) => void;
   // 위임한 태스크의 onComplete 대행 맵(원 창 보유) — taskId → 콜백.
@@ -1152,8 +1160,12 @@ export class TaskQueueService extends EventTarget {
     // 설정과 같은 정규화 — 틀린 한도는 처음 값(500, 한도가 풀리지 않게), 틀린 범위는 'free'.
     const limit = normalizeAgentGenerationLimit(opts.limit);
     const scope = normalizeAgentGenerationScope(opts.scope);
-    if (limit > 0 && this.agentRunUsed >= limit) return { ok: false, reason: 'limit-used' };
-    this.startRunLocal({ scope, limit });
+    const { automationId } = opts;
+    if (limit > 0 && this.agentUsage(automationId) >= limit) return { ok: false, reason: 'limit-used' };
+    if (automationId && this.automationUsage?.id !== automationId) {
+      this.automationUsage = { id: automationId, used: 0 };
+    }
+    this.startRunLocal({ scope, limit, ...(automationId ? { automationId } : {}) });
     return { ok: true };
   }
 
@@ -1168,7 +1180,7 @@ export class TaskQueueService extends EventTarget {
   }
 
   /** used = 앱을 켠 동안 에이전트가 시작한 실행에서 성공한 장의 누적. running/byAgent = 지금 실행. */
-  agentRunState(): {
+  agentRunState(automationId?: number): {
     running: boolean;
     byAgent: boolean;
     used: number;
@@ -1179,7 +1191,7 @@ export class TaskQueueService extends EventTarget {
     return {
       running: this.isRunning(),
       byAgent: !!agent,
-      used: this.agentRunUsed,
+      used: this.agentUsage(agent ? agent.automationId : automationId),
       ...(agent ? { scope: agent.scope, limit: agent.limit } : {}),
     };
   }
@@ -1223,7 +1235,7 @@ export class TaskQueueService extends EventTarget {
     const agent = run.agent;
     if (run.stopped || !agent) return;
     this.haltAgentRun(run, 'scope');
-    this.emitAgentRunNotice({ kind: 'scope', used: this.agentRunUsed, limit: agent.limit, scope: agent.scope, ...(detail ? { detail } : {}) });
+    this.emitAgentRunNotice({ kind: 'scope', used: this.agentUsage(agent.automationId), limit: agent.limit, scope: agent.scope, ...(detail ? { detail } : {}) });
   }
 
   // 에이전트 실행을 사람의 「중지」와 같은 길로 멈춘다(지금 실행이면 stop — 'stop' 이벤트 그대로).
@@ -1247,10 +1259,10 @@ export class TaskQueueService extends EventTarget {
   }
 
   // 에이전트가 시작한 실행들에서 지금 요청 중이거나 곧 보낼 장 수(한도 판정용 — 정지된 실행의 장은 요청 중인 것만).
-  private agentInFlightCount(): number {
+  private agentInFlightCount(automationId?: number): number {
     let n = 0;
     for (const pool of this.pools.values()) {
-      if (!pool.run.agent) continue;
+      if (!pool.run.agent || pool.run.agent.automationId !== automationId) continue;
       for (const w of pool.workers) {
         const claim = w.claim;
         if (claim && (claim.attempting || !pool.run.stopped)) n++;
@@ -1264,8 +1276,9 @@ export class TaskQueueService extends EventTarget {
   private agentLimitState(cur: TaskQueueRun): 'ok' | 'wait' | 'reached' {
     const agent = cur.agent;
     if (!agent || agent.limit <= 0) return 'ok';
-    if (this.agentRunUsed >= agent.limit) return 'reached';
-    if (this.agentRunUsed + this.agentInFlightCount() >= agent.limit) return 'wait';
+    const used = this.agentUsage(agent.automationId);
+    if (used >= agent.limit) return 'reached';
+    if (used + this.agentInFlightCount(agent.automationId) >= agent.limit) return 'wait';
     return 'ok';
   }
 
@@ -1274,7 +1287,10 @@ export class TaskQueueService extends EventTarget {
     const agent = cur.agent;
     if (cur.stopped || !agent) return;
     this.haltAgentRun(cur, 'limit');
-    this.emitAgentRunNotice({ kind: 'limit', used: this.agentRunUsed, limit: agent.limit, scope: agent.scope });
+    this.emitAgentRunNotice({
+      kind: 'limit', used: this.agentUsage(agent.automationId), limit: agent.limit, scope: agent.scope,
+      ...(agent.automationId ? { automation: true } : {}),
+    });
   }
 
   // 확인 창에 묻고 답대로 한다. 예외는 밖으로 내지 않는다(시작하지 않은 것으로 끝).
@@ -1321,7 +1337,7 @@ export class TaskQueueService extends EventTarget {
   }
 
   // 실제 시작(종전 runLocal 본체 그대로). agent = 에이전트가 시작한 실행의 표식(startByAgent 만 넘긴다 — 없으면 종전과 같은 객체).
-  private startRunLocal(agent?: { scope: AgentRunScope; limit: number }) {
+  private startRunLocal(agent?: AgentRunOptions) {
     if (!this.currentRun) {
       const cur: TaskQueueRun = {
         stopped: false,
@@ -2347,7 +2363,11 @@ export class TaskQueueService extends EventTarget {
         // 실제로 보낸 성공 요청이므로 정지된 루프의 마지막 성공도 센다(서비스·워커 수준 카운터).
         this.setLongBreakRemaining(w, this.getLongBreakRemaining(w) - 1);
         // 에이전트가 시작한 실행의 누적(시작 도구 묶음) — 정지 뒤 끝난 요청도 실제로 보낸 장이므로 센다.
-        if (cur.agent) this.agentRunUsed++;
+        if (cur.agent) {
+          const id = cur.agent.automationId;
+          if (!id) this.agentRunUsed++;
+          else if (this.automationUsage?.id === id) this.automationUsage.used++;
+        }
         // 이 장의 시드는 썼다 — 정지 뒤 끝난 요청이면 종전처럼 집계하지 않고, 새 실행은 다른 번호로 그 장을 만든다.
         this.settleClaimIndex(claim, true);
         if (!cur.stopped) {

@@ -6,6 +6,7 @@
 // 답 아래의 「이 답변의 편집 N건 되돌리기」는 앱의 보통 되돌리기를 N번 부른다(조건·실행은 models/agentChat/turnUndo).
 // 입력 칸 아래 한 줄은 이 대화의 사용량과 「예상」 비용이다(제공자가 돌려준 토큰 수 × 가격표 — 실제 청구와 다를 수 있다).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { watchAutomation } from './AgentAutomation';
 import { observer } from 'mobx-react-lite';
 import {
   FaArrowUp,
@@ -786,6 +787,10 @@ const ComposerControls = observer(() => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     void controls.refresh();
+    return watchAutomation(() => {
+      setMenu(null);
+      void controls.refresh();
+    });
   }, [controls]);
   // 바깥을 누르거나 Esc 를 누르면 닫는다
   useEffect(() => {
@@ -807,7 +812,8 @@ const ComposerControls = observer(() => {
   const locked = session.running || session.busy || controls.busy;
   if (!controls.profiles.length && !controls.settings) return null;
   const active = controls.profiles.find((p) => p.id === controls.activeId);
-  const mode = controls.settings?.permissionMode;
+  const automation = controls.settings?.automationId;
+  const mode = automation ? undefined : controls.settings?.permissionMode;
   const toggle = (which: 'profile' | 'mode') => {
     if (menu === which) {
       setMenu(null);
@@ -884,7 +890,8 @@ const ComposerControls = observer(() => {
           <FaChevronDown className="flex-none text-faint" size={9} />
         </button>
       )}
-      {controls.generationOn && (
+      {automation && <span className="flex-none text-xs text-default">자동화 · 권한 무시</span>}
+      {!automation && controls.generationOn && (
         <span
           className="flex-none rounded-full bg-[var(--c-yellow-bg)] px-2 py-0.5 text-xs text-[var(--c-yellow-fg)] whitespace-nowrap"
           title={T.generationOnTip}

@@ -32,6 +32,7 @@ import {
   AgentSettings,
   DEFAULT_AGENT_SETTINGS,
   agentGenerationContextOf,
+  effectiveAgentPermission,
   applyAgentSettingsPatch,
 } from '../../shared/agentSettings';
 import { readAgentSettings, writeAgentSettings } from './settingsStore';
@@ -172,7 +173,7 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
     // connection: 이 중계기는 MCP 접속점(HTTP 서버)의 호출만 넘긴다 — 요청 내용과 무관한 고정값(덩어리 1 파트 1-3).
     // generation: 생성 맡기기(스위치·범위·한도 — 시작 도구 묶음 2026-12-06). 사람이 설정 화면에서만 바꾼다.
     getContext: (): AgentToolCallContext => ({
-      permissionMode: settings.permissionMode,
+      permissionMode: effectiveAgentPermission(settings),
       promptStyle: settings.promptStyle,
       connection: 'mcp' as const,
       generation: agentGenerationContextOf(settings),
@@ -294,7 +295,8 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
       await ready.catch(() => undefined);
       const next = applyAgentSettingsPatch(settings, patch);
       if (!next) throw new Error('잘못된 에이전트 설정 값입니다.');
-      await writeAgentSettings(settingsFilePath, next);
+      // 끄기는 메모리만 바꾼다. 디스크 쓰기 실패로 권한 무시가 유지되지 않게 한다.
+      if (!settings.automationId || next.automationId) await writeAgentSettings(settingsFilePath, next);
       settings = next;
       return { ...settings };
     }),

@@ -5,9 +5,8 @@ import { Simulate } from 'react-dom/test-utils';
 import { AGENT_UNAVAILABLE_STATUS, AgentStatus } from '../../../shared/agentPreview';
 
 const mockBackend: any = {};
-// 「생성 맡기기」의 쓴 장수(시작 도구 묶음 파트 2) — 큐 서비스의 agentRunState·resetAgentRunUsage·isGenerationHost 만 본다
 const mockQueue: any = { isGenerationHost: true, used: 0 };
-mockQueue.agentRunState = jest.fn(() => ({ running: false, byAgent: false, used: mockQueue.used }));
+mockQueue.agentUsage = () => mockQueue.used;
 mockQueue.resetAgentRunUsage = jest.fn(() => {
   mockQueue.used = 0;
 });
@@ -496,7 +495,6 @@ describe('「권한」의 「생성 맡기기」(시작 도구 묶음 파트 2)'
     mockAppState.confirmAsync = jest.fn(async () => true);
     mockQueue.isGenerationHost = true;
     mockQueue.used = 0;
-    mockQueue.agentRunState.mockClear();
     mockQueue.resetAgentRunUsage.mockClear();
     current = { ...BASE };
     container = document.createElement('div');

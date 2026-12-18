@@ -46,6 +46,7 @@ import { AGENT_MODE_INFO, AGENT_SELECTABLE_PERMISSION_MODES, agentModeDescriptio
 import { confirmAgentBypass } from '../models/agentBypassConfirm';
 import { PROMPT_STYLE_MODES } from '../models/agent/promptStyleCheck';
 import { SettingField, SettingGroup, SettingSwitchRow } from './SettingControls';
+import { AgentAutomationSettings, useAgentSettings } from './AgentAutomation';
 import ConfigAgentChatSection, { AGENT_CHAT_SECTION_TEXT } from './ConfigAgentChatSection';
 import { ConfigAgentChatInstructionsLoader } from './ConfigAgentChatInstructions';
 import {
@@ -185,16 +186,18 @@ export const AGENT_SECTION_TEXT = {
  * 「생성 맡기기」 스위치를 켤 때의 경고 본문(시작 도구 묶음 파트 2 — 사용자가 본 초안). 범위 이름은 부스트 「참여 범위」와 같은
  * BOOST_SCOPE_LABEL. 한도 0 이면 넷째 줄을 「한도 없음」으로, 범위가 anlas 면 끝에 한 줄을 더한다.
  */
-export function agentGenerationStartWarningText(scope: AgentGenerationScope, limit: number): string {
+export function agentGenerationStartWarningText(scope: AgentGenerationScope, limit: number, automation = false): string {
   const lines = [
     '에이전트가 생성을 직접 시작할 수 있게 합니다.',
     'NovelAI는 생성을 사람이 직접 시작할 것을 강하게 권고하며, 자동화된 반복 생성과 일괄 생성은 약관에 따라 허용하지 않는다고 밝히고 있습니다. 이 기능을 켜서 생기는 계정 조치의 책임은 사용자에게 있습니다.',
-    '· 권한 모드가 「전체 허용」일 때만 동작합니다.',
-    `· 에이전트가 넣은 예약은 「범위」에서 고른 데까지만 생성합니다(지금: ${BOOST_SCOPE_LABEL[scope]}).`,
-    '· 사용자가 직접 넣은 예약은 직접 시작했을 때와 똑같이 생성됩니다.',
+    automation
+      ? '· 모든 에이전트가 입력 중인 내용도 편집하고 휴지통 삭제를 실행할 수 있습니다. 동시에 사용하면 작업이 충돌할 수 있습니다.\n· 직접 끄거나 앱을 다시 시작할 때까지 권한 무시가 유지됩니다.'
+      : '· 권한 모드가 「전체 허용」 또는 「권한 무시」일 때만 동작합니다.',
+    `· 에이전트가 넣은 미승인 예약에 적용할 소비 범위는 「${BOOST_SCOPE_LABEL[scope]}」입니다.`,
+    '· 사용자가 직접 넣거나 승인한 예약은 직접 시작했을 때와 똑같이 생성됩니다.',
     limit === 0
       ? '· 에이전트가 시작한 생성에 한도가 없습니다.'
-      : `· 에이전트가 시작한 생성은 ${limit}장까지입니다(설정에서 바꿀 수 있습니다).`,
+      : `· 에이전트가 시작한 생성은 ${limit}장까지입니다. 사용자가 넣은 예약도 장수에 포함됩니다.`,
   ];
   if (scope === 'anlas') lines.push('Anlas가 차감됩니다.');
   return lines.join('\n');
@@ -490,7 +493,6 @@ const ConfigAgentTab = ({ active = true, onClose }: { active?: boolean; onClose?
   const [info, setInfo] = useState<AgentConnectionInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [snippets, setSnippets] = useState<AgentStdioConfigsResult | null>(null);
-  const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const applyStatus = useCallback(async (next: AgentStatus) => {
@@ -546,19 +548,7 @@ const ConfigAgentTab = ({ active = true, onClose }: { active?: boolean; onClose?
   // 에이전트 설정 — 기능이 있을 때 한 번 조회(PC = MCP available, 모바일 = 앱 안 대화 있음).
   // 실패·없음이면 「권한」·「프롬프트」 구획을 그리지 않는다(빈 자리 없음).
   const settingsGate = isMobile ? chatAvailable : available;
-  useEffect(() => {
-    if (!settingsGate) return;
-    let alive = true;
-    Promise.resolve()
-      .then(() => backend.agentSettings())
-      .then((s) => {
-        if (alive) setSettings(s ?? null);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [settingsGate]);
+  const [settings, setSettings] = useAgentSettings(settingsGate);
 
   /** 고르면 바로 저장. 실패(던짐·없음)면 오류 알림 후 고르기 전 값으로 되돌린다. */
   const changeSettings = async (patch: AgentSettingsPatch) => {
@@ -857,7 +847,7 @@ const ConfigAgentTab = ({ active = true, onClose }: { active?: boolean; onClose?
    */
   const renderGeneration = (cur: AgentSettings) => {
     const host = taskQueueService.isGenerationHost;
-    const used = host ? taskQueueService.agentRunState().used : 0;
+    const used = host ? taskQueueService.agentUsage() : 0;
     return (
       <SettingGroup title={AGENT_SECTION_TEXT.generationGroup}>
         <SettingSwitchRow
@@ -941,7 +931,9 @@ const ConfigAgentTab = ({ active = true, onClose }: { active?: boolean; onClose?
       <p className="text-xs text-muted" data-agent-permission-common="">
         {isMobile ? AGENT_SECTION_TEXT.permissionCommonMobile : AGENT_SECTION_TEXT.permissionCommon}
       </p>
-      <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
+      <AgentAutomationSettings key={cur.automationId ?? 'off'} settings={cur} disabled={settingsBusy}
+        warning={(scope, limit) => agentGenerationStartWarningText(scope, limit, true)} />
+      {!cur.automationId && <SettingGroup title={AGENT_SECTION_TEXT.permissionGroup}>
         <SettingField>
           <AgentChoiceList
             name="agentPermissionMode"
@@ -952,7 +944,7 @@ const ConfigAgentTab = ({ active = true, onClose }: { active?: boolean; onClose?
             onChange={(permissionMode) => void changePermissionMode(permissionMode)}
           />
         </SettingField>
-      </SettingGroup>
+      </SettingGroup>}
       <SettingGroup title={AGENT_SECTION_TEXT.projectScopeGroup}>
         <SettingField className="space-y-2">
           <AgentChoiceList
@@ -968,7 +960,7 @@ const ConfigAgentTab = ({ active = true, onClose }: { active?: boolean; onClose?
           <MoreNote>{AGENT_SECTION_TEXT.projectScopeNote}</MoreNote>
         </SettingField>
       </SettingGroup>
-      {renderGeneration(cur)}
+      {!cur.automationId && renderGeneration(cur)}
       <AgentRecentActivity />
     </>
   );

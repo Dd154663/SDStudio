@@ -28,6 +28,7 @@ import { QuickMenu } from './QuickMenu';
 import { AgentChatTab } from './AgentChatTab';
 import { AGENT_CHAT_HEAD_BTN, AGENT_CHAT_WINDOW_TEXT } from './AgentChatParts';
 import { AgentChatWindow } from './AgentChatWindow';
+import { AgentAutomationBar } from './AgentAutomation';
 import { agentChatWindow } from '../models/agentChat/chatApp';
 import BottomBar from './BottomBar';
 import { GenControlFloating } from './GenControlWidget';
@@ -881,6 +882,7 @@ export const App = observer(() => {
                 <TobBar />
               </StackFixed>
             )}
+            <StackFixed><AgentAutomationBar /></StackFixed>
             {/* 저장 경로 변경 보류 안내(PC, 2026-11-04) — 재시작 전까지 이전 위치에 저장 중임을 한 줄로 */}
             {!isMobile && appState.saveLocationPending && (
               <StackFixed>

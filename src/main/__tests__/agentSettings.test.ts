@@ -460,6 +460,18 @@ describe('접속점으로 들어온 요청은 context를 위조할 수 없다(A3
     // tools/call 은 name·arguments 만 옮긴다(arguments 안의 값은 도구의 입력 검사가 받는다 — 모드 칸이 아님)
     expect(sent[0].payload.params).toEqual({ name: 'scene_prompt_edit', arguments: { edits: [] } });
     expect(sent[1].payload.params).toEqual({});
+    // 연결을 유지한 채 앱에서 모드를 바꾸면 목록과 실행 모두 새 설정을 따른다.
+    await ipc.call(AGENT_CHANNEL.setSettings, {}, { automationEnabled: true, automationScope: 'purchased', automationLimit: 4 });
+    for (const method of ['tools/list', 'tools/call']) {
+      const i = sent.length;
+      const pending = post({ jsonrpc: '2.0', id: i + 1, method, params: { name: 'queue_run', context: forged } });
+      await answer(i);
+      await pending;
+      expect(sent[i].payload.context).toMatchObject({
+        permissionMode: 'bypass',
+        generation: { start: true, scope: 'purchased', limit: 4, automationId: expect.any(Number) },
+      });
+    }
     await handle.shutdown();
   });
 });

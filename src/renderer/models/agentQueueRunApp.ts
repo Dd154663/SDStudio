@@ -35,7 +35,7 @@ export interface AgentQueueRunQueue {
   isRunning(): boolean;
   pendingImageCount(): number;
   isAgentStartPending(): boolean;
-  agentRunState(): QueueRunState;
+  agentRunState(automationId?: number): QueueRunState;
   unconfirmedAgentTaskList(): Task[];
   startByAgent(opts: AgentRunOptions): { ok: true } | { ok: false; reason: AgentRunStartRefusal };
   stopByAgent(): { ok: true; remaining: number } | { ok: false; reason: AgentRunStopRefusal };
@@ -104,7 +104,8 @@ export function createAgentQueueRunPort(deps: AgentQueueRunDeps): AgentQueueRunP
       const s = deps.cyclingState();
       return s === 'running' || s === 'paused';
     },
-    state: () => deps.queue().agentRunState(),
+    state: id => deps.queue().agentRunState(id),
+    automationActive: async id => (await backend.agentSettings())?.automationId === id,
     hasUnconfirmedAgent: () => deps.queue().unconfirmedAgentTaskList().length > 0,
     async unconfirmedAnlas(): Promise<QueueRunAnlasBlock[]> {
       const model = await fallback();

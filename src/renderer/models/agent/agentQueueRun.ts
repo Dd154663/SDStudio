@@ -66,7 +66,8 @@ export interface AgentQueueRunPort {
   startConfirmPending(): boolean;
   /** 순환 생성이 진행 중이거나 멈춰 있는가 */
   cyclingActive(): boolean;
-  state(): QueueRunState;
+  state(automationId?: number): QueueRunState;
+  automationActive?(id: number): Promise<boolean>;
   /** 사람이 승인하지 않은 에이전트 예약이 있는가 */
   hasUnconfirmedAgent(): boolean;
   /** 그 가운데 Anlas 가 드는(또는 판정하지 못한) 것 — 씬마다 사유(레퍼런스는 사유가 아님) */
@@ -74,7 +75,7 @@ export interface AgentQueueRunPort {
   /** Opus 구독 확인 — 계정 조회 한 번. true = 구독 확인됨, false = 구독 아님, undefined = 확인하지 못함 */
   opusSubscribed(): Promise<boolean | undefined>;
   images(): Promise<QueueRunImages>;
-  start(opts: { scope: AgentGenerationScope; limit: number }): { ok: true } | { ok: false; reason: QueueRunStartRefusal };
+  start(opts: { scope: AgentGenerationScope; limit: number; automationId?: number }): { ok: true } | { ok: false; reason: QueueRunStartRefusal };
   stop(): { ok: true; remaining: number } | { ok: false; reason: QueueRunStopRefusal };
   /** 알림 한 건 + 「최근 한 일」 한 줄(던지지 않는다) */
   record(rec: { label: string; notice: string }): void;
@@ -100,8 +101,9 @@ export const QUEUE_RUN_CONFIRM_PENDING =
   '사용자의 생성 시작 확인 창이 SDStudio에 떠 있어 시작하지 않았습니다. 사용자가 그 창에서 선택한 뒤 다시 부르세요.';
 export const QUEUE_RUN_CYCLING =
   '순환 생성이 진행 중이거나 멈춰 있어 시작하지 않았습니다. 사용자가 SDStudio에서 순환 생성을 재개하거나 끝내야 합니다.';
-export function queueRunLimitUsedReason(used: number, limit: number): string {
-  return `에이전트가 시작한 생성이 한도에 닿아 시작하지 않았습니다(쓴 장수 ${used} / 한도 ${limit}). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「다시 세기」를 눌러야 다시 시작할 수 있습니다.`;
+export function queueRunLimitUsedReason(used: number, limit: number, automationId?: number): string {
+  if (automationId) return `자동화 생성 한도를 모두 사용했습니다(${used} / ${limit}). 남은 예약은 그대로 있습니다.`;
+  return `에이전트가 시작한 생성이 한도에 닿아 시작하지 않았습니다(쓴 장수 ${used} / 한도 ${limit}). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「누적 초기화」를 눌러야 다시 시작할 수 있습니다.`;
 }
 export function queueRunAnlasHead(scope: AgentGenerationScope): string {
   return `사용자가 승인하지 않은 에이전트 예약에 Anlas가 드는 것이 있어 시작하지 않았습니다(범위 「${QUEUE_RUN_SCOPE_LABEL[scope]}」).`;
@@ -193,9 +195,9 @@ async function runStart(ctx: Ctx): Promise<AgentToolResult> {
   if (port.remainingTotal() <= 0) return fail(QUEUE_RUN_EMPTY);
   if (port.startConfirmPending()) return fail(QUEUE_RUN_CONFIRM_PENDING);
   if (port.cyclingActive()) return fail(QUEUE_RUN_CYCLING);
-  const before = port.state();
+  const before = port.state(gen.automationId);
   if (limit > 0 && before.used >= limit) {
-    return fail(queueRunLimitUsedReason(before.used, limit), { limit: limitView(limit, before.used) });
+    return fail(queueRunLimitUsedReason(before.used, limit, gen.automationId), { limit: limitView(limit, before.used) });
   }
   // 2. 범위가 anlas 가 아니면: 사람이 승인하지 않은 에이전트 예약의 Anlas → 구독 확인
   if (scope !== 'anlas' && port.hasUnconfirmedAgent()) {
@@ -209,13 +211,16 @@ async function runStart(ctx: Ctx): Promise<AgentToolResult> {
   }
   // 위의 기다림 사이 사정이 바뀌었을 수 있다 — 장 수는 시작 직전에 읽고, 큐가 다시 판정한다
   const images = await port.images();
-  const r = port.start({ scope, limit });
+  if (gen.automationId && !(await port.automationActive?.(gen.automationId))) {
+    return fail('자동화 모드가 바뀌어 생성을 시작하지 않았습니다.');
+  }
+  const r = port.start({ scope, limit, ...(gen.automationId ? { automationId: gen.automationId } : {}) });
   if (!r.ok) {
-    const st = port.state();
-    const text = r.reason === 'limit-used' ? queueRunLimitUsedReason(st.used, limit) : START_REFUSAL_TEXT[r.reason];
+    const st = port.state(gen.automationId);
+    const text = r.reason === 'limit-used' ? queueRunLimitUsedReason(st.used, limit, gen.automationId) : START_REFUSAL_TEXT[r.reason];
     return fail(text);
   }
-  const used = port.state().used;
+  const used = port.state(gen.automationId).used;
   port.record({
     label: `에이전트: 생성 시작(예약 ${images.total}장)`,
     notice: queueRunStartedNotice(images.total, images.humanAnlas),
@@ -243,7 +248,7 @@ function runStop(ctx: Ctx): AgentToolResult {
 // ── 행동 정의 ──
 
 export const QUEUE_RUN_DESCRIPTION =
-  '생성 큐 시작(op start)·멈춤(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「생성 맡기기」를 켜 두었고 권한 모드가 「전체 허용」·「권한 무시」일 때만 동작. 꺼져 있으면 사용자가 켜야 함(도구로는 켤 수 없음). 시작하면 큐 전체가 사용자가 넣은 예약과 함께 넣은 순서대로 진행. 사용자가 승인하지 않은 에이전트 예약에 Anlas가 들면 범위 설정에 따라 시작을 거절. 앱을 켠 동안 에이전트가 시작한 생성의 장 수에 한도가 있어, 닿으면 멈춤. stop은 이 도구로 시작한 생성만 멈춤. 전체는 project_overview, 예약별로 job_status 조회.';
+  '생성 큐 시작(op start)·멈춤(op stop). 사용자가 SDStudio 설정 → 에이전트 → 권한의 「자동화 모드」를 켰거나 「전체 허용」·「권한 무시」에서 「생성 맡기기」를 켠 경우에만 동작. 꺼져 있으면 사용자가 켜야 함(도구로는 켤 수 없음). 시작하면 큐 전체가 사용자가 넣은 예약과 함께 넣은 순서대로 진행. 사용자가 승인하지 않은 에이전트 예약에 Anlas가 들면 범위 설정에 따라 시작을 거절. 일반은 앱 실행 중, 자동화는 모드를 켜 둔 동안 생성 한도를 공유하며 한도에 닿으면 멈춤. stop은 이 도구로 시작한 생성만 멈춤. 전체는 project_overview, 예약별로 job_status 조회.';
 
 export const QUEUE_RUN_DEF: ActionDef<QueueRunInput, AgentToolResult, AgentReadDeps> = {
   name: 'queue_run',
@@ -280,13 +285,14 @@ export function agentRunOfQueue(deps: AgentReadDeps, generation: ActionContext<A
   if (!port) return null;
   let st: QueueRunState;
   try {
-    st = port.state();
+    st = port.state(generation?.automationId);
   } catch {
     return null;
   }
   const running = st.running && st.byAgent;
   return {
     enabled: generation?.start === true,
+    ...(generation?.automationId ? { automation: true } : {}),
     running: st.running,
     byAgent: st.byAgent,
     scope: running && st.scope ? st.scope : generation?.scope ?? 'free',

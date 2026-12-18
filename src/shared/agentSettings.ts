@@ -143,6 +143,7 @@ export interface AgentGenerationContext {
   start: boolean;
   scope: AgentGenerationScope;
   limit: number;
+  automationId?: number;
 }
 
 /** 바깥에서 온 값(요청의 context 칸)을 생성 맡기기 값으로 — 객체가 아니면 undefined, 칸마다 정규화(start 는 true 일 때만 켜짐). */
@@ -153,6 +154,8 @@ export function normalizeAgentGenerationContext(v: unknown): AgentGenerationCont
     start: g.start === true,
     scope: normalizeAgentGenerationScope(g.scope),
     limit: normalizeAgentGenerationLimit(g.limit),
+    ...(typeof g.automationId === 'number' && Number.isSafeInteger(g.automationId) && g.automationId > 0
+      ? { automationId: g.automationId } : {}),
   };
 }
 
@@ -179,6 +182,10 @@ export function normalizeAgentProjectScope(v: unknown): AgentProjectScope {
 export const AGENT_SETTINGS_FILE = 'agent-settings.json';
 
 export interface AgentSettings {
+  /** 전역 자동화 1회 식별자. 메모리 전용이며 설정 파일·도구 인자로 받지 않는다. */
+  automationId?: number;
+  automationScope?: AgentGenerationScope;
+  automationLimit?: number;
   permissionMode: AgentPermissionMode;
   promptStyle: PromptStyleMode;
   /** 에이전트가 생성을 시작·정지할 수 있게 하기(처음 값 false) */
@@ -202,16 +209,31 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({
 
 /** 파일에 적는(그리고 파일에서 읽어 쓰는) 모양 — 「권한 무시」는 저장하지 않고 auto 로 내린다(앱을 다시 켜면 「전체 허용」). */
 export function persistedAgentSettings(settings: AgentSettings): AgentSettings {
+  if (settings.automationId !== undefined) {
+    settings = { ...settings };
+    delete settings.automationId;
+  }
   return agentModeIgnoresHuman(settings.permissionMode) ? { ...settings, permissionMode: 'auto' } : settings;
+}
+
+export function effectiveAgentPermission(settings: AgentSettings): AgentPermissionMode {
+  return settings.automationId ? AGENT_BYPASS_PERMISSION_MODE : settings.permissionMode;
 }
 
 /** 설정에서 실행 쪽으로 넘길 값(main getContext). */
 export function agentGenerationContextOf(settings: AgentSettings): AgentGenerationContext {
+  if (settings.automationId) {
+    return {
+      start: true, automationId: settings.automationId,
+      scope: normalizeAgentGenerationScope(settings.automationScope),
+      limit: normalizeAgentGenerationLimit(settings.automationLimit),
+    };
+  }
   return { start: settings.generationStart, scope: settings.generationScope, limit: settings.generationLimit };
 }
 
 /** 바꿀 칸만 담는다(설정 화면 → main). */
-export type AgentSettingsPatch = Partial<AgentSettings>;
+export type AgentSettingsPatch = Partial<Omit<AgentSettings, 'automationId'>> & { automationEnabled?: boolean };
 
 /**
  * 바깥에서 온 값(저장 파일 등)을 설정으로 — 칸마다 정규화, 객체가 아니면 처음 값.
@@ -225,6 +247,8 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     generationStart: o.generationStart === true,
     generationScope: normalizeAgentGenerationScope(o.generationScope),
     generationLimit: normalizeAgentGenerationLimit(o.generationLimit),
+    ...(isAgentGenerationScope(o.automationScope) ? { automationScope: o.automationScope } : {}),
+    ...(isAgentGenerationLimit(o.automationLimit) ? { automationLimit: o.automationLimit } : {}),
     projectScope: normalizeAgentProjectScope(o.projectScope),
   };
 }
@@ -247,7 +271,7 @@ export function decodeAgentSettings(text: string): { settings: AgentSettings; co
   const settings = persistedAgentSettings(normalizeAgentSettings(json));
   const raw = json as Record<string, unknown>;
   // 생성 맡기기 세 칸(2026-12-06 추가)은 칸이 없으면 옛 파일 — 처음 값으로 읽되 깨짐으로 보지 않는다. 있는데 틀리면 깨짐.
-  const laterKeyBad = (['generationStart', 'generationScope', 'generationLimit', 'projectScope'] as const).some(
+  const laterKeyBad = (['generationStart', 'generationScope', 'generationLimit', 'projectScope', 'automationScope', 'automationLimit'] as const).some(
     (k) => k in raw && raw[k] !== settings[k],
   );
   const corrupted =
@@ -266,12 +290,17 @@ export function encodeAgentSettings(settings: AgentSettings): string {
     generationStart: clean.generationStart,
     generationScope: clean.generationScope,
     generationLimit: clean.generationLimit,
+    automationScope: clean.automationScope,
+    automationLimit: clean.automationLimit,
     projectScope: clean.projectScope,
   });
 }
 
 /** 변경 요청(patch)이 받는 칸. */
 const AGENT_SETTINGS_PATCH_KEYS: readonly string[] = [
+  'automationEnabled',
+  'automationScope',
+  'automationLimit',
   'permissionMode',
   'promptStyle',
   'generationStart',
@@ -279,6 +308,8 @@ const AGENT_SETTINGS_PATCH_KEYS: readonly string[] = [
   'generationLimit',
   'projectScope',
 ];
+
+let automationSequence = 0;
 
 /**
  * 변경 요청을 검사해 새 설정을 만든다. 모르는 칸·고를 수 없는 값(confirm 포함)이 하나라도 있으면 null(아무것도 바꾸지 않음).
@@ -290,6 +321,20 @@ export function applyAgentSettingsPatch(current: AgentSettings, patch: unknown):
   const keys = Object.keys(p);
   if (keys.length === 0 || keys.some((k) => !AGENT_SETTINGS_PATCH_KEYS.includes(k))) return null;
   const next: AgentSettings = { ...current };
+  if ('automationEnabled' in p) {
+    if (typeof p.automationEnabled !== 'boolean') return null;
+    if (!p.automationEnabled) {
+      if (keys.length !== 1) return null;
+      delete next.automationId;
+      return next;
+    }
+    // 확인 창에서 본 두 값을 한 번에 받는다. 중복 시작으로 장수 한도를 초기화할 수 없다.
+    if (current.automationId || keys.length !== 3 ||
+        !isAgentGenerationScope(p.automationScope) || !isAgentGenerationLimit(p.automationLimit)) return null;
+    return { ...current, automationId: ++automationSequence, automationScope: p.automationScope, automationLimit: p.automationLimit };
+  }
+  if ('automationScope' in p || 'automationLimit' in p) return null;
+  if (current.automationId && keys.some(k => k === 'permissionMode' || k.startsWith('generation'))) return null;
   if ('permissionMode' in p) {
     if (!(AGENT_SELECTABLE_PERMISSION_MODES as readonly unknown[]).includes(p.permissionMode)) return null;
     next.permissionMode = p.permissionMode as AgentPermissionMode;

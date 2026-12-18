@@ -4,7 +4,7 @@
 
 import { backend, isMobile } from '..';
 import type { AgentSettings } from '../../../shared/agentSettings';
-import { agentGenerationContextOf, normalizeAgentSettings } from '../../../shared/agentSettings';
+import { agentGenerationContextOf, effectiveAgentPermission, normalizeAgentSettings } from '../../../shared/agentSettings';
 import type { AgentToolCallContext, AgentToolCallRequest } from '../../../shared/agentPreview';
 import type { ActionRegistry, AgentPlatform } from '../agent/agentActions';
 import { handleAgentToolCall } from '../agent/agentBridge';
@@ -55,8 +55,9 @@ function isToolResult(v: unknown): v is AgentToolResult {
 /** 설정에서 요청의 context 를 만든다(설정 null = 처음 값). */
 export function inAppContextOf(settings: AgentSettings | null): AgentToolCallContext {
   const s = normalizeAgentSettings(settings);
+  if (settings?.automationId) s.automationId = settings.automationId;
   return {
-    permissionMode: s.permissionMode,
+    permissionMode: effectiveAgentPermission(s),
     promptStyle: s.promptStyle,
     connection: 'in-app',
     generation: agentGenerationContextOf(s),

@@ -275,6 +275,24 @@ describe('startByAgent — 거절과 시작', () => {
 });
 
 describe('한도', () => {
+  test('자동화 한도는 같은 자동화에서 공유하고 일반 누적과 다음 자동화에서 분리한다', async () => {
+    const { handler } = recHandler();
+    const { service } = makeService(handler);
+    service.addTaskLocal(param('p', 'agent'), 5);
+    service.startByAgent({ scope: 'free', limit: 1 });
+    await settle(service);
+    const opts = { scope: 'free' as const, limit: 2, automationId: 1 };
+    service.startByAgent(opts);
+    await settle(service);
+    expect(service.agentUsage()).toBe(1);
+    expect(service.agentUsage(1)).toBe(2);
+    expect(service.startByAgent(opts)).toEqual({ ok: false, reason: 'limit-used' });
+    service.startByAgent({ ...opts, automationId: 2 });
+    await settle(service);
+    expect(service.pendingImageCount()).toBe(0);
+    cleanup(service);
+  });
+
   test('단일 워커: 정확히 limit 장에서 멈추고 한 번 알림, 남은 예약은 큐에', async () => {
     const { handler, calls } = recHandler();
     const { service, notices } = makeService(handler);

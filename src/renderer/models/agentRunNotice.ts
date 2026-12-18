@@ -20,6 +20,7 @@ export const AGENT_RUN_NOTICE_TEXT = {
 
 /** 알림 한 건의 글. detail 이 없으면 「할당량을 확인하지 못함」. */
 export function agentRunNoticeText(e: AgentRunNoticeEvent): string {
+  if (e.kind === 'limit' && e.automation) return `자동화 생성 한도(${e.limit}장)에 닿아 멈췄습니다. 남은 예약은 그대로 있습니다.`;
   if (e.kind === 'limit') return AGENT_RUN_NOTICE_TEXT.limit(e.limit);
   return AGENT_RUN_NOTICE_TEXT.scope(e.scope, e.detail ?? '할당량을 확인하지 못함');
 }
