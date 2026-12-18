@@ -70,14 +70,6 @@ import {
 import { PROMPT_WEIGHT_OPEN_AT_START_RE } from '../models/promptWeightSyntax';
 import Tooltip from './Tooltip';
 
-interface PromptEditTextAreaProps {
-  value: string;
-  className?: string;
-  innerRef?: any;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}
-
 interface HistoryEntry {
   text: string;
   cursorPos: number[];
@@ -1011,6 +1003,7 @@ const PromptAutoComplete = ({
 interface PromptEditTextAreaProps {
   value: string;
   whiteBg?: boolean;
+  delegate?: React.ReactNode;
   innerRef?: any;
   disabled?: boolean;
   lineHighlight?: boolean;
@@ -1257,12 +1250,9 @@ const EmulatedEditTextArea = observer(
         <>
           <div ref={containerRef} className="overflow-auto h-full">
             <div
-              // pr = 오른쪽 아이콘 띠(아이콘 1em + mr-1)만큼 글자 금지 여백 — 세로로 쌓인 아이콘이 글자를 가리지 않게(2026-11-22, PC 전용 편집기).
-              // 아이콘이 칸 밖 자리에 있으면(noIconBand — 조합 셀, 2026-12-12) 띠를 비우지 않는다.
-              className={
-                'w-full min-h-full focus:outline-0 whitespace-pre-wrap align-middle' +
-                (noIconBand ? '' : ' pr-[calc(1em+0.5rem)]')
-              }
+              // 가로 도구 줄은 측정한 폭, 세로는 한 칸, 칸 밖 도구는 여백 없음.
+              className="w-full min-h-full focus:outline-0 whitespace-pre-wrap align-middle"
+              style={noIconBand ? undefined : { paddingRight: 'var(--prompt-tools-width, calc(1em + 0.5rem))' }}
               ref={editorRef}
               contentEditable={disabled ? 'false' : 'true'}
             ></div>
@@ -1561,7 +1551,7 @@ const NativeEditTextArea = observer(
 
       return (
         <div ref={scrollRef} className="w-full h-full overflow-auto">
-          <div ref={containerRef} className="native-text-area-container">
+          <div ref={containerRef} className="native-text-area-container" style={{ marginRight: 'var(--prompt-tools-width, 0px)' }}>
             <div
               ref={highlightRef}
               className="native-text-area-highlight select-none"
@@ -1668,6 +1658,7 @@ const PromptEditTextArea = observer(
     onChange,
     disabled,
     whiteBg,
+    delegate,
     lineHighlight,
     innerRef,
     className: extraClassName,
@@ -1705,17 +1696,19 @@ const PromptEditTextArea = observer(
     // 접두가 있으면 즉시, 없으면 태그 DB 조회(캐시). 입력·클릭·키·selectionchange 뒤 150ms 디바운스.
     const [caretArtist, setCaretArtist] = useState<string | null>(null);
     const rootRef = useRef<HTMLDivElement | null>(null);
-    // PC 아이콘 세로 쌓기(2026-11-22, models/promptEditIcons.ts): 오른쪽 띠에 위에서부터 [크게 편집][돋보기][작가].
-    // 칸 높이가 모자라면 그 칸만 종전 가로 배치. 글자 여백은 두 배치 모두 같아서 전환해도 글자가 다시 줄바꿈되지 않는다.
+    // 낮은 칸은 가로 배치한다. 실제 버튼 수와 폭을 재서 AI·작가 버튼이 바뀌어도 본문을 가리지 않는다.
     const iconBoxRef = useRef<HTMLDivElement | null>(null);
     const [iconStack, setIconStack] = useState(true);
-    const iconCount = 2 + (caretArtist && !accessorySlot ? 1 : 0);
     useLayoutEffect(() => {
-      if (isMobile) return undefined;
       const root = rootRef.current;
       const box = iconBoxRef.current;
-      if (!root || !box) return undefined;
+      if (!root || !box || iconHosted) return undefined;
       const measure = () => {
+        const hasDelegate = box.querySelector('[data-prompt-delegate]');
+        if (hasDelegate && (isMobile || !iconStack)) {
+          root.style.setProperty('--prompt-tools-width', (box.offsetWidth + 4) + 'px');
+        } else root.style.removeProperty('--prompt-tools-width');
+        if (isMobile) return;
         const expand = box.querySelector(
           '[data-prompt-expand-toggle]',
         ) as HTMLElement | null;
@@ -1723,7 +1716,7 @@ const PromptEditTextArea = observer(
           fitsPromptIconStack(
             root.clientHeight,
             expand ? expand.offsetHeight : 0,
-            iconCount,
+            box.querySelectorAll('button').length,
           ),
         );
       };
@@ -1731,8 +1724,12 @@ const PromptEditTextArea = observer(
       if (typeof ResizeObserver === 'undefined') return undefined;
       const ro = new ResizeObserver(measure);
       ro.observe(root);
-      return () => ro.disconnect();
-    }, [iconCount, fullScreen, iconHosted]);
+      ro.observe(box);
+      return () => {
+        ro.disconnect();
+        root.style.removeProperty('--prompt-tools-width');
+      };
+    }, [fullScreen, iconHosted, iconStack]);
     // 칸 밖 자리에서는 항상 가로
     const iconColumn = iconHosted ? false : iconStack;
     const caretTimer = useRef<number | null>(null);
@@ -2072,9 +2069,10 @@ const PromptEditTextArea = observer(
           }
         >
           {isMobile ? (
-            // 모바일: 종전 가로 줄 그대로 [작가][크게 편집](돋보기는 키보드 위 칩에 있다)
-            <div className="absolute right-0 top-0 z-10 flex items-center gap-1">
-              {caretArtist && !accessorySlot && artistButton(caretArtist, 'mt-1')}
+            // 모바일의 돋보기는 키보드 위 칩에 있다.
+            <div ref={iconBoxRef} data-prompt-icon-column="row" className="absolute right-0 top-0 z-10 flex items-center gap-1">
+              {!disabled && delegate}
+              {caretArtist && !accessorySlot && (delegate ? artistStackButton(caretArtist, 'mt-1') : artistButton(caretArtist, 'mt-1'))}
               {expandButton}
             </div>
           ) : (
@@ -2119,13 +2117,14 @@ const PromptEditTextArea = observer(
                       <FaSearch></FaSearch>
                     </button>
                   </Tooltip>
+                  {!disabled && delegate}
                   {caretArtist &&
                     !accessorySlot &&
                     (iconHosted
                       ? artistStackButton(caretArtist, '')
                       : iconColumn
                         ? artistStackButton(caretArtist)
-                        : artistButton(caretArtist, 'mt-1'))}
+                        : delegate ? artistStackButton(caretArtist, 'mt-1') : artistButton(caretArtist, 'mt-1'))}
                 </div>
               );
               return iconHosted && iconHost ? createPortal(column, iconHost) : column;

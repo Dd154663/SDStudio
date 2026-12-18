@@ -7,7 +7,7 @@ import type { Field, FieldTarget } from './fieldJob';
 export interface PromptSelection {
   owner: object;
   character?: { id: string; number: number };
-  layout?: 'single' | 'snapshot';
+  layout?: 'single' | 'snapshot' | 'sceneNegative';
   lockNegative?: boolean;
 }
 
@@ -50,13 +50,15 @@ export function promptTarget(selection: PromptSelection): FieldTarget | undefine
     if (typeof source[key] === 'string') fields.push({ key, label, before: source[key], negative });
   };
   if (character || layout === 'single') add('prompt', character ? '캐릭터 프롬프트' : '프롬프트');
-  else {
+  else if (layout !== 'sceneNegative') {
     add('frontPrompt', '상위 프롬프트');
+    if (!scene) fields.push({ key: 'extraPrompt', label: '추가 프롬프트', before: session.extraPrompt ?? '' });
     add('backPrompt', '하위 프롬프트');
   }
-  if (!fields.length) return;
   if (!lockNegative) add(layout === 'snapshot' ? 'globalUc' : 'uc', '네거티브', true);
-  const label = character ? (scene?.type === 'scene' ? '씬 역할 ' : '캐릭터 ') + character.number : '스타일';
+  if (!fields.length) return;
+  const label = character ? (scene?.type === 'scene' ? '씬 역할 ' : '캐릭터 ') + character.number :
+    layout === 'sceneNegative' ? '씬 네거티브' : '스타일';
   return {
     kind: 'fields', session, fields, input: scene?.type === 'scene' ? 'scene' : 'workflow',
     name: (scene?.name ?? presetName) + ' · ' + label,
@@ -74,7 +76,7 @@ export function promptTarget(selection: PromptSelection): FieldTarget | undefine
         return { name: 'scene_prompt_edit', args: { edits } };
       }
       const edits = Object.entries(values).map(([field, text]) => ({
-        source: 'preset', text, ...(character ? { field: 'characterPrompts', index, part: field } : { field }),
+        source: field === 'extraPrompt' ? 'session' : 'preset', text, ...(character ? { field: 'characterPrompts', index, part: field } : { field }),
       }));
       return { name: 'preset_edit', args: { workflow, name: presetName, revision, edits } };
     },

@@ -991,7 +991,7 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
   const [bulkOpen, setBulkOpen] = useState(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const presets = curSession.presets.get(workflowType)!;
-  const { preset, modelVersion } = useContext(WFElementContext)!;
+  const { preset } = useContext(WFElementContext)!;
   useEffect(() => {
     if (!isOpen) return;
     const close = (e: PointerEvent) => {
@@ -1122,9 +1122,6 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
             data-preset-select-chevron=""
           />
         </button>
-      )}
-      {workflowType === 'SDImageGen' && isProjectPreset(curSession, preset) && (
-        <PromptDelegateButton owner={preset} lockNegative={!!naiFixedSettings(modelVersion)} />
       )}
       <Tooltip content="새 사전 세팅">
       <button
@@ -1545,7 +1542,7 @@ const WFRMiddlePlaceholder = observer(({ element }: WFElementProps) => {
 // Session.extraPrompt 에 바인딩: 프로젝트(세션 JSON)에 귀속되어 유지되지만,
 // 프리셋·글로벌 프리셋 저장 구조에는 들어가지 않는다. 기본 접힘 + 내용 배지.
 const WFRExtraPrompt = observer(({ element }: WFElementProps) => {
-  const { editVibe, showGroup } = useContext(WFElementContext)!;
+  const { editVibe, showGroup, preset, type, modelVersion } = useContext(WFElementContext)!;
   const { curSession } = appState;
   const input = element as WFIExtraPromptInput;
   if (!curSession) return <></>;
@@ -1566,6 +1563,8 @@ const WFRExtraPrompt = observer(({ element }: WFElementProps) => {
     >
       <PromptEditTextArea
         value={curSession.extraPrompt}
+        delegate={type === 'SDImageGen' && isProjectPreset(curSession, preset) &&
+          <PromptDelegateButton field="extraPrompt" owner={preset} lockNegative={!!naiFixedSettings(modelVersion)} />}
         disabled={false}
         onChange={(v: string) => {
           // 편집 세션(D13) — 입력 칸을 떠날 때 1항목(U3b)
@@ -2482,6 +2481,9 @@ const CharacterPromptEditor = observer(
               const locked =
                 input.fieldType === 'preset' &&
                 sharedCPs.some((cp: CharacterPrompt) => cp.id === character.id);
+              const delegate = (field: string) => !locked && input.fieldType === 'preset' &&
+                (type === 'SDImageGen' ? isProjectPreset(appState.curSession, preset) : workFlowService.getDef(type)?.i2i) &&
+                <PromptDelegateButton owner={preset} field={field} character={{ id: character.id, number: i + 1 }} />;
               return (
               <div
                 key={character.id}
@@ -2498,9 +2500,6 @@ const CharacterPromptEditor = observer(
                   {/* 묶음 2(2026-11-10): 왼쪽은 줄 수 있게(min-w-0·이름 말줄임) — 오른쪽 해제 글자 판정은 최소 5rem 으로 센다(data-pb-flex). */}
                   <div data-pb-flex="" className="flex items-center gap-2 gray-label min-w-[5rem]">
                     <div className="flex-none w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: charColors[i % charColors.length] }}>{i + 1}</div>
-                    {!locked && input.fieldType === 'preset' && (type === 'SDImageGen' || workFlowService.getDef(type)?.i2i) && (
-                      <PromptDelegateButton owner={preset} character={{ id: character.id, number: i + 1 }} />
-                    )}
                     {locked ? (
                       <span className="flex min-w-0 items-center gap-1 text-green-700 dark:text-green-400">
                         <FaLock size={11} className="flex-none" />
@@ -2574,6 +2573,7 @@ const CharacterPromptEditor = observer(
                 <div className="mb-2">
                   <PromptEditTextArea
                     value={character.prompt}
+                    delegate={delegate('prompt')}
                     onChange={(value) =>
                       updateCharacter(character.id, { prompt: value })
                     }
@@ -2604,6 +2604,7 @@ const CharacterPromptEditor = observer(
                 <div className="mb-2">
                   <PromptEditTextArea
                     value={character.uc}
+                    delegate={delegate('uc')}
                     onChange={(value) =>
                       updateCharacter(character.id, { uc: value })
                     }
@@ -2832,6 +2833,19 @@ const WFRInline = observer(({ element }: WFElementProps) => {
   ) {
     return <></>;
   }
+  const delegatePrompt = () => {
+    if (input.fieldType !== 'preset' || v5mNegativeLocked) return;
+    if (type === 'SDImageGen' && isProjectPreset(appState.curSession, preset) &&
+        ['frontPrompt', 'backPrompt', 'uc'].includes(input.field)) {
+      return <PromptDelegateButton field={input.field} owner={preset} lockNegative={!!fixedSettings} />;
+    }
+    if (fieldHeaderEnds?.prompt && (input.field === 'prompt' || input.field === 'uc')) {
+      return <PromptDelegateButton field={input.field} owner={preset} layout="single" lockNegative={!!fixedSettings} />;
+    }
+    if (input.field === 'uc' && ['SDI2I', 'SDInpaint', 'SDMirror'].includes(type)) {
+      return <PromptDelegateButton field="uc" owner={preset} layout="sceneNegative" />;
+    }
+  };
   switch (field.type) {
     case 'prompt':
       return (
@@ -2851,16 +2865,12 @@ const WFRInline = observer(({ element }: WFElementProps) => {
               : undefined
           }
           // 호출부가 넘긴 머리 줄 오른쪽 끝 요소(단일 I2I·인페인트 「조합 모드 켜기」) — 없으면 그대로
-          headerEnd={input.field === 'prompt' && fieldHeaderEnds?.prompt ? (
-            <>
-              <PromptDelegateButton owner={preset} layout="single" lockNegative={!!fixedSettings} />
-              {fieldHeaderEnds.prompt()}
-            </>
-          ) : fieldHeaderEnds?.[input.field]?.() ?? undefined}
+          headerEnd={fieldHeaderEnds?.[input.field]?.() ?? undefined}
         >
           <PromptEditTextArea
             key={key}
             value={getField()}
+            delegate={delegatePrompt()}
             disabled={false}
             onChange={(v: string) => setField(v, 'edit')}
           ></PromptEditTextArea>

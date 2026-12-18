@@ -188,11 +188,6 @@ export const PieceCell = observer(
             {piece.name}
           </div>
           </Tooltip>
-          {trashOnDelete && movePiece && !piece.multi && (
-            <div className="mx-2 flex-none" onDragStart={e => e.preventDefault()} draggable>
-              <DelegateButton make={() => pieceTarget(name, piece.name, piece)} />
-            </div>
-          )}
           <Tooltip content="조각 삭제">
           <button
             className="ml-auto pl-2 flex-none text-red-500 dark:text-white"
@@ -247,6 +242,8 @@ export const PieceCell = observer(
             disabled={!movePiece}
             lineHighlight
             value={piece.prompt}
+            delegate={trashOnDelete && movePiece && !piece.multi &&
+              <DelegateButton field="prompt" make={() => pieceTarget(name, piece.name, piece)} />}
             onChange={(txt) => {
               // 글자 입력 = 입력 칸을 떠날 때 1항목(로컬·전역 조각)
               if (txt !== piece.prompt) touchPieceEdit(appState.curSession, curPieceLibrary, piece);

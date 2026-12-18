@@ -1879,6 +1879,9 @@ input[type='number']::-webkit-outer-spin-button {
   box-shadow: 0 0 1px rgba(255, 255, 255, 0.5);
 }
 
+[data-prompt-icon-column="stack"] [data-prompt-delegate] { margin-right: 0.25rem; }
+[data-prompt-icon-column="row"] [data-prompt-delegate] { margin-top: 0.25rem; }
+
 .native-text-area-container {
   font-family: monospace, 'Noto Sans Mono';
   position: relative;

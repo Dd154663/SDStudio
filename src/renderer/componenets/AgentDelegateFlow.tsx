@@ -7,6 +7,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { observable, runInAction } from 'mobx';
 import { observer } from 'mobx-react-lite';
+import { HiSparkles } from 'react-icons/hi';
+import Tooltip from './Tooltip';
 import { appState } from '../models/AppService';
 import { isMobile } from '../models';
 import { isImeComposing } from '../models/escapeGate';
@@ -64,30 +66,41 @@ function setPhase(next: Phase | null) {
   runInAction(() => state.set(next));
 }
 
-export const DelegateButton = observer(({ make }: { make: () => FieldTarget | undefined }) => {
+export const DelegateButton = observer(({ make, field }: {
+  make: () => FieldTarget | undefined;
+  field: string;
+}) => {
   if (!agentDelegate.supported) return null;
   return (
-    <button type="button" className="round-button back-gray btn-sm flex-none"
-      title={AGENT_DELEGATE_TEXT.menu} aria-label={AGENT_DELEGATE_TEXT.menu}
-      onClick={e => {
-        e.stopPropagation();
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        flushSceneFieldEdit();
-        const target = make();
-        if (target) void startAgentDelegate(target);
-        else appState.pushMessage(STALE, 'error');
-      }}>AI 맡기기</button>
+    <Tooltip content={AGENT_DELEGATE_TEXT.menu}>
+      <button type="button" data-prompt-delegate="" aria-label={AGENT_DELEGATE_TEXT.menu}
+        className="text-[var(--c-icon-text)] opacity-[0.85] hover:opacity-100"
+        onClick={e => {
+          e.stopPropagation();
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          flushSceneFieldEdit();
+          const target = make();
+          if (target?.fields.some(f => f.key === field)) {
+            void startAgentDelegate({ ...target, selected: [field], reference: true });
+          } else appState.pushMessage(STALE, 'error');
+        }}>
+        <HiSparkles />
+      </button>
+    </Tooltip>
   );
 });
 
-export const PromptDelegateButton = (props: PromptSelection) =>
-  <DelegateButton make={() => promptTarget(props)} />;
+export const PromptDelegateButton = ({ field, ...selection }: PromptSelection & { field: string }) =>
+  <DelegateButton field={field} make={() => promptTarget(selection)} />;
 
 function retry(phase: Extract<Phase, { kind: 'result' }>) {
   const prev = phase.target;
   const target = prev.kind === 'fields' ? prev.refresh() : prev;
   if (!target) return appState.pushMessage(STALE, 'error');
-  if (target.kind === 'fields' && prev.kind === 'fields') target.negative = prev.negative;
+  if (target.kind === 'fields' && prev.kind === 'fields') {
+    target.selected = prev.selected?.filter(key => target.fields.some(f => f.key === key));
+    target.reference = prev.reference;
+  }
   setPhase({ kind: 'input', target, instruction: phase.instruction });
 }
 export async function startAgentDelegate(target: DelegateTarget): Promise<void> {
@@ -162,8 +175,9 @@ const touch = isMobile ? ' min-h-[44px]' : '';
 const InputStep = ({ phase }: { phase: Extract<Phase, { kind: 'input' }> }) => {
   const [value, setValue] = useState(phase.instruction);
   const field = phase.target.kind === 'fields' ? phase.target : undefined;
-  const [negative, setNegative] = useState(!!field?.negative);
-  const send = () => submit(field ? { ...field, negative } : phase.target, value);
+  const [selected, setSelected] = useState(field?.selected ?? []);
+  const [reference, setReference] = useState(field?.reference !== false);
+  const send = () => submit(field ? { ...field, selected, reference } : phase.target, value);
   const ref = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -172,15 +186,39 @@ const InputStep = ({ phase }: { phase: Extract<Phase, { kind: 'input' }> }) => {
     // 다시 지시로 열면 앞 지시 끝에 커서
     el.setSelectionRange(el.value.length, el.value.length);
   }, []);
-  const ready = value.trim().length > 0;
+  const ready = value.trim().length > 0 && (!field || selected.length > 0);
   return (
     <div className="flex flex-col gap-3">
       <div className="text-sm text-muted break-keep">{field?.guide ?? AGENT_DELEGATE_TEXT.guide}</div>
-      {field?.fields.some(f => f.negative) && (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={negative} onChange={e => setNegative(e.target.checked)} />
-          네거티브 수정도 허용
-        </label>
+      {field && field.fields.length > 1 && (
+        <fieldset className="min-w-0 text-sm text-default">
+          <legend className="font-semibold">수정할 프롬프트</legend>
+          <div className="grid grid-cols-2 gap-x-2 mt-1">
+            {field.fields.map(f => (
+              <label key={f.key} className={'flex items-center gap-2 cursor-pointer py-1' + touch}>
+                <input type="checkbox" checked={selected.includes(f.key)}
+                  onChange={e => setSelected(e.target.checked ? [...selected, f.key] : selected.filter(k => k !== f.key))} />
+                {f.label}
+              </label>
+            ))}
+          </div>
+          {field.fields.length > 2 && (
+            <div className="flex gap-2 mt-2">
+              <button type="button" className="round-button back-gray btn-sm"
+                onClick={() => setSelected(field.fields.filter(f => !f.negative).map(f => f.key))}>긍정 전체</button>
+              <button type="button" className="round-button back-gray btn-sm"
+                onClick={() => setSelected(field.fields.map(f => f.key))}>전체 선택</button>
+            </div>
+          )}
+          {selected.includes('extraPrompt') && (
+            <p className="mt-2 text-muted">추가 프롬프트는 이 프로젝트의 다른 사전 세팅에도 적용됩니다.</p>
+          )}
+          <label className={'flex items-center gap-2 border-t line-color mt-3 pt-2 cursor-pointer' + touch}>
+            <input type="checkbox" checked={reference} onChange={e => setReference(e.target.checked)} />
+            선택하지 않은 프롬프트도 참고
+          </label>
+          {!selected.length && <p className="text-muted mt-1">수정할 칸을 하나 이상 선택해 주세요.</p>}
+        </fieldset>
       )}
       <textarea
         ref={ref}

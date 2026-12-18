@@ -1268,7 +1268,6 @@ const SceneCharacterPromptEditor = observer(({
               <CharacterNumberDot index={index} small />
               <div className="min-w-0">
                 <div className="font-medium text-default">씬 캐릭터 역할 {index + 1}</div>
-                <PromptDelegateButton owner={scene} character={{ id: character.id, number: index + 1 }} />
                 {mode === 'mix' && (
                   <div className="text-xs text-muted">{roleMixLine(index)}</div>
                 )}
@@ -1286,6 +1285,7 @@ const SceneCharacterPromptEditor = observer(({
               <PromptEditTextArea
                 value={character.prompt}
                 onChange={(value) => updateCharacterText(character.id, 'prompt', value)}
+                delegate={<PromptDelegateButton owner={scene} field="prompt" character={{ id: character.id, number: index + 1 }} />}
               />
             </div>
           </div>
@@ -1298,6 +1298,7 @@ const SceneCharacterPromptEditor = observer(({
               <PromptEditTextArea
                 value={character.uc}
                 onChange={(value) => updateCharacterText(character.id, 'uc', value)}
+                delegate={<PromptDelegateButton owner={scene} field="uc" character={{ id: character.id, number: index + 1 }} />}
               />
             </div>
           </div>
@@ -1318,7 +1319,6 @@ const SceneCharacterPromptEditor = observer(({
             </span>
             <CharacterNumberDot index={index} small />
             <span className="font-medium text-default flex-none">역할 {index + 1}</span>
-            <PromptDelegateButton owner={scene} character={{ id: character.id, number: index + 1 }} />
             {roleToggle(character)}
             {mode === 'mix' && (
               <span className="text-xs text-muted">{roleMixLine(index)}</span>
@@ -1344,6 +1344,7 @@ const SceneCharacterPromptEditor = observer(({
                   className="flex-1 min-h-0"
                   value={character.prompt}
                   onChange={(value) => updateCharacterText(character.id, 'prompt', value)}
+                  delegate={<PromptDelegateButton owner={scene} field="prompt" character={{ id: character.id, number: index + 1 }} />}
                 />
               </div>
             </div>
@@ -1356,6 +1357,7 @@ const SceneCharacterPromptEditor = observer(({
                   className="flex-1 min-h-0"
                   value={character.uc}
                   onChange={(value) => updateCharacterText(character.id, 'uc', value)}
+                  delegate={<PromptDelegateButton owner={scene} field="uc" character={{ id: character.id, number: index + 1 }} />}
                 />
               </div>
             </div>

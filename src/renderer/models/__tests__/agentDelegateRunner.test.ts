@@ -1,4 +1,6 @@
 // 「AI에게 맡기기」 실행기의 안전 경계만: 허용하지 않은 도구와 다른 씬을 가리킨 쓰기는 관문에 닿지 않는다, 계획 모드는 미리보기로 끝난다.
+import { FIELD_JOB } from '../agentDelegate/fieldJob';
+import type { FieldTarget } from '../agentDelegate/fieldJob';
 import { createDelegateRunner } from '../agentDelegate/delegateRunner';
 import type { DelegateRunnerDeps } from '../agentDelegate/delegateRunner';
 import type { AgentToolResult } from '../agent/agentEndpoint';
@@ -99,11 +101,15 @@ test('한 칸 맡기기는 다른 대상·허용하지 않은 네거티브를 �
     { name: 'edit_prompt', args: { prompt: 'a', uc: 'b' } },
     { name: 'edit_prompt', args: { prompt: 'c' } },
   ], []));
-  const result = await runner.run({
-    kind: 'fields', input: 'workflow', session: SESSION, name: 'A', guide: '',
-    fields: [{ key: 'prompt', label: '본문', before: 'old' }, { key: 'uc', label: '네거티브', before: '', negative: true }],
+  const field: FieldTarget = {
+    kind: 'fields', input: 'workflow', session: SESSION, name: 'A', guide: '', selected: ['prompt'],
+    fields: [{ key: 'prompt', label: '본문', before: 'old' }, { key: 'uc', label: '네거티브', before: 'private-negative', negative: true }],
     current: () => true, refresh: () => undefined, request: write,
-  }, 'change');
+  };
+  expect(FIELD_JOB.firstMessage(field, 'change', [])).toContain('private-negative');
+  expect(FIELD_JOB.firstMessage({ ...field, reference: false }, 'change', [])).not.toContain('private-negative');
+  expect(FIELD_JOB.checkWrite('edit_prompt', { prompt: 'x' }, { ...field, selected: ['uc'] })).not.toBeNull();
+  const result = await runner.run(field, 'change');
   expect(write.mock.calls).toEqual([[{ prompt: 'c' }]]);
   expect(result.status).toBe('preview');
   expect(result.changes[0]).toMatchObject({ before: 'old', after: 'c' });

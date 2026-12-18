@@ -147,11 +147,10 @@ export const ComboPromptEditor = observer(
         appState.legacySceneEditor ? (
           <>
             {frontBackRows().map((row, index) => (
-              <EditorField key={row.label} label={row.label} full
-                headerEnd={index === 0 && owner ? (
-                  <PromptDelegateButton owner={owner} layout={snapshot ? 'snapshot' : undefined} lockNegative={v5mLocked} />
-                ) : undefined}>
-                <PromptEditTextArea value={row.value} disabled={false} onChange={row.onChange} />
+              <EditorField key={row.label} label={row.label} full>
+                <PromptEditTextArea value={row.value} disabled={false} onChange={row.onChange}
+                  delegate={<PromptDelegateButton owner={owner} field={index === 0 ? 'frontPrompt' : 'backPrompt'}
+                    layout={snapshot ? 'snapshot' : undefined} lockNegative={v5mLocked} />} />
               </EditorField>
             ))}
           </>
@@ -200,6 +199,8 @@ export const ComboPromptEditor = observer(
             <PromptEditTextArea
               value={value}
               disabled={false}
+              delegate={!v5mLocked && <PromptDelegateButton owner={owner} field={field}
+                layout={snapshot ? 'snapshot' : undefined} />}
               onChange={(v) => setPromptRow(owner, field, label, v)}
             />
           </EditorField>

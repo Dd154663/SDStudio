@@ -39,7 +39,7 @@ import { OverlayFooterBar, DIALOG_PRIMARY_BTN, DIALOG_SECONDARY_BTN } from './Mo
 // CharacterPresetEditor.tsx 에서 분리된 프리셋 편집 폼.
 // ─── 편집 폼 ─────────────────────────────────────────────────
 interface CharacterPresetInnerEditorProps {
-  delegateDraft?: boolean;
+  delegateDraft?: 'local' | 'global';
   preset: CharacterPreset;
   onSave: (preset: CharacterPreset) => void;
   onCancel: () => void;
@@ -67,7 +67,7 @@ export const CharacterPresetInnerEditor = observer(({
   isNew,
   imageBackend,
   dirtyRef,
-  delegateDraft = false,
+  delegateDraft,
   layout = 'inline',
 }: CharacterPresetInnerEditorProps) => {
   // 레퍼런스 편집 규칙(상한·Fidelity·의상) — 전역 생성 모델 기준(세 편집기 공용 referenceEditorSpec).
@@ -112,7 +112,9 @@ export const CharacterPresetInnerEditor = observer(({
     };
     return {
       kind: 'fields', input: 'draft', session, name: (before.name || '새 캐릭터 프리셋') + ' · 초안',
-      guide: '현재 초안만 바뀝니다. 저장을 눌러야 프리셋에 반영됩니다.',
+      guide: delegateDraft === 'global'
+        ? '현재 초안만 바뀝니다. 저장을 누르면 글로벌 프리셋에 반영됩니다.'
+        : '현재 초안만 바뀝니다. 저장을 누르면 로컬 프리셋에 반영됩니다.',
       fields: [
         { key: 'prompt', label: '캐릭터 프롬프트', before: before.prompt },
         { key: 'uc', label: '네거티브', before: before.uc, negative: true },
@@ -413,10 +415,7 @@ export const CharacterPresetInnerEditor = observer(({
   // 캐릭터 프롬프트
   const promptSection = (
       <div className="mb-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-default mb-1">
-          캐릭터 프롬프트
-          {delegateDraft && <DelegateButton make={draftTarget} />}
-        </div>
+        <div className="text-sm font-medium text-default mb-1">캐릭터 프롬프트</div>
         {/* 프롬프트 칸 높이 규칙(2026-11-15 사용자 실기 피드백 2건): flex 열 min-h-20·max-h-40 + 편집기 flex-1 min-h-0 —
             비어 있어도 3줄(80px, 조각 칸 h-20 기준)로 클릭이 쉽고, 길어도 약 6줄(160px)까지만 자란 뒤 칸 안에서
             스크롤해 창 열의 스크롤이 밀리지 않는다(SPEC 높이 규칙 우선순위 (3) 입력칸 고정 높이 허용). */}
@@ -424,6 +423,7 @@ export const CharacterPresetInnerEditor = observer(({
           <PromptEditTextArea
             className="flex-1 min-h-0"
             value={characterPrompt}
+            delegate={delegateDraft && <DelegateButton field="prompt" make={draftTarget} />}
             onChange={setCharacterPrompt}
             disabled={false}
           />
@@ -439,6 +439,7 @@ export const CharacterPresetInnerEditor = observer(({
           <PromptEditTextArea
             className="flex-1 min-h-0"
             value={characterUC}
+            delegate={delegateDraft && <DelegateButton field="uc" make={draftTarget} />}
             onChange={setCharacterUC}
             disabled={false}
           />
