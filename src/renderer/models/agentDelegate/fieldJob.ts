@@ -12,6 +12,7 @@ export interface FieldTarget {
   fields: Field[];
   negative?: boolean;
   session: object;
+  input: 'workflow' | 'scene' | 'piece';
   scene?: { type: 'scene' | 'inpaint'; name: string };
   current(): boolean;
   refresh(): FieldTarget | undefined;

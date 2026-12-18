@@ -40,7 +40,7 @@ function fieldDeps(field: FieldTarget, signal: AbortSignal) {
       editingScenesNow: () => writer.editingScenesNow().filter(other),
       humanEditOwner: () => {
         const owner = writer.humanEditOwner();
-        if (owner.kind === 'workflow' || (owner.kind === 'scene' && !other(owner))) {
+        if ((owner.kind === field.input && owner.kind !== 'scene') || (owner.kind === 'scene' && !other(owner))) {
           writer.settleHumanEdit?.();
           return { kind: 'none' as const };
         }

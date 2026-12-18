@@ -100,7 +100,7 @@ test('한 칸 맡기기는 다른 대상·허용하지 않은 네거티브를 �
     { name: 'edit_prompt', args: { prompt: 'c' } },
   ], []));
   const result = await runner.run({
-    kind: 'fields', session: SESSION, name: 'A', guide: '',
+    kind: 'fields', input: 'workflow', session: SESSION, name: 'A', guide: '',
     fields: [{ key: 'prompt', label: '본문', before: 'old' }, { key: 'uc', label: '네거티브', before: '', negative: true }],
     current: () => true, refresh: () => undefined, request: write,
   }, 'change');

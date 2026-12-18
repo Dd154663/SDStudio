@@ -56,6 +56,8 @@ import {
 } from '../models/pieceLibraryOps';
 import type { UndoPending } from '../models/undoService';
 import { UNDO_TEXT } from '../models/undoService';
+import { DelegateButton } from './AgentDelegateFlow';
+import { pieceTarget } from '../models/agentDelegate/pieceTarget';
 import { PieceTrashButton } from './PieceTrashView';
 
 interface PieceCellProps {
@@ -186,6 +188,11 @@ export const PieceCell = observer(
             {piece.name}
           </div>
           </Tooltip>
+          {trashOnDelete && movePiece && !piece.multi && (
+            <div className="mx-2 flex-none" onDragStart={e => e.preventDefault()} draggable>
+              <DelegateButton make={() => pieceTarget(name, piece.name, piece)} />
+            </div>
+          )}
           <Tooltip content="조각 삭제">
           <button
             className="ml-auto pl-2 flex-none text-red-500 dark:text-white"

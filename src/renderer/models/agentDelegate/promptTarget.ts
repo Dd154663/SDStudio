@@ -58,7 +58,7 @@ export function promptTarget(selection: PromptSelection): FieldTarget | undefine
   if (!lockNegative) add(layout === 'snapshot' ? 'globalUc' : 'uc', '네거티브', true);
   const label = character ? (scene?.type === 'scene' ? '씬 역할 ' : '캐릭터 ') + character.number : '스타일';
   return {
-    kind: 'fields', session, fields,
+    kind: 'fields', session, fields, input: scene?.type === 'scene' ? 'scene' : 'workflow',
     name: (scene?.name ?? presetName) + ' · ' + label,
     guide: scene ? '이 씬의 선택한 문구만 바뀝니다.' : '이 사전 세팅을 쓰는 다른 씬에도 반영됩니다.',
     scene: scene && { type: scene.type, name: scene.name },
