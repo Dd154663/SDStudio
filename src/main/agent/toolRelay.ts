@@ -11,6 +11,8 @@
 import { randomBytes } from 'crypto';
 import {
   AGENT_TOOL_CALL_TIMEOUT_MS,
+  GENERATION_JOB_PREFIX,
+  type HostGenerationStatus,
   AgentToolCallCancel,
   AgentToolCallContext,
   AgentToolCallRequest,
@@ -55,6 +57,12 @@ interface Pending {
   detach: () => void;
 }
 
+type JobRow = { kind?: string; generation?: { project?: string } };
+type JobReply = {
+  isError?: boolean;
+  structuredContent?: { jobs?: JobRow[]; job?: JobRow; waited?: number; timedOut?: boolean };
+};
+
 export class AgentToolRelay {
   private pending = new Map<string, Pending>();
 
@@ -62,6 +70,7 @@ export class AgentToolRelay {
     private readonly opts: {
       channel: string;
       pickTarget: () => RelayWindow | undefined;
+      generationHost?: () => RelayWindow | undefined;
       timeoutMs?: number;
       /**
        * 보낼 때의 에이전트 설정(권한 모드·작성 방식, A3 파트 1). 요청마다 부른다 — 설정 화면에서 바꾼 값이 다음 호출부터 실린다.
@@ -84,8 +93,50 @@ export class AgentToolRelay {
     if (signal?.aborted) return Promise.resolve({ ok: false, unavailable: CALLER_GONE_MESSAGE });
     const target = this.opts.pickTarget();
     if (!target) return Promise.resolve({ ok: false, unavailable: NO_WINDOW_MESSAGE });
+    if (method === 'tools/call' && params?.name === 'job_status') {
+      const jobId = params.arguments?.jobId;
+      if (jobId === undefined || (typeof jobId === 'string' && jobId.startsWith(GENERATION_JOB_PREFIX))) {
+        const host = this.opts.generationHost?.();
+        if (host && host.id !== target.id) return this.generationStatus(host, target, params, signal);
+      }
+    }
+    return this.send(target, method, params, signal);
+  }
+
+  // 생성 기록만 호스트에서 가져온다. 외부에는 처음 선택한 창에서 범위를 다시 적용한 응답만 돌려준다.
+  private async generationStatus(host: RelayWindow, target: RelayWindow,
+    params: { arguments?: Record<string, unknown> }, signal?: AbortSignal): Promise<RelayOutcome> {
+    const deadline = Date.now() + (this.opts.timeoutMs ?? AGENT_TOOL_CALL_TIMEOUT_MS);
+    const context = this.opts.getContext?.();
+    const args = params.arguments;
+    const lookup = async (query: typeof params) => {
+      const reply = await this.send(host, 'tools/call', query, signal, context, deadline);
+      if (!reply.ok) return reply;
+      const result = reply.result as JobReply;
+      if (result?.isError) return reply;
+      const data = result?.structuredContent;
+      const rows = Array.isArray(data?.jobs) ? data.jobs : [data?.job];
+      const hostGeneration: HostGenerationStatus = {
+        jobs: rows.filter(row => row?.kind === 'queue_edit' && typeof row.generation?.project === 'string'),
+        waited: data?.waited, timedOut: data?.timedOut,
+      };
+      return this.send(target, 'tools/call', query, signal, context, deadline, hostGeneration);
+    };
+    // 범위 밖 작업의 존재가 대기 시간으로 드러나지 않도록 두 창 모두 허용한 뒤에만 기다린다.
+    if (args?.jobId && typeof args.waitSeconds === 'number' && args.waitSeconds > 0) {
+      const first = await lookup({ ...params, arguments: { ...args, waitSeconds: 0 } });
+      if (!first.ok || (first.result as JobReply)?.isError) return first;
+    }
+    return lookup(params);
+  }
+
+  private send(target: RelayWindow, method: AgentToolCallRequest['method'], params: any, signal?: AbortSignal,
+    context = this.opts.getContext?.(), deadline?: number, hostGeneration?: HostGenerationStatus): Promise<RelayOutcome> {
+    if (signal?.aborted) return Promise.resolve({ ok: false, unavailable: CALLER_GONE_MESSAGE });
+    if (target.isDestroyed()) return Promise.resolve({ ok: false, unavailable: NO_WINDOW_MESSAGE });
     const id = randomBytes(12).toString('hex');
-    const ms = this.opts.timeoutMs ?? AGENT_TOOL_CALL_TIMEOUT_MS;
+    const ms = deadline === undefined ? this.opts.timeoutMs ?? AGENT_TOOL_CALL_TIMEOUT_MS : deadline - Date.now();
+    if (ms <= 0) return Promise.resolve({ ok: false, unavailable: timeoutMessage(this.opts.timeoutMs ?? AGENT_TOOL_CALL_TIMEOUT_MS) });
     return new Promise<RelayOutcome>((resolve) => {
       const timer = setTimeout(() => this.giveUp(id, timeoutMessage(ms)), ms);
       const onAbort = () => this.giveUp(id, CALLER_GONE_MESSAGE);
@@ -93,8 +144,9 @@ export class AgentToolRelay {
       const detach = () => signal?.removeEventListener('abort', onAbort);
       this.pending.set(id, { window: target, resolve, timer, detach });
       try {
-        const context = this.opts.getContext?.();
-        target.send(this.opts.channel, context ? { id, method, params, context: { ...context } } : { id, method, params });
+        target.send(this.opts.channel, {
+          id, method, params, ...(context ? { context: { ...context } } : {}), ...(hostGeneration ? { hostGeneration } : {}),
+        });
       } catch {
         clearTimeout(timer);
         detach();

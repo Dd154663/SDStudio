@@ -21,7 +21,7 @@
 //   · delete, trash_restore 의 target: project   제한 단계에서는 모두 거부(휴지통 기록에 원래 폴더가 없어 가릴 수 없다)
 //   · 이미지 출처의 path    제한 단계에서는 저장 폴더 안쪽 경로를 읽지 않는다(projectScopedDeps)
 //   · project_overview      큐의 runningProject(범위 밖이면 가림)
-//   · job_status, job_cancel, queue_run 생성 작업의 번호와 비용 거절 상세
+//   · job_status(생성 호스트와 조회 창 모두), job_cancel, queue_run 생성 작업의 번호와 비용 거절 상세
 //
 // 이름 겹침 판정(새 이름이 이미 있는가)은 범위와 무관하게 전체 목록으로 한다. 범위로 걸러 보면 범위 밖 프로젝트를 덮어쓸 수 있다.
 // 그래서 쓰기 도구에는 걸러진 스냅숏을 주지 않고, 입력에 적힌 이름과 폴더를 아래 함수로 먼저 본다.

@@ -101,6 +101,8 @@ export async function handleAgentToolCall(
       ...(write ? { write } : {}),
       promptStyle,
       ...(connection ? { connection } : {}),
+      ...(connection === 'mcp' && name === 'job_status' && request.hostGeneration
+        ? { hostGeneration: request.hostGeneration } : {}),
       ...(generation ? { generation } : {}),
       ...(deps.confirm ? { confirm: deps.confirm } : {}),
       ...(signal ? { signal } : {}),

@@ -6,6 +6,7 @@
 
 import type { PromptStyleMode } from './promptStyleCheck';
 import type { AgentConnectionKind, AgentGenerationContext } from '../../../shared/agentSettings';
+import type { HostGenerationStatus } from '../../../shared/agentPreview';
 
 /**
  * 행동 종류. create = 새것을 만들기(프로젝트·사본·씬 템플릿 — 덩어리 1 묶음 3 파트 3-2). 아무것도 지우거나 덮지 않으므로 권한 종류는
@@ -154,6 +155,7 @@ export interface ActionContext<D = unknown> {
    * 'mcp' 면 권한 판정의 「묻기」를 거부로 읽는다(agentPermission.agentModeDecision). 없으면 판정표 그대로.
    */
   connection?: AgentConnectionKind;
+  hostGeneration?: HostGenerationStatus;
   /**
    * 생성 맡기기(시작 도구 묶음, 2026-12-06, 선택) — 스위치·범위·한도. 다리가 요청의 context(main 이 사람의 설정에서 채우는 칸 —
    * MCP 요청 내용으로 바꿀 수 없음)에서 넣는다. 없으면 스위치가 꺼진 것으로 본다.

@@ -50,6 +50,7 @@ interface Logger {
 }
 
 export interface AgentPreviewDeps {
+  generationHost?: () => BrowserWindowType | undefined;
   ipcMain: Pick<IpcMain, 'handle'>;
   app: Pick<App, 'on'>;
   /** BrowserWindow 정적 API(getAllWindows·getFocusedWindow). */
@@ -166,6 +167,11 @@ export function setupAgentPreview(deps: AgentPreviewDeps): AgentPreviewHandle {
 
   const relay = new AgentToolRelay({
     channel: AGENT_CHANNEL.toolCall,
+    generationHost: () => {
+      const host = deps.generationHost?.();
+      if (host && !host.isDestroyed() && readyIds.has(host.webContents.id)) return asRelayWindow(host);
+      return undefined;
+    },
     // 포기한 호출(시간 초과·HTTP 끊김·창 닫힘·접속점 닫힘)의 취소를 그 창에 알린다(A3 파트 5)
     cancelChannel: AGENT_CHANNEL.toolCancel,
     timeoutMs: deps.timeoutMs,

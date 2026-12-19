@@ -22,6 +22,7 @@ import {
 import type { AgentReadDeps } from './agentReadTools';
 import { DEEP_DUPLICATE_JOB_KIND, deepDuplicateJobNote } from './agentProjectDeepCopy';
 import { generationProjectFilter } from './agentProjectScope';
+import { AGENT_JOBS_FINISHED_MAX, GENERATION_JOB_PREFIX } from '../../../shared/agentPreview';
 
 // ── 등록부와 주고받는 모양(앱 쪽 models/agentJobsApp.ts 가 채운다) ──
 
@@ -95,15 +96,19 @@ export interface AgentJobsPort {
 export const JOBS_UNAVAILABLE =
   '이 창에서는 긴 작업을 읽을 수 없어 실행하지 않았습니다. SDStudio의 문제일 수 있으니 사용자에게 알려 주세요.';
 
+const JOB_HISTORY_NOTE = `창을 닫거나 앱을 다시 켜면 기록이 사라지며 창마다 완료 기록은 최근 ${AGENT_JOBS_FINISHED_MAX}건만 남습니다.`;
+
 export function jobUnknownText(jobId: string): string {
-  return `작업 번호 「${jobId}」를 찾지 못했습니다. 번호를 그대로 넣었는지 확인하세요. SDStudio를 다시 켜면 작업 기록이 사라지고(파일에 남기지 않음), 끝난 작업은 최근 20건만 남습니다. jobId를 빼고 job_status를 부르면 남아 있는 작업 목록을 봅니다.`;
+  const hint = jobId.startsWith(GENERATION_JOB_PREFIX)
+    ? '열람 범위 변경이나 기록 만료일 수 있습니다. 재예약하지 말고 job_status 목록과 생성 큐·저장 결과를 확인하세요.'
+    : '번호를 확인하고 작업을 시작한 창에서 job_status 목록을 확인하세요.';
+  return `작업 번호 「${jobId}」를 찾지 못했습니다. ${hint} ${JOB_HISTORY_NOTE}`;
 }
 
 export const JOB_CANCEL_REQUESTED_NOTE =
   '중단을 요청했습니다. 작업은 파일과 파일 사이에서 멈추고, 이번에 만든 것을 되감습니다. 실제로 멈췄는지는 job_status로 확인하세요(status가 cancelled가 될 때까지, 중단 직전에 끝났으면 done).';
 export const JOB_CANCEL_ALREADY_NOTE = '이미 끝난 작업이라 아무것도 하지 않았습니다. 아래 기록이 그 결과입니다.';
-export const JOB_LIST_NOTE =
-  '이 SDStudio 창에서 시작한 긴 작업 기록입니다(진행 중 먼저, 그다음 최근 순). 앱을 다시 켜면 사라지고, 끝난 작업은 최근 20건만 남습니다.';
+export const JOB_LIST_NOTE = `이 창에서 시작한 긴 작업입니다(진행 중 먼저, 그다음 최근 순). ${JOB_HISTORY_NOTE}`;
 export const JOB_RUNNING_NOTE =
   '아직 진행 중입니다. 잠시 뒤 job_status를 다시 부르세요(waitSeconds 최대 30초로 기다릴 수 있음).';
 
@@ -135,10 +140,11 @@ export function recommendedNextCheckSeconds(
 type GenerationView = ReturnType<NonNullable<AgentJobRecord['generation']>> & { nextCheckSeconds?: number };
 
 /** 종류별 안내(모르는 종류는 일반 문구) */
-function kindNote(rec: AgentJobRecord, generation?: GenerationView, openProject?: string): string {
+function kindNote(rec: Pick<AgentJobRecord, 'kind' | 'status'>, generation: GenerationView | undefined, ctx: ActionContext<AgentReadDeps>): string {
   if (generation) {
-    const openHint =
-      openProject !== generation.project
+    const openHint = ctx.hostGeneration
+      ? ' 생성 창에서 조회했습니다. 이미지 검수는 해당 프로젝트가 열린 창에서 진행하세요.'
+      : ctx.deps.getSession()?.name !== generation.project
         ? ` 현재 열린 프로젝트가 아니므로 이미지 검수 전에 project_open으로 「${generation.project}」을 여세요.`
         : '';
     if (rec.status !== 'running') {
@@ -234,6 +240,25 @@ async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadD
   const jobs = ctx.deps.jobs;
   if (!jobs) return toolError(JOBS_UNAVAILABLE);
   const visible = generationProjectFilter(ctx.deps);
+  const remote = ctx.hostGeneration;
+  if (remote) {
+    const latest = await ctx.deps.readProjectScope?.().catch(() => undefined);
+    const allowed = latest ? generationProjectFilter(ctx.deps, latest) : () => false;
+    const hostJobs = (remote.jobs as ReturnType<typeof jobView>[]).filter(j =>
+      j.generation && visible(j.generation.project) && allowed(j.generation.project));
+    if (input.jobId !== undefined) {
+      const job = hostJobs.find(j => j.id === input.jobId);
+      if (!job) return toolError(jobUnknownText(input.jobId));
+      return okResult({
+        job, waited: remote.waited, timedOut: remote.timedOut,
+        note: kindNote(job, job.generation, ctx),
+      }).result;
+    }
+    const local = jobs.list().filter(r => !r.generation).map(r => jobView(r));
+    const combined = local.concat(hostJobs).sort((a, b) =>
+      Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt.localeCompare(a.startedAt));
+    return okResult({ jobs: combined, note: `이 창의 복제 작업과 생성 창의 예약입니다. ${JOB_HISTORY_NOTE}` }).result;
+  }
   if (input.jobId === undefined) {
     const list = jobs.list().filter(r => !r.generation || visible(r.generation().project));
     return okResult({ jobs: list.map((r) => jobView(r)), note: JOB_LIST_NOTE }).result;
@@ -266,7 +291,7 @@ async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadD
     job: view,
     waited: Math.round(waitedMs / 100) / 10,
     timedOut,
-    note: kindNote(record, view.generation, ctx.deps.getSession()?.name),
+    note: kindNote(record, view.generation, ctx),
   }).result;
 }
 

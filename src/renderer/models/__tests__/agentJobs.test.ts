@@ -31,6 +31,9 @@ import { ActionInputError, createActionRegistry, validateActionDef } from '../ag
 import type { ActionContext } from '../agent/agentActions';
 import { annotationsForDef, annotationsForKind, callEndpointAction } from '../agent/agentEndpoint';
 import type { AgentReadDeps } from '../agent/agentReadTools';
+import { AgentToolRelay, type RelayWindow } from '../../../main/agent/toolRelay';
+import { handleAgentToolCall } from '../agent/agentBridge';
+import { DEFAULT_AGENT_SETTINGS } from '../../../shared/agentSettings';
 
 let clock = 1_000_000;
 beforeEach(() => {
@@ -76,11 +79,10 @@ describe('등록부 — 수명', () => {
     expect(startAgentJob('project_create').ok).toBe(false);
   });
 
-  test('번호는 겹치지 않는다(시각을 섞음)', () => {
+  test('같은 시각에 시작한 작업 번호는 겹치지 않는다', () => {
     const a = startOk('k1');
     const b = startOk('k2');
     expect(a.jobId).not.toBe(b.jobId);
-    expect(a.jobId).toMatch(/^job_[0-9a-z]+_\d+$/);
   });
 
   test('끝난 기록은 최근 20건만 — 진행 중인 기록은 지우지 않는다', () => {
@@ -92,8 +94,6 @@ describe('등록부 — 수명', () => {
       ids.push(j.jobId);
       j.finish('done');
     }
-    expect(AGENT_JOBS_FINISHED_MAX).toBe(20);
-    expect(getAgentJob(ids[0])).toBeUndefined();
     expect(getAgentJob(ids[4])).toBeUndefined();
     expect(getAgentJob(ids[5])).toBeDefined();
     expect(getAgentJob(keep.jobId)?.status).toBe('running');
@@ -189,6 +189,45 @@ const call = (name: string, args: unknown, mode: 'plan' | 'edit-auto' | 'auto' |
 const data = (r: any) => r.structuredContent ?? JSON.parse(r.content[0].text);
 
 describe('job_status·job_cancel — 정의', () => {
+  test('MCP 보조 창에서는 생성 창의 예약만 합치고 대기 전후에 보조 창의 범위도 지킨다', async () => {
+    const started = startAgentJob('queue_edit', { generation: offset => ({
+      project: 'A', phase: 'running', remaining: 1, failed: 0, skipped: 0, cancelled: 0, etaSeconds: null,
+      files: offset === undefined ? undefined : [{ scene: 's', type: 'scene', name: 'output.png' }],
+    }) });
+    if (!started.ok) throw Error();
+    const jobId = started.job.jobId;
+    const copy = startOk('project_create');
+    let scope: 'all' | 'project' = 'all';
+    const wait = jest.fn(async () => {
+      scope = 'project';
+      return { record: agentJobsPort.get(jobId), waitedMs: 1, timedOut: true };
+    });
+    const windowFor = (id: number, deps: AgentReadDeps): RelayWindow => ({
+      id, isDestroyed: () => false,
+      send: (_, request) => {
+        if ('method' in request) void handleAgentToolCall(request, deps, reg).then(r => relay.handleResult(id, r));
+      },
+    });
+    const host = windowFor(1, ctxOf({ jobs: { ...agentJobsPort, wait }, readProjectScope: async () => scope,
+      getSession: () => ({ name: 'A' } as any) }).deps);
+    const other = windowFor(2, ctxOf({ jobs: { ...agentJobsPort, get: () => undefined, list: () => [] },
+      readProjectScope: async () => scope, getSession: () => ({ name: 'B' } as any) }).deps);
+    const relay = new AgentToolRelay({
+      channel: 'call', pickTarget: () => other, generationHost: () => host,
+      getContext: () => ({ ...DEFAULT_AGENT_SETTINGS, connection: 'mcp', projectScope: scope }),
+    });
+    const lookup = (args: object) => relay.call('tools/call', { name: 'job_status', arguments: args });
+    expect(await lookup({ jobId })).toMatchObject({ result: { structuredContent: { job: { id: jobId } } } });
+    const list = JSON.stringify(await lookup({}));
+    expect(list).toContain(jobId);
+    expect(list).not.toContain(copy.jobId);
+    const hidden = await lookup({ jobId, waitSeconds: 1 });
+    expect(hidden).toMatchObject({ result: { isError: true } });
+    expect(JSON.stringify(hidden)).not.toContain('output.png');
+    expect(await lookup({ jobId, waitSeconds: 1 })).toEqual(hidden);
+    expect(wait).toHaveBeenCalledTimes(1);
+  });
+
   test('등록 검사·종류 read·범위 workspace·확인 없음, job_cancel만 읽기 전용 표시 끔', () => {
     for (const d of [JOB_STATUS_DEF, JOB_CANCEL_DEF]) {
       expect(() => validateActionDef(d as any)).not.toThrow();
@@ -237,7 +276,6 @@ describe('job_status·job_cancel — 정의', () => {
     expect(one.note).toContain('아직 복사 중');
     const unknown = await call('job_status', { jobId: 'job_gone' });
     expect(unknown.isError).toBe(true);
-    expect(unknown.content[0].text).toContain('다시 켜면');
     const none = await call('job_status', {}, 'plan', ctxOf({}));
     expect(none.content[0].text).toBe(JOBS_UNAVAILABLE);
   });

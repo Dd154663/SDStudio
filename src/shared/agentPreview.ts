@@ -126,8 +126,20 @@ export interface AgentConnectionInfo {
   token: string;
 }
 
+/** 생성 예약 번호는 창마다 따로 보관하는 복제 작업 번호와 구분한다. */
+export const GENERATION_JOB_PREFIX = 'job_gen_';
+export const AGENT_JOBS_FINISHED_MAX = 20;
+
+/** main이 생성 호스트의 job_status 응답에서 골라낸 생성 기록. 외부 도구 인자로 받지 않는다. */
+export interface HostGenerationStatus {
+  jobs: unknown[];
+  waited?: number;
+  timedOut?: boolean;
+}
+
 /** main → 렌더러 도구 호출. method 는 MCP 메서드 이름 그대로. */
 export interface AgentToolCallRequest {
+  hostGeneration?: HostGenerationStatus;
   id: string;
   method: 'tools/list' | 'tools/call';
   params?: { name?: unknown; arguments?: unknown };

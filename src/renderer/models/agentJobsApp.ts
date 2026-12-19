@@ -7,6 +7,7 @@
 //   abort 되지 않는다(agentBridge — 응답 뒤에는 취소를 보내지 않음). 그래서 연결을 끄거나 권한 모드를 내려도 시작된 작업은 이어진다.
 //   기다리기(waitAgentJob)만 그 호출의 신호로 끊는다 — 기다림은 job_status 호출 안의 일이라서.
 // · 기다리기는 확인 창 대기(agentConfirmApp)와 같은 「타이머 + 취소 신호 + 끝남」 경주 — 어느 쪽으로 끝나든 finally 에서 타이머·리스너를 뗀다.
+import { AGENT_JOBS_FINISHED_MAX, GENERATION_JOB_PREFIX } from '../../shared/agentPreview';
 import type {
   AgentJobCancelAnswer,
   AgentJobProgress,
@@ -16,8 +17,7 @@ import type {
   AgentJobWaitResult,
 } from './agent/agentJobs';
 
-/** 끝난 기록을 남기는 수 */
-export const AGENT_JOBS_FINISHED_MAX = 20;
+export { AGENT_JOBS_FINISHED_MAX };
 
 interface JobEntry {
   rec: AgentJobRecord;
@@ -74,7 +74,7 @@ export function startAgentJob(
   }
   seq += 1;
   // 앱을 다시 켜면 seq 가 처음부터 다시 세어진다 — 옛 번호와 겹쳐 엉뚱한 기록을 읽지 않게 시각을 섞는다
-  const jobId = `job_${now().toString(36)}_${seq}`;
+  const jobId = `${opts.generation ? GENERATION_JOB_PREFIX : 'job_'}${now().toString(36)}_${seq}`;
   const entry: JobEntry = {
     rec: {
       jobId,
