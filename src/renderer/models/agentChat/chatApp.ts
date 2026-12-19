@@ -96,7 +96,7 @@ export const agentChatSession = new AgentChatSession({
       ...recoverySnapshot(agentJobsPort, appState.curSession, taskQueueService.agentUsage(id), jobId), usageKey,
     });
     const turn = createAutomation({
-      signal, progress, active, run: this.runTool, jobs: agentJobsPort,
+      signal, progress, active, run: this.runTool, jobs: agentJobsPort, queueDeps: agentRuntimeDeps,
       checkpoint: async (jobId, periodic) => {
         if (periodic && Date.now() - savedAt < 30000) return true;
         savedAt = Date.now();

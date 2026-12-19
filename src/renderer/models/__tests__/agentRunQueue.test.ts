@@ -427,7 +427,7 @@ describe('stopByAgent', () => {
     cleanup(service);
   });
 
-  test('에이전트 실행은 멈춘다 — remaining = 남은 장, 정지 뒤 끝난 장도 누적에 든다', async () => {
+  test('에이전트 예약은 중지 직후 재개해도 전송 중인 장을 한 번만 생성하고 집계한다', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const { handler, calls } = recHandler(async () => {
@@ -442,11 +442,14 @@ describe('stopByAgent', () => {
     expect(service.stopByAgent()).toEqual({ ok: true, remaining: 3 });
     expect(stops).toEqual(['stop']);
     expect(service.isRunning()).toBe(false);
+    service.startByAgent({ scope: 'free', limit: 10 });
+    for (let i = 0; i < 5; i++) await tick();
+    expect(handler.handleTask).toHaveBeenCalledTimes(1);
     release();
     await settle(service);
-    expect(calls).toHaveLength(1);
-    expect(service.agentRunState().used).toBe(1);
-    expect(service.pendingImageCount()).toBe(3); // 정지 뒤 끝난 장은 종전처럼 집계하지 않음
+    expect(calls).toHaveLength(3);
+    expect(service.agentRunState().used).toBe(3);
+    expect(service.pendingImageCount()).toBe(0);
     expect(notices).toEqual([]);
     cleanup(service);
   });

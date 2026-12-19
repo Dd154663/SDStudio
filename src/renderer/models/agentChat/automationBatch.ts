@@ -6,7 +6,7 @@ import { readArgs } from '../agent/agentActions';
 import { parseSceneEdit } from '../agent/agentSceneEdit';
 import { BATCH_SCENES_MAX, WRITE_EDITS_MAX } from '../agent/agentWriteShared';
 import { IMAGE_VIEW_SCENES_MAX } from '../agent/agentImageView';
-import { parseQueueEdit } from '../agent/agentQueueEdit';
+import { parseQueueEdit, prepareQueueAdd } from '../agent/agentQueueEdit';
 import { SAMPLE_COUNT_MAX } from '../sampleCount';
 import { AGENT_GENERATION_LIMIT_MAX } from '../../../shared/agentSettings';
 
@@ -56,10 +56,25 @@ async function generate(args: Args, ctx: Context) {
       !Number.isInteger(count) || count < 1 || count > AGENT_GENERATION_LIMIT_MAX) return toolError('씬 목록과 씬당 생성 횟수를 확인하세요.');
   const unique = [...new Set(scenes)];
   const groups = chunks(unique, BATCH_SCENES_MAX);
-  for (const group of groups) parseQueueEdit({ ...base, op: 'add', scenes: group, count: 1 });
   const project = ctx.project();
+  // 첫 예약 전에 뒤 묶음까지 검사한다. 실제 삽입 시에는 queue_edit이 최신 상태와 부스트를 다시 확인한다.
+  const deps = ctx.queueDeps?.();
+  const session = deps?.getSession();
+  if (!deps?.queueOps || !session || project !== session) return toolError('예약할 프로젝트를 확인하지 못했습니다.');
+  const estimator = await deps.queueOps.begin({ boost: false });
+  for (const group of groups) {
+    if (ctx.signal.aborted || ctx.project() !== project) return toolError('예약 검사를 중단했습니다.');
+    const input = parseQueueEdit({ ...base, op: 'add', scenes: group, count: Math.min(count, SAMPLE_COUNT_MAX) });
+    if (input.op !== 'add') return toolError('생성 예약을 확인하세요.');
+    const prepared = prepareQueueAdd(deps, deps.queueOps, estimator, session, input);
+    if (!prepared.ok) return prepared.result;
+    const skipped = prepared.plan.skipped;
+    if (skipped.length) return toolError('예약할 수 없는 씬이 있어 이번 요청은 한 장도 넣지 않았습니다.\n' +
+      skipped.map(s => `${s.name}: ${s.reason}`).join('\n'));
+  }
   let completed = 0;
   let images = 0;
+  let unattempted = unique.length * count;
   let last: Args | undefined;
   const stop = (r: AgentToolResult): AgentToolResult => ({
     ...r, isError: true, content: [{ type: 'text', text: `완료한 묶음 ${completed}개, ${images}장. 남은 작업은 다시 예약하지 말고 보고하세요.` }, ...r.content],
@@ -70,8 +85,15 @@ async function generate(args: Args, ctx: Context) {
       ctx.progress(`생성 예약 중 · ${images}장 완료`);
       const add = await ctx.run('queue_edit', { ...base, op: 'add', scenes: group, count: Math.min(left, SAMPLE_COUNT_MAX) }, ctx.signal);
       const data = add.structuredContent;
+      unattempted -= group.length * Math.min(left, SAMPLE_COUNT_MAX);
       const jobId = (data?.job as { id?: string })?.id;
-      if (add.isError || !jobId || !data?.ok || data.skipped || data.held) return stop(add);
+      if (add.isError || !jobId || !data?.ok || data.skipped || data.held) {
+        if (!Array.isArray(data?.queued) || !data.queued.length) return stop(add);
+        const queued = data.queued.reduce((n, row) => n + row.images, 0);
+        const failed = group.length - data.queued.length;
+        const note = `이번 묶음에서 ${data.queued.length}개 씬 ${queued}장 예약, ${failed}개 씬 미예약. 이후 미시도 ${unattempted}회(조합·부스트 적용 전). 이미 넣은 예약은 취소되지 않으므로 생성 큐를 확인하세요.`;
+        return stop({ ...add, content: [{ type: 'text', text: note }, ...add.content] });
+      }
       if (ctx.project() !== project) return stop(toolError(`프로젝트가 바뀌었습니다. 예약 번호 ${jobId}`));
       if (!(data.queue as { running?: boolean })?.running) {
         const start = await ctx.run('queue_run', { op: 'start' }, ctx.signal);

@@ -1,5 +1,6 @@
 import { toolError as problem, type AgentToolResult } from '../agent/agentEndpoint';
 import type { AgentJobsPort } from '../agent/agentJobs';
+import type { AgentReadDeps } from '../agent/agentReadTools';
 import type { ToolDef } from './formats/types';
 import { automationTools, runBatchTool } from './automationBatch';
 
@@ -11,6 +12,7 @@ export interface AutomationDeps {
   project: () => unknown;
   projectName: () => string | undefined;
   jobs: AgentJobsPort;
+  queueDeps?: () => AgentReadDeps;
   generationIssue: () => string | undefined;
   progress: (text: string) => void;
   signal: AbortSignal;
@@ -142,6 +144,7 @@ export function createAutomation(deps: AutomationDeps) {
     }
   };
   const runTool: RunTool = async (name, args, signal) => {
+    if (!checkProject() || stopped || signal.aborted) return problem(stopped || '중단했습니다.');
     if (name === 'automation_wait') return wait(args);
     if (name !== 'automation_generate') {
       const result = await batches(name, args, { ...deps, run, wait });

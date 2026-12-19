@@ -7,6 +7,8 @@
 
 import { AGENT_ACTIONS, AgentReadDeps, AgentSceneView, AgentSessionView, runAgentTool } from '../agent/agentReadTools';
 import { callEndpointAction } from '../agent/agentEndpoint';
+import { createAutomation } from '../agentChat/automation';
+import { agentJobsPort } from '../agentJobsApp';
 import { agentModeDecision, permissionKindOf, AGENT_MODE_TABLE } from '../agent/agentPermission';
 import type { AgentWriteReadiness } from '../agent/agentActions';
 import type { AgentWriteOps } from '../agent/agentWriteShared';
@@ -264,6 +266,25 @@ describe('입력 오류 — 아무것도 넣지 않고 사유를 모두', () => 
 });
 
 // ── 씬마다 거르기 ──
+
+test('자동화는 뒤 묶음의 누락도 삽입 전에 막고 실제 예약 실패 시 성공분을 유지한다', async () => {
+  const names = Array.from({ length: 101 }, (_, i) => String(i));
+  const session = sessionOf(names.map(name => scene(name)));
+  const { port, calls } = fakePort({ failOn: '1' });
+  const { deps } = makeDeps(session, port);
+  const signal = new AbortController().signal;
+  const generate = (scenes: string[]) => createAutomation({
+    signal, active: async () => true, progress: () => {}, jobs: agentJobsPort,
+    project: () => session, projectName: () => session.name, queueDeps: () => deps,
+    generationIssue: () => undefined, run: (_, args) => call(deps, args),
+  }).runTool('automation_generate', { scenes, count: 1 }, signal);
+  const missing = await generate([...names.slice(0, 100), '없는 씬']);
+  expect(missing.isError).toBe(true);
+  expect(calls.reserve).toHaveLength(0);
+  const partial = await generate(['0', '1']);
+  expect(partial.isError).toBe(true);
+  expect(data(partial).queued.map((row: any) => row.name)).toEqual(['0']);
+});
 
 describe('씬마다 거르기 — 그 씬만 사유와 함께 빼고 나머지는 넣는다', () => {
   test('없는 조각·조합 0·도는 중 Anlas(생성 씬)', async () => {

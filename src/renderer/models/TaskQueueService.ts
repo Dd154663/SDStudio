@@ -1064,8 +1064,7 @@ export class TaskQueueService extends EventTarget {
       const stoppedRun = this.currentRun;
       stoppedRun.stopped = true;
       this.currentRun = undefined;
-      // 정지된 실행의 워커가 꺼낸 장을 돌려준다(B1) — 바로 다시 시작한 새 실행이 종전처럼 같은 장부터
-      // 이어서 처리한다(진행 중인 요청은 옛 워커가 마무리).
+      // 전송 중인 에이전트 예약은 옛 워커가 결과를 확정한 뒤 이어서 처리한다.
       this.releasePoolClaimsOnStop(stoppedRun);
       // 휴식 중 정지 — 휴식 표시를 바로 끈다(대기 자체도 sleepUnlessStopped 라 곧 끝난다).
       this.endLongBreakDisplay();
@@ -1929,6 +1928,14 @@ export class TaskQueueService extends EventTarget {
   // 워커가 1개면(부스트 꺼짐) 예전 단일 루프(runLoop)와 같은 순서·같은 이벤트다.
   private async runPool(cur: TaskQueueRun) {
     this.dispatchProgress();
+    // 재개 시 옛 워커의 성공·실패가 확정된 뒤에만 새 계정과 몫을 배정한다.
+    while ([...this.pools.values()].some(pool => pool.run.stopped && pool.workers.some(
+      w => w.claim?.attempting && w.claim.task.params.origin === 'agent',
+    ))) {
+      if (cur.stopped) return;
+      await this.waitPoolChange();
+    }
+    if (cur.stopped) return;
     const config = await backend.getConfig();
     // 지연 설정은 실행 시작 때 1회 읽는다(실행 중 변경은 다음 실행부터 — 종전 동작 유지).
     // 옛 키 delayTime 은 새 키가 없을 때 환산해 읽는다(requestTiming).
@@ -2183,14 +2190,13 @@ export class TaskQueueService extends EventTarget {
     this.notifyPoolChange();
   }
 
-  // 정지된 실행의 꺼낸 장을 돌려준다. 요청 중이 아닌 장(지연·재시도 대기 중)은 번호도 돌려주고, 요청 중인 장은
-  // 진행 수만 내린 뒤 결과를 기다린다(성공 = 그 시드는 쓴 것, 실패 = 번호 반납). 새 실행이 바로 같은 장을 이어간다.
+  // 미전송은 즉시 반납한다. 전송 중인 수동 예약만 종전대로 진행 수를 먼저 내린다.
   private releasePoolClaimsOnStop(run: TaskQueueRun) {
     const pool = this.pools.get(run);
     if (pool) {
       for (const w of pool.workers) {
         const claim = w.claim;
-        if (!claim) continue;
+        if (!claim || (claim.attempting && claim.task.params.origin === 'agent')) continue;
         this.releaseClaimCount(claim);
         if (!claim.attempting) this.settleClaimIndex(claim, false);
       }
@@ -2386,9 +2392,9 @@ export class TaskQueueService extends EventTarget {
           if (!id) this.agentRunUsed++;
           else if (this.automationUsage?.id === id) this.automationUsage.used++;
         }
-        // 이 장의 시드는 썼다 — 정지 뒤 끝난 요청이면 종전처럼 집계하지 않고, 새 실행은 다른 번호로 그 장을 만든다.
+        // 에이전트 예약은 정지 뒤에도 실제 저장한 장과 남은 수량을 일치시킨다.
         this.settleClaimIndex(claim, true);
-        if (!cur.stopped) {
+        if (!cur.stopped || task.params.origin === 'agent') {
           task.done++;
           if (task.id! in this.taskSet) {
             this.groupStats[task.cls].done++;
@@ -2413,6 +2419,10 @@ export class TaskQueueService extends EventTarget {
           this.decStatTotal(task, 1);
         }
         this.finishClaim(w, claim, true);
+        if (cur.stopped && task.params.origin === 'agent' && isTaskSettled(task)) {
+          this.removeTaskInternal(task);
+          this.removeFromQueue(task);
+        }
         this.progressCycleStartedAt = Date.now();
         this.dispatchEvent(new CustomEvent('complete', {}));
         this.dispatchProgress();
@@ -2455,6 +2465,7 @@ export class TaskQueueService extends EventTarget {
           }
         }
       } catch (e: any) {
+        if (cur.stopped && task.params.origin === 'agent') return exitStopped();
         const sceneName = task.params.scene?.name ?? '(unknown)';
         // 기본 계정 전용 처리(바이브 인코딩 등)가 필요하다는 핸들러 신호 — 이 장을 같은 번호로 돌려주고 이 워커는
         // 이 작업을 다시 꺼내지 않는다(실패로 세지 않음). 기본 워커에는 이 신호가 오지 않는다.
