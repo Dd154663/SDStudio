@@ -247,8 +247,16 @@ async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadD
     // 기다림은 이 호출 안의 일이라 호출의 취소(ctx.signal — 호출한 쪽이 포기함)로 끊는다
     const w = await jobs.wait(input.jobId, input.waitSeconds * 1000, ctx.signal);
     record = w.record;
-    if (!record || (record.generation && !generationProjectFilter(ctx.deps)(record.generation().project))) {
-      return toolError(jobUnknownText(input.jobId));
+    if (!record) return toolError(jobUnknownText(input.jobId));
+    if (record.generation) {
+      const { deps } = ctx;
+      const latest = await deps.readProjectScope?.().catch(() => undefined);
+      const project = record.generation().project;
+      // 요청 당시 범위와 현재 범위를 모두 만족해야 한다. 폴더·열린 프로젝트도 다시 읽는다.
+      if (!generationProjectFilter(deps)(project) ||
+          (deps.readProjectScope && (!latest || !generationProjectFilter(deps, latest)(project)))) {
+        return toolError(jobUnknownText(input.jobId));
+      }
     }
     waitedMs = w.waitedMs;
     timedOut = w.timedOut;

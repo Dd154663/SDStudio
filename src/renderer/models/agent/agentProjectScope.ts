@@ -70,8 +70,7 @@ export function scopeAllowsProject(scope: ProjectScope, snap: AgentProjectListSn
 }
 
 /** 한 응답의 생성 작업은 같은 목록으로 판정한다. 대기 후에는 새로 만든다. */
-export function generationProjectFilter(deps: AgentReadDeps): (project: string) => boolean {
-  const level = deps.projectScopeLevel?.();
+export function generationProjectFilter(deps: AgentReadDeps, level = deps.projectScopeLevel?.()): (project: string) => boolean {
   if (level !== 'folder' && level !== 'project') return () => true;
   if (level === 'folder' && deps.projectList) {
     try {

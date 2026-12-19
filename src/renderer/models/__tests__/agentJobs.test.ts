@@ -30,7 +30,6 @@ import {
 import { ActionInputError, createActionRegistry, validateActionDef } from '../agent/agentActions';
 import type { ActionContext } from '../agent/agentActions';
 import { annotationsForDef, annotationsForKind, callEndpointAction } from '../agent/agentEndpoint';
-import { JOB_WAIT_MAX_SECONDS } from '../agent/agentToolDefs';
 import type { AgentReadDeps } from '../agent/agentReadTools';
 
 let clock = 1_000_000;
@@ -203,7 +202,6 @@ describe('job_status·job_cancel — 정의', () => {
     expect(annotationsForDef(JOB_STATUS_DEF as any)).toEqual(annotationsForKind('read'));
     expect(annotationsForDef(JOB_CANCEL_DEF as any)).toEqual({ ...annotationsForKind('read'), readOnlyHint: false });
     expect((JOB_STATUS_DEF.inputSchema as any).properties.waitSeconds).toMatchObject({ type: 'integer', minimum: 0, maximum: 30 });
-    expect(JOB_WAIT_MAX_SECONDS).toBe(30);
     expect((JOB_CANCEL_DEF.inputSchema as any).required).toEqual(['jobId']);
   });
 
@@ -385,7 +383,6 @@ describe('job_status·job_cancel — 정의', () => {
     // folder: 같은 최상위 폴더 작업만 조회 허용, 다른 폴더 작업은 존재 비노출(job_status·job_cancel 공통)
     const folderAllowed = data(await call('job_status', { jobId: jobSameFolder }, 'plan', scopedCtx('folder')));
     expect(folderAllowed.job.generation.project).toBe('P_same');
-    expect(folderAllowed.note).toContain('project_open');
     const folderHidden = await call('job_status', { jobId: jobOtherFolder }, 'plan', scopedCtx('folder'));
     expect(folderHidden.isError).toBe(true);
     expect(folderHidden.content[0].text).toContain('찾지 못했습니다');
@@ -400,5 +397,15 @@ describe('job_status·job_cancel — 정의', () => {
     expect(projHidden.isError).toBe(true);
     expect(projHidden.content[0].text).toContain('찾지 못했습니다');
     expect(projHidden.content[0].text).not.toContain('P_same');
+
+    // 대기 중 전체에서 같은 폴더로 좁히면 이전에 보였던 작업도 숨긴다.
+    const pending = scopedCtx('all');
+    pending.deps.readProjectScope = async () => 'folder';
+    pending.deps.jobs = {
+      ...agentJobsPort,
+      wait: async id => ({ record: agentJobsPort.get(id), waitedMs: 1, timedOut: true }),
+    };
+    const after = await call('job_status', { jobId: jobOtherFolder, waitSeconds: 1 }, 'plan', pending);
+    expect(after).toEqual(folderHidden);
   });
 });

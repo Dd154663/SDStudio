@@ -461,6 +461,8 @@ export interface AgentReadDeps {
   projectList?(): AgentProjectListSnapshot;
   /** 그 호출의 프로젝트 열람 범위 단계(다리가 끼운다. 없으면 전체). 판정은 agentProjectScope.ts */
   projectScopeLevel?(): AgentProjectScope;
+  /** 긴 조회가 끝날 때 설정에서 다시 읽는다. 읽지 못하면 결과를 숨긴다. */
+  readProjectScope?(): Promise<AgentProjectScope | undefined>;
   /** 지금 실행의 저장 폴더 절대 경로(열람 범위가 제한된 동안 그 안쪽 경로의 이미지 읽기를 막는 데만 쓴다) */
   dataRoot?(): Promise<string>;
   /**

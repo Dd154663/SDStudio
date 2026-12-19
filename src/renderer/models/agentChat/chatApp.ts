@@ -2,7 +2,7 @@
 // 두 화면은 같은 대화를 본다. 위젯형 창은 대화상자 스택(appState.dialogs)에 올리지 않는다 —
 // 올리면 에이전트의 확인 창이 늘 「다른 창이 떠 있음」으로 막힌다.
 
-import { makeAutoObservable, runInAction } from 'mobx';
+import { makeAutoObservable, reaction, runInAction } from 'mobx';
 import { backend, backgroundKeepAliveService, gameService, isMobile, taskQueueService } from '..';
 import { recoveryReview, recoverySnapshot } from './recovery';
 import { agentJobsPort } from '../agentJobsApp';
@@ -79,10 +79,15 @@ export const agentChatSession = new AgentChatSession({
       return project && scene ? gameService.getOutputs(project, scene) : [];
     });
   },
-  async automation(signal, progress, persist) {
+  async automation(signal, progress, persist, onProjectChange) {
+    const initial = appState.curSession;
     const settings = await backend.agentSettings();
     const id = settings?.automationId;
     if (!id || signal.aborted) return;
+    if (initial !== appState.curSession) {
+      onProjectChange();
+      return;
+    }
     const active = async () => (await backend.agentSettings())?.automationId === id;
     let savedAt = 0;
     let previous = '';
@@ -110,6 +115,10 @@ export const agentChatSession = new AgentChatSession({
       },
       project: () => appState.curSession, projectName: () => appState.curSession?.name,
     });
+    // 설정·쓰기 잠금 조회 도중의 전환도 실행 관문의 취소 신호로 전달한다.
+    const unwatchProject = reaction(() => appState.curSession, () => {
+      if (!turn.checkProject()) onProjectChange();
+    });
     const onStop = () => {
       if (taskQueueService.pendingImageCount()) turn.blockGeneration();
     };
@@ -126,6 +135,7 @@ export const agentChatSession = new AgentChatSession({
       restore: (used, key) => taskQueueService.restoreAutomationUsage(id, used, key === usageKey ? undefined : key),
       dispose() {
         watching = false;
+        unwatchProject();
         unwatch();
         taskQueueService.removeEventListener('stop', onStop);
       },

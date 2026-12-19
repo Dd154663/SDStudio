@@ -201,7 +201,8 @@ export interface AgentChatUndoDeps extends TurnUndoDeps {
 
 export interface AgentChatSessionDeps {
   review?: (saved: AutomationRecovery) => ReturnType<typeof recoveryReview>;
-  automation?: (signal: AbortSignal, progress: (text: string) => void, persist: (state: AutomationRecovery) => Promise<boolean>) => Promise<{
+  automation?: (signal: AbortSignal, progress: (text: string) => void, persist: (state: AutomationRecovery) => Promise<boolean>,
+    onProjectChange: () => void) => Promise<{
     snapshot: () => AutomationRecovery;
     restore: (used: number, key?: string) => boolean;
     tools: (tools: ToolDef[]) => ToolDef[];
@@ -1183,6 +1184,13 @@ export class AgentChatSession {
       held = false;
     }
     try {
+      // 프로필·지시문을 기다리는 동안에도 시작 시점의 프로젝트를 지킨다.
+      if (this.deps.automation) {
+        automation = await this.deps.automation(abort.signal, text => {
+          if (live()) runInAction(() => { this.progress = text; });
+        }, checkpoint, () => abort.abort('project-changed'));
+      }
+      if (!live() || abort.signal.aborted) return;
       let profile: AgentChatProfile | null = null;
       try {
         profile = await this.deps.activeProfile();
@@ -1235,12 +1243,7 @@ export class AgentChatSession {
         this.cost.cacheWrite += c.cacheWrite;
         this.cost.output += c.output;
       };
-      if (this.deps.automation) {
-        automation = await this.deps.automation(abort.signal, text => {
-          if (live()) runInAction(() => { this.progress = text; });
-        }, checkpoint);
-      }
-      if (!live()) return;
+      if (!live() || abort.signal.aborted) return;
       const report = review && this.deps.review?.(review);
       if (review && (!report || p.provider !== this.provider || p.model !== this.model || !automation?.restore(review.used, review.usageKey))) {
         runInAction(() => this.push({ kind: 'notice', tone: 'info', transient: true,
@@ -1250,7 +1253,7 @@ export class AgentChatSession {
       const tools = review ? this.deps.tools().filter(t => reviewTools.has(t.name))
         : automation ? automation.tools(this.deps.tools()) : this.deps.tools();
       const system = (await this.deps.system()) + (automation && !review ? '\n\n' + automation.note : '');
-      if (!live()) return;
+      if (!live() || abort.signal.aborted) return;
       const mark = agentChatPromptMark(system, tools);
       let persist: number[] = [];
       runInAction(() => {
@@ -1381,6 +1384,9 @@ export class AgentChatSession {
         this.running = false;
         this.progress = '';
         this.automating = false;
+        if (abort.signal.reason === 'project-changed') {
+          this.push({ kind: 'notice', tone: 'info', text: '프로젝트가 바뀌어 자동화를 멈췄습니다. 이미 시작된 생성은 생성 큐에서 확인하세요.' });
+        }
         // 끝나지 못한 도구 줄·받다 만 답 줄이 남지 않게
         for (const entry of this.entries) {
           if (entry.kind === 'tool' && entry.state === 'running') entry.state = abort.signal.aborted ? 'stopped' : 'error';

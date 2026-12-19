@@ -9,6 +9,25 @@ import type { AgentToolResult } from '../agent/agentEndpoint';
 
 type Call = { id: string; name: string; input?: unknown };
 
+test('자동화는 직접 연 프로젝트만 따라가며 사용자가 바꾼 프로젝트에는 예약하지 않는다', async () => {
+  const signal = new AbortController().signal;
+  let project = { name: 'A' };
+  const run = jest.fn(async (name: string) => {
+    if (name === 'project_open') project = { name: 'B' };
+    return { content: [], structuredContent: { opened: project.name, alreadyOpen: false } };
+  });
+  const turn = createAutomation({
+    signal, active: async () => true, progress: () => {}, jobs: agentJobsPort, run,
+    project: () => project, projectName: () => project.name, generationIssue: () => undefined,
+  });
+  await turn.runTool('project_open', { name: 'B' }, signal);
+  await turn.runTool('scene_read', {}, signal);
+  project = { name: 'A' };
+  await turn.runTool('automation_generate', { scenes: ['s'], count: 1 }, signal);
+  expect(run.mock.calls.map(([name]) => name)).toEqual(['project_open', 'scene_read']);
+  expect(await turn.check()).toBeTruthy();
+});
+
 test('자동화 대기는 완료와 타이머가 겹쳐도 한 번만 재개하고 취소 뒤에는 호출하지 않는다', async () => {
   jest.useFakeTimers();
   try {
