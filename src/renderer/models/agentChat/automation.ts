@@ -15,6 +15,7 @@ export interface AutomationDeps {
   progress: (text: string) => void;
   signal: AbortSignal;
   run: RunTool;
+  checkpoint?: (jobId?: string, periodic?: boolean) => Promise<boolean>;
 }
 
 export const AUTOMATION_NOTE = '자동화 중입니다. 사용자가 맡긴 목표만 수행하세요. 생성까지 요청받으면 automation_generate로 예약·시작·완료 대기를 한 번에 처리하세요. 이미 시작한 작업은 automation_wait으로 기다리세요. 중지·한도·일부 실패 시 다시 시작하거나 같은 예약을 넣지 말고 결과를 보고하세요. 이미지 검수는 다음 묶음이 있으면 automation_next로 이어가세요. 완료하면 최종 답으로 마치세요.';
@@ -53,6 +54,12 @@ async function sleep(deps: AutomationDeps, jobId: string | undefined, ms: number
 export function createAutomation(deps: AutomationDeps) {
   let stopped = '';
   let generationBlocked = false;
+  let lastJob: string | undefined;
+  const save = async (periodic = false) => {
+    if (deps.checkpoint && !(await deps.checkpoint(lastJob, periodic))) {
+      stopped = '자동화 진행 상황을 저장하지 못해 후속 작업을 멈췄습니다. 생성 큐를 확인하세요.';
+    }
+  };
   const batches = runBatchTool();
   const check = async () => {
     if (!stopped && !deps.signal.aborted && !(await deps.active())) stopped = '자동화 모드가 바뀌어 진행을 멈췄습니다.';
@@ -60,6 +67,7 @@ export function createAutomation(deps: AutomationDeps) {
   };
   const run: RunTool = async (name, args, signal) => {
     const project = deps.project();
+    if (name === 'queue_run' && args.op === 'start') await save();
     if (await check() || signal.aborted) return problem(stopped || '중단했습니다.');
     if (project !== deps.project()) return problem('프로젝트가 바뀌었습니다.');
     if ((name === 'queue_run' && args.op === 'start') || (name === 'queue_edit' && args.op === 'add')) {
@@ -69,7 +77,11 @@ export function createAutomation(deps: AutomationDeps) {
     }
     const result = await deps.run(name, args, signal);
     const data = result.structuredContent;
-    const job = data?.job as { status?: string; generation?: { phase: string } } | undefined;
+    const job = data?.job as { id?: string; status?: string; generation?: { phase: string } } | undefined;
+    if (name === 'queue_edit' && job?.id) {
+      lastJob = job.id;
+      await save();
+    } else if (name === 'job_status' && job?.id === lastJob && lastJob) await save();
     if ((job?.generation && (job.generation.phase === 'paused' || job.status === 'cancelled' || job.status === 'failed')) ||
         (name === 'queue_run' && (args.op === 'stop' || result.isError)) || data?.held) generationBlocked = true;
     return result;
@@ -81,6 +93,10 @@ export function createAutomation(deps: AutomationDeps) {
       return problem('jobId 또는 seconds(1~86400초)를 지정하세요.');
     }
     const project = deps.project();
+    if (typeof jobId === 'string' && deps.projectName() && deps.jobs.get(jobId)?.generation?.().project === deps.projectName()) {
+      lastJob = jobId;
+      await save();
+    }
     const until = typeof seconds === 'number' ? Date.now() + seconds * 1000 : Infinity;
     for (;;) {
       if (await check() || deps.signal.aborted) return problem(stopped || '대기를 취소했습니다.');
@@ -101,6 +117,7 @@ export function createAutomation(deps: AutomationDeps) {
         deps.progress(`자동화 대기 중 · ${Math.ceil(left / 1000)}초 남음`);
       }
       await sleep(deps, typeof jobId === 'string' ? jobId : undefined, Math.min(left, 5000));
+      if (!deps.signal.aborted && project === deps.project()) await save(true);
     }
   };
   let lastGeneration = '';

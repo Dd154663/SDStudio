@@ -3,7 +3,8 @@
 // 올리면 에이전트의 확인 창이 늘 「다른 창이 떠 있음」으로 막힌다.
 
 import { makeAutoObservable, runInAction } from 'mobx';
-import { backend, backgroundKeepAliveService, isMobile, taskQueueService } from '..';
+import { backend, backgroundKeepAliveService, gameService, isMobile, taskQueueService } from '..';
+import { recoveryReview, recoverySnapshot } from './recovery';
 import { agentJobsPort } from '../agentJobsApp';
 import { AUTOMATION_NOTE, createAutomation, withAutomationTools } from './automation';
 import { watchAutomation } from './automationEvents';
@@ -30,6 +31,8 @@ export function activeAgentChatProfile(state: AgentChatState | null): AgentChatP
 }
 
 let runner: InAppToolRunner | null = null;
+// 저장본의 누적 장수를 구분할 표식. 자동화 권한과 무관하며 앱을 다시 열면 달라진다.
+const usageOrigin = Date.now().toString(36);
 
 /** 도구 줄에 담는 작은 미리보기의 긴 변(px) */
 const TOOL_THUMB_PX = 160;
@@ -69,13 +72,36 @@ export const agentChatSession = new AgentChatSession({
     return runner(name, args, signal);
   },
   tools: () => inAppToolDefs(),
-  async automation(signal, progress) {
+  review(saved) {
+    const project = appState.curSession;
+    return recoveryReview(saved, project, file => {
+      const scene = project?.getScene(file.type, file.scene);
+      return project && scene ? gameService.getOutputs(project, scene) : [];
+    });
+  },
+  async automation(signal, progress, persist) {
     const settings = await backend.agentSettings();
     const id = settings?.automationId;
     if (!id || signal.aborted) return;
     const active = async () => (await backend.agentSettings())?.automationId === id;
+    let savedAt = 0;
+    let previous = '';
+    const usageKey = `${usageOrigin}-${id}`;
+    const snapshot = (jobId?: string) => ({
+      ...recoverySnapshot(agentJobsPort, appState.curSession, taskQueueService.agentUsage(id), jobId), usageKey,
+    });
     const turn = createAutomation({
       signal, progress, active, run: this.runTool, jobs: agentJobsPort,
+      checkpoint: async (jobId, periodic) => {
+        if (periodic && Date.now() - savedAt < 30000) return true;
+        savedAt = Date.now();
+        const state = snapshot(jobId);
+        const fingerprint = JSON.stringify(state);
+        if (previous === fingerprint) return true;
+        if (!(await persist(state))) return false;
+        previous = fingerprint;
+        return true;
+      },
       generationIssue: () => {
         const state = taskQueueService.agentRunState(id);
         if (state.running && state.automationId !== id) return '다른 생성이 진행 중입니다.';
@@ -96,6 +122,8 @@ export const agentChatSession = new AgentChatSession({
     taskQueueService.addEventListener('stop', onStop);
     return {
       ...turn, note: AUTOMATION_NOTE, tools: withAutomationTools,
+      snapshot,
+      restore: (used, key) => taskQueueService.restoreAutomationUsage(id, used, key === usageKey ? undefined : key),
       dispose() {
         watching = false;
         unwatch();

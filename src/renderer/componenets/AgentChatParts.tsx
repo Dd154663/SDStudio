@@ -260,7 +260,7 @@ const ENTRY_ACTION = 'btn-ghost inline-flex items-center gap-1.5 rounded-md px-1
 const EntryActions = observer(({ entry }: { entry: Extract<ChatEntry, { kind: 'user' | 'assistant' }> }) => {
   const session = agentChatSession;
   const [asking, setAsking] = useState(false);
-  const cut = session.conversationCutOf(entry.key);
+  const cut = session.reading ? null : session.conversationCutOf(entry.key);
   const user = entry.kind === 'user';
   useEffect(() => {
     if (!cut?.rewind) setAsking(false);
@@ -424,7 +424,7 @@ const ToolRow = observer(({ entry }: { entry: ToolEntry }) => {
 
 function ToolDetail({ entry }: { entry: ToolEntry }) {
   // 이 창에서 받은 호출이면 원본 그림을, 저장된 대화를 다시 연 줄이면 작은 미리보기를 보인다
-  const full = agentChatSession.toolImagesOf(entry.callId);
+  const full = (agentChatSession.reading ?? agentChatSession).toolImagesOf(entry.callId);
   const images = full.length ? full.map((im) => `data:${im.mimeType};base64,${im.data}`) : (entry.thumbs ?? []);
   const row = (label: string, value: string | undefined, attr: string) =>
     value ? (
@@ -587,8 +587,9 @@ const TurnUndoView = observer(({ entry }: { entry: Extract<ChatEntry, { kind: 't
 const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversationMeta; onOpened?: () => void }) => {
   const session = agentChatSession;
   const [asking, setAsking] = useState(false);
-  const current = meta.id === session.conversationId;
-  const locked = session.running || session.busy;
+  const current = meta.id === (session.reading ?? session).conversationId;
+  const owner = meta.id === session.conversationId;
+  const locked = (session.running && !session.automating) || session.busy;
   return (
     <div
       className={'relative rounded-lg ' + (current ? 'list-row-selected' : 'hover-row')}
@@ -599,7 +600,7 @@ const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversat
         type="button"
         className="block w-full rounded-lg py-2 pl-3 pr-10 text-left disabled:cursor-default"
         disabled={locked || current}
-        title={session.running ? T.listRunning : undefined}
+        title={locked && session.running ? T.listRunning : undefined}
         onClick={() => {
           void session.openConversation(meta.id).then((ok) => {
             if (ok) onOpened?.();
@@ -612,6 +613,7 @@ const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversat
         <div className="truncate text-xs font-normal text-faint">
           {T.listItemMeta(agentChatWhenText(meta.updatedAt), agentChatSizeText(meta.bytes))}
           {current && <span> · {T.listCurrent}</span>}
+          {owner && session.automating && <span className="text-default"> · 자동화 중</span>}
         </div>
       </button>
       {!asking && (
@@ -620,7 +622,7 @@ const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversat
             <button
               type="button"
               className={ICON_BTN + ' text-red-500 dark:text-red-400'}
-              disabled={session.busy || (current && session.running)}
+              disabled={session.busy || (owner && session.running) || !!session.reading}
               onClick={() => setAsking(true)}
               data-agent-chat-conversation-delete
             >
@@ -635,7 +637,7 @@ const ConversationRow = observer(({ meta, onOpened }: { meta: AgentChatConversat
           <button
             type="button"
             className={HEAD_BTN}
-            disabled={session.busy || (current && session.running)}
+            disabled={session.busy || (owner && session.running) || !!session.reading}
             onClick={() => {
               setAsking(false);
               void session.deleteConversation(meta.id);
@@ -669,7 +671,7 @@ export const AgentChatConversations = observer(({ onOpened, onNew }: { onOpened?
           <button
             type="button"
             className="btn-ghost flex w-full items-center justify-center gap-2 rounded-lg border line-color px-3 py-2 text-sm text-default disabled:opacity-50"
-            disabled={!session.hasConversation}
+            disabled={!session.hasConversation || session.automating || !!session.reading}
             onClick={onNew}
             data-agent-chat-new
           >
@@ -700,7 +702,7 @@ export const AgentChatConversations = observer(({ onOpened, onNew }: { onOpened?
  */
 export const AgentChatTranscript = observer(
   ({ wide, hidden, stamp }: { wide?: boolean; hidden?: boolean; stamp?: unknown }) => {
-    const session = agentChatSession;
+    const session = agentChatSession.reading ?? agentChatSession;
     const listRef = useRef<HTMLDivElement | null>(null);
     const entryCount = session.entries.length;
     const lastEntry = entryCount ? session.entries[entryCount - 1] : null;
@@ -711,7 +713,7 @@ export const AgentChatTranscript = observer(
     useEffect(() => {
       const el = listRef.current;
       if (el) el.scrollTop = el.scrollHeight;
-    }, [entryCount, lastStamp, session.progress, hidden, stamp, agentChatRunCard.phase]);
+    }, [session, entryCount, lastStamp, session.progress, hidden, stamp, agentChatRunCard.phase]);
 
     return (
       <div
@@ -729,7 +731,18 @@ export const AgentChatTranscript = observer(
               {session.progress}
             </div>
           )}
-          {!session.running && session.resume && (
+          {!agentChatSession.reading && !session.running && session.recovery && (
+            <div className="min-w-0 space-y-1 break-words rounded-lg border line-color p-2 text-sm text-default">
+              <strong>중단된 자동화 · {session.recovery.project || '프로젝트 없음'}</strong>
+              {session.recovery.jobId && <p className="text-xs text-body">작업 번호 {session.recovery.jobId}</p>}
+              <p>{session.recovery.status}</p>
+              <p>{session.recoverySummary ?? '원래 프로젝트를 열어 주세요.'}</p>
+              <p className="text-xs text-body">자동화 모드를 직접 켜면 기존 사용량을 반영해 저장 결과만 검수합니다. 생성과 편집은 다시 실행하지 않습니다.</p>
+              <button type="button" className={HEAD_BTN} disabled={session.busy || !session.recoverySummary}
+                onClick={() => void session.reviewRecovery()}>검수 이어가기</button>
+            </div>
+          )}
+          {!agentChatSession.reading && !session.running && !session.recovery && session.resume && (
             <div className="flex flex-wrap items-center gap-1.5">
               <button type="button" className={HEAD_BTN} onClick={() => void session.resumeTurn()} data-agent-chat-resume>
                 {session.resume === 'continue' ? T.resumeContinue : T.resumeRetry}
@@ -746,7 +759,7 @@ export const AgentChatTranscript = observer(
               )}
             </div>
           )}
-          <RunCard />
+          {!agentChatSession.reading && <RunCard />}
         </div>
       </div>
     );
@@ -1089,6 +1102,16 @@ export const AgentChatComposer = observer(({ wide, onSent }: { wide?: boolean; o
     if (el.scrollHeight > 0) el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [input]);
 
+  if (session.reading) return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm text-default">
+      <span className="min-w-0 break-words">{session.running ? session.progress || '자동화 진행 중' : '자동화 종료'}</span>
+      <button type="button" className={HEAD_BTN} disabled={session.busy} onClick={() => session.returnToAutomation()}>원래 대화로</button>
+      {session.running
+        ? <button type="button" className={HEAD_BTN} onClick={() => session.stop()}>자동 진행 중지</button>
+        : <button type="button" className={HEAD_BTN} disabled={session.busy}
+            onClick={() => void session.openConversation(session.reading!.conversationId!)}>이 대화에서 계속</button>}
+    </div>
+  );
   return (
     <div className={'px-2.5 pb-2.5 pt-1.5' + (wide ? ' md:px-4 md:pb-4' : '')} data-agent-chat-composer="">
       <div className={wide ? WIDE_COLUMN : ''}>

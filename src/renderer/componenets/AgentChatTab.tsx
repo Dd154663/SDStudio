@@ -71,7 +71,7 @@ export const AgentChatTab = observer(({ isActive }: { isActive: boolean }) => {
               <button
                 type="button"
                 className="splitter-toggle-btn disabled:opacity-50"
-                disabled={!session.hasConversation}
+                disabled={!session.hasConversation || session.automating || !!session.reading}
                 onClick={(e) => {
                   e.stopPropagation();
                   session.reset();
@@ -88,13 +88,13 @@ export const AgentChatTab = observer(({ isActive }: { isActive: boolean }) => {
         <div className="flex items-center gap-2 px-4 py-2 border-b line-color" data-agent-chat-head="">
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-default truncate">{T.title}</div>
-            {session.profileLabel && <div className="text-xs text-faint truncate">{session.profileLabel}</div>}
+            {(session.reading ?? session).profileLabel && <div className="text-xs text-faint truncate">{(session.reading ?? session).profileLabel}</div>}
           </div>
           {!hasList && (
             <button
               type="button"
               className={AGENT_CHAT_HEAD_BTN}
-              disabled={!session.hasConversation}
+              disabled={!session.hasConversation || session.automating || !!session.reading}
               onClick={() => session.reset()}
               data-agent-chat-new
             >
@@ -146,12 +146,12 @@ const AgentChatTabMobile = observer(({ isActive }: { isActive: boolean }) => {
         )}
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-default truncate">{T.title}</div>
-          {session.profileLabel && <div className="text-xs text-faint truncate">{session.profileLabel}</div>}
+          {(session.reading ?? session).profileLabel && <div className="text-xs text-faint truncate">{(session.reading ?? session).profileLabel}</div>}
         </div>
         <button
           type="button"
           className={AGENT_CHAT_MOBILE_HEAD_BTN}
-          disabled={!session.hasConversation}
+          disabled={!session.hasConversation || session.automating || !!session.reading}
           onClick={() => {
             session.reset();
             setDrawer(false);

@@ -621,7 +621,23 @@ export class TaskQueueService extends EventTarget {
   // ─── 에이전트가 시작한 실행(시작 도구 묶음) ───
   // 앱을 켠 동안 에이전트가 시작한 실행에서 성공한 장의 누적(메모리 전용 — 저장하지 않는다). 사람이 「다시 세기」로 0.
   private agentRunUsed = 0;
-  private automationUsage?: { id: number; used: number };
+  private automationUsage?: { id: number; used: number; restored?: Map<string, number> };
+
+  restoreAutomationUsage(id: number, used: number, priorKey?: string) {
+    if (this.isRunning() || this.activeRunLoops || !this.isGenerationHost) return false;
+    if (this.automationUsage?.id !== id) this.automationUsage = { id, used: 0 };
+    const usage = this.automationUsage;
+    // 다른 실행에서 가져온 누적은 한 번만 더한다. 같은 실행의 여러 저장본은 증가분만 반영한다.
+    if (priorKey) {
+      const restored = usage.restored ??= new Map();
+      const previous = restored.get(priorKey) ?? 0;
+      if (used <= previous) return true;
+      usage.used += used - previous;
+      restored.set(priorKey, used);
+    } else usage.used = Math.max(used, usage.used);
+    this.dispatchEvent(new CustomEvent('progress'));
+    return true;
+  }
 
   agentUsage(automationId?: number): number {
     if (!automationId) return this.agentRunUsed;

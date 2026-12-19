@@ -36,6 +36,7 @@ import { AgentChatCost, estimateAgentChatCost, resolveAgentChatPrice } from './c
 import type { ToolDef, TurnUsage, UserImage } from './providers';
 import { stripThinkingBlocks, userTextMessage } from './providers';
 import { agentChatPromptMark } from './systemPrompt';
+import { readRecovery, type AutomationRecovery, type recoveryReview } from './recovery';
 import {
   AGENT_TOOL_DETAIL_MAX,
   AGENT_TOOL_TARGET_MAX,
@@ -199,7 +200,10 @@ export interface AgentChatUndoDeps extends TurnUndoDeps {
 }
 
 export interface AgentChatSessionDeps {
-  automation?: (signal: AbortSignal, progress: (text: string) => void) => Promise<{
+  review?: (saved: AutomationRecovery) => ReturnType<typeof recoveryReview>;
+  automation?: (signal: AbortSignal, progress: (text: string) => void, persist: (state: AutomationRecovery) => Promise<boolean>) => Promise<{
+    snapshot: () => AutomationRecovery;
+    restore: (used: number, key?: string) => boolean;
     tools: (tools: ToolDef[]) => ToolDef[];
     note: string;
     check: () => Promise<string>;
@@ -243,6 +247,7 @@ export type SavedEntry =
   | { kind: 'notice'; tone: 'info' | 'error'; text: string };
 
 export interface SavedAgentChat {
+  recovery?: AutomationRecovery;
   v: 1;
   provider: AgentChatProviderKind;
   model: string;
@@ -352,6 +357,7 @@ export function decodeSavedAgentChat(text: string): SavedAgentChat | null {
     mark: typeof o.mark === 'string' ? o.mark : '',
     lastInput: num(o.lastInput),
     longNoticed: o.longNoticed === true,
+    recovery: readRecovery(o.recovery),
     resume: o.resume === 'continue' || o.resume === 'retry' ? o.resume : null,
     usage,
     cost: {
@@ -432,6 +438,22 @@ function addUsage(total: TurnUsage, u: TurnUsage): void {
 export class AgentChatSession {
   entries: ChatEntry[] = [];
   running = false;
+  automating = false;
+  reading: AgentChatSession | null = null;
+  recovery: AutomationRecovery | undefined = undefined;
+
+  get recoverySummary() {
+    return this.recovery && this.deps.review?.(this.recovery)?.summary;
+  }
+
+  returnToAutomation() {
+    this.reading = null;
+  }
+
+  async reviewRecovery() {
+    if (!this.recovery || this.running || this.busy) return;
+    await this.run(null, [], this.recovery);
+  }
   /** 진행 한 줄(모델 호출 중·도구 실행 중·다시 시도 대기) */
   progress = '';
   resume: ChatResume = null;
@@ -557,6 +579,7 @@ export class AgentChatSession {
 
   /** 새 대화(도는 중이면 먼저 멈춘다). 저장돼 있던 대화는 목록에 그대로 남는다. */
   reset(): void {
+    if (this.automating) return;
     this.stop();
     this.epoch += 1;
     this.running = false;
@@ -613,6 +636,8 @@ export class AgentChatSession {
 
   /** 저장 id·지문 등 「이 대화」에 딸린 것을 비운다(다음 글이 새 대화로 저장된다). */
   private clearIdentity(): void {
+    this.recovery = undefined;
+    this.reading = null;
     this.conversationId = null;
     this.createdAt = 0;
     this.title = '';
@@ -649,9 +674,31 @@ export class AgentChatSession {
     });
   }
 
-  /** 저장된 대화를 연다(지금 대화는 이미 저장돼 있다 — 턴이 끝날 때마다 쓴다). 도는 중이면 열지 않는다. */
+  /** 자동화 중에는 다른 대화를 읽기 전용으로 보여 주고 실행 중인 기록은 유지한다. */
   async openConversation(id: string): Promise<boolean> {
     const store = this.deps.store;
+    if (this.reading && id === this.conversationId && !this.busy) {
+      this.returnToAutomation();
+      return true;
+    }
+    if (store && this.automating && !this.busy) {
+      if (id === this.conversationId) return true;
+      // 실행 중인 세션은 그대로 둔다. 도구 결과·첨부·저장 대상이 읽고 있는 대화로 넘어가지 않는다.
+      const other = new AgentChatSession(this.deps);
+      const epoch = this.epoch;
+      this.busy = true;
+      try {
+        const ok = await other.openConversation(id);
+        if (epoch !== this.epoch) return false;
+        runInAction(() => {
+          if (ok) this.reading = other;
+          this.storeMessage = other.storeMessage;
+        });
+        return ok;
+      } finally {
+        runInAction(() => { this.busy = false; });
+      }
+    }
     if (!store || this.running || this.busy) return false;
     runInAction(() => {
       this.busy = true;
@@ -697,6 +744,8 @@ export class AgentChatSession {
         this.resume = saved.resume;
         this.clearIdentity();
         this.conversationId = meta.id;
+        this.recovery = saved.recovery;
+        if (this.recovery) this.resume = null;
         this.createdAt = meta.createdAt;
         this.title = meta.title;
         this.profileName = meta.profileName;
@@ -740,8 +789,8 @@ export class AgentChatSession {
     return true;
   }
 
-  /** 지금 대화를 저장 입력으로(쓸 것이 없으면 null). 턴이 끝난 자리에서 바로 글로 굳힌다 — 뒤의 변경이 섞이지 않게. */
-  private snapshot(): AgentChatConversationSave | null {
+  /** 중간 저장은 도구 결과가 모두 있는 지점까지만 직렬화한다. */
+  private snapshot(messageEnd?: number): AgentChatConversationSave | null {
     if (!this.deps.store || !this.conversationId || !this.provider || !this.model || !this.messages.length) return null;
     const entries: SavedEntry[] = [];
     for (const e of this.entries) {
@@ -764,7 +813,8 @@ export class AgentChatSession {
       cost: { ...this.cost },
       costUnknown: this.costUnknown,
       entries,
-      messages: this.messages,
+      messages: messageEnd === undefined ? this.messages : this.messages.slice(0, messageEnd),
+      recovery: this.recovery,
     };
     let payload: string;
     try {
@@ -784,10 +834,11 @@ export class AgentChatSession {
   }
 
   /** 저장을 차례로 건다(앞 저장이 끝난 뒤). 실패는 대화마다 한 번만 알린다. */
-  private queueSave(): void {
+  private async queueSave(messageEnd?: number): Promise<boolean> {
     const store = this.deps.store;
-    const input = this.snapshot();
-    if (!store || !input) return;
+    const input = this.snapshot(messageEnd);
+    if (!store || !input) return false;
+    let ok = false;
     const epoch = this.epoch;
     this.saveChain = this.saveChain.then(async () => {
       let res: AgentChatConversationSaveResult;
@@ -798,6 +849,7 @@ export class AgentChatSession {
       }
       runInAction(() => {
         if (res.ok) {
+          ok = true;
           this.conversations = res.list;
           if (res.removed.length && this.epoch === epoch) {
             this.push({ kind: 'notice', tone: 'info', text: AGENT_CHAT_TEXT.pruned(res.removed.length), transient: true });
@@ -810,6 +862,8 @@ export class AgentChatSession {
         this.push({ kind: 'notice', tone: 'error', text: AGENT_CHAT_TEXT.saveFailed(res.message), transient: true });
       });
     });
+    await this.saveChain;
+    return ok;
   }
 
   /** 테스트·창 닫기 직전: 걸어 둔 저장이 끝날 때까지 기다린다. */
@@ -913,7 +967,10 @@ export class AgentChatSession {
     this.epoch += 1;
     this.entries = this.entries.slice(0, point.entryIndex).filter((e) => !(e.kind === 'notice' && e.transient));
     this.messages = this.messages.slice(0, point.messageIndex);
-    if (!whole) this.resume = null;
+    if (!whole) {
+      this.resume = null;
+      this.recovery = undefined;
+    }
     this.progress = '';
     this.clearTurn();
     if (!whole) this.lastInput = 0;
@@ -1005,13 +1062,13 @@ export class AgentChatSession {
   async send(text: string, images: readonly ChatAttachmentInput[] = []): Promise<void> {
     const trimmed = text.trim();
     const attached = images.slice(0, AGENT_CHAT_ATTACHMENTS_PER_MESSAGE);
-    if ((!trimmed && !attached.length) || this.running || this.busy) return;
+    if ((!trimmed && !attached.length) || this.running || this.busy || this.reading) return;
     await this.run(trimmed, attached);
   }
 
   /** 「계속」·「다시 시도」 — 새 글 없이 같은 기록으로 다시 돈다. */
   async resumeTurn(): Promise<void> {
-    if (this.running || this.busy || !this.resume) return;
+    if (this.running || this.busy || this.reading || this.recovery || !this.resume) return;
     await this.run(null);
   }
 
@@ -1074,7 +1131,7 @@ export class AgentChatSession {
     this.entries.push({ key: this.nextKey++, ...entry } as ChatEntry);
   }
 
-  private async run(userText: string | null, images: readonly ChatAttachmentInput[] = []): Promise<void> {
+  private async run(userText: string | null, images: readonly ChatAttachmentInput[] = [], review?: AutomationRecovery): Promise<void> {
     runInAction(() => {
       this.running = true;
       this.resume = null;
@@ -1084,6 +1141,13 @@ export class AgentChatSession {
     this.abort = abort;
     const epoch = this.epoch;
     const live = () => this.epoch === epoch;
+    let safeEnd = this.messages.length;
+    const checkpoint = async (state: AutomationRecovery) => {
+      if (!live() || abort.signal.aborted) return false;
+      runInAction(() => { this.recovery = state; });
+      return this.queueSave(safeEnd);
+    };
+    const reviewTools = new Set(['image_view', 'scene_read', 'project_overview']);
     // 이 턴에서 쓰기 도구가 고친 일(되돌리기 항목이 있는 것 / 없는 것)
     const turnRefs: TurnUndoRef[] = [];
     let turnPlain = 0;
@@ -1094,6 +1158,9 @@ export class AgentChatSession {
     const runTool: AgentChatSessionDeps['runTool'] = async (name, args, signal) => {
       toolDepth += 1;
       try {
+        if (review && (!reviewTools.has(name) || !this.deps.review?.(review))) {
+          return { isError: true, content: [{ type: 'text', text: '복구 중에는 원래 프로젝트의 검수만 가능합니다.' }] };
+        }
         return await (automation?.runTool ?? this.deps.runTool)(name, args, signal);
       } finally {
         toolDepth -= 1;
@@ -1171,10 +1238,18 @@ export class AgentChatSession {
       if (this.deps.automation) {
         automation = await this.deps.automation(abort.signal, text => {
           if (live()) runInAction(() => { this.progress = text; });
-        });
+        }, checkpoint);
       }
-      const tools = automation ? automation.tools(this.deps.tools()) : this.deps.tools();
-      const system = (await this.deps.system()) + (automation ? '\n\n' + automation.note : '');
+      if (!live()) return;
+      const report = review && this.deps.review?.(review);
+      if (review && (!report || p.provider !== this.provider || p.model !== this.model || !automation?.restore(review.used, review.usageKey))) {
+        runInAction(() => this.push({ kind: 'notice', tone: 'info', transient: true,
+          text: '원래 프로젝트와 모델을 선택하고 생성이 끝난 뒤, 생성 창에서 자동화 모드를 직접 켜 주세요.' }));
+        return;
+      }
+      const tools = review ? this.deps.tools().filter(t => reviewTools.has(t.name))
+        : automation ? automation.tools(this.deps.tools()) : this.deps.tools();
+      const system = (await this.deps.system()) + (automation && !review ? '\n\n' + automation.note : '');
       if (!live()) return;
       const mark = agentChatPromptMark(system, tools);
       let persist: number[] = [];
@@ -1208,6 +1283,8 @@ export class AgentChatSession {
         this.provider = p.provider;
         this.model = p.model;
         this.profileName = p.name;
+        this.automating = !!automation;
+        if (userText !== null) this.recovery = undefined;
         this.profileLabel = `${p.name} · ${p.model}`;
         if (userText !== null) {
           if (!this.conversationId) {
@@ -1250,6 +1327,12 @@ export class AgentChatSession {
         await this.persistAttachments(persist, live);
         if (!live()) return;
       }
+      safeEnd = this.messages.length;
+      if (automation && !review && !(await checkpoint(automation.snapshot()))) {
+        if (live()) runInAction(() => this.push({ kind: 'notice', tone: 'error', text: '진행 상황을 저장할 수 없어 자동화를 시작하지 않았습니다.' }));
+        return;
+      }
+      if (report) this.messages.push(userTextMessage(p.provider, report.prompt));
       const result = await (this.deps.runTurn ?? runChatTurn)({
         provider: p.provider,
         profileId: p.id,
@@ -1266,6 +1349,8 @@ export class AgentChatSession {
         signal: abort.signal,
         onEvent: (e) => {
           if (!live()) return;
+          // 도구 호출이 아직 결과와 짝을 이루지 않은 assistant 메시지는 중간 저장에 넣지 않는다.
+          if (e.type === 'model_call') safeEnd = this.messages.length;
           if (e.type === 'usage') {
             usageSeen = true;
             runInAction(() => addCall(e.usage));
@@ -1279,13 +1364,15 @@ export class AgentChatSession {
           // 호출마다 온 사용량을 이미 더했다 — 못 받았을 때만 턴 합계로 더한다
           if (!usageSeen) addCall(result.usage);
           this.finish(result);
+          if (result.status === 'done' || (result.status === 'limit' && !review)) this.recovery = undefined;
+          else if (this.recovery) this.resume = null;
         });
       }
     } catch (e: any) {
       if (!live()) return;
       runInAction(() => {
         this.push({ kind: 'notice', tone: 'error', text: AGENT_CHAT_TEXT.error(e?.message || String(e)) });
-        this.resume = 'retry';
+        this.resume = this.recovery ? null : 'retry';
       });
     } finally {
       automation?.dispose();
@@ -1293,6 +1380,7 @@ export class AgentChatSession {
       if (live()) runInAction(() => {
         this.running = false;
         this.progress = '';
+        this.automating = false;
         // 끝나지 못한 도구 줄·받다 만 답 줄이 남지 않게
         for (const entry of this.entries) {
           if (entry.kind === 'tool' && entry.state === 'running') entry.state = abort.signal.aborted ? 'stopped' : 'error';

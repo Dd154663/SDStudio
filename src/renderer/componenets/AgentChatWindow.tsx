@@ -86,7 +86,7 @@ export const AgentChatWindow = observer(() => {
       >
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-default truncate">{T.title}</div>
-          {session.profileLabel && <div className="text-xs text-faint truncate">{session.profileLabel}</div>}
+          {(session.reading ?? session).profileLabel && <div className="text-xs text-faint truncate">{(session.reading ?? session).profileLabel}</div>}
         </div>
         {conversations !== null && (
           <button
@@ -105,7 +105,7 @@ export const AgentChatWindow = observer(() => {
         <button
           type="button"
           className={HEAD_BTN}
-          disabled={!session.hasConversation}
+          disabled={!session.hasConversation || session.automating || !!session.reading}
           onClick={() => {
             session.reset();
             setShowList(false);

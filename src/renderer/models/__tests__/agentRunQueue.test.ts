@@ -290,6 +290,10 @@ describe('한도', () => {
     service.startByAgent({ ...opts, automationId: 2 });
     await settle(service);
     expect(service.pendingImageCount()).toBe(0);
+    service.restoreAutomationUsage(2, 3, 'previous');
+    service.restoreAutomationUsage(2, 3, 'previous');
+    expect(service.agentUsage(2)).toBe(5);
+    expect(service.agentUsage()).toBe(1);
     cleanup(service);
   });
 

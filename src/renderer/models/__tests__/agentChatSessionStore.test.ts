@@ -101,6 +101,53 @@ const withThinking = (opts: RunChatTurnOptions): ChatTurnResult => {
 };
 
 describe('AgentChatSession: 대화 저장', () => {
+  it('대화를 바꿔도 자동화 결과는 원래 대화에 저장하고 중간 기록 복구는 생성을 재실행하지 않는다', async () => {
+    const { store, files } = fakeStore();
+    const other = make(DONE(), { store, newId: () => 'c-other-0001' }).session;
+    await other.send('다른 대화');
+    await other.whenSaved();
+    const state = { project: 'A', used: 8, usageKey: 'prior', jobId: 'job1', files: [], status: '대기' };
+    const restore = jest.fn(() => true);
+    const runTool = jest.fn(async () => ({ content: [] }));
+    const deps: Partial<AgentChatSessionDeps> = {
+      store, newId: () => 'c-auto-0001',
+      review: () => ({ summary: '확인', prompt: '검수' }),
+      automation: async () => ({
+        snapshot: () => state, restore, runTool, tools: t => t, note: '', check: async () => '', dispose: () => {},
+      }),
+    };
+    const { session } = make(async opts => {
+      await session.openConversation('c-other-0001');
+      opts.onEvent?.({ type: 'assistant_text', text: '원래 결과' });
+      return DONE()();
+    }, deps);
+    const recovered = make(async opts => {
+      const result = await opts.runTool('queue_run', { op: 'start' }, opts.signal);
+      expect(result.isError).toBe(true);
+      return DONE()();
+    }, deps);
+    const save = store.save;
+    let interrupted = '';
+    store.save = async input => {
+      if (!interrupted) interrupted = input.payload;
+      return save(input);
+    };
+    await session.send('자동화 목표');
+    await session.whenSaved();
+    expect(session.reading?.conversationId).toBe('c-other-0001');
+    expect(files.get('c-other-0001')!.payload).not.toContain('원래 결과');
+    const owner = files.get('c-auto-0001')!;
+    expect(owner.payload).toContain('원래 결과');
+    expect(decodeSavedAgentChat(owner.payload)?.recovery).toBeUndefined();
+    owner.payload = interrupted;
+    await recovered.session.openConversation(owner.meta.id);
+    expect(restore).not.toHaveBeenCalled();
+    await recovered.session.reviewRecovery();
+    expect(restore).toHaveBeenCalledWith(8, 'prior');
+    expect(recovered.calls).toHaveLength(1);
+    expect(runTool).not.toHaveBeenCalled();
+  });
+
   it('턴이 끝나면 저장한다(id·제목은 첫 글에서, 본문에 기록과 줄). 같은 대화는 같은 id 로 덮는다', async () => {
     const { store, saves } = fakeStore();
     const { session } = make(
