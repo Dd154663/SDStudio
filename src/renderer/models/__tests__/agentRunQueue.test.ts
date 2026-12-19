@@ -290,9 +290,13 @@ describe('한도', () => {
     service.startByAgent({ ...opts, automationId: 2 });
     await settle(service);
     expect(service.pendingImageCount()).toBe(0);
-    service.restoreAutomationUsage(2, 3, 'previous');
-    service.restoreAutomationUsage(2, 3, 'previous');
+    const previous = { used: 3, usageKey: 'A' };
+    service.restoreAutomationUsage(2, 'B', previous);
     expect(service.agentUsage(2)).toBe(5);
+    const combined = service.automationUsageSnapshot(2, 'B');
+    service.restoreAutomationUsage(3, 'C', combined);
+    service.restoreAutomationUsage(3, 'C', previous);
+    expect(service.agentUsage(3)).toBe(5);
     expect(service.agentUsage()).toBe(1);
     cleanup(service);
   });

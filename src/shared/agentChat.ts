@@ -403,6 +403,8 @@ export interface AgentChatConversationMeta {
 
 /** 저장 입력. payload = 렌더러가 만든 JSON 글(main 은 열어 보지 않는다 — 해석은 models/agentChat/chatSession). */
 export interface AgentChatConversationSave {
+  /** 늦게 도착한 작업 결과는 읽었던 대화가 그대로 남아 있을 때만 저장한다. */
+  expectedUpdatedAt?: number;
   id: string;
   title: string;
   /** 새 대화일 때만 쓰인다(이미 있는 id 면 저장돼 있던 값을 지킨다) */

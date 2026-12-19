@@ -204,7 +204,9 @@ export interface AgentChatSessionDeps {
   automation?: (signal: AbortSignal, progress: (text: string) => void, persist: (state: AutomationRecovery) => Promise<boolean>,
     onProjectChange: () => void) => Promise<{
     snapshot: () => AutomationRecovery;
-    restore: (used: number, key?: string) => boolean;
+    restore: (saved: AutomationRecovery) => boolean;
+    follow?: (saved: AutomationRecovery, publish: (state: AutomationRecovery) => void) =>
+      { state: AutomationRecovery; pending: boolean } | undefined;
     tools: (tools: ToolDef[]) => ToolDef[];
     note: string;
     check: () => Promise<string>;
@@ -708,6 +710,7 @@ export class AgentChatSession {
     try {
       let loaded: AgentChatConversationLoaded | null = null;
       try {
+        await this.saveChain;
         loaded = await store.load(id);
       } catch {
         loaded = null;
@@ -832,6 +835,32 @@ export class AgentChatSession {
       profileName: this.profileName,
       payload,
     };
+  }
+
+  // 대화를 바꾼 뒤에는 디스크의 최신 본문에서 같은 작업의 복구 칸만 교체한다.
+  private updateRecovery(id: string, state: AutomationRecovery) {
+    const store = this.deps.store;
+    if (!store) return;
+    const matches = (r?: AutomationRecovery) => r?.jobId === state.jobId && r?.usageKey === state.usageKey;
+    if (this.conversationId === id && matches(this.recovery)) this.recovery = state;
+    this.saveChain = this.saveChain.then(async () => {
+      const loaded = await store.load(id);
+      if (!loaded) return;
+      const body = JSON.parse(loaded.payload);
+      if (!matches(body.recovery)) return;
+      body.recovery = state;
+      const result = await store.save({
+        ...loaded.meta, expectedUpdatedAt: loaded.meta.updatedAt, payload: JSON.stringify(body),
+      });
+      runInAction(() => {
+        if (result.ok) {
+          this.conversations = result.list;
+          if (this.conversationId === id && matches(this.recovery)) this.recovery = state;
+        } else if (result.reason !== 'invalid') this.storeMessage = AGENT_CHAT_TEXT.saveFailed(result.message);
+      });
+    }).catch(() => {
+      runInAction(() => { this.storeMessage = AGENT_CHAT_TEXT.openFailed; });
+    });
   }
 
   /** 저장을 차례로 건다(앞 저장이 끝난 뒤). 실패는 대화마다 한 번만 알린다. */
@@ -1143,8 +1172,12 @@ export class AgentChatSession {
     const epoch = this.epoch;
     const live = () => this.epoch === epoch;
     let safeEnd = this.messages.length;
+    let tracked: AutomationRecovery | undefined;
     const checkpoint = async (state: AutomationRecovery) => {
-      if (!live() || abort.signal.aborted) return false;
+      if (!live()) return false;
+      // 중지와 예약 접수가 겹쳐도 실제 접수된 번호는 종료 시 기록한다.
+      tracked = state;
+      if (abort.signal.aborted) return false;
       runInAction(() => { this.recovery = state; });
       return this.queueSave(safeEnd);
     };
@@ -1156,6 +1189,7 @@ export class AgentChatSession {
     // 이 대화가 부른 도구가 도는 동안의 일만 센다(같은 때 MCP 접속점으로 들어온 다른 에이전트의 편집을 섞지 않게)
     let toolDepth = 0;
     let automation: Awaited<ReturnType<NonNullable<AgentChatSessionDeps['automation']>>>;
+    let answered = false;
     const runTool: AgentChatSessionDeps['runTool'] = async (name, args, signal) => {
       toolDepth += 1;
       try {
@@ -1245,7 +1279,7 @@ export class AgentChatSession {
       };
       if (!live() || abort.signal.aborted) return;
       const report = review && this.deps.review?.(review);
-      if (review && (!report || p.provider !== this.provider || p.model !== this.model || !automation?.restore(review.used, review.usageKey))) {
+      if (review && (!report || p.provider !== this.provider || p.model !== this.model || !automation?.restore(review))) {
         runInAction(() => this.push({ kind: 'notice', tone: 'info', transient: true,
           text: '원래 프로젝트와 모델을 선택하고 생성이 끝난 뒤, 생성 창에서 자동화 모드를 직접 켜 주세요.' }));
         return;
@@ -1367,8 +1401,7 @@ export class AgentChatSession {
           // 호출마다 온 사용량을 이미 더했다 — 못 받았을 때만 턴 합계로 더한다
           if (!usageSeen) addCall(result.usage);
           this.finish(result);
-          if (result.status === 'done' || (result.status === 'limit' && !review)) this.recovery = undefined;
-          else if (this.recovery) this.resume = null;
+          answered = result.status === 'done' || (result.status === 'limit' && !review && !this.recovery?.jobId);
         });
       }
     } catch (e: any) {
@@ -1381,6 +1414,12 @@ export class AgentChatSession {
       automation?.dispose();
       unsubscribe?.();
       if (live()) runInAction(() => {
+        const id = this.conversationId;
+        const tracking = id && tracked?.jobId
+          ? automation?.follow?.(tracked, state => this.updateRecovery(id, state)) : undefined;
+        if (answered && !tracking?.pending) this.recovery = undefined;
+        else if (tracking) this.recovery = tracking.state;
+        if (this.recovery) this.resume = null;
         this.running = false;
         this.progress = '';
         this.automating = false;

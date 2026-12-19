@@ -143,9 +143,32 @@ describe('AgentChatSession: 대화 저장', () => {
     await recovered.session.openConversation(owner.meta.id);
     expect(restore).not.toHaveBeenCalled();
     await recovered.session.reviewRecovery();
-    expect(restore).toHaveBeenCalledWith(8, 'prior');
+    expect(restore).toHaveBeenCalledWith(expect.objectContaining({ used: 8, usageKey: 'prior' }));
     expect(recovered.calls).toHaveLength(1);
     expect(runTool).not.toHaveBeenCalled();
+  });
+
+  it('답변 뒤 끝난 생성은 다른 대화를 열어도 원래 대화의 복구 기록만 갱신한다', async () => {
+    const { store, files } = fakeStore();
+    const state = { project: 'A', used: 1, usageKey: 'a', jobId: 'job1', files: [], status: '대기' };
+    let update!: (s: typeof state) => void;
+    const { session } = make(DONE(), {
+      store, newId: () => 'c-auto-0001',
+      automation: async () => ({
+        snapshot: () => state, restore: () => true, runTool: async () => ({ content: [] }),
+        tools: t => t, note: '', check: async () => '', dispose: () => {},
+        follow: (saved, publish) => { update = publish; return { state: saved, pending: true }; },
+      }),
+    });
+    await session.send('생성');
+    await session.whenSaved();
+    const saved = () => decodeSavedAgentChat(files.get('c-auto-0001')!.payload)?.recovery;
+    expect(saved()?.used).toBe(1);
+    session.reset();
+    update({ ...state, used: 10 });
+    await session.whenSaved();
+    expect(saved()?.used).toBe(10);
+    expect(session.recovery).toBeUndefined();
   });
 
   it('턴이 끝나면 저장한다(id·제목은 첫 글에서, 본문에 기록과 줄). 같은 대화는 같은 id 로 덮는다', async () => {

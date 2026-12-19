@@ -100,6 +100,18 @@ const input = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('저장 → 목록 → 열기', () => {
+  test('뒤늦은 자동화 기록은 새로 쓴 대화를 덮거나 삭제한 대화를 되살리지 않는다', async () => {
+    const { store } = setup();
+    await store.save(input());
+    const first = (await store.load(input().id))!;
+    const late = input({ expectedUpdatedAt: first.meta.updatedAt, payload: 'late' });
+    await store.save(input({ payload: 'new' }));
+    await store.save(late);
+    expect((await store.load(input().id))?.payload).toBe('new');
+    await store.delete(input().id);
+    await store.save(late);
+    expect(await store.load(input().id)).toBeNull();
+  });
   test('본문은 바이트까지 그대로(줄바꿈·한글·이모지 포함), 파일은 머리 한 줄 + 본문', async () => {
     const s = setup();
     const payload = '{"a":"첫 줄\\n둘째"}\n진짜 줄바꿈\r\n그리고 😀 끝\n';

@@ -118,6 +118,7 @@ function byRecent(a: AgentChatConversationMeta, b: AgentChatConversationMeta): n
 }
 
 type ValidSave = {
+  expectedUpdatedAt?: number;
   id: string;
   title: string;
   createdAt: number | null;
@@ -132,6 +133,7 @@ function validateSave(input: unknown): ValidSave | 'invalid' | 'too-large' {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return 'invalid';
   const o = input as Record<string, unknown>;
   if (!isAgentChatConversationId(o.id)) return 'invalid';
+  if (o.expectedUpdatedAt !== undefined && !isTime(o.expectedUpdatedAt)) return 'invalid';
   if (!isAgentChatProviderKind(o.provider)) return 'invalid';
   if (typeof o.model !== 'string') return 'invalid';
   const model = o.model.trim();
@@ -144,6 +146,7 @@ function validateSave(input: unknown): ValidSave | 'invalid' | 'too-large' {
   if (Buffer.byteLength(o.payload, 'utf8') > AGENT_CHAT_CONVERSATION_BYTES_MAX) return 'too-large';
   return {
     id: o.id,
+    expectedUpdatedAt: o.expectedUpdatedAt as number | undefined,
     title: cleanAgentChatConversationTitle(o.title),
     createdAt: isTime(o.createdAt) ? o.createdAt : null,
     provider: o.provider,
@@ -258,12 +261,15 @@ export class AgentChatConversationStore {
         this.warn('기존 대화 파일 읽기 실패', e);
         return ioFail;
       }
+      if (valid.expectedUpdatedAt !== undefined && existing?.updatedAt !== valid.expectedUpdatedAt) {
+        return { ok: false, reason: 'invalid', message: AGENT_CHAT_CONVERSATION_TEXT.invalid };
+      }
       const now = this.now();
       const meta: AgentChatConversationMeta = {
         id: valid.id,
         title: valid.title,
         createdAt: existing?.createdAt ?? valid.createdAt ?? now,
-        updatedAt: now,
+        updatedAt: existing ? Math.max(now, existing.updatedAt + 1) : now,
         provider: valid.provider,
         model: valid.model,
         profileName: valid.profileName,

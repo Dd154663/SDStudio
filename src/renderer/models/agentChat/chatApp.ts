@@ -4,7 +4,7 @@
 
 import { makeAutoObservable, reaction, runInAction } from 'mobx';
 import { backend, backgroundKeepAliveService, gameService, isMobile, taskQueueService } from '..';
-import { recoveryReview, recoverySnapshot } from './recovery';
+import { recoveryReview, recoverySnapshot, type AutomationRecovery } from './recovery';
 import { agentJobsPort } from '../agentJobsApp';
 import { AUTOMATION_NOTE, createAutomation, withAutomationTools } from './automation';
 import { watchAutomation } from './automationEvents';
@@ -33,6 +33,41 @@ export function activeAgentChatProfile(state: AgentChatState | null): AgentChatP
 let runner: InAppToolRunner | null = null;
 // 저장본의 누적 장수를 구분할 표식. 자동화 권한과 무관하며 앱을 다시 열면 달라진다.
 const usageOrigin = Date.now().toString(36);
+
+// 대화가 먼저 끝나도 생성은 계속된다. 모델이나 프로젝트 객체를 붙잡지 않고 원래 작업의 기록만 갱신한다.
+function followGeneration(id: number, saved: AutomationRecovery, publish: (state: AutomationRecovery) => void) {
+  const { jobId, usageKey } = saved;
+  if (!jobId || !usageKey) return;
+  const project = { name: saved.project, id: saved.projectId };
+  const job = () => agentJobsPort.get(jobId);
+  if (job()?.generation?.().project !== project.name) return;
+  let state = saved;
+  const refresh = () => {
+    const usage = taskQueueService.automationUsageSnapshot(id, usageKey);
+    const next = recoverySnapshot(agentJobsPort, project, usage, jobId);
+    if (next.used < state.used) {
+      next.used = state.used;
+      next.usageParts = state.usageParts;
+    }
+    state = next;
+    return state;
+  };
+  const pending = job()?.status === 'running';
+  if (pending) {
+    let last = Date.now();
+    const update = () => {
+      const record = job();
+      const done = record?.status !== 'running';
+      if (done) taskQueueService.removeEventListener('progress', update);
+      if (!record || (!done && Date.now() - last < 30000 && record.generation?.().phase === 'running')) return;
+      last = Date.now();
+      const previous = state;
+      if (JSON.stringify(refresh()) !== JSON.stringify(previous)) publish(state);
+    };
+    taskQueueService.addEventListener('progress', update);
+  }
+  return { state: refresh(), pending };
+}
 
 /** 도구 줄에 담는 작은 미리보기의 긴 변(px) */
 const TOOL_THUMB_PX = 160;
@@ -92,9 +127,8 @@ export const agentChatSession = new AgentChatSession({
     let savedAt = 0;
     let previous = '';
     const usageKey = `${usageOrigin}-${id}`;
-    const snapshot = (jobId?: string) => ({
-      ...recoverySnapshot(agentJobsPort, appState.curSession, taskQueueService.agentUsage(id), jobId), usageKey,
-    });
+    const snapshot = (jobId?: string) => recoverySnapshot(agentJobsPort, appState.curSession,
+      taskQueueService.automationUsageSnapshot(id, usageKey), jobId);
     const turn = createAutomation({
       signal, progress, active, run: this.runTool, jobs: agentJobsPort, queueDeps: agentRuntimeDeps,
       checkpoint: async (jobId, periodic) => {
@@ -132,7 +166,8 @@ export const agentChatSession = new AgentChatSession({
     return {
       ...turn, note: AUTOMATION_NOTE, tools: withAutomationTools,
       snapshot,
-      restore: (used, key) => taskQueueService.restoreAutomationUsage(id, used, key === usageKey ? undefined : key),
+      restore: saved => taskQueueService.restoreAutomationUsage(id, usageKey, saved),
+      follow: (saved, publish) => followGeneration(id, saved, publish),
       dispose() {
         watching = false;
         unwatchProject();

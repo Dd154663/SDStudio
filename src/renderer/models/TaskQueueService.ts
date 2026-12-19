@@ -623,18 +623,28 @@ export class TaskQueueService extends EventTarget {
   private agentRunUsed = 0;
   private automationUsage?: { id: number; used: number; restored?: Map<string, number> };
 
-  restoreAutomationUsage(id: number, used: number, priorKey?: string) {
+  automationUsageSnapshot(id: number, usageKey: string) {
+    const used = this.agentUsage(id);
+    const restored = this.automationUsage?.id === id ? this.automationUsage.restored : undefined;
+    if (!restored?.size) return { used, usageKey };
+    const own = used - [...restored.values()].reduce((sum, n) => sum + n, 0);
+    return { used, usageKey, usageParts: { ...Object.fromEntries(restored), ...(own ? { [usageKey]: own } : {}) } };
+  }
+
+  restoreAutomationUsage(id: number, currentKey: string, saved: import('./agentChat/recovery').AutomationUsage) {
     if (this.isRunning() || this.activeRunLoops || !this.isGenerationHost) return false;
     if (this.automationUsage?.id !== id) this.automationUsage = { id, used: 0 };
     const usage = this.automationUsage;
-    // 다른 실행에서 가져온 누적은 한 번만 더한다. 같은 실행의 여러 저장본은 증가분만 반영한다.
-    if (priorKey) {
-      const restored = usage.restored ??= new Map();
-      const previous = restored.get(priorKey) ?? 0;
-      if (used <= previous) return true;
-      usage.used += used - previous;
-      restored.set(priorKey, used);
-    } else usage.used = Math.max(used, usage.used);
+    // A를 복원한 B와 A를 다시 가져와도 실행별로 가장 큰 기록만 반영한다.
+    const restored = usage.restored ??= new Map<string, number>();
+    const own = usage.used - [...restored.values()].reduce((sum, n) => sum + n, 0);
+    const parts = saved.usageParts ?? { [saved.usageKey ?? currentKey]: saved.used };
+    for (const [key, n] of Object.entries(parts)) {
+      const previous = key === currentKey ? own : restored.get(key) ?? 0;
+      if (n <= previous) continue;
+      usage.used += n - previous;
+      if (key !== currentKey) restored.set(key, n);
+    }
     this.dispatchEvent(new CustomEvent('progress'));
     return true;
   }

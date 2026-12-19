@@ -102,13 +102,14 @@ export function createAutomation(deps: AutomationDeps) {
     } finally {
       opening = undefined;
     }
-    if (!checkProject() || signal.aborted) return problem(stopped || '중단했습니다.');
+    if (!checkProject()) return problem(stopped);
     const data = result.structuredContent;
     const job = data?.job as { id?: string; status?: string; generation?: { phase: string } } | undefined;
     if (name === 'queue_edit' && job?.id) {
       lastJob = job.id;
       await save();
     } else if (name === 'job_status' && job?.id === lastJob && lastJob) await save();
+    if (signal.aborted) return problem('중단했습니다.');
     if ((job?.generation && (job.generation.phase === 'paused' || job.status === 'cancelled' || job.status === 'failed')) ||
         (name === 'queue_run' && (args.op === 'stop' || result.isError)) || data?.held) generationBlocked = true;
     return result;
