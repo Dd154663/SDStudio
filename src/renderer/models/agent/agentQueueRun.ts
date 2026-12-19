@@ -20,6 +20,7 @@ import { okResult } from './agentReadShared';
 import { refusal } from './agentWriteShared';
 import type { WriteProblem } from './agentWriteShared';
 import type { AgentReadDeps } from './agentReadTools';
+import { generationProjectFilter } from './agentProjectScope';
 import { AGENT_GENERATION_LIMIT_DEFAULT } from '../../../shared/agentSettings';
 import type { AgentGenerationScope } from '../../../shared/agentSettings';
 
@@ -71,7 +72,7 @@ export interface AgentQueueRunPort {
   /** 사람이 승인하지 않은 에이전트 예약이 있는가 */
   hasUnconfirmedAgent(): boolean;
   /** 그 가운데 Anlas 가 드는(또는 판정하지 못한) 것 — 씬마다 사유(레퍼런스는 사유가 아님) */
-  unconfirmedAnlas(): Promise<QueueRunAnlasBlock[]>;
+  unconfirmedAnlas(projectFilter: () => (project: string) => boolean): Promise<QueueRunAnlasBlock[]>;
   /** Opus 구독 확인 — 계정 조회 한 번. true = 구독 확인됨, false = 구독 아님, undefined = 확인하지 못함 */
   opusSubscribed(): Promise<boolean | undefined>;
   images(): Promise<QueueRunImages>;
@@ -201,7 +202,7 @@ async function runStart(ctx: Ctx): Promise<AgentToolResult> {
   }
   // 2. 범위가 anlas 가 아니면: 사람이 승인하지 않은 에이전트 예약의 Anlas → 구독 확인
   if (scope !== 'anlas' && port.hasUnconfirmedAgent()) {
-    const blocks = await port.unconfirmedAnlas();
+    const blocks = await port.unconfirmedAnlas(() => generationProjectFilter(ctx.deps));
     if (blocks.length > 0) {
       return fail(`${queueRunAnlasHead(scope)} ${QUEUE_RUN_ANLAS_TAIL}`, { scope, blocked: blocks.length }, anlasBlockProblems(blocks));
     }
@@ -210,11 +211,17 @@ async function runStart(ctx: Ctx): Promise<AgentToolResult> {
     if (subscribed === false) return fail(QUEUE_RUN_OPUS_NONE, { scope });
   }
   // 위의 기다림 사이 사정이 바뀌었을 수 있다 — 장 수는 시작 직전에 읽고, 큐가 다시 판정한다
-  const images = await port.images();
+  const { jobIds, ...images } = await port.images();
   if (gen.automationId && !(await port.automationActive?.(gen.automationId))) {
     return fail('자동화 모드가 바뀌어 생성을 시작하지 않았습니다.');
   }
   if (ctx.signal?.aborted) return fail('요청이 취소되어 생성을 시작하지 않았습니다.');
+  // 전체 큐를 시작하되, 번호는 job_status와 같은 등록부·프로젝트 기준으로만 반환한다.
+  const visible = generationProjectFilter(ctx.deps);
+  const ids = jobIds?.filter(id => {
+    const job = ctx.deps.jobs?.get(id);
+    return job?.generation && visible(job.generation().project);
+  });
   const r = port.start({ scope, limit, ...(gen.automationId ? { automationId: gen.automationId } : {}) });
   if (!r.ok) {
     const st = port.state(gen.automationId);
@@ -229,7 +236,7 @@ async function runStart(ctx: Ctx): Promise<AgentToolResult> {
   return okResult({
     ok: true,
     started: true,
-    images,
+    images: ids?.length ? { ...images, jobIds: ids } : images,
     scope,
     limit: limitView(limit, used),
     notes: [QUEUE_RUN_IN_FLIGHT_NOTE, QUEUE_RUN_STOP_RULE_NOTE, QUEUE_RUN_PROGRESS_NOTE].concat(

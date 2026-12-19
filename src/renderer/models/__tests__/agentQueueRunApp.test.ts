@@ -88,7 +88,7 @@ describe('미승인 에이전트 예약의 Anlas 판정', () => {
       task({ scene: 'threw', origin: 'agent', facts: 'throw' }),
       task({ scene: 'free', origin: 'agent', facts: facts() }),
     ]);
-    expect(await port.unconfirmedAnlas()).toEqual([
+    expect(await port.unconfirmedAnlas(() => () => true)).toEqual([
       { scene: 'big', reasons: [AGENT_QUEUE_RUN_TEXT.anlasCost] },
       { scene: 'steps', reasons: ['스탭 수 28개 초과'] },
       { scene: 'unknown', reasons: [AGENT_QUEUE_RUN_TEXT.unknownCost] },
@@ -98,7 +98,7 @@ describe('미승인 에이전트 예약의 Anlas 판정', () => {
 
   test('캐릭터 레퍼런스만 쓰는 예약은 거절 사유가 아니다(usesAnlas는 크기·스텝만, 유료 목록에도 레퍼런스 없음)', async () => {
     const { port } = setup([task({ scene: 'ref', origin: 'agent', facts: facts({ refs: 3 }) })]);
-    expect(await port.unconfirmedAnlas()).toEqual([]);
+    expect(await port.unconfirmedAnlas(() => () => true)).toEqual([]);
   });
 
   test('사람이 승인한 에이전트 예약·사람 예약은 판정 대상이 아니다, 같은 씬의 사유는 한 줄로 합친다', async () => {
@@ -108,8 +108,15 @@ describe('미승인 에이전트 예약의 Anlas 판정', () => {
       task({ scene: 'z', origin: 'agent', facts: facts({ steps: 40 }) }),
       task({ scene: 'z', origin: 'agent', facts: undefined }),
     ]);
-    expect(await port.unconfirmedAnlas()).toEqual([{ scene: 'z', reasons: [AGENT_QUEUE_RUN_TEXT.anlasCost, AGENT_QUEUE_RUN_TEXT.unknownCost] }]);
+    expect(await port.unconfirmedAnlas(() => () => true)).toEqual([{ scene: 'z', reasons: [AGENT_QUEUE_RUN_TEXT.anlasCost, AGENT_QUEUE_RUN_TEXT.unknownCost] }]);
   });
+});
+
+test('열람 범위 밖의 유료 예약도 시작을 막되 씬 이름과 비용 상세를 가린다', async () => {
+  const { port } = setup([task({ origin: 'agent', scene: 'secret', cost: [{ scene: 'secret', text: 'secret' }] })]);
+  const blocks = await port.unconfirmedAnlas(() => () => false);
+  expect(blocks.length).toBeGreaterThan(0);
+  expect(JSON.stringify(blocks)).not.toContain('secret');
 });
 
 describe('장 수와 사람 예약의 Anlas', () => {

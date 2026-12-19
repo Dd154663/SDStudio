@@ -21,7 +21,7 @@ import {
 } from './agentToolDefs';
 import type { AgentReadDeps } from './agentReadTools';
 import { DEEP_DUPLICATE_JOB_KIND, deepDuplicateJobNote } from './agentProjectDeepCopy';
-import { projectScopeOf, scopeAllowsProject } from './agentProjectScope';
+import { generationProjectFilter } from './agentProjectScope';
 
 // ── 등록부와 주고받는 모양(앱 쪽 models/agentJobsApp.ts 가 채운다) ──
 
@@ -134,24 +134,6 @@ export function recommendedNextCheckSeconds(
 
 type GenerationView = ReturnType<NonNullable<AgentJobRecord['generation']>> & { nextCheckSeconds?: number };
 
-/** 프로젝트 열람 범위(agentProjectScope.ts 단일 출처)에 따라 생성 작업 조회 가능 여부를 판정한다. */
-function isGenerationProjectVisible(project: string, deps: AgentReadDeps): boolean {
-  const level = deps.projectScopeLevel?.();
-  if (level !== 'folder' && level !== 'project') return true;
-  const current = deps.getSession()?.name;
-  if (level === 'project') return !!current && project === current;
-  if (deps.projectList) {
-    try {
-      const snap = deps.projectList();
-      const scope = projectScopeOf('folder', snap);
-      if (scope) return scopeAllowsProject(scope, snap, project);
-    } catch {
-      // 목록 스냅숏을 읽을 수 없으면 열린 프로젝트만 허용(안전 폴백)
-    }
-  }
-  return !!current && project === current;
-}
-
 /** 종류별 안내(모르는 종류는 일반 문구) */
 function kindNote(rec: AgentJobRecord, generation?: GenerationView, openProject?: string): string {
   if (generation) {
@@ -251,13 +233,13 @@ export function parseJobStatus(args: unknown): JobStatusInput {
 async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadDeps>): Promise<AgentToolResult> {
   const jobs = ctx.deps.jobs;
   if (!jobs) return toolError(JOBS_UNAVAILABLE);
-  const visible = (r: AgentJobRecord) => !r.generation || isGenerationProjectVisible(r.generation().project, ctx.deps);
+  const visible = generationProjectFilter(ctx.deps);
   if (input.jobId === undefined) {
-    const list = jobs.list().filter(visible);
+    const list = jobs.list().filter(r => !r.generation || visible(r.generation().project));
     return okResult({ jobs: list.map((r) => jobView(r)), note: JOB_LIST_NOTE }).result;
   }
   const first = jobs.get(input.jobId);
-  if (!first || !visible(first)) return toolError(jobUnknownText(input.jobId));
+  if (!first || (first.generation && !visible(first.generation().project))) return toolError(jobUnknownText(input.jobId));
   let record: AgentJobRecord | undefined = first;
   let waitedMs = 0;
   let timedOut = false;
@@ -265,10 +247,12 @@ async function jobStatusRun(input: JobStatusInput, ctx: ActionContext<AgentReadD
     // 기다림은 이 호출 안의 일이라 호출의 취소(ctx.signal — 호출한 쪽이 포기함)로 끊는다
     const w = await jobs.wait(input.jobId, input.waitSeconds * 1000, ctx.signal);
     record = w.record;
+    if (!record || (record.generation && !generationProjectFilter(ctx.deps)(record.generation().project))) {
+      return toolError(jobUnknownText(input.jobId));
+    }
     waitedMs = w.waitedMs;
     timedOut = w.timedOut;
   }
-  if (!record || !visible(record)) return toolError(jobUnknownText(input.jobId));
   const view = jobView(record, Date.now(), input.offset ?? 0);
   return okResult({
     job: view,
@@ -326,7 +310,7 @@ async function jobCancelRun(input: JobCancelInput, ctx: ActionContext<AgentReadD
   // 생성은 조회 전용. read 권한인 job_cancel로 큐의 쓰기·정지 권한을 우회하지 않는다.
   const generation = jobs.get(input.jobId)?.generation;
   if (generation) {
-    if (!isGenerationProjectVisible(generation().project, ctx.deps)) return toolError(jobUnknownText(input.jobId));
+    if (!generationProjectFilter(ctx.deps)(generation().project)) return toolError(jobUnknownText(input.jobId));
     return toolError('생성은 queue_run의 stop 또는 queue_edit의 remove를 사용하세요.');
   }
   const answer = jobs.requestCancel(input.jobId);

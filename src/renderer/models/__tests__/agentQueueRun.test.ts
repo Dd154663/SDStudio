@@ -103,6 +103,26 @@ function call(port: AgentQueueRunPort | undefined, args: unknown, generation: Ge
   );
 }
 
+test('권한 무시에서도 전체 큐는 시작하고 열람 가능한 생성 번호만 알린다', async () => {
+  const { port, calls } = fakePort({ images: {
+    total: 10, agent: 10, human: 0, humanAnlas: 0, jobIds: ['mine', 'private', 'unknown'],
+  } });
+  const deps = depsOf(port);
+  deps.projectScopeLevel = () => 'project';
+  deps.jobs = { get: (id: string) => id === 'unknown' ? undefined : {
+    generation: () => ({ project: id === 'mine' ? 'A' : 'B' }),
+  } } as AgentReadDeps['jobs'];
+  for (const name of ['A', 'C']) {
+    deps.getSession = () => ({ name } as AgentSessionView);
+    const result = await callEndpointAction(AGENT_ACTIONS, 'queue_run', { op: 'start' },
+      { platform: 'desktop', deps, write: okWrite, connection: 'mcp', generation: on() }, 'bypass');
+    expect(data(result).images.total).toBe(10);
+    expect(data(result).images.jobIds).toEqual(name === 'A' ? ['mine'] : undefined);
+    expect(text(result)).not.toContain('private');
+  }
+  expect(calls.start).toHaveLength(2);
+});
+
 describe('정의', () => {
   test('이름·종류 generate·범위 workspace·복구 none-needed·사람 확인(조건부 → true)·revision 없음', () => {
     expect(() => validateActionDef(QUEUE_RUN_DEF as any)).not.toThrow();

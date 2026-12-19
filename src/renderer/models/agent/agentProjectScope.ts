@@ -21,7 +21,7 @@
 //   · delete, trash_restore 의 target: project   제한 단계에서는 모두 거부(휴지통 기록에 원래 폴더가 없어 가릴 수 없다)
 //   · 이미지 출처의 path    제한 단계에서는 저장 폴더 안쪽 경로를 읽지 않는다(projectScopedDeps)
 //   · project_overview      큐의 runningProject(범위 밖이면 가림)
-//   · job_status, job_cancel 생성 작업의 프로젝트 열람 범위 판정(범위 밖은 존재 비노출)
+//   · job_status, job_cancel, queue_run 생성 작업의 번호와 비용 거절 상세
 //
 // 이름 겹침 판정(새 이름이 이미 있는가)은 범위와 무관하게 전체 목록으로 한다. 범위로 걸러 보면 범위 밖 프로젝트를 덮어쓸 수 있다.
 // 그래서 쓰기 도구에는 걸러진 스냅숏을 주지 않고, 입력에 적힌 이름과 폴더를 아래 함수로 먼저 본다.
@@ -67,6 +67,23 @@ export function scopeAllowsProject(scope: ProjectScope, snap: AgentProjectListSn
   if (name === scope.current) return true;
   if (!snap.names.includes(name) || snap.hidden.includes(name)) return false;
   return scopeAllowsFolder(scope, folderOfName(snap, name));
+}
+
+/** 한 응답의 생성 작업은 같은 목록으로 판정한다. 대기 후에는 새로 만든다. */
+export function generationProjectFilter(deps: AgentReadDeps): (project: string) => boolean {
+  const level = deps.projectScopeLevel?.();
+  if (level !== 'folder' && level !== 'project') return () => true;
+  if (level === 'folder' && deps.projectList) {
+    try {
+      const snap = deps.projectList();
+      const scope = projectScopeOf(level, snap);
+      if (scope) return name => scopeAllowsProject(scope, snap, name);
+    } catch {
+      // 목록을 읽지 못하면 열린 프로젝트만 허용한다.
+    }
+  }
+  const current = deps.getSession()?.name;
+  return name => !!current && name === current;
 }
 
 /** 씬 가져오기의 원본으로 써도 되는가. 씬 템플릿은 글로벌 프리셋처럼 공용 재료라 어느 단계에서나 된다 */

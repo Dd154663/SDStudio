@@ -107,18 +107,25 @@ export function createAgentQueueRunPort(deps: AgentQueueRunDeps): AgentQueueRunP
     state: id => deps.queue().agentRunState(id),
     automationActive: async id => (await backend.agentSettings())?.automationId === id,
     hasUnconfirmedAgent: () => deps.queue().unconfirmedAgentTaskList().length > 0,
-    async unconfirmedAnlas(): Promise<QueueRunAnlasBlock[]> {
+    async unconfirmedAnlas(projectFilter): Promise<QueueRunAnlasBlock[]> {
       const model = await fallback();
+      const visible = projectFilter();
+      let hidden = false;
       const q = deps.queue();
       const byScene: QueueRunAnlasBlock[] = [];
       for (const task of q.unconfirmedAgentTaskList()) {
         const reasons = anlasReasons(q, task, model, true);
         if (reasons.length === 0) continue;
+        if (!visible(task.params.session?.name)) {
+          hidden = true;
+          continue;
+        }
         const scene = sceneNameOf(task);
         const hit = byScene.find((b) => b.scene === scene);
         if (hit) hit.reasons = hit.reasons.concat(reasons.filter((r) => !hit.reasons.includes(r)));
         else byScene.push({ scene, reasons });
       }
+      if (hidden) byScene.push({ scene: '(비공개)', reasons: ['Anlas 소비 여부 확인 필요'] });
       return byScene;
     },
     async opusSubscribed(): Promise<boolean | undefined> {
