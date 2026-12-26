@@ -1,10 +1,14 @@
 // 문서형 가이드 이미지형 안내(테마 자동 대응 도식 + 캡처 이미지 확대 뷰어).
 // 모든 색상은 기존 --c-* 시맨틱 토큰을 사용해 라이트·다크·트루다크·커스텀 테마를 자동 추종한다.
 import { useEffect, useState } from 'react';
-import { FaArrowRight, FaDownload, FaExpandAlt, FaPencilAlt, FaPlay, FaPlus, FaStar, FaTimes } from 'react-icons/fa';
+import { FaArrowRight, FaDownload, FaExpandAlt, FaPen, FaPlay, FaPlus, FaStar, FaTimes } from 'react-icons/fa';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_STYLE as S, GuideDiagramId } from '../models/guideDocSpec';
 import { OVERLAY_CLOSE_BUTTON_CLASS, OVERLAY_CLOSE_ICON_SIZE } from './ModalOverlay';
+import { platform } from '../models/platform';
+import sceneSample from '../assets/guideScene.png';
+import { ActionIcon } from './ActionIcon';
+import { SceneCardActions, SceneCardCaption, SceneQueueBadge, SceneQuickEdit } from './SceneCardParts';
 
 export type { GuideDiagramId };
 
@@ -50,68 +54,131 @@ function PromptLayersDiagram() {
   );
 }
 
+const sampleName = '사진 찍기';
+const samplePrompt = 'smile, v, looking at viewer';
+
 function SceneCardAnatomyDiagram() {
+  const [queued, setQueued] = useState(1);
   const legend = [
-    { num: '1', name: '예약 수 배지', desc: '이 씬에 대기 중인 장수입니다. 생성 전 1인지 확인하세요.' },
-    { num: '2', name: '위쪽 연필 (퀵 수정)', desc: '중간 프롬프트만 빠르게 고칩니다. 생성 버튼은 없습니다.' },
-    { num: '3', name: '카드 본문', desc: '클릭·탭하면 이 씬의 생성 결과 목록이 열립니다.' },
-    { num: '4', name: '하단 버튼 줄', desc: '초록(+) 예약 추가, 회색(-) 예약 제거, 주황(연필) 전체 씬 편집입니다.' },
+    { icon: queued, name: '예약 수 배지', desc: '이 씬에 대기 중인 장수입니다. 생성 전 1인지 확인하세요.' },
+    { icon: <FaPen />, name: '위쪽 연필 (퀵 수정)', desc: '중간 프롬프트만 빠르게 고칩니다. 생성 버튼은 없습니다.' },
+    { icon: <FaExpandAlt />, name: '카드 본문', desc: '클릭·탭하면 이 씬의 생성 결과 목록이 열립니다.' },
+    {
+      icon: <ActionIcon id="queue-add" />,
+      name: '하단 버튼 줄',
+      desc: (
+        <span className="inline-flex flex-wrap gap-x-3">
+          <span><ActionIcon id="queue-add" className="inline" /> 예약 추가</span>
+          <span><ActionIcon id="queue-remove" className="inline" /> 예약 제거</span>
+          <span><ActionIcon id="edit" className="inline" /> 씬 편집</span>
+          <span><ActionIcon id="bookmark" className="inline" /> 씬 북마크</span>
+        </span>
+      ),
+    },
   ];
+  const [bookmarked, setBookmarked] = useState(false);
+  const [name, setName] = useState(sampleName);
+  const [prompt, setPrompt] = useState(samplePrompt);
+  const [panel, setPanel] = useState<'quick' | 'edit' | 'result' | null>(null);
+  const [active, setActive] = useState('');
+  const mobile = platform.isMobile;
+  const feedback = (text: string) => {
+    setPanel(null);
+    setActive(text);
+  };
+  const actions = (
+    <SceneCardActions
+      overlay={!mobile}
+      bookmarked={bookmarked}
+      onAdd={() => { setQueued(queued + 1); feedback('예약 추가'); }}
+      onRemove={() => { setQueued(0); feedback('예약 제거'); }}
+      onBookmark={() => {
+        setBookmarked(!bookmarked);
+        feedback(bookmarked ? '북마크 해제' : '북마크 설정');
+      }}
+      onEdit={() => setPanel('edit')}
+    />
+  );
+  const sceneName = name.trim() || sampleName;
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-[196px_1fr] gap-5 items-center">
-      {/* 미니 씬 카드 도식 */}
-      <div className="mx-auto w-[188px] rounded-xl border-2 line-color bg-[var(--c-surface)] p-2 shadow-sm select-none">
-        <div className="relative h-[132px] rounded-lg bg-[var(--c-zone)] border line-color flex flex-col justify-between p-2">
-          <div className="flex items-start justify-between">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--c-yellow-bg)] text-[var(--c-yellow-fg)] px-2 py-0.5 text-[11px] font-bold tabular-nums">
-              <span>1</span>
-              <span className="sr-only">예약 수</span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md border line-color bg-[var(--c-surface-2)] px-1.5 py-1 text-[11px] text-default">
-              <FaPencilAlt size={10} aria-hidden="true" />
-              <span className="text-[10px] font-bold text-link">②</span>
-            </span>
+    <div className="text-default">
+      <div className="mb-3 flex items-center justify-between gap-2 text-xs">
+        <span className="text-sub"><strong className="text-link">체험</strong> · 실제 예약 없음</span>
+        <button type="button" className="btn-ghost rounded-full px-2 py-1" onClick={() => {
+          setQueued(1);
+          setBookmarked(false);
+          setName(sampleName);
+          setPrompt(samplePrompt);
+          feedback('');
+        }}>초기화</button>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] items-center gap-4">
+        <div className="mx-auto w-full max-w-[208px] min-w-0">
+          <div className="relative z-0 rounded-lg p-1 border-2 line-color bg-[var(--c-surface-2)] select-none">
+            <div className={`relative rounded-md overflow-hidden ${mobile ? 'aspect-square' : 'aspect-[3/4]'}`}>
+              <button type="button" className="block w-full h-full" aria-label="생성 결과 목록"
+                onClick={() => setPanel('result')}>
+                <img src={sceneSample} alt="" draggable={false} className="w-full h-full object-cover object-top" />
+              </button>
+              <SceneQueueBadge count={queued} />
+              <SceneQuickEdit onEdit={() => setPanel('quick')} />
+              <div className="pointer-events-none">
+                <SceneCardCaption name={sceneName} count={1} bookmarked={bookmarked} aboveActions={!mobile} />
+              </div>
+            </div>
+            <div className={mobile
+              ? 'scene-btn-row w-full flex justify-center items-center gap-1 p-1'
+              : 'absolute bottom-0 inset-x-0 flex justify-center items-center gap-1.5 z-20 py-2'}>
+              {actions}
+            </div>
           </div>
-          <div className="text-center text-[12px] text-sub font-medium">
-            <span className="inline-block rounded-full bg-[var(--c-selected-bg)] text-link px-2 py-0.5 text-[11px] font-bold mr-1">
-              ③
-            </span>
-            카드 본문
-          </div>
-          <div className="flex items-center justify-between text-[11px] text-muted border-t line-color pt-1">
-            <span className="font-semibold text-default">사진 찍기</span>
-            <span className="tabular-nums">2장</span>
+          <div role="status" className="mt-2 text-center text-xs text-sub">
+            {panel ? '' : active && <span className="text-link">{active} · </span>}예약 {queued}장
           </div>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-1">
-          <span className="flex-1 rounded-md bg-[var(--c-green-bg)] text-[var(--c-green-fg)] py-1 text-center text-[11px] font-bold">
-            +
-          </span>
-          <span className="flex-1 rounded-md bg-[var(--c-gray-bg)] text-[var(--c-gray-fg)] py-1 text-center text-[11px] font-bold">
-            -
-          </span>
-          <span className="flex-1 rounded-md bg-[var(--c-orange-bg)] text-[var(--c-orange-fg)] py-1 text-center text-[11px] font-bold">
-            편집
-          </span>
-          <span className="flex-none text-[11px] font-bold text-link pl-0.5">④</span>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          {panel ? (
+            <div className="space-y-3 text-sm">
+              <div className="font-bold">{panel === 'quick' ? '중간 프롬프트 퀵 수정' : panel === 'edit' ? '씬 편집' : '생성 결과 목록'}</div>
+              {panel === 'result' ? (
+                <div className="space-y-2">
+                  <img src={sceneSample} alt={sceneName} className="w-24 rounded-md" />
+                  <div className="text-sub">{sceneName} · 1장</div>
+                </div>
+              ) : (
+                <>
+                  {panel === 'edit' && (
+                    <label className="block">씬 이름
+                      <input className="mt-1 block w-full rounded-md border line-color bg-[var(--c-surface)] p-2 text-default"
+                        value={name} onChange={(e) => setName(e.target.value)} />
+                    </label>
+                  )}
+                  <label className="block">중간 프롬프트
+                    <textarea rows={3} className="mt-1 block w-full rounded-md border line-color bg-[var(--c-surface)] p-2 text-default"
+                      value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+                  </label>
+                </>
+              )}
+              <button type="button" className="btn-neutral rounded-full px-4 py-1.5 text-default" onClick={() => feedback('')}>닫기</button>
+            </div>
+          ) : (
+            <ol className="space-y-3 text-[13px] leading-6 text-sub">
+              {legend.map((item) => (
+                <li key={item.name} className="flex items-start gap-2.5">
+                  <span className="flex-none w-6 h-6 rounded-full bg-[var(--c-selected-bg)] text-link grid place-items-center text-xs" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <div>
+                    <strong className="font-bold dark:font-semibold text-default">{item.name}</strong>
+                    <span className="text-muted mx-1.5">·</span>
+                    {item.desc}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       </div>
-
-      {/* 번호 설명 */}
-      <ol className="space-y-2.5 text-[13px] leading-6 text-sub">
-        {legend.map((item) => (
-          <li key={item.num} className="flex items-start gap-2.5">
-            <span className="flex-none w-5 h-5 mt-0.5 rounded-full bg-[var(--c-selected-bg)] text-link text-[11px] font-bold grid place-items-center tabular-nums">
-              {item.num}
-            </span>
-            <div>
-              <strong className="font-bold dark:font-semibold text-default">{item.name}</strong>
-              <span className="text-muted mx-1.5">·</span>
-              <span>{item.desc}</span>
-            </div>
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }

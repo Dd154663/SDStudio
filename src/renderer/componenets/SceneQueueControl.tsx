@@ -17,12 +17,12 @@ import {
 import {
   FaCheck,
   FaChevronDown,
-  FaPen,
   FaSearch,
   FaStar,
   FaTimes,
   FaToggleOn,
 } from 'react-icons/fa';
+import { SceneCardActions, SceneCardCaption, SceneQueueBadge, SceneQuickEdit } from './SceneCardParts';
 import { ActionIcon } from './ActionIcon';
 import { createPortal } from 'react-dom';
 import { useDrag, useDrop } from 'react-dnd';
@@ -935,67 +935,17 @@ export const SceneCell = observer(
       scene.name,
       !!guideFirstCard,
     );
-    const renderButtons = (overlay?: boolean) => {
-      const btnClass = overlay
-        ? 'round-button scene-btn'
-        : 'round-button scene-btn';
-      // overlay(PC 호버, 이미지 위) 네 버튼의 색은 종전 그대로 둔다 — 2026-11-21 「한 자리에 주 동작 하나만 색」 정돈을
-      // 여기에도 적용했다가 같은 날 되돌림(사용자: 매우 자주 보던 버튼이라 바뀌면 혼란). 다른 카드의 .card-overlay-btn 규칙을
-      // 이 네 버튼에 다시 적용하지 않는다.
-      const green = overlay ? 'bg-green-500 text-white' : 'back-green';
-      const gray = overlay ? 'bg-gray-500 text-white' : 'back-gray';
-      const orange = overlay ? 'bg-orange-500 text-white' : 'back-orange';
-      return (
-        <>
-          <Tooltip content="예약 추가">
-            <button
-              data-guide-target={isGuideTargetCard ? 'scene-card-queue-add' : undefined}
-              className={`${btnClass} ${green}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                addToQueue(scene);
-              }}
-            >
-              <ActionIcon id="queue-add" />
-            </button>
-          </Tooltip>
-          <Tooltip content="예약 제거">
-            <button
-              className={`${btnClass} ${gray}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                removeFromQueue(scene);
-              }}
-            >
-              <ActionIcon id="queue-remove" />
-            </button>
-          </Tooltip>
-          <Tooltip content="씬 편집">
-            <button
-              data-guide-target={isGuideTargetCard ? 'scene-card-edit' : undefined}
-              className={`${btnClass} ${orange}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setEditingScene?.(scene);
-              }}
-            >
-              <ActionIcon id="edit" />
-            </button>
-          </Tooltip>
-          <Tooltip content="씬 북마크">
-            <button
-              className={`${btnClass} ${isBookmarked ? orange + ' scene-btn-on' : gray}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleBookmark?.();
-              }}
-            >
-              <ActionIcon id="bookmark" />
-            </button>
-          </Tooltip>
-        </>
-      );
-    };
+    const renderButtons = (overlay: boolean) => (
+      <SceneCardActions
+        overlay={overlay}
+        guideTarget={isGuideTargetCard}
+        bookmarked={isBookmarked}
+        onAdd={() => addToQueue(scene)}
+        onRemove={() => removeFromQueue(scene)}
+        onEdit={() => setEditingScene?.(scene)}
+        onBookmark={() => onToggleBookmark?.()}
+      />
+    );
 
     const focusRing = isFocused
       ? ' outline outline-4 outline-sky-400 outline-offset-2'
@@ -1032,22 +982,10 @@ export const SceneCell = observer(
     // 판정이 겹치지 않도록 서로 8px 간격(top-1/top-10/top-[4.75rem], 배지 right-10)을 둔다.
     const quickPromptButton =
       onQuickPrompt && scene.type === 'scene' ? (
-        <Tooltip content="중간 프롬프트 퀵 수정">
-          <button
-            className={`touch-hit absolute right-1 top-1 z-20 w-7 h-7 rounded-full bg-black/55 hover:bg-black/80 text-white clickable flex items-center justify-center transition-opacity duration-200${
-              !isMobile && !isHovered ? ' opacity-0' : ''
-            }`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onQuickPrompt(
-                scene,
-                cardElRef.current?.getBoundingClientRect() ?? undefined,
-              );
-            }}
-          >
-            <FaPen size={11} />
-          </button>
-        </Tooltip>
+        <SceneQuickEdit
+          hidden={!isMobile && !isHovered}
+          onEdit={() => onQuickPrompt(scene, cardElRef.current?.getBoundingClientRect())}
+        />
       ) : null;
     const reviewButton = onReview ? (
       <Tooltip content="이 씬부터 이미지 검수">
@@ -1209,11 +1147,7 @@ export const SceneCell = observer(
         {isSelected && (
           <div className="absolute inset-0 rounded-lg bg-sky-500/25 z-10 pointer-events-none" />
         )}
-        {getSceneQueueCount(scene) > 0 && (
-          <span className="absolute left-2 top-2 z-20 bg-yellow-400 dark:bg-indigo-400 px-2 py-0.5 rounded-full text-sm font-bold text-white shadow">
-            {getSceneQueueCount(scene)}
-          </span>
-        )}
+        <SceneQueueBadge count={getSceneQueueCount(scene)} />
         <div
           data-guide-target={isGuideTargetCard ? 'scene-card-body' : undefined}
           className="clickable bg-[var(--c-surface-2)]"
@@ -1244,27 +1178,11 @@ export const SceneCell = observer(
                   )}
                 </div>
               )}
-              {/* 씬 이름 + 이미지 카운트 오버레이 */}
-              <div className="absolute bottom-0 left-0 right-0 z-[5] bg-gradient-to-t from-black/70 to-transparent px-2 pt-4 pb-1.5">
-                <div className="flex items-center text-sm text-white">
-                  <div className="truncate flex-1 font-medium drop-shadow">
-                    {isBookmarked && (
-                      <ActionIcon
-                        id="bookmark"
-                        className="inline-block text-orange-500 mr-0.5 align-[-0.125em]"
-                        aria-label="북마크됨"
-                      />
-                    )}
-                    {emoji}
-                    {scene.name}
-                  </div>
-                  <div className="flex-none ml-1 text-white/80 drop-shadow">
-                    {previewIndex >= 0
-                      ? `${previewIndex + 1}/${totalImages}`
-                      : totalImages}
-                  </div>
-                </div>
-              </div>
+              <SceneCardCaption
+                name={emoji + scene.name}
+                bookmarked={isBookmarked}
+                count={previewIndex >= 0 ? `${previewIndex + 1}/${totalImages}` : totalImages}
+              />
               {overlayDeadZone}
               {quickPromptButton}
               {reviewButton}
