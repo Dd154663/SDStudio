@@ -1,5 +1,15 @@
 ; electron-builder 24.13.3. 이전 버전의 제거 프로그램은 설치 트리 전체를 지울 수 있다.
 ; 설치·제거 도구 모두 해당 빌드의 7z 목록을 내장한다. 디스크의 파일 목록을 신뢰하지 않는다.
+!ifdef DELETE_APP_DATA_ON_UNINSTALL
+  !error "SDStudio projects must be preserved on uninstall"
+!endif
+; 기본 페이지와 권한 상승은 유지하고, 사용자 경로 계산과 설치 섹션만 대체한다.
+!addincludedir "${PROJECT_DIR}/node_modules/app-builder-lib/templates/nsis"
+!cd "${PROJECT_DIR}/.erb/scripts/installer"
+!ifndef BUILD_UNINSTALLER
+  Var sdsRequestedDir
+!endif
+
 !ifdef APP_64
   !define SDS_PACKAGE "${APP_64}"
   !define SDS_VIEW 64
@@ -16,12 +26,34 @@
   !define SDS_ICON "none"
 !endif
 
+; 이전 템플릿은 SDStudio.exe 이름만으로 taskkill /f 를 호출한다. 저장 완료는 앱에 맡긴다.
+!macro customCheckAppRunning
+  ; 실행 상태 검사는 InstallSafety.RequireClosed에서 교체·제거 직전에 한다.
+!macroend
+
+; uninstaller.nsh의 사용자 데이터 삭제 분기보다 먼저 같은 옵션 판정으로 차단한다.
+!macro sdsKeepData
+  ${GetParameters} $R8
+  ClearErrors
+  ${GetOptions} $R8 "--delete-app-data" $R7
+  ${IfNot} ${Errors}
+  ${OrIf} ${isDeleteAppData}
+    MessageBox MB_OK|MB_ICONSTOP "프로젝트 보호를 위해 데이터 삭제 옵션을 사용할 수 없습니다.$\r$\nRemove the data deletion option and try again." /SD IDOK
+    SetErrorLevel 3
+    Quit
+  ${EndIf}
+  ClearErrors
+!macroend
+
 !macro sdsRun ACTION
   InitPluginsDir
-  !tempfile SDS_CHECKER
-  !system 'node "${PROJECT_DIR}/.erb/scripts/installer/build.js" "${SDS_PACKAGE}" "${SDS_CHECKER}" ${SDS_ICON}' = 0
-  File /oname=$PLUGINSDIR\sds-safety.exe "${SDS_CHECKER}"
-  !delfile "${SDS_CHECKER}"
+  !ifndef SDS_EMBEDDED
+    !define SDS_EMBEDDED
+    !tempfile SDS_CHECKER
+    !system 'node "${PROJECT_DIR}/.erb/scripts/installer/build.js" "${SDS_PACKAGE}" "${SDS_CHECKER}" ${SDS_ICON}' = 0
+    File /oname=$PLUGINSDIR\sds-safety.exe "${SDS_CHECKER}"
+    !delfile "${SDS_CHECKER}"
+  !endif
   StrCpy $R8 -1
   ClearErrors
   ExecWait '"$PLUGINSDIR\sds-safety.exe" "$INSTDIR\." "${APP_GUID}" "${SDS_VIEW}" "$installMode" ${ACTION}' $R8
@@ -45,28 +77,30 @@
 !macroend
 
 !ifndef BUILD_UNINSTALLER
-  !macro customHeader
-    Function sdsCheckInstall
-      !insertmacro sdsRun check
-    FunctionEnd
+  ; NSIS가 읽은 /D 원문을 보존한다. multiUser의 재파싱은 공백 뒤를 잘라낼 수 있다.
+  !macro preInit
+    StrCpy $sdsRequestedDir "$INSTDIR"
   !macroend
 
   !macro customInit
+    !insertmacro sdsKeepData
     ${If} ${Silent}
       Call sdsCheckInstall
     ${EndIf}
   !macroend
 
-  ; GUI에서는 instFilesPre가 폴더 이름을 확정한 뒤, uninstallOldVersion 전에 검사.
   !macro customPageAfterChangeDir
     !define MUI_PAGE_CUSTOMFUNCTION_SHOW sdsCheckInstall
   !macroend
 !else
+  !macro customUnInit
+    !insertmacro sdsKeepData
+  !macroend
+
   !macro customRemoveFiles
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
     !insertmacro sdsRun remove
-    ; 사용자가 남긴 항목이 있으면 폴더도 남긴다. 재귀·재부팅 예약 삭제 금지.
     RMDir "$INSTDIR"
   !macroend
 !endif

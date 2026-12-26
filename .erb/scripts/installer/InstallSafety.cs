@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -10,7 +11,8 @@ internal static class InstallSafety
 {
     const string Uninstaller = "Uninstall SDStudio.exe";
     static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
-    static readonly Dictionary<string, bool> Package = new Dictionary<string, bool>(StringComparer.Ordinal);
+    // 0 이상은 압축 전 크기, -1은 디렉터리, -2는 NSIS가 따로 쓰는 파일.
+    static readonly Dictionary<string, long> Package = new Dictionary<string, long>(StringComparer.Ordinal);
 
     static void LoadPackage()
     {
@@ -18,7 +20,10 @@ internal static class InstallSafety
         {
             string line;
             while ((line = input.ReadLine()) != null)
-                Package.Add(line.Substring(1), line[0] == 'D');
+            {
+                int tab = line.IndexOf('\t');
+                Package.Add(line.Substring(tab + 1), Int64.Parse(line.Substring(0, tab)));
+            }
         }
     }
 
@@ -83,12 +88,13 @@ internal static class InstallSafety
         {
             var name = Path.Combine(relative, Path.GetFileName(item));
             var attr = File.GetAttributes(item);
-            bool directory;
-            if (!Package.TryGetValue(name, out directory))
+            long size;
+            if (!Package.TryGetValue(name, out size))
             {
                 if (owned != null) continue;
                 Stop("기존 설치 폴더에 확인할 수 없는 항목이 있습니다. 백업 후 설치 폴더 밖으로 옮겨 주세요.", item);
             }
+            bool directory = size == -1;
             if ((attr & FileAttributes.ReparsePoint) != 0 || directory != ((attr & FileAttributes.Directory) != 0))
                 Stop("설치 항목이 연결 경로이거나 종류가 변경되었습니다.", item);
             if (directory) Inspect(root, name, owned);
@@ -135,7 +141,7 @@ internal static class InstallSafety
         foreach (var name in owned)
         {
             var path = Path.Combine(root, name);
-            if (Package[name])
+            if (Package[name] == -1)
             {
                 using (var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator())
                     if (entries.MoveNext()) continue;
@@ -145,10 +151,10 @@ internal static class InstallSafety
                 File.Delete(path);
         }
         if (owned.Contains("SDStudio.exe")) File.Delete(Path.Combine(root, "SDStudio.exe"));
-        File.Delete(Path.Combine(root, Uninstaller));
+        if (owned.Contains(Uninstaller)) File.Delete(Path.Combine(root, Uninstaller));
     }
 
-    static void CheckInstall(string raw, string guid, RegistryView view, bool all)
+    static string CheckInstall(string raw, string guid, RegistryView view, bool all)
     {
         var target = CheckPath(raw);
         var user = Previous(RegistryHive.CurrentUser, view, guid);
@@ -157,10 +163,94 @@ internal static class InstallSafety
             if (old != null && target.StartsWith(old + "\\", StringComparison.OrdinalIgnoreCase))
                 Stop("기존 설치 폴더 안에 다시 설치할 수 없습니다.", target);
 
-        if (Names.Equals(target, user) || (all && Names.Equals(target, machine))) return;
+        var previous = all ? machine : user;
+        if (Names.Equals(target, all ? user : machine))
+            Stop("현재 사용자용과 모든 사용자용 설치 폴더를 분리해 주세요.", target);
+        if (Names.Equals(target, previous)) return previous;
         if (Attributes(target).HasValue)
             foreach (var item in Directory.EnumerateFileSystemEntries(target))
                 Stop("새 설치에는 빈 폴더를 선택하세요. 기존 파일은 변경하지 않았습니다.", target);
+        return previous;
+    }
+
+    static void RequireClosed()
+    {
+        if (Process.GetProcessesByName("SDStudio").Length != 0)
+            Stop("작업을 저장하고 SDStudio를 완전히 종료한 뒤 다시 시도해 주세요.", "");
+    }
+
+    static void Cleanup(string path)
+    {
+        if (path == null) return;
+        try
+        {
+            CheckPath(path);
+            var files = new List<string>();
+            Inspect(path, "", files);
+            RemoveFiles(path, files);
+            Directory.Delete(path, false);
+        }
+        catch (IOException) { } // 교체 성공 뒤 잠긴 파일이나 새 항목이 있으면 보존한다.
+        catch (UnauthorizedAccessException) { }
+    }
+
+    // 같은 볼륨에서 완성된 폴더를 교체한다. 기존 폴더 이름을 바꾼 뒤 실패하면 원상 복구한다.
+    static void Swap(string target, string staged, string previous)
+    {
+        string backup = null;
+        if (Names.Equals(previous, target))
+        {
+            backup = Path.Combine(Path.GetDirectoryName(target), "SDStudio-old-" + Guid.NewGuid());
+            Directory.Move(target, backup);
+        }
+        else if (Directory.Exists(target)) Directory.Delete(target, false);
+        try { Directory.Move(staged, target); }
+        catch
+        {
+            if (backup != null)
+            {
+                try { Directory.Move(backup, target); }
+                catch (IOException) { Stop("이전 설치본을 아래 폴더에 보존했습니다.", backup); }
+                catch (UnauthorizedAccessException) { Stop("이전 설치본을 아래 폴더에 보존했습니다.", backup); }
+            }
+            throw;
+        }
+        // 다른 위치로 설치하는 경우 이전 경로는 건드리지 않는다.
+        Cleanup(backup);
+    }
+
+    static void Install(string raw, string guid, RegistryView view, bool all)
+    {
+        string target = CheckPath(raw);
+        string source = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "new");
+        string staged = Path.Combine(Path.GetDirectoryName(target), "SDStudio-new-" + Guid.NewGuid());
+        CheckInstall(target, guid, view, all);
+        Inspect(source, "", null);
+        Directory.CreateDirectory(staged);
+        try
+        {
+            foreach (var entry in Package)
+            {
+                var output = Path.Combine(staged, entry.Key);
+                if (entry.Value == -1) Directory.CreateDirectory(output);
+                else
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(output));
+                    File.Copy(Path.Combine(source, entry.Key), output, false);
+                    long actual = new FileInfo(output).Length;
+                    if (entry.Value == -2 ? actual == 0 : actual != entry.Value)
+                        Stop("설치 파일이 완전하지 않습니다. 설치본을 다시 받아 주세요.", entry.Key);
+                }
+            }
+            var previous = CheckInstall(target, guid, view, all);
+            RequireClosed();
+            Swap(target, staged, previous);
+        }
+        catch
+        {
+            Cleanup(staged);
+            throw;
+        }
     }
 
     static int Main(string[] args)
@@ -168,9 +258,11 @@ internal static class InstallSafety
         try
         {
             LoadPackage();
+            RequireClosed();
             var view = args[2] == "64" ? RegistryView.Registry64 : RegistryView.Registry32;
             bool all = args[3] == "all";
             if (args[4] == "check") CheckInstall(args[0], args[1], view, all);
+            else if (args[4] == "install") Install(args[0], args[1], view, all);
             else if (args[4] == "remove")
             {
                 var hive = all ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
