@@ -106,6 +106,7 @@ import {
 } from '../models/inpaintResolution';
 import { IMPORT_IMAGE_ACCEPT } from '../models/imageFormats';
 import CaptureDialog from './CaptureDialog';
+import { useMdViewport } from './useMdViewport';
 import { SceneImageView, SceneImageViewHandle, SceneViewModeControl } from './SceneImageView';
 import {
   buildSceneViewModeMenu,
@@ -1394,6 +1395,8 @@ const QueueControl = observer(
     // 모바일 V2(선택형 배치): 씬 툴바 줄 대신 하단 메인 줄, 검색·프롬프트조각은 상단 슬롯, 프롬프트 도구는 시트 슬롯으로 보낸다.
     // 메인 탭의 씬 목록에만 적용한다(이미지 상세 안의 파생 목록=filterFunc 는 클래식 그대로). models/mobileV2.ts
     const v2Layout = isV2('main') && !!showPannel && !filterFunc;
+    const wideViewport = useMdViewport();
+    const showViewDropdown = wideViewport && !v2Layout && !!showPannel && !filterFunc;
     const v2TopSlot = useV2Slot(V2_TOP_SLOT_ID, v2Layout && isActive);
     // 프롬프트조각은 어느 탭에서든 같은 자리에 있어야 하므로, 활성 여부와 무관하게 이미지생성 탭의 목록이 맡는다.
     const v2PieceSlot = useV2Slot(V2_TOP_PIECE_SLOT_ID, v2Layout && type === 'scene');
@@ -2872,7 +2875,7 @@ const QueueControl = observer(
           random: captureScenesFor('list').length,
         }
       : undefined;
-    // 「보기 방식」(2026-11-26 이미지 뷰) — 툴바 ⋯·모바일 더보기에서 고른다(PC 보기 설정 묶음에는 드롭다운).
+    // 「보기 방식」(2026-11-26 이미지 뷰) — 좁은 화면과 모바일 V2에서 드롭다운 대신 사용한다.
     // 아래 toolbarButtons 맵이 값으로 읽으므로 그보다 먼저 선언한다.
     const openSceneViewModeMenu = async () => {
       const menu = buildSceneViewModeMenu(sceneViewModeOf(type));
@@ -3252,11 +3255,13 @@ const QueueControl = observer(
     // 편집 모드 v2: resolveToolbarView 가 전 영역을 해석 → 이 컴포넌트의 'scene' 영역만 사용.
     // 동반 슬롯에 배정된 버튼은 파생 숨김(이동 의미론) — 툴바 표면에서 사라진다
     // (uiToolbar 데이터는 불변, 제외 집합 필터).
+    const excluded = companionAssignedIds(appState.companionSlotsView);
+    if (showViewDropdown || filterFunc) excluded.add('scene-view-mode');
     const sceneView = resolveToolbarView(
       TOOLBAR_VIEW_MAIN,
       appState.uiToolbar,
       isMobile,
-      companionAssignedIds(appState.companionSlotsView),
+      excluded,
     );
     const sceneArea = sceneView.find((a) => a.area === 'scene');
     const toolbarLayout = {
@@ -3556,7 +3561,7 @@ const QueueControl = observer(
             >
               {!isMobile && <SceneTotalsBadge session={curSession} type={type} />}
               {/* 보기 방식(2026-11-26 이미지 뷰) — 메인 목록만. 「씬 별로」면 옆에 씬당 장수 */}
-              {!filterFunc && <SceneViewModeControl type={type} />}
+              {showViewDropdown && <SceneViewModeControl type={type} />}
               {!appState.classicSceneCard && (
                 <select
                   className="app-select app-select-tight text-sm h-8"

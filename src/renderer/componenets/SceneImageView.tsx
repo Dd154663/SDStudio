@@ -800,6 +800,7 @@ export const SceneViewModeControl = observer(({ type }: { type: SceneViewTab }) 
         className="app-select app-select-tight text-sm h-8"
         aria-label={SCENE_VIEW_TEXT.label}
         data-scene-view-mode=""
+        data-guide-target="scene-view-mode"
         value={mode}
         onChange={(e) => setSceneViewMode(type, normalizeSceneViewMode(e.target.value))}
       >

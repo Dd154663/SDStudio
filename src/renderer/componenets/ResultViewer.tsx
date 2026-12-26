@@ -1,3 +1,4 @@
+import { useMdViewport } from './useMdViewport';
 import { EmptyState } from './EmptyState';
 import { Spinner } from './ProgressIndicators';
 import { canStartSelectionBox, imagePathsInSelectionBox } from '../models/dragSelection';
@@ -1266,24 +1267,6 @@ interface ResultDetailViewButton {
   isOn?: (path: string) => boolean;
 }
 
-// 이미지 상세 보기의 PC 넓은 폭 배치 판정(Tailwind md = 768px 과 같은 기준, 플랫폼이 아니라 폭)
-const DETAIL_WIDE_QUERY = '(min-width: 768px)';
-function useDetailWide(): boolean {
-  const get = () =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(DETAIL_WIDE_QUERY).matches
-      : false;
-  const [wide, setWide] = useState(get);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia(DETAIL_WIDE_QUERY);
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
-  return wide;
-}
 // 이미지 정보 여닫힘(2026-11-23 사용자 결정) — 앱 전체 하나로 기억(appState.imageDetailInfoOpen, localStorage), 기본 접힘.
 // PC 넓은 폭·좁은 폭 클래식·모바일 V2 가 같은 값을 쓴다(종전 useState(false) — 매번 접힘으로 시작하던 것을 대신함).
 function useImageDetailInfoOpen(): [boolean, (open: boolean) => void] {
@@ -1537,7 +1520,7 @@ const ResultDetailView = observer(
     const v2 = isV2('grid');
     const [v2More, setV2More] = useState(false);
     // PC 넓은 폭 배치(2026-11-22 개편): 머리줄(씬 이름·n/전체·순위·←→) + 버튼 줄 + [프롬프트 열 | (펼침) 상세 열 | 이미지 영역](2026-11-23). 좁은 폭·V2 는 종전 배치.
-    const isWide = useDetailWide();
+    const isWide = useMdViewport();
     const wideLayout = !v2 && isWide;
     const headerSlotEl = useFloatViewHeaderSlot();
     const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);

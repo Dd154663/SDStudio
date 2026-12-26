@@ -618,8 +618,21 @@ const ActiveGuideSpotlight = observer(() => {
       let message = meta.hint;
       let reachedFinal = false;
 
-      if (plan.kind === 'hidden') {
+      // 넓은 화면에서는 툴바 사용자 설정과 무관하게 고정 드롭다운을 쓴다.
+      const viewMode = effectiveTargetId === 'scene-view-mode' && hasSession;
+      const viewControl = viewMode ? findVisibleBySelector('[data-guide-target="scene-view-mode"]') : null;
+      const viewMore = viewMode && !viewControl
+        ? findVisibleBySelector('[data-v2-main-row="main"] [data-v2-slot="more"]') : null;
+      if (viewControl) {
+        targetEl = viewControl;
+        reachedFinal = true;
+      } else if (plan.kind === 'hidden') {
         message = plan.message;
+      } else if (viewMore) {
+        targetEl = viewMore;
+        message = '하단 더보기를 열고 보기 방식을 선택하세요.';
+      } else if (viewMode && findVisibleBySelector('[data-v2-main-row="select"]')) {
+        message = '선택 모드를 종료한 뒤 하단 더보기를 여세요.';
       } else if (plan.kind === 'overflow') {
         targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
         reachedFinal = !!targetEl;
