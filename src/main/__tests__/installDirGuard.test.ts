@@ -1,4 +1,30 @@
-import { isSameOrInside, resolveInstallDir } from '../installDirGuard';
+import { promises as fs } from 'fs';
+import os from 'os';
+import path from 'path';
+import { INSIDE_INSTALL_DIR_CODE, INSTALL_DIR_UNVERIFIED } from '../../shared/installDir';
+import { installDirProblem, isSameOrInside, resolveInstallDir } from '../installDirGuard';
+
+test('저장 위치와 설치 위치가 연결 폴더를 거쳐 겹쳐도 생성 전에 양방향으로 차단한다', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sds-dir-'));
+  const app = path.join(root, 'apps', 'SDStudio');
+  const link = path.join(root, 'link');
+  try {
+    await fs.mkdir(app, { recursive: true });
+    await fs.symlink(path.dirname(app), link, 'junction');
+    const viaLink = path.join(link, 'SDStudio');
+    expect(await installDirProblem(link, app)).toBe(INSIDE_INSTALL_DIR_CODE);
+    expect(await installDirProblem(path.join(viaLink, 'new', 'store'), app)).toBe(INSIDE_INSTALL_DIR_CODE);
+    expect(await installDirProblem(path.dirname(app), viaLink)).toBe(INSIDE_INSTALL_DIR_CODE);
+    expect(await installDirProblem(path.join(link, 'SDStudio2'), app)).toBeNull();
+    await fs.rmdir(app);
+    await fs.rmdir(path.dirname(app));
+    const other = path.join(root, 'other');
+    await fs.mkdir(other);
+    expect(await installDirProblem(link, other)).toBe(INSTALL_DIR_UNVERIFIED);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
 
 // 저장 경로 설치 폴더 금지(2026-10-06) — 포함 판정 순수 함수 회귀 테스트.
 describe('isSameOrInside (win32)', () => {

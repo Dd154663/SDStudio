@@ -421,15 +421,14 @@ export const App = observer(() => {
       },
     });
   }, [appState.bootReady, appState.mobileV2IntroPending]);
-  // 저장 위치가 프로그램 설치 폴더 안(데스크톱, 2026-10-06): 업데이트 설치 때 삭제될 수 있어
-  // 메인 UI 가 뜬 뒤 한 번 안내한다. 경고만 — 경로는 바꾸지 않고 사용자가 환경설정에서 옮긴다.
+  // 기존 사용자의 저장·설치 위치가 겹치면 데이터를 옮기는 절차만 안내한다.
   useEffect(() => {
     const inside = appState.saveLocationInsideInstall;
     if (!appState.bootReady || !inside) return;
     appState.saveLocationInsideInstall = null;
     appState.pushDialog({
       type: 'yes-only',
-      text: INSTALL_DIR_TEXT.bootWarning(inside.path, inside.installDir),
+      text: INSTALL_DIR_TEXT.bootWarning(inside),
     });
   }, [appState.bootReady, appState.saveLocationInsideInstall]);
   // 저장 위치 안의 일부 데이터 폴더에 쓸 수 없음(데스크톱, 2026-11-04): main initFolder 의 하위 폴더

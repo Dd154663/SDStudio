@@ -261,7 +261,14 @@ const ConfirmWindow = observer(() => {
             ref={rootRef}
             className="flex flex-col justify-between m-4 p-4 rounded-md r-modal shadow-xl bg-[var(--c-zone)] text-default w-96 max-w-[90vw]"
           >
-            <div className="break-keep text-center text-default whitespace-pre-wrap">
+            <div
+              className={
+                'break-keep text-center text-default whitespace-pre-wrap' +
+                (curDialog.type === 'yes-only'
+                  ? ' max-h-[60vh] overflow-y-auto [overflow-wrap:anywhere]'
+                  : '')
+              }
+            >
               {curDialog.text}
             </div>
             {curDialog.type === 'input-confirm' && (

@@ -1,35 +1,30 @@
-// 저장 경로 설치 폴더 금지 — main·renderer 공용 코드·타입·문구 (2026-10-06)
-//
-// 업데이트 설치는 프로그램 설치 폴더의 앱 파일을 교체한다(5.5.0 이하 언인스톨러는 설치 폴더 안의
-// 모든 파일을 지운다). 그래서 저장 경로(config.saveLocation)를 설치 폴더 안으로 지정하지 못하게
-// 하고(check-writable 거부), 이미 그렇게 쓰고 있으면 부팅 때 경고한다. 판정은 main 의
-// installDirGuard.isSameOrInside 가 맡는다.
-
-// check-writable 이 저장 경로 후보가 설치 폴더와 같거나 그 아래일 때 돌려주는 코드.
+// 저장·동기화 폴더와 설치 폴더가 서로 포함되면 안 된다. 기존 IPC 코드는 유지한다.
 export const INSIDE_INSTALL_DIR_CODE = 'inside-install-dir';
+export const INSTALL_DIR_UNVERIFIED = 'install-dir-unverified';
 
-// get-boot-warnings 의 saveLocationInsideInstall — 현재 데이터 루트가 설치 폴더 안이면 채워진다.
 export interface SaveLocationInsideInstall {
   path: string;
   installDir: string;
+  unverified?: boolean;
 }
 
+const separate =
+  '프로그램 설치 폴더와 겹치는 위치입니다.\n' +
+  '설치 폴더 자체와 그 안의 폴더, 설치 폴더를 포함하는 상위 폴더는 사용할 수 없습니다.\n' +
+  '설치 폴더와 나란히 별도의 폴더를 만들어 선택해 주세요.';
+
 export const INSTALL_DIR_TEXT = {
-  // 환경설정 「저장경로」에서 설치 폴더(또는 그 하위)를 고른 경우.
-  selectRejected:
-    '이 폴더는 프로그램 설치 폴더 안에 있어 저장 위치로 사용할 수 없습니다.\n' +
-    '업데이트를 설치할 때 설치 폴더의 파일이 교체되면서 데이터가 삭제될 수 있습니다.\n\n' +
-    '설치 폴더 밖의 다른 위치를 선택해 주세요.',
-  // 드라이브 동기화 폴더(같은 check-writable 사용)로 설치 폴더 안을 고른 경우.
-  syncFolderRejected:
-    '이 폴더는 프로그램 설치 폴더 안에 있어 사용할 수 없습니다.\n' +
-    '업데이트를 설치할 때 설치 폴더의 파일이 교체되면서 내보낸 파일이 삭제될 수 있습니다.\n\n' +
-    '설치 폴더 밖의 다른 위치를 선택해 주세요.',
-  // 부팅 후 1회 안내 — 이미 설치 폴더 안을 저장 위치로 쓰고 있는 경우(자동으로 옮기지 않는다).
-  bootWarning: (dataPath: string, installDir: string) =>
-    '현재 저장 위치가 프로그램 설치 폴더 안에 있습니다.\n' +
-    `· 저장 위치: ${dataPath}\n` +
-    `· 설치 폴더: ${installDir}\n\n` +
-    '이대로 두면 업데이트를 설치할 때 데이터가 삭제될 수 있습니다. ' +
-    '데이터를 백업한 뒤 환경설정의 「저장·이미지」에서 설치 폴더 밖의 다른 위치로 옮겨 주세요.',
+  selectRejected: separate,
+  syncFolderRejected: separate,
+  unverified:
+    '선택한 위치의 실제 경로를 확인할 수 없습니다. 폴더 연결과 접근 권한을 확인하거나 다른 위치를 선택해 주세요.',
+  bootWarning: ({ path, installDir, unverified }: SaveLocationInsideInstall) =>
+    (unverified
+      ? '저장 위치와 설치 폴더가 겹치는지 확인하지 못했습니다. 폴더 연결과 접근 권한을 확인해 주세요.'
+      : '저장 위치와 설치 폴더가 겹칩니다. 업데이트나 프로그램 제거 전에 데이터를 옮겨 주세요.') +
+    `\n\n저장 위치: ${path}\n설치 폴더: ${installDir}\n\n` +
+    '① 프로젝트 목록의 「전체 백업 / 불러오기」에서 두 폴더 밖에 백업을 만드세요.\n' +
+    '② 환경설정 → 저장·이미지 → 이미지 및 데이터 저장 위치 변경에서 별도 폴더를 선택하세요.\n' +
+    '③ 재시작 후 백업을 불러오고 프로젝트와 이미지를 확인하세요.\n\n' +
+    '저장 위치를 바꿔도 기존 파일은 자동으로 옮겨지지 않습니다.',
 };

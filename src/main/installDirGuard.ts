@@ -1,10 +1,6 @@
+import { promises as fs } from 'fs';
 import path from 'path';
-
-// 저장 경로 설치 폴더 금지(2026-10-06): 업데이트 설치는 설치 폴더의 앱 파일을 교체한다.
-// electron-builder 5.5.0 이하 언인스톨러는 설치 폴더 안의 모든 파일을 지우므로, 저장 경로가
-// 설치 폴더와 같거나 그 아래이면 업데이트 한 번에 데이터가 사라진다(실사고). 이 모듈은 그
-// 포함 관계를 판정하는 순수 함수만 둔다 — main.ts 가 check-writable 거부와 부팅 경고에 쓴다.
-// 거부 코드·경고 문구는 renderer 와 함께 쓰므로 src/shared/installDir.ts 에 둔다.
+import { INSIDE_INSTALL_DIR_CODE, INSTALL_DIR_UNVERIFIED } from '../shared/installDir';
 
 // child 가 parent 와 같은 폴더이거나 그 아래이면 true.
 // - 구분자(/, \) 혼용과 상대 세그먼트(., ..)는 path.resolve 로 정규화한다.
@@ -28,6 +24,41 @@ export function isSameOrInside(
   if (rel === '') return true;
   if (p.isAbsolute(rel)) return false;
   return rel !== '..' && !rel.startsWith('..' + p.sep);
+}
+
+// 생성 전 경로는 존재하는 가장 가까운 상위 폴더까지 실제 위치를 확인한다.
+// 끊긴 연결은 새 폴더로 해석하지 않는다.
+async function physicalPath(candidate: string): Promise<string> {
+  let parent = path.resolve(candidate);
+  const suffix: string[] = [];
+  for (;;) {
+    try {
+      await fs.lstat(parent);
+      break;
+    } catch (err) {
+      const next = path.dirname(parent);
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || next === parent) throw err;
+      suffix.unshift(path.basename(parent));
+      parent = next;
+    }
+  }
+  return path.join(await fs.realpath(parent), ...suffix);
+}
+
+function overlap(a: string, b: string): boolean {
+  return isSameOrInside(a, b) || isSameOrInside(b, a);
+}
+
+// 선택 시에는 검사 불능도 쓰기 전에 거부한다. 기존 데이터는 부팅 안내만 한다.
+export async function installDirProblem(candidate: string, installDir: string) {
+  if (!candidate || !installDir) return INSTALL_DIR_UNVERIFIED;
+  if (overlap(candidate, installDir)) return INSIDE_INSTALL_DIR_CODE;
+  try {
+    const [data, app] = await Promise.all([physicalPath(candidate), fs.realpath(installDir)]);
+    return overlap(data, app) ? INSIDE_INSTALL_DIR_CODE : null;
+  } catch {
+    return INSTALL_DIR_UNVERIFIED;
+  }
 }
 
 // 패키징된 앱의 설치 폴더(실행 파일이 있는 폴더). 개발 실행(electron .)은 실행 파일이

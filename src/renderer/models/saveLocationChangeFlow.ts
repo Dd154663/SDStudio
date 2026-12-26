@@ -13,7 +13,7 @@
 
 import type { Config } from '../../main/config';
 import type { Dialog } from '../componenets/ConfirmWindow';
-import { INSIDE_INSTALL_DIR_CODE, INSTALL_DIR_TEXT } from '../../shared/installDir';
+import { INSIDE_INSTALL_DIR_CODE, INSTALL_DIR_TEXT, INSTALL_DIR_UNVERIFIED } from '../../shared/installDir';
 import {
   CheckWritableOptions,
   CheckWritableResult,
@@ -69,6 +69,7 @@ export function sameRoot(a: string, b: string): boolean {
 export function checkRejectText(check: CheckWritableResult): string | null {
   if (check.ok) return null;
   if (check.code === INSIDE_INSTALL_DIR_CODE) return INSTALL_DIR_TEXT.selectRejected;
+  if (check.code === INSTALL_DIR_UNVERIFIED) return INSTALL_DIR_TEXT.unverified;
   if (check.failedPath) return SAVE_LOCATION_CHANGE_TEXT.subdirNotWritable(check.failedPath, check.code);
   return SAVE_LOCATION_CHANGE_TEXT.notWritable(check.code);
 }

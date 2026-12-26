@@ -1,3 +1,4 @@
+import type { SaveLocationInsideInstall } from '../../shared/installDir';
 import type { MobileV2Parts } from './mobileV2';
 import {
   exportPresetService,
@@ -477,12 +478,8 @@ export class AppState {
     code: string;
   } | null = null;
   @observable accessor saveLocationFallbackAcked: boolean = false;
-  // 저장 위치가 프로그램 설치 폴더 안(데스크톱): 업데이트 설치 때 삭제될 수 있다. bootstrap 이
-  // 채우고 App.tsx 가 부팅 후 1회 안내한다(전면 차단 없음·경로 무변경). 안내하면 null 로 되돌린다.
-  @observable accessor saveLocationInsideInstall: {
-    path: string;
-    installDir: string;
-  } | null = null;
+  // 저장·설치 위치 충돌 안내. 부팅 후 한 번 표시하고 경로는 유지한다.
+  @observable accessor saveLocationInsideInstall: SaveLocationInsideInstall | null = null;
   // 저장 위치 안의 일부 데이터 폴더에 쓸 수 없음(데스크톱, 2026-11-04): bootstrap 이 채우고 App.tsx 가
   // 부팅 후 1회 안내한 뒤 null 로 되돌린다(폴백·차단 없음).
   @observable accessor saveLocationSubdirWarning: {

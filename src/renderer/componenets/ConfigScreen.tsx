@@ -51,7 +51,7 @@ import { useOpusUsage } from './OpusUsageBadge';
 import OpusUsageQuietToggle from './OpusUsageQuietToggle';
 import { OPUS_USAGE_TEXT } from '../models/opusUsageRules';
 import { DRIVE_SYNC_TEXT } from '../models/driveSync';
-import { INSIDE_INSTALL_DIR_CODE, INSTALL_DIR_TEXT } from '../../shared/installDir';
+import { INSIDE_INSTALL_DIR_CODE, INSTALL_DIR_TEXT, INSTALL_DIR_UNVERIFIED } from '../../shared/installDir';
 import { runSaveLocationChange } from '../models/saveLocationChangeFlow';
 import DriveSettingsTab from './DriveSettingsTab';
 import KeyBindingsTab from './ConfigKeyBindingsTab';
@@ -1086,8 +1086,13 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     const folder = await backend.selectDir();
     if (!folder) return;
     const check = await backend.checkWritable(folder);
-    if (!check.ok && check.code === INSIDE_INSTALL_DIR_CODE) {
-      appState.pushDialog({ type: 'yes-only', text: INSTALL_DIR_TEXT.syncFolderRejected });
+    if (!check.ok && (check.code === INSIDE_INSTALL_DIR_CODE || check.code === INSTALL_DIR_UNVERIFIED)) {
+      appState.pushDialog({
+        type: 'yes-only',
+        text: check.code === INSTALL_DIR_UNVERIFIED
+          ? INSTALL_DIR_TEXT.unverified
+          : INSTALL_DIR_TEXT.syncFolderRejected,
+      });
       return;
     }
     if (!check.ok) {

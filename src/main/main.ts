@@ -80,10 +80,10 @@ import { DRIVE_AUTH_CHANNEL } from '../shared/googleDriveAuth';
 import { DRIVE_FILE_CHANNEL, isDriveWebUrl } from '../shared/googleDrive';
 import { uiZoomFactorOf } from '../shared/uiZoom';
 import {
-  INSIDE_INSTALL_DIR_CODE,
+  INSTALL_DIR_UNVERIFIED,
   SaveLocationInsideInstall,
 } from '../shared/installDir';
-import { isSameOrInside, resolveInstallDir } from './installDirGuard';
+import { installDirProblem, resolveInstallDir } from './installDirGuard';
 import { probeSaveLocation } from './saveLocationProbe';
 import { READ_EXTERNAL_IMAGE_CHANNEL, readExternalImageFile } from './externalImageRead';
 import type {
@@ -532,10 +532,10 @@ ipcMain.handle(
     absPath: string,
     options?: CheckWritableOptions,
   ): Promise<CheckWritableResult> => {
-    // 설치 폴더(또는 그 하위)는 쓰기 가능해도 거부한다 — 업데이트 설치가 설치 폴더의 파일을
-    // 교체하면서 데이터가 삭제될 수 있다. 쓰기 검사(폴더 생성)보다 먼저 판정한다.
-    if (INSTALL_DIR && isSameOrInside(absPath, INSTALL_DIR)) {
-      return { ok: false, code: INSIDE_INSTALL_DIR_CODE };
+    // 저장·동기화 폴더 모두 쓰기 검사(폴더 생성) 전에 확인한다.
+    if (INSTALL_DIR) {
+      const code = await installDirProblem(absPath, INSTALL_DIR);
+      if (code) return { ok: false, code };
     }
     const r = await probeSaveLocation(absPath, {
       dataSubdirs: options?.dataSubdirs === true,
@@ -2372,9 +2372,7 @@ async function init() {
 // 일어났을 때 채워진다. 렌더러가 부팅 후 get-boot-warnings 로 조회해 사용자에게
 // 안내한다(설정에서 경로 재지정 유도). 폴백이 없으면 null.
 let saveLocationFallback: { attempted: string; code: string } | null = null;
-// 최종 데이터 루트(APP_DIR)가 설치 폴더와 같거나 그 아래일 때 채워진다. 업데이트 설치 때
-// 삭제될 수 있으므로 렌더러가 부팅 후 1회 경고한다. 저장 경로는 자동으로 바꾸지 않는다
-// (데이터를 그대로 두고 사용자가 환경설정에서 옮기게 한다).
+// 설치 위치와 겹치거나 실제 위치를 확인할 수 없으면 부팅 후 한 번 안내한다.
 let saveLocationInsideInstall: SaveLocationInsideInstall | null = null;
 // 데이터 루트 안의 일부 데이터 폴더(프로젝트 폴더 포함)에 쓸 수 없을 때 채워진다(2026-11-04).
 // 폴백하지 않고 경고만 — 렌더러가 부팅 후 1회 안내한다. 검사는 initFolder 끝에서 기다리지 않고
@@ -2427,8 +2425,15 @@ async function initFolder() {
     }
   }
   // 폴백까지 반영한 최종 데이터 루트로 판정한다(경고만, 경로·데이터 무변경).
-  if (INSTALL_DIR && isSameOrInside(APP_DIR, INSTALL_DIR)) {
-    saveLocationInsideInstall = { path: APP_DIR, installDir: INSTALL_DIR };
+  if (INSTALL_DIR) {
+    const problem = await installDirProblem(APP_DIR, INSTALL_DIR);
+    if (problem) {
+      saveLocationInsideInstall = {
+        path: APP_DIR,
+        installDir: INSTALL_DIR,
+        unverified: problem === INSTALL_DIR_UNVERIFIED,
+      };
+    }
   }
   // 하위 데이터 폴더 쓰기 검사(경고만, 2026-11-04). 루트는 위에서 이미 확인했다. 폴백 중이면
   // SaveLocationGate 가 따로 안내하므로 건너뛴다. 기다리지 않는다(부팅 지연 없음).
