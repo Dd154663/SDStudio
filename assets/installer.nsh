@@ -8,6 +8,8 @@
 !cd "${PROJECT_DIR}/.erb/scripts/installer"
 !ifndef BUILD_UNINSTALLER
   Var sdsRequestedDir
+  ; 기본 페이지가 기존 경로에도 앱 이름을 덧붙이므로 새 설치에만 같은 동작을 적용한다.
+  !undef allowToChangeInstallationDirectory
 !endif
 
 !ifdef APP_64
@@ -90,6 +92,26 @@
   !macroend
 
   !macro customPageAfterChangeDir
+    !include StrContains.nsh
+    Function sdsDirectoryPre
+      ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+      ${If} $0 != ""
+      ${OrIf} ${isUpdated}
+        Abort
+      ${EndIf}
+    FunctionEnd
+    !define MUI_PAGE_CUSTOMFUNCTION_PRE sdsDirectoryPre
+    !insertmacro MUI_PAGE_DIRECTORY
+    Function sdsInstFilesPre
+      ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+      ${If} $0 == ""
+        ${StrContains} $0 "${APP_FILENAME}" $INSTDIR
+        ${If} $0 == ""
+          StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+        ${EndIf}
+      ${EndIf}
+    FunctionEnd
+    !define MUI_PAGE_CUSTOMFUNCTION_PRE sdsInstFilesPre
     !define MUI_PAGE_CUSTOMFUNCTION_SHOW sdsCheckInstall
   !macroend
 !else

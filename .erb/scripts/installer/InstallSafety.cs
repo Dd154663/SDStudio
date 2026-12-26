@@ -10,6 +10,7 @@ using Microsoft.Win32;
 internal static class InstallSafety
 {
     const string Uninstaller = "Uninstall SDStudio.exe";
+    const string Disabled = Uninstaller + ".disabled";
     static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     // 0 이상은 압축 전 크기, -1은 디렉터리, -2는 NSIS가 따로 쓰는 파일.
     static readonly Dictionary<string, long> Package = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -159,18 +160,21 @@ internal static class InstallSafety
         var target = CheckPath(raw);
         var user = Previous(RegistryHive.CurrentUser, view, guid);
         var machine = Previous(RegistryHive.LocalMachine, view, guid);
-        foreach (var old in new[] { user, machine })
-            if (old != null && target.StartsWith(old + "\\", StringComparison.OrdinalIgnoreCase))
-                Stop("기존 설치 폴더 안에 다시 설치할 수 없습니다.", target);
-
         var previous = all ? machine : user;
-        if (Names.Equals(target, all ? user : machine))
-            Stop("현재 사용자용과 모든 사용자용 설치 폴더를 분리해 주세요.", target);
-        if (Names.Equals(target, previous)) return previous;
+        var other = all ? user : machine;
+        // 구 제거 프로그램은 자신이 놓인 폴더가 아닌 현재 등록된 경로를 지울 수 있다.
+        if (other != null && (previous == null || Names.Equals(target, other)))
+            Stop("이미 설치된 사용자 범위를 선택해 주세요. 설치 범위를 바꿀 수 없습니다.", other);
+        if (previous != null)
+        {
+            if (!Names.Equals(target, previous))
+                Stop("업데이트는 기존 설치 위치에서만 가능합니다.", previous);
+            return previous;
+        }
         if (Attributes(target).HasValue)
             foreach (var item in Directory.EnumerateFileSystemEntries(target))
                 Stop("새 설치에는 빈 폴더를 선택하세요. 기존 파일은 변경하지 않았습니다.", target);
-        return previous;
+        return null;
     }
 
     static void RequireClosed()
@@ -179,12 +183,13 @@ internal static class InstallSafety
             Stop("작업을 저장하고 SDStudio를 완전히 종료한 뒤 다시 시도해 주세요.", "");
     }
 
-    static void Cleanup(string path)
+    static void Cleanup(string path, bool disabled = false)
     {
         if (path == null) return;
         try
         {
             CheckPath(path);
+            if (disabled) File.Delete(Path.Combine(path, Disabled));
             var files = new List<string>();
             Inspect(path, "", files);
             RemoveFiles(path, files);
@@ -197,26 +202,34 @@ internal static class InstallSafety
     // 같은 볼륨에서 완성된 폴더를 교체한다. 기존 폴더 이름을 바꾼 뒤 실패하면 원상 복구한다.
     static void Swap(string target, string staged, string previous)
     {
-        string backup = null;
-        if (Names.Equals(previous, target))
+        if (previous == null)
         {
-            backup = Path.Combine(Path.GetDirectoryName(target), "SDStudio-old-" + Guid.NewGuid());
-            Directory.Move(target, backup);
+            if (Directory.Exists(target)) Directory.Delete(target, false);
+            Directory.Move(staged, target);
+            return;
         }
-        else if (Directory.Exists(target)) Directory.Delete(target, false);
-        try { Directory.Move(staged, target); }
+        var backup = Path.Combine(Path.GetDirectoryName(target), "SDStudio-old-" + Guid.NewGuid());
+        // 정리 실패로 이전 폴더가 남아도 구버전 제거 프로그램을 직접 실행할 수 없게 한다.
+        File.Move(Path.Combine(target, Uninstaller), Path.Combine(target, Disabled));
+        var moved = false;
+        try
+        {
+            Directory.Move(target, backup);
+            moved = true;
+            Directory.Move(staged, target);
+        }
         catch
         {
-            if (backup != null)
+            try
             {
-                try { Directory.Move(backup, target); }
-                catch (IOException) { Stop("이전 설치본을 아래 폴더에 보존했습니다.", backup); }
-                catch (UnauthorizedAccessException) { Stop("이전 설치본을 아래 폴더에 보존했습니다.", backup); }
+                if (moved) Directory.Move(backup, target);
+                moved = false;
+                File.Move(Path.Combine(target, Disabled), Path.Combine(target, Uninstaller));
             }
+            catch (Exception) { Stop("이전 설치본을 아래 폴더에 보존했습니다.", moved ? backup : target); }
             throw;
         }
-        // 다른 위치로 설치하는 경우 이전 경로는 건드리지 않는다.
-        Cleanup(backup);
+        Cleanup(backup, true);
     }
 
     static void Install(string raw, string guid, RegistryView view, bool all)
