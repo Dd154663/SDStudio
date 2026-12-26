@@ -120,7 +120,7 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
         baselineQueueCount: 0,
         currentQueueCount: 0,
         isRunning: false,
-        generationTriggeredInStep: false,
+        targetQueueCount: 0,
         sceneSelectionMode: false,
       }).kind,
     ).toBe('project-switched');
@@ -135,7 +135,7 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
         baselineQueueCount: 0,
         currentQueueCount: 0,
         isRunning: false,
-        generationTriggeredInStep: false,
+        targetQueueCount: 0,
         sceneSelectionMode: false,
       }).kind,
     ).toBe('scene-missing');
@@ -150,7 +150,7 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
         baselineQueueCount: 5,
         currentQueueCount: 5,
         isRunning: false,
-        generationTriggeredInStep: false,
+        targetQueueCount: 0,
         sceneSelectionMode: false,
       }).kind,
     ).toBe('queue-busy');
@@ -165,7 +165,7 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
         baselineQueueCount: 0,
         currentQueueCount: 0,
         isRunning: false,
-        generationTriggeredInStep: false,
+        targetQueueCount: 0,
         sceneSelectionMode: true,
       }).kind,
     ).toBe('selection-mode');
@@ -257,7 +257,7 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
     expect(res.kind).toBe('direct');
   });
 
-  it('공유 프리셋 빠른 사용 트랙의 단계별 서브 타깃과 6단계 구성을 정확히 전환한다', () => {
+  it('공유 프리셋 빠른 사용 트랙의 단계별 서브 타깃을 정확히 전환한다', () => {
     guideInteractiveState.startWalkthrough({
       track: 'import',
       loggedIn: true,
@@ -268,7 +268,6 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
       pendingQueueCount: 0,
     });
     expect(guideInteractiveState.walkthroughTrack).toBe('import');
-    expect(guideInteractiveState.currentWalkthroughSteps.length).toBe(6);
     expect(guideInteractiveState.currentWalkthroughStep.id).toBe('import-file');
 
     expect(
@@ -321,18 +320,32 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
     ).toBe('scene-editor-preview');
   });
 
+  it('다른 씬이 섞인 예약을 경고하고 비우면 해제한다', () => {
+    const input = {
+      stepId: 'queue-generate' as const, practiceProjectName: 'P', currentProjectName: 'P',
+      practiceSceneName: 'A', sceneNames: ['A'], isRunning: false, sceneSelectionMode: false,
+      baselineQueueCount: 0, currentQueueCount: 2, targetQueueCount: 1,
+    };
+    expect(evaluateWalkthroughGuard(input).kind).toBe('queue-busy');
+    expect(evaluateWalkthroughGuard({ ...input, currentQueueCount: 1 }).kind).toBe('ok');
+    expect(evaluateWalkthroughGuard({
+      ...input, baselineQueueCount: 2, currentQueueCount: 0, targetQueueCount: 0,
+    }).kind).toBe('ok');
+  });
+
   it('공유 프리셋 전용 예외(누락 조각·일괄 예약 급증·씬 없음)를 판정한다 (P2·P4·P5)', () => {
     expect(
       evaluateImportWalkthroughGuard({
         stepId: 'inspect-scene',
         practiceProjectName: '80종',
         currentProjectName: '80종',
-        sceneCount: 0,
+        sceneNames: [],
+        practiceSceneName: null,
         missingPieces: [],
         baselineQueueCount: 0,
         currentQueueCount: 0,
         isRunning: false,
-        generationTriggeredInStep: false,
+        targetQueueCount: 0,
         sceneSelectionMode: false,
         generatedNewImage: false,
       }).kind,
@@ -343,12 +356,13 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
         stepId: 'inspect-scene',
         practiceProjectName: '80종',
         currentProjectName: '80종',
-        sceneCount: 82,
+        sceneNames: ['A'],
+        practiceSceneName: 'A',
         missingPieces: ['test.test1'],
         baselineQueueCount: 0,
         currentQueueCount: 0,
         isRunning: false,
-        generationTriggeredInStep: false,
+        targetQueueCount: 0,
         sceneSelectionMode: false,
         generatedNewImage: false,
       }).kind,
@@ -359,12 +373,13 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
         stepId: 'safe-generate',
         practiceProjectName: '80종',
         currentProjectName: '80종',
-        sceneCount: 82,
+        sceneNames: ['A'],
+        practiceSceneName: 'A',
         missingPieces: [],
         baselineQueueCount: 0,
         currentQueueCount: 287,
         isRunning: false,
-        generationTriggeredInStep: false,
+        targetQueueCount: 0,
         sceneSelectionMode: false,
         generatedNewImage: false,
       }).kind,

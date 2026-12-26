@@ -1944,6 +1944,7 @@ const ResultDetailView = observer(
               {!isMobile ? (
                 <button
                   data-guide-target="result-download-button"
+                  data-guide-scene={scene.type === 'scene' ? scene.name : undefined}
                   className="round-button back-green"
                   onClick={actSaveImage}
                 >
@@ -1953,6 +1954,7 @@ const ResultDetailView = observer(
               ) : (
                 <button
                   data-guide-target="result-download-button"
+                  data-guide-scene={scene.type === 'scene' ? scene.name : undefined}
                   className="round-button back-green"
                   onClick={actDownloadFile}
                 >

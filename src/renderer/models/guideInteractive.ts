@@ -459,12 +459,13 @@ export interface ImportWalkthroughGuardInput {
   stepId: ImportWalkthroughStepId;
   practiceProjectName: string | null;
   currentProjectName: string | null;
-  sceneCount: number;
+  sceneNames: readonly string[];
+  practiceSceneName: string | null;
   missingPieces: readonly string[];
   baselineQueueCount: number;
   currentQueueCount: number;
   isRunning: boolean;
-  generationTriggeredInStep: boolean;
+  targetQueueCount: number;
   sceneSelectionMode: boolean;
   generatedNewImage: boolean;
 }
@@ -472,11 +473,23 @@ export interface ImportWalkthroughGuardInput {
 export type ImportWalkthroughGuardResult =
   | { kind: 'ok' }
   | { kind: 'project-switched'; message: string }
+  | { kind: 'scene-missing'; message: string }
   | { kind: 'no-scenes'; message: string }
   | { kind: 'missing-pieces'; message: string }
   | { kind: 'queue-surge'; message: string }
   | { kind: 'queue-busy'; message: string }
   | { kind: 'selection-mode'; message: string };
+
+// 생성 시작은 대기열 전체에 적용된다. 연습 씬 한 장만 새로 예약했을 때 안내한다.
+function queueWarning(input: WalkthroughGuardInput | ImportWalkthroughGuardInput) {
+  const count = input.currentQueueCount;
+  if (count > 0 && (input.baselineQueueCount > 0 || count > 1 || count !== input.targetQueueCount)) {
+    return { kind: 'queue-busy', message: `기존 예약이나 여러 장의 예약이 있습니다(총 ${count}장). 생성 시작 시 함께 실행되므로 대기열을 확인하거나 생성을 건너뛰세요.` } as const;
+  }
+  if (input.isRunning) {
+    return { kind: 'queue-busy', message: '생성이 진행 중입니다. 완료될 때까지 기다리세요.' } as const;
+  }
+}
 
 /** 공유 프리셋 빠른 사용 따라하기 전용 예외(프로젝트 전환·씬 없음·누락 조각·일괄 예약 폭증·기존 대기열·선택 모드)를 판정한다(순수 함수). */
 export function evaluateImportWalkthroughGuard(
@@ -498,7 +511,10 @@ export function evaluateImportWalkthroughGuard(
   }
   const needsScene =
     input.stepId === 'inspect-scene' || input.stepId === 'safe-generate';
-  if (needsScene && input.sceneCount === 0) {
+  if (needsScene && input.practiceSceneName && !input.sceneNames.includes(input.practiceSceneName)) {
+    return { kind: 'scene-missing', message: '연습 씬이 삭제되었거나 이름이 바뀌었습니다.' };
+  }
+  if (needsScene && input.sceneNames.length === 0) {
     return {
       kind: 'no-scenes',
       message: '이 프로젝트에는 이미지 생성 씬이 없습니다. 새 씬을 하나 만들거나 다음 단계로 넘어가세요.',
@@ -514,23 +530,15 @@ export function evaluateImportWalkthroughGuard(
   }
   if (input.stepId === 'safe-generate') {
     const addedQueue = input.currentQueueCount - input.baselineQueueCount;
-    if (!input.generationTriggeredInStep && addedQueue >= 10) {
+    if (!input.generatedNewImage && addedQueue >= 10) {
       return {
         kind: 'queue-surge',
         message: `대기열에 한 번에 ${addedQueue}장이 등록되었습니다(총 ${input.currentQueueCount}장). 상단 일괄 예약이나 대형 조합 씬일 수 있으니 의도한 장수가 아니면 대기열을 비운 뒤 개별 씬만 예약하세요.`,
       };
     }
-    if (
-      !input.generationTriggeredInStep &&
-      !input.generatedNewImage &&
-      (input.baselineQueueCount > 0 || input.isRunning)
-    ) {
-      const countText =
-        input.currentQueueCount > 0 ? ` ${input.currentQueueCount}장` : '';
-      return {
-        kind: 'queue-busy',
-        message: `기존 예약${countText}이 대기 중이거나 생성이 실행 중입니다. 시작하면 함께 실행될 수 있으니 생성 없이 완료를 권합니다.`,
-      };
+    if (!input.generatedNewImage) {
+      const warning = queueWarning(input);
+      if (warning) return warning;
     }
     if (input.generatedNewImage && input.sceneSelectionMode) {
       return {
@@ -551,7 +559,7 @@ export interface WalkthroughGuardInput {
   baselineQueueCount: number;
   currentQueueCount: number;
   isRunning: boolean;
-  generationTriggeredInStep: boolean;
+  targetQueueCount: number;
   sceneSelectionMode: boolean;
 }
 
@@ -594,17 +602,9 @@ export function evaluateWalkthroughGuard(
       message: `연습하던 씬(「${input.practiceSceneName}」)이 목록에 없습니다. 다른 씬으로 이어가거나 4단계로 돌아가세요.`,
     };
   }
-  if (
-    input.stepId === 'queue-generate' &&
-    !input.generationTriggeredInStep &&
-    (input.baselineQueueCount > 0 || input.isRunning)
-  ) {
-    const countText =
-      input.currentQueueCount > 0 ? ` ${input.currentQueueCount}장` : '';
-    return {
-      kind: 'queue-busy',
-      message: `기존 예약${countText}이 대기 중이거나 생성이 실행 중입니다. 시작하면 함께 실행될 수 있으니 생성 없이 건너뛰기를 권합니다.`,
-    };
+  if (input.stepId === 'queue-generate') {
+    const warning = queueWarning(input);
+    if (warning) return warning;
   }
   if (input.stepId === 'view-result' && input.sceneSelectionMode) {
     return {
@@ -652,7 +652,6 @@ class GuideInteractiveState {
   practiceSceneName: string | null = null;
   baselineQueueCount = 0;
   baselineOutputCount = 0;
-  generationTriggeredInStep = false;
   /** 따라하기 중 현재 강조 중인 서브 대상(SceneCell 호버 강제 노출 판정용) */
   walkthroughActiveTargetId: GuideTargetId | null = null;
 
@@ -733,7 +732,6 @@ class GuideInteractiveState {
     this.practiceSceneName = null;
     this.baselineQueueCount = ctx.pendingQueueCount;
     this.baselineOutputCount = 0;
-    this.generationTriggeredInStep = false;
     this.walkthroughActiveTargetId = null;
     this.returnSnapshot = ctx.returnSnapshot ?? null;
   }
@@ -759,7 +757,6 @@ class GuideInteractiveState {
     );
     this.baselineQueueCount = pendingQueueCount;
     this.baselineOutputCount = 0;
-    this.generationTriggeredInStep = false;
   }
 
   /** 연습 씬을 확정하고(새로 만든 씬 또는 기존 씬) 결과 기준 개수를 기록한다. */
@@ -771,11 +768,10 @@ class GuideInteractiveState {
   prepareQueueStep(pendingQueueCount: number, outputCount: number) {
     this.baselineQueueCount = pendingQueueCount;
     this.baselineOutputCount = outputCount;
-    this.generationTriggeredInStep = false;
   }
 
-  markGenerationTriggered() {
-    this.generationTriggeredInStep = true;
+  clearQueueBaseline() {
+    this.baselineQueueCount = 0;
   }
 
   goToWalkthroughStep(index: number) {

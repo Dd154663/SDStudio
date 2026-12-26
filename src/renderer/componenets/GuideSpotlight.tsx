@@ -145,13 +145,24 @@ function readSceneMiddlePrompt(scene: GenericScene | undefined): string {
   return s.slots?.[0]?.[0]?.prompt ?? '';
 }
 
+// 보조 창은 로컬 큐가 비어 있어 생성 호스트의 통계를 읽는다.
+function getQueueRemaining(): number {
+  if (taskQueueService.isGenerationHost) return taskQueueService.pendingImageCount();
+  const { total, done } = taskQueueService.statsAllTasks();
+  return Math.max(0, total - done);
+}
+
 function getSceneQueueRemaining(session: Session | undefined, scene: GenericScene | undefined): number {
   if (!session || !scene) return 0;
   const stats = taskQueueService.statsTasksFromScene(session, scene);
   return Math.max(0, stats.total - stats.done);
 }
 
-export const GuideSpotlight = observer(() => {
+export const GuideSpotlight = observer(() =>
+  guideInteractiveState.mode === 'idle' ? null : <ActiveGuideSpotlight />,
+);
+
+const ActiveGuideSpotlight = observer(() => {
   const mode = guideInteractiveState.mode;
   const locateTargetId = guideInteractiveState.targetId;
   const locateCompleted = guideInteractiveState.completed;
@@ -196,6 +207,10 @@ export const GuideSpotlight = observer(() => {
     setStepFlash(null);
   }, []);
 
+  useEffect(() => () => {
+    if (autoAdvanceTimerRef.current !== null) window.clearTimeout(autoAdvanceTimerRef.current);
+  }, []);
+
   const handleReturnToGuide = useCallback(() => {
     clearAutoAdvance();
     guideInteractiveState.returnToGuide();
@@ -207,26 +222,21 @@ export const GuideSpotlight = observer(() => {
     guideInteractiveState.cancel();
   }, [clearAutoAdvance]);
 
-  // ── 로그인·큐 완료 이벤트 구독 (따라하기 종료 시 완전 해제, E12) ──
+  // ── 로그인·대기열 변경 이벤트 구독 (따라하기 종료 시 완전 해제, E12) ──
   useEffect(() => {
     if (mode !== 'walkthrough') return;
     setLoggedIn(loginService.loggedIn);
     const onLogin = () => setLoggedIn(loginService.loggedIn);
-    const onQueue = () => setQueueTick((n) => n + 1);
+    const events = ['progress', 'start', 'stop', 'complete'];
+    const onQueue = () => {
+      if (!getQueueRemaining()) guideInteractiveState.clearQueueBaseline();
+      setQueueTick((n) => n + 1);
+    };
     loginService.addEventListener('change', onLogin);
-    taskQueueService.addEventListener('complete', onQueue);
-    const hasHelperActions =
-    isWalkthroughCard &&
-    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
-      (!!currentStep.exampleText &&
-        guard.kind === 'ok' &&
-        (currentStep.id !== 'scene-edit' || editorOpen)) ||
-      (guard.kind === 'project-switched' && !!curSession) ||
-      guard.kind === 'scene-missing');
-
-  return () => {
+    events.forEach((event) => taskQueueService.addEventListener(event, onQueue));
+    return () => {
       loginService.removeEventListener('change', onLogin);
-      taskQueueService.removeEventListener('complete', onQueue);
+      events.forEach((event) => taskQueueService.removeEventListener(event, onQueue));
     };
   }, [mode]);
 
@@ -241,16 +251,7 @@ export const GuideSpotlight = observer(() => {
   useEffect(() => {
     if (mode !== 'locate' || locateCompleted) return;
     const handle = backStackService.push(handleReturnToGuide);
-    const hasHelperActions =
-    isWalkthroughCard &&
-    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
-      (!!currentStep.exampleText &&
-        guard.kind === 'ok' &&
-        (currentStep.id !== 'scene-edit' || editorOpen)) ||
-      (guard.kind === 'project-switched' && !!curSession) ||
-      guard.kind === 'scene-missing');
-
-  return () => handle.remove();
+    return () => handle.remove();
   }, [mode, locateCompleted, handleReturnToGuide]);
 
   // ── 위치 보기 완료 배너 1.5초 표시 후 설명서 자동 복귀 (✕ 클릭 시 취소) ──
@@ -259,16 +260,7 @@ export const GuideSpotlight = observer(() => {
     const timer = window.setTimeout(() => {
       handleReturnToGuide();
     }, 1500);
-    const hasHelperActions =
-    isWalkthroughCard &&
-    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
-      (!!currentStep.exampleText &&
-        guard.kind === 'ok' &&
-        (currentStep.id !== 'scene-edit' || editorOpen)) ||
-      (guard.kind === 'project-switched' && !!curSession) ||
-      guard.kind === 'scene-missing');
-
-  return () => window.clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [mode, locateCompleted, handleReturnToGuide]);
 
   // ── 위치 보기: 최종 대상 클릭·포커스 시 완료 전환 ──
@@ -293,16 +285,7 @@ export const GuideSpotlight = observer(() => {
     };
     document.addEventListener('pointerdown', checkHit, true);
     document.addEventListener('focusin', checkHit, true);
-    const hasHelperActions =
-    isWalkthroughCard &&
-    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
-      (!!currentStep.exampleText &&
-        guard.kind === 'ok' &&
-        (currentStep.id !== 'scene-edit' || editorOpen)) ||
-      (guard.kind === 'project-switched' && !!curSession) ||
-      guard.kind === 'scene-missing');
-
-  return () => {
+    return () => {
       document.removeEventListener('pointerdown', checkHit, true);
       document.removeEventListener('focusin', checkHit, true);
     };
@@ -322,7 +305,7 @@ export const GuideSpotlight = observer(() => {
   const frontPrompt = readFrontPrompt(curSession);
   const targetMiddlePrompt = readSceneMiddlePrompt(practiceScene);
   const targetSceneQueueCount = getSceneQueueRemaining(curSession, practiceScene);
-  const pendingQueueCount = taskQueueService.pendingImageCount();
+  const pendingQueueCount = getQueueRemaining();
   const isQueueRunning = taskQueueService.isRunning();
   const targetOutputCount =
     curSession && practiceScene ? gameService.getOutputs(curSession, practiceScene).length : 0;
@@ -373,12 +356,13 @@ export const GuideSpotlight = observer(() => {
             stepId: currentStep.id as ImportWalkthroughStepId,
             practiceProjectName: guideInteractiveState.practiceProjectName,
             currentProjectName: curSession?.name ?? null,
-            sceneCount: scenes.length,
+            sceneNames,
+            practiceSceneName: guideInteractiveState.practiceSceneName,
             missingPieces,
             baselineQueueCount: guideInteractiveState.baselineQueueCount,
             currentQueueCount: pendingQueueCount,
             isRunning: isQueueRunning,
-            generationTriggeredInStep: guideInteractiveState.generationTriggeredInStep,
+            targetQueueCount: targetSceneQueueCount,
             sceneSelectionMode,
             generatedNewImage,
           })
@@ -391,7 +375,7 @@ export const GuideSpotlight = observer(() => {
             baselineQueueCount: guideInteractiveState.baselineQueueCount,
             currentQueueCount: pendingQueueCount,
             isRunning: isQueueRunning,
-            generationTriggeredInStep: guideInteractiveState.generationTriggeredInStep,
+            targetQueueCount: targetSceneQueueCount,
             sceneSelectionMode,
           })
       : { kind: 'ok' };
@@ -412,6 +396,17 @@ export const GuideSpotlight = observer(() => {
 
   useEffect(() => {
     if (mode !== 'walkthrough' || walkthroughFinished) return;
+    if (guard.kind === 'project-switched' || guard.kind === 'scene-missing') {
+      seenModalOpenRef.current = false;
+      clearAutoAdvance();
+      return;
+    }
+
+    // 설명서에서 예제를 바로 열면 파일 선택 단계를 건너뛴다. 안내와 카드의 대상을 일치시킨다.
+    if (isImportTrack && (currentStep.id === 'inspect-scene' || currentStep.id === 'safe-generate') &&
+        practiceScene && !guideInteractiveState.practiceSceneName) {
+      guideInteractiveState.setPracticeScene(practiceScene.name, targetOutputCount);
+    }
 
     // 1단계(로그인): 미로그인으로 시작했다가 로그인 완료되면 1초 후 2단계 이동
     if (currentStep.id === 'login' && !guideInteractiveState.startedLoggedIn && loggedIn) {
@@ -430,7 +425,7 @@ export const GuideSpotlight = observer(() => {
           curSession.name,
           readFrontPrompt(curSession),
           importedScenes.map((s) => s.name),
-          taskQueueService.pendingImageCount(),
+          getQueueRemaining(),
         );
         if (currentStep.id === 'import-file') {
           const preferred =
@@ -470,9 +465,6 @@ export const GuideSpotlight = observer(() => {
       curSession &&
       practiceScene
     ) {
-      if (targetSceneQueueCount > 0 && isQueueRunning) {
-        guideInteractiveState.markGenerationTriggered();
-      }
       if (
         currentStep.id === 'queue-generate' &&
         targetOutputCount > guideInteractiveState.baselineOutputCount
@@ -497,15 +489,7 @@ export const GuideSpotlight = observer(() => {
           seenModalOpenRef.current = true;
         } else if (shouldAutoAdvanceOnModalClose(seenModalOpenRef.current, editorOpen)) {
           seenModalOpenRef.current = false;
-          if (curSession) {
-            if (isImportTrack && practiceScene && !guideInteractiveState.practiceSceneName) {
-              guideInteractiveState.setPracticeScene(
-                practiceScene.name,
-                gameService.getOutputs(curSession, practiceScene).length,
-              );
-            }
-            guideInteractiveState.prepareQueueStep(pendingQueueCount, targetOutputCount);
-          }
+          guideInteractiveState.prepareQueueStep(pendingQueueCount, targetOutputCount);
           triggerAutoAdvance(
             currentStep.id === 'inspect-scene' ? '씬 구성 확인 완료' : '씬 편집 완료',
             stepIndex + 1,
@@ -547,12 +531,13 @@ export const GuideSpotlight = observer(() => {
     targetOutputCount,
     queueTick,
     triggerAutoAdvance,
+    clearAutoAdvance,
   ]);
 
   // 현재 따라하기 단계의 서브 타깃 및 안내 문구 계산
   const walkthroughSubTarget: GuideTargetId | null =
     mode === 'walkthrough' && !walkthroughFinished
-      ? guard.kind === 'project-switched' || guard.kind === 'scene-missing'
+      ? guard.kind !== 'ok' && guard.kind !== 'no-scenes'
         ? null
         : isImportTrack
           ? resolveImportWalkthroughSubTarget(currentStep.id as ImportWalkthroughStepId, {
@@ -583,6 +568,7 @@ export const GuideSpotlight = observer(() => {
   const effectiveTargetId = mode === 'locate' ? locateTargetId : walkthroughSubTarget;
 
   // ── DOM 측정 및 폴백 해석 (S2·S3 공용) ──
+  const practiceName = practiceScene?.name;
   const measure = useCallback(
     (allowScroll: boolean) => {
       if (mode === 'idle') {
@@ -593,11 +579,10 @@ export const GuideSpotlight = observer(() => {
         return;
       }
       if (mode === 'walkthrough') {
-        const isEdOpen =
-          !!findVisibleBySelector('[data-guide-modal="scene-editor"]') ||
-          !!findVisibleBySelector('[data-guide-target="scene-editor-middle-prompt"]') ||
-          !!findVisibleBySelector('[data-guide-target="scene-editor-preview"]');
-        const isResOpen = !!findVisibleBySelector('[data-guide-target="result-download-button"]');
+        const isPracticeWindow = (selector: string) =>
+          practiceName != null && findVisibleBySelector(selector)?.dataset.guideScene === practiceName;
+        const isEdOpen = isPracticeWindow('[data-guide-modal="scene-editor"]');
+        const isResOpen = isPracticeWindow('[data-guide-target="result-download-button"]');
         setEditorOpen((prev) => (prev === isEdOpen ? prev : isEdOpen));
         setResultViewerOpen((prev) => (prev === isResOpen ? prev : isResOpen));
       }
@@ -701,7 +686,7 @@ export const GuideSpotlight = observer(() => {
         height: Math.min(window.innerHeight - 4, r.height + pad * 2),
       });
     },
-    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar, companionSlots],
+    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar, companionSlots, practiceName],
   );
 
   useEffect(() => {
@@ -726,16 +711,7 @@ export const GuideSpotlight = observer(() => {
     window.addEventListener('scroll', onReflow, true);
     window.visualViewport?.addEventListener('resize', onReflow);
     const timer = window.setInterval(() => measure(false), 350);
-    const hasHelperActions =
-    isWalkthroughCard &&
-    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
-      (!!currentStep.exampleText &&
-        guard.kind === 'ok' &&
-        (currentStep.id !== 'scene-edit' || editorOpen)) ||
-      (guard.kind === 'project-switched' && !!curSession) ||
-      guard.kind === 'scene-missing');
-
-  return () => {
+    return () => {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
       window.removeEventListener('resize', onReflow);
@@ -745,12 +721,11 @@ export const GuideSpotlight = observer(() => {
     };
   }, [mode, locateCompleted, walkthroughFinished, effectiveTargetId, measure]);
 
-  if (mode === 'idle') return null;
   if (mode === 'locate' && !locateTargetId) return null;
 
   const resolvedLayout = resolveLayout(layoutTemplate, isMobile);
   const showVisualHighlight =
-    mode === 'locate' ? !locateCompleted && !!box : !walkthroughFinished && !!box;
+    !!effectiveTargetId && !!box && (mode === 'locate' ? !locateCompleted : !walkthroughFinished);
   const isWalkthroughCard = mode === 'walkthrough' && !walkthroughFinished;
   const targetNearTop =
     showVisualHighlight && !!box && box.top < (isWalkthroughCard ? 124 : 72);
@@ -892,7 +867,7 @@ export const GuideSpotlight = observer(() => {
           imported.name,
           readFrontPrompt(imported),
           importedScenes.map((s) => s.name),
-          taskQueueService.pendingImageCount(),
+          getQueueRemaining(),
         );
         const preferred =
           importedScenes.find(
@@ -964,12 +939,6 @@ export const GuideSpotlight = observer(() => {
       }
     }
     if ((currentStep.id === 'scene-edit' || currentStep.id === 'inspect-scene') && curSession) {
-      if (isImportTrack && practiceScene && !guideInteractiveState.practiceSceneName) {
-        guideInteractiveState.setPracticeScene(
-          practiceScene.name,
-          gameService.getOutputs(curSession, practiceScene).length,
-        );
-      }
       guideInteractiveState.prepareQueueStep(pendingQueueCount, targetOutputCount);
     }
     if (isLastWalkthroughStep) {
@@ -1057,7 +1026,7 @@ export const GuideSpotlight = observer(() => {
       )}
 
       {/* 대상이 화면·스크롤 컨테이너 바깥에 있을 때 방향 화살표 + 즉시 이동 버튼 */}
-      {!locateCompleted && !walkthroughFinished && offscreen && (
+      {effectiveTargetId && !locateCompleted && !walkthroughFinished && offscreen && (
         <button
           type="button"
           data-guide-offscreen-arrow={offscreen.dir}
@@ -1359,10 +1328,18 @@ export const GuideSpotlight = observer(() => {
                 {guard.kind === 'scene-missing' && (
                   <button
                     type="button"
-                    onClick={() => guideInteractiveState.goToWalkthroughStep(3)}
+                    onClick={() => {
+                      if (isImportTrack) {
+                        handleAdoptSwitchedProject();
+                        guideInteractiveState.goToWalkthroughStep(4);
+                      } else {
+                        guideInteractiveState.setPracticeScene(null, 0);
+                        guideInteractiveState.goToWalkthroughStep(3);
+                      }
+                    }}
                     className="titlebar-no-drag btn-solid-sky rounded-full px-3 py-1 text-[12px] font-semibold whitespace-nowrap"
                   >
-                    4단계로
+                    {isImportTrack ? '씬 다시 확인' : '4단계로'}
                   </button>
                 )}
               </div>

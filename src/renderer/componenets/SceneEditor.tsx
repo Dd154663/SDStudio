@@ -2421,6 +2421,7 @@ const SceneEditor = observer(({ scene, onClosed, onDeleted, initialTab }: Props)
       ref={rootRef}
       className="w-full h-full overflow-hidden"
       data-guide-modal="scene-editor"
+      data-guide-scene={scene.type === 'scene' ? scene.name : undefined}
       data-scene-editor-focus={focusMode ? '' : undefined}
       onFocusCapture={(e) => {
         if (isMobile && isEditableTarget(e.target as Element)) setEditing(true);
