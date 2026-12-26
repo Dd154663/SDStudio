@@ -200,6 +200,7 @@ import {
 } from '../models/imageOrderSort';
 import { Session, GenericScene as GenericSceneType } from '../models/types';
 import { BOOST_TEXT } from '../models/boostMode';
+import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 
 // ===== TrashImageView 컴포넌트 =====
 
@@ -1336,6 +1337,9 @@ const ResultDetailView = observer(
     const watchedImages = useRef(new Set<string>());
     // 모바일 좌우 스와이프로 이미지 전환. 시작 좌표를 저장해 끝점과 비교한다.
     const touchStart = useRef<{ x: number; y: number } | null>(null);
+    // 모바일 핀치 줌 배율. 1 보다 크면 스와이프 대신 이동(pan)만 한다.
+    const zoomScale = useRef(1);
+    const [isImageZoomed, setIsImageZoomed] = useState(false);
     // 정보 칸 원료(2026-11-22 개편): 읽어 낸 job 한 벌 + 파일 사실(바이트 수·형식). 참조 이미지 base64 는 job 안 한 벌뿐 —
     // 다른 상태로 복사하지 않는다. 다음 이미지를 다 읽을 때까지 직전 값을 그대로 둔다(예전 문자열 상태와 같은 동작).
     const [meta, setMeta] = useState<{
@@ -1351,6 +1355,12 @@ const ResultDetailView = observer(
     const currentImagePath = paths[selectedIndex];
     // 요청 번호: 최신 요청이 아니면(다른 이미지로 넘어감·겹친 재요청·정리됨) 상태를 건드리지 않는다.
     const imageRequestRef = useRef(0);
+    // 다른 이미지로 넘어가면 줌을 초기화한다.
+    useEffect(() => {
+      zoomScale.current = 1;
+      setIsImageZoomed(false);
+      touchStart.current = null;
+    }, [currentImagePath]);
     useEffect(() => {
       const imagePath = currentImagePath;
       if (!imagePath) return;
@@ -1786,25 +1796,27 @@ const ResultDetailView = observer(
       : undefined;
     // 이미지 요소 하나(넓은 폭·좁은 폭·V2 공용) — 우클릭 메뉴·끌어서 밖으로 놓기·불러오는 중·실패 표시 그대로.
     // 넓은 폭은 그려진 크기 그대로의 상자라 체크무늬가 이미지 뒤에만 깔린다(바깥은 화면 바탕).
-    const imageContent = image ? (
+    const handleImageContextMenu = (e: React.MouseEvent) => {
+      show({
+        event: e,
+        props: {
+          ctx: {
+            type: 'image',
+            path: paths[selectedIndex],
+            scene: scene,
+            starable: true,
+          },
+        },
+      });
+    };
+    const detailImage = image ? (
       <img
         src={image}
         draggable={false}
         // PC: 끌어서 다른 프로그램에 원본 파일로 놓기(2026-11-22, 모바일은 속성 없음)
         {...imageDragOutProps(paths[selectedIndex])}
-        onContextMenu={(e) => {
-          show({
-            event: e,
-            props: {
-              ctx: {
-                type: 'image',
-                path: paths[selectedIndex],
-                scene: scene,
-                starable: true,
-              },
-            },
-          });
-        }}
+        // 모바일은 TransformComponent 가 길게 누르기 메뉴를 받는다.
+        onContextMenu={isMobile ? undefined : handleImageContextMenu}
         onLoad={(e) => {
           const el = e.currentTarget;
           if (el.naturalWidth > 0 && el.naturalHeight > 0) {
@@ -1814,6 +1826,47 @@ const ResultDetailView = observer(
         className={imageFit ? 'block flex-none object-contain bg-checkboard' : 'w-full h-full object-contain bg-checkboard'}
         style={imageFit ? { width: imageFit.width, height: imageFit.height } : undefined}
       />
+    ) : undefined;
+    // 모바일: 핀치 줌(1~4배), 확대 중에만 이동. 배율 1 에서는 좌우 스와이프로 이미지 전환.
+    const imageContent = detailImage ? (
+      isMobile ? (
+        <TransformWrapper
+          key={paths[selectedIndex]}
+          minScale={1}
+          maxScale={4}
+          initialScale={1}
+          centerOnInit
+          centerZoomedOut
+          disablePadding
+          wheel={{ disabled: true }}
+          doubleClick={{ disabled: true }}
+          panning={{
+            disabled: !isImageZoomed,
+            velocityDisabled: true,
+          }}
+          onTransformed={(_, state) => {
+            zoomScale.current = state.scale;
+            setIsImageZoomed(state.scale > 1);
+          }}
+          onPinchingStop={(ref) => {
+            if (ref.state.scale <= 1) {
+              zoomScale.current = 1;
+              setIsImageZoomed(false);
+              ref.resetTransform(0);
+            }
+          }}
+        >
+          <TransformComponent
+            wrapperClass="wrapper"
+            contentStyle={{ width: '100%', height: '100%' }}
+            contentProps={{ onContextMenu: handleImageContextMenu }}
+          >
+            {detailImage}
+          </TransformComponent>
+        </TransformWrapper>
+      ) : (
+        detailImage
+      )
     ) : imageLoadFailed ? (
       <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-muted">
         <span>이미지를 불러오지 못했습니다.</span>
@@ -1841,7 +1894,7 @@ const ResultDetailView = observer(
     const swipeProps = {
       'data-edge-swipe-ignore': '',
       onTouchStart: (e: React.TouchEvent) => {
-        if (e.touches.length !== 1) {
+        if (e.touches.length !== 1 || zoomScale.current > 1) {
           touchStart.current = null;
           return;
         }
@@ -1851,6 +1904,10 @@ const ResultDetailView = observer(
         };
       },
       onTouchEnd: (e: React.TouchEvent) => {
+        if (zoomScale.current > 1) {
+          touchStart.current = null;
+          return;
+        }
         const start = touchStart.current;
         touchStart.current = null;
         if (!start || paths.length < 2) return;
