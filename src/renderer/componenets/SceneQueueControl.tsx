@@ -931,6 +931,10 @@ export const SceneCell = observer(
     };
 
     // 공통 버튼 렌더
+    const isGuideTargetCard = guideInteractiveState.shouldTargetScene(
+      scene.name,
+      !!guideFirstCard,
+    );
     const renderButtons = (overlay?: boolean) => {
       const btnClass = overlay
         ? 'round-button scene-btn'
@@ -945,7 +949,7 @@ export const SceneCell = observer(
         <>
           <Tooltip content="예약 추가">
             <button
-              data-guide-target={guideFirstCard ? 'scene-card-queue-add' : undefined}
+              data-guide-target={isGuideTargetCard ? 'scene-card-queue-add' : undefined}
               className={`${btnClass} ${green}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -968,7 +972,7 @@ export const SceneCell = observer(
           </Tooltip>
           <Tooltip content="씬 편집">
             <button
-              data-guide-target={guideFirstCard ? 'scene-card-edit' : undefined}
+              data-guide-target={isGuideTargetCard ? 'scene-card-edit' : undefined}
               className={`${btnClass} ${orange}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -1112,7 +1116,7 @@ export const SceneCell = observer(
             </span>
           )}
           <div
-            data-guide-target={guideFirstCard ? 'scene-card-body' : undefined}
+            data-guide-target={isGuideTargetCard ? 'scene-card-body' : undefined}
             className="-z-10 clickable bg-[var(--c-surface-2)]"
             onClick={onClickCard}
           >
@@ -1211,7 +1215,7 @@ export const SceneCell = observer(
           </span>
         )}
         <div
-          data-guide-target={guideFirstCard ? 'scene-card-body' : undefined}
+          data-guide-target={isGuideTargetCard ? 'scene-card-body' : undefined}
           className="clickable bg-[var(--c-surface-2)]"
           onClick={onClickCard}
         >
@@ -1267,17 +1271,17 @@ export const SceneCell = observer(
             </div>
           </div>
         </div>
-        {/* PC 전용: 호버 시 버튼 (위치 보기에서 씬 편집·예약 추가를 강조할 때는 강제 노출) */}
+        {/* PC 전용: 호버 시 버튼 (위치 보기·따라하기에서 씬 편집·예약 추가를 강조할 때는 강제 노출) */}
         {!isMobile && (
           <div
             data-guide-reveal={
-              guideFirstCard && guideInteractiveState.shouldRevealSceneCardActions
+              isGuideTargetCard && guideInteractiveState.shouldRevealSceneCardActions
                 ? ''
                 : undefined
             }
             className={
               'absolute bottom-0 left-0 right-0 flex justify-center items-center gap-1.5 z-20 py-2 transition-opacity duration-200 ' +
-              (guideFirstCard && guideInteractiveState.shouldRevealSceneCardActions
+              (isGuideTargetCard && guideInteractiveState.shouldRevealSceneCardActions
                 ? 'opacity-100'
                 : 'opacity-0 group-hover:opacity-100')
             }

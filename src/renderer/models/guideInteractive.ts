@@ -1,7 +1,9 @@
-// 앱 내 사용 설명서 상호작용(위치 보기 · 향후 따라하기) 상태 및 대상 레지스트리.
+// 앱 내 사용 설명서 상호작용(위치 보기 · 1파트 따라하기) 상태 및 대상 레지스트리.
 // 버튼 문구나 고정 좌표로 찾지 않고 data-guide-target 표식 + uiLayout 배치 해석을 사용한다.
+// 순수 모듈(AppService·백엔드 미의존) — 단위 테스트가 그대로 호출한다.
 import { makeAutoObservable } from 'mobx';
 import type { UiToolbarConfig } from '../../main/config';
+import { numberedName } from './nameInput';
 import {
   projectToolbarRegistry,
   resolveToolbarView,
@@ -130,6 +132,37 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
 };
 
+export interface GuideRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface GuideClipBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export type OffscreenDirection = 'up' | 'down' | 'left' | 'right';
+
+/** 대상 사각형이 뷰포트·스크롤 컨테이너 경계 밖에 있으면 어느 방향에 있는지 판정한다(순수 함수). */
+export function detectOffscreenDirection(
+  rect: GuideRect,
+  bounds: GuideClipBounds,
+  margin = 8,
+): OffscreenDirection | null {
+  if (rect.bottom <= bounds.top + margin) return 'up';
+  if (rect.top >= bounds.bottom - margin) return 'down';
+  if (rect.right <= bounds.left + margin) return 'left';
+  if (rect.left >= bounds.right - margin) return 'right';
+  return null;
+}
+
 export interface GuideFallbackContext {
   hasSession: boolean;
   isMobile: boolean;
@@ -193,16 +226,221 @@ export function resolveGuideTargetPlan(
   return { kind: 'direct', targetId, hint: meta.hint };
 }
 
+// ── 1파트 따라하기 (S3) 정의 및 순수 판정 함수 ──
+
+export type WalkthroughStepId =
+  | 'login'
+  | 'project'
+  | 'upper-prompt'
+  | 'add-scene'
+  | 'scene-edit'
+  | 'queue-generate'
+  | 'view-result';
+
+export interface WalkthroughStepDef {
+  id: WalkthroughStepId;
+  title: string;
+  exampleText?: string;
+  skippableLabel?: string;
+}
+
+export const WALKTHROUGH_BASE_PROJECT_NAME = '튜토리얼 연습';
+export const WALKTHROUGH_BASE_SCENE_NAME = '사진 찍기';
+
+export const PART1_WALKTHROUGH_STEPS: readonly WalkthroughStepDef[] = [
+  {
+    id: 'login',
+    title: '로그인 확인',
+    skippableLabel: '건너뛰기',
+  },
+  {
+    id: 'project',
+    title: '연습 프로젝트 준비',
+    skippableLabel: '현재 프로젝트로 계속',
+  },
+  {
+    id: 'upper-prompt',
+    title: '공통 프롬프트 입력',
+    exampleText:
+      '1girl, solo, short hair, black hair, blue eyes, yellow hoodie, upper body, simple background',
+    skippableLabel: '다음',
+  },
+  {
+    id: 'add-scene',
+    title: '새 씬 추가',
+    skippableLabel: '기존 씬으로 계속',
+  },
+  {
+    id: 'scene-edit',
+    title: '씬 편집에서 프롬프트 입력',
+    exampleText: 'looking at viewer, smile, v sign',
+    skippableLabel: '다음',
+  },
+  {
+    id: 'queue-generate',
+    title: '한 장 예약과 생성 (선택)',
+    skippableLabel: '생성 없이 건너뛰기',
+  },
+  {
+    id: 'view-result',
+    title: '결과 다시 열기',
+    skippableLabel: '따라하기 완료',
+  },
+];
+
+/** 기존 프로젝트·씬 이름 목록과 겹치지 않는 예시 이름을 생성한다(numberedName 단일 출처). */
+export function pickWalkthroughExampleName(
+  base: string,
+  existingNames: readonly string[],
+): string {
+  const taken = new Set(existingNames.map((n) => n.trim().toLowerCase()));
+  return numberedName(base, (candidate) => taken.has(candidate.trim().toLowerCase()));
+}
+
+export interface WalkthroughSubTargetEnv {
+  editorOpen: boolean;
+  resultViewerOpen: boolean;
+  hasPracticeScene: boolean;
+  samples: number;
+  sceneQueueCount: number;
+}
+
+/** 현재 따라하기 단계와 화면 열림 상태에 맞는 강조 대상을 선택한다(순수 함수). */
+export function resolveWalkthroughSubTarget(
+  stepId: WalkthroughStepId,
+  env: WalkthroughSubTargetEnv,
+): GuideTargetId {
+  switch (stepId) {
+    case 'login':
+      return 'config-login-tab';
+    case 'project':
+      return 'new-project';
+    case 'upper-prompt':
+      return 'preset-upper-prompt';
+    case 'add-scene':
+      return 'add-scene';
+    case 'scene-edit':
+      return env.editorOpen ? 'scene-editor-middle-prompt' : 'scene-card-edit';
+    case 'queue-generate':
+      if (env.sceneQueueCount > 0) return 'gen-start-button';
+      if (env.samples !== 1) return 'gen-count-input';
+      return 'scene-card-queue-add';
+    case 'view-result':
+      return env.resultViewerOpen ? 'result-download-button' : 'scene-card-body';
+  }
+}
+
+export interface WalkthroughGuardInput {
+  stepId: WalkthroughStepId;
+  practiceProjectName: string | null;
+  currentProjectName: string | null;
+  practiceSceneName: string | null;
+  sceneNames: readonly string[];
+  baselineQueueCount: number;
+  currentQueueCount: number;
+  isRunning: boolean;
+  generationTriggeredInStep: boolean;
+  sceneSelectionMode: boolean;
+}
+
+export type WalkthroughGuardResult =
+  | { kind: 'ok' }
+  | { kind: 'project-switched'; message: string }
+  | { kind: 'scene-missing'; message: string }
+  | { kind: 'queue-busy'; message: string }
+  | { kind: 'selection-mode'; message: string };
+
+/** 따라하기 도중 발생할 수 있는 예외(프로젝트 전환·씬 삭제·기존 예약·선택 모드)를 판정한다(순수 함수). */
+export function evaluateWalkthroughGuard(
+  input: WalkthroughGuardInput,
+): WalkthroughGuardResult {
+  const afterProjectStep =
+    input.stepId !== 'login' && input.stepId !== 'project';
+  if (
+    afterProjectStep &&
+    input.practiceProjectName &&
+    input.currentProjectName !== input.practiceProjectName
+  ) {
+    return {
+      kind: 'project-switched',
+      message: input.currentProjectName
+        ? `다른 프로젝트(「${input.currentProjectName}」)로 전환되었습니다. 이 프로젝트에서 이어서 진행하거나 따라하기를 종료하세요.`
+        : '열려 있던 연습 프로젝트가 닫혔습니다. 프로젝트를 다시 열거나 따라하기를 종료하세요.',
+    };
+  }
+  const needsScene =
+    input.stepId === 'scene-edit' ||
+    input.stepId === 'queue-generate' ||
+    input.stepId === 'view-result';
+  if (
+    needsScene &&
+    input.practiceSceneName &&
+    !input.sceneNames.includes(input.practiceSceneName)
+  ) {
+    return {
+      kind: 'scene-missing',
+      message: `연습하던 씬(「${input.practiceSceneName}」)이 목록에 없습니다. 다른 씬으로 이어가거나 4단계로 돌아가세요.`,
+    };
+  }
+  if (
+    input.stepId === 'queue-generate' &&
+    !input.generationTriggeredInStep &&
+    (input.baselineQueueCount > 0 || input.isRunning)
+  ) {
+    const countText =
+      input.currentQueueCount > 0 ? ` ${input.currentQueueCount}장` : '';
+    return {
+      kind: 'queue-busy',
+      message: `기존 예약${countText}이 대기 중이거나 생성이 실행 중입니다. 시작하면 함께 실행될 수 있으니 생성 없이 건너뛰기를 권합니다.`,
+    };
+  }
+  if (input.stepId === 'view-result' && input.sceneSelectionMode) {
+    return {
+      kind: 'selection-mode',
+      message: '다중 선택 모드가 켜져 있어 카드 본문을 눌러도 목록이 열리지 않습니다. 먼저 선택 모드를 끄세요.',
+    };
+  }
+  return { kind: 'ok' };
+}
+
+export interface WalkthroughStartContext {
+  loggedIn: boolean;
+  existingProjects: readonly string[];
+  currentProjectName: string | null;
+  currentFrontPrompt: string;
+  currentSceneNames: readonly string[];
+  pendingQueueCount: number;
+  returnSnapshot?: GuideReturnSnapshot;
+}
+
 export interface GuideReturnSnapshot {
   pageId: string;
   scrollTop: number;
 }
 
 class GuideInteractiveState {
-  mode: 'idle' | 'locate' = 'idle';
+  mode: 'idle' | 'locate' | 'walkthrough' = 'idle';
   targetId: GuideTargetId | null = null;
   completed = false;
   returnSnapshot: GuideReturnSnapshot | null = null;
+
+  // ── 1파트 따라하기 상태 ──
+  walkthroughStepIndex = 0;
+  walkthroughFinished = false;
+  startedLoggedIn = false;
+  recommendedProjectName = WALKTHROUGH_BASE_PROJECT_NAME;
+  recommendedSceneName = WALKTHROUGH_BASE_SCENE_NAME;
+  baselineProjectName: string | null = null;
+  baselineProjectList: string[] = [];
+  practiceProjectName: string | null = null;
+  baselineFrontPrompt = '';
+  baselineSceneNames: string[] = [];
+  practiceSceneName: string | null = null;
+  baselineQueueCount = 0;
+  baselineOutputCount = 0;
+  generationTriggeredInStep = false;
+  /** 따라하기 중 현재 강조 중인 서브 대상(SceneCell 호버 강제 노출 판정용) */
+  walkthroughActiveTargetId: GuideTargetId | null = null;
 
   constructor() {
     makeAutoObservable(this);
@@ -212,19 +450,133 @@ class GuideInteractiveState {
     return this.targetId ? GUIDE_TARGETS[this.targetId] : null;
   }
 
+  get currentWalkthroughStep(): WalkthroughStepDef {
+    return PART1_WALKTHROUGH_STEPS[this.walkthroughStepIndex] ?? PART1_WALKTHROUGH_STEPS[0];
+  }
+
+  get effectiveTargetId(): GuideTargetId | null {
+    if (this.mode === 'locate') return this.targetId;
+    if (this.mode === 'walkthrough' && !this.walkthroughFinished) {
+      return this.walkthroughActiveTargetId;
+    }
+    return null;
+  }
+
   get shouldRevealSceneCardActions(): boolean {
-    return this.mode !== 'idle' && !this.completed && !!this.activeTargetMeta?.revealSceneCardActions;
+    if (this.mode === 'idle') return false;
+    if (this.mode === 'locate' && this.completed) return false;
+    if (this.mode === 'walkthrough' && this.walkthroughFinished) return false;
+    const id = this.effectiveTargetId;
+    return !!id && !!GUIDE_TARGETS[id]?.revealSceneCardActions;
+  }
+
+  /** SceneCell이 data-guide-target / data-guide-reveal 대상인지 판정한다(연습 씬 우선, 없으면 첫 카드). */
+  shouldTargetScene(sceneName: string, isFirstCard: boolean): boolean {
+    if (this.mode === 'walkthrough' && this.practiceSceneName) {
+      return sceneName === this.practiceSceneName;
+    }
+    return isFirstCard;
   }
 
   startLocate(targetId: GuideTargetId, snapshot?: GuideReturnSnapshot) {
     this.mode = 'locate';
     this.targetId = targetId;
     this.completed = false;
+    this.walkthroughFinished = false;
+    this.walkthroughActiveTargetId = null;
     this.returnSnapshot = snapshot ?? null;
   }
 
+  startWalkthrough(ctx: WalkthroughStartContext) {
+    this.mode = 'walkthrough';
+    this.targetId = null;
+    this.completed = false;
+    this.walkthroughFinished = false;
+    this.startedLoggedIn = ctx.loggedIn;
+    // W1: 이미 로그인된 사용자는 2단계(프로젝트 준비)부터 시작(이전 버튼으로 1단계 열람 가능)
+    this.walkthroughStepIndex = ctx.loggedIn ? 1 : 0;
+    this.recommendedProjectName = pickWalkthroughExampleName(
+      WALKTHROUGH_BASE_PROJECT_NAME,
+      ctx.existingProjects,
+    );
+    this.recommendedSceneName = pickWalkthroughExampleName(
+      WALKTHROUGH_BASE_SCENE_NAME,
+      ctx.currentSceneNames,
+    );
+    this.baselineProjectName = ctx.currentProjectName;
+    this.baselineProjectList = [...ctx.existingProjects];
+    this.practiceProjectName = null;
+    this.baselineFrontPrompt = ctx.currentFrontPrompt;
+    this.baselineSceneNames = [...ctx.currentSceneNames];
+    this.practiceSceneName = null;
+    this.baselineQueueCount = ctx.pendingQueueCount;
+    this.baselineOutputCount = 0;
+    this.generationTriggeredInStep = false;
+    this.walkthroughActiveTargetId = null;
+    this.returnSnapshot = ctx.returnSnapshot ?? null;
+  }
+
+  setWalkthroughActiveTarget(id: GuideTargetId | null) {
+    this.walkthroughActiveTargetId = id;
+  }
+
+  /** 새 프로젝트 생성 확인 또는 '현재 프로젝트로 계속' 선택 시 연습 프로젝트를 확정한다. */
+  adoptPracticeProject(
+    projectName: string,
+    frontPrompt: string,
+    sceneNames: readonly string[],
+    pendingQueueCount: number,
+  ) {
+    this.practiceProjectName = projectName;
+    this.baselineFrontPrompt = frontPrompt;
+    this.baselineSceneNames = [...sceneNames];
+    this.practiceSceneName = null;
+    this.recommendedSceneName = pickWalkthroughExampleName(
+      WALKTHROUGH_BASE_SCENE_NAME,
+      sceneNames,
+    );
+    this.baselineQueueCount = pendingQueueCount;
+    this.baselineOutputCount = 0;
+    this.generationTriggeredInStep = false;
+  }
+
+  /** 연습 씬을 확정하고(새로 만든 씬 또는 기존 씬) 결과 기준 개수를 기록한다. */
+  setPracticeScene(sceneName: string | null, outputCount: number) {
+    this.practiceSceneName = sceneName;
+    this.baselineOutputCount = outputCount;
+  }
+
+  prepareQueueStep(pendingQueueCount: number, outputCount: number) {
+    this.baselineQueueCount = pendingQueueCount;
+    this.baselineOutputCount = outputCount;
+    this.generationTriggeredInStep = false;
+  }
+
+  markGenerationTriggered() {
+    this.generationTriggeredInStep = true;
+  }
+
+  goToWalkthroughStep(index: number) {
+    if (this.mode !== 'walkthrough') return;
+    if (index < 0) return;
+    if (index >= PART1_WALKTHROUGH_STEPS.length) {
+      this.walkthroughFinished = true;
+      this.walkthroughActiveTargetId = null;
+      return;
+    }
+    this.walkthroughFinished = false;
+    this.walkthroughStepIndex = index;
+  }
+
+  markWalkthroughFinished() {
+    if (this.mode === 'walkthrough') {
+      this.walkthroughFinished = true;
+      this.walkthroughActiveTargetId = null;
+    }
+  }
+
   markCompleted() {
-    if (this.mode !== 'idle') {
+    if (this.mode === 'locate') {
       this.completed = true;
     }
   }
@@ -233,12 +585,18 @@ class GuideInteractiveState {
     this.mode = 'idle';
     this.targetId = null;
     this.completed = false;
+    this.walkthroughFinished = false;
+    this.walkthroughActiveTargetId = null;
   }
 
   cancel() {
     this.mode = 'idle';
     this.targetId = null;
     this.completed = false;
+    this.walkthroughFinished = false;
+    this.walkthroughActiveTargetId = null;
+    this.practiceProjectName = null;
+    this.practiceSceneName = null;
     this.returnSnapshot = null;
   }
 

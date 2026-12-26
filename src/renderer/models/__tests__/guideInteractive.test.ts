@@ -1,6 +1,14 @@
-import { GUIDE_TARGETS, guideInteractiveState, resolveGuideTargetPlan } from '../guideInteractive';
+import {
+  detectOffscreenDirection,
+  evaluateWalkthroughGuard,
+  GUIDE_TARGETS,
+  guideInteractiveState,
+  pickWalkthroughExampleName,
+  resolveGuideTargetPlan,
+  resolveWalkthroughSubTarget,
+} from '../guideInteractive';
 
-describe('guideInteractive target fallback resolution', () => {
+describe('guideInteractive target fallback & walkthrough guards', () => {
   afterEach(() => {
     guideInteractiveState.cancel();
   });
@@ -65,5 +73,168 @@ describe('guideInteractive target fallback resolution', () => {
     guideInteractiveState.returnToGuide();
     expect(guideInteractiveState.mode).toBe('idle');
     expect(guideInteractiveState.consumeReturnSnapshot()).toEqual({ pageId: 'start-scene-queue', scrollTop: 120 });
+  });
+
+  it('예시 프로젝트·씬 이름이 기존 목록과 겹치면 번호가 붙은 빈 이름을 추천한다 (E1·E2)', () => {
+    expect(pickWalkthroughExampleName('튜토리얼 연습', ['다른 프로젝트'])).toBe('튜토리얼 연습');
+    expect(pickWalkthroughExampleName('튜토리얼 연습', ['튜토리얼 연습', '튜토리얼 연습 (2)'])).toBe(
+      '튜토리얼 연습 (3)',
+    );
+    expect(pickWalkthroughExampleName('사진 찍기', ['default', '사진 찍기'])).toBe('사진 찍기 (2)');
+  });
+
+  it('이미 로그인된 사용자는 2단계부터 시작하고, 미로그인은 1단계부터 시작한다 (W1)', () => {
+    guideInteractiveState.startWalkthrough({
+      loggedIn: true,
+      existingProjects: ['튜토리얼 연습'],
+      currentProjectName: null,
+      currentFrontPrompt: '',
+      currentSceneNames: [],
+      pendingQueueCount: 0,
+    });
+    expect(guideInteractiveState.walkthroughStepIndex).toBe(1);
+    expect(guideInteractiveState.recommendedProjectName).toBe('튜토리얼 연습 (2)');
+
+    guideInteractiveState.startWalkthrough({
+      loggedIn: false,
+      existingProjects: [],
+      currentProjectName: null,
+      currentFrontPrompt: '',
+      currentSceneNames: [],
+      pendingQueueCount: 0,
+    });
+    expect(guideInteractiveState.walkthroughStepIndex).toBe(0);
+  });
+
+  it('따라하기 예외(프로젝트 전환·씬 유실·기존 예약·선택 모드)를 정확히 판정한다 (E5·E6·E8)', () => {
+    expect(
+      evaluateWalkthroughGuard({
+        stepId: 'upper-prompt',
+        practiceProjectName: '연습',
+        currentProjectName: '다른 프로젝트',
+        practiceSceneName: null,
+        sceneNames: [],
+        baselineQueueCount: 0,
+        currentQueueCount: 0,
+        isRunning: false,
+        generationTriggeredInStep: false,
+        sceneSelectionMode: false,
+      }).kind,
+    ).toBe('project-switched');
+
+    expect(
+      evaluateWalkthroughGuard({
+        stepId: 'queue-generate',
+        practiceProjectName: '연습',
+        currentProjectName: '연습',
+        practiceSceneName: '사진 찍기',
+        sceneNames: ['default'],
+        baselineQueueCount: 0,
+        currentQueueCount: 0,
+        isRunning: false,
+        generationTriggeredInStep: false,
+        sceneSelectionMode: false,
+      }).kind,
+    ).toBe('scene-missing');
+
+    expect(
+      evaluateWalkthroughGuard({
+        stepId: 'queue-generate',
+        practiceProjectName: '연습',
+        currentProjectName: '연습',
+        practiceSceneName: '사진 찍기',
+        sceneNames: ['default', '사진 찍기'],
+        baselineQueueCount: 5,
+        currentQueueCount: 5,
+        isRunning: false,
+        generationTriggeredInStep: false,
+        sceneSelectionMode: false,
+      }).kind,
+    ).toBe('queue-busy');
+
+    expect(
+      evaluateWalkthroughGuard({
+        stepId: 'view-result',
+        practiceProjectName: '연습',
+        currentProjectName: '연습',
+        practiceSceneName: '사진 찍기',
+        sceneNames: ['default', '사진 찍기'],
+        baselineQueueCount: 0,
+        currentQueueCount: 0,
+        isRunning: false,
+        generationTriggeredInStep: false,
+        sceneSelectionMode: true,
+      }).kind,
+    ).toBe('selection-mode');
+  });
+
+  it('4·5·6·7단계 서브 타깃이 화면 열림 상태와 예약 수에 따라 전환된다', () => {
+    expect(
+      resolveWalkthroughSubTarget('add-scene', {
+        editorOpen: false,
+        resultViewerOpen: false,
+        hasPracticeScene: false,
+        samples: 1,
+        sceneQueueCount: 0,
+      }),
+    ).toBe('add-scene');
+    expect(
+      resolveWalkthroughSubTarget('scene-edit', {
+        editorOpen: false,
+        resultViewerOpen: false,
+        hasPracticeScene: true,
+        samples: 1,
+        sceneQueueCount: 0,
+      }),
+    ).toBe('scene-card-edit');
+    expect(
+      resolveWalkthroughSubTarget('scene-edit', {
+        editorOpen: true,
+        resultViewerOpen: false,
+        hasPracticeScene: true,
+        samples: 1,
+        sceneQueueCount: 0,
+      }),
+    ).toBe('scene-editor-middle-prompt');
+    expect(
+      resolveWalkthroughSubTarget('queue-generate', {
+        editorOpen: false,
+        resultViewerOpen: false,
+        hasPracticeScene: true,
+        samples: 4,
+        sceneQueueCount: 0,
+      }),
+    ).toBe('gen-count-input');
+    expect(
+      resolveWalkthroughSubTarget('queue-generate', {
+        editorOpen: false,
+        resultViewerOpen: false,
+        hasPracticeScene: true,
+        samples: 1,
+        sceneQueueCount: 1,
+      }),
+    ).toBe('gen-start-button');
+    expect(
+      resolveWalkthroughSubTarget('view-result', {
+        editorOpen: false,
+        resultViewerOpen: true,
+        hasPracticeScene: true,
+        samples: 1,
+        sceneQueueCount: 0,
+      }),
+    ).toBe('result-download-button');
+  });
+
+  it('대상이 스크롤 컨테이너·화면 바깥에 있으면 올바른 방향을 판정한다', () => {
+    const bounds = { left: 0, top: 100, right: 1000, bottom: 700 };
+    expect(
+      detectOffscreenDirection({ left: 200, top: 820, right: 320, bottom: 900, width: 120, height: 80 }, bounds),
+    ).toBe('down');
+    expect(
+      detectOffscreenDirection({ left: 200, top: 10, right: 320, bottom: 90, width: 120, height: 80 }, bounds),
+    ).toBe('up');
+    expect(
+      detectOffscreenDirection({ left: 200, top: 300, right: 320, bottom: 380, width: 120, height: 80 }, bounds),
+    ).toBeNull();
   });
 });

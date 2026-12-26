@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FaBookOpen, FaChevronDown, FaChevronRight, FaListUl, FaTimes } from 'react-icons/fa';
-import { isMobile } from '../models';
+import { FaBookOpen, FaChevronDown, FaChevronRight, FaListUl, FaPlay, FaTimes } from 'react-icons/fa';
+import { isMobile, loginService, sessionService, taskQueueService } from '../models';
 import { appState } from '../models/AppService';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_METRICS, GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
@@ -64,6 +64,30 @@ export function UserGuide() {
     guideInteractiveState.startLocate(targetId, {
       pageId: current.id,
       scrollTop: article.current?.scrollTop ?? 0,
+    });
+    appState.guideOpen = false;
+  };
+
+  const handleStartWalkthrough = () => {
+    const curSession = appState.curSession;
+    let frontPrompt = '';
+    if (curSession?.selectedWorkflow) {
+      try {
+        const [, preset] = curSession.getCommonSetup(curSession.selectedWorkflow);
+        if (typeof preset?.frontPrompt === 'string') frontPrompt = preset.frontPrompt;
+      } catch {}
+    }
+    guideInteractiveState.startWalkthrough({
+      loggedIn: loginService.loggedIn,
+      existingProjects: sessionService.list(),
+      currentProjectName: curSession?.name ?? null,
+      currentFrontPrompt: frontPrompt,
+      currentSceneNames: curSession ? curSession.getScenes('scene').map((s) => s.name) : [],
+      pendingQueueCount: taskQueueService.pendingImageCount(),
+      returnSnapshot: {
+        pageId: current.id,
+        scrollTop: article.current?.scrollTop ?? 0,
+      },
     });
     appState.guideOpen = false;
   };
@@ -176,16 +200,29 @@ export function UserGuide() {
                 <span className="flex-1">{chapter.name}</span>
               </div>
             ) : (
-              <button
-                type="button"
-                className="btn-ghost rounded-lg flex items-center w-full gap-2 px-2 py-2.5 text-left font-semibold text-default"
-                aria-expanded={open}
-                onClick={() => toggleChapter(part, open)}
-              >
-                <span className="text-link tabular-nums">0{part + 1}</span>
-                <span className="flex-1">{chapter.name}</span>
-                {open ? <FaChevronDown size={11} /> : <FaChevronRight size={11} />}
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className="btn-ghost rounded-lg flex items-center flex-1 min-w-0 gap-2 px-2 py-2.5 text-left font-semibold text-default"
+                  aria-expanded={open}
+                  onClick={() => toggleChapter(part, open)}
+                >
+                  <span className="text-link tabular-nums">0{part + 1}</span>
+                  <span className="flex-1 truncate">{chapter.name}</span>
+                  {open ? <FaChevronDown size={11} /> : <FaChevronRight size={11} />}
+                </button>
+                {part === 0 && (
+                  <button
+                    type="button"
+                    onClick={handleStartWalkthrough}
+                    title="1파트 화면 따라하기 시작"
+                    className="btn-neutral text-link bg-[var(--c-selected-bg)] rounded-full px-2 py-1 text-[11px] font-semibold inline-flex items-center gap-1 flex-none whitespace-nowrap"
+                  >
+                    <FaPlay size={8} aria-hidden="true" />
+                    <span>따라하기</span>
+                  </button>
+                )}
+              </div>
             )}
             {open &&
               entries.map((entry) => {
@@ -289,6 +326,27 @@ export function UserGuide() {
             </p>
             <h1 className={S.pageTitle}>{current.title}</h1>
             <p className={S.pageSummary}>{renderGuideInline(current.summary)}</p>
+
+            {current.id === 'start-setup' && (
+              <div className="mt-6 rounded-xl border border-[var(--c-link)]/40 bg-[var(--c-selected-bg)] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-[13.5px] font-bold dark:font-semibold text-default">
+                    화면을 보며 직접 따라 해 보세요
+                  </p>
+                  <p className="text-[12.5px] text-sub leading-5">
+                    로그인부터 결과 확인까지 7단계로 안내합니다. 이미지 생성 단계는 비용 없이 건너뛸 수 있습니다.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleStartWalkthrough}
+                  className="btn-solid-sky rounded-full px-4 py-2 text-[13px] font-semibold inline-flex items-center gap-1.5 flex-none whitespace-nowrap"
+                >
+                  <FaPlay size={10} aria-hidden="true" />
+                  <span>1파트 따라하기 시작</span>
+                </button>
+              </div>
+            )}
 
             <div className={S.pageBodyWrap}>
               <GuideDocBlocks
