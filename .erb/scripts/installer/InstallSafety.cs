@@ -81,7 +81,7 @@ internal static class InstallSafety
         return root;
     }
 
-    // 구버전 제거 전에는 모르는 항목 하나라도 있으면 중단한다. 이 버전의 직접 제거는
+    // 설치·복구 전에는 모르는 항목 하나라도 있으면 중단한다. 이 버전의 직접 제거는
     // 모르는 항목에 들어가지 않고, 검사를 모두 마친 다음 목록에 있는 항목만 처리한다.
     static void Inspect(string root, string relative, List<string> owned)
     {
@@ -106,8 +106,8 @@ internal static class InstallSafety
     static string Previous(RegistryHive hive, RegistryView view, string guid, string remove = null)
     {
         using (var key = RegistryKey.OpenBaseKey(hive, view))
-        using (var app = key.OpenSubKey(@"Software\" + guid))
-        using (var uninstall = key.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + guid))
+        using (var app = key.OpenSubKey(Registration.AppKey + guid))
+        using (var uninstall = key.OpenSubKey(Registration.UninstallKey + guid))
         {
             if (app == null && uninstall == null) return null;
             var location = app == null ? null : app.GetValue("InstallLocation") as string;
@@ -118,20 +118,38 @@ internal static class InstallSafety
 
     static string CheckPrevious(string location, string command, string remove)
     {
-        if (String.IsNullOrEmpty(location) || String.IsNullOrEmpty(command) ||
-            !command.StartsWith("\"" + Path.Combine(location, Uninstaller) + "\"", StringComparison.OrdinalIgnoreCase))
+        // 설치 위치 또는 제거 명령 중 한쪽만 남았다면 동일 경로 복구에만 사용한다.
+        // 두 값이 충돌하거나 제거 요청이면 손상된 등록을 추측해 사용하지 않는다.
+        bool partial = String.IsNullOrEmpty(location) || String.IsNullOrEmpty(command);
+        if (remove == null && String.IsNullOrEmpty(location) && !String.IsNullOrEmpty(command) &&
+            command[0] == '"' && command.IndexOf('"', 1) > 1)
+            location = Path.GetDirectoryName(command.Substring(1, command.IndexOf('"', 1) - 1));
+        if (String.IsNullOrEmpty(location) || (partial && remove != null) ||
+            (!String.IsNullOrEmpty(command) &&
+             !command.StartsWith("\"" + Path.Combine(location, Uninstaller) + "\"", StringComparison.OrdinalIgnoreCase)))
             Stop("이전 설치 위치와 제거 프로그램의 등록 정보가 일치하지 않습니다.", location);
         var root = CheckPath(location);
         if (remove != null && !Names.Equals(root, remove))
             Stop("제거 대상이 등록된 설치 위치와 다릅니다.", remove);
-        var owned = remove == null ? null : new List<string>();
-        Inspect(root, "", owned);
-        // 제거 도중 파일 잠금이 풀리지 않았다면 일부 파일이 이미 없을 수 있다.
-        if ((owned != null && !owned.Contains(Uninstaller)) || !File.Exists(Path.Combine(root, Uninstaller)) ||
-            (remove == null && (!File.Exists(Path.Combine(root, "SDStudio.exe")) ||
-                                !File.Exists(Path.Combine(root, @"resources\app.asar")))))
-            Stop("이전 설치 파일을 확인할 수 없습니다.", root);
-        if (owned != null) RemoveFiles(root, owned);
+        if (remove != null)
+        {
+            var owned = new List<string>();
+            Inspect(root, "", owned);
+            if (!owned.Contains(Uninstaller)) Stop("제거 프로그램을 확인할 수 없습니다.", root);
+            RemoveFiles(root, owned);
+        }
+        else if (Attributes(root).HasValue)
+        {
+            Inspect(root, "", null);
+            // 비어 있거나 없어진 등록 폴더는 같은 위치에서 다시 만들 수 있다.
+            // 일부 파일이 남았다면 경로 외에도 실제 프로그램 흔적이 필요하다.
+            int count = 0;
+            foreach (var name in new[] { Uninstaller, "SDStudio.exe", @"resources\app.asar" })
+                if (File.Exists(Path.Combine(root, name))) ++count;
+            if (count < (partial ? 2 : 1))
+                foreach (var item in Directory.EnumerateFileSystemEntries(root))
+                    Stop("복구에 필요한 이전 설치 파일을 확인할 수 없습니다.", root);
+        }
         return root;
     }
 
@@ -199,40 +217,53 @@ internal static class InstallSafety
         catch (UnauthorizedAccessException) { }
     }
 
-    // 같은 볼륨에서 완성된 폴더를 교체한다. 기존 폴더 이름을 바꾼 뒤 실패하면 원상 복구한다.
-    static void Swap(string target, string staged, string previous)
+    // Windows 등록을 다시 읽어 확인할 때까지 이전 설치본을 유지한다.
+    static void Swap(string target, string staged, string previous, Action register)
     {
-        if (previous == null)
-        {
-            if (Directory.Exists(target)) Directory.Delete(target, false);
-            Directory.Move(staged, target);
-            return;
-        }
-        var backup = Path.Combine(Path.GetDirectoryName(target), "SDStudio-old-" + Guid.NewGuid());
-        // 정리 실패로 이전 폴더가 남아도 구버전 제거 프로그램을 직접 실행할 수 없게 한다.
-        File.Move(Path.Combine(target, Uninstaller), Path.Combine(target, Disabled));
-        var moved = false;
+        string backup = null;
+        bool disabled = false, installed = false, wasEmpty = false;
         try
         {
-            Directory.Move(target, backup);
-            moved = true;
+            if (Attributes(target).HasValue)
+            {
+                if (previous == null)
+                {
+                    Directory.Delete(target, false);
+                    wasEmpty = true;
+                }
+                else
+                {
+                    if (Has(target, Uninstaller))
+                    {
+                        File.Move(Path.Combine(target, Uninstaller), Path.Combine(target, Disabled));
+                        disabled = true;
+                    }
+                    var path = Path.Combine(Path.GetDirectoryName(target), "SDStudio-old-" + Guid.NewGuid());
+                    Directory.Move(target, path);
+                    backup = path;
+                }
+            }
             Directory.Move(staged, target);
+            installed = true;
+            register();
         }
         catch
         {
             try
             {
-                if (moved) Directory.Move(backup, target);
-                moved = false;
-                File.Move(Path.Combine(target, Disabled), Path.Combine(target, Uninstaller));
+                if (installed) Directory.Move(target, staged);
+                if (backup != null) Directory.Move(backup, target);
+                backup = null;
+                if (disabled) File.Move(Path.Combine(target, Disabled), Path.Combine(target, Uninstaller));
+                if (wasEmpty) Directory.CreateDirectory(target);
             }
-            catch (Exception) { Stop("이전 설치본을 아래 폴더에 보존했습니다.", moved ? backup : target); }
+            catch (Exception) { Stop("설치 폴더를 원래 상태로 되돌리지 못했습니다. 아래 경로를 보존해 주세요.", backup ?? target); }
             throw;
         }
-        Cleanup(backup, true);
+        Cleanup(backup, disabled);
     }
 
-    static void Install(string raw, string guid, RegistryView view, bool all)
+    static void Install(string raw, string guid, RegistryView view, bool all, string[] args)
     {
         string target = CheckPath(raw);
         string source = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "new");
@@ -257,7 +288,7 @@ internal static class InstallSafety
             }
             var previous = CheckInstall(target, guid, view, all);
             RequireClosed();
-            Swap(target, staged, previous);
+            Swap(target, staged, previous, () => Registration.Apply(target, Uninstaller, guid, view, all, args));
         }
         catch
         {
@@ -275,7 +306,7 @@ internal static class InstallSafety
             var view = args[2] == "64" ? RegistryView.Registry64 : RegistryView.Registry32;
             bool all = args[3] == "all";
             if (args[4] == "check") CheckInstall(args[0], args[1], view, all);
-            else if (args[4] == "install") Install(args[0], args[1], view, all);
+            else if (args[4] == "install") Install(args[0], args[1], view, all, args);
             else if (args[4] == "remove")
             {
                 var hive = all ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;

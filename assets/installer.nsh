@@ -58,7 +58,19 @@
   !endif
   StrCpy $R8 -1
   ClearErrors
-  ExecWait '"$PLUGINSDIR\sds-safety.exe" "$INSTDIR\." "${APP_GUID}" "${SDS_VIEW}" "$installMode" ${ACTION}' $R8
+  !if "${ACTION}" == "install"
+    StrCpy $R5 ""
+    StrCpy $R6 ""
+    !ifdef MENU_FILENAME
+      StrCpy $R5 "${MENU_FILENAME}"
+    !endif
+    !ifdef COMPANY_NAME
+      StrCpy $R6 "${COMPANY_NAME}"
+    !endif
+    ExecWait '"$PLUGINSDIR\sds-safety.exe" "$INSTDIR\." "${APP_GUID}" "${SDS_VIEW}" "$installMode" install "${SHORTCUT_NAME}" "$R5" "${UNINSTALL_DISPLAY_NAME}" "${VERSION}" "${SDS_ICON}" "${ESTIMATED_SIZE}" "$R6"' $R8
+  !else
+    ExecWait '"$PLUGINSDIR\sds-safety.exe" "$INSTDIR\." "${APP_GUID}" "${SDS_VIEW}" "$installMode" ${ACTION}' $R8
+  !endif
   ${If} ${Errors}
   ${OrIf} $R8 != 0
     ${IfNot} ${Silent}
@@ -104,7 +116,9 @@
     !insertmacro MUI_PAGE_DIRECTORY
     Function sdsInstFilesPre
       ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+      ReadRegStr $1 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString
       ${If} $0 == ""
+      ${AndIf} $1 == ""
         ${StrContains} $0 "${APP_FILENAME}" $INSTDIR
         ${If} $0 == ""
           StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"

@@ -10,6 +10,7 @@ import {
 } from '../models/confirmKeys';
 import { isImeComposing } from '../models/escapeGate';
 import { SKIP_DELETE_CONFIRM_LABEL } from '../models/deleteFlowRules';
+import { OVERLAY_MAX_VH } from '../models/overlaySizes';
 import { observer } from 'mobx-react-lite';
 import { DIALOG_DANGER_BTN, DIALOG_PRIMARY_BTN, DIALOG_SECONDARY_BTN } from './ModalOverlay';
 import { FaChevronRight } from 'react-icons/fa';
@@ -259,13 +260,15 @@ const ConfirmWindow = observer(() => {
         <div className="fixed flex justify-center w-full confirm-window">
           <div
             ref={rootRef}
+            // 안전 영역을 뺀 배경 안에서 창 크기를 제한하고 확인 버튼은 남겨 둔다.
+            style={curDialog.type === 'yes-only' ? { maxHeight: `${OVERLAY_MAX_VH}%` } : undefined}
             className="flex flex-col justify-between m-4 p-4 rounded-md r-modal shadow-xl bg-[var(--c-zone)] text-default w-96 max-w-[90vw]"
           >
             <div
               className={
                 'break-keep text-center text-default whitespace-pre-wrap' +
                 (curDialog.type === 'yes-only'
-                  ? ' max-h-[60vh] overflow-y-auto [overflow-wrap:anywhere]'
+                  ? ' min-h-0 overflow-y-auto [overflow-wrap:anywhere]'
                   : '')
               }
             >

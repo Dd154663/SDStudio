@@ -54,6 +54,7 @@ try {
     '/nologo', '/target:winexe', '/optimize+', '/warnaserror+', '/codepage:65001',
     '/out:' + output, '/resource:' + manifest + ',files',
     path.join(__dirname, 'InstallSafety.cs'),
+    path.join(__dirname, 'Registration.cs'),
   ], { stdio: 'inherit' });
 } finally {
   fs.unlinkSync(manifest);
