@@ -1,8 +1,9 @@
-// 앱 내 사용 설명서 원고 데이터(1~4파트 원고 + 5~6파트 목차 구조).
+// 앱 내 사용 설명서 원고 데이터(1~6파트).
 // 문체 원칙: 기능 위주, 잡담·감정·스토리텔링 배제, 사실 설명은 평서형(~합니다)·조작 안내는 ~하세요·주의/금지는 ~하지 마세요,
 // specGuard 용어 사전(불러오기·복사·적용·내보내기) 준수, 번역투 대시(—) 금지.
 // 인라인 표기: **텍스트** 는 UI 버튼·라벨·핵심 강조(네모 칩 미사용), `텍스트` 는 실제 입력 태그·값.
 
+import packageInfo from '../../../package.json';
 import { IMAGE_RETENTION_DAYS, SCENE_RETENTION_DAYS, PROJECT_RETENTION_DAYS } from './trash/trashTypes';
 import { PROJECT_JSON_TRASH_RETENTION_DAYS } from './projectJsonTrashRetention';
 import { GLOBAL_LIBRARY_TRASH_DAYS } from './globalLibraryTrash';
@@ -28,7 +29,7 @@ export interface GuideStep {
   body?: string;
   bullets?: string[];
   code?: string;
-  locate?: { targetId: GuideTargetId; label?: string };
+  locate?: { targetId: GuideTargetId; label?: string; platform?: 'pc' | 'mobile' };
   note?: { tone: 'info' | 'warn'; title?: string; text: string };
 }
 
@@ -39,7 +40,6 @@ export interface GuidePage {
   title: string;
   summary: string;
   keywords: string[];
-  ready: boolean;
   blocks: GuideBlock[];
 }
 
@@ -48,28 +48,6 @@ export interface GuideChapter {
   name: string;
   pages: Omit<GuidePage, 'part' | 'section'>[];
 }
-
-const draftPage = (
-  id: string,
-  title: string,
-  summary: string,
-  keywords: string[],
-  planned: string,
-): Omit<GuidePage, 'part' | 'section'> => ({
-  id,
-  title,
-  summary,
-  keywords,
-  ready: false,
-  blocks: [
-    {
-      type: 'callout',
-      tone: 'info',
-      title: '작성 예정',
-      text: `이 항목의 상세 원고는 후속 단계에서 추가됩니다. 예정 범위: ${planned}`,
-    },
-  ],
-});
 
 export const GUIDE_CHAPTERS: GuideChapter[] = [
   {
@@ -81,7 +59,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '로그인과 프로젝트 준비',
         summary: 'NovelAI API 토큰으로 로그인하고, 새 프로젝트를 만들어 공통 프롬프트를 준비하는 과정입니다.',
         keywords: ['로그인', '토큰', 'API', '프로젝트', '신규 프로젝트', '새 프로젝트', '상위 프롬프트', 'PNG', '프롬프트 추출', '메타데이터'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 로그인 상태 확인' },
           {
@@ -167,7 +144,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '공유 자료로 시작 (빠른 사용)',
         summary: '다른 사람이 만든 프로젝트(.json), 백업(.tar), 그림체 프리셋(.png)을 불러와 구조를 확인하고 안전하게 바로 사용하는 방법입니다.',
         keywords: ['공유', '프리셋', '빠른 사용', '불러오기', 'json', 'tar', '백업', 'PNG', '사전 세팅', '프롬프트조각', '조각', '조합', '다중 조합', '예제', '80종'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 파일 형식별 불러오기' },
           {
@@ -285,7 +261,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '씬 작성과 한 장 예약',
         summary: '씬에 장면별 프롬프트를 적고, 생성 대기열에 한 장만 정확히 예약하는 방법입니다.',
         keywords: ['씬', '씬 추가', '새 씬', '씬 편집', '중간 프롬프트', '연필', '퀵 수정', '예약', '예약 추가', '예약 제거', '생성 개수', '일괄 예약', '조합'],
-        ready: true,
         blocks: [
           {
             type: 'diagram',
@@ -345,7 +320,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '이미지 생성과 실행 버튼 비교',
         summary: '예약한 작업을 실행해 이미지를 생성하고, 화면 곳곳의 생성·중지 버튼 차이를 구분합니다.',
         keywords: ['생성', '생성 시작', 'Anlas', '비용', '과금', '할당량', '중지', '생성 중지', '퀵 생성', '대기열', '큐'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 예약한 작업 실행' },
           {
@@ -415,7 +389,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '결과 확인, 수정 재생성, 내보내기',
         summary: '생성된 이미지를 다시 열어 확인하고, 동작 태그만 바꿔 비교 생성한 뒤 파일로 내보내는 절차입니다.',
         keywords: ['결과', '이미지', '그리드', '다시 찾기', '즐겨찾기', '별표', '다운로드', '내보내기', '선택 모드', '보기 방식', '수정', '재생성'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 생성된 이미지 열기' },
           {
@@ -492,7 +465,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '그림체 프리셋',
         summary: '사전 세팅을 복제해 그림체별 설정을 나누고, 씬 프롬프트는 유지한 채 화풍만 전환하는 방법입니다.',
         keywords: ['그림체', '사전 세팅', '프리셋', '복제', '이름 변경', '스타일'],
-        ready: true,
         blocks: [
           { type: 'paragraph', text: '1파트에서 만든 프로젝트의 **이미지생성** 탭과 일반 사전 세팅을 기준으로 설명합니다. 아래 2.1~2.4절은 이미지를 실제로 생성하지 않고도 각 씬의 **씬 편집 → 최종 프롬프트 미리보기**(모바일은 키보드를 내린 뒤 **미리보기** 탭)에서 조합 결과를 확인할 수 있습니다.' },
           { type: 'heading', text: '1. 그림체 복제와 이름 변경' },
@@ -546,7 +518,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '프롬프트 조각',
         summary: '반복해서 쓰는 태그 묶음을 조각으로 등록해 여러 씬에서 같은 이름으로 불러 쓰는 방법입니다.',
         keywords: ['조각', '프롬프트조각', '로컬 조각', '전역 조각', '그룹', '재사용'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 로컬 조각 만들기' },
           {
@@ -600,7 +571,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '캐릭터 프롬프트',
         summary: '두 명 이상의 인물이 등장할 때 공통 배경·구도와 개별 인물의 외형·표정을 분리해 작성하는 방법입니다.',
         keywords: ['캐릭터', '캐릭터 프롬프트', '다인', '2girls', '역할', '위치'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 공통 프롬프트 정리' },
           {
@@ -653,7 +623,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '캐릭터 프리셋 저장과 재사용',
         summary: '캐릭터의 고정 외형을 프리셋으로 저장해 여러 사전 세팅과 프로젝트에서 재사용하는 방법입니다.',
         keywords: ['캐릭터 프리셋', '로컬', '글로벌', '적용', '해제', '외형 유지'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 캐릭터 프리셋 등록' },
           {
@@ -705,7 +674,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '레퍼런스 이미지 첨부',
         summary: '기존에 저장한 이미지나 외부 파일을 캐릭터 레퍼런스로 연결해 외형이나 분위기를 참고시키는 방법입니다. 이미지에 기록된 프롬프트 문장을 불러올 때는 1.1절의 **이미지 프롬프트 추출**을 사용하세요.',
         keywords: ['레퍼런스', '캐릭터 레퍼런스', '바이브', '참고 이미지', '강도', '활성화'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 레퍼런스 이미지 등록' },
           {
@@ -761,7 +729,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '조합 에디터',
         summary: '배경·표정·의상처럼 서로 독립된 조건을 열로 나누어, 모든 경우의 수 프롬프트를 한 번에 구성하는 방법입니다.',
         keywords: ['조합', '조합 에디터', '열', '조각', '미리보기', '장수'],
-        ready: true,
         blocks: [
           { type: 'paragraph', text: '3.1절은 이미지를 생성하지 않고 미리보기만으로 끝낼 수 있습니다. 3.2~3.3절은 앱 안에 남아 있는 생성 결과를 사용하며, 3.4~3.5절은 AI API 프로필 설정이 필요한 선택 기능입니다. 작업 전 기존 예약과 레퍼런스 활성 상태를 먼저 확인하세요.' },
           { type: 'heading', text: '1. 열과 조각 구성' },
@@ -817,7 +784,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '이미지 투 이미지',
         summary: '이미 생성된 결과의 구도와 포즈를 참고해 분위기·시간대·전체 디테일을 다시 그리는 방법입니다. 옷 색이나 작은 부위만 고치려면 다음 절의 **인페인트**를 사용하세요.',
         keywords: ['이미지 투 이미지', 'i2i', '변형', '이미지변형', '강도', '노이즈'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 원본 결과에서 변형 씬 생성' },
           {
@@ -867,7 +833,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '인페인트',
         summary: '이미지에서 다시 그리고 싶은 영역만 마스크로 칠해 부분적으로 수정하는 방법입니다.',
         keywords: ['인페인트', '인페인팅', '마스크', '브러시', '지우개', '부분 수정'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 인페인팅 씬 생성과 마스크 칠하기' },
           {
@@ -916,7 +881,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: 'AI에게 맡기기',
         summary: '앱에 등록한 AI API 프로필을 사용해 자연어 요청으로 씬 프롬프트나 프리셋 문구를 작성·수정하는 방법입니다. NovelAI 이미지 생성 로그인과는 별도의 API 프로필이 필요합니다.',
         keywords: ['AI', 'AI에게 맡기기', 'API', '프로필', '계획', '되돌리기', '에이전트'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. API 프로필과 권한 준비' },
           {
@@ -972,7 +936,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '자동화 모드',
         summary: '작업 완료를 기다렸다가 후속 작업을 이어서 처리해야 할 때 전역 자동화 모드를 안전하게 켜고 끄는 방법입니다. 단발성 확인이나 텍스트 계산은 일반 대화만으로도 충분합니다.',
         keywords: ['자동화', '자동화 모드', '권한 무시', 'MCP', '한도', '소비 범위'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 자동화를 끄고 일반 대화부터 확인' },
           {
@@ -1034,7 +997,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '프로젝트와 씬',
         summary: '프로젝트 관리와 씬 카드 조작의 진입 경로와 차이를 정리합니다.',
         keywords: ['프로젝트', '폴더', '씬', '연필', '퀵 수정', '씬 편집', '선택 모드', '검색'],
-        ready: true,
         blocks: [
           { type: 'paragraph', text: '화면 레이아웃(모던·사이드바·컴팩트·클래식)에 따라 버튼이 툴바에 바로 보이거나 **⋯** / **더보기** 메뉴 안에 들어갈 수 있습니다.' },
           {
@@ -1095,7 +1057,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '프롬프트와 캐릭터',
         summary: '프롬프트 조립 순서와 관련 편집 기능의 위치를 정리합니다.',
         keywords: ['프롬프트', '상위', '하위', '추가', '중간', '네거티브', '조각', '캐릭터'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 기본 프롬프트 조립 순서' },
           { type: 'paragraph', text: '최종 프롬프트는 기본적으로 **상위 → 추가 → 중간 → 하위** 순서로 합쳐집니다.' },
@@ -1166,7 +1127,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '생성과 변형',
         summary: '예약, 실행, 퀵 생성, 이미지 변형 탭의 경로와 기준을 정리합니다.',
         keywords: ['예약', '대기열', '생성', '퀵 생성', '변형', '미러', '부스트', '비용'],
-        ready: true,
         blocks: [
           {
             type: 'feature',
@@ -1230,7 +1190,6 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         title: '결과 관리와 백업',
         summary: '생성 결과 선별, 휴지통 복원, 백업 경로를 정리합니다.',
         keywords: ['검수', '즐겨찾기', '다운로드', '휴지통', '복원', '백업', '드라이브', '내보내기'],
-        ready: true,
         blocks: [
           { type: 'heading', text: '1. 선별과 내보내기' },
           {
@@ -1282,54 +1241,267 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
     id: 'troubleshoot',
     name: '문제 해결하기',
     pages: [
-      draftPage(
-        'trouble-empty-queue',
-        '예약된 작업이 없다고 나오는 경우',
-        '생성 시작 시 대기열이 비어 있다고 표시될 때의 점검 순서입니다.',
-        ['예약된 작업이 없습니다', '예약', '대기열', '생성 시작', '오류'],
-        '카드 예약 숫자 확인, 생성 개수·조합 활성화 여부 확인, 씬 일괄 예약과 단건 예약 구분',
-      ),
-      draftPage(
-        'trouble-missing-image',
-        '생성한 이미지가 보이지 않는 경우',
-        '생성이 끝났는데 결과 목록에서 이미지를 찾지 못할 때 확인할 항목입니다.',
-        ['이미지', '결과', '안 보여요', '사라짐', '퀵 생성', '선택 모드', '보기 방식'],
-        '현재 프로젝트·씬 이름 대조, 퀵 생성 탭 분리 보관, 선택 모드·보기 방식·필터 확인',
-      ),
-      draftPage(
-        'trouble-login',
-        '로그인이 풀리거나 연결되지 않는 경우',
-        'API 토큰 인증 실패, 연결 보류, 잔량 확인 불가 시의 점검 순서입니다.',
-        ['로그인', '토큰', '만료', '연결', 'API 주소', '오류'],
-        '토큰 재발급·붙여넣기, 여러 토큰 순회 상태, 사용자 지정 API 주소 설정 확인',
-      ),
-      draftPage(
-        'trouble-storage',
-        '저장 위치 변경 후 프로젝트가 보이지 않는 경우',
-        '저장 경로 변경, Android 저장소 권한, 백업 복원 시 안전하게 확인하는 순서입니다.',
-        ['저장 경로', '저장소', '프로젝트', '미인식', 'Android', '복구', '진단', '백업'],
-        '저장·이미지 탭 경로 확인, 저장소 진단 탭 무쓰기 검사, 덮어쓰기·삭제 전 백업 확인',
-      ),
+      {
+        id: 'trouble-empty-queue',
+        title: '예약된 작업이 없다고 나오는 경우',
+        summary: '하단 **생성 시작**을 눌렀는데 **예약된 작업이 없습니다** 알림이 표시됩니다.',
+        keywords: ['예약된 작업이 없습니다', '예약', '대기열', '생성 시작', '오류'],
+        blocks: [
+          { type: 'paragraph', text: '증상이 생기면 삭제나 초기화를 먼저 실행하지 말고, 아래 순서대로 안전한 확인부터 진행하세요.' },
+          { type: 'heading', text: '확인 순서' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '대상 씬 카드의 예약 숫자 확인',
+                body: '생성할 씬 카드에 예약 숫자가 표시되어 있는지 확인하세요. 숫자가 없으면 현재 이 씬에 대기 중인 예약이 없습니다.',
+                bullets: [
+                  '입력해 둔 프롬프트는 유지되므로 다시 작성할 필요는 없습니다.',
+                ],
+                locate: { targetId: 'scene-card-queue-add', label: '예약 추가 위치 보기' },
+              },
+              {
+                title: '조합 에디터 활성화 상태 확인',
+                body: '조합 에디터를 쓰는 씬에서 열 하나라도 활성화된 칸이 없으면 조합 수가 `0종`이 되어 예약이 들어가지 않습니다.',
+                bullets: [
+                  '**씬 편집 → 조합 에디터**에서 비어 있거나 모두 꺼진 열이 없는지 확인하세요.',
+                ],
+                locate: { targetId: 'scene-editor-combo', label: '조합 에디터 위치 보기' },
+              },
+              {
+                title: '단건 예약과 퀵 생성 구분',
+                body: '**퀵 생성** 탭에서 생성해도 일반 씬 카드에는 예약이 추가되지 않습니다. 일반 씬을 생성하려면 **이미지생성** 탭 카드에서 **예약 추가** 후 하단 **생성 시작**을 누르세요.',
+              },
+            ],
+          },
+          {
+            type: 'callout',
+            tone: 'info',
+            title: '정상 상태',
+            text: '카드의 예약 숫자와 하단 전체 남은 수가 `1` 이상으로 표시되면 예약이 등록된 상태입니다.',
+          },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'start-generate', label: '1.4 이미지 생성과 실행 버튼 비교' },
+              { pageId: 'adv-combo', label: '3.1 조합 에디터' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'trouble-missing-image',
+        title: '생성한 이미지가 보이지 않는 경우',
+        summary: '생성이 끝났는데 씬 목록에서 방금 만든 이미지를 찾지 못합니다.',
+        keywords: ['이미지', '결과', '안 보여요', '사라짐', '퀵 생성', '선택 모드', '보기 방식'],
+        blocks: [
+          { type: 'heading', text: '확인 순서' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '현재 프로젝트와 씬 이름 확인',
+                body: '다른 프로젝트가 열려 있거나 비슷한 이름의 다른 씬을 보고 있지 않은지 확인하세요.',
+                bullets: [
+                  '**이미지변형** 탭에서 생성한 **이미지 투 이미지**나 **인페인트** 결과는 해당 변형 씬에 저장됩니다.',
+                ],
+                locate: { targetId: 'scene-card-body', label: '씬 카드 위치 보기' },
+              },
+              {
+                title: '퀵 생성 탭 확인',
+                body: '**퀵 생성** 탭에서 만든 이미지는 일반 씬 카드가 아니라 **퀵 생성** 탭 안에 따로 보관됩니다.',
+                locate: { targetId: 'quick-gen', label: '퀵 생성 위치 보기' },
+              },
+              {
+                title: '선택 모드·보기 방식·필터 확인',
+                body: '카드를 눌러도 목록이 열리지 않고 테두리만 바뀐다면 **선택 모드**를 끄세요.',
+                bullets: [
+                  '즐겨찾기 필터나 보기 방식 변경으로 일부 결과만 보이는 상태인지 확인하세요.',
+                ],
+                locate: { targetId: 'scene-view-mode', label: '보기 방식 위치 보기' },
+              },
+              {
+                title: '히스토리·휴지통 확인',
+                body: '최근 생성 이력은 **히스토리** 패널(모바일은 우측 히스토리 서랍)에서도 역추적할 수 있습니다.',
+                bullets: [
+                  `실수로 지웠다면 해당 씬 이미지 목록의 **휴지통** 탭(${IMAGE_RETENTION_DAYS}일 보관)에서 복원하세요.`,
+                ],
+              },
+            ],
+          },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'start-result-export', label: '1.5 결과 확인, 수정 재생성, 내보내기' },
+              { pageId: 'ref-result-manage', label: '4.4 결과 관리와 백업' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'trouble-login',
+        title: '로그인이 풀리거나 연결되지 않는 경우',
+        summary: '상단에 **로그인필요**가 표시되거나, 로그인 상태가 `No` 또는 `? 알 수 없음`에서 넘어가지 않습니다.',
+        keywords: ['로그인', '토큰', '만료', '연결', 'API 주소', '오류'],
+        blocks: [
+          { type: 'heading', text: '확인 순서' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '네트워크와 로그인 상태 확인',
+                body: '네트워크 연결을 확인하고 **환경설정 → 로그인**에서 로그인 상태를 확인하세요.',
+                locate: { targetId: 'config-login-tab', label: '로그인 위치 보기' },
+              },
+              {
+                title: '여러 토큰 및 사용자 지정 API 주소 점검',
+                body: '**고급(안전하지 않음) → API 주소 바꾸기**에서 사용자 지정 주소를 쓰면 토큰 검증과 잔량 확인이 제한됩니다. 공식 서버를 쓰려면 **공식 주소로 되돌리기**를 누르세요.',
+                bullets: [
+                  '**여러 토큰** 자동 순회를 사용 중이라면 만료된 토큰이 섞여 있지 않은지 각 토큰 상태를 확인하세요.',
+                ],
+              },
+              {
+                title: 'API 토큰 재발급 및 재입력',
+                body: '공식 주소에서 기존 토큰으로 로그인할 수 없다면 **환경설정 → 로그인**의 **토큰 발급과 로그인 방법**을 따라 새 NovelAI API 토큰을 발급받으세요.',
+                bullets: [
+                  '앞뒤 공백이 들어가지 않게 **API 토큰으로 로그인** 칸에 붙여넣고 **토큰 로그인**을 누르세요.',
+                ],
+              },
+            ],
+          },
+          {
+            type: 'callout',
+            tone: 'warn',
+            title: '주의',
+            text: '토큰이나 로그인 문제를 해결하려고 앱 데이터 폴더를 지우지 마세요. 토큰은 로그인 탭에서만 교체해도 충분합니다.',
+          },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'start-setup', label: '1.1 로그인과 프로젝트 준비' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'trouble-storage',
+        title: '저장 위치 변경 후 프로젝트가 보이지 않는 경우',
+        summary: '저장 경로를 바꾼 뒤 또는 Android 권한 변경 후 기존 프로젝트 목록이 비어 보입니다.',
+        keywords: ['저장 경로', '저장소', '프로젝트', '미인식', 'Android', '복구', '진단', '백업'],
+        blocks: [
+          {
+            type: 'callout',
+            tone: 'warn',
+            title: '주의',
+            text: '프로젝트가 보이지 않을 때 새 프로젝트로 같은 이름을 덮어쓰거나, 데이터 폴더를 임의로 삭제·초기화하지 마세요. 저장 경로를 바꿔도 기존 데이터는 자동으로 이동하지 않습니다.',
+          },
+          { type: 'heading', text: '확인 순서' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '재시작 보류 여부 확인 (PC)',
+                body: '저장 경로를 바꾼 뒤 **나중에 재시작**을 골랐다면 앱을 완전히 닫고 다시 실행할 때까지 이전 경로를 유지합니다.',
+                bullets: [
+                  '**환경설정 → 저장·이미지**에서 **현재 저장경로**가 기존 데이터가 있는 폴더를 가리키는지 확인하세요.',
+                ],
+                locate: { targetId: 'config-storage-tab', label: '저장·이미지 위치 보기', platform: 'pc' },
+              },
+              {
+                title: 'Android 파일 접근 권한 확인 (모바일)',
+                body: 'Android 11 이상에서는 **모든 파일 접근** 권한이 해제되면 기존 프로젝트 폴더를 읽지 못합니다.',
+                bullets: [
+                  '권한 안내 화면이나 기기 앱 설정에서 파일 접근 권한을 허용한 뒤 앱을 다시 여세요.',
+                ],
+              },
+              {
+                title: '저장소 진단 실행 (Android)',
+                body: '**환경설정 → 복구 → 저장소 진단**에서 **진단 실행**을 누르세요.',
+                bullets: [
+                  '진단 검사는 파일을 변경하거나 삭제하지 않습니다. 권한 상태와 데이터 인식 결과를 먼저 읽고, 복구 버튼은 내용을 확인한 뒤에만 누르세요.',
+                ],
+                locate: { targetId: 'config-recovery-tab', label: '복구 위치 보기', platform: 'mobile' },
+              },
+              {
+                title: '해결되지 않을 때 멈출 지점',
+                body: '기존 데이터를 찾지 못했다면 추가 작업을 중단하세요. 앱을 종료하고 기존 데이터 폴더 전체를 별도 위치에 복사해 백업한 뒤 저장 경로를 다시 확인하세요.',
+              },
+            ],
+          },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'ref-result-manage', label: '4.4 결과 관리와 백업' },
+              { pageId: 'start-import', label: '1.2 공유 자료로 시작 (빠른 사용)' },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
     id: 'about',
     name: '버전과 지원 범위',
     pages: [
-      draftPage(
-        'about-version',
-        '설명서 기준 버전과 지원 범위',
-        '현재 앱 버전, 일반 이용자 지원 종료 시점, 이후 개발 방침을 안내합니다.',
-        ['버전', '지원', '지원 종료', '업데이트', '정책'],
-        '앱 버전 표기, 릴리스 기준 지원 종료 공지, 개인 용도 유지보수 방침',
-      ),
-      draftPage(
-        'about-license',
-        '라이선스와 외부 안내',
-        'SDStudio 오픈소스 라이선스와 NovelAI 비공식 도구 안내를 확인합니다.',
-        ['라이선스', 'MIT', 'NovelAI', '면책', '오픈소스'],
-        'MIT 라이선스 위치, 비공식 프런트엔드 안내, 문제 발생 시 자체 점검 경로',
-      ),
+      {
+        id: 'about-version',
+        title: '설명서 기준 버전과 지원 범위',
+        summary: '현재 앱 버전, 일반 이용자 지원 종료 시점, 이후 개발 방침을 안내합니다.',
+        keywords: ['버전', '지원', '지원 종료', '업데이트', '정책'],
+        blocks: [
+          { type: 'heading', text: '1. 설명서 기준 버전' },
+          { type: 'paragraph', text: `설명서 기준 버전은 **SDStudio v${packageInfo.version}**입니다.` },
+          { type: 'bullets', items: [
+            '일부 기능(예: MCP 연동, 앱 내 AI 대화, V5 레퍼런스)은 플랫폼(PC·Android)이나 선택한 NovelAI 모델에 따라 표시 범위가 다를 수 있습니다.',
+          ] },
+          { type: 'heading', text: '2. 일반 이용자 지원 종료 및 이후 개발 방침' },
+          { type: 'bullets', items: [
+            'SDStudio는 튜토리얼을 마무리하는 릴리스를 끝으로 **일반 이용자 대상 기술 지원과 기능 건의 대응을 종료**합니다.',
+            '이후에는 개발자 본인의 사용 필요에 따라 비정기적으로 업데이트하며, 개인 사용을 중단할 경우 개발도 무기한 중단됩니다.',
+            '별도의 업데이트 일정이나 기능 추가는 보장하지 않으므로, 문제가 생기면 5파트 **문제 해결하기**와 백업·진단 도구를 활용해 직접 점검하세요.',
+          ] },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'trouble-empty-queue', label: '5.1 예약된 작업이 없다고 나오는 경우' },
+              { pageId: 'trouble-missing-image', label: '5.2 생성한 이미지가 보이지 않는 경우' },
+              { pageId: 'trouble-login', label: '5.3 로그인이 풀리거나 연결되지 않는 경우' },
+              { pageId: 'trouble-storage', label: '5.4 저장 위치 변경 후 프로젝트가 보이지 않는 경우' },
+              { pageId: 'ref-result-manage', label: '4.4 결과 관리와 백업' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'about-license',
+        title: '라이선스와 외부 안내',
+        summary: 'SDStudio 오픈소스 라이선스와 NovelAI 비공식 도구 안내를 확인합니다.',
+        keywords: ['라이선스', 'MIT', 'NovelAI', '면책', '오픈소스'],
+        blocks: [
+          { type: 'heading', text: '1. 오픈소스 라이선스' },
+          { type: 'bullets', items: [
+            'SDStudio는 **MIT 라이선스**로 공개된 오픈소스 소프트웨어입니다.',
+            '전체 라이선스 원문은 공개 저장소의 `LICENSE` 파일에서 확인할 수 있습니다.',
+          ] },
+          {
+            type: 'feature',
+            title: '공개 저장소',
+            path: '**환경설정 → 시스템 → 업데이트와 정보 → GitHub: Dd154663/SDStudio**',
+            targets: ['config-system-tab'],
+          },
+          { type: 'heading', text: '2. 비공식 도구 안내' },
+          { type: 'bullets', items: [
+            'SDStudio는 NovelAI 공식 앱이 아닌 개인 개발 프런트엔드 도구입니다.',
+            '이미지 생성 비용(Anlas), Opus 구독 할당량, 계정 정책 및 이용 약관은 NovelAI의 정책을 따릅니다.',
+            'AI 에이전트 기능에 연결한 외부 LLM API 비용과 이용 약관 역시 해당 제공자의 정책을 따릅니다.',
+          ] },
+        ],
+      },
     ],
   },
 ];

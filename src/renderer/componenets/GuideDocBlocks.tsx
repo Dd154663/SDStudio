@@ -3,6 +3,7 @@
 import { Fragment, ReactNode } from 'react';
 import { FaArrowRight, FaCrosshairs, FaExclamationTriangle } from 'react-icons/fa';
 import { GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
+import { platform } from '../models/platform';
 import { GUIDE_TARGETS, type GuideTargetId } from '../models/guideInteractive';
 import { GUIDE_PAGES, type GuideBlock } from '../models/userGuideContent';
 import { GuideDiagram, GuideFigure } from './GuideDiagrams';
@@ -107,6 +108,7 @@ export function GuideDocBlocks({
   onLocate?: (targetId: GuideTargetId) => void;
   topLevel?: boolean;
 }) {
+  const device = platform.isMobile ? 'mobile' : 'pc';
   return (
     <div className={S.blocksStack}>
       {blocks.map((block, idx) => {
@@ -159,7 +161,7 @@ export function GuideDocBlocks({
                       {step.body && <p>{renderGuideInline(step.body)}</p>}
                       {step.code && <code className={S.codeBlock}>{step.code}</code>}
                       {step.bullets && <GuideBullets items={step.bullets} />}
-                      {step.locate && onLocate && (
+                      {step.locate && onLocate && (!step.locate.platform || step.locate.platform === device) && (
                         <div>
                           <button
                             type="button"

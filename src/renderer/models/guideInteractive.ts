@@ -20,6 +20,9 @@ export type GuideTargetId =
   | 'scene-trash'
   | 'project-trash'
   | 'export-project'
+  | 'config-storage-tab'
+  | 'config-recovery-tab'
+  | 'config-system-tab'
   | 'config-drive-tab'
   | 'scene-quick-edit'
   | 'scene-search'
@@ -131,6 +134,27 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     requiresSession: true,
     toolbarArea: 'project',
     toolbarId: 'backup-export',
+  },
+  'config-storage-tab': {
+    id: 'config-storage-tab',
+    label: '환경설정 → 저장·이미지',
+    hint: '현재 저장경로를 확인하세요.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '먼저 환경설정을 여세요.',
+  },
+  'config-recovery-tab': {
+    id: 'config-recovery-tab',
+    label: '환경설정 → 복구',
+    hint: '저장소 진단에서 권한과 데이터 인식 상태를 확인하세요.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '먼저 환경설정을 여세요.',
+  },
+  'config-system-tab': {
+    id: 'config-system-tab',
+    label: '환경설정 → 시스템',
+    hint: '업데이트와 정보에서 공개 저장소를 열 수 있습니다.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '먼저 환경설정을 여세요.',
   },
   'config-drive-tab': {
     id: 'config-drive-tab',
