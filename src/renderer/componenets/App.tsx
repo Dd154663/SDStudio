@@ -105,6 +105,7 @@ import BatchInsertDialog from './BatchInsertDialog';
 import ExportPresetManager from './ExportPresetManager';
 import DirectExportDialog from './DirectExportDialog';
 import { GuideButton, UserGuide } from './UserGuide';
+import { GuideSpotlight } from './GuideSpotlight';
 import {
   globalStoreNoticeView,
   subscribeGlobalStoreNotices,
@@ -1088,6 +1089,7 @@ export const App = observer(() => {
             테마 루트 안이라 다크·커스텀 토큰을 받는다. 파일 드롭 안내 중에는 숨긴다. */}
         <UndoRedoBar suppressed={!!dragOverlay} />
         {isMobile && appState.guideOpen && <UserGuide />}
+        <GuideSpotlight />
         <AlertWindow />
         <ConfirmWindow />
         <ExpiredProjectsDialog />

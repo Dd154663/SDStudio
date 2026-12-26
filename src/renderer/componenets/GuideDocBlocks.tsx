@@ -1,9 +1,11 @@
 // 문서형 가이드 공용 블록 렌더러 — 단일 출처(SPEC_GUIDE 「문서형 가이드 규격」).
 // UserGuide 외의 다른 가이드·안내 화면에서도 동일한 타이포그래피·간격·강조 규칙으로 문서를 렌더링한다.
 import { Fragment, ReactNode } from 'react';
-import { FaArrowRight, FaExclamationTriangle } from 'react-icons/fa';
+import { FaArrowRight, FaCrosshairs, FaExclamationTriangle } from 'react-icons/fa';
 import { GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
+import type { GuideTargetId } from '../models/guideInteractive';
 import type { GuideBlock } from '../models/userGuideContent';
+import { GuideDiagram, GuideFigure } from './GuideDiagrams';
 
 export interface GuideOutlineItem {
   id: string;
@@ -94,12 +96,14 @@ export function GuideDocBlocks({
   tabState = {},
   onSelectTab,
   onNavigate,
+  onLocate,
   topLevel = false,
 }: {
   blocks: readonly GuideBlock[];
   tabState?: Record<string, string>;
   onSelectTab?: (groupId: string, tabId: string) => void;
   onNavigate?: (pageId: string) => void;
+  onLocate?: (targetId: GuideTargetId) => void;
   topLevel?: boolean;
 }) {
   return (
@@ -129,6 +133,18 @@ export function GuideDocBlocks({
             );
           case 'callout':
             return <GuideCallout key={idx} tone={block.tone} title={block.title} text={block.text} />;
+          case 'diagram':
+            return <GuideDiagram key={idx} id={block.id} caption={block.caption} />;
+          case 'figure':
+            return (
+              <GuideFigure
+                key={idx}
+                src={block.src}
+                darkSrc={block.darkSrc}
+                alt={block.alt}
+                caption={block.caption}
+              />
+            );
           case 'steps':
             return (
               <ol key={idx} className={S.stepsList}>
@@ -142,6 +158,18 @@ export function GuideDocBlocks({
                       {step.body && <p>{renderGuideInline(step.body)}</p>}
                       {step.code && <code className={S.codeBlock}>{step.code}</code>}
                       {step.bullets && <GuideBullets items={step.bullets} />}
+                      {step.locate && onLocate && (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => onLocate(step.locate!.targetId)}
+                            className={S.locateButton}
+                          >
+                            <FaCrosshairs size={11} aria-hidden="true" />
+                            <span>{step.locate.label ?? '화면에서 위치 보기'}</span>
+                          </button>
+                        </div>
+                      )}
                       {step.note && (
                         <GuideCallout tone={step.note.tone} title={step.note.title} text={step.note.text} />
                       )}
@@ -206,6 +234,7 @@ export function GuideDocBlocks({
                     tabState={tabState}
                     onSelectTab={onSelectTab}
                     onNavigate={onNavigate}
+                    onLocate={onLocate}
                   />
                 </div>
               </div>

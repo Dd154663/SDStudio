@@ -292,6 +292,7 @@ export const EditorField = ({
   onFoldedChange,
   headerEnd,
   foldLocked,
+  guideTarget,
 }: {
   label: string;
   children: React.ReactNode;
@@ -315,6 +316,7 @@ export const EditorField = ({
   // 접힘 고정(2026-11-06 V5M 네거티브 칸) — true 면 접힌 채로 그리고 머리 줄 클릭으로 열리지 않는다(라벨 흐리게).
   // 기억된 접힘 상태(foldKey·제어형 값)는 건드리지 않으므로 false 로 돌아오면 원래 접힘 상태로 그린다.
   foldLocked?: boolean;
+  guideTarget?: string;
 }) => {
   const controlled = !!onFoldedChange;
   const [foldedState, setFolded] = useState(() =>
@@ -342,6 +344,7 @@ export const EditorField = ({
   return (
     <>
       <div
+        data-guide-target={guideTarget}
         className={
           'pt-2 md:pt-3 pb-1 gray-label flex items-center min-w-0' +
           (headerEnd ? ' flex-wrap gap-y-1' : '')
@@ -397,12 +400,17 @@ export const EditorField = ({
       {!folded &&
         (resizeKey ? (
           <ResizablePromptBody store={promptResize!} boxKey={resizeKey}>
-            <PromptAccessorySlotContext.Provider value={setAccessory}>
-              {children}
-            </PromptAccessorySlotContext.Provider>
+            <div className="contents" data-guide-complete-target={guideTarget}>
+              <PromptAccessorySlotContext.Provider value={setAccessory}>
+                {children}
+              </PromptAccessorySlotContext.Provider>
+            </div>
           </ResizablePromptBody>
         ) : (
-          <div className={full ? 'flex-1 min-h-0' : 'flex-none mt-3'}>
+          <div
+            className={full ? 'flex-1 min-h-0' : 'flex-none mt-3'}
+            data-guide-complete-target={guideTarget}
+          >
             <PromptAccessorySlotContext.Provider value={setAccessory}>
               {children}
             </PromptAccessorySlotContext.Provider>
@@ -2854,6 +2862,7 @@ const WFRInline = observer(({ element }: WFElementProps) => {
           label={input.label}
           foldLocked={v5mNegativeLocked}
           full={input.flex === 'flex-1'}
+          guideTarget={input.field === 'frontPrompt' ? 'preset-upper-prompt' : undefined}
           // 문법 안내는 첫 프롬프트(상위)에만 1회 — 문법은 전 프롬프트 공통
           help={input.field === 'frontPrompt' ? <PromptSyntaxHelpButton mobile={isMobile} /> : undefined}
           // 접기 (2026-07-18): 필드명 키로 워크플로우 공용 영속, 기본 펼침.

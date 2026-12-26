@@ -33,6 +33,7 @@ import { observer } from 'mobx-react-lite';
 import { reaction, runInAction } from 'mobx';
 import { FloatView } from './FloatView';
 import { SceneModeHeaderPortal } from './SceneModeHeader';
+import { guideInteractiveState } from '../models/guideInteractive';
 import {
   planCloseEditor,
   planShowImages,
@@ -545,6 +546,7 @@ interface SceneCellProps {
   // anchor = 씬 카드 사각형 (모달을 카드 위에 띄우는 인라인 느낌용)
   onQuickPrompt?: (scene: GenericScene, anchor?: DOMRect) => void;
   onReview?: (scene: GenericScene) => void;
+  guideFirstCard?: boolean;
 }
 
 export const SceneCell = observer(
@@ -566,6 +568,7 @@ export const SceneCell = observer(
     isFocused,
     onQuickPrompt,
     onReview,
+    guideFirstCard,
   }: SceneCellProps) => {
     const { show, hideAll } = useContextMenu({
       id: ContextMenuType.Scene,
@@ -942,6 +945,7 @@ export const SceneCell = observer(
         <>
           <Tooltip content="예약 추가">
             <button
+              data-guide-target={guideFirstCard ? 'scene-card-queue-add' : undefined}
               className={`${btnClass} ${green}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -964,6 +968,7 @@ export const SceneCell = observer(
           </Tooltip>
           <Tooltip content="씬 편집">
             <button
+              data-guide-target={guideFirstCard ? 'scene-card-edit' : undefined}
               className={`${btnClass} ${orange}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -1107,6 +1112,7 @@ export const SceneCell = observer(
             </span>
           )}
           <div
+            data-guide-target={guideFirstCard ? 'scene-card-body' : undefined}
             className="-z-10 clickable bg-[var(--c-surface-2)]"
             onClick={onClickCard}
           >
@@ -1205,6 +1211,7 @@ export const SceneCell = observer(
           </span>
         )}
         <div
+          data-guide-target={guideFirstCard ? 'scene-card-body' : undefined}
           className="clickable bg-[var(--c-surface-2)]"
           onClick={onClickCard}
         >
@@ -1260,9 +1267,21 @@ export const SceneCell = observer(
             </div>
           </div>
         </div>
-        {/* PC 전용: 호버 시 버튼 */}
+        {/* PC 전용: 호버 시 버튼 (위치 보기에서 씬 편집·예약 추가를 강조할 때는 강제 노출) */}
         {!isMobile && (
-          <div className="absolute bottom-0 left-0 right-0 flex justify-center items-center gap-1.5 z-20 py-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+          <div
+            data-guide-reveal={
+              guideFirstCard && guideInteractiveState.shouldRevealSceneCardActions
+                ? ''
+                : undefined
+            }
+            className={
+              'absolute bottom-0 left-0 right-0 flex justify-center items-center gap-1.5 z-20 py-2 transition-opacity duration-200 ' +
+              (guideFirstCard && guideInteractiveState.shouldRevealSceneCardActions
+                ? 'opacity-100'
+                : 'opacity-0 group-hover:opacity-100')
+            }
+          >
             {renderButtons(true)}
           </div>
         )}
@@ -2968,7 +2987,11 @@ const QueueControl = observer(
     const toolbarButtons: Record<string, ReactNode> = {
       'add-scene': (
         <Tooltip content="씬 추가">
-          <button className={`round-button${iconMode ? ' icon-only' : ''} back-sky`} onClick={addScene}>
+          <button
+            data-guide-target="add-scene"
+            className={`round-button${iconMode ? ' icon-only' : ''} back-sky`}
+            onClick={addScene}
+          >
             {iconMode ? <ActionIcon id="add-scene" size={18} /> : '씬 추가'}
           </button>
         </Tooltip>
@@ -3726,6 +3749,7 @@ const QueueControl = observer(
                       void toggleSceneBookmarkRecorded(curSession, scene)}
                     disableHover={!!(editingScene || displayScene)}
                     isFocused={focusedSceneIndex === sceneIdx}
+                    guideFirstCard={sceneIdx === 0}
                   />
                 ))}
                 {/* 그리드 끝의 점선 「새 씬」 카드(2026-09-21, PC·모바일 공통) — 툴바 [씬 추가]와 같은 addScene.
@@ -3736,6 +3760,7 @@ const QueueControl = observer(
                     <button
                       type="button"
                       data-add-scene-card=""
+                      data-guide-target="add-scene"
                       className={`add-slot ${isMobile ? 'm-[5px]' : appState.classicSceneCard ? 'm-[10.5px]' : 'm-[8.5px]'} ${
                         appState.classicSceneCard ? 'rounded-none ' : ''
                       }flex flex-col items-center justify-center gap-1.5 cursor-pointer select-none`}

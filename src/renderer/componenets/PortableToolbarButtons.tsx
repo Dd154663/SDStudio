@@ -54,9 +54,11 @@ const iconButton = (
   icon: ReactNode,
   onClick: () => void,
   label?: ProjectLabel,
+  guideTarget?: string,
 ): ReactNode => (
   <Tooltip content={tooltip}>
     <button
+      data-guide-target={guideTarget}
       className={
         variant === 'project'
           ? 'icon-button touch-hit relative mx-1' + (label?.shown ? LABELED_BUTTON_CLASS : '')
@@ -241,6 +243,7 @@ export function portableToolbarButtons(
       variant === 'project' ? (
         <Tooltip content="신규 프로젝트">
           <button
+            data-guide-target="new-project"
             className={`icon-button touch-hit relative mx-1${lab('add-session')?.shown ? LABELED_BUTTON_CLASS : ''}`}
             aria-label="신규 프로젝트"
             onClick={() => appState.addSession()}
@@ -255,6 +258,8 @@ export function portableToolbarButtons(
           '신규 프로젝트',
           <ActionIcon id="add-session" size={18} />,
           () => appState.addSession(),
+          undefined,
+          'new-project',
         )
       ),
     // SessionSelect 로컬 맵에서 이관 — 홈(project)은 원본대로 icon-button 무배경.
@@ -357,6 +362,7 @@ export function portableToolbarButtons(
       variant === 'project' ? (
         <Tooltip content="프로젝트 불러오기">
           <button
+            data-guide-target="import-project"
             className={`icon-button touch-hit relative mx-1${lab('backup-import')?.shown ? LABELED_BUTTON_CLASS : ''}`}
             aria-label="프로젝트 불러오기"
             onClick={() => {
@@ -373,6 +379,8 @@ export function portableToolbarButtons(
           '프로젝트 불러오기',
           <ActionIcon id="backup-import" size={18} />,
           () => appState.projectImportMenu(),
+          undefined,
+          'import-project',
         )
       ),
     'backup-export':

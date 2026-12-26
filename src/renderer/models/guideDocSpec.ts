@@ -10,6 +10,12 @@
 //
 // 순수 모듈(React·서비스 import 없음).
 
+export type GuideDiagramId =
+  | 'prompt-layers'
+  | 'scene-card-anatomy'
+  | 'run-buttons-map'
+  | 'result-flow';
+
 export const GUIDE_DOC_METRICS = {
   /** 본문 최대 폭(px, 46rem) */
   contentMaxWidthPx: 736,
@@ -80,6 +86,12 @@ export const GUIDE_DOC_STYLE = {
   tableRow: 'border-b line-color last:border-b-0',
   tableCell: 'px-4 py-3 align-top leading-6',
   tableFirstCell: 'font-medium text-default whitespace-nowrap',
+
+  // ── 이미지형 안내(도식·캡처) 및 위치 보기 버튼 ──
+  visualWrap: 'rounded-xl border line-color bg-[var(--c-zone)]/40 p-4 space-y-3',
+  visualCaption: 'text-[12.5px] leading-5 text-muted text-center',
+  locateButton:
+    'btn-neutral inline-flex items-center gap-1.5 rounded-full border line-color px-3 py-1 text-[12.5px] font-medium text-link hover:border-[var(--c-link)] transition-colors',
 
   // ── 분기 탭 ──
   tabList: 'flex flex-wrap gap-5 border-b line-color',

@@ -561,6 +561,7 @@ const SessionSelect = observer(({ variant = 'bar', side = 'left', mobileLead }: 
             <ToolbarMenuDropTarget group="project" area="project">
               <Tooltip content="더보기">
                 <button
+                  data-project-toolbar-more=""
                   className={`icon-button touch-hit relative mx-1${toolbarLayout.menu.length === 0 ? ' opacity-40' : ''}`}
                   onClick={() => {
                     if (toolbarLayout.menu.length > 0)
@@ -829,6 +830,7 @@ const SessionSelect = observer(({ variant = 'bar', side = 'left', mobileLead }: 
           <ToolbarMenuDropTarget group="project" area="project">
             <Tooltip content="더보기">
               <button
+                data-project-toolbar-more=""
                 className={`icon-button touch-hit relative mx-1${toolbarLayout.menu.length === 0 ? ' opacity-40' : ''}`}
                 onClick={() => {
                   if (toolbarLayout.menu.length > 0)

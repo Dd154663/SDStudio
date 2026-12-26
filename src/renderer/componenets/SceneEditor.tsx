@@ -389,10 +389,16 @@ export const BigPromptEditor = observer(
             data-scene-prompt-column={keyboardCompact ? 'compact' : undefined}
           >
             <div className="h-full flex flex-col p-2 gap-2 overflow-hidden">
-              <div className="flex-none font-bold text-sub">
+              <div
+                data-guide-target="scene-editor-middle-prompt"
+                className="flex-none font-bold text-sub"
+              >
                 중간 프롬프트 (이 씬에만 적용됨)
               </div>
-              <div className="flex-[2] min-h-0 overflow-hidden">
+              <div
+                className="flex-[2] min-h-0 overflow-hidden"
+                data-guide-complete-target="scene-editor-middle-prompt"
+              >
                 <PromptEditTextArea
                   disabled={editDisabled}
                   onChange={setMiddlePrompt}

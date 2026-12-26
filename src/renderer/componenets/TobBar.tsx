@@ -166,6 +166,7 @@ const TobBar = observer(() => {
       <button
         className="icon-button flex-none"
         aria-label="환경설정"
+        data-guide-target="settings-button"
         onClick={() => {
           setSettings(true);
         }}
@@ -261,6 +262,7 @@ const TobBar = observer(() => {
         <button
           className="btn account-status-control back-sky text-sm"
           aria-label="환경설정"
+          data-guide-target="settings-button"
           onClick={() => {
             setSettings(true);
           }}
@@ -277,6 +279,7 @@ const TobBar = observer(() => {
           <div className="flex items-center gap-1">
             <button
               className="round-button back-sky text-sm px-3 py-1 min-w-0 min-h-0"
+              data-guide-target="settings-button"
               onClick={() => {
                 setSettings(true);
               }}

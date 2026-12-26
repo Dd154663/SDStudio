@@ -1942,12 +1942,20 @@ const ResultDetailView = observer(
                 {isImageBm ? '북마크 해제' : '북마크'}
               </button>
               {!isMobile ? (
-                <button className="round-button back-green" onClick={actSaveImage}>
+                <button
+                  data-guide-target="result-download-button"
+                  className="round-button back-green"
+                  onClick={actSaveImage}
+                >
                   <FaDownload className="mr-1" />
                   다운로드
                 </button>
               ) : (
-                <button className="round-button back-green" onClick={actDownloadFile}>
+                <button
+                  data-guide-target="result-download-button"
+                  className="round-button back-green"
+                  onClick={actDownloadFile}
+                >
                   <FaDownload className="mr-1" />
                   파일 다운로드
                 </button>

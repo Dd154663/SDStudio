@@ -3,6 +3,9 @@
 // specGuard 용어 사전(불러오기·복사·적용·내보내기) 준수, 번역투 대시(—) 금지.
 // 인라인 표기: **텍스트** 는 UI 버튼·라벨·핵심 강조(네모 칩 미사용), `텍스트` 는 실제 입력 태그·값.
 
+import type { GuideDiagramId } from './guideDocSpec';
+import type { GuideTargetId } from './guideInteractive';
+
 export type GuideBlock =
   | { type: 'heading'; text: string }
   | { type: 'paragraph'; text: string }
@@ -11,6 +14,8 @@ export type GuideBlock =
   | { type: 'code'; label?: string; text: string }
   | { type: 'callout'; tone: 'info' | 'warn'; title?: string; text: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'diagram'; id: GuideDiagramId; caption?: string }
+  | { type: 'figure'; src: string; darkSrc?: string; alt: string; caption?: string }
   | { type: 'tabs'; groupId: string; items: { id: string; label: string; blocks: GuideBlock[] }[] }
   | { type: 'links'; title?: string; items: { pageId: string; label: string; note?: string }[] };
 
@@ -19,6 +24,7 @@ export interface GuideStep {
   body?: string;
   bullets?: string[];
   code?: string;
+  locate?: { targetId: GuideTargetId; label?: string };
   note?: { tone: 'info' | 'warn'; title?: string; text: string };
 }
 
@@ -80,6 +86,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
               {
                 title: '로그인 탭 열기',
                 body: '상단 바에서 **환경설정**을 열고 **로그인** 탭으로 이동하세요.',
+                locate: { targetId: 'config-login-tab', label: '환경설정 · 로그인 위치 보기' },
               },
               {
                 title: '연결 상태 확인',
@@ -115,11 +122,13 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
                       {
                         title: '새 프로젝트 만들기',
                         body: '프로젝트 도구에서 **신규 프로젝트**(또는 **새 프로젝트**)를 누르고 이름을 입력하세요. 템플릿 선택 창이 뜨면 **빈 프로젝트**를 고르세요.',
+                        locate: { targetId: 'new-project', label: '신규 프로젝트 위치 보기' },
                       },
                       {
                         title: '공통 프롬프트 입력',
                         body: '**이미지생성** 탭의 **상위 프롬프트**에 여러 씬에서 공통으로 쓸 외형·화풍 태그를 적으세요.',
                         code: '1girl, solo, short hair, black hair, blue eyes, yellow hoodie, upper body, simple background',
+                        locate: { targetId: 'preset-upper-prompt', label: '상위 프롬프트 위치 보기' },
                         bullets: [
                           '표정이나 동작처럼 장면마다 달라질 태그는 다음 절에서 각 씬에 따로 적습니다.',
                           '모바일에서는 하단 프롬프트 시트를 펼쳐 입력하세요. 처음에는 하위·추가·네거티브 칸을 비워 두어도 됩니다.',
@@ -164,6 +173,16 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
                     items: [
                       '불러온 뒤 **이미지생성** 탭에서 선택된 사전 세팅의 **상위·하위 프롬프트**를 확인하세요.',
                       '캐릭터 외형이 이미 들어 있다면 그대로 두고, 그림체 태그만 있다면 필요한 외형 태그를 상위에 덧붙이세요.',
+                    ],
+                  },
+                  {
+                    type: 'steps',
+                    items: [
+                      {
+                        title: '불러오기 도구 위치 확인',
+                        body: '프로젝트 도구에서 **프로젝트 불러오기** 버튼을 눌러 파일 형식에 맞는 항목을 고르세요.',
+                        locate: { targetId: 'import-project', label: '프로젝트 불러오기 위치 보기' },
+                      },
                     ],
                   },
                   {
@@ -213,16 +232,23 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         ready: true,
         blocks: [
           {
+            type: 'diagram',
+            id: 'scene-card-anatomy',
+            caption: '씬 카드의 네 가지 조작 영역 구분 (PC는 카드에 마우스를 올리면 하단 버튼 줄이 나타납니다)',
+          },
+          {
             type: 'steps',
             items: [
               {
                 title: '씬 만들기',
                 body: '**이미지생성** 탭에서 점선 **새 씬** 카드 또는 **씬 추가**를 눌러 새 씬을 만드세요. 기존 씬을 그대로 써도 됩니다.',
+                locate: { targetId: 'add-scene', label: '씬 추가 위치 보기' },
               },
               {
                 title: '씬 전용 프롬프트 입력',
                 body: '대상 씬 카드의 **씬 편집**을 열고 **중간 프롬프트 (이 씬에만 적용됨)** 칸에 표정·동작 태그를 적은 뒤 창을 닫으세요.',
                 code: 'looking at viewer, smile, v sign',
+                locate: { targetId: 'scene-card-edit', label: '씬 편집 버튼 위치 보기' },
                 bullets: [
                   '편집 창 안의 **▶** 버튼은 아직 누르지 마세요.',
                   '카드 본문은 결과 이미지 목록을 열고, 카드 위쪽 연필 아이콘은 중간 프롬프트 퀵 수정 창을 엽니다.',
@@ -231,6 +257,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
               },
               {
                 title: '한 장만 예약 등록',
+                locate: { targetId: 'scene-card-queue-add', label: '예약 추가 버튼 위치 보기' },
                 bullets: [
                   '하단에 기존 예약이나 실행 중인 작업이 없는지 확인하세요.',
                   '하단 **생성 개수**를 `1`로 맞춘 뒤 대상 카드의 **예약 추가**를 한 번 누르세요.',
@@ -243,6 +270,11 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
                 },
               },
             ],
+          },
+          {
+            type: 'diagram',
+            id: 'prompt-layers',
+            caption: '프롬프트 조립 순서와 적용 범위',
           },
           {
             type: 'callout',
@@ -266,6 +298,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
               {
                 title: '해상도와 비용 확인 후 시작',
                 body: '대상 씬의 해상도와 예상 비용을 확인한 뒤 하단의 **생성 시작**(모바일에서는 **생성**)을 누르세요.',
+                locate: { targetId: 'gen-start-button', label: '생성 시작 버튼 위치 보기' },
               },
               {
                 title: 'Anlas 확인 및 완료 대기',
@@ -278,6 +311,11 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
             ],
           },
           { type: 'heading', text: '2. 화면별 생성·중지 버튼 차이' },
+          {
+            type: 'diagram',
+            id: 'run-buttons-map',
+            caption: '화면 위치별 생성 대상과 중지 시 예약 유지 범위 비교',
+          },
           {
             type: 'paragraph',
             text: '버튼 위치에 따라 생성되는 대상과 중지 시 유지되는 예약 범위가 다릅니다.',
@@ -325,11 +363,17 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         blocks: [
           { type: 'heading', text: '1. 생성된 이미지 열기' },
           {
+            type: 'diagram',
+            id: 'result-flow',
+            caption: '생성 결과를 다시 열어 선별·저장하는 기본 흐름',
+          },
+          {
             type: 'steps',
             items: [
               {
                 title: '씬 결과 목록 열기',
                 body: '**이미지생성** 탭에서 생성을 마친 씬의 **카드 본문**을 눌러 이미지 목록을 여세요.',
+                locate: { targetId: 'scene-card-body', label: '씬 카드 본문 위치 보기' },
                 bullets: [
                   '눌렀을 때 선택 표시만 바뀐다면 선택 모드가 켜져 있으므로 먼저 해제하세요.',
                   '카드 형태가 보이지 않으면 **보기 방식**에서 씬 카드로 전환하세요.',
@@ -367,6 +411,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
               {
                 title: '다운로드 실행',
                 body: '저장할 이미지를 크게 연 상태에서 **다운로드**를 누르세요. 저장이 끝나면 파일 탐색기나 갤러리에서 정상적으로 열리는지 확인하세요.',
+                locate: { targetId: 'result-download-button', label: '다운로드 위치 보기' },
               },
             ],
           },
@@ -593,6 +638,10 @@ function extractBlockText(blocks: readonly GuideBlock[]): string {
       case 'table':
         out.push(...b.headers);
         for (const row of b.rows) out.push(...row);
+        break;
+      case 'diagram':
+      case 'figure':
+        if (b.caption) out.push(b.caption);
         break;
       case 'tabs':
         for (const tab of b.items) {

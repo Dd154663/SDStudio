@@ -2562,6 +2562,56 @@ details[open] > summary::before {
   outline-offset: 1px;
 }
 
+/* 사용 설명서 위치 보기(GuideSpotlight) 파형 강조 — 바깥에서 버튼으로 모아지는 수렴 파형 + 바깥으로 퍼지는 파장.
+   파일 맨 끝 「움직임 줄이기」 블록 앞에 두어 prefers-reduced-motion 에서 자동 정지된다. */
+@keyframes guide-beacon-in {
+  0% {
+    inset: -72px;
+    border-radius: 26px;
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.72;
+  }
+  85% {
+    inset: -2px;
+    border-radius: 10px;
+    opacity: 0.55;
+  }
+  100% {
+    inset: 0px;
+    border-radius: 8px;
+    opacity: 0;
+  }
+}
+
+@keyframes guide-beacon-out {
+  0% {
+    inset: 0px;
+    border-radius: 8px;
+    opacity: 0.85;
+  }
+  100% {
+    inset: -40px;
+    border-radius: 20px;
+    opacity: 0;
+  }
+}
+
+.guide-beacon-in {
+  position: absolute;
+  border: 2px solid var(--c-link);
+  pointer-events: none;
+  animation: guide-beacon-in 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.guide-beacon-out {
+  position: absolute;
+  border: 2px solid var(--c-link);
+  pointer-events: none;
+  animation: guide-beacon-out 1.9s cubic-bezier(0.16, 1, 0.3, 1) 0.45s infinite;
+}
+
 /* ── 움직임 줄이기 — 앱 전체 한 곳(R3, 조사 §5-2). OS 설정(prefers-reduced-motion)을 따르고 앱 안 스위치는 두지 않는다. ──
    none 이 아니라 1ms: react-contexify 는 animationend 를 받아야 메뉴를 숨기고, 모바일 프롬프트 시트·되돌리기 바는
    transitionend 를 기다린다. 반복 횟수 1 = 툴바 편집 흔들림(.toolbar-wiggle) 같은 무한 반복도 사실상 멈춘다.

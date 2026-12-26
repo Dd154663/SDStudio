@@ -4,6 +4,7 @@ import { isMobile } from '../models';
 import { appState } from '../models/AppService';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_METRICS, GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
+import { guideInteractiveState, GuideTargetId } from '../models/guideInteractive';
 import { filterGuidePages, findGuidePageIndex, GUIDE_CHAPTERS, GUIDE_PAGES } from '../models/userGuideContent';
 import { extractGuideOutline, GuideDocBlocks, renderGuideInline } from './GuideDocBlocks';
 import { ListSearchBar } from './ListSearchBar';
@@ -41,8 +42,31 @@ export function UserGuide() {
   const [activeOutlineId, setActiveOutlineId] = useState<string>(() => outline[0]?.id ?? '');
   const article = useRef<HTMLElement>(null);
   const index = useRef<HTMLElement>(null);
+  const pendingScrollTop = useRef<number | null>(null);
   const search = query.trim();
   const matches = filterGuidePages(query);
+
+  // 위치 보기에서 복귀했을 때 원래 읽던 절과 스크롤 위치를 복원한다.
+  useLayoutEffect(() => {
+    const snap = guideInteractiveState.consumeReturnSnapshot();
+    if (!snap) return;
+    const idx = findGuidePageIndex(snap.pageId);
+    if (idx >= 0) {
+      pendingScrollTop.current = snap.scrollTop;
+      lastPageIndex = idx;
+      lastExpandedPart = GUIDE_PAGES[idx].part;
+      setPage(idx);
+      setExpanded(GUIDE_PAGES[idx].part);
+    }
+  }, []);
+
+  const handleLocate = (targetId: GuideTargetId) => {
+    guideInteractiveState.startLocate(targetId, {
+      pageId: current.id,
+      scrollTop: article.current?.scrollTop ?? 0,
+    });
+    appState.guideOpen = false;
+  };
 
   const close = () => {
     appState.guideOpen = false;
@@ -67,7 +91,14 @@ export function UserGuide() {
   }, []);
 
   useLayoutEffect(() => {
-    if (article.current) article.current.scrollTop = 0;
+    if (article.current) {
+      if (pendingScrollTop.current !== null) {
+        article.current.scrollTop = pendingScrollTop.current;
+        pendingScrollTop.current = null;
+      } else {
+        article.current.scrollTop = 0;
+      }
+    }
     setActiveOutlineId(outline[0]?.id ?? '');
     index.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }, [page, outline]);
@@ -265,6 +296,7 @@ export function UserGuide() {
                 tabState={tabState}
                 onSelectTab={selectTab}
                 onNavigate={navigateById}
+                onLocate={handleLocate}
                 topLevel
               />
             </div>

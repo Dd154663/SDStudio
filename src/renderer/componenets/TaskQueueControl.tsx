@@ -403,6 +403,7 @@ const TaskQueueControl = observer(({}) => {
         <span className="sr-only md:not-sr-only whitespace-nowrap text-default md:text-sm">개수:</span>
         <input
           aria-label="생성 개수"
+          data-guide-target="gen-count-input"
           min={SAMPLE_COUNT_MIN}
           max={SAMPLE_COUNT_MAX}
           className={'ml-1 md:ml-2 p-1 w-10 md:w-16 md:h-8 text-center gray-input'}
@@ -467,6 +468,7 @@ const TaskQueueControl = observer(({}) => {
         <button
           className={v2 ? 'round-button back-green flex-none !h-10 min-w-[96px] px-4 gap-2 !rounded-xl font-bold text-[15px]' : `round-button back-green px-2 h-8 lg:px-6`}
           aria-label="생성 시작"
+          data-guide-target="gen-start-button"
           onClick={() => {
             (async () => {
               // 예약이 없으면 조용히 끝나던 것을 안내로(2026-11-22 — 자동 예약은 하지 않는다: Anlas 가 나가는 동작)
