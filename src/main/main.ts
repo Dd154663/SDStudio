@@ -80,6 +80,7 @@ import { DRIVE_AUTH_CHANNEL } from '../shared/googleDriveAuth';
 import { DRIVE_FILE_CHANNEL, isDriveWebUrl } from '../shared/googleDrive';
 import { uiZoomFactorOf } from '../shared/uiZoom';
 import {
+  INSTALL_DIR_TEXT,
   INSTALL_DIR_UNVERIFIED,
   SaveLocationInsideInstall,
 } from '../shared/installDir';
@@ -537,6 +538,7 @@ ipcMain.handle(
       const code = await installDirProblem(absPath, INSTALL_DIR);
       if (code) return { ok: false, code };
     }
+    if (options?.installDirOnly) return { ok: true };
     const r = await probeSaveLocation(absPath, {
       dataSubdirs: options?.dataSubdirs === true,
     });
@@ -685,7 +687,6 @@ async function moveExportToDownloads(
 
   const stat = await fs.stat(source);
   const downloads = app.getPath('downloads');
-  await fs.mkdir(downloads, { recursive: true });
   const parsed = path.parse(path.basename(source));
   const outputStem = stat.isDirectory() ? parsed.base : parsed.name;
   const outputExt = stat.isDirectory() ? '' : parsed.ext;
@@ -704,6 +705,13 @@ async function moveExportToDownloads(
     }
   }
 
+  // 동기화 실패 시의 대체 위치도 확인한다. 다운로드 폴더 아래 설치된 휴대용 앱과
+  // 나란히 파일을 저장하는 경우는 허용하되, 앱 안에 들어가는 파일은 옮기지 않는다.
+  if (INSTALL_DIR) {
+    const problem = await installDirProblem(destination, INSTALL_DIR);
+    if (problem) throw new Error(INSTALL_DIR_TEXT.downloadRejected(problem));
+  }
+  await fs.mkdir(downloads, { recursive: true });
   try {
     await fs.rename(source, destination);
   } catch (e: any) {

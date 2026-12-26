@@ -21,6 +21,7 @@ import {
 import { reaction } from 'mobx';
 import { appState } from './AppService';
 import { persistService } from './PersistenceService';
+import { getSyncFolder } from './driveSync';
 import { runMobilePermissionOnboarding } from './mobilePermissions';
 import { waitForStorageAccess } from './storagePermissionGate';
 import { migrationService } from './MigrationService';
@@ -397,6 +398,8 @@ export async function bootstrapApp(): Promise<void> {
   }
 
   // 4) ready 이후 비차단 백그라운드 작업 — UI 표시를 막지 않는다
+  // 끊긴 네트워크 폴더도 있으므로 기존 동기화 위치 확인을 기다리지 않는다.
+  if (taskQueueService.isGenerationHost) void getSyncFolder({ warnIfBlocked: true });
   // 자동 저장 루프 (반환하지 않음)
   sessionService.runLoop().catch((e) => {
     console.error('자동 저장 루프 중단(치명적 — 저장 미가동 위험):', e);

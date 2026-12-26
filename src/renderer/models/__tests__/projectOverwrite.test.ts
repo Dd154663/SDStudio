@@ -5,6 +5,7 @@
  */
 const backend = {
   getConfig: jest.fn(),
+  checkWritable: jest.fn(),
   copyFileToAbsolute: jest.fn(),
   deleteFile: jest.fn(),
   existFileAbsolute: jest.fn(),
@@ -36,6 +37,7 @@ const DATE = new Date('2026-09-28T01:02:03.456Z');
 
 beforeEach(() => {
   jest.resetAllMocks();
+  backend.checkWritable.mockResolvedValue({ ok: true });
   platform.supportsTargetFolder = true;
 });
 afterEach(() => {
@@ -348,6 +350,15 @@ describe('runProjectOverwrite', () => {
 });
 
 describe('saveExportSilently (대화상자 없는 임시 백업 저장)', () => {
+  it('동기화 위치 확인과 대체 저장이 모두 실패하면 원본을 유지하고 교체를 중단한다', async () => {
+    backend.getConfig.mockResolvedValue({ syncFolder: 'D:/Drive' });
+    backend.checkWritable.mockRejectedValue(new Error('offline'));
+    backend.saveExportToDownloads.mockRejectedValue(new Error('blocked'));
+    await expect(saveExportSilently('exports/x.tar')).rejects.toThrow('blocked');
+    expect(backend.copyFileToAbsolute).not.toHaveBeenCalled();
+    expect(backend.deleteFile).not.toHaveBeenCalled();
+  });
+
   it('드라이브 폴더가 있으면 그 폴더(같은 이름은 (1) 접미) + 존재 확인', async () => {
     backend.getConfig.mockResolvedValue({ syncFolder: 'D:\\Drive\\' });
     // x.tar=있음, x (1).tar=없음 → x (1).tar 로 저장 → 저장 후 확인=있음

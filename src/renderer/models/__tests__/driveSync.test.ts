@@ -8,6 +8,7 @@
  */
 const backend = {
   getConfig: jest.fn(),
+  checkWritable: jest.fn(),
   publishExport: jest.fn(),
   copyFileToAbsolute: jest.fn(),
   deleteFile: jest.fn(),
@@ -35,6 +36,7 @@ jest.mock('../platform', () => ({ platform }));
 import {
   collisionName,
   deliverExport,
+  getSyncFolder,
   joinAbsolute,
   resolveExportDestinations,
   syncFileName,
@@ -127,6 +129,7 @@ describe('deliverExport', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     platform.supportsTargetFolder = true;
+    backend.checkWritable.mockResolvedValue({ ok: true });
     backend.publishExport.mockResolvedValue(undefined);
     backend.deleteFile.mockResolvedValue(undefined);
     backend.openPath.mockResolvedValue(undefined);
@@ -160,6 +163,21 @@ describe('deliverExport', () => {
     expect(backend.copyFileToAbsolute).toHaveBeenCalledWith('exports/x.tar', 'D:\\Drive/x (1).tar');
     expect(backend.deleteFile).toHaveBeenCalledWith('exports/x.tar');
     expect(backend.publishExport).not.toHaveBeenCalled();
+  });
+
+  it('부팅 때 위험한 동기화 위치를 알리고 선택 도중 경로가 바뀌면 복사하지 않는다', async () => {
+    backend.getConfig.mockResolvedValue({ syncFolder: '/drive' });
+    const blocked = { ok: false, code: 'inside-install-dir' };
+    backend.checkWritable.mockResolvedValueOnce(blocked);
+    expect(await getSyncFolder({ warnIfBlocked: true })).toBeUndefined();
+    expect(appState.pushDialog).toHaveBeenCalled();
+    appState.pushDialogAsync.mockImplementationOnce(async () => {
+      backend.checkWritable.mockResolvedValue(blocked);
+      return 'drive';
+    });
+    expect(await deliverExport('exports/x.tar', 'project')).toBe('downloads');
+    expect(backend.copyFileToAbsolute).not.toHaveBeenCalled();
+    expect(backend.publishExport).toHaveBeenCalledWith('exports/x.tar');
   });
 
   it('드라이브 복사 실패만 다운로드 폴더로 전환', async () => {

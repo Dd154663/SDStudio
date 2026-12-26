@@ -15,6 +15,8 @@ export const SAVE_LOCATION_PROBE_LIMIT = 200;
 // 동기화 폴더 선택은 루트만).
 export interface CheckWritableOptions {
   dataSubdirs?: boolean;
+  // 기존 동기화 위치 조회용. 폴더 생성이나 시험 파일 쓰기 없이 설치 경로만 비교한다.
+  installDirOnly?: boolean;
 }
 
 // check-writable 결과. failedPath = 쓰기에 실패한 하위 폴더(고른 폴더 자신이 실패하면 비움).

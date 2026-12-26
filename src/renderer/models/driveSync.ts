@@ -33,6 +33,7 @@ import { backend } from '.';
 import { appState } from './AppService';
 import { platform } from './platform';
 import { transferExportArchive } from './exportArchiveTransfer';
+import { INSTALL_DIR_TEXT, INSTALL_DIR_UNVERIFIED } from '../../shared/installDir';
 import { sanitizeFilenamePart } from './exportPresetUtils';
 import { formatBytes } from './googleDrive';
 import {
@@ -206,15 +207,47 @@ export function resolveExportDestinations(opts: {
   return ['downloads'];
 }
 
-// 현재 설정의 드라이브 동기화 폴더(PC 전용). 모바일·미설정·읽기 실패는 undefined.
-export async function getSyncFolder(): Promise<string | undefined> {
+async function syncFolderProblem(folder: string): Promise<string | undefined> {
+  try {
+    const check = await backend.checkWritable(folder, { installDirOnly: true });
+    return check.ok ? undefined : check.code ?? INSTALL_DIR_UNVERIFIED;
+  } catch {
+    return INSTALL_DIR_UNVERIFIED;
+  }
+}
+
+// 기존 설정은 보존한다. 사용할 수 없는 경로는 저장·불러오기 후보에서만 뺀다.
+export async function getSyncFolder(options?: { warnIfBlocked: boolean }): Promise<string | undefined> {
   if (!platform.supportsTargetFolder) return undefined;
+  let folder: string | undefined;
   try {
     const config = await backend.getConfig();
-    return normalizeSyncFolder(config.syncFolder);
+    folder = normalizeSyncFolder(config.syncFolder);
   } catch (e) {
     return undefined;
   }
+  if (!folder) return undefined;
+  const problem = await syncFolderProblem(folder);
+  if (!problem) return folder;
+  if (options?.warnIfBlocked) {
+    appState.pushDialog({ type: 'yes-only', text: INSTALL_DIR_TEXT.syncWarning(folder, problem) });
+  }
+  return undefined;
+}
+
+async function saveToSyncFolder(exportsPath: string, folder: string) {
+  const baseName = exportsPath.replace(/\\/g, '/').split('/').pop()!;
+  const finalName = await withCollisionSuffix(baseName, (candidate) =>
+    backend.existFileAbsolute(joinAbsolute(folder, candidate)),
+  );
+  // 목적지 선택 창이 열린 사이 연결 폴더의 대상이 바뀌었을 수도 있다.
+  const problem = await syncFolderProblem(folder);
+  if (problem) throw new Error(problem === INSTALL_DIR_UNVERIFIED
+    ? INSTALL_DIR_TEXT.unverified
+    : INSTALL_DIR_TEXT.syncFolderRejected);
+  const dest = joinAbsolute(folder, finalName);
+  const { cleanupFailed } = await transferExportArchive(backend, exportsPath, dest);
+  return { finalName, dest, cleanupFailed };
 }
 
 // Google 드라이브에 연결돼 있는지(네트워크 조회 없음, PC·Android 공통). 미지원(Play 서비스 없는
@@ -247,10 +280,9 @@ export interface ExportTarget {
 }
 
 export async function resolveExportTarget(kind: DriveExportKind): Promise<ExportTarget> {
-  const [syncFolder, driveConnected] = await Promise.all([
-    getSyncFolder(),
-    isGoogleDriveConnected(),
-  ]);
+  // Google 드라이브를 쓰면 숨긴 로컬 폴더의 연결을 기다릴 필요가 없다.
+  const driveConnected = await isGoogleDriveConnected();
+  const syncFolder = driveConnected ? undefined : await getSyncFolder();
   const base = {
     syncFolder,
     supportsTargetFolder: platform.supportsTargetFolder,
@@ -323,18 +355,11 @@ export async function deliverExport(
     return 'downloads';
   }
 
-  const baseName = exportsPath.replace(/\\/g, '/').split('/').pop()!;
   let finalName: string;
   try {
-    finalName = await withCollisionSuffix(baseName, (candidate) =>
-      backend.existFileAbsolute(joinAbsolute(syncFolder, candidate)),
-    );
-    const { cleanupFailed } = await transferExportArchive(
-      backend,
-      exportsPath,
-      joinAbsolute(syncFolder, finalName),
-    );
-    if (cleanupFailed) appState.pushMessage(DRIVE_SYNC_TEXT.driveCleanupFailed);
+    const saved = await saveToSyncFolder(exportsPath, syncFolder);
+    finalName = saved.finalName;
+    if (saved.cleanupFailed) appState.pushMessage(DRIVE_SYNC_TEXT.driveCleanupFailed);
   } catch (e: any) {
     // 복사 실패만 다운로드 폴더로 전환한다(정리·폴더 열기 실패로 재내보내기하지 않음 —
     // 「동일 파일 내보내기 보존」 계약).
@@ -455,12 +480,7 @@ export async function saveExportSilently(exportsPath: string): Promise<string> {
   const syncFolder = await getSyncFolder();
   if (syncFolder) {
     try {
-      const baseName = exportsPath.replace(/\\/g, '/').split('/').pop()!;
-      const finalName = await withCollisionSuffix(baseName, (candidate) =>
-        backend.existFileAbsolute(joinAbsolute(syncFolder, candidate)),
-      );
-      const dest = joinAbsolute(syncFolder, finalName);
-      await transferExportArchive(backend, exportsPath, dest);
+      const { dest } = await saveToSyncFolder(exportsPath, syncFolder);
       if (await backend.existFileAbsolute(dest)) return dest;
     } catch (e) {
       console.error('드라이브 폴더 임시 백업 저장 실패 — 다운로드 폴더로 전환:', e);
