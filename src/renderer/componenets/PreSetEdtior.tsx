@@ -378,7 +378,12 @@ export const EditorField = ({
             <HelpIcon content={hint} />
           </span>
         )}
-        {help && <span className="ml-1.5 inline-flex items-center">{help}</span>}
+        {help && (
+          <span className="ml-1.5 inline-flex items-center"
+            data-guide-target={guideTarget === 'preset-upper-prompt' ? 'prompt-syntax' : undefined}>
+            {help}
+          </span>
+        )}
         {folded && foldedBadge && (
           <span className="ml-1.5 text-xs text-sky-500 dark:text-sky-400">
             {foldedBadge}

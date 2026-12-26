@@ -56,11 +56,12 @@ export function SceneQueueBadge({ count }: { count: number }) {
   ) : null;
 }
 
-export function SceneQuickEdit({ hidden, onEdit }: { hidden?: boolean; onEdit: () => void }) {
+export function SceneQuickEdit({ hidden, guideTarget, onEdit }: { hidden?: boolean; guideTarget?: boolean; onEdit: () => void }) {
   return (
     <Tooltip content="중간 프롬프트 퀵 수정">
       <button
         type="button"
+        data-guide-target={guideTarget ? 'scene-quick-edit' : undefined}
         className={`touch-hit absolute right-1 top-1 z-20 w-7 h-7 rounded-full bg-black/55 hover:bg-black/80 text-white clickable flex items-center justify-center transition-opacity duration-200${hidden ? ' opacity-0' : ''}`}
         onClick={(event) => {
           event.stopPropagation();

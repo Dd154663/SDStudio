@@ -1,8 +1,11 @@
-// 앱 내 사용 설명서 원고 데이터(1~3파트 원고 + 4~6파트 목차 구조).
+// 앱 내 사용 설명서 원고 데이터(1~4파트 원고 + 5~6파트 목차 구조).
 // 문체 원칙: 기능 위주, 잡담·감정·스토리텔링 배제, 사실 설명은 평서형(~합니다)·조작 안내는 ~하세요·주의/금지는 ~하지 마세요,
 // specGuard 용어 사전(불러오기·복사·적용·내보내기) 준수, 번역투 대시(—) 금지.
 // 인라인 표기: **텍스트** 는 UI 버튼·라벨·핵심 강조(네모 칩 미사용), `텍스트` 는 실제 입력 태그·값.
 
+import { IMAGE_RETENTION_DAYS, SCENE_RETENTION_DAYS, PROJECT_RETENTION_DAYS } from './trash/trashTypes';
+import { PROJECT_JSON_TRASH_RETENTION_DAYS } from './projectJsonTrashRetention';
+import { GLOBAL_LIBRARY_TRASH_DAYS } from './globalLibraryTrash';
 import type { GuideDiagramId } from './guideDocSpec';
 import type { GuideTargetId } from './guideInteractive';
 
@@ -13,7 +16,8 @@ export type GuideBlock =
   | { type: 'steps'; items: GuideStep[] }
   | { type: 'code'; label?: string; text: string }
   | { type: 'callout'; tone: 'info' | 'warn'; title?: string; text: string }
-  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'feature'; title: string; path: string; mobile?: string; note?: string; targets?: GuideTargetId[]; pageId?: string }
+  | { type: 'table'; headers: string[]; rows: string[][]; compact?: boolean }
   | { type: 'diagram'; id: GuideDiagramId; caption?: string }
   | { type: 'figure'; src: string; darkSrc?: string; alt: string; caption?: string }
   | { type: 'tabs'; groupId: string; items: { id: string; label: string; blocks: GuideBlock[] }[] }
@@ -1025,34 +1029,253 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
     id: 'reference',
     name: '기능 찾아보기',
     pages: [
-      draftPage(
-        'ref-project-scene',
-        '프로젝트와 씬',
-        '프로젝트 관리, 폴더 정리, 씬 추가·편집·퀵 수정·선택 모드의 경로를 정리합니다.',
-        ['프로젝트', '폴더', '씬', '연필', '퀵 수정', '씬 편집', '선택 모드', '검색'],
-        'PC·모바일 진입 경로, 카드 본문·연필·씬 편집 구분, 씬 검색과 보기 방식',
-      ),
-      draftPage(
-        'ref-prompt-char',
-        '프롬프트와 캐릭터',
-        '상위·추가·중간·하위 프롬프트 구조와 조각, 캐릭터·사전 세팅 기능을 정리합니다.',
-        ['프롬프트', '상위', '하위', '추가', '중간', '네거티브', '조각', '캐릭터'],
-        '프롬프트 조립 순서, 가중치·주석 문법, 사전 세팅과 캐릭터 프리셋 경로',
-      ),
-      draftPage(
-        'ref-gen-variant',
-        '생성과 변형',
-        '예약 대기열, 생성 시작·중지, 퀵 생성, 이미지 변형(I2I·인페인트·미러) 진입 경로를 정리합니다.',
-        ['예약', '대기열', '생성', '퀵 생성', '변형', '미러', '부스트', '비용'],
-        '예약·실행·중지 경로, 모델·해상도·Anlas 판정 기준, 변형 씬 진입 경로',
-      ),
-      draftPage(
-        'ref-result-manage',
-        '결과 관리와 백업',
-        '이미지 검수, 즐겨찾기, 다운로드, 휴지통 복원, 로컬·드라이브 백업 경로를 정리합니다.',
-        ['검수', '즐겨찾기', '다운로드', '휴지통', '복원', '백업', '드라이브', '내보내기'],
-        '결과 선별·내보내기, 휴지통 보관 기간·복원, JSON·TAR·Google 드라이브 백업',
-      ),
+      {
+        id: 'ref-project-scene',
+        title: '프로젝트와 씬',
+        summary: '프로젝트 관리와 씬 카드 조작의 진입 경로와 차이를 정리합니다.',
+        keywords: ['프로젝트', '폴더', '씬', '연필', '퀵 수정', '씬 편집', '선택 모드', '검색'],
+        ready: true,
+        blocks: [
+          { type: 'paragraph', text: '화면 레이아웃(모던·사이드바·컴팩트·클래식)에 따라 버튼이 툴바에 바로 보이거나 **⋯** / **더보기** 메뉴 안에 들어갈 수 있습니다.' },
+          {
+            type: 'feature',
+            title: '신규 프로젝트·불러오기',
+            path: '프로젝트 도구 줄 또는 좌측 프로젝트 사이드바',
+            mobile: '상단 프로젝트 선택 줄 → **⋯** 확장',
+            note: '백업(.tar)·프로젝트(.json) 모두 여기서 진입합니다.',
+            targets: ['new-project', 'import-project'],
+            pageId: 'start-import',
+          },
+          {
+            type: 'feature',
+            title: '씬 추가',
+            path: '**이미지생성** 탭의 점선 **새 씬** 카드 또는 **씬 추가**',
+            note: '여러 줄을 입력하면 한 번에 여러 씬을 만듭니다.',
+            targets: ['add-scene'],
+            pageId: 'start-scene-queue',
+          },
+          {
+            type: 'feature',
+            title: '씬 결과 목록 열기',
+            path: '씬 **카드 본문** 클릭',
+            mobile: '씬 **카드 본문** 탭',
+            note: '선택 모드가 켜져 있으면 선택 표시만 바뀝니다.',
+            targets: ['scene-card-body'],
+            pageId: 'start-result-export',
+          },
+          {
+            type: 'feature',
+            title: '퀵 수정(연필 아이콘)',
+            path: '씬 카드 위쪽 연필 아이콘',
+            note: '중간 프롬프트만 빠르게 고칩니다. 생성 버튼은 없습니다.',
+            targets: ['scene-quick-edit'],
+            pageId: 'start-scene-queue',
+          },
+          {
+            type: 'feature',
+            title: '전체 씬 편집',
+            path: '씬 카드에 마우스 올림 → **씬 편집**',
+            mobile: '씬 카드 하단 버튼 줄 → **씬 편집**',
+            note: '중간 프롬프트, 조합 에디터, 미리보기, 1장 즉시 생성을 제공합니다.',
+            targets: ['scene-card-edit'],
+            pageId: 'adv-combo',
+          },
+          {
+            type: 'feature',
+            title: '씬 검색·보기 방식',
+            path: '씬 툴바의 검색·보기 방식(또는 **⋯** 더보기)',
+            mobile: '씬 도구 줄 또는 **더보기**',
+            note: '카드가 목록 형태로 바뀌었다면 **보기 방식**에서 씬 카드로 돌리세요.',
+            targets: ['scene-search', 'scene-view-mode'],
+          },
+        ],
+      },
+      {
+        id: 'ref-prompt-char',
+        title: '프롬프트와 캐릭터',
+        summary: '프롬프트 조립 순서와 관련 편집 기능의 위치를 정리합니다.',
+        keywords: ['프롬프트', '상위', '하위', '추가', '중간', '네거티브', '조각', '캐릭터'],
+        ready: true,
+        blocks: [
+          { type: 'heading', text: '1. 기본 프롬프트 조립 순서' },
+          { type: 'paragraph', text: '최종 프롬프트는 기본적으로 **상위 → 추가 → 중간 → 하위** 순서로 합쳐집니다.' },
+          { type: 'bullets', items: [
+            '**상위·하위 프롬프트**: 현재 선택한 메인 사전 세팅에 속하며, 같은 설정을 쓰는 모든 씬에 적용됩니다.',
+            '**추가 프롬프트**: 현재 프로젝트 전체에 적용됩니다. 기본으로 접혀 있으므로 **작성됨** 표시를 확인하세요.',
+            '**중간 프롬프트**: 해당 씬 하나에만 적용됩니다.',
+          ] },
+          { type: 'heading', text: '2. 주요 편집 기능 경로' },
+          {
+            type: 'feature',
+            title: '사전 세팅 전환·복제',
+            path: '메인 패널의 사전 세팅 이름 클릭',
+            note: '그림체별 상위·하위 프롬프트 분리',
+            targets: ['preset-select'],
+            pageId: 'routine-style-preset',
+          },
+          {
+            type: 'feature',
+            title: '프롬프트조각',
+            path: '프로젝트 도구 → **프롬프트조각**',
+            note: '반복 태그를 `<그룹.이름>`으로 참조(로컬 우선)',
+            targets: ['piece-editor'],
+            pageId: 'routine-prompt-piece',
+          },
+          {
+            type: 'feature',
+            title: '캐릭터 프롬프트',
+            path: '메인 패널 → **캐릭터 프롬프트 열기**',
+            note: '다인 장면에서 인물별 외형·표정 분리',
+            targets: ['character-prompt'],
+            pageId: 'routine-character-prompt',
+          },
+          {
+            type: 'feature',
+            title: '캐릭터 프리셋 관리',
+            path: '프로젝트 도구 → **캐릭터 프리셋 관리**',
+            note: '고정 캐릭터 외형을 로컬·글로벌에 저장해 재사용',
+            targets: ['character-presets'],
+            pageId: 'routine-character-preset',
+          },
+          {
+            type: 'feature',
+            title: '캐릭터 레퍼런스',
+            path: '메인 패널 → **캐릭터 레퍼런스 설정 열기**',
+            note: '참고 이미지 첨부 및 활성 개수 관리',
+            targets: ['character-reference'],
+            pageId: 'routine-reference',
+          },
+          {
+            type: 'feature',
+            title: '바이브',
+            path: '메인 패널 → **바이브 이미지 설정 열기**',
+            note: 'V5 또는 캐릭터 레퍼런스 사용 중에는 설정할 수 없습니다.',
+            targets: ['vibe-editor'],
+          },
+          {
+            type: 'feature',
+            title: '프롬프트 문법 도움말',
+            path: '**상위 프롬프트** 옆 **?** 아이콘',
+            note: '가중치, 삽입, 주석·줄바꿈 문법 빠른 확인',
+            targets: ['prompt-syntax'],
+          },
+        ],
+      },
+      {
+        id: 'ref-gen-variant',
+        title: '생성과 변형',
+        summary: '예약, 실행, 퀵 생성, 이미지 변형 탭의 경로와 기준을 정리합니다.',
+        keywords: ['예약', '대기열', '생성', '퀵 생성', '변형', '미러', '부스트', '비용'],
+        ready: true,
+        blocks: [
+          {
+            type: 'feature',
+            title: '단건 예약·생성',
+            path: '씬 카드 **예약 추가** → 하단 **생성 시작**',
+            note: '생성 개수 × 조합 수만큼 대기열에 등록 후 순차 실행',
+            targets: ['scene-card-queue-add', 'gen-start-button'],
+            pageId: 'start-generate',
+          },
+          {
+            type: 'feature',
+            title: '일괄 예약',
+            path: '대상 씬 선택 → 하단 **씬 일괄 예약**',
+            note: '선택된 씬이 없으면 전체 씬을 대기열에 등록',
+            targets: ['batch-queue'],
+            pageId: 'start-generate',
+          },
+          {
+            type: 'feature',
+            title: '퀵 생성',
+            path: '상단 **퀵 생성** 탭',
+            note: '현재 사전 세팅으로 빠르게 생성하며 결과·장수·해상도를 별도 보관',
+            targets: ['quick-gen'],
+            pageId: 'start-generate',
+          },
+          {
+            type: 'feature',
+            title: '이미지 투 이미지(I2I)',
+            path: '결과 상세 보기 → **이미지 변형** → **이미지 변형 씬 생성** → **이미지 투 이미지**',
+            note: '원본 구도·포즈를 참고해 전체 재구성(**이미지변형** 탭에 저장)',
+            targets: ['result-variant'],
+            pageId: 'adv-i2i',
+          },
+          {
+            type: 'feature',
+            title: '인페인트',
+            path: '결과 상세 보기 → **인페인팅 씬 생성**(모바일 **인페인트**)',
+            note: '브러시로 칠한 마스크 영역만 부분 수정(**이미지변형** 탭에 저장)',
+            targets: ['result-inpaint'],
+            pageId: 'adv-inpaint',
+          },
+          {
+            type: 'feature',
+            title: '미러',
+            path: '결과 상세 보기 → **이미지 변형** → **이미지 변형 씬 생성** → **이미지 미러**',
+            note: '왼쪽에 원본을 두고 오른쪽 영역을 다시 그리는 변형 씬 구성',
+            targets: ['result-variant'],
+          },
+          {
+            type: 'feature',
+            title: 'Opus·Anlas 확인',
+            path: '상단 바 잔량 배지 및 **환경설정 → 로그인**',
+            note: '무료 할당량, 추가 충전 할당량, Anlas 차감 여부 확인',
+            targets: ['config-login-tab'],
+            pageId: 'start-setup',
+          },
+        ],
+      },
+      {
+        id: 'ref-result-manage',
+        title: '결과 관리와 백업',
+        summary: '생성 결과 선별, 휴지통 복원, 백업 경로를 정리합니다.',
+        keywords: ['검수', '즐겨찾기', '다운로드', '휴지통', '복원', '백업', '드라이브', '내보내기'],
+        ready: true,
+        blocks: [
+          { type: 'heading', text: '1. 선별과 내보내기' },
+          {
+            type: 'feature',
+            title: '이미지 검수·즐겨찾기',
+            path: '씬 결과 목록에서 크게 보기, **★ 즐겨찾기**, 북마크, 순위 지정으로 후보를 추립니다.',
+            targets: ['image-review'],
+            pageId: 'start-result-export',
+          },
+          {
+            type: 'feature',
+            title: '다운로드·일괄 내보내기',
+            path: '상세 보기의 **다운로드** 또는 선택 모드의 내보내기 도구로 파일을 저장합니다.',
+            targets: ['result-download-button'],
+            pageId: 'start-result-export',
+          },
+          {
+            type: 'feature',
+            title: '프로젝트 내보내기',
+            path: '프로젝트 도구에서 JSON(설정·씬, 이미지 제외) 또는 TAR 백업(이미지 포함)으로 내보냅니다. Google 드라이브 연동은 **환경설정 → 드라이브**에서 설정합니다.',
+            targets: ['export-project', 'config-drive-tab'],
+            pageId: 'start-import',
+          },
+          {
+            type: 'feature',
+            title: '휴지통 복원',
+            path: '이미지는 씬 결과 목록 → **휴지통** → **선택 복원**, 씬과 프로젝트는 각각 **씬 휴지통**과 **프로젝트 휴지통**에서 복원합니다.',
+            targets: ['scene-trash', 'project-trash'],
+          },
+          { type: 'heading', text: '2. 휴지통 보관 기간' },
+          { type: 'paragraph', text: '삭제한 항목은 아래 기간 동안 휴지통에 보관됩니다. 사람이 지운 항목과 에이전트가 지운 항목의 보관 기간은 동일합니다.' },
+          {
+            type: 'table',
+            compact: true,
+            headers: ['대상', '보관 기간', '만료 후 처리'],
+            rows: [
+              ['이미지', `**${IMAGE_RETENTION_DAYS}일**`, '자동 영구 삭제'],
+              ['씬', `**${SCENE_RETENTION_DAYS}일**`, '자동 영구 삭제'],
+              ['프로젝트 조각 · 사전 세팅 · 로컬 캐릭터 프리셋', `**${PROJECT_JSON_TRASH_RETENTION_DAYS}일**`, '자동 영구 삭제'],
+              ['글로벌 프리셋 · 글로벌 캐릭터 프리셋', `**${GLOBAL_LIBRARY_TRASH_DAYS}일**`, '자동 영구 삭제'],
+              ['프로젝트', `**${PROJECT_RETENTION_DAYS}일**`, '앱 시작 시 확인 창 표시(확인 없이 삭제하지 않음)'],
+            ],
+          },
+        ],
+      },
     ],
   },
   {
@@ -1146,6 +1369,9 @@ function extractBlockText(blocks: readonly GuideBlock[]): string {
             out.push(s.note.text);
           }
         }
+        break;
+      case 'feature':
+        out.push(b.title, b.path, b.mobile ?? '', b.note ?? '');
         break;
       case 'table':
         out.push(...b.headers);

@@ -89,6 +89,12 @@ export const GUIDE_DOC_STYLE = {
   stepBody: 'sm:ml-8 flex flex-col gap-3.5 mt-2.5 text-[14px] leading-[1.75] text-sub font-[450] dark:font-normal',
 
   // ── 비교 표 ──
+  feature: 'border-b line-color pb-5 min-w-0 text-sub text-[14px] leading-6 break-keep [overflow-wrap:anywhere]',
+  featureHeading: 'text-default font-bold text-[15px] mb-1.5',
+  featureNote: 'text-muted text-[13px] mt-1',
+  featureActions: 'flex flex-wrap items-center gap-2 mt-3',
+  featureLink: 'btn-ghost inline-flex items-center gap-1.5 text-link px-2 py-1 text-[13px] rounded-md',
+  compactTable: 'w-full table-fixed border-collapse text-[13px] leading-5 text-sub break-keep [overflow-wrap:anywhere] [&_th]:p-2 [&_td]:p-2 [&_th:nth-child(2)]:w-[4.5rem]',
   tableWrap: 'overflow-x-auto border-y line-color',
   table: 'w-full min-w-[28rem] border-collapse text-[13.5px] text-sub font-[450] dark:font-normal',
   tableHeadRow: 'bg-[var(--c-zone)]/60 text-default border-b line-color',

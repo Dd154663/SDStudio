@@ -149,6 +149,7 @@ const SceneTrashButton = observer(
           <TrashBadgeIcon icon={<ActionIcon id="scene-trash" size={18} />} count={count} />,
           () => appState.openSceneTrash(),
           label,
+          'scene-trash',
         )}
       </>
     );
@@ -222,6 +223,7 @@ const ProjectTrashButton = observer(
           <TrashBadgeIcon icon={<ActionIcon id="project-trash" size={18} />} count={count} />,
           () => appState.openProjectTrash(),
           label,
+          'project-trash',
         )}
       </>
     );
@@ -388,6 +390,7 @@ export function portableToolbarButtons(
         <Tooltip content="프로젝트 내보내기">
           <button
             className={`icon-button touch-hit relative mx-1${lab('backup-export')?.shown ? LABELED_BUTTON_CLASS : ''}`}
+            data-guide-target="export-project"
             aria-label="프로젝트 내보내기"
             onClick={() => {
               appState.projectExportMenu();
@@ -403,6 +406,8 @@ export function portableToolbarButtons(
           '프로젝트 내보내기',
           <ActionIcon id="backup-export" size={18} />,
           () => appState.projectExportMenu(),
+          undefined,
+          'export-project',
         )
       ),
     // SessionSelect 로컬 맵에서 이관 — 홈(project)은 원본대로 icon-button(무배경,

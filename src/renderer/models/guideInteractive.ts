@@ -16,6 +16,18 @@ export type GuideTargetId =
   | 'result-inpaint'
   | 'agent-api'
   | 'agent-permission'
+  | 'prompt-syntax'
+  | 'scene-trash'
+  | 'project-trash'
+  | 'export-project'
+  | 'config-drive-tab'
+  | 'scene-quick-edit'
+  | 'scene-search'
+  | 'scene-view-mode'
+  | 'image-review'
+  | 'quick-gen'
+  | 'batch-queue'
+  | 'vibe-editor'
   | 'settings-button'
   | 'config-login-tab'
   | 'new-project'
@@ -90,6 +102,90 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     hint: '권한 모드와 자동화 설정을 확인하세요.',
     fallbackTargetId: 'settings-button',
     fallbackHint: '환경설정을 여세요.',
+  },
+  'prompt-syntax': {
+    id: 'prompt-syntax',
+    label: '프롬프트 문법 도움말',
+    hint: '상위 프롬프트 옆의 물음표를 누르세요.',
+    requiresSession: true,
+  },
+  'scene-trash': {
+    id: 'scene-trash',
+    label: '씬 휴지통',
+    hint: '현재 프로젝트에서 삭제한 씬을 확인하세요.',
+    requiresSession: true,
+    toolbarArea: 'scene',
+    toolbarId: 'scene-trash',
+  },
+  'project-trash': {
+    id: 'project-trash',
+    label: '프로젝트 휴지통',
+    hint: '삭제한 프로젝트를 확인하세요.',
+    toolbarArea: 'project',
+    toolbarId: 'project-trash',
+  },
+  'export-project': {
+    id: 'export-project',
+    label: '프로젝트 내보내기',
+    hint: '프로젝트 파일 또는 백업을 내보냅니다.',
+    requiresSession: true,
+    toolbarArea: 'project',
+    toolbarId: 'backup-export',
+  },
+  'config-drive-tab': {
+    id: 'config-drive-tab',
+    label: '드라이브',
+    hint: 'Google 드라이브 연동과 백업 목록을 확인하세요.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '환경설정을 여세요.',
+  },
+  'scene-quick-edit': {
+    id: 'scene-quick-edit',
+    label: '퀵 수정',
+    hint: '씬의 중간 프롬프트를 빠르게 수정합니다.',
+    requiresSession: true,
+  },
+  'scene-search': {
+    id: 'scene-search',
+    label: '씬 검색',
+    hint: '씬 이름으로 목록을 좁힙니다.',
+    requiresSession: true,
+    toolbarArea: 'scene',
+    toolbarId: 'scene-search',
+  },
+  'scene-view-mode': {
+    id: 'scene-view-mode',
+    label: '보기 방식',
+    hint: '씬 카드와 이미지 목록 사이를 전환합니다.',
+    requiresSession: true,
+    toolbarArea: 'scene',
+    toolbarId: 'scene-view-mode',
+  },
+  'image-review': {
+    id: 'image-review',
+    label: '이미지 검수',
+    hint: '이미지를 크게 넘겨보며 검수합니다.',
+    requiresSession: true,
+    toolbarArea: 'scene',
+    toolbarId: 'image-review',
+  },
+  'quick-gen': {
+    id: 'quick-gen',
+    label: '퀵 생성',
+    hint: '퀵 생성 탭을 여세요.',
+    requiresSession: true,
+  },
+  'batch-queue': {
+    id: 'batch-queue',
+    label: '씬 일괄 예약',
+    hint: '선택된 씬이 없으면 전체 씬을 예약합니다.',
+    requiresSession: true,
+  },
+  'vibe-editor': {
+    id: 'vibe-editor',
+    label: '바이브 이미지 설정',
+    hint: '바이브 이미지와 활성 상태를 확인하세요.',
+    requiresSession: true,
   },
   'settings-button': {
     id: 'settings-button',

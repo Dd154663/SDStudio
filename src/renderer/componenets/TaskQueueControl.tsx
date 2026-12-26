@@ -433,6 +433,7 @@ const TaskQueueControl = observer(({}) => {
       <button
         type="button"
         className="round-button back-sky px-2 h-8 lg:px-6 disabled:opacity-50"
+        data-guide-target="batch-queue"
         aria-label="씬 일괄 예약"
         disabled={!appState.curSession}
         onClick={() => {

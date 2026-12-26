@@ -1455,7 +1455,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
                 key={tab.key}
                 role="tab"
                 aria-selected={activeTab === i}
-                data-guide-target={tab.key === 'login' ? 'config-login-tab' : tab.key === 'agent' ? 'config-agent-tab' : undefined}
+                data-guide-target={['login', 'agent', 'drive'].includes(tab.key) ? `config-${tab.key}-tab` : undefined}
                 className={
                   'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-left whitespace-nowrap transition-colors ' +
                   (activeTab === i
@@ -1557,7 +1557,7 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
             {tabs.map((tab, i) => (
               <button
                 key={tab.label}
-                data-guide-target={tab.key === 'login' ? 'config-login-tab' : tab.key === 'agent' ? 'config-agent-tab' : undefined}
+                data-guide-target={['login', 'agent', 'drive'].includes(tab.key) ? `config-${tab.key}-tab` : undefined}
                 className={
                   'flex flex-none items-center gap-1 px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors border-b-2 ' +
                   (activeTab === i

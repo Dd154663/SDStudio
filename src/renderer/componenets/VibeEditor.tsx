@@ -549,6 +549,7 @@ export const VibeButton = observer(({ input }: { input: WFIInlineInput }) => {
           <button
             data-pb-share=""
             className={`round-button flex-1 min-w-0 ${locked ? 'back-llgray opacity-50 cursor-not-allowed' : 'back-gray'}${stackedButtonClass(iconRowLabel)}`}
+            data-guide-target="vibe-editor"
             onClick={onClick}
             disabled={locked}
           >
@@ -573,6 +574,7 @@ export const VibeButton = observer(({ input }: { input: WFIInlineInput }) => {
           <div className="w-full mt-2 md:mt-3 flex gap-1 items-stretch">
             <button
               className={`round-button h-8 flex-1 flex ${locked ? 'back-llgray opacity-50 cursor-not-allowed' : 'back-gray'}`}
+              data-guide-target="vibe-editor"
               onClick={onClick}
               disabled={locked}
             >
@@ -585,6 +587,7 @@ export const VibeButton = observer(({ input }: { input: WFIInlineInput }) => {
         ) : (
           <button
             className={`round-button h-8 w-full flex mt-2 md:mt-3 ${locked ? 'back-llgray opacity-50 cursor-not-allowed' : 'back-gray'}`}
+            data-guide-target="vibe-editor"
             onClick={onClick}
             disabled={locked}
           >
@@ -620,6 +623,7 @@ export const VibeButton = observer(({ input }: { input: WFIInlineInput }) => {
               <Tooltip content="바이브 편집">
               <button
                 className="flex-none px-2 h-14 rounded-lg back-sky text-white text-xs hover:brightness-95 active:brightness-90"
+                data-guide-target="vibe-editor"
                 onClick={handleOpenEditor}
               >
                 편집

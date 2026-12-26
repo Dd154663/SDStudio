@@ -3,8 +3,8 @@
 import { Fragment, ReactNode } from 'react';
 import { FaArrowRight, FaCrosshairs, FaExclamationTriangle } from 'react-icons/fa';
 import { GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
-import type { GuideTargetId } from '../models/guideInteractive';
-import type { GuideBlock } from '../models/userGuideContent';
+import { GUIDE_TARGETS, type GuideTargetId } from '../models/guideInteractive';
+import { GUIDE_PAGES, type GuideBlock } from '../models/userGuideContent';
 import { GuideDiagram, GuideFigure } from './GuideDiagrams';
 
 export interface GuideOutlineItem {
@@ -77,6 +77,7 @@ export function GuideCallout({
 export function extractGuideOutline(blocks: readonly GuideBlock[]): GuideOutlineItem[] {
   const headings: GuideOutlineItem[] = [];
   blocks.forEach((b, idx) => {
+    if (b.type === 'feature') headings.push({ id: `guide-block-${idx}`, label: b.title });
     if (b.type === 'heading') headings.push({ id: `guide-block-${idx}`, label: b.text });
   });
   if (headings.length >= 2) return headings;
@@ -178,10 +179,41 @@ export function GuideDocBlocks({
                 ))}
               </ol>
             );
+          case 'feature': {
+            const page = block.pageId && GUIDE_PAGES.find(p => p.id === block.pageId);
+            return (
+              <section key={idx} id={topLevel ? `guide-block-${idx}` : undefined} className={S.feature}>
+                <h5 className={S.featureHeading}>{block.title}</h5>
+                <p>{block.mobile && <strong className="text-default mr-2">PC</strong>}{renderGuideInline(block.path)}</p>
+                {block.mobile && <p><strong className="text-default mr-2">모바일</strong>{renderGuideInline(block.mobile)}</p>}
+                {block.note && <p className={S.featureNote}>{renderGuideInline(block.note)}</p>}
+                {((block.targets && onLocate) || (page && onNavigate)) && (
+                  <div className={S.featureActions}>
+                    {onLocate && block.targets?.map((target, _, targets) => {
+                      const label = GUIDE_TARGETS[target].label;
+                      return (
+                        <button type="button" key={target} onClick={() => onLocate(target)}
+                          aria-label={label + ' 위치 보기'} className={S.locateButton}>
+                          <FaCrosshairs size={12} aria-hidden="true" />
+                          {targets.length > 1 ? label + ' 위치' : '위치 보기'}
+                        </button>
+                      );
+                    })}
+                    {page && onNavigate && (
+                      <button type="button" className={S.featureLink} onClick={() => onNavigate(page.id)}>
+                        {page.part + 1}.{page.section + 1} {page.title}
+                        <FaArrowRight size={10} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          }
           case 'table':
             return (
               <div key={idx} className={S.tableWrap}>
-                <table className={S.table}>
+                <table className={block.compact ? S.compactTable : S.table}>
                   <thead>
                     <tr className={S.tableHeadRow}>
                       {block.headers.map((header) => (
@@ -195,7 +227,7 @@ export function GuideDocBlocks({
                     {block.rows.map((row, rIdx) => (
                       <tr key={rIdx} className={S.tableRow}>
                         {row.map((cell, cIdx) => (
-                          <td key={cIdx} className={S.tableCell + (cIdx === 0 ? ' ' + S.tableFirstCell : '')}>
+                          <td key={cIdx} className={S.tableCell + (cIdx === 0 && !block.compact ? ' ' + S.tableFirstCell : '')}>
                             {renderGuideInline(cell)}
                           </td>
                         ))}

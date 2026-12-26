@@ -621,8 +621,12 @@ const ActiveGuideSpotlight = observer(() => {
       if (plan.kind === 'hidden') {
         message = plan.message;
       } else if (plan.kind === 'overflow') {
-        message = plan.message;
-        targetEl = findVisibleBySelector(plan.fallbackSelector);
+        targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
+        reachedFinal = !!targetEl;
+        if (!targetEl) {
+          message = plan.message;
+          targetEl = findVisibleBySelector(plan.fallbackSelector);
+        }
       } else if (plan.kind === 'prerequisite') {
         message = plan.message;
         if (plan.fallbackTargetId) {

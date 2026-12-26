@@ -983,7 +983,8 @@ export const SceneCell = observer(
     const quickPromptButton =
       onQuickPrompt && scene.type === 'scene' ? (
         <SceneQuickEdit
-          hidden={!isMobile && !isHovered}
+          guideTarget={isGuideTargetCard}
+          hidden={!isMobile && !isHovered && !(isGuideTargetCard && guideInteractiveState.effectiveTargetId === 'scene-quick-edit')}
           onEdit={() => onQuickPrompt(scene, cardElRef.current?.getBoundingClientRect())}
         />
       ) : null;
@@ -3102,6 +3103,7 @@ const QueueControl = observer(
       'scene-view-mode': (
         <Tooltip content={SCENE_VIEW_TEXT.label}>
           <button
+            data-guide-target="scene-view-mode"
             className={`round-button${iconMode ? ' icon-only' : ''} back-gray`}
             aria-label={SCENE_VIEW_TEXT.label}
             onClick={() => void openSceneViewModeMenu()}
@@ -3125,6 +3127,7 @@ const QueueControl = observer(
       'scene-search': (
         <Tooltip content="씬 검색">
           <button
+            data-guide-target="scene-search"
             className={`round-button icon-only ${showSceneSearch ? 'back-sky toggle-on' : 'back-gray'}`}
             aria-pressed={showSceneSearch}
             data-toolbar-toggle="scene-search"
@@ -3137,6 +3140,7 @@ const QueueControl = observer(
       'image-review': (
         <Tooltip content="이미지를 크게 넘겨보며 검수">
           <button
+            data-guide-target="image-review"
             className={`round-button${iconMode ? ' icon-only' : ''} back-gray`}
             onClick={() => setImageReview({})}
           >
