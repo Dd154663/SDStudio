@@ -10,7 +10,7 @@ internal static class InstallSafety
 {
     const string Uninstaller = "Uninstall SDStudio.exe";
     static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
-    static readonly Dictionary<string, bool> Package = new Dictionary<string, bool>(Names);
+    static readonly Dictionary<string, bool> Package = new Dictionary<string, bool>(StringComparer.Ordinal);
 
     static void LoadPackage()
     {
@@ -75,21 +75,28 @@ internal static class InstallSafety
         return root;
     }
 
-    static void Inspect(string root, string relative)
+    // 구버전 제거 전에는 모르는 항목 하나라도 있으면 중단한다. 이 버전의 직접 제거는
+    // 모르는 항목에 들어가지 않고, 검사를 모두 마친 다음 목록에 있는 항목만 처리한다.
+    static void Inspect(string root, string relative, List<string> owned)
     {
         foreach (var item in Directory.EnumerateFileSystemEntries(Path.Combine(root, relative)))
         {
             var name = Path.Combine(relative, Path.GetFileName(item));
             var attr = File.GetAttributes(item);
-            bool directory = false;
-            if ((attr & FileAttributes.ReparsePoint) != 0 || !Package.TryGetValue(name, out directory) ||
-                directory != ((attr & FileAttributes.Directory) != 0))
+            bool directory;
+            if (!Package.TryGetValue(name, out directory))
+            {
+                if (owned != null) continue;
                 Stop("기존 설치 폴더에 확인할 수 없는 항목이 있습니다. 백업 후 설치 폴더 밖으로 옮겨 주세요.", item);
-            if (directory) Inspect(root, name);
+            }
+            if ((attr & FileAttributes.ReparsePoint) != 0 || directory != ((attr & FileAttributes.Directory) != 0))
+                Stop("설치 항목이 연결 경로이거나 종류가 변경되었습니다.", item);
+            if (directory) Inspect(root, name, owned);
+            if (owned != null) owned.Add(name);
         }
     }
 
-    static string Previous(RegistryHive hive, RegistryView view, string guid)
+    static string Previous(RegistryHive hive, RegistryView view, string guid, string remove = null)
     {
         using (var key = RegistryKey.OpenBaseKey(hive, view))
         using (var app = key.OpenSubKey(@"Software\" + guid))
@@ -98,20 +105,47 @@ internal static class InstallSafety
             if (app == null && uninstall == null) return null;
             var location = app == null ? null : app.GetValue("InstallLocation") as string;
             var command = uninstall == null ? null : uninstall.GetValue("UninstallString") as string;
-            return CheckPrevious(location, command);
+            return CheckPrevious(location, command, remove);
         }
     }
 
-    static string CheckPrevious(string location, string command)
+    static string CheckPrevious(string location, string command, string remove)
     {
         if (String.IsNullOrEmpty(location) || String.IsNullOrEmpty(command) ||
             !command.StartsWith("\"" + Path.Combine(location, Uninstaller) + "\"", StringComparison.OrdinalIgnoreCase))
             Stop("이전 설치 위치와 제거 프로그램의 등록 정보가 일치하지 않습니다.", location);
         var root = CheckPath(location);
-        Inspect(root, "");
-        foreach (var name in new[] { "SDStudio.exe", @"resources\app.asar", Uninstaller })
-            if (!File.Exists(Path.Combine(root, name))) Stop("이전 설치 파일을 확인할 수 없습니다.", root);
+        if (remove != null && !Names.Equals(root, remove))
+            Stop("제거 대상이 등록된 설치 위치와 다릅니다.", remove);
+        var owned = remove == null ? null : new List<string>();
+        Inspect(root, "", owned);
+        // 제거 도중 파일 잠금이 풀리지 않았다면 일부 파일이 이미 없을 수 있다.
+        if ((owned != null && !owned.Contains(Uninstaller)) || !File.Exists(Path.Combine(root, Uninstaller)) ||
+            (remove == null && (!File.Exists(Path.Combine(root, "SDStudio.exe")) ||
+                                !File.Exists(Path.Combine(root, @"resources\app.asar")))))
+            Stop("이전 설치 파일을 확인할 수 없습니다.", root);
+        if (owned != null) RemoveFiles(root, owned);
         return root;
+    }
+
+    static void RemoveFiles(string root, List<string> owned)
+    {
+        // 하위 항목부터 처리한다. 다른 파일이 남아 있는 폴더는 그대로 둔다.
+        // 도중 실패 시 재시도가 가능하도록 실행 파일과 제거 프로그램은 마지막에 지운다.
+        foreach (var name in owned)
+        {
+            var path = Path.Combine(root, name);
+            if (Package[name])
+            {
+                using (var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator())
+                    if (entries.MoveNext()) continue;
+                Directory.Delete(path, false);
+            }
+            else if (name != Uninstaller && name != "SDStudio.exe")
+                File.Delete(path);
+        }
+        if (owned.Contains("SDStudio.exe")) File.Delete(Path.Combine(root, "SDStudio.exe"));
+        File.Delete(Path.Combine(root, Uninstaller));
     }
 
     static void CheckInstall(string raw, string guid, RegistryView view, bool all)
@@ -134,7 +168,16 @@ internal static class InstallSafety
         try
         {
             LoadPackage();
-            CheckInstall(args[0], args[1], args[2] == "64" ? RegistryView.Registry64 : RegistryView.Registry32, args[3] == "all");
+            var view = args[2] == "64" ? RegistryView.Registry64 : RegistryView.Registry32;
+            bool all = args[3] == "all";
+            if (args[4] == "check") CheckInstall(args[0], args[1], view, all);
+            else if (args[4] == "remove")
+            {
+                var hive = all ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
+                if (Previous(hive, view, args[1], CheckPath(args[0])) == null)
+                    Stop("등록된 설치 정보를 찾을 수 없습니다.", args[0]);
+            }
+            else return 3;
             return 0;
         }
         catch (Exception ex)
