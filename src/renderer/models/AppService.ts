@@ -396,6 +396,7 @@ export class AppState {
 
   // 프롬프트조각 에디터 오버레이
   @observable accessor pieceEditorOpen: boolean = false;
+  @observable accessor guideOpen = false;
 
   // 찾기 및 변환 다이얼로그
   @observable accessor findReplaceOpen: boolean = false;

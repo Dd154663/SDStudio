@@ -104,6 +104,7 @@ import FindReplaceDialog from './FindReplaceDialog';
 import BatchInsertDialog from './BatchInsertDialog';
 import ExportPresetManager from './ExportPresetManager';
 import DirectExportDialog from './DirectExportDialog';
+import { GuideButton, UserGuide } from './UserGuide';
 import {
   globalStoreNoticeView,
   subscribeGlobalStoreNotices,
@@ -799,6 +800,11 @@ export const App = observer(() => {
   // key·부모 체인은 그대로 유지).
   const mainStackContent = (
     <StackGrow className="flex">
+      {!appState.curSession && (
+        <div className="m-auto p-3 text-center text-default">
+          <GuideButton />
+        </div>
+      )}
       {appState.curSession && (
         <StackGrow>
           <TabComponent
@@ -1076,6 +1082,7 @@ export const App = observer(() => {
         {/* 되돌리기/다시 실행 버튼 바(U6·D19) — 하단 막대 위 중앙 상시 노출(막대 안 자리 UndoBarSlot 에 포털, z-widget: FloatView 위·모달 아래).
             테마 루트 안이라 다크·커스텀 토큰을 받는다. 파일 드롭 안내 중에는 숨긴다. */}
         <UndoRedoBar suppressed={!!dragOverlay} />
+        {appState.guideOpen && <UserGuide />}
         <AlertWindow />
         <ConfirmWindow />
         <ExpiredProjectsDialog />

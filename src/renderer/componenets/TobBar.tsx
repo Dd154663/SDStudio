@@ -13,7 +13,7 @@ import {
   sessionService,
 } from '../models';
 import { VscChromeMinimize, VscChromeMaximize, VscChromeRestore, VscChromeClose } from 'react-icons/vsc';
-import { FaCog, FaCoins } from 'react-icons/fa';
+import { FaBookOpen, FaCog, FaCoins } from 'react-icons/fa';
 import { appState } from '../models/AppService';
 import { resolveLayout } from '../models/layoutTemplates';
 import { observer } from 'mobx-react-lite';
@@ -174,6 +174,20 @@ const TobBar = observer(() => {
       </button>
     </Tooltip>
   );
+  const mobileGuideButton = (
+    <Tooltip content="사용 설명서">
+      <button
+        type="button"
+        className="icon-button flex-none"
+        aria-label="사용 설명서"
+        onClick={() => {
+          appState.guideOpen = true;
+        }}
+      >
+        <FaBookOpen size={17} />
+      </button>
+    </Tooltip>
+  );
   const mobileAccountBadge = !loggedIn ? (
     <span className="round-tag back-red text-sm !px-2 !py-1">로그인필요</span>
   ) : (
@@ -226,6 +240,19 @@ const TobBar = observer(() => {
             <OpusUsageBadge warningPercent={warningPercent} />
           </>
         )}
+        <Tooltip content="사용 설명서">
+          <button
+            type="button"
+            className="btn account-status-control btn-neutral text-default text-sm gap-1.5"
+            aria-label="사용 설명서"
+            onClick={() => {
+              appState.guideOpen = true;
+            }}
+          >
+            <FaBookOpen size={15} className="text-link" />
+            <span className="hidden lg:inline">설명서</span>
+          </button>
+        </Tooltip>
         <button
           className="btn account-status-control back-sky text-sm"
           aria-label="환경설정"
@@ -242,14 +269,27 @@ const TobBar = observer(() => {
       {/* Mobile: 기본 = ⚙ 아이콘+크레딧 인라인(1줄 다이어트) / 클래식 툴바 = 기존 세로 배치 */}
       {appState.uiToolbar.classic ? (
         <div className="md:hidden flex flex-col items-center gap-1 titlebar-no-drag flex-none">
-          <button
-            className="round-button back-sky text-sm px-3 py-1 min-w-0 min-h-0"
-            onClick={() => {
-              setSettings(true);
-            }}
-          >
-            환경설정
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              className="round-button back-sky text-sm px-3 py-1 min-w-0 min-h-0"
+              onClick={() => {
+                setSettings(true);
+              }}
+            >
+              환경설정
+            </button>
+            <button
+              type="button"
+              className="round-button btn-neutral text-default text-sm px-2 py-1 min-w-0 min-h-0"
+              aria-label="사용 설명서"
+              title="사용 설명서"
+              onClick={() => {
+                appState.guideOpen = true;
+              }}
+            >
+              <FaBookOpen size={14} className="text-link" />
+            </button>
+          </div>
           {!loggedIn ? (
             <span className="round-tag back-red text-sm !px-3 !py-1">로그인필요</span>
           ) : (
@@ -260,6 +300,7 @@ const TobBar = observer(() => {
         // 좁은 PC 창(md 미만): 기존 인라인 배치 유지. 모바일은 SessionSelect 의 2줄 배치 슬롯으로 넘긴다.
         <div className="md:hidden flex items-center gap-1.5 titlebar-no-drag flex-none">
           {mobileSettingsButton}
+          {mobileGuideButton}
           {mobileAccountBadge}
         </div>
       )}
@@ -279,6 +320,7 @@ const TobBar = observer(() => {
             mobileLead={
               <>
                 {mobileSettingsButton}
+                {mobileGuideButton}
                 <span className="flex-none">{mobileAccountBadge}</span>
               </>
             }

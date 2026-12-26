@@ -1,0 +1,633 @@
+// 앱 내 사용 설명서 원고 데이터(1단계: 1파트 원고 + 2~6파트 목차 구조).
+// 문체 원칙: 기능 위주, 잡담·감정·스토리텔링 배제, 평서형(~합니다/~됩니다) 통일,
+// specGuard 용어 사전(불러오기·복사·적용·내보내기) 준수, 번역투 대시(—) 금지.
+// 인라인 표기: [[텍스트]] 는 화면에서 UI 버튼·경로 칩으로, `텍스트` 는 인라인 코드로 렌더링한다.
+
+export type GuideBlock =
+  | { type: 'heading'; text: string }
+  | { type: 'paragraph'; text: string }
+  | { type: 'steps'; items: GuideStep[] }
+  | { type: 'code'; label?: string; text: string }
+  | { type: 'callout'; tone: 'info' | 'warn'; title?: string; text: string }
+  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'tabs'; groupId: string; items: { id: string; label: string; blocks: GuideBlock[] }[] }
+  | { type: 'links'; title?: string; items: { pageId: string; label: string; note?: string }[] };
+
+export interface GuideStep {
+  title: string;
+  body: string;
+  code?: string;
+  note?: { tone: 'info' | 'warn'; title?: string; text: string };
+}
+
+export interface GuidePage {
+  id: string;
+  part: number;
+  section: number;
+  title: string;
+  summary: string;
+  keywords: string[];
+  ready: boolean;
+  blocks: GuideBlock[];
+}
+
+export interface GuideChapter {
+  id: string;
+  name: string;
+  pages: Omit<GuidePage, 'part' | 'section'>[];
+}
+
+const draftPage = (
+  id: string,
+  title: string,
+  summary: string,
+  keywords: string[],
+  planned: string,
+): Omit<GuidePage, 'part' | 'section'> => ({
+  id,
+  title,
+  summary,
+  keywords,
+  ready: false,
+  blocks: [
+    {
+      type: 'callout',
+      tone: 'info',
+      title: '작성 예정',
+      text: `이 항목의 상세 원고는 후속 단계에서 추가됩니다. 예정 범위: ${planned}`,
+    },
+  ],
+});
+
+export const GUIDE_CHAPTERS: GuideChapter[] = [
+  {
+    id: 'start',
+    name: '처음 시작하기와 기본 작업',
+    pages: [
+      {
+        id: 'start-setup',
+        title: '로그인과 프로젝트 준비',
+        summary: 'NovelAI API 토큰으로 로그인하고, 새 프로젝트를 만들거나 공유받은 프로젝트·프리셋 파일을 여는 절차입니다.',
+        keywords: ['로그인', '토큰', 'API', '프로젝트', '신규 프로젝트', '새 프로젝트', '불러오기', 'json', 'tar', '백업', '프리셋', 'PNG', '프롬프트 추출', '메타데이터'],
+        ready: true,
+        blocks: [
+          { type: 'heading', text: '1. 로그인 상태 확인' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '로그인 화면 열기',
+                body: '상단 바의 [[환경설정]]을 열고 [[로그인]] 탭으로 이동합니다.',
+              },
+              {
+                title: '연결 상태 확인 및 토큰 등록',
+                body: '[[로그인 상태]]가 `Yes`이면 바로 다음 단계로 넘어갑니다. `No`이면 같은 화면의 `토큰 발급과 로그인 방법` 안내에 따라 NovelAI API 토큰을 발급해 [[API 토큰으로 로그인]] 칸에 붙여넣고 [[토큰 로그인]]을 누릅니다.',
+                note: {
+                  tone: 'warn',
+                  title: '주의',
+                  text: '발급받은 API 토큰은 계정 접근 권한과 같으므로 외부와 공유하지 않습니다. 로그인 상태가 확인 보류 표시이면 확인이 끝날 때까지 대기합니다.',
+                },
+              },
+              {
+                title: '환경설정 닫기',
+                body: '로그인 상태가 `Yes`로 바뀌면 환경설정 창을 닫습니다.',
+              },
+            ],
+          },
+          { type: 'heading', text: '2. 시작 방식 선택' },
+          {
+            type: 'paragraph',
+            text: '직접 빈 프로젝트에서 시작하거나, 공유받은 프로젝트 파일과 그림체 프리셋을 불러와 시작할 수 있습니다. 상황에 맞는 탭을 선택합니다.',
+          },
+          {
+            type: 'tabs',
+            groupId: 'start-path',
+            items: [
+              {
+                id: 'create',
+                label: '직접 만들기',
+                blocks: [
+                  {
+                    type: 'steps',
+                    items: [
+                      {
+                        title: '연습용 프로젝트 생성',
+                        body: '프로젝트 도구에서 [[신규 프로젝트]](또는 [[새 프로젝트]])를 누르고 프로젝트 이름을 입력합니다. 템플릿 선택 창이 표시되면 [[빈 프로젝트]]를 선택합니다.',
+                      },
+                      {
+                        title: '공통 프롬프트 입력',
+                        body: '[[이미지생성]] 탭에서 메인 사전 세팅의 [[상위 프롬프트]]에 여러 씬에서 공통으로 사용할 외형·화풍 태그를 입력합니다. 표정이나 동작처럼 장면마다 바꿀 태그는 다음 절에서 각 씬에 입력합니다.',
+                        code: '1girl, solo, short hair, black hair, blue eyes, yellow hoodie, upper body, simple background',
+                        note: {
+                          tone: 'info',
+                          title: '참고',
+                          text: '모바일에서는 하단 프롬프트 시트를 펼쳐 입력합니다. 기본 생성에서는 하위·추가·네거티브 칸을 비워 두어도 됩니다. 빈 프로젝트에 기본 생성되는 `default` 씬은 그대로 두고 새 씬을 추가해 연습할 수 있습니다.',
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'import',
+                label: '공유 자료로 시작',
+                blocks: [
+                  {
+                    type: 'paragraph',
+                    text: '전달받은 파일 형식에 따라 불러오기 경로가 다릅니다. 프로젝트 파일에는 씬과 설정이 함께 들어 있고, 그림체 프리셋 PNG는 열려 있는 프로젝트에 추가됩니다.',
+                  },
+                  {
+                    type: 'table',
+                    headers: ['파일 형식', '진입 경로', '선택 항목 및 특징'],
+                    rows: [
+                      [
+                        '프로젝트 파일 (.json)',
+                        '[[프로젝트 불러오기 → 파일 불러오기]]',
+                        '[[새 프로젝트로 불러오기]]를 선택합니다. 생성 결과 이미지는 포함되지 않습니다.',
+                      ],
+                      [
+                        '프로젝트 백업 (.tar)',
+                        '[[프로젝트 불러오기 → 프로젝트 백업 불러오기]]',
+                        '이름이 겹치면 [[새 이름으로 추가 (권장)]]를 선택합니다. 이전 생성 이미지가 함께 들어올 수 있습니다.',
+                      ],
+                      [
+                        '그림체 프리셋 PNG',
+                        '프로젝트 열기 → [[이미지생성 → 이미지 프롬프트 추출]]',
+                        '[[현재 세션의 프리셋으로 불러오기]]를 선택하면 열린 프로젝트에 프리셋이 추가되고 선택됩니다.',
+                      ],
+                    ],
+                  },
+                  {
+                    type: 'steps',
+                    items: [
+                      {
+                        title: '불러온 프롬프트 확인',
+                        body: '[[이미지생성]] 탭에서 선택된 사전 세팅의 [[상위·하위 프롬프트]]를 확인합니다. 이미 캐릭터 외형이 들어 있으면 그대로 두고, 그림체 태그만 있다면 필요한 외형 태그를 상위 프롬프트에 덧붙입니다.',
+                      },
+                    ],
+                  },
+                  {
+                    type: 'callout',
+                    tone: 'warn',
+                    title: '주의',
+                    text: '[[현재 프로젝트에 씬만 불러오기]]는 열려 있는 프로젝트의 기존 씬을 덮어씁니다. 공통 프롬프트를 수정하면 같은 사전 세팅을 쓰는 다른 씬에도 반영되므로, 원본을 유지하려면 공유 파일을 새 이름으로 불러온 뒤 작업합니다.',
+                  },
+                ],
+              },
+            ],
+          },
+          { type: 'heading', text: '3. 기존 이미지에서 프롬프트 추출 (선택)' },
+          {
+            type: 'paragraph',
+            text: '직접 태그를 입력했다면 이 단계는 건너뜁니다. 생성 메타데이터가 남아 있는 원본 이미지에서 프롬프트를 불러오려면 아래 순서로 진행합니다.',
+          },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '추출 도구 열기',
+                body: '[[이미지생성 → 이미지 프롬프트 추출]]에서 원본 이미지를 선택합니다. 버튼이 보이지 않으면 [[⋯]] 또는 모바일 [[더보기]] 메뉴에서 [[프롬프트 추출]]을 찾습니다.',
+              },
+              {
+                title: '적용 대상 선택',
+                body: '프리셋 선택 창이 먼저 열리면 [[프롬프트만 추출 (프리셋 저장 안 함)]]을 고릅니다. [[메타데이터 적용]] 창에서 [[적용할 프리셋]]은 [[새 일반 사전설정]]을 선택하면 기존 설정을 건드리지 않고 새 사전 세팅을 만듭니다.',
+              },
+              {
+                title: '항목 선택 후 적용',
+                body: '문장만 필요하면 `프롬프트` 항목만 남기고 네거티브·캐릭터·시드·해상도 등 나머지 항목을 해제한 뒤 [[적용]]을 누릅니다. 표정이나 손동작까지 상위에 합쳐졌다면 장면별 태그는 빼고 씬의 중간 프롬프트로 옮깁니다.',
+                note: {
+                  tone: 'warn',
+                  title: '주의',
+                  text: '파일에 생성 정보가 남아 있지 않으면 추출할 수 없습니다. [[정확히 적용]] 확인 창이 표시되면 덮어쓰기 대상을 먼저 확인하고, 원하지 않는 변경이면 취소합니다.',
+                },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'start-scene-queue',
+        title: '씬 작성과 한 장 예약',
+        summary: '새 씬에 장면별 프롬프트를 입력하고, 생성 대기열에 한 장만 정확히 예약하는 절차입니다.',
+        keywords: ['씬', '씬 추가', '새 씬', '씬 편집', '중간 프롬프트', '연필', '퀵 수정', '예약', '예약 추가', '예약 제거', '생성 개수', '일괄 예약', '조합'],
+        ready: true,
+        blocks: [
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '씬 만들기',
+                body: '[[이미지생성]] 탭에서 점선 [[새 씬]] 카드 또는 [[씬 추가]]를 눌러 새 씬을 만듭니다. 기존에 있는 씬을 그대로 사용해도 됩니다.',
+              },
+              {
+                title: '씬 전용 프롬프트 입력',
+                body: '대상 씬 카드의 [[씬 편집]]을 열고 [[중간 프롬프트 (이 씬에만 적용됨)]] 칸에 해당 장면의 표정·동작 태그를 입력한 뒤 창을 닫습니다. 편집 창 안의 [[▶]] 버튼은 아직 누르지 않습니다.',
+                code: 'looking at viewer, smile, v sign',
+                note: {
+                  tone: 'info',
+                  title: '참고',
+                  text: '씬 카드 본문을 누르면 결과 이미지 목록이 열리고, 카드 위쪽 연필 아이콘은 중간 프롬프트 퀵 수정 창을 엽니다. PC에서는 카드에 마우스를 올리면 버튼이 나타나고, 모바일에서는 카드 하단 버튼 줄을 사용합니다.',
+                },
+              },
+              {
+                title: '생성 개수 확인 후 한 장 예약',
+                body: '하단에 기존 예약이나 실행 중인 작업이 없는지 확인합니다. 하단 [[생성 개수]]를 `1`로 맞춘 뒤, 생성할 씬 카드의 [[예약 추가]]를 한 번 누릅니다. 예약은 이미지를 대기 목록에 등록하는 단계입니다.',
+                note: {
+                  tone: 'warn',
+                  title: '주의',
+                  text: '하단의 [[씬 일괄 예약]]은 선택한 씬이 없으면 프로젝트의 모든 씬을 예약합니다. 공유받은 씬에서 `존재하지 않는 프롬프트조각` 창이 뜨면 취소하고 해당 조각을 따로 받거나 일반 태그로 바꿔 입력합니다.',
+                },
+              },
+              {
+                title: '예약 장수 검산',
+                body: '대상 카드에 표시된 예약 숫자와 하단 전체 남은 수가 모두 `1`인지 확인합니다. `생성 개수 1`은 조합마다 한 장을 뜻하므로, 조합이 여러 개인 씬은 여러 장이 등록될 수 있습니다. 예상과 다르면 해당 카드의 [[예약 제거]]로 뺀 뒤 조합과 개수를 다시 확인합니다.',
+              },
+            ],
+          },
+          {
+            type: 'callout',
+            tone: 'info',
+            title: '프롬프트 적용 범위 구분',
+            text: '최종 프롬프트는 기본적으로 상위 → 추가 → 중간 → 하위 순서로 합쳐집니다. 상위·하위는 사전 세팅에, 추가는 현재 프로젝트 전체에, 중간은 각 씬에 속합니다.',
+          },
+        ],
+      },
+      {
+        id: 'start-generate',
+        title: '이미지 생성과 실행 버튼 비교',
+        summary: '예약한 작업을 실행해 이미지를 생성하고, 화면 내 여러 생성·중지 버튼의 적용 범위를 구분합니다.',
+        keywords: ['생성', '생성 시작', 'Anlas', '비용', '과금', '할당량', '중지', '생성 중지', '퀵 생성', '대기열', '큐'],
+        ready: true,
+        blocks: [
+          { type: 'heading', text: '1. 예약한 작업 실행' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '해상도와 비용 확인 후 시작',
+                body: '대상 씬의 해상도와 예상 비용을 확인한 뒤 하단의 [[생성 시작]](모바일에서는 [[생성]])을 누릅니다.',
+              },
+              {
+                title: 'Anlas 확인 창 처리',
+                body: '유료 생성 조건에 해당해 Anlas 사용 확인 창이 표시되면 차감 금액을 확인한 뒤 진행 여부를 선택합니다.',
+              },
+              {
+                title: '완료 대기',
+                body: '하단 진행 표시가 끝날 때까지 기다립니다. `예약된 작업이 없습니다` 알림이 뜨면 이전 절에서 대상 카드에 예약이 등록되었는지 확인합니다.',
+              },
+            ],
+          },
+          { type: 'heading', text: '2. 화면별 생성·중지 버튼 차이' },
+          {
+            type: 'paragraph',
+            text: 'SDStudio에는 실행 범위가 다른 생성 버튼이 여러 곳에 있습니다. 목적에 맞는 버튼을 선택합니다.',
+          },
+          {
+            type: 'table',
+            headers: ['버튼 위치', '생성 범위', '중지 버튼 동작'],
+            rows: [
+              [
+                '[[씬 편집]] 창 안의 [[▶ 생성]]',
+                '현재 씬의 첫 조합 1장만 즉시 요청합니다. 하단 생성 개수 설정을 따르지 않습니다.',
+                '대기 중인 모든 예약을 제거하고 실행을 멈춥니다.',
+              ],
+              [
+                '카드 [[예약 추가]] + 하단 [[생성 시작]]',
+                '대기열에 등록된 예약을 순서대로 생성합니다. 다른 씬이나 프로젝트의 기존 예약도 함께 실행됩니다.',
+                '실행만 멈추며 남은 예약은 대기열에 유지됩니다.',
+              ],
+              [
+                '하단 [[씬 일괄 예약]]',
+                '선택한 씬(선택이 없으면 전체 씬)을 생성 개수만큼 대기열에 일괄 등록합니다.',
+                '하단 중지 또는 카드별 [[예약 제거]]로 제어합니다.',
+              ],
+              [
+                '[[퀵 생성]] 탭 생성 버튼',
+                '현재 사전 세팅으로 빠르게 생성하며, 장수·해상도와 결과를 퀵 생성 전용으로 따로 보관합니다.',
+                '퀵 생성 예약만 비우고 실행을 멈춥니다.',
+              ],
+            ],
+          },
+          {
+            type: 'callout',
+            tone: 'warn',
+            title: '중지 범위 주의',
+            text: '다른 예약이 대기열에 남아 있을 때 [[씬 편집]] 창 안의 중지를 누르면 전체 예약이 함께 제거됩니다. 대기 목록을 보존하려면 하단 진행 바의 중지를 사용합니다.',
+          },
+        ],
+      },
+      {
+        id: 'start-result-export',
+        title: '결과 확인, 수정 재생성, 내보내기',
+        summary: '생성된 이미지를 다시 열어 확인하고, 동작 태그만 바꿔 비교 생성한 뒤 파일로 내보내는 절차입니다.',
+        keywords: ['결과', '이미지', '그리드', '다시 찾기', '즐겨찾기', '별표', '다운로드', '내보내기', '선택 모드', '보기 방식', '수정', '재생성'],
+        ready: true,
+        blocks: [
+          { type: 'heading', text: '1. 생성된 이미지 열기' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '씬 결과 목록 열기',
+                body: '[[이미지생성]] 탭에서 생성을 완료한 씬의 **카드 본문**을 눌러 이미지 목록을 엽니다.',
+                note: {
+                  tone: 'info',
+                  title: '참고',
+                  text: '카드를 눌렀을 때 선택 표시만 바뀐다면 선택 모드가 켜진 상태이므로 선택 모드를 해제합니다. 카드 형태가 보이지 않으면 [[보기 방식]]에서 씬 카드로 돌아갑니다.',
+                },
+              },
+              {
+                title: '크게 보기 및 후보 표시',
+                body: '목록에서 새 이미지를 눌러 크게 확인합니다. 마음에 드는 후보에 [[★ 즐겨찾기]]를 표시하면 나중에 즐겨찾기 기준으로 모아 볼 수 있습니다.',
+              },
+            ],
+          },
+          { type: 'heading', text: '2. 일부 태그만 수정해 비교 생성 (선택)' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '동작 태그 변경',
+                body: '결과 목록을 닫고 같은 씬의 [[씬 편집]]을 엽니다. 중간 프롬프트에서 `v sign`을 `waving`으로 바꾼 뒤 창을 닫습니다.',
+                code: 'looking at viewer, smile, waving',
+              },
+              {
+                title: '다시 예약 후 비교',
+                body: '같은 카드에서 [[예약 추가]] → 예약 수 `1` 확인 → 하단 [[생성 시작]] 순으로 한 장을 더 생성합니다. 카드 본문을 다시 열어 두 이미지의 동작 차이와 외형 유지 정도를 비교합니다.',
+                note: {
+                  tone: 'info',
+                  title: '참고',
+                  text: '동일한 외형 태그를 유지해도 시드와 생성 조건에 따라 세부 묘사는 달라질 수 있습니다. 포즈별로 결과를 분리해 관리하려면 새 씬을 따로 만듭니다.',
+                },
+              },
+            ],
+          },
+          { type: 'heading', text: '3. 파일로 내보내기' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '다운로드 실행',
+                body: '저장할 이미지를 크게 연 상태에서 [[다운로드]]를 누릅니다. 저장이 끝나면 앱 외부의 파일 탐색기나 갤러리에서 이미지가 정상적으로 열리는지 확인합니다.',
+              },
+            ],
+          },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'trouble-missing-image', label: '생성한 이미지가 보이지 않는 경우', note: '프로젝트·씬·퀵 생성 위치 확인' },
+              { pageId: 'trouble-empty-queue', label: '예약된 작업이 없다고 나오는 경우', note: '예약 등록과 실행 절차 점검' },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'routine',
+    name: '반복 및 주요 작업',
+    pages: [
+      draftPage(
+        'routine-style-preset',
+        '그림체 프리셋',
+        '사전 세팅을 복제해 그림체별 설정을 나누고 전환하는 방법입니다.',
+        ['그림체', '사전 세팅', '프리셋', '복제', '이름 변경', '스타일'],
+        '사전 세팅 복제·이름 변경·선택 전환 및 최종 프롬프트 미리보기 비교',
+      ),
+      draftPage(
+        'routine-prompt-piece',
+        '프롬프트 조각',
+        '반복 사용하는 태그 묶음을 조각으로 등록해 여러 씬에서 재사용하는 방법입니다.',
+        ['조각', '프롬프트조각', '로컬 조각', '전역 조각', '그룹', '재사용'],
+        '로컬·전역 조각 그룹 생성, <그룹.이름> 참조 문법, 수정 시 일괄 반영 및 우선순위',
+      ),
+      draftPage(
+        'routine-character-prompt',
+        '캐릭터 프롬프트',
+        '두 명 이상의 인물이 등장할 때 공통 배경과 개별 인물 외형을 분리하는 방법입니다.',
+        ['캐릭터', '캐릭터 프롬프트', '다인', '2girls', '역할', '위치'],
+        '공통 프롬프트와 캐릭터 프롬프트 분리, 활성화 상태 관리, 씬 캐릭터 역할 확인',
+      ),
+      draftPage(
+        'routine-character-preset',
+        '캐릭터 프리셋 저장과 재사용',
+        '캐릭터 외형을 프리셋으로 저장해 여러 사전 세팅과 프로젝트에서 불러와 적용하는 방법입니다.',
+        ['캐릭터 프리셋', '로컬', '글로벌', '적용', '해제', '외형 유지'],
+        '로컬·글로벌 캐릭터 프리셋 생성, 적용·갱신·해제, 프로젝트 간 복사',
+      ),
+      draftPage(
+        'routine-reference',
+        '레퍼런스 이미지 첨부',
+        '기존 생성 이미지나 외부 파일을 캐릭터·바이브 레퍼런스로 연결하는 방법입니다.',
+        ['레퍼런스', '캐릭터 레퍼런스', '바이브', '참고 이미지', '강도', '활성화'],
+        '레퍼런스 이미지 첨부, 유형·강도 설정, 활성화 전환 및 모델별 지원 범위',
+      ),
+    ],
+  },
+  {
+    id: 'advanced',
+    name: '고급 기능 활용하기',
+    pages: [
+      draftPage(
+        'adv-combo',
+        '조합 에디터',
+        '여러 조건의 열과 조각을 조합해 다수의 프롬프트 변형을 한 번에 구성하는 방법입니다.',
+        ['조합', '조합 에디터', '열', '조각', '미리보기', '장수'],
+        '열·조각 구성, 조합 수와 생성 개수 곱셈 계산, 활성화 토글 및 예약 전 검산',
+      ),
+      draftPage(
+        'adv-i2i',
+        '이미지 투 이미지',
+        '생성된 원본 이미지의 구도와 포즈를 참고해 전체 분위기와 세부 요소를 변형하는 방법입니다.',
+        ['이미지 투 이미지', 'i2i', '변형', '이미지변형', '강도', '노이즈'],
+        '원본 결과에서 변형 씬 생성, 단일 프롬프트 편집, 강도 조절 및 메인 사전 세팅 연동',
+      ),
+      draftPage(
+        'adv-inpaint',
+        '인페인트',
+        '마스크 브러시로 지정한 영역만 선택적으로 다시 그리는 방법입니다.',
+        ['인페인트', '인페인팅', '마스크', '브러시', '지우개', '부분 수정'],
+        '인페인팅 씬 생성, 브러시·지우개·이동 모드 전환, 마스크 초기화 및 원본 적용 주의사항',
+      ),
+      draftPage(
+        'adv-ai-delegate',
+        'AI에게 맡기기',
+        '등록한 API 프로필을 통해 자연어 요청으로 씬 프롬프트나 프리셋 초안을 작성·편집하는 방법입니다.',
+        ['AI', 'AI에게 맡기기', 'API', '프로필', '계획', '되돌리기', '에이전트'],
+        'API 프로필 등록·연결 확인, 권한 모드(계획/편집 허용), 수정·참고 범위 선택 및 되돌리기',
+      ),
+      draftPage(
+        'adv-automation',
+        '자동화 모드',
+        '생성 한도와 소비 범위를 지정해 앱 내 대화와 MCP 에이전트에 반복 작업을 맡기는 방법입니다.',
+        ['자동화', '자동화 모드', '권한 무시', 'MCP', '한도', '소비 범위'],
+        '전역 자동화 설정, 생성 한도·Anlas 소비 범위, 대화 중지·자동화 끄기·생성 중지 구분',
+      ),
+    ],
+  },
+  {
+    id: 'reference',
+    name: '기능 찾아보기',
+    pages: [
+      draftPage(
+        'ref-project-scene',
+        '프로젝트와 씬',
+        '프로젝트 관리, 폴더 정리, 씬 추가·편집·퀵 수정·선택 모드의 경로를 정리합니다.',
+        ['프로젝트', '폴더', '씬', '연필', '퀵 수정', '씬 편집', '선택 모드', '검색'],
+        'PC·모바일 진입 경로, 카드 본문·연필·씬 편집 구분, 씬 검색과 보기 방식',
+      ),
+      draftPage(
+        'ref-prompt-char',
+        '프롬프트와 캐릭터',
+        '상위·추가·중간·하위 프롬프트 구조와 조각, 캐릭터·사전 세팅 기능을 정리합니다.',
+        ['프롬프트', '상위', '하위', '추가', '중간', '네거티브', '조각', '캐릭터'],
+        '프롬프트 조립 순서, 가중치·주석 문법, 사전 세팅과 캐릭터 프리셋 경로',
+      ),
+      draftPage(
+        'ref-gen-variant',
+        '생성과 변형',
+        '예약 대기열, 생성 시작·중지, 퀵 생성, 이미지 변형(I2I·인페인트·미러) 진입 경로를 정리합니다.',
+        ['예약', '대기열', '생성', '퀵 생성', '변형', '미러', '부스트', '비용'],
+        '예약·실행·중지 경로, 모델·해상도·Anlas 판정 기준, 변형 씬 진입 경로',
+      ),
+      draftPage(
+        'ref-result-manage',
+        '결과 관리와 백업',
+        '이미지 검수, 즐겨찾기, 다운로드, 휴지통 복원, 로컬·드라이브 백업 경로를 정리합니다.',
+        ['검수', '즐겨찾기', '다운로드', '휴지통', '복원', '백업', '드라이브', '내보내기'],
+        '결과 선별·내보내기, 휴지통 보관 기간·복원, JSON·TAR·Google 드라이브 백업',
+      ),
+    ],
+  },
+  {
+    id: 'troubleshoot',
+    name: '문제 해결하기',
+    pages: [
+      draftPage(
+        'trouble-empty-queue',
+        '예약된 작업이 없다고 나오는 경우',
+        '생성 시작 시 대기열이 비어 있다고 표시될 때의 점검 순서입니다.',
+        ['예약된 작업이 없습니다', '예약', '대기열', '생성 시작', '오류'],
+        '카드 예약 숫자 확인, 생성 개수·조합 활성화 여부 확인, 씬 일괄 예약과 단건 예약 구분',
+      ),
+      draftPage(
+        'trouble-missing-image',
+        '생성한 이미지가 보이지 않는 경우',
+        '생성이 끝났는데 결과 목록에서 이미지를 찾지 못할 때 확인할 항목입니다.',
+        ['이미지', '결과', '안 보여요', '사라짐', '퀵 생성', '선택 모드', '보기 방식'],
+        '현재 프로젝트·씬 이름 대조, 퀵 생성 탭 분리 보관, 선택 모드·보기 방식·필터 확인',
+      ),
+      draftPage(
+        'trouble-login',
+        '로그인이 풀리거나 연결되지 않는 경우',
+        'API 토큰 인증 실패, 연결 보류, 잔량 확인 불가 시의 점검 순서입니다.',
+        ['로그인', '토큰', '만료', '연결', 'API 주소', '오류'],
+        '토큰 재발급·붙여넣기, 여러 토큰 순회 상태, 사용자 지정 API 주소 설정 확인',
+      ),
+      draftPage(
+        'trouble-storage',
+        '저장 위치 변경 후 프로젝트가 보이지 않는 경우',
+        '저장 경로 변경, Android 저장소 권한, 백업 복원 시 안전하게 확인하는 순서입니다.',
+        ['저장 경로', '저장소', '프로젝트', '미인식', 'Android', '복구', '진단', '백업'],
+        '저장·이미지 탭 경로 확인, 저장소 진단 탭 무쓰기 검사, 덮어쓰기·삭제 전 백업 확인',
+      ),
+    ],
+  },
+  {
+    id: 'about',
+    name: '버전과 지원 범위',
+    pages: [
+      draftPage(
+        'about-version',
+        '설명서 기준 버전과 지원 범위',
+        '현재 앱 버전, 일반 이용자 지원 종료 시점, 이후 개발 방침을 안내합니다.',
+        ['버전', '지원', '지원 종료', '업데이트', '정책'],
+        '앱 버전 표기, 릴리스 기준 지원 종료 공지, 개인 용도 유지보수 방침',
+      ),
+      draftPage(
+        'about-license',
+        '라이선스와 외부 안내',
+        'SDStudio 오픈소스 라이선스와 NovelAI 비공식 도구 안내를 확인합니다.',
+        ['라이선스', 'MIT', 'NovelAI', '면책', '오픈소스'],
+        'MIT 라이선스 위치, 비공식 프런트엔드 안내, 문제 발생 시 자체 점검 경로',
+      ),
+    ],
+  },
+];
+
+export const GUIDE_PAGES: GuidePage[] = GUIDE_CHAPTERS.flatMap((chapter, part) =>
+  chapter.pages.map((page, section) => ({ ...page, part, section })),
+);
+
+/** 검색 대상 텍스트를 한 번만 추출해 둔다(제목 + 요약 + 별칭 + 본문). */
+function extractBlockText(blocks: readonly GuideBlock[]): string {
+  const out: string[] = [];
+  for (const b of blocks) {
+    switch (b.type) {
+      case 'heading':
+      case 'paragraph':
+        out.push(b.text);
+        break;
+      case 'code':
+        if (b.label) out.push(b.label);
+        out.push(b.text);
+        break;
+      case 'callout':
+        if (b.title) out.push(b.title);
+        out.push(b.text);
+        break;
+      case 'steps':
+        for (const s of b.items) {
+          out.push(s.title, s.body);
+          if (s.code) out.push(s.code);
+          if (s.note) {
+            if (s.note.title) out.push(s.note.title);
+            out.push(s.note.text);
+          }
+        }
+        break;
+      case 'table':
+        out.push(...b.headers);
+        for (const row of b.rows) out.push(...row);
+        break;
+      case 'tabs':
+        for (const tab of b.items) {
+          out.push(tab.label, extractBlockText(tab.blocks));
+        }
+        break;
+      case 'links':
+        if (b.title) out.push(b.title);
+        for (const item of b.items) {
+          out.push(item.label);
+          if (item.note) out.push(item.note);
+        }
+        break;
+    }
+  }
+  return out.join(' ');
+}
+
+const PAGE_SEARCH_CORPUS = new Map<string, string>(
+  GUIDE_PAGES.map((p) => [
+    p.id,
+    [GUIDE_CHAPTERS[p.part].name, p.title, p.summary, p.keywords.join(' '), extractBlockText(p.blocks)]
+      .join(' ')
+      .replace(/\[\[|\]\]|`/g, '')
+      .toLowerCase(),
+  ]),
+);
+
+/** 공백으로 나눈 모든 검색어가 장·절 제목, 별칭, 본문 중 어딘가에 포함되는 페이지를 반환한다. */
+export function filterGuidePages(query: string): GuidePage[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return GUIDE_PAGES;
+  return GUIDE_PAGES.filter((p) => {
+    const text = PAGE_SEARCH_CORPUS.get(p.id) ?? '';
+    return terms.every((t) => text.includes(t));
+  });
+}
+
+export function findGuidePageIndex(pageId: string): number {
+  return GUIDE_PAGES.findIndex((p) => p.id === pageId);
+}
