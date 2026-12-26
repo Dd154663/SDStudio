@@ -1,6 +1,6 @@
 // 문서형 가이드 이미지형 안내(테마 자동 대응 도식 + 캡처 이미지 확대 뷰어).
 // 모든 색상은 기존 --c-* 시맨틱 토큰을 사용해 라이트·다크·트루다크·커스텀 테마를 자동 추종한다.
-import { useEffect, useState } from 'react';
+import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { FaDownload, FaExpandAlt, FaPen, FaPlay, FaStop, FaTimes, FaToggleOff, FaToggleOn, FaUserAlt } from 'react-icons/fa';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_STYLE as S, GuideDiagramId } from '../models/guideDocSpec';
@@ -534,12 +534,177 @@ function ReferencePractice() {
   );
 }
 
+function ComboPractice() {
+  const [off, setOff] = useState<string[]>([]);
+  const [count, setCount] = useState(2);
+  const backgrounds = ['classroom', 'park'];
+  const faces = ['smile', 'expressionless', 'surprised'];
+  const enabled = (tag: string) => !off.includes(tag);
+  const combos = backgrounds.filter(enabled).flatMap(bg => faces.filter(enabled).map(face => bg + ', ' + face));
+  return (
+    <>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3">
+        {[backgrounds, faces].map((tags, i) => (
+          <fieldset key={i} className="min-w-0 space-y-1">
+            <legend className="font-semibold mb-1">{i ? '표정' : '배경'}</legend>
+            {tags.map(tag => (
+              <label key={tag} className="flex items-center gap-2 rounded-md py-2 px-3 bg-[var(--c-surface)] border line-color cursor-pointer">
+                <input type="checkbox" checked={enabled(tag)}
+                  onChange={() => setOff(enabled(tag) ? [...off, tag] : off.filter(t => t !== tag))} />
+                <span className={enabled(tag) ? 'text-default' : 'line-through text-muted'}>{tag}</span>
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <GuideCount label="생성 개수" value={count} change={setCount} />
+        <output className="font-semibold text-link">{combos.length}종 × {count}장 = {combos.length * count}장</output>
+      </div>
+      <div className="border-t line-color pt-2 text-sub">
+        <strong>조합 미리보기</strong>
+        {combos.map((s, i) => <div key={s}>{i + 1}. {s}</div>)}
+        {!combos.length && <p>각 열에서 한 칸 이상 활성화하세요.</p>}
+      </div>
+    </>
+  );
+}
+
+function VariationPractice() {
+  const [strength, setStrength] = useState(0.4);
+  const [prompt, setPrompt] = useState('park, daytime, smile');
+  return (
+    <div className="flex flex-wrap gap-3 items-center">
+      <img src={sceneSample} alt="예제 원본" className="rounded-lg w-28 max-w-full" />
+      <div className="flex-1 min-w-[min(100%,210px)] space-y-3">
+        <label className="block">프롬프트
+          <textarea rows={2} className={practiceInput} value={prompt} onChange={e => setPrompt(e.target.value)} />
+        </label>
+        <label className="block">강도 <output className="text-link">{strength.toFixed(2)}</output>
+          <input aria-label="강도" className="block w-full h-8" type="range" min={0} max={1} step={0.01}
+            value={strength} onChange={e => setStrength(Number(e.target.value))} />
+        </label>
+        <div className="flex justify-between text-xs text-muted"><span>원본 유지</span><span>변화 증가</span></div>
+      </div>
+    </div>
+  );
+}
+
+function MaskPractice() {
+  const [erase, setErase] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const pointer = useRef<number | null>(null);
+  const stroke = (e: PointerEvent<HTMLCanvasElement>) => {
+    const el = e.currentTarget;
+    const ctx = el.getContext('2d');
+    if (!ctx || pointer.current !== e.pointerId) return;
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * el.width / rect.width;
+    const y = (e.clientY - rect.top) * el.height / rect.height;
+    if (e.type === 'pointerdown') {
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 60;
+      ctx.strokeStyle = getComputedStyle(el).color;
+      ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+      // 드래그 없이 한 번 눌러도 브러시 지름만큼 칠한다.
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.arc(x, y, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {['브러시', '지우개'].map((tool, i) => (
+          <button key={tool} type="button" aria-pressed={erase === !!i}
+            className={`round-button h-8 px-3 ${erase === !!i ? 'back-sky' : 'back-gray'}`}
+            onClick={() => setErase(!!i)}>{tool}</button>
+        ))}
+        <button type="button" className="round-button h-8 px-3 back-gray"
+          onClick={() => {
+            const el = canvas.current;
+            if (el) el.getContext('2d')?.clearRect(0, 0, el.width, el.height);
+          }}>마스크 초기화</button>
+      </div>
+      <div className="relative mx-auto w-full max-w-[260px] rounded-lg overflow-hidden" data-edge-swipe-ignore="">
+        <img className="block w-full" src={sceneSample} alt="마스크 연습용 원본" draggable={false} />
+        <canvas ref={canvas} aria-label="마스크 연습 영역" width={832} height={1216}
+          className="absolute inset-0 w-full h-full touch-none cursor-crosshair text-link opacity-70"
+          onPointerDown={e => {
+            if (!e.isPrimary || e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pointer.current = e.pointerId;
+            stroke(e);
+          }}
+          onPointerMove={stroke}
+          onLostPointerCapture={e => { if (pointer.current === e.pointerId) pointer.current = null; }} />
+      </div>
+    </>
+  );
+}
+
+function DelegatePractice() {
+  const [plan, setPlan] = useState(true);
+  const [result, setResult] = useState(false);
+  const before = 'park';
+  const after = 'park, smile, waving';
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {['계획', '편집 허용'].map((mode, i) => (
+          <button type="button" key={mode} aria-pressed={plan === !i}
+            className={`round-button h-8 px-3 ${plan === !i ? 'back-sky' : 'back-gray'}`}
+            onClick={() => { setPlan(!i); setResult(false); }}>{mode}</button>
+        ))}
+      </div>
+      <p className="text-sub">배경은 공원, 표정은 미소, 동작은 한 손 흔들기</p>
+      <button type="button" className="round-button back-sky h-8 px-3" onClick={() => setResult(!result)}>
+        {result ? (plan ? '닫기' : '되돌리기') : '맡기기 체험'}
+      </button>
+      {result && <PracticePreview rows={[['이전', before], ['이후', after]]} />}
+      <PracticePreview rows={[['현재 씬 프롬프트', !plan && result ? after : before]]} />
+    </>
+  );
+}
+
+function AutomationPractice() {
+  const [chat, setChat] = useState(true);
+  const [automation, setAutomation] = useState(true);
+  const [generating, setGenerating] = useState(true);
+  return (
+    <div className="divide-y line-color">
+      {[
+        { label: '대화', stop: '중지', active: chat, change: setChat },
+        { label: '자동화', stop: '자동화 끄기', active: automation, change: setAutomation },
+        { label: '이미지 생성', stop: '생성 중지', active: generating, change: setGenerating },
+      ].map(({ label, stop, active, change }) => (
+        <div key={label} className="flex items-center justify-between gap-2 flex-wrap py-2">
+          <span>{label} · <strong className={active ? 'text-link' : 'text-muted'}>{active ? '진행 중' : '중지됨'}</strong></span>
+          <button type="button" className="round-button h-8 px-3 back-gray disabled:opacity-50"
+            disabled={!active} onClick={() => change(false)}>{stop}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const practices = {
   'routine-style-preset': StylePractice,
   'routine-prompt-piece': PiecePractice,
   'routine-character-prompt': CharacterPractice,
   'routine-character-preset': PresetPractice,
   'routine-reference': ReferencePractice,
+  'adv-combo': ComboPractice,
+  'adv-i2i': VariationPractice,
+  'adv-inpaint': MaskPractice,
+  'adv-ai-delegate': DelegatePractice,
+  'adv-automation': AutomationPractice,
 };
 
 export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: string }) {
@@ -549,6 +714,11 @@ export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: st
     'prompt-layers': '기본 조립 · 예제 전용',
     'run-buttons-map': '가상 대기열 · Anlas 소비 없음',
     'result-flow': '예제 이미지 · 파일 저장 없음',
+    'adv-combo': '조합 수 계산 · 실제 예약 없음',
+    'adv-i2i': '설정 연습 · 예제 원본 고정',
+    'adv-inpaint': '마스크 연습 · 저장 없음',
+    'adv-ai-delegate': '예시 응답 · API 호출 없음',
+    'adv-automation': '중지 범위 비교 · 실제 작업에 영향 없음',
   };
   return (
     <figure className={S.visualWrap}>

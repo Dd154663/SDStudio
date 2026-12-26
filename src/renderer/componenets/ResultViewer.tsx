@@ -1677,6 +1677,8 @@ const ResultDetailView = observer(
 
     // 넘겨받은 버튼(SceneQueueControl) — PC 줄·좁은 폭 벽은 id 로 묶음·색을 정한다. 넘겨받은 className 색은 V2 만 쓴다.
     // 색 원칙(그리드 머리 줄과 같음): 회색 기본, 즐겨찾기는 켜졌을 때만 노랑(+toggle-on·aria-pressed), 다운로드 초록·삭제 빨강.
+    const pluginTarget = (b: ResultDetailViewButton) =>
+      b.id === 'variant' || b.id === 'inpaint' ? `result-${b.id}` : undefined;
     const pluginOn = (b: ResultDetailViewButton) => !!b.isOn?.(paths[selectedIndex]);
     const pluginTone = (b: ResultDetailViewButton) =>
       b.id === 'favorite' ? (pluginOn(b) ? 'back-yellow toggle-on' : 'back-gray') : 'back-gray';
@@ -1729,12 +1731,13 @@ const ResultDetailView = observer(
           },
           {
             key: 'inpaint',
+            guideTarget: inpaintBtn ? 'result-inpaint' : undefined,
             name: '인페인트',
             icon: <ActionIcon id="inpaint" />,
             onTap: () => inpaintBtn && runPlugin(inpaintBtn),
             disabled: !inpaintBtn,
           },
-          { key: 'more', name: '더보기', icon: <ActionIcon id="more" />, onTap: () => setV2More((v) => !v), expanded: v2More },
+          { key: 'more', guideTarget: 'result-more', name: '더보기', icon: <ActionIcon id="more" />, onTap: () => setV2More((v) => !v), expanded: v2More },
         ]
       : [];
     const detailTier: V2TierItem[] = v2
@@ -1770,7 +1773,7 @@ const ResultDetailView = observer(
             id: `plugin-${i}`,
             label: pluginLabel(b),
             node: (
-              <button className={`round-button ${b.className}`} onClick={() => runPlugin(b)} aria-label={pluginLabel(b)}>
+              <button data-guide-target={pluginTarget(b)} className={`round-button ${b.className}`} onClick={() => runPlugin(b)} aria-label={pluginLabel(b)}>
                 <FaExchangeAlt />
               </button>
             ),
@@ -1906,6 +1909,7 @@ const ResultDetailView = observer(
       const pluginBtn = (b: ResultDetailViewButton, i: number) => (
         <button
           key={`${b.id ?? 'plugin'}-${i}`}
+          data-guide-target={pluginTarget(b)}
           className={`round-button ${pluginTone(b)}`}
           onClick={() => runPlugin(b)}
         >
@@ -2131,6 +2135,7 @@ const ResultDetailView = observer(
             {buttons.map((button, index) => (
               <button
                 key={index}
+                data-guide-target={pluginTarget(button)}
                 className={`round-button ${pluginTone(button)}`}
                 aria-pressed={button.id === 'favorite' ? pluginOn(button) : undefined}
                 onClick={() => {

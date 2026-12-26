@@ -600,7 +600,9 @@ const ActiveGuideSpotlight = observer(() => {
 
       const meta = GUIDE_TARGETS[effectiveTargetId];
       const download = effectiveTargetId === 'result-download-button';
-      const resultStep = download || (mode === 'walkthrough' && effectiveTargetId === 'scene-card-body');
+      const transform = effectiveTargetId === 'result-variant' || effectiveTargetId === 'result-inpaint';
+      const resultAction = download || transform;
+      const resultStep = resultAction || (mode === 'walkthrough' && effectiveTargetId === 'scene-card-body');
       const gallery = resultStep ? findVisibleBySelector('[data-guide-gallery]') : null;
       const save = resultStep ? findVisibleBySelector('[data-guide-target="result-download-button"]') : null;
       let label = meta.label;
@@ -631,6 +633,14 @@ const ActiveGuideSpotlight = observer(() => {
         const shownScene = save?.closest<HTMLElement>('[data-guide-scene]')?.dataset.guideScene ?? gallery?.dataset.guideGallery;
         if (mode === 'walkthrough' && shownScene !== practiceName) {
           message = '다른 씬의 결과 목록을 닫고 연습 씬을 열어 주세요.';
+        } else if (save && transform) {
+          targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
+          reachedFinal = !!targetEl;
+          if (!targetEl && effectiveTargetId === 'result-variant') {
+            targetEl = findVisibleBySelector('[data-guide-target="result-more"]');
+            message = '상세 보기의 더보기를 여세요.';
+          }
+          if (!targetEl) message = '이미지생성 탭의 결과 이미지에서 확인하세요.';
         } else if (save) {
           targetEl = save;
           reachedFinal = download;
@@ -646,15 +656,24 @@ const ActiveGuideSpotlight = observer(() => {
             ? '썸네일을 눌러 이미지를 크게 여세요.'
             : '표시할 이미지가 없습니다. 다른 탭이나 결과가 있는 씬을 열어 주세요.';
         }
-      } else if (download && sceneSelectionMode) {
+      } else if (resultAction && sceneSelectionMode) {
         message = '씬 선택 모드를 끄고 결과가 있는 씬을 열어 주세요.';
-      } else if (download) {
+      } else if (resultAction) {
         targetEl = findVisibleBySelector('[data-guide-has-results]');
         message = targetEl ? (meta.fallbackHint ?? meta.hint) : '현재 목록에서 생성 결과가 있는 씬을 찾을 수 없습니다.';
       } else {
         targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
         if (targetEl) {
           reachedFinal = true;
+        } else if ((effectiveTargetId === 'agent-api' || effectiveTargetId === 'agent-permission') &&
+          findVisibleBySelector('[data-guide-target="config-login-tab"]')) {
+          targetEl = findVisibleBySelector('[data-guide-target="config-agent-tab"]');
+          message = '환경설정에서 에이전트 탭을 여세요.';
+          if (findVisibleBySelector('[data-agent-tab]')) {
+            targetEl = findVisibleBySelector(`[data-agent-section="${effectiveTargetId.slice(6)}"]`);
+            reachedFinal = !!targetEl;
+            message = meta.hint;
+          }
         } else if (meta.fallbackTargetId) {
           targetEl = findVisibleBySelector(`[data-guide-target="${meta.fallbackTargetId}"]`);
           if (meta.fallbackHint) message = meta.fallbackHint;

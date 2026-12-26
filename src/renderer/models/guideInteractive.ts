@@ -11,6 +11,11 @@ import {
 } from './uiLayout';
 
 export type GuideTargetId =
+  | 'scene-editor-combo'
+  | 'result-variant'
+  | 'result-inpaint'
+  | 'agent-api'
+  | 'agent-permission'
   | 'settings-button'
   | 'config-login-tab'
   | 'new-project'
@@ -49,6 +54,43 @@ export interface GuideTargetMeta {
 }
 
 export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
+  'scene-editor-combo': {
+    id: 'scene-editor-combo',
+    label: '조합 에디터',
+    hint: '배경과 표정을 서로 다른 열에 넣으세요.',
+    requiresSession: true,
+    revealSceneCardActions: true,
+    fallbackTargetId: 'scene-card-edit',
+    fallbackHint: '씬 카드의 씬 편집 버튼을 누르세요.',
+  },
+  'result-variant': {
+    id: 'result-variant',
+    label: '이미지 변형',
+    hint: '이미지 변형 씬 생성에서 이미지 투 이미지를 선택하세요.',
+    requiresSession: true,
+    fallbackHint: '결과가 있는 씬 카드를 여세요.',
+  },
+  'result-inpaint': {
+    id: 'result-inpaint',
+    label: '인페인팅 씬 생성',
+    hint: '수정할 영역을 마스크로 지정할 수 있습니다.',
+    requiresSession: true,
+    fallbackHint: '결과가 있는 씬 카드를 여세요.',
+  },
+  'agent-api': {
+    id: 'agent-api',
+    label: '에이전트 → API',
+    hint: 'API 프로필과 연결 상태를 확인하세요.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '환경설정을 여세요.',
+  },
+  'agent-permission': {
+    id: 'agent-permission',
+    label: '에이전트 → 권한',
+    hint: '권한 모드와 자동화 설정을 확인하세요.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '환경설정을 여세요.',
+  },
   'settings-button': {
     id: 'settings-button',
     label: '환경설정',

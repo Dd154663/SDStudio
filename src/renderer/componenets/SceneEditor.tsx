@@ -2247,6 +2247,7 @@ const SceneEditor = observer(({ scene, onClosed, onDeleted, initialTab }: Props)
   const advancedTabs = [
     {
       label: '조합 에디터',
+      guideTarget: 'scene-editor-combo',
       shortLabel: '조합',
       content: SmallSlotEditor,
       emoji: <FaPuzzlePiece />,

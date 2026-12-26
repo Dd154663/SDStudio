@@ -19,7 +19,12 @@ export type GuideDiagramId =
   | 'routine-prompt-piece'
   | 'routine-character-prompt'
   | 'routine-character-preset'
-  | 'routine-reference';
+  | 'routine-reference'
+  | 'adv-combo'
+  | 'adv-i2i'
+  | 'adv-inpaint'
+  | 'adv-ai-delegate'
+  | 'adv-automation';
 
 export const GUIDE_DOC_METRICS = {
   /** 본문 최대 폭(px, 46rem) */

@@ -276,6 +276,7 @@ export function AgentTabSections({ sections }: { sections: readonly AgentTabSect
           {sections.map((s) => (
             <button
               key={s.key}
+              data-guide-target={s.key === 'api' || s.key === 'permission' ? `agent-${s.key}` : undefined}
               type="button"
               className={'seg-item' + (s.key === active.key ? ' seg-on' : '')}
               aria-pressed={s.key === active.key}
