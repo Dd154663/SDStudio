@@ -895,6 +895,9 @@ export const App = observer(() => {
                 <SaveLocationPendingBar />
               </StackFixed>
             )}
+            {/* PC 본문+하단바 구역: 상단 TobBar·AgentAutomationBar 아래 전체를 relative 래퍼로 묶어
+                사용 설명서 전체 화면(UserGuide)이 상단 타이틀바를 가리지 않고 이 영역만 100% 덮는다. */}
+            <div className="relative flex-1 min-h-0 flex flex-col">
             {/* zone-canvas: 구역 카드화(D) — 도크 행을 캔버스 배경+여백으로, 각 구역은
                 zone-card 로 라운딩 카드화(App.css, PC 새 마감 전용). 클래식/모바일 무변화. */}
             <StackGrow className="zone-canvas flex scene-selection-surface">
@@ -1025,6 +1028,8 @@ export const App = observer(() => {
                 projectSidebar={resolvedLayout.projectSidebar}
               />
             )}
+            {!isMobile && appState.guideOpen && <UserGuide />}
+            </div>
           </VerticalStack>
           )}
         </ErrorBoundary>
@@ -1082,7 +1087,7 @@ export const App = observer(() => {
         {/* 되돌리기/다시 실행 버튼 바(U6·D19) — 하단 막대 위 중앙 상시 노출(막대 안 자리 UndoBarSlot 에 포털, z-widget: FloatView 위·모달 아래).
             테마 루트 안이라 다크·커스텀 토큰을 받는다. 파일 드롭 안내 중에는 숨긴다. */}
         <UndoRedoBar suppressed={!!dragOverlay} />
-        {appState.guideOpen && <UserGuide />}
+        {isMobile && appState.guideOpen && <UserGuide />}
         <AlertWindow />
         <ConfirmWindow />
         <ExpiredProjectsDialog />

@@ -1,258 +1,18 @@
-import { Fragment, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import {
-  FaArrowRight,
-  FaBookOpen,
-  FaChevronDown,
-  FaChevronRight,
-  FaExclamationTriangle,
-  FaListUl,
-  FaRegLightbulb,
-} from 'react-icons/fa';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FaBookOpen, FaChevronDown, FaChevronRight, FaListUl, FaTimes } from 'react-icons/fa';
 import { isMobile } from '../models';
 import { appState } from '../models/AppService';
-import {
-  filterGuidePages,
-  findGuidePageIndex,
-  GUIDE_CHAPTERS,
-  GUIDE_PAGES,
-  GuideBlock,
-} from '../models/userGuideContent';
+import { backStackService } from '../models/BackStackService';
+import { GUIDE_DOC_METRICS, GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
+import { filterGuidePages, findGuidePageIndex, GUIDE_CHAPTERS, GUIDE_PAGES } from '../models/userGuideContent';
+import { extractGuideOutline, GuideDocBlocks, renderGuideInline } from './GuideDocBlocks';
 import { ListSearchBar } from './ListSearchBar';
-import ModalOverlay, { scrollOverlayBodyToTop } from './ModalOverlay';
+import { OVERLAY_CLOSE_BUTTON_CLASS, OVERLAY_CLOSE_ICON_SIZE } from './ModalOverlay';
 
 // 창을 닫았다가 같은 세션에서 다시 열 때 읽던 절·펼친 장·선택한 경로 탭을 유지한다.
 let lastPageIndex = 0;
 let lastExpandedPart = 0;
 const lastTabByGroup: Record<string, string> = {};
-
-/** [[UI 경로]], `인라인 코드`, **강조** 표기를 테마 토큰 기반 요소로 변환한다. */
-function renderInline(text: string): ReactNode {
-  const tokenRe = /(\[\[[^\]]+\]\]|`[^`]+`|\*\*[^*]+\*\*)/g;
-  const parts = text.split(tokenRe);
-  return parts.map((part, idx) => {
-    if (part.startsWith('[[') && part.endsWith(']]')) {
-      return (
-        <span
-          key={idx}
-          className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded border line-color bg-[var(--c-zone)] text-default text-[0.86em] font-medium leading-snug align-baseline"
-        >
-          {part.slice(2, -2)}
-        </span>
-      );
-    }
-    if (part.startsWith('`') && part.endsWith('`')) {
-      return (
-        <code
-          key={idx}
-          className="px-1.5 py-0.5 mx-0.5 rounded bg-[var(--c-zone)] text-default font-mono text-[0.88em]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    if (part.startsWith('**') && part.endsWith('**')) {
-      return (
-        <strong key={idx} className="font-semibold text-default">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    return <Fragment key={idx}>{part}</Fragment>;
-  });
-}
-
-function GuideCallout({ tone, title, text }: { tone: 'info' | 'warn'; title?: string; text: string }) {
-  const isWarn = tone === 'warn';
-  return (
-    <div
-      className={
-        isWarn
-          ? 'flex items-start gap-2.5 rounded-lg border line-color border-l-4 border-l-[var(--c-yellow-bg)] bg-[var(--c-zone)] p-4 text-sm leading-6 text-body'
-          : 'flex items-start gap-2.5 rounded-lg bg-[var(--c-selected-bg)] p-4 text-sm leading-6 text-body'
-      }
-    >
-      {isWarn ? (
-        <FaExclamationTriangle className="text-default flex-none mt-1" size={14} aria-hidden="true" />
-      ) : (
-        <FaRegLightbulb className="text-link flex-none mt-1" size={14} aria-hidden="true" />
-      )}
-      <div className="min-w-0">
-        {title && <strong className="text-default font-semibold mr-1.5">{title}</strong>}
-        <span>{renderInline(text)}</span>
-      </div>
-    </div>
-  );
-}
-
-function GuideBlocks({
-  blocks,
-  tabState,
-  onSelectTab,
-  onNavigate,
-}: {
-  blocks: readonly GuideBlock[];
-  tabState: Record<string, string>;
-  onSelectTab: (groupId: string, tabId: string) => void;
-  onNavigate: (pageId: string) => void;
-}) {
-  return (
-    <div className="space-y-4">
-      {blocks.map((block, idx) => {
-        switch (block.type) {
-          case 'heading':
-            return (
-              <h4
-                key={idx}
-                className="text-lg font-semibold text-default pt-5 mt-6 border-t line-color first:mt-0 first:pt-0 first:border-t-0"
-              >
-                {block.text}
-              </h4>
-            );
-          case 'paragraph':
-            return (
-              <p key={idx} className="text-base leading-7 text-body">
-                {renderInline(block.text)}
-              </p>
-            );
-          case 'code':
-            return (
-              <div key={idx} className="space-y-1.5">
-                {block.label && <p className="text-xs font-medium text-muted">{block.label}</p>}
-                <code className="block rounded-lg border line-color bg-[var(--c-zone)] p-4 font-mono text-sm leading-6 text-default [overflow-wrap:anywhere]">
-                  {block.text}
-                </code>
-              </div>
-            );
-          case 'callout':
-            return <GuideCallout key={idx} tone={block.tone} title={block.title} text={block.text} />;
-          case 'steps':
-            return (
-              <ol key={idx} className="space-y-6">
-                {block.items.map((step, i) => (
-                  <li key={step.title}>
-                    <h5 className="text-default font-semibold text-base sm:text-lg flex gap-3 items-start">
-                      <span className="flex-none rounded-full text-link text-sm bg-[var(--c-selected-bg)] w-7 h-7 grid place-items-center tabular-nums">
-                        {i + 1}
-                      </span>
-                      <span className="pt-0.5">{step.title}</span>
-                    </h5>
-                    <div className="sm:ml-10 space-y-3 mt-2.5 text-base leading-7 text-body">
-                      <p>{renderInline(step.body)}</p>
-                      {step.code && (
-                        <code className="block rounded-lg border line-color bg-[var(--c-zone)] p-3.5 font-mono text-sm leading-6 text-default [overflow-wrap:anywhere]">
-                          {step.code}
-                        </code>
-                      )}
-                      {step.note && (
-                        <GuideCallout tone={step.note.tone} title={step.note.title} text={step.note.text} />
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            );
-          case 'table':
-            return (
-              <div key={idx} className="overflow-x-auto rounded-lg border line-color">
-                <table className="w-full min-w-[28rem] border-collapse text-sm text-body">
-                  <thead>
-                    <tr className="bg-[var(--c-zone)] text-default border-b line-color">
-                      {block.headers.map((header) => (
-                        <th key={header} className="px-3.5 py-2.5 text-left font-semibold align-top">
-                          {header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {block.rows.map((row, rIdx) => (
-                      <tr key={rIdx} className="border-b line-color last:border-b-0">
-                        {row.map((cell, cIdx) => (
-                          <td
-                            key={cIdx}
-                            className={
-                              'px-3.5 py-2.5 align-top leading-6 ' +
-                              (cIdx === 0 ? 'font-medium text-default whitespace-nowrap' : '')
-                            }
-                          >
-                            {renderInline(cell)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-          case 'tabs': {
-            const activeId = tabState[block.groupId] ?? block.items[0]?.id;
-            const activeTab = block.items.find((t) => t.id === activeId) ?? block.items[0];
-            if (!activeTab) return null;
-            return (
-              <div key={idx} className="space-y-4">
-                <div
-                  role="tablist"
-                  className="inline-flex flex-wrap gap-1 rounded-lg border line-color bg-[var(--c-zone)] p-1"
-                >
-                  {block.items.map((tab) => {
-                    const selected = tab.id === activeTab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => onSelectTab(block.groupId, tab.id)}
-                        className={
-                          'rounded-md px-3.5 py-1.5 text-sm transition-colors ' +
-                          (selected
-                            ? 'bg-[var(--c-surface)] text-link font-semibold shadow-sm'
-                            : 'text-sub hover:text-default')
-                        }
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div role="tabpanel" className="rounded-xl border line-color p-4 sm:p-5">
-                  <GuideBlocks
-                    blocks={activeTab.blocks}
-                    tabState={tabState}
-                    onSelectTab={onSelectTab}
-                    onNavigate={onNavigate}
-                  />
-                </div>
-              </div>
-            );
-          }
-          case 'links':
-            return (
-              <div key={idx} className="pt-4 mt-6 border-t line-color space-y-2">
-                {block.title && <p className="text-sm font-semibold text-default">{block.title}</p>}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {block.items.map((item) => (
-                    <button
-                      key={item.pageId}
-                      type="button"
-                      onClick={() => onNavigate(item.pageId)}
-                      className="btn-ghost flex items-center justify-between gap-2 rounded-lg border line-color px-3.5 py-2.5 text-left text-sm text-default"
-                    >
-                      <span className="min-w-0">
-                        <span className="block font-medium text-link">{item.label}</span>
-                        {item.note && <span className="block text-xs text-muted mt-0.5">{item.note}</span>}
-                      </span>
-                      <FaArrowRight size={12} className="flex-none text-muted" aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-        }
-      })}
-    </div>
-  );
-}
 
 export function GuideButton() {
   return (
@@ -274,27 +34,60 @@ export function UserGuide() {
   const [tabState, setTabState] = useState<Record<string, string>>(() => ({ ...lastTabByGroup }));
   const [query, setQuery] = useState('');
   const [showIndex, setShowIndex] = useState(false);
-  const [narrow, setNarrow] = useState(() => window.innerWidth < 820);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < GUIDE_DOC_METRICS.compactBreakpointPx);
   const compact = isMobile || narrow;
   const current = GUIDE_PAGES[page] ?? GUIDE_PAGES[0];
+  const outline = useMemo(() => extractGuideOutline(current.blocks), [current]);
+  const [activeOutlineId, setActiveOutlineId] = useState<string>(() => outline[0]?.id ?? '');
   const article = useRef<HTMLElement>(null);
   const index = useRef<HTMLElement>(null);
   const search = query.trim();
   const matches = filterGuidePages(query);
 
+  const close = () => {
+    appState.guideOpen = false;
+  };
+
+  // PC Esc 및 Android 뒤로 가기 닫기(BackStackService 단일 관문).
   useEffect(() => {
-    const resize = () => setNarrow(window.innerWidth < 820);
+    const handle = backStackService.push(() => close());
+    return () => handle.remove();
+  }, []);
+
+  // 전체 화면 열림 동안 드래그 오버레이·모바일 드로어 손잡이·글로벌 단축키를 억제한다.
+  useEffect(() => {
+    appState.incrementModalOverlay();
+    return () => appState.decrementModalOverlay();
+  }, []);
+
+  useEffect(() => {
+    const resize = () => setNarrow(window.innerWidth < GUIDE_DOC_METRICS.compactBreakpointPx);
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
 
   useLayoutEffect(() => {
-    if (article.current) {
-      if (isMobile) article.current.scrollTop = 0;
-      else scrollOverlayBodyToTop(article.current);
-    }
+    if (article.current) article.current.scrollTop = 0;
+    setActiveOutlineId(outline[0]?.id ?? '');
     index.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
-  }, [page]);
+  }, [page, outline]);
+
+  const syncActiveOutline = useCallback(() => {
+    const container = article.current;
+    if (!container || outline.length === 0) return;
+    const containerTop = container.getBoundingClientRect().top;
+    let currentId = outline[0].id;
+    for (const item of outline) {
+      const el = container.querySelector<HTMLElement>(`#${item.id}`);
+      if (!el) continue;
+      if (el.getBoundingClientRect().top - containerTop <= 96) {
+        currentId = item.id;
+      } else {
+        break;
+      }
+    }
+    setActiveOutlineId((prev) => (prev === currentId ? prev : currentId));
+  }, [outline]);
 
   const read = (i: number) => {
     if (i < 0 || i >= GUIDE_PAGES.length) return;
@@ -322,8 +115,16 @@ export function UserGuide() {
     setExpanded(next);
   };
 
+  const jumpToSection = (sectionId: string) => {
+    setActiveOutlineId(sectionId);
+    const container = article.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`#${sectionId}`);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const contents = (
-    <nav ref={index} aria-label="설명서 목차" className="p-3 text-sm text-default [overflow-wrap:anywhere]">
+    <nav ref={index} aria-label="설명서 목차" className={S.tocNav}>
       <ListSearchBar
         className="mb-4"
         placeholder="제목·키워드·본문 검색"
@@ -346,7 +147,7 @@ export function UserGuide() {
             ) : (
               <button
                 type="button"
-                className="btn-ghost rounded-lg flex items-center w-full gap-2 px-2 py-3 text-left font-semibold text-default"
+                className="btn-ghost rounded-lg flex items-center w-full gap-2 px-2 py-2.5 text-left font-semibold text-default"
                 aria-expanded={open}
                 onClick={() => toggleChapter(part, open)}
               >
@@ -365,10 +166,7 @@ export function UserGuide() {
                     type="button"
                     aria-current={selected ? 'page' : undefined}
                     onClick={() => read(entryIndex)}
-                    className={
-                      'btn-ghost flex items-baseline gap-2 w-full rounded-lg pl-4 pr-2 py-2.5 text-left ' +
-                      (selected ? 'bg-[var(--c-selected-bg)] text-link font-semibold' : 'text-sub')
-                    }
+                    className={`${S.tocEntryBase} ${selected ? S.tocEntryActive : S.tocEntryIdle}`}
                   >
                     <span className="flex-none whitespace-nowrap text-xs tabular-nums">
                       {part + 1}.{entry.section + 1}
@@ -385,91 +183,137 @@ export function UserGuide() {
   );
 
   const browsing = compact && showIndex;
+
+  // PC: TobBar 아래 전체 영역을 덮어 타이틀바(최소화·닫기·환경설정·설명서 토글)를 유지한다.
+  // z-index: --z-prompt-back(1400) = FloatView(100)·위젯(1000) 위, 환경설정·모달(--z-modal 2000) 아래.
+  // 모바일: 화면 전체 fixed inset-0 z-[var(--z-modal)] (모바일 드로어 손잡이는 modalOverlayCount 가 숨김).
+  const rootClass = isMobile
+    ? 'fixed inset-0 z-[var(--z-modal)] flex flex-col bg-[var(--c-surface)] text-default overflow-hidden'
+    : 'absolute inset-0 z-[var(--z-prompt-back)] flex flex-col bg-[var(--c-surface)] text-default overflow-hidden';
+
   return (
-    <ModalOverlay
-      isOpen
-      onClose={() => {
-        appState.guideOpen = false;
-      }}
-      size={isMobile ? 'full' : 'xl'}
-      bodyPadding="none"
-      title={
-        <span className="flex items-center gap-2 flex-wrap text-default">
-          <FaBookOpen className="text-link" />
-          <span>사용 설명서</span>
-        </span>
-      }
-      aside={compact ? undefined : contents}
-      toolbar={
-        compact && (
-          <div className="flex items-center justify-between w-full text-sm text-default">
+    <section role="region" aria-label="사용 설명서" className={rootClass}>
+      {/* 상단 서브 헤더 바 */}
+      <header className="flex-none flex items-center justify-between gap-3 px-4 sm:px-5 h-12 border-b line-color bg-[var(--c-surface-2)]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {compact ? (
             <button
               type="button"
-              className="btn-ghost flex items-center gap-2 py-2 px-1 rounded text-default"
+              className="btn-ghost flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm font-medium text-default"
               aria-expanded={showIndex}
               onClick={() => setShowIndex(!showIndex)}
             >
-              <FaListUl />
-              {showIndex ? '본문으로' : '목차'}
+              <FaListUl size={13} />
+              <span>{showIndex ? '본문으로' : '목차'}</span>
             </button>
-            <span className="text-muted tabular-nums">
+          ) : (
+            <span className="flex items-center gap-2 text-sm font-semibold text-default">
+              <FaBookOpen className="text-link" size={14} />
+              <span>사용 설명서</span>
+            </span>
+          )}
+          <span className="hidden sm:inline text-muted text-xs">/</span>
+          <span className="hidden sm:inline text-xs text-sub truncate">
+            {GUIDE_CHAPTERS[current.part].name} · {current.title}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 flex-none">
+          {compact && (
+            <span className="text-xs text-muted tabular-nums">
               {page + 1} / {GUIDE_PAGES.length}
             </span>
-          </div>
-        )
-      }
-    >
-      {browsing && <div className={isMobile ? 'h-full overflow-auto' : ''}>{contents}</div>}
-      <article
-        ref={article}
-        hidden={browsing}
-        className={
-          'bg-[var(--c-surface)] text-default select-text [overflow-wrap:anywhere] ' +
-          (isMobile ? 'h-full overflow-auto' : 'min-h-full')
-        }
-      >
-        <div className="mx-auto max-w-[48rem] px-5 sm:px-9 py-7 sm:py-10">
-          <p className="flex items-center gap-2 text-link text-sm font-semibold">
-            <span className="tabular-nums">
-              {current.part + 1}.{current.section + 1}
-            </span>
-            <span>{GUIDE_CHAPTERS[current.part].name}</span>
-          </p>
-          <h3 className="mt-2.5 text-2xl sm:text-3xl font-bold leading-snug tracking-tight text-default">
-            {current.title}
-          </h3>
-          <p className="mt-3.5 text-body leading-7">{renderInline(current.summary)}</p>
-
-          <div className="mt-7 pt-6 border-t line-color">
-            <GuideBlocks
-              blocks={current.blocks}
-              tabState={tabState}
-              onSelectTab={selectTab}
-              onNavigate={navigateById}
-            />
-          </div>
-
-          <div className="flex items-start justify-between gap-3 mt-10 pt-5 border-t line-color">
-            {[-1, 1].map((delta) => {
-              const target = GUIDE_PAGES[page + delta];
-              return target ? (
-                <button
-                  key={delta}
-                  type="button"
-                  onClick={() => read(page + delta)}
-                  className={
-                    'btn-ghost rounded-lg p-2 max-w-[48%] text-sm text-default ' +
-                    (delta < 0 ? 'text-left' : 'text-right ml-auto')
-                  }
-                >
-                  <span className="block text-link font-semibold mb-1">{delta < 0 ? '← 이전' : '다음 →'}</span>
-                  {target.title}
-                </button>
-              ) : null;
-            })}
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={close}
+            className="btn-neutral text-default hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium"
+          >
+            <span>작업 화면으로</span>
+            <span className="text-muted">(Esc)</span>
+          </button>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="사용 설명서 닫기"
+            className={OVERLAY_CLOSE_BUTTON_CLASS}
+          >
+            <FaTimes size={OVERLAY_CLOSE_ICON_SIZE} />
+          </button>
         </div>
-      </article>
-    </ModalOverlay>
+      </header>
+
+      {/* 본문 영역: 넓은 PC 3열(전체 목차 | 본문 | 이 페이지 목차), 중간 PC 2열, 좁은 화면/모바일 1열 */}
+      <div className="flex-1 min-h-0 flex">
+        {!compact && <aside className={S.tocAside}>{contents}</aside>}
+
+        {browsing && <div className="flex-1 min-w-0 overflow-y-auto bg-[var(--c-surface-2)]">{contents}</div>}
+
+        <article ref={article} hidden={browsing} onScroll={syncActiveOutline} className={S.articleScroll}>
+          <div className={S.articleInner}>
+            <p className={S.pageKicker}>
+              <span className="tabular-nums">
+                {current.part + 1}.{current.section + 1}
+              </span>
+              <span>{GUIDE_CHAPTERS[current.part].name}</span>
+            </p>
+            <h1 className={S.pageTitle}>{current.title}</h1>
+            <p className={S.pageSummary}>{renderGuideInline(current.summary)}</p>
+
+            <div className={S.pageBodyWrap}>
+              <GuideDocBlocks
+                blocks={current.blocks}
+                tabState={tabState}
+                onSelectTab={selectTab}
+                onNavigate={navigateById}
+                topLevel
+              />
+            </div>
+
+            <div className={S.pagerWrap}>
+              {[-1, 1].map((delta) => {
+                const target = GUIDE_PAGES[page + delta];
+                return target ? (
+                  <button
+                    key={delta}
+                    type="button"
+                    onClick={() => read(page + delta)}
+                    className={
+                      'btn-ghost rounded-lg p-2 max-w-[48%] text-[13.5px] text-default ' +
+                      (delta < 0 ? 'text-left' : 'text-right ml-auto')
+                    }
+                  >
+                    <span className="block text-link font-semibold mb-1">{delta < 0 ? '← 이전' : '다음 →'}</span>
+                    {target.title}
+                  </button>
+                ) : null;
+              })}
+            </div>
+          </div>
+        </article>
+
+        {!compact && outline.length > 0 && (
+          <aside aria-label="이 페이지 목차" className={S.outlineAside}>
+            <p className={S.outlineHeading}>이 페이지</p>
+            <ul className={S.outlineList}>
+              {outline.map((item) => {
+                const active = activeOutlineId === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-current={active ? 'location' : undefined}
+                      onClick={() => jumpToSection(item.id)}
+                      className={`${S.outlineButtonBase} ${active ? S.outlineButtonActive : S.outlineButtonIdle}`}
+                    >
+                      {item.label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+        )}
+      </div>
+    </section>
   );
 }

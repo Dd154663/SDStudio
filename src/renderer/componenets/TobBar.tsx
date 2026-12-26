@@ -178,10 +178,11 @@ const TobBar = observer(() => {
     <Tooltip content="사용 설명서">
       <button
         type="button"
-        className="icon-button flex-none"
+        className={'icon-button flex-none' + (appState.guideOpen ? ' bg-[var(--c-selected-bg)] text-link' : '')}
         aria-label="사용 설명서"
+        aria-pressed={appState.guideOpen}
         onClick={() => {
-          appState.guideOpen = true;
+          appState.guideOpen = !appState.guideOpen;
         }}
       >
         <FaBookOpen size={17} />
@@ -243,10 +244,14 @@ const TobBar = observer(() => {
         <Tooltip content="사용 설명서">
           <button
             type="button"
-            className="btn account-status-control btn-neutral text-default text-sm gap-1.5"
+            className={
+              'btn account-status-control text-sm gap-1.5 ' +
+              (appState.guideOpen ? 'bg-[var(--c-selected-bg)] text-link font-semibold' : 'btn-neutral text-default')
+            }
             aria-label="사용 설명서"
+            aria-pressed={appState.guideOpen}
             onClick={() => {
-              appState.guideOpen = true;
+              appState.guideOpen = !appState.guideOpen;
             }}
           >
             <FaBookOpen size={15} className="text-link" />
@@ -280,11 +285,15 @@ const TobBar = observer(() => {
             </button>
             <button
               type="button"
-              className="round-button btn-neutral text-default text-sm px-2 py-1 min-w-0 min-h-0"
+              className={
+                'round-button text-sm px-2 py-1 min-w-0 min-h-0 ' +
+                (appState.guideOpen ? 'bg-[var(--c-selected-bg)] text-link' : 'btn-neutral text-default')
+              }
               aria-label="사용 설명서"
+              aria-pressed={appState.guideOpen}
               title="사용 설명서"
               onClick={() => {
-                appState.guideOpen = true;
+                appState.guideOpen = !appState.guideOpen;
               }}
             >
               <FaBookOpen size={14} className="text-link" />
