@@ -15,6 +15,10 @@ export type GuideTargetId =
   | 'config-login-tab'
   | 'new-project'
   | 'import-project'
+  | 'new-preset'
+  | 'character-prompt'
+  | 'character-presets'
+  | 'character-reference'
   | 'preset-select'
   | 'preset-upper-prompt'
   | 'piece-editor'
@@ -71,6 +75,32 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     toolbarArea: 'project',
     toolbarId: 'backup-import',
   },
+  'new-preset': {
+    id: 'new-preset',
+    label: '새 사전 세팅',
+    hint: '새 사전 세팅을 만들면 해당 세팅으로 전환됩니다.',
+    requiresSession: true,
+  },
+  'character-prompt': {
+    id: 'character-prompt',
+    label: '캐릭터 프롬프트',
+    hint: '캐릭터별로 외형과 표정을 입력하는 창을 여세요.',
+    requiresSession: true,
+  },
+  'character-presets': {
+    id: 'character-presets',
+    label: '캐릭터 프리셋 관리',
+    hint: '로컬 탭에서 캐릭터 프리셋을 등록하거나 적용하세요.',
+    requiresSession: true,
+    toolbarArea: 'project',
+    toolbarId: 'character-presets',
+  },
+  'character-reference': {
+    id: 'character-reference',
+    label: '캐릭터 레퍼런스',
+    hint: '레퍼런스 설정을 여세요. 미지원 모델에서는 잠겨 있습니다.',
+    requiresSession: true,
+  },
   'preset-select': {
     id: 'preset-select',
     label: '사전 세팅 선택',
@@ -124,6 +154,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     label: '중간 프롬프트',
     hint: '현재 씬에만 적용할 표정·동작 태그를 적으세요.',
     requiresSession: true,
+    revealSceneCardActions: true,
     fallbackTargetId: 'scene-card-edit',
     fallbackHint: '먼저 씬 카드의 씬 편집 버튼을 눌러 창을 여세요.',
   },
@@ -132,6 +163,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     label: '최종 프롬프트 미리보기',
     hint: '조각이 펼쳐진 실제 프롬프트와 조합 수를 확인하세요.',
     requiresSession: true,
+    revealSceneCardActions: true,
     fallbackTargetId: 'scene-card-edit',
     fallbackHint: '먼저 씬 카드의 씬 편집 버튼을 눌러 창을 여세요.',
   },

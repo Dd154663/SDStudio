@@ -1,7 +1,7 @@
 // 문서형 가이드 이미지형 안내(테마 자동 대응 도식 + 캡처 이미지 확대 뷰어).
 // 모든 색상은 기존 --c-* 시맨틱 토큰을 사용해 라이트·다크·트루다크·커스텀 테마를 자동 추종한다.
 import { useEffect, useState } from 'react';
-import { FaDownload, FaExpandAlt, FaPen, FaPlay, FaStop, FaTimes } from 'react-icons/fa';
+import { FaDownload, FaExpandAlt, FaPen, FaPlay, FaStop, FaTimes, FaToggleOff, FaToggleOn, FaUserAlt } from 'react-icons/fa';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_STYLE as S, GuideDiagramId } from '../models/guideDocSpec';
 import { OVERLAY_CLOSE_BUTTON_CLASS, OVERLAY_CLOSE_ICON_SIZE } from './ModalOverlay';
@@ -411,9 +411,141 @@ function ResultFlowDiagram() {
   );
 }
 
+const appearance = 'short hair, black hair, blue eyes, yellow hoodie';
+const practiceInput = 'block mt-1 w-full rounded-md p-2 border line-color bg-[var(--c-surface)] text-default resize-y';
+
+function PracticeToggle({ enabled, toggle }: { enabled: boolean; toggle: () => void }) {
+  return (
+    <button type="button" aria-pressed={enabled} onClick={toggle}
+      className={`round-button h-8 px-4 ${enabled ? 'back-sky' : 'back-gray'}`}>
+      {enabled ? <FaToggleOn className="mr-1" /> : <FaToggleOff className="mr-1" />}
+      {enabled ? '활성화됨' : '비활성화됨'}
+    </button>
+  );
+}
+
+function PracticePreview({ rows }: { rows: [string, string][] }) {
+  return (
+    <output className="block border-t line-color pt-3 space-y-2 text-sub [overflow-wrap:anywhere]">
+      {rows.map(([name, value]) => (
+        <span key={name} className="block">
+          <strong className="block text-default">{name}</strong>
+          {value || '—'}
+        </span>
+      ))}
+    </output>
+  );
+}
+
+function StylePractice() {
+  const [copy, setCopy] = useState(true);
+  const [tags, setTags] = useState('watercolor');
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {['원본', '수채화 화풍'].map((name, i) => (
+          <button key={name} type="button" aria-pressed={copy === !!i}
+            className={`round-button h-8 px-3 ${copy === !!i ? 'back-sky' : 'back-gray'}`}
+            onClick={() => setCopy(!!i)}>{name}</button>
+        ))}
+      </div>
+      <label className="block">복사본 · 화풍 태그
+        <input className={practiceInput} disabled={!copy} value={tags} onChange={e => setTags(e.target.value)} />
+      </label>
+      <PracticePreview rows={[['최종 프롬프트', ['1girl, solo', appearance, copy && tags.trim(), samplePrompt].filter(Boolean).join(', ')]]} />
+    </>
+  );
+}
+
+function PiecePractice() {
+  const [tags, setTags] = useState('looking at viewer, smile, waving');
+  return (
+    <>
+      <label className="block">로컬 조각 · {'<인사.반가워>'}
+        <textarea className={practiceInput} rows={2} value={tags} onChange={e => setTags(e.target.value)} />
+      </label>
+      <PracticePreview rows={[
+        ['첫인사', tags.trim()],
+        ['공원 인사', ['park', tags.trim()].filter(Boolean).join(', ')],
+      ]} />
+    </>
+  );
+}
+
+function CharacterPractice() {
+  const [tags, setTags] = useState([appearance + ', smile', 'long hair, brown hair, white shirt, expressionless']);
+  const [enabled, setEnabled] = useState([true, true]);
+  const rows: [string, string][] = [['공통 프롬프트', '2girls, upper body, watercolor, park']];
+  tags.forEach((value, i) => {
+    if (enabled[i] && value.trim()) rows.push(['캐릭터 ' + (i + 1), value.trim()]);
+  });
+  return (
+    <>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-3">
+        {tags.map((value, i) => (
+          <div key={i} className="min-w-0">
+            <div className="flex flex-wrap justify-between items-center gap-1">
+              <strong>캐릭터 {i + 1}</strong>
+              <PracticeToggle enabled={enabled[i]} toggle={() => setEnabled(enabled.map((v, j) => i === j ? !v : v))} />
+            </div>
+            <textarea className={practiceInput} rows={3} aria-label={`캐릭터 ${i + 1} 프롬프트`}
+              value={value} onChange={e => setTags(tags.map((v, j) => i === j ? e.target.value : v))} />
+          </div>
+        ))}
+      </div>
+      <PracticePreview rows={rows} />
+    </>
+  );
+}
+
+function PresetPractice() {
+  const [applied, setApplied] = useState(false);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <strong>로컬 · 노란 후드</strong>
+        <button type="button" className={`round-button h-8 px-3 ${applied ? 'back-gray' : 'back-green'}`}
+          onClick={() => setApplied(!applied)}>
+          {applied ? <FaTimes className="mr-1" /> : <FaUserAlt className="mr-1" />}
+          {applied ? '해제' : '캐릭터 프롬프트 적용'}
+        </button>
+      </div>
+      <PracticePreview rows={[
+        ['공통 프롬프트', '1girl, solo, upper body'],
+        ['캐릭터 프롬프트', applied ? appearance : '—'],
+        ['씬 · 첫인사', 'smile, waving'],
+        ['씬 · 공원 인사', 'park, smile, v sign'],
+      ]} />
+    </>
+  );
+}
+
+function ReferencePractice() {
+  const [enabled, setEnabled] = useState(true);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <img src={sceneSample} alt="캐릭터 레퍼런스 예제" className={`rounded-lg w-24 max-w-full ${enabled ? '' : 'opacity-50'}`} />
+      <div className="space-y-2">
+        <strong className="block">캐릭터 레퍼런스</strong>
+        <PracticeToggle enabled={enabled} toggle={() => setEnabled(!enabled)} />
+        <output className="block text-sub">{enabled ? 1 : 0}/1 활성화</output>
+      </div>
+    </div>
+  );
+}
+
+const practices = {
+  'routine-style-preset': StylePractice,
+  'routine-prompt-piece': PiecePractice,
+  'routine-character-prompt': CharacterPractice,
+  'routine-character-preset': PresetPractice,
+  'routine-reference': ReferencePractice,
+};
+
 export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: string }) {
   const [version, setVersion] = useState(0);
-  const hints = {
+  const Practice = id in practices ? practices[id as keyof typeof practices] : undefined;
+  const hints: Partial<Record<GuideDiagramId, string>> = {
     'prompt-layers': '기본 조립 · 예제 전용',
     'run-buttons-map': '가상 대기열 · Anlas 소비 없음',
     'result-flow': '예제 이미지 · 파일 저장 없음',
@@ -423,10 +555,11 @@ export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: st
       {id === 'scene-card-anatomy' ? <SceneCardAnatomyDiagram /> : (
         <div className="text-default">
           <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-            <span className="text-sub"><strong className="text-link">체험</strong> · {hints[id]}</span>
+            <span className="text-sub"><strong className="text-link">체험</strong> · {hints[id] ?? '예제 전용 · 프로젝트 변경 없음'}</span>
             <button type="button" className="btn-ghost rounded-full px-2 py-1 flex-none"
               onClick={() => setVersion(version + 1)}>초기화</button>
           </div>
+          {Practice && <div className="space-y-3 text-sm"><Practice key={version} /></div>}
           {id === 'prompt-layers' && <PromptLayersDiagram key={version} />}
           {id === 'run-buttons-map' && <RunButtonsMapDiagram key={version} />}
           {id === 'result-flow' && <ResultFlowDiagram key={version} />}

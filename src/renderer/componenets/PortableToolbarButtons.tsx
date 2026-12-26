@@ -426,6 +426,7 @@ export function portableToolbarButtons(
                 ? `round-button icon-only h-8 ${appState.appliedCharacterPresetNames.length > 0 ? 'back-green' : 'back-gray'}`
                 : `icon-button touch-hit relative mx-1 ${appState.appliedCharacterPresetNames.length > 0 ? 'back-green' : ''}${lab('character-presets')?.shown ? LABELED_BUTTON_CLASS : ''}`
           }
+          data-guide-target="character-presets"
           onClick={() => appState.openCharacterPresets()}
         >
           {/* FaUserAlt→FaUsers(② A 실기 피드백 2): 하단 아이콘 행에서 캐릭터 프롬프트

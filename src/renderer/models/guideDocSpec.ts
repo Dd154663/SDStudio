@@ -14,7 +14,12 @@ export type GuideDiagramId =
   | 'prompt-layers'
   | 'scene-card-anatomy'
   | 'run-buttons-map'
-  | 'result-flow';
+  | 'result-flow'
+  | 'routine-style-preset'
+  | 'routine-prompt-piece'
+  | 'routine-character-prompt'
+  | 'routine-character-preset'
+  | 'routine-reference';
 
 export const GUIDE_DOC_METRICS = {
   /** 본문 최대 폭(px, 46rem) */

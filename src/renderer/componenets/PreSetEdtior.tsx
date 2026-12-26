@@ -1,3 +1,4 @@
+import { guideInteractiveState } from '../models/guideInteractive';
 import * as React from 'react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import * as mobx from 'mobx';
@@ -1135,6 +1136,7 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
       )}
       <Tooltip content="새 사전 세팅">
       <button
+        data-guide-target="new-preset"
         className={`icon-button flex-none md:h-8`}
         onClick={async () => {
           const name = await promptName({
@@ -2701,6 +2703,7 @@ export const CharacterButton = observer(({ input }: { input: WFIInlineInput }) =
       <CompanionHostRow hostKey={hostKey}>
         <Tooltip content="캐릭터 프롬프트 열기">
           <button
+            data-guide-target="character-prompt"
             data-pb-share=""
             className={`round-button ${hasPresetApplied ? 'back-green' : anyCharacters ? 'back-sky' : 'back-gray'} flex-1 min-w-0${stackedButtonClass(iconRowLabel)}`}
             onClick={onClick}
@@ -2728,6 +2731,7 @@ export const CharacterButton = observer(({ input }: { input: WFIInlineInput }) =
         (hasCompanions ? (
           <div className="w-full mt-2 md:mt-3 flex gap-1 items-stretch">
             <button
+              data-guide-target="character-prompt"
               className={`round-button back-gray h-8 flex-1 flex`}
               onClick={onClick}
             >
@@ -2740,6 +2744,7 @@ export const CharacterButton = observer(({ input }: { input: WFIInlineInput }) =
           </div>
         ) : (
           <button
+            data-guide-target="character-prompt"
             className={`round-button back-gray h-8 w-full flex mt-2 md:mt-3`}
             onClick={onClick}
           >
@@ -2754,6 +2759,7 @@ export const CharacterButton = observer(({ input }: { input: WFIInlineInput }) =
           className={`w-full mt-2 md:mt-3${hasCompanions ? ' flex gap-1 items-stretch' : ''}`}
         >
           <button
+            data-guide-target="character-prompt"
             className={`round-button ${hasPresetApplied ? 'back-green' : 'back-sky'} h-8 ${hostWidth} flex items-center`}
             onClick={onClick}
           >
@@ -3072,6 +3078,15 @@ export const PreSetEditorImpl = observer(
     const [editCharacters, setEditCharacters] = useState<string | undefined>(
       undefined,
     );
+    // 위치 안내 시작 시에만 기본 패널로 복귀한다. 안내 중 사용자가 여는 창은 유지한다.
+    const locating = guideInteractiveState.mode === 'locate';
+    useEffect(() => {
+      if (!locating || inner) return;
+      setEditCharacters(undefined);
+      setEditCharacterReference(undefined);
+      setEditVibe(undefined);
+    }, [locating, inner]);
+
     const [showGroup, setShowGroup] = useState<string | undefined>(undefined);
     const [showGroupOverlay, setShowGroupOverlay] = useState<string | undefined>(undefined);
     const [modelVersion, setModelVersion] = useState<ModelVersion>(ModelVersion.V4_5);

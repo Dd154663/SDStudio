@@ -521,6 +521,7 @@ export const CharacterReferenceButton = observer(({ input }: { input: WFIInlineI
           }
         >
           <button
+            data-guide-target="character-reference"
             data-pb-share=""
             className={`round-button flex-1 min-w-0 ${locked ? 'back-llgray opacity-50 cursor-not-allowed' : 'back-gray'}${stackedButtonClass(iconRowLabel)}`}
             onClick={onClick}
@@ -548,6 +549,7 @@ export const CharacterReferenceButton = observer(({ input }: { input: WFIInlineI
         hasCompanions ? (
           <div className="w-full mt-2 md:mt-3 flex gap-1 items-stretch">
             <button
+              data-guide-target="character-reference"
               className={`round-button h-8 flex-1 flex ${locked ? 'back-llgray opacity-50 cursor-not-allowed' : 'back-gray'}`}
               onClick={onClick}
               disabled={locked}
@@ -561,6 +563,7 @@ export const CharacterReferenceButton = observer(({ input }: { input: WFIInlineI
           </div>
         ) : (
           <button
+            data-guide-target="character-reference"
             className={`round-button h-8 w-full flex mt-2 md:mt-3 ${locked ? 'back-llgray opacity-50 cursor-not-allowed' : 'back-gray'}`}
             onClick={onClick}
             disabled={locked}
@@ -608,6 +611,7 @@ export const CharacterReferenceButton = observer(({ input }: { input: WFIInlineI
             {!locked && (
               <Tooltip content="레퍼런스 편집">
               <button
+                data-guide-target="character-reference"
                 className="flex-none px-2 h-14 rounded-lg back-sky text-white text-xs hover:brightness-95 active:brightness-90"
                 onClick={handleOpenEditor}
               >
