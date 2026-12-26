@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FaBookOpen, FaChevronDown, FaChevronRight, FaListUl, FaPlay, FaTimes } from 'react-icons/fa';
+import {
+  FaArrowRight,
+  FaBookOpen,
+  FaChevronDown,
+  FaChevronRight,
+  FaDownload,
+  FaFolderOpen,
+  FaListUl,
+  FaPlay,
+  FaTimes,
+} from 'react-icons/fa';
 import { isMobile, loginService, sessionService, taskQueueService } from '../models';
 import { appState } from '../models/AppService';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_METRICS, GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
-import { guideInteractiveState, GuideTargetId } from '../models/guideInteractive';
+import {
+  guideInteractiveState,
+  GuideTargetId,
+  WalkthroughTrack,
+} from '../models/guideInteractive';
+import {
+  downloadGuideSamplePreset,
+  GUIDE_SAMPLE_META,
+  importGuideSamplePreset,
+} from '../models/guideSamplePreset';
 import { filterGuidePages, findGuidePageIndex, GUIDE_CHAPTERS, GUIDE_PAGES } from '../models/userGuideContent';
 import { extractGuideOutline, GuideDocBlocks, renderGuideInline } from './GuideDocBlocks';
 import { ListSearchBar } from './ListSearchBar';
@@ -68,7 +87,12 @@ export function UserGuide() {
     appState.guideOpen = false;
   };
 
-  const handleStartWalkthrough = () => {
+  const [sampleBusy, setSampleBusy] = useState<'import' | 'download' | null>(null);
+
+  const handleStartWalkthrough = (
+    track: WalkthroughTrack = 'create',
+    opts?: { adoptedProjectName?: string; startAtStep?: number },
+  ) => {
     const curSession = appState.curSession;
     let frontPrompt = '';
     if (curSession?.selectedWorkflow) {
@@ -77,19 +101,70 @@ export function UserGuide() {
         if (typeof preset?.frontPrompt === 'string') frontPrompt = preset.frontPrompt;
       } catch {}
     }
+    const sceneNames = curSession ? curSession.getScenes('scene').map((s) => s.name) : [];
+    const pendingQueueCount = taskQueueService.pendingImageCount();
     guideInteractiveState.startWalkthrough({
+      track,
       loggedIn: loginService.loggedIn,
       existingProjects: sessionService.list(),
       currentProjectName: curSession?.name ?? null,
       currentFrontPrompt: frontPrompt,
-      currentSceneNames: curSession ? curSession.getScenes('scene').map((s) => s.name) : [],
-      pendingQueueCount: taskQueueService.pendingImageCount(),
+      currentSceneNames: sceneNames,
+      pendingQueueCount,
       returnSnapshot: {
         pageId: current.id,
         scrollTop: article.current?.scrollTop ?? 0,
       },
     });
+    if (opts?.adoptedProjectName && curSession?.name === opts.adoptedProjectName) {
+      guideInteractiveState.adoptPracticeProject(
+        curSession.name,
+        frontPrompt,
+        sceneNames,
+        pendingQueueCount,
+      );
+      if (typeof opts.startAtStep === 'number' && loginService.loggedIn) {
+        guideInteractiveState.goToWalkthroughStep(opts.startAtStep);
+      }
+    }
     appState.guideOpen = false;
+  };
+
+  const handleImportSampleAndStart = async () => {
+    if (sampleBusy) return;
+    setSampleBusy('import');
+    try {
+      const imported = await importGuideSamplePreset();
+      if (imported) {
+        // 이미 방금 불러왔으므로 로그인 상태라면 3단계(사전 세팅과 상위 프롬프트 확인)로 바로 진입한다.
+        handleStartWalkthrough('import', {
+          adoptedProjectName: imported.name,
+          startAtStep: 2,
+        });
+      }
+    } catch (e: any) {
+      appState.pushMessage(
+        '예제 프리셋을 불러오지 못했습니다' + (e?.message ? `: ${e.message}` : '.'),
+        'error',
+      );
+    } finally {
+      setSampleBusy(null);
+    }
+  };
+
+  const handleDownloadSample = async () => {
+    if (sampleBusy) return;
+    setSampleBusy('download');
+    try {
+      await downloadGuideSamplePreset();
+    } catch (e: any) {
+      appState.pushMessage(
+        '예제 파일을 저장하지 못했습니다' + (e?.message ? `: ${e.message}` : '.'),
+        'error',
+      );
+    } finally {
+      setSampleBusy(null);
+    }
   };
 
   const close = () => {
@@ -214,7 +289,9 @@ export function UserGuide() {
                 {part === 0 && (
                   <button
                     type="button"
-                    onClick={handleStartWalkthrough}
+                    onClick={() =>
+                      handleStartWalkthrough(current.id === 'start-import' ? 'import' : 'create')
+                    }
                     title="1파트 화면 따라하기 시작"
                     className="btn-neutral text-link bg-[var(--c-selected-bg)] rounded-full px-2 py-1 text-[11px] font-semibold inline-flex items-center gap-1 flex-none whitespace-nowrap"
                   >
@@ -328,23 +405,98 @@ export function UserGuide() {
             <p className={S.pageSummary}>{renderGuideInline(current.summary)}</p>
 
             {current.id === 'start-setup' && (
-              <div className="mt-6 rounded-xl border border-[var(--c-link)]/40 bg-[var(--c-selected-bg)] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-[13.5px] font-bold dark:font-semibold text-default">
-                    화면을 보며 직접 따라 해 보세요
-                  </p>
-                  <p className="text-[12.5px] text-sub leading-5">
-                    로그인부터 결과 확인까지 7단계로 안내합니다. 이미지 생성 단계는 비용 없이 건너뛸 수 있습니다.
-                  </p>
+              <div className="mt-6 space-y-3">
+                <div className="rounded-xl border border-[var(--c-link)]/40 bg-[var(--c-selected-bg)] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-[13.5px] font-bold dark:font-semibold text-default">
+                      화면을 보며 직접 따라 해 보세요
+                    </p>
+                    <p className="text-[12.5px] text-sub leading-5">
+                      로그인부터 결과 확인까지 7단계로 안내합니다. 이미지 생성 단계는 비용 없이 건너뛸 수 있습니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleStartWalkthrough('create')}
+                    className="btn-solid-sky rounded-full px-4 py-2 text-[13px] font-semibold inline-flex items-center gap-1.5 flex-none whitespace-nowrap"
+                  >
+                    <FaPlay size={10} aria-hidden="true" />
+                    <span>1파트 따라하기 시작</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleStartWalkthrough}
-                  className="btn-solid-sky rounded-full px-4 py-2 text-[13px] font-semibold inline-flex items-center gap-1.5 flex-none whitespace-nowrap"
-                >
-                  <FaPlay size={10} aria-hidden="true" />
-                  <span>1파트 따라하기 시작</span>
-                </button>
+
+                <div className="rounded-xl border line-color bg-[var(--c-surface-2)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-[13px] font-bold dark:font-semibold text-default">
+                      외부 프리셋을 빠르게 사용하고 싶나요?
+                    </p>
+                    <p className="text-[12px] text-sub leading-5">
+                      공유받은 프로젝트(.json)·백업(.tar)·그림체 프리셋을 열거나 내장 예제로 바로 따라 해 볼 수 있습니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigateById('start-import')}
+                    className="btn-neutral text-link border border-[var(--c-link)]/40 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold inline-flex items-center gap-1.5 flex-none whitespace-nowrap"
+                  >
+                    <span>공유 자료로 시작 (빠른 사용)</span>
+                    <FaArrowRight size={10} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {current.id === 'start-import' && (
+              <div className="mt-6 rounded-xl border border-[var(--c-link)]/40 bg-[var(--c-selected-bg)] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-[13.5px] font-bold dark:font-semibold text-default">
+                      공유받은 프리셋으로 6단계 빠른 사용 따라하기
+                    </p>
+                    <p className="text-[12.5px] text-sub leading-5">
+                      파일 불러오기, 사전 세팅·프롬프트 조각·조합 수 확인과 안전한 시험 생성까지 안내합니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleStartWalkthrough('import')}
+                    className="btn-solid-sky rounded-full px-4 py-2 text-[13px] font-semibold inline-flex items-center gap-1.5 flex-none whitespace-nowrap"
+                  >
+                    <FaPlay size={10} aria-hidden="true" />
+                    <span>빠른 사용 따라하기 시작</span>
+                  </button>
+                </div>
+
+                <div className="pt-3 border-t line-color flex flex-wrap items-center justify-between gap-2.5">
+                  <p className="text-[12px] text-sub leading-5 min-w-0 flex-1">
+                    공유 파일이 없다면 내장 레퍼런스 프리셋(씬 {GUIDE_SAMPLE_META.sceneCount}개 · 로컬 조각{' '}
+                    {GUIDE_SAMPLE_META.pieceGroupCount}개)을 바로 불러오거나 파일로 저장해 연습할 수 있습니다.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 flex-none">
+                    <button
+                      type="button"
+                      disabled={sampleBusy !== null}
+                      onClick={() => void handleImportSampleAndStart()}
+                      className="btn-neutral text-default border line-color bg-[var(--c-surface)] rounded-full px-3 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                    >
+                      <FaFolderOpen size={11} className="text-link" aria-hidden="true" />
+                      <span>
+                        {sampleBusy === 'import' ? '불러오는 중...' : '예제 바로 불러와 시작'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sampleBusy !== null}
+                      onClick={() => void handleDownloadSample()}
+                      className="btn-neutral text-sub border line-color bg-[var(--c-surface)] rounded-full px-3 py-1.5 text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                    >
+                      <FaDownload size={10} aria-hidden="true" />
+                      <span>
+                        {sampleBusy === 'download' ? '저장 중...' : '예제 파일 다운로드 (.json)'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 

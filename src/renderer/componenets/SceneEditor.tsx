@@ -2269,6 +2269,7 @@ const SceneEditor = observer(({ scene, onClosed, onDeleted, initialTab }: Props)
       content: PromptPreview,
       emoji: <FaSearch />,
       onClick: runPreview,
+      guideTarget: 'scene-editor-preview',
     },
   ];
 
@@ -2419,6 +2420,7 @@ const SceneEditor = observer(({ scene, onClosed, onDeleted, initialTab }: Props)
     <div
       ref={rootRef}
       className="w-full h-full overflow-hidden"
+      data-guide-modal="scene-editor"
       data-scene-editor-focus={focusMode ? '' : undefined}
       onFocusCapture={(e) => {
         if (isMobile && isEditableTarget(e.target as Element)) setEditing(true);

@@ -16,27 +16,39 @@ import {
   FaCheckCircle,
   FaCopy,
   FaCrosshairs,
+  FaDownload,
   FaExclamationTriangle,
+  FaFolderOpen,
   FaPlay,
   FaTimes,
 } from 'react-icons/fa';
-import { gameService, isMobile, loginService, taskQueueService } from '../models';
+import { gameService, isMobile, loginService, promptService, taskQueueService } from '../models';
 import { appState } from '../models/AppService';
 import { backStackService } from '../models/BackStackService';
 import {
   detectOffscreenDirection,
+  evaluateImportWalkthroughGuard,
   evaluateWalkthroughGuard,
   GUIDE_TARGETS,
   GuideClipBounds,
   guideInteractiveState,
   GuideTargetId,
+  ImportWalkthroughGuardResult,
+  ImportWalkthroughStepId,
   OffscreenDirection,
-  PART1_WALKTHROUGH_STEPS,
   resolveGuideTargetPlan,
+  resolveImportWalkthroughSubTarget,
   resolveWalkthroughSubTarget,
+  shouldAutoAdvanceOnModalClose,
   WalkthroughGuardResult,
+  WalkthroughStepId,
 } from '../models/guideInteractive';
+import {
+  downloadGuideSamplePreset,
+  importGuideSamplePreset,
+} from '../models/guideSamplePreset';
 import { resolveLayout } from '../models/layoutTemplates';
+import { combinationCount } from '../models/PromptService';
 import type { GenericScene, Scene, Session } from '../models/types';
 
 interface HighlightBox {
@@ -143,15 +155,20 @@ export const GuideSpotlight = observer(() => {
   const mode = guideInteractiveState.mode;
   const locateTargetId = guideInteractiveState.targetId;
   const locateCompleted = guideInteractiveState.completed;
+  const walkthroughTrack = guideInteractiveState.walkthroughTrack;
+  const isImportTrack = walkthroughTrack === 'import';
+  const walkthroughSteps = guideInteractiveState.currentWalkthroughSteps;
   const stepIndex = guideInteractiveState.walkthroughStepIndex;
   const walkthroughFinished = guideInteractiveState.walkthroughFinished;
   const currentStep = guideInteractiveState.currentWalkthroughStep;
   const curSession = appState.curSession;
   const hasSession = !!curSession;
   const uiToolbar = appState.uiToolbar;
+  const companionSlots = appState.companionSlotsView;
   const layoutTemplate = appState.uiLayoutTemplate;
   const samples = appState.samples;
   const sceneSelectionMode = appState.sceneSelectionMode;
+  const pieceEditorOpen = appState.pieceEditorOpen;
 
   const [box, setBox] = useState<HighlightBox | null>(null);
   const [offscreen, setOffscreen] = useState<OffscreenIndicator | null>(null);
@@ -164,9 +181,12 @@ export const GuideSpotlight = observer(() => {
   const [resultViewerOpen, setResultViewerOpen] = useState<boolean>(false);
   const [stepFlash, setStepFlash] = useState<string | null>(null);
   const [copiedExample, setCopiedExample] = useState<boolean>(false);
+  const [sampleBusy, setSampleBusy] = useState<'import' | 'download' | null>(null);
   const activeTargetElRef = useRef<HTMLElement | null>(null);
   const scrolledForElRef = useRef<HTMLElement | null>(null);
   const autoAdvanceTimerRef = useRef<number | null>(null);
+  /** 현재 단계에서 하위 모달·편집 창이 한 번 이상 열렸는지 기억(닫힐 때 자동 진행 판정용) */
+  const seenModalOpenRef = useRef<boolean>(false);
 
   const clearAutoAdvance = useCallback(() => {
     if (autoAdvanceTimerRef.current !== null) {
@@ -195,7 +215,16 @@ export const GuideSpotlight = observer(() => {
     const onQueue = () => setQueueTick((n) => n + 1);
     loginService.addEventListener('change', onLogin);
     taskQueueService.addEventListener('complete', onQueue);
-    return () => {
+    const hasHelperActions =
+    isWalkthroughCard &&
+    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
+      (!!currentStep.exampleText &&
+        guard.kind === 'ok' &&
+        (currentStep.id !== 'scene-edit' || editorOpen)) ||
+      (guard.kind === 'project-switched' && !!curSession) ||
+      guard.kind === 'scene-missing');
+
+  return () => {
       loginService.removeEventListener('change', onLogin);
       taskQueueService.removeEventListener('complete', onQueue);
     };
@@ -204,6 +233,7 @@ export const GuideSpotlight = observer(() => {
   useEffect(() => {
     clearAutoAdvance();
     setCopiedExample(false);
+    seenModalOpenRef.current = false;
   }, [mode, stepIndex, clearAutoAdvance]);
 
   // ── 위치 보기(진행 중에만): Esc·Android 뒤로 가기 시 설명서 복귀 ──
@@ -211,7 +241,16 @@ export const GuideSpotlight = observer(() => {
   useEffect(() => {
     if (mode !== 'locate' || locateCompleted) return;
     const handle = backStackService.push(handleReturnToGuide);
-    return () => handle.remove();
+    const hasHelperActions =
+    isWalkthroughCard &&
+    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
+      (!!currentStep.exampleText &&
+        guard.kind === 'ok' &&
+        (currentStep.id !== 'scene-edit' || editorOpen)) ||
+      (guard.kind === 'project-switched' && !!curSession) ||
+      guard.kind === 'scene-missing');
+
+  return () => handle.remove();
   }, [mode, locateCompleted, handleReturnToGuide]);
 
   // ── 위치 보기 완료 배너 1.5초 표시 후 설명서 자동 복귀 (✕ 클릭 시 취소) ──
@@ -220,7 +259,16 @@ export const GuideSpotlight = observer(() => {
     const timer = window.setTimeout(() => {
       handleReturnToGuide();
     }, 1500);
-    return () => window.clearTimeout(timer);
+    const hasHelperActions =
+    isWalkthroughCard &&
+    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
+      (!!currentStep.exampleText &&
+        guard.kind === 'ok' &&
+        (currentStep.id !== 'scene-edit' || editorOpen)) ||
+      (guard.kind === 'project-switched' && !!curSession) ||
+      guard.kind === 'scene-missing');
+
+  return () => window.clearTimeout(timer);
   }, [mode, locateCompleted, handleReturnToGuide]);
 
   // ── 위치 보기: 최종 대상 클릭·포커스 시 완료 전환 ──
@@ -245,7 +293,16 @@ export const GuideSpotlight = observer(() => {
     };
     document.addEventListener('pointerdown', checkHit, true);
     document.addEventListener('focusin', checkHit, true);
-    return () => {
+    const hasHelperActions =
+    isWalkthroughCard &&
+    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
+      (!!currentStep.exampleText &&
+        guard.kind === 'ok' &&
+        (currentStep.id !== 'scene-edit' || editorOpen)) ||
+      (guard.kind === 'project-switched' && !!curSession) ||
+      guard.kind === 'scene-missing');
+
+  return () => {
       document.removeEventListener('pointerdown', checkHit, true);
       document.removeEventListener('focusin', checkHit, true);
     };
@@ -254,9 +311,14 @@ export const GuideSpotlight = observer(() => {
   // ── 따라하기 파생 상태 계산 ──
   const scenes: GenericScene[] = curSession ? curSession.getScenes('scene') : [];
   const sceneNames = scenes.map((s) => s.name);
+  const singleComboScene: GenericScene | undefined = scenes.find(
+    (s) => s.type === 'scene' && combinationCount(s as Scene) === 1,
+  );
   const practiceScene: GenericScene | undefined = guideInteractiveState.practiceSceneName
     ? scenes.find((s) => s.name === guideInteractiveState.practiceSceneName)
-    : scenes[0];
+    : isImportTrack
+      ? singleComboScene ?? scenes[0]
+      : scenes[0];
   const frontPrompt = readFrontPrompt(curSession);
   const targetMiddlePrompt = readSceneMiddlePrompt(practiceScene);
   const targetSceneQueueCount = getSceneQueueRemaining(curSession, practiceScene);
@@ -264,22 +326,74 @@ export const GuideSpotlight = observer(() => {
   const isQueueRunning = taskQueueService.isRunning();
   const targetOutputCount =
     curSession && practiceScene ? gameService.getOutputs(curSession, practiceScene).length : 0;
+  const generatedNewImage =
+    mode === 'walkthrough' &&
+    isImportTrack &&
+    currentStep.id === 'safe-generate' &&
+    targetOutputCount > guideInteractiveState.baselineOutputCount;
 
-  // 따라하기 예외 판정 (E5·E6·E8)
-  const guard: WalkthroughGuardResult =
+  // 공유 프리셋 실시간 진단 값
+  const activeWorkflowType = curSession?.selectedWorkflow?.workflowType ?? 'SDImageGen';
+  const presetCount = curSession?.presets?.get(activeWorkflowType)?.length ?? 0;
+  const pieceGroupCount = curSession?.library?.size ?? 0;
+  let pieceTotalCount = 0;
+  if (curSession?.library) {
+    curSession.library.forEach((lib) => {
+      pieceTotalCount += lib.pieces?.length ?? 0;
+    });
+  }
+  const targetComboCount =
+    practiceScene && practiceScene.type === 'scene'
+      ? combinationCount(practiceScene as Scene)
+      : 1;
+  const totalProjectCombos = isImportTrack
+    ? scenes.reduce(
+        (acc, s) => acc + (s.type === 'scene' ? combinationCount(s as Scene) : 1),
+        0,
+      )
+    : 0;
+  const missingPieces: string[] = (() => {
+    if (!isImportTrack || !curSession || !practiceScene || practiceScene.type !== 'scene') {
+      return [];
+    }
+    try {
+      return promptService
+        .findMissingPieces(curSession, practiceScene as Scene)
+        .map((m) => `${m.library}.${m.piece}`);
+    } catch {
+      return [];
+    }
+  })();
+
+  // 따라하기 예외 판정 (직접 만들기 E5·E6·E8 / 공유 프리셋 P1~P8)
+  const guard: WalkthroughGuardResult | ImportWalkthroughGuardResult =
     mode === 'walkthrough' && !walkthroughFinished
-      ? evaluateWalkthroughGuard({
-          stepId: currentStep.id,
-          practiceProjectName: guideInteractiveState.practiceProjectName,
-          currentProjectName: curSession?.name ?? null,
-          practiceSceneName: guideInteractiveState.practiceSceneName,
-          sceneNames,
-          baselineQueueCount: guideInteractiveState.baselineQueueCount,
-          currentQueueCount: pendingQueueCount,
-          isRunning: isQueueRunning,
-          generationTriggeredInStep: guideInteractiveState.generationTriggeredInStep,
-          sceneSelectionMode,
-        })
+      ? isImportTrack
+        ? evaluateImportWalkthroughGuard({
+            stepId: currentStep.id as ImportWalkthroughStepId,
+            practiceProjectName: guideInteractiveState.practiceProjectName,
+            currentProjectName: curSession?.name ?? null,
+            sceneCount: scenes.length,
+            missingPieces,
+            baselineQueueCount: guideInteractiveState.baselineQueueCount,
+            currentQueueCount: pendingQueueCount,
+            isRunning: isQueueRunning,
+            generationTriggeredInStep: guideInteractiveState.generationTriggeredInStep,
+            sceneSelectionMode,
+            generatedNewImage,
+          })
+        : evaluateWalkthroughGuard({
+            stepId: currentStep.id as WalkthroughStepId,
+            practiceProjectName: guideInteractiveState.practiceProjectName,
+            currentProjectName: curSession?.name ?? null,
+            practiceSceneName: guideInteractiveState.practiceSceneName,
+            sceneNames,
+            baselineQueueCount: guideInteractiveState.baselineQueueCount,
+            currentQueueCount: pendingQueueCount,
+            isRunning: isQueueRunning,
+            generationTriggeredInStep: guideInteractiveState.generationTriggeredInStep,
+            sceneSelectionMode,
+          })
       : { kind: 'ok' };
 
   // 따라하기 단계별 자동 완료/진행 감지 (W4: 이산 이벤트만 1초 후 자동 이동, 입력 단계는 수동 다음)
@@ -305,25 +419,41 @@ export const GuideSpotlight = observer(() => {
       return;
     }
 
-    // 2단계(프로젝트 준비): 새 프로젝트가 실제 생성되어 열렸을 때만 완료 (취소 시 미완료, E4)
-    if (currentStep.id === 'project' && curSession) {
+    // 2단계(프로젝트 준비 / 공유 파일 불러오기): 새 프로젝트가 실제 생성·불러오기되어 열렸을 때만 완료 (취소 시 미완료, E4)
+    if ((currentStep.id === 'project' || currentStep.id === 'import-file') && curSession) {
       const createdNew =
         curSession.name !== guideInteractiveState.baselineProjectName &&
         !guideInteractiveState.baselineProjectList.includes(curSession.name);
       if (createdNew) {
+        const importedScenes = curSession.getScenes('scene');
         guideInteractiveState.adoptPracticeProject(
           curSession.name,
           readFrontPrompt(curSession),
-          curSession.getScenes('scene').map((s) => s.name),
+          importedScenes.map((s) => s.name),
           taskQueueService.pendingImageCount(),
         );
-        triggerAutoAdvance('프로젝트 준비 완료', 2);
+        if (currentStep.id === 'import-file') {
+          const preferred =
+            importedScenes.find(
+              (s) => s.type === 'scene' && combinationCount(s as Scene) === 1,
+            ) ?? importedScenes[0];
+          if (preferred) {
+            guideInteractiveState.setPracticeScene(
+              preferred.name,
+              gameService.getOutputs(curSession, preferred).length,
+            );
+          }
+        }
+        triggerAutoAdvance(
+          currentStep.id === 'import-file' ? '공유 프로젝트 불러오기 완료' : '프로젝트 준비 완료',
+          2,
+        );
         return;
       }
     }
 
-    // 4단계(새 씬 추가): 새 씬이 실제로 생겼을 때만 연습 씬으로 고정하고 1초 후 5단계로 이동 (취소 시 미완료)
-    if (currentStep.id === 'add-scene' && curSession) {
+    // 4단계(직접 만들기 새 씬 추가): 새 씬이 실제로 생겼을 때만 연습 씬으로 고정하고 1초 후 5단계로 이동 (취소 시 미완료)
+    if (!isImportTrack && currentStep.id === 'add-scene' && curSession) {
       const added = sceneNames.find((n) => !guideInteractiveState.baselineSceneNames.includes(n));
       if (added) {
         const addedScene = scenes.find((s) => s.name === added);
@@ -334,23 +464,84 @@ export const GuideSpotlight = observer(() => {
       }
     }
 
-    // 6단계(예약·생성): 이번 연습 대상 씬의 생성이 시작·완료되었는지 추적 (타 씬 완료 제외, E6)
-    if (currentStep.id === 'queue-generate' && curSession && practiceScene) {
+    // 6단계(직접 만들기 예약·생성 / 공유 프리셋 안전 시험 생성): 대상 씬의 생성 시작·완료 추적
+    if (
+      (currentStep.id === 'queue-generate' || currentStep.id === 'safe-generate') &&
+      curSession &&
+      practiceScene
+    ) {
       if (targetSceneQueueCount > 0 && isQueueRunning) {
         guideInteractiveState.markGenerationTriggered();
       }
-      if (targetOutputCount > guideInteractiveState.baselineOutputCount) {
+      if (
+        currentStep.id === 'queue-generate' &&
+        targetOutputCount > guideInteractiveState.baselineOutputCount
+      ) {
         triggerAutoAdvance('이미지 생성 완료', 6);
+        return;
+      }
+    }
+
+    // 하위 모달·편집 창을 여는 단계: 한 번 연 뒤 닫을 때 다음 단계로 자동 진행(순환 교착 방지)
+    if (guard.kind === 'ok') {
+      if (currentStep.id === 'inspect-pieces') {
+        if (pieceEditorOpen) {
+          seenModalOpenRef.current = true;
+        } else if (shouldAutoAdvanceOnModalClose(seenModalOpenRef.current, pieceEditorOpen)) {
+          seenModalOpenRef.current = false;
+          triggerAutoAdvance('프롬프트 조각 확인 완료', stepIndex + 1);
+          return;
+        }
+      } else if (currentStep.id === 'inspect-scene' || currentStep.id === 'scene-edit') {
+        if (editorOpen) {
+          seenModalOpenRef.current = true;
+        } else if (shouldAutoAdvanceOnModalClose(seenModalOpenRef.current, editorOpen)) {
+          seenModalOpenRef.current = false;
+          if (curSession) {
+            if (isImportTrack && practiceScene && !guideInteractiveState.practiceSceneName) {
+              guideInteractiveState.setPracticeScene(
+                practiceScene.name,
+                gameService.getOutputs(curSession, practiceScene).length,
+              );
+            }
+            guideInteractiveState.prepareQueueStep(pendingQueueCount, targetOutputCount);
+          }
+          triggerAutoAdvance(
+            currentStep.id === 'inspect-scene' ? '씬 구성 확인 완료' : '씬 편집 완료',
+            stepIndex + 1,
+          );
+          return;
+        }
+      } else if (
+        currentStep.id === 'view-result' ||
+        (currentStep.id === 'safe-generate' && generatedNewImage)
+      ) {
+        if (resultViewerOpen) {
+          seenModalOpenRef.current = true;
+        } else if (shouldAutoAdvanceOnModalClose(seenModalOpenRef.current, resultViewerOpen)) {
+          seenModalOpenRef.current = false;
+          triggerAutoAdvance('결과 확인 완료', walkthroughSteps.length);
+          return;
+        }
       }
     }
   }, [
     mode,
     walkthroughFinished,
+    isImportTrack,
     currentStep.id,
+    stepIndex,
+    walkthroughSteps.length,
+    guard.kind,
     loggedIn,
     curSession,
     sceneNames.join('|'),
     practiceScene,
+    pieceEditorOpen,
+    editorOpen,
+    resultViewerOpen,
+    generatedNewImage,
+    pendingQueueCount,
     targetSceneQueueCount,
     isQueueRunning,
     targetOutputCount,
@@ -363,13 +554,24 @@ export const GuideSpotlight = observer(() => {
     mode === 'walkthrough' && !walkthroughFinished
       ? guard.kind === 'project-switched' || guard.kind === 'scene-missing'
         ? null
-        : resolveWalkthroughSubTarget(currentStep.id, {
-            editorOpen,
-            resultViewerOpen,
-            hasPracticeScene: !!guideInteractiveState.practiceSceneName,
-            samples,
-            sceneQueueCount: targetSceneQueueCount,
-          })
+        : isImportTrack
+          ? resolveImportWalkthroughSubTarget(currentStep.id as ImportWalkthroughStepId, {
+              presetCount,
+              hasFrontPrompt: frontPrompt.trim().length > 0,
+              editorOpen,
+              resultViewerOpen,
+              hasAnyScene: scenes.length > 0,
+              samples,
+              sceneQueueCount: targetSceneQueueCount,
+              generatedNewImage,
+            })
+          : resolveWalkthroughSubTarget(currentStep.id as WalkthroughStepId, {
+              editorOpen,
+              resultViewerOpen,
+              hasPracticeScene: !!guideInteractiveState.practiceSceneName,
+              samples,
+              sceneQueueCount: targetSceneQueueCount,
+            })
       : null;
 
   useEffect(() => {
@@ -391,7 +593,10 @@ export const GuideSpotlight = observer(() => {
         return;
       }
       if (mode === 'walkthrough') {
-        const isEdOpen = !!findVisibleBySelector('[data-guide-target="scene-editor-middle-prompt"]');
+        const isEdOpen =
+          !!findVisibleBySelector('[data-guide-modal="scene-editor"]') ||
+          !!findVisibleBySelector('[data-guide-target="scene-editor-middle-prompt"]') ||
+          !!findVisibleBySelector('[data-guide-target="scene-editor-preview"]');
         const isResOpen = !!findVisibleBySelector('[data-guide-target="result-download-button"]');
         setEditorOpen((prev) => (prev === isEdOpen ? prev : isEdOpen));
         setResultViewerOpen((prev) => (prev === isResOpen ? prev : isResOpen));
@@ -415,6 +620,7 @@ export const GuideSpotlight = observer(() => {
         hasSession,
         isMobile,
         uiToolbar,
+        companionSlots,
       });
 
       let targetEl: HTMLElement | null = null;
@@ -495,7 +701,7 @@ export const GuideSpotlight = observer(() => {
         height: Math.min(window.innerHeight - 4, r.height + pad * 2),
       });
     },
-    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar],
+    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar, companionSlots],
   );
 
   useEffect(() => {
@@ -520,7 +726,16 @@ export const GuideSpotlight = observer(() => {
     window.addEventListener('scroll', onReflow, true);
     window.visualViewport?.addEventListener('resize', onReflow);
     const timer = window.setInterval(() => measure(false), 350);
-    return () => {
+    const hasHelperActions =
+    isWalkthroughCard &&
+    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
+      (!!currentStep.exampleText &&
+        guard.kind === 'ok' &&
+        (currentStep.id !== 'scene-edit' || editorOpen)) ||
+      (guard.kind === 'project-switched' && !!curSession) ||
+      guard.kind === 'scene-missing');
+
+  return () => {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
       window.removeEventListener('resize', onReflow);
@@ -536,9 +751,13 @@ export const GuideSpotlight = observer(() => {
   const resolvedLayout = resolveLayout(layoutTemplate, isMobile);
   const showVisualHighlight =
     mode === 'locate' ? !locateCompleted && !!box : !walkthroughFinished && !!box;
-  const targetNearTop = showVisualHighlight && !!box && box.top < 72;
+  const isWalkthroughCard = mode === 'walkthrough' && !walkthroughFinished;
+  const targetNearTop =
+    showVisualHighlight && !!box && box.top < (isWalkthroughCard ? 124 : 72);
   const targetNearBottom =
-    showVisualHighlight && !!box && box.top + box.height > window.innerHeight - 108;
+    showVisualHighlight &&
+    !!box &&
+    box.top + box.height > window.innerHeight - (isWalkthroughCard ? 148 : 108);
   const preferBottom = isMobile || resolvedLayout.sessionSelectTop || targetNearTop;
   const placeAtBottom = preferBottom && !targetNearBottom;
 
@@ -573,13 +792,66 @@ export const GuideSpotlight = observer(() => {
           : '환경설정 → 로그인 탭에서 NovelAI API 토큰을 연결하세요.';
       case 'project':
         return `신규 프로젝트를 눌러 「${guideInteractiveState.recommendedProjectName}」 이름으로 만들거나, 열린 프로젝트에서 이어가세요.`;
+      case 'import-file':
+        return '프로젝트 불러오기에서 .json(새 프로젝트로 불러오기)이나 .tar 백업을 여세요. 파일이 없다면 아래 예제 바로 불러오기로 연습할 수 있습니다.';
+      case 'inspect-preset': {
+        const presetSummary =
+          presetCount > 1
+            ? `사전 세팅이 ${presetCount}개 들어 있습니다. 드롭다운에서 다른 그림체를 둘러보고`
+            : '현재 사전 세팅이 1개 있습니다.';
+        const frontSummary =
+          frontPrompt.trim().length > 0
+            ? '상위 프롬프트에 이미 외형·화풍 태그가 있는지 확인하세요. 원본을 지키려면 새 사전 세팅을 추가해 수정하세요.'
+            : '상위 프롬프트가 비어 있습니다. 내 캐릭터 외형·화풍 태그를 상위에 적으면 모든 씬에 공통 적용됩니다.';
+        return `${presetSummary} ${frontSummary}`;
+      }
+      case 'inspect-pieces':
+        if (pieceEditorOpen) {
+          return pieceGroupCount > 0
+            ? `조각 창이 열렸습니다(로컬 그룹 ${pieceGroupCount}개 · 조각 ${pieceTotalCount}개). 내용을 확인하거나 채운 뒤 창을 닫으면 다음 단계로 자동 이동합니다.`
+            : '조각 창이 열렸습니다. 이 프로젝트에는 로컬 조각이 없으므로 창을 닫으면 다음 단계로 자동 이동합니다.';
+        }
+        return pieceGroupCount > 0
+          ? `이 프로젝트에 로컬 조각 그룹 ${pieceGroupCount}개(총 ${pieceTotalCount}개)가 있습니다. 조각 버튼을 눌러 <그룹.조각> 내용을 확인하세요.`
+          : '이 프로젝트에는 로컬 조각이 없습니다. 조각 버튼을 열어 확인하거나 다음으로 넘어가세요.';
+      case 'inspect-scene':
+        if (editorOpen) {
+          return practiceScene
+            ? `최종 프롬프트 미리보기 탭에서 조각과 조합 수(${targetComboCount}종)를 확인하세요. 편집 창을 닫으면 다음 단계로 자동 이동합니다.`
+            : '최종 프롬프트 미리보기 탭에서 실제 프롬프트와 조합 수를 확인하세요. 편집 창을 닫으면 다음 단계로 자동 이동합니다.';
+        }
+        return practiceScene
+          ? `씬이 총 ${scenes.length}개 있습니다. 「${practiceScene.name}」 카드(조합 ${targetComboCount}종)의 씬 편집을 열어 조합과 미리보기를 확인하세요.`
+          : `씬이 총 ${scenes.length}개 있습니다. 아무 씬이나 씬 편집을 열어 조합 에디터와 미리보기를 확인하세요.`;
+      case 'safe-generate':
+        if (editorOpen) {
+          return '먼저 열려 있는 씬 편집 창을 닫은 뒤 개별 씬 카드에서 예약 추가를 진행하세요.';
+        }
+        if (generatedNewImage) {
+          return resultViewerOpen
+            ? '새 이미지와 다운로드 버튼 위치를 확인했습니다. 창을 닫으면 따라하기가 완료됩니다.'
+            : '생성이 끝났습니다. 씬 카드 본문을 눌러 새 결과를 확인한 뒤 완료하세요.';
+        }
+        if (targetSceneQueueCount > 0) {
+          return `대기열에 ${pendingQueueCount}장이 등록되었습니다. 장수를 확인한 뒤 생성 시작을 누르거나 비용 없이 완료하세요.`;
+        }
+        if (samples !== 1) {
+          return '먼저 하단 생성 개수를 1로 맞추세요. 상단 일괄 예약 대신 개별 카드의 예약 추가만 사용하세요.';
+        }
+        if (targetComboCount > 1) {
+          const singleTip = singleComboScene
+            ? ` 1장만 시험하려면 조합 1종인 「${singleComboScene.name}」 카드를 추천합니다.`
+            : '';
+          return `「${practiceScene?.name ?? '대상'}」 씬은 조합 ${targetComboCount}종이라 개수 1로 예약해도 ${targetComboCount}장이 등록됩니다.${singleTip}`;
+        }
+        return `상단 일괄 예약(전체 ${totalProjectCombos}장) 대신 「${practiceScene?.name ?? '대상'}」 카드의 예약 추가로 1장만 안전하게 시험하거나, 생성 없이 완료하세요.`;
       case 'upper-prompt':
-        return '상위 프롬프트에 공통 외형·화풍 태그를 적으세요. 오른쪽 예시 복사로 바로 붙여넣을 수 있습니다.';
+        return '상위 프롬프트에 공통 외형·화풍 태그를 적으세요. 아래 예시 복사로 바로 붙여넣을 수 있습니다.';
       case 'add-scene':
         return `새 씬 카드나 씬 추가를 눌러 「${guideInteractiveState.recommendedSceneName}」 씬을 만드세요. 기존 씬을 그대로 써도 됩니다.`;
       case 'scene-edit':
         if (editorOpen) {
-          return '중간 프롬프트에 표정·동작 태그를 적은 뒤 편집 창을 닫고 다음을 누르세요.';
+          return '중간 프롬프트에 표정·동작 태그를 적으세요. 편집 창을 닫으면 다음 단계로 자동 이동합니다.';
         }
         return practiceScene
           ? `「${practiceScene.name}」 카드의 씬 편집 버튼을 눌러 중간 프롬프트 입력 화면을 여세요.`
@@ -597,7 +869,7 @@ export const GuideSpotlight = observer(() => {
         return '대상 카드의 예약 추가를 한 번 눌러 1장을 예약하세요. 비용 없이 건너뛸 수도 있습니다.';
       case 'view-result':
         return resultViewerOpen
-          ? '이미지를 확인했습니다. 다운로드 버튼 위치를 확인한 뒤 따라하기 완료를 누르세요.'
+          ? '이미지와 다운로드 버튼 위치를 확인했습니다. 창을 닫으면 따라하기가 완료됩니다.'
           : '씬 카드 본문을 눌러 결과 목록을 열어 보세요. 기존 이미지로도 연습할 수 있습니다.';
     }
   };
@@ -606,17 +878,81 @@ export const GuideSpotlight = observer(() => {
     (currentStep.id === 'upper-prompt' &&
       frontPrompt.trim().length > 0 &&
       frontPrompt !== guideInteractiveState.baselineFrontPrompt) ||
-    (currentStep.id === 'scene-edit' && targetMiddlePrompt.trim().length > 0);
+    (currentStep.id === 'scene-edit' && targetMiddlePrompt.trim().length > 0) ||
+    (currentStep.id === 'inspect-pieces' && pieceEditorOpen);
+
+  const handleImportSampleInStep = async () => {
+    if (sampleBusy) return;
+    setSampleBusy('import');
+    try {
+      const imported = await importGuideSamplePreset();
+      if (imported) {
+        const importedScenes = imported.getScenes('scene');
+        guideInteractiveState.adoptPracticeProject(
+          imported.name,
+          readFrontPrompt(imported),
+          importedScenes.map((s) => s.name),
+          taskQueueService.pendingImageCount(),
+        );
+        const preferred =
+          importedScenes.find(
+            (s) => s.type === 'scene' && combinationCount(s as Scene) === 1,
+          ) ?? importedScenes[0];
+        if (preferred) {
+          guideInteractiveState.setPracticeScene(
+            preferred.name,
+            gameService.getOutputs(imported, preferred).length,
+          );
+        }
+        triggerAutoAdvance('예제 프리셋 불러오기 완료', 2);
+      }
+    } catch (e: any) {
+      appState.pushMessage(
+        '예제 프리셋을 불러오지 못했습니다' + (e?.message ? `: ${e.message}` : '.'),
+        'error',
+      );
+    } finally {
+      setSampleBusy(null);
+    }
+  };
+
+  const handleDownloadSampleInStep = async () => {
+    if (sampleBusy) return;
+    setSampleBusy('download');
+    try {
+      await downloadGuideSamplePreset();
+    } catch (e: any) {
+      appState.pushMessage(
+        '예제 파일을 저장하지 못했습니다' + (e?.message ? `: ${e.message}` : '.'),
+        'error',
+      );
+    } finally {
+      setSampleBusy(null);
+    }
+  };
+
+  const isLastWalkthroughStep =
+    currentStep.id === 'view-result' || currentStep.id === 'safe-generate';
 
   const handleWalkthroughNext = () => {
     clearAutoAdvance();
-    if (currentStep.id === 'project' && curSession && !guideInteractiveState.practiceProjectName) {
+    if (
+      (currentStep.id === 'project' || currentStep.id === 'import-file') &&
+      curSession &&
+      !guideInteractiveState.practiceProjectName
+    ) {
       guideInteractiveState.adoptPracticeProject(
         curSession.name,
         readFrontPrompt(curSession),
         sceneNames,
         pendingQueueCount,
       );
+      if (currentStep.id === 'import-file' && practiceScene) {
+        guideInteractiveState.setPracticeScene(
+          practiceScene.name,
+          gameService.getOutputs(curSession, practiceScene).length,
+        );
+      }
     }
     if (currentStep.id === 'add-scene' && curSession && !guideInteractiveState.practiceSceneName) {
       const chosen = practiceScene;
@@ -627,10 +963,16 @@ export const GuideSpotlight = observer(() => {
         );
       }
     }
-    if (currentStep.id === 'scene-edit' && curSession) {
+    if ((currentStep.id === 'scene-edit' || currentStep.id === 'inspect-scene') && curSession) {
+      if (isImportTrack && practiceScene && !guideInteractiveState.practiceSceneName) {
+        guideInteractiveState.setPracticeScene(
+          practiceScene.name,
+          gameService.getOutputs(curSession, practiceScene).length,
+        );
+      }
       guideInteractiveState.prepareQueueStep(pendingQueueCount, targetOutputCount);
     }
-    if (currentStep.id === 'view-result') {
+    if (isLastWalkthroughStep) {
       guideInteractiveState.markWalkthroughFinished();
       return;
     }
@@ -658,6 +1000,15 @@ export const GuideSpotlight = observer(() => {
       sceneNames,
       pendingQueueCount,
     );
+    if (isImportTrack) {
+      const preferred = singleComboScene ?? scenes[0];
+      if (preferred) {
+        guideInteractiveState.setPracticeScene(
+          preferred.name,
+          gameService.getOutputs(curSession, preferred).length,
+        );
+      }
+    }
   };
 
   const isWarnBar =
@@ -665,6 +1016,15 @@ export const GuideSpotlight = observer(() => {
   const isGreenBar =
     (mode === 'locate' && locateCompleted) ||
     (mode === 'walkthrough' && (walkthroughFinished || !!stepFlash));
+
+  const hasHelperActions =
+    isWalkthroughCard &&
+    ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
+      (!!currentStep.exampleText &&
+        guard.kind === 'ok' &&
+        (currentStep.id !== 'scene-edit' || editorOpen)) ||
+      (guard.kind === 'project-switched' && !!curSession) ||
+      guard.kind === 'scene-missing');
 
   return (
     <>
@@ -727,7 +1087,7 @@ export const GuideSpotlight = observer(() => {
         </button>
       )}
 
-      {/* 적응형 위치 보기 / 따라하기 제어 바 (titlebar-no-drag 필수, 말줄임 없이 자연 줄바꿈) */}
+      {/* 적응형 위치 보기 / 따라하기 제어 바 (titlebar-no-drag 필수, 긴 설명·다중 버튼에서도 찌그러지지 않는 2단 카드형) */}
       <div
         role="status"
         aria-live="polite"
@@ -737,7 +1097,10 @@ export const GuideSpotlight = observer(() => {
         data-guide-completed={isGreenBar ? '' : undefined}
         className={
           `titlebar-no-drag fixed ${barPosClass} z-[var(--z-edit-overlay)] pointer-events-auto ` +
-          'max-w-[min(94vw,56rem)] rounded-2xl sm:rounded-full border-2 bg-[var(--c-surface-2)] text-default shadow-2xl px-4 py-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 ' +
+          'rounded-2xl border-2 bg-[var(--c-surface-2)] text-default shadow-2xl ' +
+          (isWalkthroughCard
+            ? 'w-[min(94vw,44rem)] px-4 py-2.5 flex flex-col gap-2 '
+            : 'max-w-[min(94vw,46rem)] px-4 py-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 ') +
           (isGreenBar
             ? 'border-[var(--c-green-bg)]'
             : isWarnBar
@@ -803,10 +1166,12 @@ export const GuideSpotlight = observer(() => {
           <>
             <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-green-600 dark:text-teal-400 flex-none whitespace-nowrap">
               <FaCheckCircle size={15} aria-hidden="true" />
-              <span>1파트 따라하기 완료</span>
+              <span>{isImportTrack ? '프리셋 빠른 사용 완료' : '1파트 따라하기 완료'}</span>
             </span>
             <span className="text-[13.5px] font-medium text-default break-keep leading-snug min-w-0 flex-1">
-              기본 작업 흐름을 모두 확인했습니다. 만든 연습 프로젝트는 자유롭게 유지하거나 삭제할 수 있습니다.
+              {isImportTrack
+                ? '공유 프리셋 불러오기부터 조각·조합 점검과 안전한 생성 방법까지 모두 확인했습니다.'
+                : '기본 작업 흐름을 모두 확인했습니다. 만든 연습 프로젝트는 자유롭게 유지하거나 삭제할 수 있습니다.'}
             </span>
             <div className="flex items-center gap-1.5 flex-none ml-auto">
               <button
@@ -830,141 +1195,178 @@ export const GuideSpotlight = observer(() => {
           </>
         ) : (
           <>
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-bold flex-none whitespace-nowrap">
-              {stepFlash ? (
-                <span className="inline-flex items-center gap-1.5 text-green-600 dark:text-teal-400">
-                  <FaCheckCircle size={14} aria-hidden="true" />
-                  <span>{stepFlash}</span>
-                </span>
-              ) : isWarnBar ? (
-                <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-                  <FaExclamationTriangle size={13} aria-hidden="true" />
-                  <span className="tabular-nums">
-                    {stepIndex + 1}/{PART1_WALKTHROUGH_STEPS.length}
+            {/* 1행: 단계 표식 + 기본 이동·종료 버튼 (위치 고정) */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-[13px] font-bold">
+                {stepFlash ? (
+                  <span className="inline-flex items-center gap-1.5 text-green-600 dark:text-teal-400">
+                    <FaCheckCircle size={14} aria-hidden="true" />
+                    <span>{stepFlash}</span>
                   </span>
-                  <span>주의</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 text-link">
-                  <FaPlay size={10} aria-hidden="true" />
-                  <span className="tabular-nums">
-                    {stepIndex + 1}/{PART1_WALKTHROUGH_STEPS.length}
+                ) : isWarnBar ? (
+                  <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                    <FaExclamationTriangle size={13} aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {stepIndex + 1}/{walkthroughSteps.length}
+                    </span>
+                    <span>주의</span>
                   </span>
-                  <span>{currentStep.title}</span>
-                </span>
-              )}
-              {guideInteractiveState.startedLoggedIn && stepIndex === 1 && !stepFlash && (
-                <span className="rounded-full bg-[var(--c-selected-bg)] text-link px-2 py-0.5 text-[11px] font-semibold">
-                  로그인 확인됨
-                </span>
-              )}
-              {walkthroughTypingReady && !stepFlash && (
-                <span className="rounded-full bg-[var(--c-green-bg)] text-[var(--c-green-fg)] px-2 py-0.5 text-[11px] font-semibold">
-                  입력 확인
-                </span>
-              )}
-            </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-link">
+                    <FaPlay size={10} aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {stepIndex + 1}/{walkthroughSteps.length}
+                    </span>
+                    <span>{currentStep.title}</span>
+                  </span>
+                )}
+                {guideInteractiveState.startedLoggedIn && stepIndex === 1 && !stepFlash && (
+                  <span className="rounded-full bg-[var(--c-selected-bg)] text-link px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">
+                    로그인 확인됨
+                  </span>
+                )}
+                {walkthroughTypingReady && !stepFlash && (
+                  <span className="rounded-full bg-[var(--c-green-bg)] text-[var(--c-green-fg)] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">
+                    {currentStep.id === 'inspect-pieces' ? '조각 창 열림' : '입력 확인'}
+                  </span>
+                )}
+              </div>
 
-            <span className="text-[13.5px] font-medium text-default break-keep leading-snug min-w-0 flex-1">
-              {getWalkthroughMessage()}
-            </span>
-
-            <div className="flex items-center gap-1.5 flex-none ml-auto flex-wrap justify-end">
-              {currentStep.exampleText &&
-                guard.kind === 'ok' &&
-                (currentStep.id !== 'scene-edit' || editorOpen) && (
+              <div className="flex items-center gap-1.5 flex-none ml-auto">
+                {stepIndex > 0 && guard.kind !== 'project-switched' && (
                   <button
                     type="button"
-                    onClick={handleCopyExample}
-                    className="titlebar-no-drag btn-neutral text-default rounded-full border line-color px-2.5 py-1 text-[12px] font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                    onClick={handleWalkthroughPrev}
+                    aria-label="이전 단계"
+                    className="titlebar-no-drag btn-neutral text-default rounded-full px-2.5 py-1 text-[12px] font-medium inline-flex items-center gap-1 whitespace-nowrap"
                   >
-                    <FaCopy size={11} aria-hidden="true" />
-                    <span>{copiedExample ? '복사됨' : '예시 복사'}</span>
+                    <FaArrowLeft size={10} aria-hidden="true" />
+                    <span>이전</span>
                   </button>
                 )}
 
-              {guard.kind === 'project-switched' && curSession && (
+                {guard.kind !== 'project-switched' && (
+                  <button
+                    type="button"
+                    onClick={handleWalkthroughNext}
+                    className={
+                      'titlebar-no-drag rounded-full px-3 py-1 text-[12px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ' +
+                      (isLastWalkthroughStep ? 'btn-solid-green' : 'btn-solid-sky')
+                    }
+                  >
+                    {isLastWalkthroughStep ? (
+                      <>
+                        <FaCheck size={11} aria-hidden="true" />
+                        <span>
+                          {currentStep.id === 'safe-generate' && !generatedNewImage
+                            ? '생성 없이 완료'
+                            : '따라하기 완료'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          {(currentStep.id === 'project' || currentStep.id === 'import-file') &&
+                          curSession
+                            ? '현재 프로젝트로 계속'
+                            : currentStep.id === 'add-scene' && scenes.length > 0
+                              ? '기존 씬으로 계속'
+                              : currentStep.id === 'queue-generate'
+                                ? '생성 없이 건너뛰기'
+                                : '다음'}
+                        </span>
+                        <FaArrowRight size={10} aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={handleAdoptSwitchedProject}
-                  className="titlebar-no-drag btn-solid-sky rounded-full px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap"
+                  onClick={handleReturnToGuide}
+                  aria-label="설명서로 돌아가기"
+                  title="설명서로 돌아가기"
+                  className="titlebar-no-drag btn-ghost rounded-full p-1.5 text-link hover:text-default"
                 >
-                  이 프로젝트로 이어가기
+                  <FaBookOpen size={14} aria-hidden="true" />
                 </button>
-              )}
-
-              {guard.kind === 'scene-missing' && (
                 <button
                   type="button"
-                  onClick={() => guideInteractiveState.goToWalkthroughStep(3)}
-                  className="titlebar-no-drag btn-solid-sky rounded-full px-3 py-1.5 text-[12.5px] font-semibold whitespace-nowrap"
+                  onClick={handleCancel}
+                  aria-label="따라하기 종료"
+                  title="따라하기 종료"
+                  className="titlebar-no-drag btn-ghost rounded-full p-1.5 text-muted hover:text-default"
                 >
-                  4단계로
+                  <FaTimes size={14} aria-hidden="true" />
                 </button>
-              )}
-
-              {stepIndex > 0 && guard.kind !== 'project-switched' && (
-                <button
-                  type="button"
-                  onClick={handleWalkthroughPrev}
-                  aria-label="이전 단계"
-                  className="titlebar-no-drag btn-neutral text-default rounded-full px-2.5 py-1.5 text-[12.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <FaArrowLeft size={10} aria-hidden="true" />
-                  <span>이전</span>
-                </button>
-              )}
-
-              {guard.kind !== 'project-switched' && (
-                <button
-                  type="button"
-                  onClick={handleWalkthroughNext}
-                  className={
-                    'titlebar-no-drag rounded-full px-3 py-1.5 text-[12.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ' +
-                    (currentStep.id === 'view-result' ? 'btn-solid-green' : 'btn-solid-sky')
-                  }
-                >
-                  {currentStep.id === 'view-result' ? (
-                    <>
-                      <FaCheck size={11} aria-hidden="true" />
-                      <span>따라하기 완료</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        {currentStep.id === 'project' && curSession
-                          ? '현재 프로젝트로 계속'
-                          : currentStep.id === 'add-scene' && scenes.length > 0
-                            ? '기존 씬으로 계속'
-                            : currentStep.id === 'queue-generate'
-                              ? '생성 없이 건너뛰기'
-                              : '다음'}
-                      </span>
-                      <FaArrowRight size={10} aria-hidden="true" />
-                    </>
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleReturnToGuide}
-                aria-label="설명서로 돌아가기"
-                title="설명서로 돌아가기"
-                className="titlebar-no-drag btn-ghost rounded-full p-1.5 text-link hover:text-default"
-              >
-                <FaBookOpen size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={handleCancel}
-                aria-label="따라하기 종료"
-                title="따라하기 종료"
-                className="titlebar-no-drag btn-ghost rounded-full p-1.5 text-muted hover:text-default"
-              >
-                <FaTimes size={15} aria-hidden="true" />
-              </button>
+              </div>
             </div>
+
+            {/* 2행: 카드 전체 폭을 쓰는 안내 본문 (긴 설명에서도 세로 눌림 없음) */}
+            <p className="text-[13px] font-medium text-default break-keep leading-[1.5]">
+              {getWalkthroughMessage()}
+            </p>
+
+            {/* 3행(조건부): 예제 불러오기·저장·예시 복사·예외 복구 보조 버튼 줄 */}
+            {hasHelperActions && (
+              <div className="pt-1.5 border-t line-color flex flex-wrap items-center gap-1.5">
+                {currentStep.id === 'import-file' && guard.kind === 'ok' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={sampleBusy !== null}
+                      onClick={() => void handleImportSampleInStep()}
+                      className="titlebar-no-drag btn-neutral text-default rounded-full border line-color bg-[var(--c-surface)] px-3 py-1 text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                    >
+                      <FaFolderOpen size={11} className="text-link" aria-hidden="true" />
+                      <span>{sampleBusy === 'import' ? '불러오는 중...' : '예제 바로 불러오기'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sampleBusy !== null}
+                      onClick={() => void handleDownloadSampleInStep()}
+                      className="titlebar-no-drag btn-neutral text-sub rounded-full border line-color bg-[var(--c-surface)] px-3 py-1 text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                    >
+                      <FaDownload size={10} aria-hidden="true" />
+                      <span>{sampleBusy === 'download' ? '저장 중...' : '예제 저장 (.json)'}</span>
+                    </button>
+                  </>
+                )}
+
+                {currentStep.exampleText &&
+                  guard.kind === 'ok' &&
+                  (currentStep.id !== 'scene-edit' || editorOpen) && (
+                    <button
+                      type="button"
+                      onClick={handleCopyExample}
+                      className="titlebar-no-drag btn-neutral text-default rounded-full border line-color bg-[var(--c-surface)] px-3 py-1 text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <FaCopy size={11} aria-hidden="true" />
+                      <span>{copiedExample ? '복사됨' : '예시 복사'}</span>
+                    </button>
+                  )}
+
+                {guard.kind === 'project-switched' && curSession && (
+                  <button
+                    type="button"
+                    onClick={handleAdoptSwitchedProject}
+                    className="titlebar-no-drag btn-solid-sky rounded-full px-3 py-1 text-[12px] font-semibold whitespace-nowrap"
+                  >
+                    이 프로젝트로 이어가기
+                  </button>
+                )}
+
+                {guard.kind === 'scene-missing' && (
+                  <button
+                    type="button"
+                    onClick={() => guideInteractiveState.goToWalkthroughStep(3)}
+                    className="titlebar-no-drag btn-solid-sky rounded-full px-3 py-1 text-[12px] font-semibold whitespace-nowrap"
+                  >
+                    4단계로
+                  </button>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

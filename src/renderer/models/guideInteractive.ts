@@ -15,12 +15,15 @@ export type GuideTargetId =
   | 'config-login-tab'
   | 'new-project'
   | 'import-project'
+  | 'preset-select'
   | 'preset-upper-prompt'
+  | 'piece-editor'
   | 'add-scene'
   | 'scene-card-body'
   | 'scene-card-edit'
   | 'scene-card-queue-add'
   | 'scene-editor-middle-prompt'
+  | 'scene-editor-preview'
   | 'gen-count-input'
   | 'gen-start-button'
   | 'result-download-button';
@@ -68,11 +71,25 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     toolbarArea: 'project',
     toolbarId: 'backup-import',
   },
+  'preset-select': {
+    id: 'preset-select',
+    label: '사전 세팅 선택',
+    hint: '프로젝트에 들어 있는 다른 그림체·사전 세팅으로 전환하세요.',
+    requiresSession: true,
+  },
   'preset-upper-prompt': {
     id: 'preset-upper-prompt',
     label: '상위 프롬프트',
     hint: '여러 씬에 공통 적용할 외형·화풍 태그를 적으세요.',
     requiresSession: true,
+  },
+  'piece-editor': {
+    id: 'piece-editor',
+    label: '프롬프트조각',
+    hint: '프로젝트에 포함된 <그룹.조각>의 내용을 확인하고 수정하세요.',
+    requiresSession: true,
+    toolbarArea: 'project',
+    toolbarId: 'piece-editor',
   },
   'add-scene': {
     id: 'add-scene',
@@ -106,6 +123,14 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     id: 'scene-editor-middle-prompt',
     label: '중간 프롬프트',
     hint: '현재 씬에만 적용할 표정·동작 태그를 적으세요.',
+    requiresSession: true,
+    fallbackTargetId: 'scene-card-edit',
+    fallbackHint: '먼저 씬 카드의 씬 편집 버튼을 눌러 창을 여세요.',
+  },
+  'scene-editor-preview': {
+    id: 'scene-editor-preview',
+    label: '최종 프롬프트 미리보기',
+    hint: '조각이 펼쳐진 실제 프롬프트와 조합 수를 확인하세요.',
     requiresSession: true,
     fallbackTargetId: 'scene-card-edit',
     fallbackHint: '먼저 씬 카드의 씬 편집 버튼을 눌러 창을 여세요.',
@@ -163,10 +188,17 @@ export function detectOffscreenDirection(
   return null;
 }
 
+/** 따라하기 중 하위 모달·편집 창을 여는 단계에서 "한 번 연 뒤 닫았을 때" 다음 단계로 자동 진행할지 판정한다(순수 함수). */
+export function shouldAutoAdvanceOnModalClose(wasOpen: boolean, isOpen: boolean): boolean {
+  return wasOpen && !isOpen;
+}
+
 export interface GuideFallbackContext {
   hasSession: boolean;
   isMobile: boolean;
   uiToolbar: UiToolbarConfig | undefined;
+  /** 동반 슬롯(사전세팅선택 행·상단 행 등)에 직접 배치된 버튼 맵(appState.companionSlotsView) */
+  companionSlots?: Record<string, string[]>;
 }
 
 export type GuideTargetResolution =
@@ -192,6 +224,15 @@ export function resolveGuideTargetPlan(
     };
   }
   if (meta.toolbarId && meta.toolbarArea) {
+    // 동반 슬롯(사전세팅선택 행의 '조각', 모던 사이드바의 '불러오기' 등)에 배치된 경우 화면에 직접 노출된다.
+    const inCompanion =
+      !!ctx.companionSlots &&
+      Object.values(ctx.companionSlots).some(
+        (ids) => Array.isArray(ids) && ids.includes(meta.toolbarId!),
+      );
+    if (inCompanion) {
+      return { kind: 'direct', targetId, hint: meta.hint };
+    }
     const views = resolveToolbarView(
       [
         { area: 'project', registry: projectToolbarRegistry },
@@ -226,7 +267,9 @@ export function resolveGuideTargetPlan(
   return { kind: 'direct', targetId, hint: meta.hint };
 }
 
-// ── 1파트 따라하기 (S3) 정의 및 순수 판정 함수 ──
+// ── 1파트 따라하기 (S3: 직접 만들기 / 공유 프리셋 빠른 사용) 정의 및 순수 판정 함수 ──
+
+export type WalkthroughTrack = 'create' | 'import';
 
 export type WalkthroughStepId =
   | 'login'
@@ -237,8 +280,18 @@ export type WalkthroughStepId =
   | 'queue-generate'
   | 'view-result';
 
-export interface WalkthroughStepDef {
-  id: WalkthroughStepId;
+export type ImportWalkthroughStepId =
+  | 'login'
+  | 'import-file'
+  | 'inspect-preset'
+  | 'inspect-pieces'
+  | 'inspect-scene'
+  | 'safe-generate';
+
+export type AnyWalkthroughStepId = WalkthroughStepId | ImportWalkthroughStepId;
+
+export interface WalkthroughStepDef<T extends AnyWalkthroughStepId = AnyWalkthroughStepId> {
+  id: T;
   title: string;
   exampleText?: string;
   skippableLabel?: string;
@@ -247,7 +300,7 @@ export interface WalkthroughStepDef {
 export const WALKTHROUGH_BASE_PROJECT_NAME = '튜토리얼 연습';
 export const WALKTHROUGH_BASE_SCENE_NAME = '사진 찍기';
 
-export const PART1_WALKTHROUGH_STEPS: readonly WalkthroughStepDef[] = [
+export const PART1_WALKTHROUGH_STEPS: readonly WalkthroughStepDef<WalkthroughStepId>[] = [
   {
     id: 'login',
     title: '로그인 확인',
@@ -288,6 +341,39 @@ export const PART1_WALKTHROUGH_STEPS: readonly WalkthroughStepDef[] = [
   },
 ];
 
+export const PART1_IMPORT_WALKTHROUGH_STEPS: readonly WalkthroughStepDef<ImportWalkthroughStepId>[] = [
+  {
+    id: 'login',
+    title: '로그인 확인',
+    skippableLabel: '건너뛰기',
+  },
+  {
+    id: 'import-file',
+    title: '공유 파일 불러오기',
+    skippableLabel: '현재 프로젝트로 계속',
+  },
+  {
+    id: 'inspect-preset',
+    title: '사전 세팅과 상위 프롬프트 확인',
+    skippableLabel: '다음',
+  },
+  {
+    id: 'inspect-pieces',
+    title: '프롬프트 조각 확인',
+    skippableLabel: '다음',
+  },
+  {
+    id: 'inspect-scene',
+    title: '씬 조합과 최종 프롬프트 확인',
+    skippableLabel: '다음',
+  },
+  {
+    id: 'safe-generate',
+    title: '안전하게 시험 생성 (선택)',
+    skippableLabel: '생성 없이 완료',
+  },
+];
+
 /** 기존 프로젝트·씬 이름 목록과 겹치지 않는 예시 이름을 생성한다(numberedName 단일 출처). */
 export function pickWalkthroughExampleName(
   base: string,
@@ -305,7 +391,7 @@ export interface WalkthroughSubTargetEnv {
   sceneQueueCount: number;
 }
 
-/** 현재 따라하기 단계와 화면 열림 상태에 맞는 강조 대상을 선택한다(순수 함수). */
+/** 현재 따라하기(직접 만들기) 단계와 화면 열림 상태에 맞는 강조 대상을 선택한다(순수 함수). */
 export function resolveWalkthroughSubTarget(
   stepId: WalkthroughStepId,
   env: WalkthroughSubTargetEnv,
@@ -328,6 +414,132 @@ export function resolveWalkthroughSubTarget(
     case 'view-result':
       return env.resultViewerOpen ? 'result-download-button' : 'scene-card-body';
   }
+}
+
+export interface ImportWalkthroughSubTargetEnv {
+  presetCount: number;
+  hasFrontPrompt: boolean;
+  editorOpen: boolean;
+  resultViewerOpen: boolean;
+  hasAnyScene: boolean;
+  samples: number;
+  sceneQueueCount: number;
+  generatedNewImage: boolean;
+}
+
+/** 공유 프리셋 빠른 사용 따라하기 단계와 화면 상태에 맞는 강조 대상을 선택한다(순수 함수). */
+export function resolveImportWalkthroughSubTarget(
+  stepId: ImportWalkthroughStepId,
+  env: ImportWalkthroughSubTargetEnv,
+): GuideTargetId {
+  switch (stepId) {
+    case 'login':
+      return 'config-login-tab';
+    case 'import-file':
+      return 'import-project';
+    case 'inspect-preset':
+      return env.presetCount > 1 ? 'preset-select' : 'preset-upper-prompt';
+    case 'inspect-pieces':
+      return 'piece-editor';
+    case 'inspect-scene':
+      if (!env.hasAnyScene) return 'add-scene';
+      return env.editorOpen ? 'scene-editor-preview' : 'scene-card-edit';
+    case 'safe-generate':
+      if (!env.hasAnyScene) return 'add-scene';
+      if (env.generatedNewImage) {
+        return env.resultViewerOpen ? 'result-download-button' : 'scene-card-body';
+      }
+      if (env.sceneQueueCount > 0) return 'gen-start-button';
+      if (env.samples !== 1) return 'gen-count-input';
+      return 'scene-card-queue-add';
+  }
+}
+
+export interface ImportWalkthroughGuardInput {
+  stepId: ImportWalkthroughStepId;
+  practiceProjectName: string | null;
+  currentProjectName: string | null;
+  sceneCount: number;
+  missingPieces: readonly string[];
+  baselineQueueCount: number;
+  currentQueueCount: number;
+  isRunning: boolean;
+  generationTriggeredInStep: boolean;
+  sceneSelectionMode: boolean;
+  generatedNewImage: boolean;
+}
+
+export type ImportWalkthroughGuardResult =
+  | { kind: 'ok' }
+  | { kind: 'project-switched'; message: string }
+  | { kind: 'no-scenes'; message: string }
+  | { kind: 'missing-pieces'; message: string }
+  | { kind: 'queue-surge'; message: string }
+  | { kind: 'queue-busy'; message: string }
+  | { kind: 'selection-mode'; message: string };
+
+/** 공유 프리셋 빠른 사용 따라하기 전용 예외(프로젝트 전환·씬 없음·누락 조각·일괄 예약 폭증·기존 대기열·선택 모드)를 판정한다(순수 함수). */
+export function evaluateImportWalkthroughGuard(
+  input: ImportWalkthroughGuardInput,
+): ImportWalkthroughGuardResult {
+  const afterImportStep =
+    input.stepId !== 'login' && input.stepId !== 'import-file';
+  if (
+    afterImportStep &&
+    input.practiceProjectName &&
+    input.currentProjectName !== input.practiceProjectName
+  ) {
+    return {
+      kind: 'project-switched',
+      message: input.currentProjectName
+        ? `다른 프로젝트(「${input.currentProjectName}」)로 전환되었습니다. 이 프로젝트에서 이어서 진행하거나 따라하기를 종료하세요.`
+        : '열려 있던 프로젝트가 닫혔습니다. 프로젝트를 다시 열거나 따라하기를 종료하세요.',
+    };
+  }
+  const needsScene =
+    input.stepId === 'inspect-scene' || input.stepId === 'safe-generate';
+  if (needsScene && input.sceneCount === 0) {
+    return {
+      kind: 'no-scenes',
+      message: '이 프로젝트에는 이미지 생성 씬이 없습니다. 새 씬을 하나 만들거나 다음 단계로 넘어가세요.',
+    };
+  }
+  if (needsScene && input.missingPieces.length > 0) {
+    const sample = input.missingPieces.slice(0, 2).join(', ');
+    const extra = input.missingPieces.length > 2 ? ` 외 ${input.missingPieces.length - 2}건` : '';
+    return {
+      kind: 'missing-pieces',
+      message: `이 씬에 프로젝트에 없는 조각 참조가 있습니다(${sample}${extra}). 조각 창에서 추가하거나 해당 문구를 정리한 뒤 생성하세요.`,
+    };
+  }
+  if (input.stepId === 'safe-generate') {
+    const addedQueue = input.currentQueueCount - input.baselineQueueCount;
+    if (!input.generationTriggeredInStep && addedQueue >= 10) {
+      return {
+        kind: 'queue-surge',
+        message: `대기열에 한 번에 ${addedQueue}장이 등록되었습니다(총 ${input.currentQueueCount}장). 상단 일괄 예약이나 대형 조합 씬일 수 있으니 의도한 장수가 아니면 대기열을 비운 뒤 개별 씬만 예약하세요.`,
+      };
+    }
+    if (
+      !input.generationTriggeredInStep &&
+      !input.generatedNewImage &&
+      (input.baselineQueueCount > 0 || input.isRunning)
+    ) {
+      const countText =
+        input.currentQueueCount > 0 ? ` ${input.currentQueueCount}장` : '';
+      return {
+        kind: 'queue-busy',
+        message: `기존 예약${countText}이 대기 중이거나 생성이 실행 중입니다. 시작하면 함께 실행될 수 있으니 생성 없이 완료를 권합니다.`,
+      };
+    }
+    if (input.generatedNewImage && input.sceneSelectionMode) {
+      return {
+        kind: 'selection-mode',
+        message: '다중 선택 모드가 켜져 있어 카드 본문을 눌러도 목록이 열리지 않습니다. 먼저 선택 모드를 끄세요.',
+      };
+    }
+  }
+  return { kind: 'ok' };
 }
 
 export interface WalkthroughGuardInput {
@@ -404,6 +616,7 @@ export function evaluateWalkthroughGuard(
 }
 
 export interface WalkthroughStartContext {
+  track?: WalkthroughTrack;
   loggedIn: boolean;
   existingProjects: readonly string[];
   currentProjectName: string | null;
@@ -425,6 +638,7 @@ class GuideInteractiveState {
   returnSnapshot: GuideReturnSnapshot | null = null;
 
   // ── 1파트 따라하기 상태 ──
+  walkthroughTrack: WalkthroughTrack = 'create';
   walkthroughStepIndex = 0;
   walkthroughFinished = false;
   startedLoggedIn = false;
@@ -450,8 +664,15 @@ class GuideInteractiveState {
     return this.targetId ? GUIDE_TARGETS[this.targetId] : null;
   }
 
+  get currentWalkthroughSteps(): readonly WalkthroughStepDef[] {
+    return this.walkthroughTrack === 'import'
+      ? PART1_IMPORT_WALKTHROUGH_STEPS
+      : PART1_WALKTHROUGH_STEPS;
+  }
+
   get currentWalkthroughStep(): WalkthroughStepDef {
-    return PART1_WALKTHROUGH_STEPS[this.walkthroughStepIndex] ?? PART1_WALKTHROUGH_STEPS[0];
+    const steps = this.currentWalkthroughSteps;
+    return steps[this.walkthroughStepIndex] ?? steps[0];
   }
 
   get effectiveTargetId(): GuideTargetId | null {
@@ -489,11 +710,12 @@ class GuideInteractiveState {
 
   startWalkthrough(ctx: WalkthroughStartContext) {
     this.mode = 'walkthrough';
+    this.walkthroughTrack = ctx.track ?? 'create';
     this.targetId = null;
     this.completed = false;
     this.walkthroughFinished = false;
     this.startedLoggedIn = ctx.loggedIn;
-    // W1: 이미 로그인된 사용자는 2단계(프로젝트 준비)부터 시작(이전 버튼으로 1단계 열람 가능)
+    // W1: 이미 로그인된 사용자는 2단계부터 시작(이전 버튼으로 1단계 열람 가능)
     this.walkthroughStepIndex = ctx.loggedIn ? 1 : 0;
     this.recommendedProjectName = pickWalkthroughExampleName(
       WALKTHROUGH_BASE_PROJECT_NAME,
@@ -559,7 +781,7 @@ class GuideInteractiveState {
   goToWalkthroughStep(index: number) {
     if (this.mode !== 'walkthrough') return;
     if (index < 0) return;
-    if (index >= PART1_WALKTHROUGH_STEPS.length) {
+    if (index >= this.currentWalkthroughSteps.length) {
       this.walkthroughFinished = true;
       this.walkthroughActiveTargetId = null;
       return;

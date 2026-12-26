@@ -442,6 +442,7 @@ export function portableToolbarButtons(
     'piece-editor': ctx.iconOnly ? (
       <Tooltip content="프롬프트조각">
         <button
+          data-guide-target="piece-editor"
           className={
             // project(무배경 행 — 사전세팅선택·사전세팅 위·사이드바) 적응: 배경형 녹색
             // 원이 무배경 이웃과 어긋나던 것을 무배경+녹색 전경으로 통일(② A 피드백 3).
@@ -457,6 +458,7 @@ export function portableToolbarButtons(
       </Tooltip>
     ) : (
       <button
+        data-guide-target="piece-editor"
         className={
           'round-button back-green flex items-center gap-1' +
           (ctx.companionLabel

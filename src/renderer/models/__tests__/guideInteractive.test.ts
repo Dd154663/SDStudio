@@ -1,11 +1,14 @@
 import {
   detectOffscreenDirection,
+  evaluateImportWalkthroughGuard,
   evaluateWalkthroughGuard,
   GUIDE_TARGETS,
   guideInteractiveState,
   pickWalkthroughExampleName,
   resolveGuideTargetPlan,
+  resolveImportWalkthroughSubTarget,
   resolveWalkthroughSubTarget,
+  shouldAutoAdvanceOnModalClose,
 } from '../guideInteractive';
 
 describe('guideInteractive target fallback & walkthrough guards', () => {
@@ -236,5 +239,142 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
     expect(
       detectOffscreenDirection({ left: 200, top: 300, right: 320, bottom: 380, width: 120, height: 80 }, bounds),
     ).toBeNull();
+  });
+
+  it('동반 슬롯(사전세팅선택 행 등)에 배치된 프롬프트조각 버튼은 direct로 판정한다 (P7)', () => {
+    const res = resolveGuideTargetPlan('piece-editor', {
+      hasSession: true,
+      isMobile: false,
+      uiToolbar: {
+        buttons: {
+          'piece-editor': 'hidden',
+        },
+      },
+      companionSlots: {
+        'preset-select': ['piece-editor'],
+      },
+    });
+    expect(res.kind).toBe('direct');
+  });
+
+  it('공유 프리셋 빠른 사용 트랙의 단계별 서브 타깃과 6단계 구성을 정확히 전환한다', () => {
+    guideInteractiveState.startWalkthrough({
+      track: 'import',
+      loggedIn: true,
+      existingProjects: [],
+      currentProjectName: null,
+      currentFrontPrompt: '',
+      currentSceneNames: [],
+      pendingQueueCount: 0,
+    });
+    expect(guideInteractiveState.walkthroughTrack).toBe('import');
+    expect(guideInteractiveState.currentWalkthroughSteps.length).toBe(6);
+    expect(guideInteractiveState.currentWalkthroughStep.id).toBe('import-file');
+
+    expect(
+      resolveImportWalkthroughSubTarget('inspect-preset', {
+        presetCount: 5,
+        hasFrontPrompt: true,
+        editorOpen: false,
+        resultViewerOpen: false,
+        hasAnyScene: true,
+        samples: 1,
+        sceneQueueCount: 0,
+        generatedNewImage: false,
+      }),
+    ).toBe('preset-select');
+    expect(
+      resolveImportWalkthroughSubTarget('inspect-preset', {
+        presetCount: 1,
+        hasFrontPrompt: false,
+        editorOpen: false,
+        resultViewerOpen: false,
+        hasAnyScene: true,
+        samples: 1,
+        sceneQueueCount: 0,
+        generatedNewImage: false,
+      }),
+    ).toBe('preset-upper-prompt');
+    expect(
+      resolveImportWalkthroughSubTarget('inspect-pieces', {
+        presetCount: 1,
+        hasFrontPrompt: false,
+        editorOpen: false,
+        resultViewerOpen: false,
+        hasAnyScene: true,
+        samples: 1,
+        sceneQueueCount: 0,
+        generatedNewImage: false,
+      }),
+    ).toBe('piece-editor');
+    expect(
+      resolveImportWalkthroughSubTarget('inspect-scene', {
+        presetCount: 1,
+        hasFrontPrompt: false,
+        editorOpen: true,
+        resultViewerOpen: false,
+        hasAnyScene: true,
+        samples: 1,
+        sceneQueueCount: 0,
+        generatedNewImage: false,
+      }),
+    ).toBe('scene-editor-preview');
+  });
+
+  it('공유 프리셋 전용 예외(누락 조각·일괄 예약 급증·씬 없음)를 판정한다 (P2·P4·P5)', () => {
+    expect(
+      evaluateImportWalkthroughGuard({
+        stepId: 'inspect-scene',
+        practiceProjectName: '80종',
+        currentProjectName: '80종',
+        sceneCount: 0,
+        missingPieces: [],
+        baselineQueueCount: 0,
+        currentQueueCount: 0,
+        isRunning: false,
+        generationTriggeredInStep: false,
+        sceneSelectionMode: false,
+        generatedNewImage: false,
+      }).kind,
+    ).toBe('no-scenes');
+
+    expect(
+      evaluateImportWalkthroughGuard({
+        stepId: 'inspect-scene',
+        practiceProjectName: '80종',
+        currentProjectName: '80종',
+        sceneCount: 82,
+        missingPieces: ['test.test1'],
+        baselineQueueCount: 0,
+        currentQueueCount: 0,
+        isRunning: false,
+        generationTriggeredInStep: false,
+        sceneSelectionMode: false,
+        generatedNewImage: false,
+      }).kind,
+    ).toBe('missing-pieces');
+
+    expect(
+      evaluateImportWalkthroughGuard({
+        stepId: 'safe-generate',
+        practiceProjectName: '80종',
+        currentProjectName: '80종',
+        sceneCount: 82,
+        missingPieces: [],
+        baselineQueueCount: 0,
+        currentQueueCount: 287,
+        isRunning: false,
+        generationTriggeredInStep: false,
+        sceneSelectionMode: false,
+        generatedNewImage: false,
+      }).kind,
+    ).toBe('queue-surge');
+  });
+
+  it('하위 모달·편집 창 단계는 한 번 열린 뒤 닫힐 때만 자동 진행으로 판정한다', () => {
+    expect(shouldAutoAdvanceOnModalClose(false, false)).toBe(false);
+    expect(shouldAutoAdvanceOnModalClose(false, true)).toBe(false);
+    expect(shouldAutoAdvanceOnModalClose(true, true)).toBe(false);
+    expect(shouldAutoAdvanceOnModalClose(true, false)).toBe(true);
   });
 });

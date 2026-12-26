@@ -1101,6 +1101,7 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
       {isMobile ? (
         <button
           type="button"
+          data-guide-target="preset-select"
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           className="round-button back-gray h-8 flex-1 min-w-0 overflow-hidden"
@@ -1113,6 +1114,7 @@ const PreSetSelect = observer(({ workflowType }: { workflowType: string }) => {
       ) : (
         <button
           type="button"
+          data-guide-target="preset-select"
           aria-haspopup="listbox"
           aria-expanded={isOpen}
           aria-label={presetSelectAriaLabel(curSession.selectedWorkflow?.presetName)}

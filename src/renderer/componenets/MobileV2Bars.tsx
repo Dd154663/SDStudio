@@ -25,6 +25,8 @@ export interface V2SlotDef {
   badge?: React.ReactNode;
   /** 이 칸이 펼쳐 둔 것(더보기 둘째 줄)이 열려 있는가 — 강조 + aria-expanded */
   expanded?: boolean;
+  /** 사용 설명서 위치 보기·따라하기 표식(선택) */
+  guideTarget?: string;
 }
 
 /** 위로 밀기 판정: 세로 이동이 기준을 넘고 가로보다 우세한가. */
@@ -142,6 +144,7 @@ const V2Slot: React.FC<{ def: V2SlotDef }> = ({ def }) => {
       aria-label={swipe ? `${def.name} (위로 밀면 ${swipe.name})` : def.name}
       aria-expanded={def.expanded === undefined ? undefined : def.expanded}
       data-v2-slot={def.key}
+      data-guide-target={def.guideTarget}
       className={`relative flex-1 basis-0 min-w-0 h-[46px] flex flex-col items-center justify-center gap-px px-0.5 rounded-[10px] clickable select-none disabled:opacity-50 ${tone}`}
       style={{
         touchAction: swipe ? 'none' : undefined,

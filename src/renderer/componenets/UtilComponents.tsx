@@ -178,6 +178,8 @@ interface TabProps {
   onClick?: () => void;
   /** 모바일 하단 탭 바(mobileTabs='bottom')의 칸 라벨(약 5자). 없으면 label. */
   shortLabel?: string;
+  /** 사용 설명서 위치 보기·따라하기 표식(선택) */
+  guideTarget?: string;
   /**
    * PC 탭 줄의 오른쪽 끝에 두는 것 — 이 탭이 열려 있을 때만 보인다. back = 바로 전에 보던 탭으로 돌아간다.
    * (「에이전트」 탭의 「위젯으로 보기」, 2026-12-13)
@@ -261,6 +263,7 @@ export const TabComponent: React.FC<TabComponentProps> = ({
           {tabs.map((tab, index) => (
             <button
               key={index}
+              data-guide-target={tab.guideTarget}
               className={
                 'tab-line-item text-sm' + (index === activeTab ? ' tab-line-on' : '')
               }
@@ -304,6 +307,7 @@ export const TabComponent: React.FC<TabComponentProps> = ({
             {tabs.map((tab, index) => (
               <button
                 key={index}
+                data-guide-target={tab.guideTarget}
                 className={
                   'active:brightness-90 hover:brightness-95 select-none px-3 text-base rounded-md ' +
                   (wideTabs ? 'flex-1 basis-0 min-w-0 h-9 ' : 'h-10 flex-none ') +
@@ -352,6 +356,7 @@ export const TabComponent: React.FC<TabComponentProps> = ({
               name: tab.shortLabel ?? tab.label,
               icon: tab.emoji,
               tone: index === activeTab ? 'accent' : 'default',
+              guideTarget: tab.guideTarget,
               onTap: () => handleTabClick(index),
             }))}
           />
