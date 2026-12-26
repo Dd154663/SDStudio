@@ -46,22 +46,41 @@ internal static class InstallSafety
         return Attributes(Path.Combine(root, name)).HasValue;
     }
 
-    static void CheckDataParent(string path, string child)
+    static bool HasLegacyProjects(string projects)
     {
-        // 상위의 projects, config.json 하나만으로 무관한 형제 폴더까지 막지 않는다.
-        int count = 0;
-        foreach (var name in new[] { "workspace", "projects", "outs", "inpaints", "vibes", "references" })
-            if (Has(path, name)) ++count;
-        if (Has(path, "storage_version.json") || Has(path, "inpaint_orgs") ||
-            Has(path, "inpaint_masks") || count >= 2 ||
-            ((count > 0 || Names.Equals(Path.GetFileName(path), "SDStudio")) && Has(path, "config.json")) ||
-            ((Names.Equals(child, "workspace") || Names.Equals(child, "outs") ||
-              Names.Equals(child, "inpaints")) && Has(path, child)))
+        // 구 배치 본체와 삭제 대기 파일의 이름만 본다. 연결 폴더를 따라가지 않는다.
+        var attr = Attributes(projects);
+        if (!attr.HasValue || (attr.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint))
+            != FileAttributes.Directory) return false;
+        foreach (var file in Directory.EnumerateFiles(projects))
+            if (Names.Equals(Path.GetExtension(file), ".json") || Names.Equals(Path.GetExtension(file), ".deleted"))
+                return true;
+        return false;
+    }
+
+    static void CheckDataParent(string path, string child, bool inProjects)
+    {
+        // workspace·projects는 일반 작업 폴더로도 쓰인다. 마커가 유실된 신 배치는
+        // 실제로 지나가는 프로젝트의 meta.json과 본체(또는 삭제 대기 본체)로 판별한다.
+        bool workspace = Has(path, "workspace");
+        bool projects = Has(path, "projects");
+        int signals = (workspace || projects) ? 1 : 0;
+        foreach (var name in new[] { "outs", "inpaints", "vibes", "references" })
+            if (Has(path, name)) ++signals;
+        if (Has(path, "storage_version.json") || Has(path, "migration_ledger.json") ||
+            Has(path, "migration_optout.json") || Has(path, "inpaint_orgs") || Has(path, "inpaint_masks") ||
+            (Has(path, "meta.json") && (Has(path, "project.json") || Has(path, "project.json.deleted"))) ||
+            signals >= 2 ||
+            ((signals > 0 || Names.Equals(Path.GetFileName(path), "SDStudio"))
+                && Has(path, "config.json")) ||
+            ((Names.Equals(child, "outs") || Names.Equals(child, "inpaints")) && Has(path, child)) ||
+            (projects && HasLegacyProjects(Path.Combine(path, "projects"))) ||
+            (inProjects && HasLegacyProjects(path)))
             Stop("SDStudio 데이터 폴더 안에는 설치할 수 없습니다.", path);
     }
 
     // 드라이브 루트부터 내려가며 연결 폴더를 따라가기 전에 중단한다.
-    static string CheckPath(string raw)
+    static string CheckPath(string raw, bool installing)
     {
         if (raw.Length < 4 || raw[1] != ':' || raw[2] != '\\' || raw.IndexOf(':', 2) >= 0)
             Stop("로컬 드라이브의 전용 폴더를 선택하세요.", raw);
@@ -69,9 +88,12 @@ internal static class InstallSafety
         if (root.Length < 4 || new DriveInfo(root).DriveType == DriveType.Network)
             Stop("로컬 드라이브의 전용 폴더를 선택하세요.", raw);
         var current = Path.GetPathRoot(root);
+        bool inProjects = false;
         foreach (var part in root.Substring(current.Length).Split('\\'))
         {
-            CheckDataParent(current, part);
+            // 설치 후 상위가 데이터 폴더가 되어도 안전한 제거는 허용한다.
+            if (installing) CheckDataParent(current, part, inProjects);
+            inProjects |= Names.Equals(part, "projects");
             current = Path.Combine(current, part);
             var attr = Attributes(current);
             if (!attr.HasValue) break;
@@ -128,7 +150,7 @@ internal static class InstallSafety
             (!String.IsNullOrEmpty(command) &&
              !command.StartsWith("\"" + Path.Combine(location, Uninstaller) + "\"", StringComparison.OrdinalIgnoreCase)))
             Stop("이전 설치 위치와 제거 프로그램의 등록 정보가 일치하지 않습니다.", location);
-        var root = CheckPath(location);
+        var root = CheckPath(location, installing: remove == null);
         if (remove != null && !Names.Equals(root, remove))
             Stop("제거 대상이 등록된 설치 위치와 다릅니다.", remove);
         if (remove != null)
@@ -175,7 +197,7 @@ internal static class InstallSafety
 
     static string CheckInstall(string raw, string guid, RegistryView view, bool all)
     {
-        var target = CheckPath(raw);
+        var target = CheckPath(raw, installing: true);
         var user = Previous(RegistryHive.CurrentUser, view, guid);
         var machine = Previous(RegistryHive.LocalMachine, view, guid);
         var previous = all ? machine : user;
@@ -206,7 +228,7 @@ internal static class InstallSafety
         if (path == null) return;
         try
         {
-            CheckPath(path);
+            CheckPath(path, installing: false);
             if (disabled) File.Delete(Path.Combine(path, Disabled));
             var files = new List<string>();
             Inspect(path, "", files);
@@ -265,7 +287,7 @@ internal static class InstallSafety
 
     static void Install(string raw, string guid, RegistryView view, bool all, string[] args)
     {
-        string target = CheckPath(raw);
+        string target = CheckPath(raw, installing: true);
         string source = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "new");
         string staged = Path.Combine(Path.GetDirectoryName(target), "SDStudio-new-" + Guid.NewGuid());
         CheckInstall(target, guid, view, all);
@@ -310,7 +332,7 @@ internal static class InstallSafety
             else if (args[4] == "remove")
             {
                 var hive = all ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
-                if (Previous(hive, view, args[1], CheckPath(args[0])) == null)
+                if (Previous(hive, view, args[1], CheckPath(args[0], installing: false)) == null)
                     Stop("등록된 설치 정보를 찾을 수 없습니다.", args[0]);
             }
             else return 3;
