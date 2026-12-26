@@ -1,76 +1,62 @@
-; SDStudio NSIS 사용자 정의 스크립트 (electron-builder 가 buildResources 의 installer.nsh 를 자동 포함)
-;
-; 배경: electron-builder 기본 언인스톨러는 업데이트 설치 때 설치 폴더($INSTDIR) 안의 "모든" 파일을
-; 지운다(RMDir /r $INSTDIR). 사용자가 설치 폴더 안에 작업 폴더·저장 경로를 두면 업데이트 한 번에
-; 데이터가 통째로 사라진다(실사고). 그래서 두 겹으로 막는다.
-;   ① customRemoveFiles — 이 버전부터 설치되는 언인스톨러는 앱이 설치한 항목만 지운다.
-;   ② 데이터 흔적 가드 — 설치 관리자는 어떤 삭제(옛 언인스톨러 실행)보다 먼저, 이전 설치 폴더와
-;      설치할 폴더에 SDStudio 데이터 흔적이 있으면 설치를 중단한다. 5.5.0 이하에서 올라올 때는
-;      옛 언인스톨러(전체 삭제)가 실행되므로 ②가 유일한 방어선이다.
-;
-; 주의: 이 파일은 installer.nsi 앞부분(헤더)에 포함된다. 매크로 본문은 삽입 위치에서 펼쳐지므로
-; common.nsh 의 정의(APP_EXECUTABLE_FILENAME·UNINSTALL_FILENAME·INSTALL_REGISTRY_KEY)를 쓸 수 있다.
-; 경고는 오류로 취급되므로(-WX) 쓰지 않는 Function 을 만들지 않는다.
+; 이전 버전의 제거 프로그램은 설치 트리 전체를 지울 수 있다. 호출 전에 등록 위치와
+; 최종 대상 경로를 모두 확인한다. 검사기는 해당 빌드의 실제 7z 목록을 내장한다.
+!ifndef BUILD_UNINSTALLER
+  !ifdef APP_64
+    !define SDS_PACKAGE "${APP_64}"
+    !define SDS_VIEW 64
+  !else ifdef APP_ARM64
+    !define SDS_PACKAGE "${APP_ARM64}"
+    !define SDS_VIEW 64
+  !else
+    !define SDS_PACKAGE "${APP_32}"
+    !define SDS_VIEW 32
+  !endif
+  !ifdef UNINSTALLER_ICON
+    !define SDS_ICON "icon"
+  !else
+    !define SDS_ICON "none"
+  !endif
 
-; ─── ② 데이터 흔적 가드 ───
-; DIR 폴더에 SDStudio 데이터 흔적이 있으면 설치를 중단한다(레지스트리·파일 무변경).
-; KIND: previous = 이전 설치 폴더(업데이트 때 옛 언인스톨러가 정리하는 곳), target = 설치할 폴더.
-; 흔적 기준: storage_version.json·config.json 파일, workspace·outs·projects·inpaints·vibes·references
-; 폴더(IfFileExists 는 파일·폴더 모두 맞춘다). 설치 폴더가 Electron userData 와 겹친 경우를 위해
-; 기본 데이터 루트(하위 SDStudio)의 마커 2종도 본다.
-!macro sdsGuardDataDir DIR KIND
-  ${If} "${DIR}" != ""
-    ${If} ${FileExists} "${DIR}\storage_version.json"
-    ${OrIf} ${FileExists} "${DIR}\config.json"
-    ${OrIf} ${FileExists} "${DIR}\workspace"
-    ${OrIf} ${FileExists} "${DIR}\outs"
-    ${OrIf} ${FileExists} "${DIR}\projects"
-    ${OrIf} ${FileExists} "${DIR}\inpaints"
-    ${OrIf} ${FileExists} "${DIR}\vibes"
-    ${OrIf} ${FileExists} "${DIR}\references"
-    ${OrIf} ${FileExists} "${DIR}\SDStudio\storage_version.json"
-    ${OrIf} ${FileExists} "${DIR}\SDStudio\config.json"
-      ${IfNot} ${Silent}
-        !if "${KIND}" == "previous"
-          MessageBox MB_OK|MB_ICONSTOP|MB_TOPMOST|MB_SETFOREGROUND "이전 설치 폴더에 SDStudio 데이터가 있어 업데이트하면 삭제될 수 있습니다. 데이터를 다른 폴더로 옮긴 뒤 설치 프로그램을 다시 실행해 주세요.$\r$\nSDStudio data was found in the previous installation folder and may be deleted by the update. Move the data to another folder and run the installer again.$\r$\n$\r$\n${DIR}"
-        !else
-          MessageBox MB_OK|MB_ICONSTOP|MB_TOPMOST|MB_SETFOREGROUND "이 폴더에 SDStudio 데이터가 있어 설치하면 삭제될 수 있습니다. 다른 폴더를 고르거나 데이터를 옮긴 뒤 설치 프로그램을 다시 실행해 주세요.$\r$\nSDStudio data was found in this folder and may be deleted by the installation. Choose another folder or move the data, then run the installer again.$\r$\n$\r$\n${DIR}"
-        !endif
+  !macro customHeader
+    Function sdsCheckInstall
+      InitPluginsDir
+      !tempfile SDS_CHECKER
+      !system 'node "${PROJECT_DIR}/.erb/scripts/installer/build.js" "${SDS_PACKAGE}" "${SDS_CHECKER}" ${SDS_ICON}' = 0
+      File /oname=$PLUGINSDIR\sds-safety.exe "${SDS_CHECKER}"
+      !delfile "${SDS_CHECKER}"
+      StrCpy $R8 -1
+      ClearErrors
+      ExecWait '"$PLUGINSDIR\sds-safety.exe" "$INSTDIR\." "${APP_GUID}" "${SDS_VIEW}" "$installMode"' $R8
+      ${If} ${Errors}
+      ${OrIf} $R8 != 0
+        ${IfNot} ${Silent}
+          StrCpy $R8 ""
+          StrCpy $R9 ""
+          FileOpen $R7 "$PLUGINSDIR\sds-error.txt" r
+          ${IfNot} ${Errors}
+            FileReadUTF16LE $R7 $R8
+            FileReadUTF16LE $R7 $R9
+            FileClose $R7
+          ${EndIf}
+          MessageBox MB_OK|MB_ICONSTOP|MB_TOPMOST|MB_SETFOREGROUND "데이터 보호를 위해 설치를 중단했습니다.$\r$\n$R8$R9$\r$\n$\r$\nInstallation stopped for data safety. Check the previous installation and choose an empty folder for a new install.$\r$\n$INSTDIR"
+        ${EndIf}
+        SetErrorLevel 3
+        Quit
       ${EndIf}
-      ; 무음 설치(/S)는 0 아닌 종료 코드로 실패를 알린다(2 는 언인스톨 실패 코드라 피한다).
-      SetErrorLevel 3
-      Quit
+    FunctionEnd
+  !macroend
+
+  !macro customInit
+    ${If} ${Silent}
+      Call sdsCheckInstall
     ${EndIf}
-  ${EndIf}
-!macroend
+  !macroend
 
-; .onInit 끝(initMultiUser 이후) — GUI·무음·권한 상승 내부 인스턴스 모두 거친다. 설치 섹션의
-; uninstallOldVersion 보다 반드시 먼저다.
-;  - 이전 설치 폴더(HKCU·HKLM InstallLocation): 업데이트 때 옛 언인스톨러는 새 설치 경로와 무관하게
-;    이 폴더를 정리하므로, 사용자가 다른 폴더를 골라도 위험하다 → 모드와 무관하게 여기서 검사.
-;  - 설치할 폴더($INSTDIR): 무음 설치는 페이지 콜백이 불리지 않아 여기 값($INSTDIR = 레지스트리 값·
-;    기본값·/D)이 최종이다. GUI 는 사용자가 고른 뒤 확정되므로 설치 진행 페이지 표시 때 검사한다.
-!macro customInit
-  ReadRegStr $R8 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
-  !insertmacro sdsGuardDataDir "$R8" previous
-  ReadRegStr $R8 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
-  !insertmacro sdsGuardDataDir "$R8" previous
-  ${If} ${Silent}
-    !insertmacro sdsGuardDataDir "$INSTDIR" target
-  ${EndIf}
-!macroend
-
-; GUI 설치: 템플릿은 이 매크로 바로 뒤에 설치 진행(INSTFILES) 페이지를 넣고, 그 PRE 콜백
-; instFilesPre 가 경로에 SDStudio 가 없으면 \SDStudio 를 붙인다. SHOW 콜백은 PRE 다음,
-; 설치 섹션(uninstallOldVersion 포함) 실행 전에 불리므로 여기서 최종 $INSTDIR 을 검사한다.
-; 디렉터리 페이지를 건너뛰는 갱신 설치(--updated, GUI)도 이 페이지는 거친다.
-!macro customPageAfterChangeDir
-  Function sdsInstFilesShow
-    !insertmacro sdsGuardDataDir "$INSTDIR" target
-  FunctionEnd
-  !define MUI_PAGE_CUSTOMFUNCTION_SHOW sdsInstFilesShow
-!macroend
-
+  ; GUI에서는 instFilesPre가 폴더 이름을 확정한 뒤, uninstallOldVersion 전에 검사.
+  !macro customPageAfterChangeDir
+    !define MUI_PAGE_CUSTOMFUNCTION_SHOW sdsCheckInstall
+  !macroend
+!endif
 ; ─── ① customRemoveFiles — 앱이 설치한 항목만 지운다 ───
 ; 설치 결과물 최상위: SDStudio.exe, 언인스톨러, uninstallerIcon.ico, *.dll·*.pak·*.bin·*.dat,
 ; vk_swiftshader_icd.json, LICENSE.electron.txt, LICENSES.chromium.html, resources\, locales\
