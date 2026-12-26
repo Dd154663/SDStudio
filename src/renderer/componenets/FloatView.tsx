@@ -7,7 +7,7 @@ import React, {
   ReactNode,
   useRef,
 } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { observer } from 'mobx-react-lite';
 import { FaTimes } from 'react-icons/fa';
 import { isMobile } from '../models';
@@ -123,11 +123,12 @@ export const useFloatView = (): FloatViewContextProps => {
 };
 
 interface FloatViewProviderProps {
+  closeViewsRef?: React.Ref<() => Promise<boolean>>;
   children: ReactNode;
 }
 
 export const FloatViewProvider: React.FC<FloatViewProviderProps> = observer(({
-  children,
+  children, closeViewsRef,
 }) => {
   const [views, setViews] = useState<FloatView[]>([]);
   // 뷰별 백스택 핸들 보관 (id → handle). 안드로이드 뒤로가기가 중앙 백스택을
@@ -144,20 +145,30 @@ export const FloatViewProvider: React.FC<FloatViewProviderProps> = observer(({
 
   // 닫기 요청 — 좌상단 ✕·Esc·뒤로 가기 공통(2026-10-03 E2-3). view 는 updateView 가 제자리에서
   // 갱신하므로 늦게 읽으면 최신 onEscape·dirty 를 쓴다. dirty 가 없으면 곧바로 onEscape(예전과 같음).
-  const requestCloseView = (view: FloatView) => {
-    if (!view.onEscape) return;
+  const requestCloseView = (view: FloatView, sync = false) => {
+    if (!view.onEscape) return false;
     let state = guardStates.current.get(view.id);
     if (!state) {
       state = { pending: false };
       guardStates.current.set(view.id, state);
     }
-    void runGuardedClose(
+    return runGuardedClose(
       state,
       view.dirty,
-      () => view.onEscape?.(),
+      () => sync ? flushSync(() => view.onEscape?.()) : view.onEscape?.(),
       confirmDiscardChanges,
     );
   };
+
+  // 안내 시작 시 기존 창만 위에서부터 닫는다. 상세를 닫으면서 목록도 사라질 수 있어
+  // 각 닫기 후 React 정리까지 반영하고, 취소하거나 창이 남아 있으면 진행하지 않는다.
+  React.useImperativeHandle(closeViewsRef, () => async () => {
+    for (const view of views) {
+      if (!backHandles.current.has(view.id)) continue;
+      if (!(await requestCloseView(view, true)) || backHandles.current.has(view.id)) return false;
+    }
+    return backHandles.current.size === 0;
+  });
 
   const registerView = (view: FloatView) => {
     setViews((prevViews) => [...prevViews, view].sort((a, b) => b.id - a.id));

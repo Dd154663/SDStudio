@@ -12,6 +12,7 @@ import {
 } from 'react-icons/fa';
 import { isMobile, loginService, sessionService, taskQueueService } from '../models';
 import { appState } from '../models/AppService';
+import { closeHistoryPreview } from '../models/historyPreview';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_METRICS, GUIDE_DOC_STYLE as S } from '../models/guideDocSpec';
 import {
@@ -48,7 +49,7 @@ export function GuideButton() {
   );
 }
 
-export function UserGuide() {
+export function UserGuide({ closeViewsRef }: { closeViewsRef: React.RefObject<() => Promise<boolean>> }) {
   const [page, setPage] = useState(() => (lastPageIndex < GUIDE_PAGES.length ? lastPageIndex : 0));
   const [expanded, setExpanded] = useState(() => lastExpandedPart);
   const [tabState, setTabState] = useState<Record<string, string>>(() => ({ ...lastTabByGroup }));
@@ -79,17 +80,39 @@ export function UserGuide() {
     }
   }, []);
 
-  const handleLocate = (targetId: GuideTargetId) => {
+  // 문서를 읽는 동안에는 기존 작업 화면을 유지한다. 실제 화면 안내에 진입할 때만 정리.
+  const starting = useRef(false);
+  const startOnWorkspace = async (start: () => void | Promise<void>) => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      if (closeViewsRef.current && !(await closeViewsRef.current())) return;
+      if (!article.current || !appState.guideOpen) return;
+      if (appState.projectDrawerOpen) appState.toggleSideDrawer('project');
+      if (appState.historyDrawerOpen) appState.toggleSideDrawer('history');
+      if (appState.projectBrowserOpen) appState.projectBrowserOpen = false;
+      if (appState.pieceEditorOpen) appState.closePieceEditor();
+      closeHistoryPreview();
+      await start();
+    } finally {
+      starting.current = false;
+    }
+  };
+
+  const handleLocate = (targetId: GuideTargetId) => startOnWorkspace(() => {
     guideInteractiveState.startLocate(targetId, {
       pageId: current.id,
       scrollTop: article.current?.scrollTop ?? 0,
     });
     appState.guideOpen = false;
-  };
+  });
 
   const [sampleBusy, setSampleBusy] = useState<'import' | 'download' | null>(null);
 
-  const handleStartWalkthrough = (
+  const handleStartWalkthrough = (track: WalkthroughTrack) =>
+    startOnWorkspace(() => startWalkthrough(track));
+
+  const startWalkthrough = (
     track: WalkthroughTrack = 'create',
     opts?: { adoptedProjectName?: string; startAtStep?: number },
   ) => {
@@ -130,14 +153,14 @@ export function UserGuide() {
     appState.guideOpen = false;
   };
 
-  const handleImportSampleAndStart = async () => {
+  const handleImportSampleAndStart = () => startOnWorkspace(async () => {
     if (sampleBusy) return;
     setSampleBusy('import');
     try {
       const imported = await importGuideSamplePreset();
-      if (imported) {
+      if (imported && article.current && appState.guideOpen) {
         // 이미 방금 불러왔으므로 로그인 상태라면 3단계(사전 세팅과 상위 프롬프트 확인)로 바로 진입한다.
-        handleStartWalkthrough('import', {
+        startWalkthrough('import', {
           adoptedProjectName: imported.name,
           startAtStep: 2,
         });
@@ -150,7 +173,7 @@ export function UserGuide() {
     } finally {
       setSampleBusy(null);
     }
-  };
+  });
 
   const handleDownloadSample = async () => {
     if (sampleBusy) return;

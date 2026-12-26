@@ -116,8 +116,8 @@ function computeOffscreenIndicator(
   }
 }
 
-function findVisibleBySelector(selector: string): HTMLElement | null {
-  const nodes = document.querySelectorAll<HTMLElement>(selector);
+function findVisibleBySelector(selector: string, root: ParentNode = document): HTMLElement | null {
+  const nodes = root.querySelectorAll<HTMLElement>(selector);
   for (let i = 0; i < nodes.length; i++) {
     const el = nodes[i];
     const r = el.getBoundingClientRect();
@@ -580,7 +580,7 @@ const ActiveGuideSpotlight = observer(() => {
       }
       if (mode === 'walkthrough') {
         const isPracticeWindow = (selector: string) =>
-          practiceName != null && findVisibleBySelector(selector)?.dataset.guideScene === practiceName;
+          practiceName != null && findVisibleBySelector(selector)?.closest<HTMLElement>('[data-guide-scene]')?.dataset.guideScene === practiceName;
         const isEdOpen = isPracticeWindow('[data-guide-modal="scene-editor"]');
         const isResOpen = isPracticeWindow('[data-guide-target="result-download-button"]');
         setEditorOpen((prev) => (prev === isEdOpen ? prev : isEdOpen));
@@ -599,7 +599,11 @@ const ActiveGuideSpotlight = observer(() => {
       }
 
       const meta = GUIDE_TARGETS[effectiveTargetId];
-      setActiveLabel(meta.label);
+      const download = effectiveTargetId === 'result-download-button';
+      const resultStep = download || (mode === 'walkthrough' && effectiveTargetId === 'scene-card-body');
+      const gallery = resultStep ? findVisibleBySelector('[data-guide-gallery]') : null;
+      const save = resultStep ? findVisibleBySelector('[data-guide-target="result-download-button"]') : null;
+      let label = meta.label;
 
       const plan = resolveGuideTargetPlan(effectiveTargetId, {
         hasSession,
@@ -622,6 +626,31 @@ const ActiveGuideSpotlight = observer(() => {
         if (plan.fallbackTargetId) {
           targetEl = findVisibleBySelector(`[data-guide-target="${plan.fallbackTargetId}"]`);
         }
+      } else if (gallery || save) {
+        // 결과 목록 뒤의 씬 카드를 다시 강조하지 않는다. 상세 창은 별도의 FloatView다.
+        const shownScene = save?.closest<HTMLElement>('[data-guide-scene]')?.dataset.guideScene ?? gallery?.dataset.guideGallery;
+        if (mode === 'walkthrough' && shownScene !== practiceName) {
+          message = '다른 씬의 결과 목록을 닫고 연습 씬을 열어 주세요.';
+        } else if (save) {
+          targetEl = save;
+          reachedFinal = download;
+        } else if (gallery?.dataset.galleryState === 'select') {
+          message = '이미지 선택 모드를 끄고 썸네일을 누르세요.';
+        } else if (gallery?.dataset.galleryState === 'other') {
+          message = '이미지 탭에서 생성 결과를 열어 주세요.';
+        } else {
+          targetEl = gallery && gallery.dataset.galleryState !== 'empty'
+            ? findVisibleBySelector('[data-image-index]', gallery) : null;
+          label = '결과 목록';
+          message = targetEl
+            ? '썸네일을 눌러 이미지를 크게 여세요.'
+            : '표시할 이미지가 없습니다. 다른 탭이나 결과가 있는 씬을 열어 주세요.';
+        }
+      } else if (download && sceneSelectionMode) {
+        message = '씬 선택 모드를 끄고 결과가 있는 씬을 열어 주세요.';
+      } else if (download) {
+        targetEl = findVisibleBySelector('[data-guide-has-results]');
+        message = targetEl ? (meta.fallbackHint ?? meta.hint) : '현재 목록에서 생성 결과가 있는 씬을 찾을 수 없습니다.';
       } else {
         targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
         if (targetEl) {
@@ -637,7 +666,8 @@ const ActiveGuideSpotlight = observer(() => {
 
       activeTargetElRef.current = targetEl;
       setIsFinalTarget(reachedFinal);
-      setStatusMessage(message);
+      setActiveLabel(label);
+      setStatusMessage(mode === 'walkthrough' && !gallery && !save ? '' : message);
 
       if (!targetEl) {
         scrolledForElRef.current = null;
@@ -686,7 +716,7 @@ const ActiveGuideSpotlight = observer(() => {
         height: Math.min(window.innerHeight - 4, r.height + pad * 2),
       });
     },
-    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar, companionSlots, practiceName],
+    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar, companionSlots, practiceName, sceneSelectionMode],
   );
 
   useEffect(() => {
@@ -760,6 +790,7 @@ const ActiveGuideSpotlight = observer(() => {
   // ── 따라하기 단계별 안내 문구 및 진행 버튼 핸들러 ──
   const getWalkthroughMessage = (): string => {
     if (guard.kind !== 'ok') return guard.message;
+    if (walkthroughSubTarget === 'scene-card-body' && statusMessage) return statusMessage;
     switch (currentStep.id) {
       case 'login':
         return loggedIn

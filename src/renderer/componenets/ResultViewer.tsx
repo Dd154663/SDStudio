@@ -1716,7 +1716,7 @@ const ResultDetailView = observer(
     const otherBtns = v2 ? buttons.filter((b: any) => b !== favBtn && b !== inpaintBtn) : [];
     const detailSlots: V2SlotDef[] = v2
       ? [
-          { key: 'download', name: '다운로드', icon: <ActionIcon id="download" />, onTap: () => void actDownloadFile() },
+          { key: 'download', guideTarget: 'result-download-button', name: '다운로드', icon: <ActionIcon id="download" />, onTap: () => void actDownloadFile() },
           { key: 'delete', name: '삭제', icon: <ActionIcon id="delete" />, tone: 'danger', onTap: actDeleteFile },
           { key: 'settings', name: '설정 적용', icon: <ActionIcon id="gen-settings" />, onTap: actLoadSettings, disabled: !image },
           {
@@ -2070,6 +2070,8 @@ const ResultDetailView = observer(
             {!isMobile && (
               <button
                 className={`round-button back-green`}
+                data-guide-target="result-download-button"
+                data-guide-scene={scene.type === 'scene' ? scene.name : undefined}
                 onClick={actSaveImage}
               >
                 <FaDownload className="mr-1" />
@@ -2078,6 +2080,8 @@ const ResultDetailView = observer(
             )}
             <button
               className={`round-button back-gray`}
+              data-guide-target={isMobile ? 'result-download-button' : undefined}
+              data-guide-scene={isMobile && scene.type === 'scene' ? scene.name : undefined}
               onClick={actDownloadFile}
             >
               {!isMobile ? '파일 위치 열기' : '파일 다운로드'}
@@ -2207,7 +2211,7 @@ const ResultDetailView = observer(
                 {renderInfo('all')}
               </div>
             )}
-            <div className="relative flex-none" data-v2-detail-bar="">
+            <div className="relative flex-none" data-v2-detail-bar="" data-guide-scene={scene.type === 'scene' ? scene.name : undefined}>
               <V2TierRows open={v2More} onClose={() => setV2More(false)} items={detailTier} perRow={6} />
               <V2MainRow slots={detailSlots} />
             </div>
@@ -3643,7 +3647,11 @@ const ResultViewer = forwardRef<ResultVieweRef, ResultViewerProps>(
             )}
           </div>
         </div>
-        <div className={v2 ? 'flex-1 pt-2 relative min-h-0 overflow-hidden' : 'flex-1 pt-2 relative h-full overflow-hidden'}>
+        <div
+          className={v2 ? 'flex-1 pt-2 relative min-h-0 overflow-hidden' : 'flex-1 pt-2 relative h-full overflow-hidden'}
+          data-guide-gallery={scene.name}
+          data-gallery-state={selectMode ? 'select' : selectedTab > 1 ? 'other' : activePaths.length ? 'ready' : 'empty'}
+        >
           <ImageGallery
             scene={scene}
             onFilenameChange={onFilenameChange}

@@ -1055,6 +1055,7 @@ export const SceneCell = observer(
           )}
           <div
             data-guide-target={isGuideTargetCard ? 'scene-card-body' : undefined}
+            data-guide-has-results={totalImages > 0 && scene.type === 'scene' ? '' : undefined}
             className="-z-10 clickable bg-[var(--c-surface-2)]"
             onClick={onClickCard}
           >
@@ -1150,6 +1151,7 @@ export const SceneCell = observer(
         <SceneQueueBadge count={getSceneQueueCount(scene)} />
         <div
           data-guide-target={isGuideTargetCard ? 'scene-card-body' : undefined}
+          data-guide-has-results={totalImages > 0 && scene.type === 'scene' ? '' : undefined}
           className="clickable bg-[var(--c-surface-2)]"
           onClick={onClickCard}
         >
@@ -1334,6 +1336,11 @@ const QueueControl = observer(
     const [quickPromptScene, setQuickPromptScene] = useState<
       { scene: Scene; anchor?: DOMRect } | undefined
     >(undefined);
+    // 퀵 수정 팝오버는 FloatView 밖에 있으며 입력은 즉시 반영된다.
+    const guiding = guideInteractiveState.mode !== 'idle';
+    useEffect(() => {
+      if (guiding) setQuickPromptScene(undefined);
+    }, [guiding]);
     // 히스토리에서 "이 이미지가 있는 그리드 열기" 요청 시 포커스할 파일명
     const [displayFocus, setDisplayFocus] = useState<string | undefined>(
       undefined,

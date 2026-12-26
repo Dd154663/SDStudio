@@ -239,6 +239,7 @@ const DnDPreview = () => {
 const WEB_SEARCH_TAB_LABEL = '웹 검색';
 
 export const App = observer(() => {
+  const closeViewsRef = useRef<() => Promise<boolean>>(null);
   useEffect(() => {
     return () => {
       taskQueueService.stop();
@@ -949,7 +950,7 @@ export const App = observer(() => {
                 className="zone-card relative flex-1 min-w-0 h-full"
                 style={{ order: 0 }}
               >
-              <FloatViewProvider>
+              <FloatViewProvider closeViewsRef={closeViewsRef}>
                 <AppContextMenu />
                 <ProjectDrawer />
                 {isMobile && <ImageHistoryDrawer />}
@@ -1029,7 +1030,7 @@ export const App = observer(() => {
                 projectSidebar={resolvedLayout.projectSidebar}
               />
             )}
-            {!isMobile && appState.guideOpen && <UserGuide />}
+            {!isMobile && appState.guideOpen && <UserGuide closeViewsRef={closeViewsRef} />}
             </div>
           </VerticalStack>
           )}
@@ -1088,7 +1089,7 @@ export const App = observer(() => {
         {/* 되돌리기/다시 실행 버튼 바(U6·D19) — 하단 막대 위 중앙 상시 노출(막대 안 자리 UndoBarSlot 에 포털, z-widget: FloatView 위·모달 아래).
             테마 루트 안이라 다크·커스텀 토큰을 받는다. 파일 드롭 안내 중에는 숨긴다. */}
         <UndoRedoBar suppressed={!!dragOverlay} />
-        {isMobile && appState.guideOpen && <UserGuide />}
+        {isMobile && appState.guideOpen && <UserGuide closeViewsRef={closeViewsRef} />}
         <GuideSpotlight />
         <AlertWindow />
         <ConfirmWindow />
