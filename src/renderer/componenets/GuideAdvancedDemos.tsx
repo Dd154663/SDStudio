@@ -14,9 +14,12 @@ import {
   FaPlus,
   FaSearch,
   FaStar,
-  FaSyncAlt,
 } from 'react-icons/fa';
 import type { GuideDiagramId } from '../models/guideDocSpec';
+import { findPromptMatches, isBlockedExactReplacement, replaceAllPromptMatches } from '../models/promptFind';
+import { buildBatchCombinations } from '../models/batchCreatePlan';
+import { ModelVersion } from '../backends/imageGen';
+import { getNaiModelSpec, NAI_FREE_PIXEL_LIMIT, NAI_FREE_STEP_LIMIT } from '../backends/genVendors/naiModelCapabilities';
 import { BOOST_ACCOUNT_SCOPES, BOOST_SCOPE_LABEL, BOOST_TEXT, type BoostAccountScope } from '../models/boostMode';
 import { COMBO_EDITOR_TEXT } from '../models/comboMode';
 import { FOCUS_EDITOR_TEXT } from '../models/focusedInpaintEditor';
@@ -297,7 +300,11 @@ function RoutineQuickQueueGroupsDemo() {
   );
 }
 
-/** 2.7 찾기 및 변환 · 일괄 삽입 · 프로젝트 일괄 생성(템플릿) 1:1 체험 */
+function toggleItem(items: string[], item: string) {
+  return items.includes(item) ? items.filter(value => value !== item) : [...items, item];
+}
+
+/** 2.7 찾기 및 변환 · 일괄 삽입 · 프로젝트 일괄 생성 */
 function RoutineBatchTemplateDemo() {
   const [tab, setTab] = useState<'find' | 'insert' | 'batch'>('find');
 
@@ -309,61 +316,48 @@ function RoutineBatchTemplateDemo() {
   const [prompts, setPrompts] = useState(initialPrompts);
   const [findText, setFindText] = useState('smile');
   const [replaceText, setReplaceText] = useState('happy');
-  const [exact, setExact] = useState(true);
+  const [exact, setExact] = useState(false);
   const [findMsg, setFindMsg] = useState('');
 
   // 일괄 삽입 상태
   const [insertText, setInsertText] = useState('sunlight');
   const [insertPos, setInsertPos] = useState<'front' | 'back'>('back');
   const [insertMsg, setInsertMsg] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
 
   // 프로젝트 일괄 생성 상태
-  const [charLines, setCharLines] = useState('레밀리아\n플랑드르\n사쿠야');
-  const [inheritFolder, setInheritFolder] = useState(true);
+  const [characters, setCharacters] = useState<string[]>([]);
+  const [templates, setTemplates] = useState<string[]>([]);
+  const [groupByChar, setGroupByChar] = useState(true);
   const [batchCreated, setBatchCreated] = useState(false);
+  const batch = buildBatchCombinations(
+    characters.map(name => ({ id: name, name })), templates, groupByChar,
+  );
 
-  const matches = prompts.filter((p) => {
-    if (!findText.trim()) return false;
-    if (exact) {
-      return p.text.split(',').some((t) => t.trim() === findText.trim());
-    }
-    return p.text.includes(findText);
-  });
+  const options = { exact, includeComments: true };
+  const matches = prompts.filter(p => findText.trim() &&
+    findPromptMatches(p.text, findText, !exact, options).length > 0);
+  const blocked = isBlockedExactReplacement(replaceText, options);
 
   const applyReplaceAll = () => {
-    if (!findText.trim()) return;
-    setPrompts((prev) =>
-      prev.map((p) => {
-        if (exact) {
-          const next = p.text
-            .split(',')
-            .map((t) => (t.trim() === findText.trim() ? replaceText.trim() : t.trim()))
-            .filter(Boolean)
-            .join(', ');
-          return { ...p, text: next };
-        }
-        return { ...p, text: p.text.split(findText).join(replaceText) };
-      }),
-    );
-    setFindMsg(`${matches.length}개 씬에서 일괄 변환을 적용했습니다(Ctrl+Z로 1회 되돌리기 가능).`);
+    setPrompts(prompts.map(p => ({
+      ...p,
+      text: replaceAllPromptMatches(p.text, findText, !exact, replaceText, options)?.text ?? p.text,
+    })));
+    setFindMsg(`예제 씬 ${matches.length}개를 바꿨습니다.`);
   };
 
   const applyBatchInsert = () => {
     const tag = insertText.trim();
     if (!tag) return;
     setPrompts((prev) =>
-      prev.map((p) => ({
+      prev.map((p) => !selected.includes(p.scene) ? p : {
         ...p,
         text: insertPos === 'front' ? `${tag}, ${p.text}` : `${p.text}, ${tag}`,
-      })),
+      }),
     );
-    setInsertMsg(`선택한 ${prompts.length}개 씬의 ${insertPos === 'front' ? '앞' : '뒤'}에 「${tag}」을(를) 삽입했습니다.`);
+    setInsertMsg(`선택한 씬 ${selected.length}개에 태그를 넣었습니다.`);
   };
-
-  const parsedChars = charLines
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
 
   return (
     <div className="space-y-3 text-xs text-default">
@@ -413,7 +407,7 @@ function RoutineBatchTemplateDemo() {
               id="guide-find-exact"
               checked={exact}
               onChange={(v) => { setExact(v); setFindMsg(''); }}
-              label="정확 일치 (쉼표 단위 태그가 완전히 같을 때만 변환 — gentle smile 보호)"
+              label="정확 일치 (smile만 바꾸고 gentle smile은 유지)"
             />
             <div className="rounded-lg border line-color divide-y divide-[color:var(--c-line)] bg-[var(--c-surface-2)]">
               {prompts.map((p) => {
@@ -427,10 +421,11 @@ function RoutineBatchTemplateDemo() {
                 );
               })}
             </div>
+            {blocked && <div className="text-muted">정확 일치에서는 변환할 텍스트를 입력하세요.</div>}
             {findMsg && <div className="text-link font-semibold">{findMsg}</div>}
           </div>
           <div className="px-4 py-2 border-t line-color bg-[var(--c-surface-2)] flex justify-end gap-2">
-            <button type="button" className={DIALOG_PRIMARY_BTN} disabled={matches.length === 0} onClick={applyReplaceAll}>
+            <button type="button" className={DIALOG_PRIMARY_BTN} disabled={blocked || matches.length === 0} onClick={applyReplaceAll}>
               모두 변환 ({matches.length})
             </button>
             <button
@@ -451,7 +446,7 @@ function RoutineBatchTemplateDemo() {
               <FaPlus size={11} className="text-link" aria-hidden="true" />
               <span>일괄 삽입</span>
             </strong>
-            <span className="text-muted text-[11px]">선택 씬 {prompts.length}개</span>
+            <span className="text-muted text-[11px]">선택 씬 {selected.length}개</span>
           </div>
           <div className="p-3.5 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -479,22 +474,28 @@ function RoutineBatchTemplateDemo() {
             </div>
             <div className="rounded-lg border line-color divide-y divide-[color:var(--c-line)] bg-[var(--c-surface-2)]">
               {prompts.map((p) => (
-                <div key={p.scene} className="px-3 py-1.5 flex items-center gap-2">
+                <label key={p.scene} className="px-3 py-1.5 flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(p.scene)}
+                    onChange={() => { setSelected(toggleItem(selected, p.scene)); setInsertMsg(''); }}
+                  />
                   <span className="font-semibold text-default w-20 flex-none">{p.scene}</span>
-                  <span className="font-mono text-sub flex-1 min-w-0 truncate">{p.text}</span>
-                </div>
+                  <span className="font-mono text-sub flex-1 min-w-0 break-words">{p.text}</span>
+                </label>
               ))}
             </div>
+            {!selected.length && <div className="text-muted">씬을 선택하세요.</div>}
             {insertMsg && <div className="text-link font-semibold">{insertMsg}</div>}
           </div>
           <div className="px-4 py-2 border-t line-color bg-[var(--c-surface-2)] flex justify-end gap-2">
-            <button type="button" className={DIALOG_PRIMARY_BTN} disabled={!insertText.trim()} onClick={applyBatchInsert}>
+            <button type="button" className={DIALOG_PRIMARY_BTN} disabled={!selected.length || !insertText.trim()} onClick={applyBatchInsert}>
               적용
             </button>
             <button
               type="button"
               className={DIALOG_SECONDARY_BTN}
-              onClick={() => { setPrompts(initialPrompts); setInsertMsg(''); }}
+              onClick={() => { setPrompts(initialPrompts); setSelected([]); setInsertMsg(''); }}
             >
               초기화
             </button>
@@ -507,53 +508,53 @@ function RoutineBatchTemplateDemo() {
           <div className="px-4 py-2 border-b line-color bg-[var(--c-surface-2)] flex items-center justify-between">
             <strong className="text-sm text-default inline-flex items-center gap-1.5">
               <FaLayerGroup size={11} className="text-link" aria-hidden="true" />
-              <span>프로젝트 일괄 생성 (템플릿 기반)</span>
+              <span>일괄 생성</span>
             </strong>
-            <span className="text-muted text-[11px]">자식 프로젝트 {parsedChars.length}개</span>
+            <span className="text-muted text-[11px]">예제 폴더 · 프로젝트 {batch.length}개</span>
           </div>
-          <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="space-y-1">
-              <span className="text-xs gray-label block">만들 프로젝트 이름 (한 줄에 하나)</span>
-              <textarea
-                rows={4}
-                value={charLines}
-                onChange={(e) => { setCharLines(e.target.value); setBatchCreated(false); }}
-                className="gray-input w-full font-mono text-xs resize-none"
-              />
-            </label>
-            <div className="space-y-2">
-              <div className="text-xs gray-label">생성 미리보기</div>
-              <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-2.5 space-y-1.5">
-                {parsedChars.map((name) => (
-                  <div key={name} className="flex items-center gap-1.5 text-default">
-                    <FaFolderOpen size={11} className="text-link flex-none" aria-hidden="true" />
-                    <span className="font-semibold truncate">{name}</span>
-                    <span className="text-[11px] text-muted ml-auto flex-none">80씬 템플릿 적용</span>
-                  </div>
-                ))}
-              </div>
-              <SettingCheckRow
-                id="guide-batch-folder"
-                checked={inheritFolder}
-                onChange={setInheritFolder}
-                label="폴더 기본 템플릿으로 지정해 새 프로젝트에도 자동 반영"
-              />
-              {batchCreated && (
-                <div className="text-link font-semibold inline-flex items-center gap-1">
-                  <FaSyncAlt size={10} aria-hidden="true" />
-                  <span>{parsedChars.length}개 프로젝트 생성을 시뮬레이션했습니다.</span>
-                </div>
-              )}
+          <div className="p-3 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                { label: '전역 캐릭터 프리셋', options: ['레밀리아', '플랑드르'], values: characters, set: setCharacters },
+                { label: '씬 템플릿', options: ['표정', '인사', '전신'], values: templates, set: setTemplates },
+              ].map(({ label, options, values, set }) => (
+                <fieldset key={label} className="min-w-0">
+                  <legend className="font-semibold">{label}</legend>
+                  {options.map(name => (
+                    <label key={name} className="flex items-center gap-2 py-1.5 cursor-pointer">
+                      <input type="checkbox" checked={values.includes(name)}
+                        onChange={() => { set(toggleItem(values, name)); setBatchCreated(false); }} />
+                      {name}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
             </div>
+            <SettingCheckRow
+              id="guide-batch-folder"
+              checked={groupByChar}
+              onChange={(value) => { setGroupByChar(value); setBatchCreated(false); }}
+              label="캐릭터별 서브폴더로 묶기"
+            />
+            <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-2.5 space-y-1.5">
+              {!batch.length && <span className="text-muted">캐릭터 프리셋이나 씬 템플릿을 선택하세요.</span>}
+              {batch.map(({ name, subfolder }) => (
+                <div key={name} className="flex items-center gap-1.5 text-default">
+                  <FaFolderOpen size={11} className="text-link flex-none" aria-hidden="true" />
+                  <span className="break-all">{subfolder && subfolder + ' / '}{name}</span>
+                </div>
+              ))}
+            </div>
+            {batchCreated && <div className="text-link">예제 프로젝트 {batch.length}개를 만들었습니다.</div>}
           </div>
           <div className="px-4 py-2 border-t line-color bg-[var(--c-surface-2)] flex justify-end gap-2">
             <button
               type="button"
               className={DIALOG_PRIMARY_BTN}
-              disabled={parsedChars.length === 0}
+              disabled={!batch.length}
               onClick={() => setBatchCreated(true)}
             >
-              일괄 생성 ({parsedChars.length})
+              {batch.length}개 생성
             </button>
           </div>
         </div>
@@ -1257,23 +1258,13 @@ function RefAdvancedSettingsDemo() {
   const [webpQuality, setWebpQuality] = useState(80);
   const [writeGuard, setWriteGuard] = useState(true);
 
-  const modelNotes: Record<'4.5' | '5' | '5M', { name: string; features: string; caution: string }> = {
-    '4.5': {
-      name: 'NovelAI Diffusion V4.5',
-      features: '바이브 이미지 · 네거티브 프롬프트 · 다인 캐릭터 프롬프트 지원',
-      caution: '캐릭터 레퍼런스 기능은 V5 일반 모델에서 사용합니다.',
-    },
-    '5': {
-      name: 'NovelAI Diffusion V5',
-      features: '캐릭터 레퍼런스 · 캐릭터 위치 지정 · 모델별 샘플링 프로필 자동 전환',
-      caution: '바이브 이미지는 V5에서 잠기며, 1MP·28스텝 이하는 Opus 무료 할당량을 사용합니다.',
-    },
-    '5M': {
-      name: 'NovelAI Diffusion V5 Medium',
-      features: '빠른 생성 속도 중심의 V5 경량 모델',
-      caution: '전역 네거티브와 캐릭터 레퍼런스는 요청에 포함되지 않습니다.',
-    },
-  };
+  const version = { '4.5': ModelVersion.V4_5, '5': ModelVersion.V5, '5M': ModelVersion.V5Medium }[model];
+  const { capabilities, fixedSettings } = getNaiModelSpec(version);
+  const features = [
+    capabilities.supportsVibeTransfer && '바이브',
+    capabilities.supportsCharacterReference && '캐릭터 레퍼런스',
+    capabilities.supportsTransparentBackground && '투명 배경',
+  ].filter(Boolean).join(' · ');
 
   return (
     <div className="space-y-3 text-xs text-default">
@@ -1285,7 +1276,7 @@ function RefAdvancedSettingsDemo() {
           레이아웃 구조 비교
         </button>
         <button type="button" className={`seg-item text-xs px-3 py-1${tab === 'storage' ? ' seg-on' : ''}`} onClick={() => setTab('storage')}>
-          WebP · 저장 보호 · 드라이브
+          WebP · 저장 보호
         </button>
       </div>
 
@@ -1309,19 +1300,30 @@ function RefAdvancedSettingsDemo() {
           </div>
 
           <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-2.5 space-y-1.5">
-            <div className="font-semibold text-link">{modelNotes[model].name}</div>
-            <div className="text-default">{modelNotes[model].features}</div>
-            <div className="text-[11px] text-muted">{modelNotes[model].caution}</div>
+            <div className="font-semibold text-link">NovelAI Diffusion V{model === '5M' ? '5 Medium' : model}</div>
+            <div className="text-default">지원 기능 · {features}</div>
+            {fixedSettings && (
+              <p className="text-sub">스텝은 {fixedSettings.steps}로 고정됩니다. 전역 네거티브와 캐릭터 레퍼런스는 전송하지 않습니다.</p>
+            )}
+            {model === '4.5' ? (
+              <p className="text-sub">바이브와 캐릭터 레퍼런스는 함께 사용할 수 없습니다.</p>
+            ) : (
+              <p className="text-sub">
+                V5 계열의 Opus 무료 할당량은 {NAI_FREE_PIXEL_LIMIT.toLocaleString('ko-KR')}픽셀 이하, {NAI_FREE_STEP_LIMIT}스텝 이하,
+                캐릭터 레퍼런스 미사용 조건을 모두 충족해야 적용됩니다. 생성 전에 남은 할당량도 확인하세요.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
             <SettingCheckRow
               id="guide-adv-transparent"
-              checked={transparentBg}
+              checked={capabilities.supportsTransparentBackground && transparentBg}
+              disabled={!capabilities.supportsTransparentBackground}
               onChange={setTransparentBg}
-              label="투명 배경 생성 (단일 캐릭터·스탠딩용)"
+              label="투명 배경 (V5 계열)"
             />
-            <label className="flex items-center justify-between gap-2 rounded border line-color bg-[var(--c-surface-2)] px-2.5 py-1.5">
+            <label className="flex flex-wrap items-center justify-between gap-2 rounded border line-color bg-[var(--c-surface-2)] px-2.5 py-1.5">
               <span className="text-muted">새 씬 기본 해상도</span>
               <select
                 className="app-select text-xs py-0.5 px-2"
@@ -1422,12 +1424,13 @@ function RefAdvancedSettingsDemo() {
               id="guide-adv-guard"
               checked={writeGuard}
               onChange={setWriteGuard}
-              label="저장 보호 가드 (씬 유실 의심 시 저장 차단)"
+              label="저장소 불안정 시 자동 저장 보호 (권장)"
             />
             <p className="text-[11px] text-muted pl-6">
               {writeGuard
-                ? '켜짐(권장): 비정상 상태의 빈 목록으로 프로젝트 파일이 덮어써지는 사고를 사전에 막습니다.'
-                : '꺼짐: 가드가 비활성화됩니다. 일반적인 사용에서는 켜 두는 편이 안전합니다.'}
+                ? '저장소 연결이 불안정하면 자동 저장을 잠시 멈추고, 연결이 회복되면 다시 저장합니다.'
+                : '저장소가 불안정해도 자동 저장을 미루지 않습니다.'}
+              {' '}이 설정을 꺼도 씬 유실이 의심되는 저장은 차단합니다.
             </p>
           </div>
         </div>
@@ -1451,7 +1454,7 @@ export const ADVANCED_DEMO_HINTS: Partial<Record<GuideDiagramId, string>> = {
   'adv-scene-roles': '실제 씬 캐릭터 역할·위치 지정·조각 캐릭터 재현 · 예제 전용',
   'adv-variant-deep': '실제 Focused 영역·조합 변형·미러 캔버스 재현 · 예제 전용',
   'adv-mcp-chat-boost': '실제 MCP 연결·열람 범위·부스트 모드 계산 재현 · 예제 전용',
-  'ref-advanced-settings': '실제 모델 전환·레이아웃 4종·WebP/저장 보호 재현 · 예제 전용',
+  'ref-advanced-settings': '모델 전환·레이아웃·WebP/저장 보호 · 예제 전용',
 };
 
 export const ADVANCED_DEMO_COLLAPSE: Partial<Record<GuideDiagramId, { defaultCollapsed: boolean }>> = {

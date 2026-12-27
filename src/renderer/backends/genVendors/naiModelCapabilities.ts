@@ -273,6 +273,7 @@ export function normalizeNaiSampling(
 
 /** Opus 무료 생성 픽셀 상한(1MP = 1024×1024) — 무료 판정·미러 캔버스 축소·인페인트 해상도 안내 공용. */
 export const NAI_FREE_PIXEL_LIMIT = 1_048_576;
+export const NAI_FREE_STEP_LIMIT = 28;
 
 export interface OpusFreeEligibilityInput {
   version: ModelVersion;
@@ -293,6 +294,6 @@ export function isOpusFreeEligible({
     isV5ModelVersion(version) &&
     !hasCharacterReference &&
     width * height <= NAI_FREE_PIXEL_LIMIT &&
-    steps <= 28
+    steps <= NAI_FREE_STEP_LIMIT
   );
 }

@@ -224,7 +224,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   'batch-insert': {
     id: 'batch-insert',
     label: '일괄 삽입',
-    hint: '선택한 씬의 앞이나 뒤에 공통 태그를 한 번에 넣습니다.',
+    hint: '일괄 삽입 창을 열고 그 안에서 수정할 씬을 고르세요.',
     requiresSession: true,
     toolbarArea: 'scene',
     toolbarId: 'batch-insert',
@@ -240,14 +240,14 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   'project-browser': {
     id: 'project-browser',
     label: '프로젝트 탐색',
-    hint: '폴더별 프로젝트 정리, 일괄 생성, 폴더 기본 템플릿을 관리합니다.',
+    hint: '프로젝트를 폴더로 옮기거나 즐겨찾기에 추가합니다.',
     toolbarArea: 'project',
     toolbarId: 'project-browser',
   },
   'global-preset-tab': {
     id: 'global-preset-tab',
     label: '글로벌 프리셋',
-    hint: '여러 프로젝트에서 공통으로 재사용하는 화풍·캐릭터·씬 세팅 보관함입니다.',
+    hint: '다른 프로젝트에서도 쓸 그림체를 저장하고 불러옵니다.',
     requiresSession: true,
   },
   'artist-library-tab': {
