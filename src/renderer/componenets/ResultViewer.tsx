@@ -1603,8 +1603,15 @@ const ResultDetailView = observer(
         void toggleImageBookmarkRecorded(curSession!, scene, currentFilename);
       }
     };
-    const actCopyImage = () => {
+    const actCopyImage = async () => {
+      // 앱 내부 클립보드(다른 씬에 붙여넣기용) + OS 클립보드 둘 다.
       appState.copyImagesToClipboard([paths[selectedIndex]]);
+      try {
+        await backend.copyImageToClipboard(paths[selectedIndex]);
+        appState.pushMessage('이미지를 클립보드에 복사했습니다');
+      } catch (e: any) {
+        appState.pushMessage('클립보드 복사 실패: ' + (e?.message ?? e));
+      }
     };
     const actLoadSettings = () => {
       if (!image) return;

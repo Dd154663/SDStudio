@@ -87,7 +87,7 @@ import {
 } from './verifiedExportCopy';
 import { FilePicker } from '@capawesome/capacitor-file-picker';
 import { Share } from '@capacitor/share';
-import { Clipboard } from '@capacitor/clipboard';
+import ImageClipboard from './imageClipboard';
 import { WordTag } from '../models/Tags';
 import {
   AGENT_UNAVAILABLE_STATUS,
@@ -1791,9 +1791,13 @@ export class AndroidBackend extends Backend {
   }
 
   async copyImageToClipboard(imagePath: string): Promise<void> {
-    const dataUri = await this.readDataFile(imagePath);
-    await Clipboard.write({
-      image: dataUri,
+    // 네이티브 플러그인이 FileProvider content:// URI 로 클립보드에 넣는다.
+    // (@capacitor/clipboard 의 write({image}) 는 안드로이드에서 데이터 URI 를
+    //  텍스트로 복사해버려 사용할 수 없다 — iOS 전용 기능)
+    const { uri } = await Filesystem.getUri({
+      path: `${APP_DIR}/${imagePath}`,
+      directory: Directory.Documents,
     });
+    await ImageClipboard.copyImage({ path: uri });
   }
 }

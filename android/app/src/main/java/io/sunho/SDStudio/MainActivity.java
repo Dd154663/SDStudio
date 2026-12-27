@@ -35,6 +35,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(TagDB.class);
     registerPlugin(GoogleDrivePlugin.class);
     registerPlugin(AgentChatPlugin.class);
+    registerPlugin(ImageClipboard.class);
 
     if (Build.VERSION.SDK_INT >= 30) {
       if (!Environment.isExternalStorageManager()) {

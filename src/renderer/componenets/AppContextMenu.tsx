@@ -1323,11 +1323,9 @@ export const AppContextMenu = observer(() => {
         <Item id="copy" onClick={handleImageItemClick2}>
           <MenuItemLabel icon={<FaShareSquare size={I} />}>다른 씬으로 이미지 복사</MenuItemLabel>
         </Item>
-        {!isMobile && (
-          <Item id="clipboard" onClick={handleImageItemClick2}>
-            <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>클립보드로 이미지 복사</MenuItemLabel>
-          </Item>
-        )}
+        <Item id="clipboard" onClick={handleImageItemClick2}>
+          <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>클립보드로 이미지 복사</MenuItemLabel>
+        </Item>
         {!isMobile && (
           <Item id="reveal" onClick={handleImageItemClick2}>
             <MenuItemLabel icon={<FaFolderOpen size={I} />}>파일 탐색기에서 열기</MenuItemLabel>
@@ -1373,11 +1371,9 @@ export const AppContextMenu = observer(() => {
         <Item id="copy" onClick={handleImageItemClick}>
           <MenuItemLabel icon={<FaShareSquare size={I} />}>다른 씬으로 이미지 복사</MenuItemLabel>
         </Item>
-        {!isMobile && (
-          <Item id="clipboard" onClick={handleImageItemClick}>
-            <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>클립보드로 이미지 복사</MenuItemLabel>
-          </Item>
-        )}
+        <Item id="clipboard" onClick={handleImageItemClick}>
+          <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>클립보드로 이미지 복사</MenuItemLabel>
+        </Item>
         {!isMobile && (
           <Item id="reveal" onClick={handleImageItemClick}>
             <MenuItemLabel icon={<FaFolderOpen size={I} />}>파일 탐색기에서 열기</MenuItemLabel>
