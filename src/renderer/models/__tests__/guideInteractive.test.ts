@@ -109,66 +109,22 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
     expect(guideInteractiveState.walkthroughStepIndex).toBe(0);
   });
 
-  it('따라하기 예외(프로젝트 전환·씬 유실·기존 예약·선택 모드)를 정확히 판정한다 (E5·E6·E8)', () => {
-    expect(
-      evaluateWalkthroughGuard({
-        stepId: 'upper-prompt',
-        practiceProjectName: '연습',
-        currentProjectName: '다른 프로젝트',
-        practiceSceneName: null,
-        sceneNames: [],
-        baselineQueueCount: 0,
-        currentQueueCount: 0,
-        isRunning: false,
-        targetQueueCount: 0,
-        sceneSelectionMode: false,
-      }).kind,
-    ).toBe('project-switched');
+  const practice = {
+    practiceProjectName: 'P', currentProjectName: 'P', practiceSceneName: 'A', sceneNames: ['A'],
+    baselineQueueCount: 0, currentQueueCount: 0, targetQueueCount: 0, targetComboCount: 1,
+    isRunning: false, sceneSelectionMode: false,
+  };
 
-    expect(
-      evaluateWalkthroughGuard({
-        stepId: 'queue-generate',
-        practiceProjectName: '연습',
-        currentProjectName: '연습',
-        practiceSceneName: '사진 찍기',
-        sceneNames: ['default'],
-        baselineQueueCount: 0,
-        currentQueueCount: 0,
-        isRunning: false,
-        targetQueueCount: 0,
-        sceneSelectionMode: false,
-      }).kind,
-    ).toBe('scene-missing');
-
-    expect(
-      evaluateWalkthroughGuard({
-        stepId: 'queue-generate',
-        practiceProjectName: '연습',
-        currentProjectName: '연습',
-        practiceSceneName: '사진 찍기',
-        sceneNames: ['default', '사진 찍기'],
-        baselineQueueCount: 5,
-        currentQueueCount: 5,
-        isRunning: false,
-        targetQueueCount: 0,
-        sceneSelectionMode: false,
-      }).kind,
-    ).toBe('queue-busy');
-
-    expect(
-      evaluateWalkthroughGuard({
-        stepId: 'view-result',
-        practiceProjectName: '연습',
-        currentProjectName: '연습',
-        practiceSceneName: '사진 찍기',
-        sceneNames: ['default', '사진 찍기'],
-        baselineQueueCount: 0,
-        currentQueueCount: 0,
-        isRunning: false,
-        targetQueueCount: 0,
-        sceneSelectionMode: true,
-      }).kind,
-    ).toBe('selection-mode');
+  it('다른 프로젝트나 사라진 씬, 선택 모드에서는 일반 안내를 중단한다', () => {
+    expect(evaluateWalkthroughGuard({
+      ...practice, stepId: 'upper-prompt', currentProjectName: 'B',
+    }).kind).toBe('project-switched');
+    expect(evaluateWalkthroughGuard({
+      ...practice, stepId: 'queue-generate', sceneNames: ['B'],
+    }).kind).toBe('scene-missing');
+    expect(evaluateWalkthroughGuard({
+      ...practice, stepId: 'view-result', sceneSelectionMode: true,
+    }).kind).toBe('selection-mode');
   });
 
   it('4·5·6·7단계 서브 타깃이 화면 열림 상태와 예약 수에 따라 전환된다', () => {
@@ -320,70 +276,40 @@ describe('guideInteractive target fallback & walkthrough guards', () => {
     ).toBe('scene-editor-preview');
   });
 
-  it('다른 씬이 섞인 예약을 경고하고 비우면 해제한다', () => {
-    const input = {
-      stepId: 'queue-generate' as const, practiceProjectName: 'P', currentProjectName: 'P',
-      practiceSceneName: 'A', sceneNames: ['A'], isRunning: false, sceneSelectionMode: false,
-      baselineQueueCount: 0, currentQueueCount: 2, targetQueueCount: 1,
-    };
-    expect(evaluateWalkthroughGuard(input).kind).toBe('queue-busy');
-    expect(evaluateWalkthroughGuard({ ...input, currentQueueCount: 1 }).kind).toBe('ok');
+  const imported = { ...practice, missingPieces: [], generatedNewImage: false };
+
+  it('두 따라하기 모두 한 장만 예약할 수 있는 씬에서 예약을 안내한다', () => {
+    for (const targetComboCount of [0, 1, 6]) {
+      const expected = targetComboCount === 1 ? 'ok' : 'combo-count';
+      expect(evaluateWalkthroughGuard({
+        ...practice, stepId: 'queue-generate', targetComboCount,
+      }).kind).toBe(expected);
+      expect(evaluateImportWalkthroughGuard({
+        ...imported, stepId: 'safe-generate', targetComboCount,
+      }).kind).toBe(expected);
+    }
+  });
+
+  it('기존 예약이나 다른 씬이 섞인 예약을 경고하고 비우면 해제한다', () => {
+    const input = { ...practice, stepId: 'queue-generate' as const, currentQueueCount: 1, targetQueueCount: 1 };
+    expect(evaluateWalkthroughGuard(input).kind).toBe('ok');
+    expect(evaluateWalkthroughGuard({ ...input, baselineQueueCount: 1 }).kind).toBe('queue-busy');
+    expect(evaluateWalkthroughGuard({ ...input, currentQueueCount: 2 }).kind).toBe('queue-busy');
     expect(evaluateWalkthroughGuard({
-      ...input, baselineQueueCount: 2, currentQueueCount: 0, targetQueueCount: 0,
+      ...practice, stepId: 'queue-generate', baselineQueueCount: 2,
     }).kind).toBe('ok');
   });
 
   it('공유 프리셋 전용 예외(누락 조각·일괄 예약 급증·씬 없음)를 판정한다 (P2·P4·P5)', () => {
-    expect(
-      evaluateImportWalkthroughGuard({
-        stepId: 'inspect-scene',
-        practiceProjectName: '80종',
-        currentProjectName: '80종',
-        sceneNames: [],
-        practiceSceneName: null,
-        missingPieces: [],
-        baselineQueueCount: 0,
-        currentQueueCount: 0,
-        isRunning: false,
-        targetQueueCount: 0,
-        sceneSelectionMode: false,
-        generatedNewImage: false,
-      }).kind,
-    ).toBe('no-scenes');
-
-    expect(
-      evaluateImportWalkthroughGuard({
-        stepId: 'inspect-scene',
-        practiceProjectName: '80종',
-        currentProjectName: '80종',
-        sceneNames: ['A'],
-        practiceSceneName: 'A',
-        missingPieces: ['test.test1'],
-        baselineQueueCount: 0,
-        currentQueueCount: 0,
-        isRunning: false,
-        targetQueueCount: 0,
-        sceneSelectionMode: false,
-        generatedNewImage: false,
-      }).kind,
-    ).toBe('missing-pieces');
-
-    expect(
-      evaluateImportWalkthroughGuard({
-        stepId: 'safe-generate',
-        practiceProjectName: '80종',
-        currentProjectName: '80종',
-        sceneNames: ['A'],
-        practiceSceneName: 'A',
-        missingPieces: [],
-        baselineQueueCount: 0,
-        currentQueueCount: 287,
-        isRunning: false,
-        targetQueueCount: 0,
-        sceneSelectionMode: false,
-        generatedNewImage: false,
-      }).kind,
-    ).toBe('queue-surge');
+    expect(evaluateImportWalkthroughGuard({
+      ...imported, stepId: 'inspect-scene', sceneNames: [], practiceSceneName: null,
+    }).kind).toBe('no-scenes');
+    expect(evaluateImportWalkthroughGuard({
+      ...imported, stepId: 'inspect-scene', missingPieces: ['test.test1'],
+    }).kind).toBe('missing-pieces');
+    expect(evaluateImportWalkthroughGuard({
+      ...imported, stepId: 'safe-generate', currentQueueCount: 287,
+    }).kind).toBe('queue-surge');
   });
 
   it('하위 모달·편집 창 단계는 한 번 열린 뒤 닫힐 때만 자동 진행으로 판정한다', () => {

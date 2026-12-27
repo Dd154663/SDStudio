@@ -444,6 +444,7 @@ const ActiveGuideSpotlight = observer(() => {
             currentQueueCount: pendingQueueCount,
             isRunning: isQueueRunning,
             targetQueueCount: targetSceneQueueCount,
+            targetComboCount,
             sceneSelectionMode,
             generatedNewImage,
           })
@@ -457,6 +458,7 @@ const ActiveGuideSpotlight = observer(() => {
             currentQueueCount: pendingQueueCount,
             isRunning: isQueueRunning,
             targetQueueCount: targetSceneQueueCount,
+            targetComboCount,
             sceneSelectionMode,
           })
       : { kind: 'ok' };
@@ -489,9 +491,9 @@ const ActiveGuideSpotlight = observer(() => {
       guideInteractiveState.setPracticeScene(practiceScene.name, targetOutputCount);
     }
 
-    // 1단계(로그인): 미로그인으로 시작했다가 로그인 완료되면 1초 후 2단계 이동
+    // 예제 프로젝트를 먼저 연 경우 로그인 직후 세팅 확인으로 이어간다.
     if (currentStep.id === 'login' && !guideInteractiveState.startedLoggedIn && loggedIn) {
-      triggerAutoAdvance('로그인 확인됨', 1);
+      triggerAutoAdvance('로그인 확인됨', guideInteractiveState.stepAfterLogin(curSession?.name));
       return;
     }
 
@@ -989,12 +991,6 @@ const ActiveGuideSpotlight = observer(() => {
         if (samples !== 1) {
           return '먼저 하단 생성 개수를 1로 맞추세요. 상단 일괄 예약 대신 개별 카드의 예약 추가만 사용하세요.';
         }
-        if (targetComboCount > 1) {
-          const singleTip = singleComboScene
-            ? ` 1장만 시험하려면 조합 1종인 「${singleComboScene.name}」 카드를 추천합니다.`
-            : '';
-          return `「${practiceScene?.name ?? '대상'}」 씬은 조합 ${targetComboCount}종이라 개수 1로 예약해도 ${targetComboCount}장이 등록됩니다.${singleTip}`;
-        }
         return `상단 일괄 예약(전체 ${totalProjectCombos}장) 대신 「${practiceScene?.name ?? '대상'}」 카드의 예약 추가로 1장만 안전하게 시험하거나, 생성 없이 완료하세요.`;
       case 'upper-prompt':
         return '상위 프롬프트에 공통 외형·화풍 태그를 적으세요. 아래 예시 복사로 바로 붙여넣을 수 있습니다.';
@@ -1017,7 +1013,7 @@ const ActiveGuideSpotlight = observer(() => {
         if (samples !== 1) {
           return '먼저 하단 생성 개수를 1로 맞춘 뒤 대상 카드의 예약 추가를 누르세요.';
         }
-        return '대상 카드의 예약 추가를 한 번 눌러 1장을 예약하세요. 비용 없이 건너뛸 수도 있습니다.';
+        return `「${practiceScene?.name ?? '대상'}」 카드의 예약 추가를 한 번 눌러 1장을 예약하세요. 비용 없이 건너뛸 수도 있습니다.`;
       case 'view-result':
         return resultViewerOpen
           ? '이미지와 다운로드 버튼 위치를 확인했습니다. 창을 닫으면 따라하기가 완료됩니다.'
@@ -1121,7 +1117,9 @@ const ActiveGuideSpotlight = observer(() => {
       guideInteractiveState.markWalkthroughFinished();
       return;
     }
-    guideInteractiveState.goToWalkthroughStep(stepIndex + 1);
+    guideInteractiveState.goToWalkthroughStep(
+      currentStep.id === 'login' ? guideInteractiveState.stepAfterLogin(curSession?.name) : stepIndex + 1,
+    );
   };
 
   const handleWalkthroughPrev = () => {
@@ -1162,6 +1160,7 @@ const ActiveGuideSpotlight = observer(() => {
     (mode === 'locate' && locateCompleted) ||
     (mode === 'walkthrough' && (walkthroughFinished || !!stepFlash));
 
+  const alternateScene = guard.kind === 'combo-count' && !editorOpen ? singleComboScene : undefined;
   const hasHelperActions =
     isWalkthroughCard &&
     ((currentStep.id === 'import-file' && guard.kind === 'ok') ||
@@ -1169,6 +1168,7 @@ const ActiveGuideSpotlight = observer(() => {
         guard.kind === 'ok' &&
         (currentStep.id !== 'scene-edit' || editorOpen)) ||
       (guard.kind === 'project-switched' && !!curSession) ||
+      !!alternateScene ||
       guard.kind === 'scene-missing');
 
   return (
@@ -1462,7 +1462,7 @@ const ActiveGuideSpotlight = observer(() => {
             </div>
 
             {/* 2행: 카드 전체 폭을 쓰는 안내 본문 (긴 설명에서도 세로 눌림 없음) */}
-            <p className="text-[13px] font-medium text-default break-keep leading-[1.5]">
+            <p className="text-[13px] font-medium text-default break-keep [overflow-wrap:anywhere] leading-[1.5]">
               {getWalkthroughMessage()}
             </p>
 
@@ -1504,6 +1504,18 @@ const ActiveGuideSpotlight = observer(() => {
                       <span>{copiedExample ? '복사됨' : '예시 복사'}</span>
                     </button>
                   )}
+
+                {alternateScene && curSession && (
+                  <button
+                    type="button"
+                    onClick={() => guideInteractiveState.setPracticeScene(
+                      alternateScene.name, gameService.getOutputs(curSession, alternateScene).length,
+                    )}
+                    className="titlebar-no-drag btn-solid-sky rounded-full px-3 py-1 text-[12px] font-semibold max-w-full break-all"
+                  >
+                    「{alternateScene.name}」 씬으로 한 장 연습
+                  </button>
+                )}
 
                 {guard.kind === 'project-switched' && curSession && (
                   <button

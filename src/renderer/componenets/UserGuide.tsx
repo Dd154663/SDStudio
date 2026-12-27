@@ -114,7 +114,7 @@ export function UserGuide({ closeViewsRef }: { closeViewsRef: React.RefObject<()
 
   const startWalkthrough = (
     track: WalkthroughTrack = 'create',
-    opts?: { adoptedProjectName?: string; startAtStep?: number },
+    adoptedProjectName?: string,
   ) => {
     const curSession = appState.curSession;
     let frontPrompt = '';
@@ -139,15 +139,15 @@ export function UserGuide({ closeViewsRef }: { closeViewsRef: React.RefObject<()
         scrollTop: article.current?.scrollTop ?? 0,
       },
     });
-    if (opts?.adoptedProjectName && curSession?.name === opts.adoptedProjectName) {
+    if (adoptedProjectName && curSession?.name === adoptedProjectName) {
       guideInteractiveState.adoptPracticeProject(
         curSession.name,
         frontPrompt,
         sceneNames,
         pendingQueueCount,
       );
-      if (typeof opts.startAtStep === 'number' && loginService.loggedIn) {
-        guideInteractiveState.goToWalkthroughStep(opts.startAtStep);
+      if (loginService.loggedIn) {
+        guideInteractiveState.goToWalkthroughStep(guideInteractiveState.stepAfterLogin(curSession.name));
       }
     }
     appState.guideOpen = false;
@@ -159,11 +159,7 @@ export function UserGuide({ closeViewsRef }: { closeViewsRef: React.RefObject<()
     try {
       const imported = await importGuideSamplePreset();
       if (imported && article.current && appState.guideOpen) {
-        // 이미 방금 불러왔으므로 로그인 상태라면 3단계(사전 세팅과 상위 프롬프트 확인)로 바로 진입한다.
-        startWalkthrough('import', {
-          adoptedProjectName: imported.name,
-          startAtStep: 2,
-        });
+        startWalkthrough('import', imported.name);
       }
     } catch (e: any) {
       appState.pushMessage(

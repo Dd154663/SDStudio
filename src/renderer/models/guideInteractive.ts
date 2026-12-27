@@ -676,6 +676,7 @@ export interface ImportWalkthroughGuardInput {
   currentQueueCount: number;
   isRunning: boolean;
   targetQueueCount: number;
+  targetComboCount: number;
   sceneSelectionMode: boolean;
   generatedNewImage: boolean;
 }
@@ -687,6 +688,7 @@ export type ImportWalkthroughGuardResult =
   | { kind: 'no-scenes'; message: string }
   | { kind: 'missing-pieces'; message: string }
   | { kind: 'queue-surge'; message: string }
+  | { kind: 'combo-count'; message: string }
   | { kind: 'queue-busy'; message: string }
   | { kind: 'selection-mode'; message: string };
 
@@ -698,6 +700,15 @@ function queueWarning(input: WalkthroughGuardInput | ImportWalkthroughGuardInput
   }
   if (input.isRunning) {
     return { kind: 'queue-busy', message: '생성이 진행 중입니다. 완료될 때까지 기다리세요.' } as const;
+  }
+  if (input.targetComboCount !== 1) {
+    if (count > 0) {
+      return { kind: 'queue-busy', message: '예약한 장수와 현재 조합 수가 다릅니다. 대기열을 확인하세요.' } as const;
+    }
+    const message = input.targetComboCount === 0
+      ? '활성화된 칸이 없는 열이 있어 예약할 수 없습니다. 조합 에디터에서 각 열에 한 칸씩 켜세요.'
+      : `조합이 ${input.targetComboCount}종이라 생성 개수를 1로 설정해도 ${input.targetComboCount}장이 예약됩니다. 한 장만 연습하려면 각 열에 한 칸씩만 켜세요.`;
+    return { kind: 'combo-count', message } as const;
   }
 }
 
@@ -770,11 +781,13 @@ export interface WalkthroughGuardInput {
   currentQueueCount: number;
   isRunning: boolean;
   targetQueueCount: number;
+  targetComboCount: number;
   sceneSelectionMode: boolean;
 }
 
 export type WalkthroughGuardResult =
   | { kind: 'ok' }
+  | { kind: 'combo-count'; message: string }
   | { kind: 'project-switched'; message: string }
   | { kind: 'scene-missing'; message: string }
   | { kind: 'queue-busy'; message: string }
@@ -802,6 +815,9 @@ export function evaluateWalkthroughGuard(
     input.stepId === 'scene-edit' ||
     input.stepId === 'queue-generate' ||
     input.stepId === 'view-result';
+  if (needsScene && input.sceneNames.length === 0) {
+    return { kind: 'scene-missing', message: '연습할 씬이 없습니다. 씬 추가 단계로 돌아가서 씬을 하나 만드세요.' };
+  }
   if (
     needsScene &&
     input.practiceSceneName &&
@@ -952,6 +968,12 @@ class GuideInteractiveState {
 
   setWalkthroughActiveTarget(id: GuideTargetId | null) {
     this.walkthroughActiveTargetId = id;
+  }
+
+  // 예제를 이미 열었다면 로그인 뒤 불러오기를 반복하지 않는다.
+  stepAfterLogin(currentProjectName?: string) {
+    return this.walkthroughTrack === 'import' && this.practiceProjectName &&
+      this.practiceProjectName === currentProjectName ? 2 : 1;
   }
 
   /** 새 프로젝트 생성 확인 또는 '현재 프로젝트로 계속' 선택 시 연습 프로젝트를 확정한다. */
