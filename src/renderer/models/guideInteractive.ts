@@ -174,7 +174,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   'config-storage-tab': {
     id: 'config-storage-tab',
     label: '환경설정 → 저장·이미지',
-    hint: '현재 저장경로를 확인하세요.',
+    hint: '저장 경로와 WebP 자동 변환 설정을 확인할 수 있습니다.',
     fallbackTargetId: 'settings-button',
     fallbackHint: '먼저 환경설정을 여세요.',
   },
@@ -188,7 +188,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   'config-system-tab': {
     id: 'config-system-tab',
     label: '환경설정 → 시스템',
-    hint: '업데이트와 정보에서 공개 저장소를 열 수 있습니다.',
+    hint: '시스템 탭을 여세요.',
     fallbackTargetId: 'settings-button',
     fallbackHint: '먼저 환경설정을 여세요.',
   },

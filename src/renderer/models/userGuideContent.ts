@@ -17,7 +17,7 @@ export type GuideBlock =
   | { type: 'steps'; items: GuideStep[] }
   | { type: 'code'; label?: string; text: string }
   | { type: 'callout'; tone: 'info' | 'warn'; title?: string; text: string }
-  | { type: 'feature'; title: string; path: string; mobile?: string; note?: string; targets?: GuideTargetId[]; pageId?: string }
+  | { type: 'feature'; title: string; path: string; mobile?: string; note?: string; targets?: GuideTargetId[]; mobileTargets?: GuideTargetId[]; pageId?: string }
   | { type: 'table'; headers: string[]; rows: string[][]; compact?: boolean }
   | { type: 'diagram'; id: GuideDiagramId; caption?: string }
   | { type: 'figure'; src: string; darkSrc?: string; alt: string; caption?: string }
@@ -1690,7 +1690,9 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
             type: 'feature',
             title: '이미지 변환·후처리 경로',
             path: '씬 툴바 **WebP 변환**, 이미지 우클릭 **NAI 업스케일** · **배경 제거** (**환경설정 → 저장·이미지**에서 자동 변환·배경 제거 품질 설정)',
+            mobile: '새 이미지의 자동 변환은 **환경설정 → 시스템 → WebP 자동 변환**에서 설정하세요.',
             targets: ['config-storage-tab'],
+            mobileTargets: ['config-system-tab'],
           },
 
           { type: 'heading', text: '6. 북마크 · 씬 위치 이동 · 다른 프로젝트로 씬 복사' },
@@ -1829,18 +1831,23 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
             items: [
               {
                 title: 'Google 드라이브 백업과 기기 간 동기화',
-                body: '**환경설정 → 드라이브**에서 Google 계정을 연결하면 프로젝트 백업(.tar)을 드라이브에 올리거나 다른 기기에서 내려받아 복원할 수 있습니다. 로컬 동기화 폴더 설정도 같은 탭의 고급 구획에 있습니다.',
+                body: '**환경설정 → 드라이브**에서 Google 계정을 연결하면 프로젝트 백업(.tar)을 드라이브에 올리거나 다른 기기에서 내려받아 복원할 수 있습니다. PC에서는 같은 탭의 고급 구획에서 로컬 동기화 폴더를 설정할 수 있습니다.',
                 locate: { targetId: 'config-drive-tab', label: '환경설정 · 드라이브 위치 보기' },
               },
               {
-                title: 'WebP 자동 변환 · 저장경로 · 이미지 캐시',
-                body: '**환경설정 → 저장·이미지**에서 새로 생성되는 이미지를 자동으로 WebP(품질 1~100, 프롬프트·NAI 메타데이터 유지)로 저장하거나, 데이터 저장 경로 변경과 이미지 캐시 초기화를 수행합니다.',
-                locate: { targetId: 'config-storage-tab', label: '환경설정 · 저장·이미지 위치 보기' },
+                title: 'WebP 자동 변환과 저장 경로 (PC)',
+                body: '**환경설정 → 저장·이미지**에서 WebP 자동 변환과 품질(1~100)을 설정하거나, 데이터 저장 경로를 바꾸고 이미지 캐시를 초기화할 수 있습니다.',
+                locate: { targetId: 'config-storage-tab', label: '환경설정 · 저장·이미지 위치 보기', platform: 'pc' },
               },
               {
-                title: '저장 보호 가드와 저장소 진단 (복구)',
-                body: '**환경설정 → 시스템**의 **저장 보호**는 씬 목록 유실이 의심될 때 덮어쓰기 저장을 차단합니다. 모바일에서 프로젝트가 보이지 않거나 권한 문제가 생겼을 때는 **환경설정 → 복구**의 저장소 진단으로 상태를 점검하세요.',
-                locate: { targetId: 'config-recovery-tab', label: '환경설정 · 복구 위치 보기' },
+                title: '자동 저장 보호와 모바일 WebP 설정',
+                body: '**환경설정 → 시스템 → 저장 보호**에서 저장소가 불안정할 때 자동 저장을 잠시 멈추도록 설정합니다. 모바일에서는 같은 탭의 **WebP 자동 변환**에서 변환 여부와 품질(1~100)을 설정합니다.',
+                locate: { targetId: 'config-system-tab', label: '환경설정 · 시스템 위치 보기' },
+              },
+              {
+                title: '저장소 진단 (모바일)',
+                body: '프로젝트가 보이지 않거나 권한 문제가 생겼을 때는 **환경설정 → 복구**의 저장소 진단으로 상태를 점검하세요.',
+                locate: { targetId: 'config-recovery-tab', label: '환경설정 · 복구 위치 보기', platform: 'mobile' },
               },
             ],
           },

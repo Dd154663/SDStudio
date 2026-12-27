@@ -137,7 +137,7 @@ export function GuideDocBlocks({
           case 'callout':
             return <GuideCallout key={idx} tone={block.tone} title={block.title} text={block.text} />;
           case 'diagram':
-            return <GuideDiagram key={idx} id={block.id} caption={block.caption} />;
+            return <GuideDiagram key={`${idx}-${block.id}`} id={block.id} caption={block.caption} />;
           case 'figure':
             return (
               <GuideFigure
@@ -183,15 +183,16 @@ export function GuideDocBlocks({
             );
           case 'feature': {
             const page = block.pageId && GUIDE_PAGES.find(p => p.id === block.pageId);
+            const targets = device === 'mobile' ? block.mobileTargets ?? block.targets : block.targets;
             return (
               <section key={idx} id={topLevel ? `guide-block-${idx}` : undefined} className={S.feature}>
                 <h5 className={S.featureHeading}>{block.title}</h5>
                 <p>{block.mobile && <strong className="text-default mr-2">PC</strong>}{renderGuideInline(block.path)}</p>
                 {block.mobile && <p><strong className="text-default mr-2">모바일</strong>{renderGuideInline(block.mobile)}</p>}
                 {block.note && <p className={S.featureNote}>{renderGuideInline(block.note)}</p>}
-                {((block.targets && onLocate) || (page && onNavigate)) && (
+                {((targets && onLocate) || (page && onNavigate)) && (
                   <div className={S.featureActions}>
-                    {onLocate && block.targets?.map((target, _, targets) => {
+                    {onLocate && targets?.map(target => {
                       const label = GUIDE_TARGETS[target].label;
                       return (
                         <button type="button" key={target} onClick={() => onLocate(target)}
