@@ -38,7 +38,8 @@ export type GuideDiagramId =
   | 'mini-bookmark-copy'
   | 'mini-prompt-tools'
   | 'mini-quick-combo'
-  | 'mini-shortcuts-guide';
+  | 'mini-shortcuts-guide'
+  | 'ref-advanced-settings';
 
 export const GUIDE_DOC_METRICS = {
   /** 본문 최대 폭(px, 46rem) */

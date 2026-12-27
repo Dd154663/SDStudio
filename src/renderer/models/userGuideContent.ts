@@ -1458,11 +1458,11 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
           },
           {
             type: 'feature',
-            title: '캐릭터 프롬프트',
-            path: '메인 패널 → **캐릭터 프롬프트 열기**',
-            note: '다인 장면에서 인물별 외형·표정 분리',
+            title: '캐릭터 프롬프트 · 씬 캐릭터 역할',
+            path: '메인 패널 → **캐릭터 프롬프트 열기**, 씬 편집 → **캐릭터 역할**',
+            note: '다인 장면에서 인물별 외형·표정 분리, 씬별 혼합/전용 역할과 위치 지정 지원',
             targets: ['character-prompt'],
-            pageId: 'routine-character-prompt',
+            pageId: 'adv-scene-roles',
           },
           {
             type: 'feature',
@@ -1512,11 +1512,11 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
           },
           {
             type: 'feature',
-            title: '일괄 예약',
-            path: '대상 씬 선택 → 하단 **씬 일괄 예약**',
-            note: '선택된 씬이 없으면 전체 씬을 대기열에 등록',
+            title: '일괄 예약 · 부분 일괄 예약',
+            path: '대상 씬 선택 → **씬 일괄 예약** 또는 옆 `▾` 메뉴',
+            note: '선택된 씬이 없으면 전체 씬을 예약하며, `▾` 메뉴에서 빈 씬·즐겨찾기 없는 씬·예약 그룹별 예약 가능',
             targets: ['batch-queue'],
-            pageId: 'start-generate',
+            pageId: 'routine-quick-combo-queue',
           },
           {
             type: 'feature',
@@ -1548,6 +1548,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
             path: '결과 상세 보기 → **이미지 변형** → **이미지 변형 씬 생성** → **이미지 미러**',
             note: '왼쪽에 원본을 두고 오른쪽 영역을 다시 그리는 변형 씬 구성',
             targets: ['result-variant'],
+            pageId: 'adv-variant-deep',
           },
           {
             type: 'feature',
@@ -1783,7 +1784,79 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
             title: '관련 안내',
             items: [
               { pageId: 'ref-mini-tools', label: '4.5 간편 도구 모음집 (예시 UI 체험)', note: 'R 검수·토너먼트·북마크·프롬프트 도구 체험' },
-              { pageId: 'ref-project-scene', label: '4.1 프로젝트와 씬', note: '씬 카드 조작과 보기 방식 안내' },
+              { pageId: 'ref-advanced-settings', label: '4.7 화면·모델·드라이브·저장 고급 설정', note: '모델 전환·레이아웃·드라이브·저장 보호 안내' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'ref-advanced-settings',
+        title: '화면·모델·드라이브·저장 고급 설정',
+        summary: '모델 전환과 기본 생성 옵션, PC·모바일 레이아웃과 편집 모드, Google 드라이브 동기화 및 저장 보호·WebP 자동 변환 설정을 한곳에 정리합니다.',
+        keywords: ['모델 전환', '4.5', '5', '5M', '샘플링', '투명 배경', '레이아웃', '모던', '사이드바', '컴팩트', '클래식', '모바일 V2', '편집 모드', '동반 버튼', '퀵 메뉴', '새 창', '드라이브', 'WebP 자동 변환', '저장 보호', '저장소 진단'],
+        blocks: [
+          { type: 'heading', text: '1. 모델 전환과 기본 생성 설정' },
+          {
+            type: 'table',
+            headers: ['항목', '설정 위치', '설명'],
+            rows: [
+              ['모델 전환 (`4.5` · `5` · `5M`)', '상단 바 모델 버튼', '사용할 NovelAI 모델 계열을 즉시 전환합니다. 모델에 따라 샘플링 프로필과 지원 기능(바이브, 캐릭터 레퍼런스, 네거티브)이 자동으로 맞춰집니다.'],
+              ['샘플링 · 품질/UC 프리셋', '메인 패널 **샘플링** 버튼', '스텝, 가이던스, 샘플러, 품질 태그와 네거티브 프리셋을 사전 세팅별로 관리합니다.'],
+              ['투명 배경 · 새 씬 기본 해상도', '메인 패널 하단', '투명 배경 스위치를 켜면 배경이 투명한 이미지를 생성하며, 새 씬을 추가할 때 적용될 기본 해상도와 일괄 적용을 지정합니다.'],
+            ],
+          },
+          { type: 'heading', text: '2. 화면 레이아웃, PC 편집 모드와 다중 창' },
+          {
+            type: 'table',
+            headers: ['항목', '지원 환경', '설명'],
+            rows: [
+              ['레이아웃 프리셋', 'PC 4종 / 모바일 2종', 'PC는 **클래식 · 컴팩트 · 프로젝트 사이드바 · 모던 사이드바**, 모바일은 **모바일 V2 · 클래식** 중 선택합니다.'],
+              ['PC 편집 모드 · 동반 버튼', 'PC 전용', '**환경설정 → 레이아웃**에서 툴바 버튼 순서를 드래그해 배치하고, 프리셋 패널 옆 동반 슬롯에 자주 쓰는 버튼을 붙입니다.'],
+              ['퀵 메뉴 · 새 창', '퀵 메뉴 공통 / 새 창 PC 전용', '자주 쓰는 도구를 모아 한 번에 여는 퀵 메뉴를 구성하거나, PC에서 **새 창**으로 두 프로젝트를 나란히 열어 작업합니다.'],
+            ],
+          },
+          {
+            type: 'feature',
+            title: '레이아웃 · 툴바 · 퀵 메뉴 설정',
+            path: '**환경설정 → 레이아웃** (모바일 툴바는 **환경설정 → 툴바**)',
+            note: '글꼴, 화면 배율(PC), 커스텀 테마와 트루다크는 **환경설정 → 테마**에서 변경합니다.',
+            targets: ['config-layout-tab'],
+          },
+          { type: 'diagram', id: 'ref-advanced-settings' },
+          { type: 'heading', text: '3. Google 드라이브 동기화와 저장·복구 설정' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: 'Google 드라이브 백업과 기기 간 동기화',
+                body: '**환경설정 → 드라이브**에서 Google 계정을 연결하면 프로젝트 백업(.tar)을 드라이브에 올리거나 다른 기기에서 내려받아 복원할 수 있습니다. 로컬 동기화 폴더 설정도 같은 탭의 고급 구획에 있습니다.',
+                locate: { targetId: 'config-drive-tab', label: '환경설정 · 드라이브 위치 보기' },
+              },
+              {
+                title: 'WebP 자동 변환 · 저장경로 · 이미지 캐시',
+                body: '**환경설정 → 저장·이미지**에서 새로 생성되는 이미지를 자동으로 WebP(품질 1~100, 프롬프트·NAI 메타데이터 유지)로 저장하거나, 데이터 저장 경로 변경과 이미지 캐시 초기화를 수행합니다.',
+                locate: { targetId: 'config-storage-tab', label: '환경설정 · 저장·이미지 위치 보기' },
+              },
+              {
+                title: '저장 보호 가드와 저장소 진단 (복구)',
+                body: '**환경설정 → 시스템**의 **저장 보호**는 씬 목록 유실이 의심될 때 덮어쓰기 저장을 차단합니다. 모바일에서 프로젝트가 보이지 않거나 권한 문제가 생겼을 때는 **환경설정 → 복구**의 저장소 진단으로 상태를 점검하세요.',
+                locate: { targetId: 'config-recovery-tab', label: '환경설정 · 복구 위치 보기' },
+              },
+            ],
+          },
+          {
+            type: 'callout',
+            tone: 'info',
+            title: '설정 변경 후 저장 확인',
+            text: '환경설정에서 값을 바꾸면 상단에 **저장 안 된 변경** 표시가 뜹니다. 창을 닫기 전에 하단 **저장** 버튼을 눌러 변경 사항을 확정하세요.',
+          },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'ref-result-manage', label: '4.4 결과 관리와 백업' },
+              { pageId: 'ref-shortcuts', label: '4.6 키보드 조작과 단축키' },
+              { pageId: 'adv-mcp-chat-boost', label: '3.8 외부 MCP·앱 안 대화·다계정과 부스트' },
             ],
           },
         ],

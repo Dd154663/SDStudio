@@ -28,6 +28,7 @@ export type GuideTargetId =
   | 'config-recovery-tab'
   | 'config-system-tab'
   | 'config-drive-tab'
+  | 'config-layout-tab'
   | 'config-keybindings-tab'
   | 'find-replace'
   | 'batch-insert'
@@ -197,6 +198,13 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     hint: 'Google 드라이브 연동과 백업 목록을 확인하세요.',
     fallbackTargetId: 'settings-button',
     fallbackHint: '환경설정을 여세요.',
+  },
+  'config-layout-tab': {
+    id: 'config-layout-tab',
+    label: '환경설정 → 레이아웃',
+    hint: '레이아웃 프리셋, 툴바 편집 모드, 동반 버튼과 퀵 메뉴를 설정합니다.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '먼저 환경설정을 여세요.',
   },
   'config-keybindings-tab': {
     id: 'config-keybindings-tab',

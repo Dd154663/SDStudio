@@ -1,7 +1,7 @@
 // 사용 설명서 2.6~2.7 · 3파트 초심화 · 4.7 고급 설정용 실제 화면 1:1 정밀 체험 컴포넌트.
 // GuideMiniDemos.tsx(4.5·4.6 전용)와 역할을 분리해 파일 비대화를 방지한다.
 // 모든 체험은 실제 프로젝트·대기열·설정에 영향을 주지 않는 격리 로컬 상태와 --c-* 토큰만 사용한다.
-import { useState } from 'react';
+import { type PointerEvent, useRef, useState } from 'react';
 import {
   FaArrowDown,
   FaArrowUp,
@@ -20,6 +20,7 @@ import type { GuideDiagramId } from '../models/guideDocSpec';
 import { BOOST_ACCOUNT_SCOPES, BOOST_SCOPE_LABEL, BOOST_TEXT, type BoostAccountScope } from '../models/boostMode';
 import { COMBO_EDITOR_TEXT } from '../models/comboMode';
 import { FOCUS_EDITOR_TEXT } from '../models/focusedInpaintEditor';
+import { layoutTemplates } from '../models/layoutTemplates';
 import { SCENE_QUEUE_GROUP_TEXT } from '../models/sceneQueueGroups';
 import sceneSample from '../assets/guideScene.png';
 import { POSITION_GUIDE_LINES, POSITION_GUIDES, type PositionGuide } from './CharacterPositionOverlay';
@@ -582,6 +583,63 @@ function AdvSceneRolesDemo() {
     1: { x: 0.32, y: 0.48 },
     2: { x: 0.7, y: 0.52 },
   });
+  const draggingCharRef = useRef<1 | 2 | null>(null);
+
+  const updateCharPosition = (charNo: 1 | 2, el: HTMLElement, clientX: number, clientY: number) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width));
+    const y = Math.max(0.05, Math.min(0.95, (clientY - rect.top) / rect.height));
+    setPositions((prev) => ({ ...prev, [charNo]: { x, y } }));
+  };
+
+  const handleCanvasPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const px = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+    const py = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+    // 마커 근처를 잡았으면 그 마커를 바로 선택해 끌기 시작, 빈 곳이면 현재 선택 캐릭터 이동
+    let target: 1 | 2 = selectedChar;
+    let bestDist = 0.14;
+    for (const n of [1, 2] as const) {
+      const dx = positions[n].x - px;
+      const dy = (positions[n].y - py) * (rect.height / Math.max(1, rect.width));
+      const d = Math.hypot(dx, dy);
+      if (d < bestDist) {
+        bestDist = d;
+        target = n;
+      }
+    }
+    draggingCharRef.current = target;
+    setSelectedChar(target);
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* 일부 환경에서 pointer capture 미지원 시 무시 */
+    }
+    updateCharPosition(target, el, e.clientX, e.clientY);
+  };
+
+  const handleCanvasPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const target = draggingCharRef.current;
+    if (!target) return;
+    e.preventDefault();
+    updateCharPosition(target, e.currentTarget, e.clientX, e.clientY);
+  };
+
+  const handleCanvasPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (!draggingCharRef.current) return;
+    draggingCharRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      /* 이미 해제된 포인터 */
+    }
+  };
 
   // 조각 캐릭터 프롬프트 상태
   const [slotIdx, setSlotIdx] = useState<0 | 1>(0);
@@ -728,13 +786,11 @@ function AdvSceneRolesDemo() {
               role="button"
               tabIndex={0}
               aria-label="캐릭터 위치 배치 캔버스"
-              className="relative aspect-[3/4] w-full max-w-[200px] mx-auto rounded-lg overflow-hidden border line-color bg-[var(--c-surface-2)] cursor-crosshair select-none"
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const x = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
-                const y = Math.max(0.05, Math.min(0.95, (e.clientY - rect.top) / rect.height));
-                setPositions((prev) => ({ ...prev, [selectedChar]: { x, y } }));
-              }}
+              className="relative aspect-[3/4] w-full max-w-[200px] mx-auto rounded-lg overflow-hidden border line-color bg-[var(--c-surface-2)] cursor-crosshair select-none touch-none"
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -762,7 +818,7 @@ function AdvSceneRolesDemo() {
               ))}
             </div>
             <div className="space-y-2.5">
-              <p className="text-sub">캔버스 안을 클릭하면 현재 선택한 <strong>{selectedChar}번 캐릭터</strong> 마커가 그 위치로 이동합니다.</p>
+              <p className="text-sub">번호 마커를 끌거나 캔버스 안을 누른 채 움직이면 <strong>{selectedChar}번 캐릭터</strong> 위치가 실시간으로 따라 이동합니다.</p>
               <SettingCheckRow
                 id="guide-char-use-coords"
                 checked={useCoords}
@@ -1185,12 +1241,208 @@ function AdvMcpChatBoostDemo() {
   );
 }
 
+/** 4.7 화면·모델·드라이브·저장 고급 설정 1:1 체험 */
+function RefAdvancedSettingsDemo() {
+  const [tab, setTab] = useState<'model' | 'layout' | 'storage'>('model');
+  const [model, setModel] = useState<'4.5' | '5' | '5M'>('5');
+  const [transparentBg, setTransparentBg] = useState(false);
+  const [defaultRes, setDefaultRes] = useState('832×1216');
+
+  // 레이아웃 4종 + 모바일 V2 미리보기
+  const [layoutId, setLayoutId] = useState('modern');
+  const activeLayout = layoutTemplates.find((t) => t.id === layoutId) ?? layoutTemplates[0];
+
+  // 저장·WebP·드라이브 상태
+  const [autoWebp, setAutoWebp] = useState(true);
+  const [webpQuality, setWebpQuality] = useState(80);
+  const [writeGuard, setWriteGuard] = useState(true);
+
+  const modelNotes: Record<'4.5' | '5' | '5M', { name: string; features: string; caution: string }> = {
+    '4.5': {
+      name: 'NovelAI Diffusion V4.5',
+      features: '바이브 이미지 · 네거티브 프롬프트 · 다인 캐릭터 프롬프트 지원',
+      caution: '캐릭터 레퍼런스 기능은 V5 일반 모델에서 사용합니다.',
+    },
+    '5': {
+      name: 'NovelAI Diffusion V5',
+      features: '캐릭터 레퍼런스 · 캐릭터 위치 지정 · 모델별 샘플링 프로필 자동 전환',
+      caution: '바이브 이미지는 V5에서 잠기며, 1MP·28스텝 이하는 Opus 무료 할당량을 사용합니다.',
+    },
+    '5M': {
+      name: 'NovelAI Diffusion V5 Medium',
+      features: '빠른 생성 속도 중심의 V5 경량 모델',
+      caution: '전역 네거티브와 캐릭터 레퍼런스는 요청에 포함되지 않습니다.',
+    },
+  };
+
+  return (
+    <div className="space-y-3 text-xs text-default">
+      <div className="seg-group inline-flex flex-wrap">
+        <button type="button" className={`seg-item text-xs px-3 py-1${tab === 'model' ? ' seg-on' : ''}`} onClick={() => setTab('model')}>
+          모델 전환 · 기본 생성값
+        </button>
+        <button type="button" className={`seg-item text-xs px-3 py-1${tab === 'layout' ? ' seg-on' : ''}`} onClick={() => setTab('layout')}>
+          레이아웃 구조 비교
+        </button>
+        <button type="button" className={`seg-item text-xs px-3 py-1${tab === 'storage' ? ' seg-on' : ''}`} onClick={() => setTab('storage')}>
+          WebP · 저장 보호 · 드라이브
+        </button>
+      </div>
+
+      {tab === 'model' && (
+        <div className="rounded-xl border line-color bg-[var(--c-surface)] p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b line-color">
+            <span className="font-semibold text-default">상단 모델 전환기</span>
+            <div className="seg-group inline-flex">
+              {(['4.5', '5', '5M'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={model === m}
+                  className={`seg-item text-xs px-3 py-1 font-semibold${model === m ? ' seg-on' : ''}`}
+                  onClick={() => setModel(m)}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-2.5 space-y-1.5">
+            <div className="font-semibold text-link">{modelNotes[model].name}</div>
+            <div className="text-default">{modelNotes[model].features}</div>
+            <div className="text-[11px] text-muted">{modelNotes[model].caution}</div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+            <SettingCheckRow
+              id="guide-adv-transparent"
+              checked={transparentBg}
+              onChange={setTransparentBg}
+              label="투명 배경 생성 (단일 캐릭터·스탠딩용)"
+            />
+            <label className="flex items-center justify-between gap-2 rounded border line-color bg-[var(--c-surface-2)] px-2.5 py-1.5">
+              <span className="text-muted">새 씬 기본 해상도</span>
+              <select
+                className="app-select text-xs py-0.5 px-2"
+                value={defaultRes}
+                onChange={(e) => setDefaultRes(e.target.value)}
+              >
+                <option value="832×1216">세로 832×1216</option>
+                <option value="1216×832">가로 1216×832</option>
+                <option value="1024×1024">정사각 1024×1024</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {tab === 'layout' && (
+        <div className="rounded-xl border line-color bg-[var(--c-surface)] p-3 space-y-3">
+          <div className="flex flex-wrap gap-1.5">
+            {layoutTemplates.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                className={`round-button h-7 text-xs ${layoutId === tpl.id ? 'back-sky' : 'back-gray'}`}
+                onClick={() => setLayoutId(tpl.id)}
+              >
+                {tpl.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-[190px_1fr] gap-3 items-center">
+            <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-2 h-32 flex flex-col gap-1.5">
+              <div className="h-3 rounded bg-[var(--c-zone)] border line-color flex items-center px-1.5 text-[9px] text-muted">
+                상단 바 · 탭
+              </div>
+              <div className="flex-1 flex gap-1 min-h-0">
+                {(activeLayout.projectSidebar || activeLayout.projectStrip) && (
+                  <div className={`${activeLayout.projectStrip ? 'w-3' : 'w-8'} rounded bg-[var(--c-selected-bg)] border border-[var(--c-link)]/50 flex-none grid place-items-center text-[9px] text-link`}>
+                    P
+                  </div>
+                )}
+                <div className="w-10 rounded bg-[var(--c-surface)] border line-color flex-none grid place-items-center text-[9px] text-muted">
+                  패널
+                </div>
+                <div className="flex-1 rounded bg-[var(--c-surface)] border line-color relative grid place-items-center text-[9px] text-sub">
+                  씬 목록
+                  {activeLayout.genControl === 'floating' && (
+                    <span className="absolute bottom-1 right-1 rounded-full bg-[var(--c-sky-bg)] px-1.5 py-0.5 text-[8px] text-white">
+                      플로팅 실행
+                    </span>
+                  )}
+                </div>
+              </div>
+              {activeLayout.bottomBar === 'bottom' && (
+                <div className="h-4 rounded bg-[var(--c-selected-bg)] border border-[var(--c-link)]/40 flex items-center justify-between px-1.5 text-[9px] text-link">
+                  <span>{activeLayout.mobileV2 ? '하단 V2 실행 바' : '하단 프로젝트 · 실행 바'}</span>
+                </div>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <div className="font-semibold text-default">{activeLayout.name}</div>
+              <p className="text-sub leading-5">{activeLayout.description}</p>
+              <div className="text-[11px] text-muted">
+                지원 환경: {activeLayout.desktopAllowed && activeLayout.mobileAllowed ? 'PC · 모바일 공통' : activeLayout.desktopAllowed ? 'PC 전용' : '모바일 전용'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'storage' && (
+        <div className="rounded-xl border line-color bg-[var(--c-surface)] p-3 space-y-3">
+          <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-2.5 space-y-2">
+            <SettingCheckRow
+              id="guide-adv-webp"
+              checked={autoWebp}
+              onChange={setAutoWebp}
+              label="새로 생성되는 이미지를 WebP로 자동 변환"
+            />
+            {autoWebp && (
+              <div className="flex items-center gap-2 pl-6">
+                <span className="text-muted">변환 품질 (1~100):</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={webpQuality}
+                  onChange={(e) => setWebpQuality(Math.min(100, Math.max(1, Number(e.target.value) || 80)))}
+                  className="w-16 text-center rounded border line-color bg-[var(--c-surface)] px-1.5 py-0.5 text-default"
+                />
+                <span className="text-[11px] text-muted">프롬프트·NAI 메타데이터 유지</span>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-2.5 space-y-1.5">
+            <SettingCheckRow
+              id="guide-adv-guard"
+              checked={writeGuard}
+              onChange={setWriteGuard}
+              label="저장 보호 가드 (씬 유실 의심 시 저장 차단)"
+            />
+            <p className="text-[11px] text-muted pl-6">
+              {writeGuard
+                ? '켜짐(권장): 비정상 상태의 빈 목록으로 프로젝트 파일이 덮어써지는 사고를 사전에 막습니다.'
+                : '꺼짐: 가드가 비활성화됩니다. 일반적인 사용에서는 켜 두는 편이 안전합니다.'}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const ADVANCED_DEMO_COMPONENTS: Partial<Record<GuideDiagramId, () => JSX.Element>> = {
   'routine-quick-queue-groups': RoutineQuickQueueGroupsDemo,
   'routine-batch-template': RoutineBatchTemplateDemo,
   'adv-scene-roles': AdvSceneRolesDemo,
   'adv-variant-deep': AdvVariantDeepDemo,
   'adv-mcp-chat-boost': AdvMcpChatBoostDemo,
+  'ref-advanced-settings': RefAdvancedSettingsDemo,
 };
 
 export const ADVANCED_DEMO_HINTS: Partial<Record<GuideDiagramId, string>> = {
@@ -1199,6 +1451,7 @@ export const ADVANCED_DEMO_HINTS: Partial<Record<GuideDiagramId, string>> = {
   'adv-scene-roles': '실제 씬 캐릭터 역할·위치 지정·조각 캐릭터 재현 · 예제 전용',
   'adv-variant-deep': '실제 Focused 영역·조합 변형·미러 캔버스 재현 · 예제 전용',
   'adv-mcp-chat-boost': '실제 MCP 연결·열람 범위·부스트 모드 계산 재현 · 예제 전용',
+  'ref-advanced-settings': '실제 모델 전환·레이아웃 4종·WebP/저장 보호 재현 · 예제 전용',
 };
 
 export const ADVANCED_DEMO_COLLAPSE: Partial<Record<GuideDiagramId, { defaultCollapsed: boolean }>> = {
@@ -1207,4 +1460,5 @@ export const ADVANCED_DEMO_COLLAPSE: Partial<Record<GuideDiagramId, { defaultCol
   'adv-scene-roles': { defaultCollapsed: true },
   'adv-variant-deep': { defaultCollapsed: true },
   'adv-mcp-chat-boost': { defaultCollapsed: true },
+  'ref-advanced-settings': { defaultCollapsed: true },
 };
