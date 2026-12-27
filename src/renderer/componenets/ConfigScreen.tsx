@@ -1314,7 +1314,9 @@ const ConfigScreen = observer(({ onSave, onClose }: ConfigScreenProps) => {
     ...(!mobileMode ? [{ key: 'keybindings', label: '단축키', icon: <FaKeyboard size={14} /> }] : []),
   ];
   const guideTabTarget = (key: string) =>
-    ['login', 'agent', 'drive', 'storage', 'recovery', 'system'].includes(key) ? `config-${key}-tab` : undefined;
+    ['login', 'agent', 'drive', 'storage', 'recovery', 'system', 'keybindings'].includes(key)
+      ? `config-${key}-tab`
+      : undefined;
   const activeTab = Math.max(0, tabs.findIndex((t) => t.key === activeTabKey));
 
   const getTabContent = (tabIdx: number) => {

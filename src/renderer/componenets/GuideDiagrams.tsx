@@ -1,7 +1,7 @@
 // 문서형 가이드 이미지형 안내(테마 자동 대응 도식 + 캡처 이미지 확대 뷰어).
 // 모든 색상은 기존 --c-* 시맨틱 토큰을 사용해 라이트·다크·트루다크·커스텀 테마를 자동 추종한다.
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
-import { FaDownload, FaExpandAlt, FaPen, FaPlay, FaStop, FaTimes, FaToggleOff, FaToggleOn, FaUserAlt } from 'react-icons/fa';
+import { FaChevronDown, FaChevronRight, FaDownload, FaExpandAlt, FaPen, FaPlay, FaStop, FaTimes, FaToggleOff, FaToggleOn, FaUserAlt } from 'react-icons/fa';
 import { backStackService } from '../models/BackStackService';
 import { GUIDE_DOC_STYLE as S, GuideDiagramId } from '../models/guideDocSpec';
 import { OVERLAY_CLOSE_BUTTON_CLASS, OVERLAY_CLOSE_ICON_SIZE } from './ModalOverlay';
@@ -10,6 +10,7 @@ import { platform } from '../models/platform';
 import { GUIDE_SCENE_PROMPT as samplePrompt } from '../models/guideInteractive';
 import sceneSample from '../assets/guideScene.png';
 import { ActionIcon } from './ActionIcon';
+import { MINI_DEMO_COLLAPSE, MINI_DEMO_COMPONENTS, MINI_DEMO_HINTS } from './GuideMiniDemos';
 import { SceneCardActions, SceneCardCaption, SceneQueueBadge, SceneQuickEdit } from './SceneCardParts';
 
 export type { GuideDiagramId };
@@ -709,7 +710,12 @@ const practices = {
 
 export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: string }) {
   const [version, setVersion] = useState(0);
-  const Practice = id in practices ? practices[id as keyof typeof practices] : undefined;
+  const collapseCfg = MINI_DEMO_COLLAPSE[id];
+  const [open, setOpen] = useState(() => !(collapseCfg?.defaultCollapsed ?? false));
+  const Practice =
+    id in practices
+      ? practices[id as keyof typeof practices]
+      : MINI_DEMO_COMPONENTS[id];
   const hints: Partial<Record<GuideDiagramId, string>> = {
     'prompt-layers': '기본 조립 · 예제 전용',
     'run-buttons-map': '가상 대기열 · Anlas 소비 없음',
@@ -719,20 +725,47 @@ export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: st
     'adv-inpaint': '마스크 연습 · 저장 없음',
     'adv-ai-delegate': '예시 응답 · API 호출 없음',
     'adv-automation': '중지 범위 비교 · 실제 작업에 영향 없음',
+    ...MINI_DEMO_HINTS,
   };
   return (
     <figure className={S.visualWrap}>
       {id === 'scene-card-anatomy' ? <SceneCardAnatomyDiagram /> : (
         <div className="text-default">
-          <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-            <span className="text-sub"><strong className="text-link">체험</strong> · {hints[id] ?? '예제 전용 · 프로젝트 변경 없음'}</span>
-            <button type="button" className="btn-ghost rounded-full px-2 py-1 flex-none"
-              onClick={() => setVersion(version + 1)}>초기화</button>
+          <div className={`flex flex-wrap items-center justify-between gap-2 text-xs ${open ? 'mb-3' : ''}`}>
+            <span className="text-sub min-w-0">
+              <strong className="text-link">체험</strong> · {hints[id] ?? '예제 전용 · 프로젝트 변경 없음'}
+            </span>
+            <div className="flex items-center gap-1.5 flex-none">
+              {open && (
+                <button
+                  type="button"
+                  className="btn-ghost rounded-full px-2 py-1"
+                  onClick={() => setVersion(version + 1)}
+                >
+                  초기화
+                </button>
+              )}
+              {collapseCfg && (
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  className="btn-neutral text-default border line-color rounded-full px-2.5 py-1 inline-flex items-center gap-1 font-semibold"
+                  onClick={() => setOpen((v) => !v)}
+                >
+                  {open ? <FaChevronDown size={10} aria-hidden="true" /> : <FaChevronRight size={10} aria-hidden="true" />}
+                  <span>{open ? '체험 접기' : '실제 화면 체험 펼치기'}</span>
+                </button>
+              )}
+            </div>
           </div>
-          {Practice && <div className="space-y-3 text-sm"><Practice key={version} /></div>}
-          {id === 'prompt-layers' && <PromptLayersDiagram key={version} />}
-          {id === 'run-buttons-map' && <RunButtonsMapDiagram key={version} />}
-          {id === 'result-flow' && <ResultFlowDiagram key={version} />}
+          {open && (
+            <>
+              {Practice && <div className="space-y-3 text-sm"><Practice key={version} /></div>}
+              {id === 'prompt-layers' && <PromptLayersDiagram key={version} />}
+              {id === 'run-buttons-map' && <RunButtonsMapDiagram key={version} />}
+              {id === 'result-flow' && <ResultFlowDiagram key={version} />}
+            </>
+          )}
         </div>
       )}
       {caption && <figcaption className={S.visualCaption}>{caption}</figcaption>}

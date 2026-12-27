@@ -24,7 +24,16 @@ export type GuideDiagramId =
   | 'adv-i2i'
   | 'adv-inpaint'
   | 'adv-ai-delegate'
-  | 'adv-automation';
+  | 'adv-automation'
+  | 'mini-review-tournament'
+  | 'mini-view-modes'
+  | 'mini-capture'
+  | 'mini-export-preset'
+  | 'mini-image-postprocess'
+  | 'mini-bookmark-copy'
+  | 'mini-prompt-tools'
+  | 'mini-quick-combo'
+  | 'mini-shortcuts-guide';
 
 export const GUIDE_DOC_METRICS = {
   /** 본문 최대 폭(px, 46rem) */

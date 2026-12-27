@@ -25,6 +25,7 @@ export type GuideTargetId =
   | 'config-recovery-tab'
   | 'config-system-tab'
   | 'config-drive-tab'
+  | 'config-keybindings-tab'
   | 'scene-quick-edit'
   | 'scene-search'
   | 'scene-view-mode'
@@ -169,11 +170,18 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     fallbackTargetId: 'settings-button',
     fallbackHint: '환경설정을 여세요.',
   },
+  'config-keybindings-tab': {
+    id: 'config-keybindings-tab',
+    label: '환경설정 → 단축키',
+    hint: '화면별 키보드 단축키를 확인하고 원하는 키로 바꿀 수 있습니다.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '먼저 환경설정을 여세요.',
+  },
   'scene-quick-edit': {
     id: 'scene-quick-edit',
     generationScope: 'card',
     label: '퀵 수정',
-    hint: '씬의 중간 프롬프트를 빠르게 수정합니다.',
+    hint: '중간 프롬프트와 조합 조각을 카드 위에서 빠르게 수정합니다.',
     requiresSession: true,
   },
   'scene-search': {

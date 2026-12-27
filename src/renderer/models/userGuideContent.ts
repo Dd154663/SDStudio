@@ -1027,11 +1027,11 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
           },
           {
             type: 'feature',
-            title: '퀵 수정(연필 아이콘)',
-            path: '씬 카드 위쪽 연필 아이콘',
-            note: '중간 프롬프트만 빠르게 고칩니다. 생성 버튼은 없습니다.',
+            title: '퀵 수정(연필 아이콘) · 조합 퀵 토글',
+            path: '씬 카드 위쪽 연필 아이콘 · 퍼즐 아이콘',
+            note: '연필 창에서 조합 펼치기로 원하는 조합 조각을 바로 고치거나 전체 조합 에디터로 확장할 수 있습니다. 퍼즐 버튼은 카드 위에서 조합 조각을 바로 켜고 끕니다.',
             targets: ['scene-quick-edit'],
-            pageId: 'start-scene-queue',
+            pageId: 'ref-mini-tools',
           },
           {
             type: 'feature',
@@ -1231,6 +1231,185 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
               ['프로젝트 조각 · 사전 세팅 · 로컬 캐릭터 프리셋', `**${PROJECT_JSON_TRASH_RETENTION_DAYS}일**`, '자동 영구 삭제'],
               ['글로벌 프리셋 · 글로벌 캐릭터 프리셋', `**${GLOBAL_LIBRARY_TRASH_DAYS}일**`, '자동 영구 삭제'],
               ['프로젝트', `**${PROJECT_RETENTION_DAYS}일**`, '앱 시작 시 확인 창 표시(확인 없이 삭제하지 않음)'],
+            ],
+          },
+        ],
+      },
+      {
+        id: 'ref-mini-tools',
+        title: '간편 도구 모음집 (예시 UI 체험)',
+        summary: '한 줄로 이해할 수 있는 주요 편의 기능 8가지를 작은 예시 UI로 직접 눌러 보며 익히는 모음집입니다.',
+        keywords: [
+          '간편', '모음집', '예시', '체험', '검수', 'R', '토너먼트', '월드컵',
+          '보기 방식', '이미지 뷰', '씬 별로', '가로 줄', '최근 순', '캡처', '격자',
+          '내보내기 프리셋', '빠른 내보내기', 'WebP', '업스케일', '배경 제거',
+          '북마크', '위치 이동', '복사', '되돌리기', 'Ctrl+Z', '자동완성',
+          '퀵 수정', '조합 퀵 토글', '조합 펼치기',
+        ],
+        blocks: [
+          {
+            type: 'paragraph',
+            text: '아래 체험 상자는 모두 예제 전용입니다. 버튼을 마음껏 눌러 보아도 실제 프로젝트, 이미지, 대기열에는 아무런 변화가 생기지 않습니다.',
+          },
+          { type: 'heading', text: '1. 카드 R 검수와 토너먼트(월드컵)' },
+          {
+            type: 'paragraph',
+            text: '씬 카드 우상단의 **R** 버튼을 누르면 그 씬부터 키보드로 연속 검수합니다. 후보 이미지가 많아 고르기 어려울 때는 이미지 목록에서 **토너먼트**를 열어 1:1 비교로 최종 컷을 추릴 수 있습니다.',
+          },
+          { type: 'diagram', id: 'mini-review-tournament' },
+          {
+            type: 'feature',
+            title: '이미지 검수 · 토너먼트 열기',
+            path: '씬 카드 우상단 **R** 버튼, 씬 툴바 **이미지 검수**, 씬 결과 목록의 **토너먼트**',
+            targets: ['image-review'],
+            pageId: 'ref-shortcuts',
+          },
+
+          { type: 'heading', text: '2. 이미지 뷰 모드 3종 (씬 별로 · 가로 줄 · 최근 순)' },
+          {
+            type: 'paragraph',
+            text: '씬 카드 대신 생성 결과 이미지를 중심으로 모아 보는 보기 방식입니다. 이미지를 누르면 중간 목록을 거치지 않고 크게 보기가 바로 열립니다.',
+          },
+          { type: 'diagram', id: 'mini-view-modes' },
+          {
+            type: 'feature',
+            title: '보기 방식 전환',
+            path: '씬 툴바 오른쪽 보기 방식 드롭다운 (모바일은 **더보기** → **보기 방식**)',
+            note: '카드 화면으로 돌아가려면 **씬 카드**를 선택하세요.',
+            targets: ['scene-view-mode'],
+          },
+
+          { type: 'heading', text: '3. 캡처 (여러 이미지 격자 한 장 합치기)' },
+          {
+            type: 'paragraph',
+            text: '보이는 씬의 대표 이미지나 이미지 그리드의 결과를 한 줄 1~7장(최대 20줄) 격자 이미지 한 장으로 합쳐 저장합니다. 표정 시트나 비교표를 만들 때 유용합니다.',
+          },
+          { type: 'diagram', id: 'mini-capture' },
+          {
+            type: 'feature',
+            title: '캡처 실행 경로',
+            path: '씬 툴바 또는 이미지 목록의 **캡처** (툴바에 없으면 **⋯** / **더보기** 메뉴)',
+            note: '열 수, 씬 이름 표시 여부, 여백을 정한 뒤 한 장의 파일로 저장합니다.',
+          },
+
+          { type: 'heading', text: '4. 내보내기 프리셋 · 빠른 내보내기' },
+          {
+            type: 'paragraph',
+            text: '파일명 규칙, 씬별 폴더 분리 여부, 즐겨찾기 필터, 이미지 포맷을 프리셋으로 저장해 두고 **빠른 내보내기**로 한 번에 일괄 저장합니다.',
+          },
+          { type: 'diagram', id: 'mini-export-preset' },
+          {
+            type: 'feature',
+            title: '내보내기 프리셋과 빠른 내보내기',
+            path: '씬 툴바 **이미지 내보내기** · **빠른 내보내기**',
+            note: '자주 쓰는 규칙을 기본 프리셋으로 지정해 두면 매번 옵션을 다시 고르지 않아도 됩니다.',
+          },
+
+          { type: 'heading', text: '5. WebP 변환 · NAI 업스케일 · 배경 제거' },
+          {
+            type: 'paragraph',
+            text: '생성된 이미지를 메타데이터가 보존되는 **WebP**로 변환해 용량을 줄이거나, 우클릭 메뉴에서 **NAI 업스케일**·**배경 제거**를 실행할 수 있습니다.',
+          },
+          { type: 'diagram', id: 'mini-image-postprocess' },
+          {
+            type: 'feature',
+            title: '이미지 변환·후처리 경로',
+            path: '씬 툴바 **WebP 변환**, 이미지 우클릭 **NAI 업스케일** · **배경 제거** (**환경설정 → 저장·이미지**에서 자동 변환·배경 제거 품질 설정)',
+            targets: ['config-storage-tab'],
+          },
+
+          { type: 'heading', text: '6. 북마크 · 씬 위치 이동 · 다른 프로젝트로 씬 복사' },
+          {
+            type: 'paragraph',
+            text: '씬이 수십 개로 늘어나면 작업 중인 씬에 **북마크**를 지정해 한 번에 점프할 수 있습니다. 씬 우클릭 메뉴에서는 선택한 씬을 다른 프로젝트로 그대로 복사할 수 있습니다.',
+          },
+          { type: 'diagram', id: 'mini-bookmark-copy' },
+          {
+            type: 'feature',
+            title: '북마크와 씬 복사',
+            path: '씬 카드 **북마크** · 툴바 **북마크된 씬으로 이동** · 씬 우클릭 **다른 프로젝트로 복사**',
+            note: '씬 단축키 `Ctrl+B`로도 포커스된 씬의 북마크를 바로 켜고 끌 수 있습니다.',
+            targets: ['scene-search'],
+          },
+
+          { type: 'heading', text: '7. 프롬프트 입력 편의 도구 · 전역 되돌리기' },
+          {
+            type: 'paragraph',
+            text: '프롬프트 칸에서는 태그 자동완성, 칸 안 찾기·바꾸기, 가중치 조절(`Ctrl+↑`/`Ctrl+↓`), 주석 토글(`Ctrl+/`)을 쓸 수 있습니다. 실수로 지웠거나 바꾼 작업은 `Ctrl+Z`로 되돌립니다.',
+          },
+          { type: 'diagram', id: 'mini-prompt-tools' },
+          {
+            type: 'feature',
+            title: '문법 도움말과 되돌리기',
+            path: '**상위 프롬프트** 옆 **?** 아이콘 · 하단/상단 **되돌리기** 버튼(`Ctrl+Z` / `Ctrl+Y`)',
+            targets: ['prompt-syntax'],
+          },
+
+          { type: 'heading', text: '8. 조합 퀵 토글 & 연필 퀵 수정(조합 펼치기)' },
+          {
+            type: 'paragraph',
+            text: '씬 편집 창을 열지 않고도 카드 위 **퍼즐** 버튼으로 조합 조각을 바로 켜고 끄며 조합 수를 조절할 수 있습니다. **연필** 팝오버 안의 **조합 펼치기**를 누르면 특정 조각(`1-1`, `2-1` 등)만 골라 고치거나 전체 조합 에디터로 확장할 수 있습니다.',
+          },
+          { type: 'diagram', id: 'mini-quick-combo' },
+          {
+            type: 'feature',
+            title: '카드 위 빠른 편집',
+            path: '씬 카드 우상단 **연필(퀵 수정)** · 그 아래 **조합 퀵 토글**',
+            targets: ['scene-quick-edit'],
+            pageId: 'adv-combo',
+          },
+        ],
+      },
+      {
+        id: 'ref-shortcuts',
+        title: '키보드 조작과 단축키',
+        summary: '씬 목록, 이미지 그리드·검수, 토너먼트, 프롬프트 입력칸과 전역 되돌리기에서 쓰는 실제 키보드·드래그 단축키를 정리합니다.',
+        keywords: [
+          '키보드', '단축키', '키 바인딩', 'Ctrl+Z', 'Ctrl+Y', '되돌리기', '다시 실행',
+          'Space', 'Tab', 'Enter', 'Shift+드래그', 'Alt+드래그', 'Alt+→', 'H', '도움말',
+        ],
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'PC에서는 마우스 클릭 없이 키보드만으로 씬 탐색, 이미지 넘겨 보기, 즐겨찾기, 예약과 실행, 검수 삭제까지 빠르게 처리할 수 있습니다. 아래 탭을 전환하거나 키워드로 원하는 단축키를 바로 찾아보세요.',
+          },
+          { type: 'diagram', id: 'mini-shortcuts-guide' },
+          { type: 'heading', text: '1. 마우스와 함께 쓰는 조합 드래그' },
+          {
+            type: 'bullets',
+            items: [
+              '**`Shift` + 드래그**: 씬 목록에서 드래그한 영역에 포함된 씬의 다중 선택을 한 번에 해제합니다.',
+              '**`Alt` + 드래그**: 드래그 영역 안에 포함된 씬들의 예약을 한꺼번에 제거합니다.',
+              '**`Ctrl` + 클릭**: 개별 씬이나 이미지를 선택 목록에 추가하거나 뺍니다.',
+            ],
+          },
+          { type: 'heading', text: '2. 단축키 도움말과 사용자 지정' },
+          {
+            type: 'steps',
+            items: [
+              {
+                title: '작업 화면에서 바로 도움말 열기',
+                body: '씬 목록, 이미지 그리드, 토너먼트 화면에서 **`H`** 키를 누르면 현재 화면에 해당하는 단축키 도움말 창이 오른쪽에 뜹니다.',
+              },
+              {
+                title: '원하는 키 조합으로 바꾸기 (PC)',
+                body: '**환경설정 → 단축키** 탭에서 기본 단축키를 원하는 키 조합으로 변경하거나 기본값으로 되돌릴 수 있습니다.',
+                locate: { targetId: 'config-keybindings-tab', label: '환경설정 · 단축키 위치 보기', platform: 'pc' },
+              },
+            ],
+          },
+          {
+            type: 'callout',
+            tone: 'info',
+            title: '참고',
+            text: '프롬프트 입력칸에 커서가 들어가 있는 동안에는 씬 이동·예약 같은 화면 단축키가 가로채지 않고 일반 텍스트 입력이 우선 동작합니다. 입력칸을 벗어나면 화면 단축키가 다시 작동합니다.',
+          },
+          {
+            type: 'links',
+            title: '관련 안내',
+            items: [
+              { pageId: 'ref-mini-tools', label: '4.5 간편 도구 모음집 (예시 UI 체험)', note: 'R 검수·토너먼트·북마크·프롬프트 도구 체험' },
+              { pageId: 'ref-project-scene', label: '4.1 프로젝트와 씬', note: '씬 카드 조작과 보기 방식 안내' },
             ],
           },
         ],
