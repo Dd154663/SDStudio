@@ -618,6 +618,7 @@ export const App = observer(() => {
     },
     {
       label: '글로벌 프리셋',
+      guideTarget: 'global-preset-tab',
       content: <GlobalPresetTab />,
       emoji: <ActionIcon id="global-presets" />,
       banToggle: true,
@@ -629,6 +630,7 @@ export const App = observer(() => {
     },
     {
       label: '작가 라이브러리',
+      guideTarget: 'artist-library-tab',
       content: <ArtistLibraryTab />,
       emoji: <FaPalette />,
       banToggle: true,

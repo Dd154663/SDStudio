@@ -305,6 +305,7 @@ export function portableToolbarButtons(
       <ActionIcon id="find-replace" size={18} />,
       () => appState.openFindReplace(),
       lab('find-replace'),
+      'find-replace',
     ),
     'batch-insert': iconButton(
       variant,
@@ -312,6 +313,7 @@ export function portableToolbarButtons(
       <ActionIcon id="batch-insert" size={18} />,
       () => appState.openBatchInsert(),
       lab('batch-insert'),
+      'batch-insert',
     ),
     // SceneQueueControl 로컬 맵에서 이관(B군 승격, 퀵 메뉴 P2) — 홈(scene)에서는
     // 원본과 동일 렌더(배경형 아이콘+툴팁), 모달은 App.tsx 전역 오버레이가 호스트.
@@ -334,6 +336,7 @@ export function portableToolbarButtons(
         appState.projectBrowserOpen = true;
       },
       lab('project-browser'),
+      'project-browser',
     ),
     // 씬 툴바에서 프로젝트 바로 이동(씬 템플릿 개편 2026-07-18 — 매크로 기능 승격).
     // 관리 모달(SceneTemplateManager)을 연다. 아이콘 = FaFilm(씬 프레임): 같은 행의
@@ -347,6 +350,7 @@ export function portableToolbarButtons(
         appState.sceneTemplateManagerOpen = true;
       },
       lab('scene-template'),
+      'scene-template',
     ),
     // 새 창(멀티 윈도우 W6) — 데스크톱 전용(레지스트리 pcOnly 로 모바일 미노출).
     // 각 영역 표준 스타일로 적응(iconButton).

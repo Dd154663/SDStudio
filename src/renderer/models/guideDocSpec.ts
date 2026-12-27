@@ -20,6 +20,8 @@ export type GuideDiagramId =
   | 'routine-character-prompt'
   | 'routine-character-preset'
   | 'routine-reference'
+  | 'routine-quick-queue-groups'
+  | 'routine-batch-template'
   | 'adv-combo'
   | 'adv-i2i'
   | 'adv-inpaint'

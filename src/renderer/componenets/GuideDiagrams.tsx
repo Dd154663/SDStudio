@@ -11,6 +11,11 @@ import { GUIDE_SCENE_PROMPT as samplePrompt } from '../models/guideInteractive';
 import sceneSample from '../assets/guideScene.png';
 import { ActionIcon } from './ActionIcon';
 import { MINI_DEMO_COLLAPSE, MINI_DEMO_COMPONENTS, MINI_DEMO_HINTS } from './GuideMiniDemos';
+import {
+  ADVANCED_DEMO_COLLAPSE,
+  ADVANCED_DEMO_COMPONENTS,
+  ADVANCED_DEMO_HINTS,
+} from './GuideAdvancedDemos';
 import { SceneCardActions, SceneCardCaption, SceneQueueBadge, SceneQuickEdit } from './SceneCardParts';
 
 export type { GuideDiagramId };
@@ -710,12 +715,12 @@ const practices = {
 
 export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: string }) {
   const [version, setVersion] = useState(0);
-  const collapseCfg = MINI_DEMO_COLLAPSE[id];
+  const collapseCfg = MINI_DEMO_COLLAPSE[id] ?? ADVANCED_DEMO_COLLAPSE[id];
   const [open, setOpen] = useState(() => !(collapseCfg?.defaultCollapsed ?? false));
   const Practice =
     id in practices
       ? practices[id as keyof typeof practices]
-      : MINI_DEMO_COMPONENTS[id];
+      : (MINI_DEMO_COMPONENTS[id] ?? ADVANCED_DEMO_COMPONENTS[id]);
   const hints: Partial<Record<GuideDiagramId, string>> = {
     'prompt-layers': '기본 조립 · 예제 전용',
     'run-buttons-map': '가상 대기열 · Anlas 소비 없음',
@@ -726,6 +731,7 @@ export function GuideDiagram({ id, caption }: { id: GuideDiagramId; caption?: st
     'adv-ai-delegate': '예시 응답 · API 호출 없음',
     'adv-automation': '중지 범위 비교 · 실제 작업에 영향 없음',
     ...MINI_DEMO_HINTS,
+    ...ADVANCED_DEMO_HINTS,
   };
   return (
     <figure className={S.visualWrap}>

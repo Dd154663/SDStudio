@@ -26,6 +26,12 @@ export type GuideTargetId =
   | 'config-system-tab'
   | 'config-drive-tab'
   | 'config-keybindings-tab'
+  | 'find-replace'
+  | 'batch-insert'
+  | 'scene-template'
+  | 'project-browser'
+  | 'global-preset-tab'
+  | 'artist-library-tab'
   | 'scene-quick-edit'
   | 'scene-search'
   | 'scene-view-mode'
@@ -176,6 +182,49 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     hint: '화면별 키보드 단축키를 확인하고 원하는 키로 바꿀 수 있습니다.',
     fallbackTargetId: 'settings-button',
     fallbackHint: '먼저 환경설정을 여세요.',
+  },
+  'find-replace': {
+    id: 'find-replace',
+    label: '찾기 및 변환',
+    hint: '여러 씬과 프리셋에 들어 있는 태그를 한 번에 찾아 바꿉니다(단축키 Ctrl+H).',
+    requiresSession: true,
+    toolbarArea: 'scene',
+    toolbarId: 'find-replace',
+  },
+  'batch-insert': {
+    id: 'batch-insert',
+    label: '일괄 삽입',
+    hint: '선택한 씬의 앞이나 뒤에 공통 태그를 한 번에 넣습니다.',
+    requiresSession: true,
+    toolbarArea: 'scene',
+    toolbarId: 'batch-insert',
+  },
+  'scene-template': {
+    id: 'scene-template',
+    label: '씬 템플릿',
+    hint: '자주 쓰는 씬 구성을 템플릿으로 저장하거나 현재 프로젝트에 적용합니다.',
+    requiresSession: true,
+    toolbarArea: 'project',
+    toolbarId: 'scene-template',
+  },
+  'project-browser': {
+    id: 'project-browser',
+    label: '프로젝트 탐색',
+    hint: '폴더별 프로젝트 정리, 일괄 생성, 폴더 기본 템플릿을 관리합니다.',
+    toolbarArea: 'project',
+    toolbarId: 'project-browser',
+  },
+  'global-preset-tab': {
+    id: 'global-preset-tab',
+    label: '글로벌 프리셋',
+    hint: '여러 프로젝트에서 공통으로 재사용하는 화풍·캐릭터·씬 세팅 보관함입니다.',
+    requiresSession: true,
+  },
+  'artist-library-tab': {
+    id: 'artist-library-tab',
+    label: '작가 라이브러리',
+    hint: '작가 태그와 미리보기 이미지를 모아 두고 프롬프트에 바로 복사합니다.',
+    requiresSession: true,
   },
   'scene-quick-edit': {
     id: 'scene-quick-edit',
