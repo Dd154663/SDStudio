@@ -610,6 +610,7 @@ export const App = observer(() => {
     },
     {
       label: '이미지변형',
+      guideTarget: 'image-variant-tab',
       content: (isActive: boolean) => <QueueControl type="inpaint" isActive={isActive} showPannel />,
       emoji: <FaPenFancy />,
       onClick: () => {
@@ -660,6 +661,7 @@ export const App = observer(() => {
     }] : []),
     ...(agentChatTab ? [{
       label: AGENT_CHAT_WINDOW_TEXT.tabLabel,
+      guideTarget: 'agent-chat-tab',
       content: (isActive: boolean) => <AgentChatTab isActive={isActive} />,
       emoji: <FaRobot />,
       banToggle: true,

@@ -15,8 +15,11 @@ export type GuideTargetId =
   | 'scene-editor-combo'
   | 'result-variant'
   | 'result-inpaint'
+  | 'image-variant-tab'
+  | 'agent-connection'
   | 'agent-api'
   | 'agent-permission'
+  | 'agent-chat-tab'
   | 'prompt-syntax'
   | 'scene-trash'
   | 'project-trash'
@@ -105,6 +108,19 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     requiresSession: true,
     fallbackHint: '결과가 있는 씬 카드를 여세요.',
   },
+  'image-variant-tab': {
+    id: 'image-variant-tab',
+    label: '이미지변형 탭',
+    hint: 'I2I·인페인트·미러 등 변형 씬을 모아 보고 일괄 적용하는 탭입니다.',
+    requiresSession: true,
+  },
+  'agent-connection': {
+    id: 'agent-connection',
+    label: '에이전트 → MCP',
+    hint: 'PC에서 Claude 데스크톱·Claude Code·Codex 같은 외부 MCP 도구를 연결합니다.',
+    fallbackTargetId: 'settings-button',
+    fallbackHint: '먼저 환경설정을 여세요.',
+  },
   'agent-api': {
     id: 'agent-api',
     label: '에이전트 → API',
@@ -118,6 +134,12 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
     hint: '권한 모드와 자동화 설정을 확인하세요.',
     fallbackTargetId: 'settings-button',
     fallbackHint: '환경설정을 여세요.',
+  },
+  'agent-chat-tab': {
+    id: 'agent-chat-tab',
+    label: '에이전트 대화 탭',
+    hint: '앱 안에서 AI 에이전트와 직접 대화하고 이미지를 첨부해 검수합니다.',
+    requiresSession: true,
   },
   'prompt-syntax': {
     id: 'prompt-syntax',

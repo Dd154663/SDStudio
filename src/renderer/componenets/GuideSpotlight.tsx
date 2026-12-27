@@ -786,7 +786,7 @@ const ActiveGuideSpotlight = observer(() => {
         targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
         if (targetEl) {
           reachedFinal = true;
-        } else if ((effectiveTargetId === 'agent-api' || effectiveTargetId === 'agent-permission') &&
+        } else if ((effectiveTargetId === 'agent-connection' || effectiveTargetId === 'agent-api' || effectiveTargetId === 'agent-permission') &&
           findVisibleBySelector('[data-guide-target="config-login-tab"]')) {
           targetEl = findVisibleBySelector('[data-guide-target="config-agent-tab"]');
           message = '환경설정에서 에이전트 탭을 여세요.';
