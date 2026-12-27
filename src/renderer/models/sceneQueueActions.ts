@@ -23,12 +23,15 @@ import {
   Piece,
   PieceLibrary,
   Scene,
+  SDJob,
   Session,
 } from './types';
 import {
+  combinationCount,
   createSDCharacterPrompts,
   createSDPrompts,
 } from './PromptService';
+import { buildSDImageGenJob, SDImageGenDef } from './workflows/SDWorkFlow';
 import { buildArtistPromptVariants } from './promptTransforms';
 import { selectedScenesOfType } from './sceneSelection';
 import { listSceneQueueGroups } from './sceneQueueGroups';
@@ -70,6 +73,80 @@ export const createMissingPiecesForSession = (
   sessionService.markDirty(session.name);
   sessionService.reloadPieceLibraryDB(session);
 };
+
+/** 결과 이미지에서 뽑은 시드는 이번 작업에만 적용한다. 씬·그룹·공용 설정은 쓰지 않는다. */
+export async function queueSeedSamples(session: Session, selected: GenericScene[], seeds: number[]) {
+  const workflow = session.selectedWorkflow;
+  if (!selected.length || !seeds.length) return;
+  if (!workflow || !selected.every((scene): scene is Scene => scene.type === 'scene')) {
+    appState.pushMessage('이미지생성 씬과 사전 세팅을 선택하세요.');
+    return;
+  }
+  const targets = selected.map((scene) => ({ scene, count: combinationCount(scene) }));
+  const comboTotal = targets.reduce((sum, t) => sum + t.count, 0);
+  const total = comboTotal * seeds.length;
+  if (!total) {
+    appState.pushMessage('예약할 조합이 없습니다. 각 열에 한 칸 이상 켜 주세요.');
+    return;
+  }
+  if (!Number.isSafeInteger(total)) {
+    appState.pushMessage('조합이 너무 많습니다. 대상 씬이나 조합 수를 줄여 주세요.');
+    return;
+  }
+  const skipped = targets.filter(t => !t.count).length;
+  const approved = await appState.confirmAsync(
+    `${selected.length}개 씬의 활성 조합 ${comboTotal}종 × 시드 ${seeds.length}개로 총 ${total}장을 예약할까요?` +
+    (skipped ? `\n활성 조합이 없는 씬 ${skipped}개는 건너뜁니다.` : '') +
+    '\n이번 예약은 씬·그룹 시드 대신 이미지에서 뽑은 시드를 쓰며, 부스트 A로 장수를 늘리지 않습니다.',
+    '예약',
+  );
+  if (!approved) return;
+
+  let submitted = 0;
+  try {
+    const generationSnapshot = await taskQueueService.captureGenerationSnapshot();
+    const [, preset, shared, def] = session.getCommonSetup(workflow);
+    if (!preset || !shared || def?.handler !== SDImageGenDef.handler) {
+      throw new Error('이미지생성 사전 세팅을 확인하세요.');
+    }
+    // 확인 뒤 조합이 달라지거나 프롬프트 변환이 실패하면 일부만 예약되지 않도록 먼저 준비한다.
+    const prepared: { scene: Scene; job: SDJob }[] = [];
+    const checkSelection = () => {
+      if (appState.curSession !== session || session.selectedWorkflow !== workflow ||
+          targets.some(({ scene, count }) => session.scenes.get(scene.name) !== scene ||
+            combinationCount(scene) !== count)) {
+        throw new Error('프로젝트나 씬 구성이 바뀌었습니다. 다시 선택하세요.');
+      }
+    };
+    checkSelection();
+    for (const { scene, count } of targets) {
+      if (!count) continue;
+      const prompts = await def.createPrompt!(session, scene, preset, shared);
+      const characters = await def.createCharacterPrompts!(session, scene, preset, shared);
+      if (prompts.length !== count || (characters.length && characters.length !== count)) {
+        throw new Error('조합 수가 달라졌습니다. 다시 선택하세요.');
+      }
+      prompts.forEach((prompt, index) => {
+        prepared.push({ scene, job: buildSDImageGenJob(scene, prompt, characters[index] ?? [], preset, shared) });
+      });
+    }
+    checkSelection();
+    for (const { scene, job } of prepared) {
+      const outputPath = imageService.getOutputDir(session, scene);
+      for (const seed of seeds) {
+        await taskQueueService.addTask({
+          session, scene, job: { ...job, seed }, outputPath, generationSnapshot, seedSample: true,
+        }, 1);
+        submitted++;
+      }
+    }
+    appState.pushMessage(taskQueueService.isGenerationHost
+      ? `샘플 ${submitted}장을 예약했습니다.`
+      : `생성 창에 샘플 ${submitted}장 예약을 요청했습니다.`);
+  } catch (e: any) {
+    appState.pushMessage(`샘플 뽑기 중단 (${submitted}/${total}장 요청). ${e.message}`);
+  }
+}
 
 export const queueScene = async (
   session: Session,

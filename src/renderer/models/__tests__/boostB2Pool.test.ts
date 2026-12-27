@@ -256,6 +256,8 @@ describe('A(replicate) — 예약 배수(D3)', () => {
     planner.getParticipants.mockResolvedValueOnce({ participants: [] } as any);
     await service.addTask(makeParam('d'), 4);
     expect([...service.queue][3]!.total).toBe(4);
+    await service.addTask({ ...makeParam('sample'), seedSample: true }, 1);
+    expect([...service.queue][4]!.total).toBe(1);
     cleanup(service);
   });
 

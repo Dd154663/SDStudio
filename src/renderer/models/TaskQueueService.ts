@@ -155,6 +155,8 @@ export interface TaskParam {
   // 예약 순간의 전역 생성 설정. 구 작업·구 위임 payload에는 없을 수 있으며,
   // 그 경우 실행 시 기존 config 해석 경로로 폴백한다.
   generationSnapshot?: GenerationSettingsSnapshot;
+  // 샘플 뽑기는 선택한 시드와 조합마다 정확히 한 장만 예약한다.
+  seedSample?: boolean;
   // 생성 위임(W6 P3): 이 태스크가 보조 창에서 위임되어 호스트 창에서 실행 중이면
   // 채워진다. 존재하면 호스트는 로컬 onComplete/onAddImage 를 하지 않고(=자기 세션을
   // 건드리지 않음) 완료를 원 창에 브리지한다. 로컬 예약(단일 창 포함)은 항상 undefined.
@@ -204,6 +206,7 @@ export interface DelegatedTaskPayload {
   nodelay: boolean;
   hasOnComplete: boolean;
   generationSnapshot?: GenerationSettingsSnapshot;
+  seedSample?: boolean;
   originWindowId?: number; // main 이 주입
 }
 
@@ -939,7 +942,7 @@ export class TaskQueueService extends EventTarget {
    */
   private async boostSharesFor(params: TaskParam, numExec: number): Promise<number> {
     const planner = this.boostPlanner;
-    if (!planner) return 1;
+    if (!planner || params.seedSample) return 1;
     try {
       const settings = await planner.getSettings();
       if (settings.mode !== 'replicate') return 1;
@@ -2754,6 +2757,7 @@ export class TaskQueueService extends EventTarget {
       nodelay: !!params.nodelay,
       hasOnComplete: !!params.onComplete,
       generationSnapshot: params.generationSnapshot,
+      ...(params.seedSample ? { seedSample: true } : {}),
     };
     backend.delegateTask(payload).catch((e) => {
       console.error('생성 위임 실패:', e);
@@ -2804,6 +2808,7 @@ export class TaskQueueService extends EventTarget {
         outputPath: payload.outputPath,
         nodelay: payload.nodelay,
         generationSnapshot: payload.generationSnapshot,
+        ...(payload.seedSample ? { seedSample: true } : {}),
         delegation: {
           originWindowId: payload.originWindowId!,
           taskId: payload.taskId,

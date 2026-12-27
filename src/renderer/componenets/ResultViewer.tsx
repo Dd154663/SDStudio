@@ -63,6 +63,7 @@ import {
 } from '../models/imageDetailInfo';
 import { detailWideColumns, IMAGE_DETAIL_INFO_TEXT } from '../models/imageDetailInfoOpen';
 import { imageExtFromBase64 } from '../models/imageFormats';
+import { isValidNaiSeed } from '../models/sceneSeedGroups';
 import memoizeOne from 'memoize-one';
 import {
   FaPaste,
@@ -3129,7 +3130,7 @@ const ResultViewer = forwardRef<ResultVieweRef, ResultViewerProps>(
           if (!image) continue;
           const base64 = dataUriToBase64(image);
           const job = await extractPromptDataFromBase64(base64);
-          if (job?.seed) seeds.push(job.seed);
+          if (job && isValidNaiSeed(job.seed)) seeds.push(job.seed);
         } catch (e) {
           // 시드 추출 실패 시 스킵
         }

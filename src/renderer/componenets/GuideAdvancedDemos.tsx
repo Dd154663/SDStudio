@@ -72,7 +72,7 @@ function RoutineQuickQueueGroupsDemo() {
 
   // 샘플 뽑기 상태
   const [seedCount, setSeedCount] = useState(3);
-  const [sceneCount, setSceneCount] = useState(2);
+  const [comboTotal, setComboTotal] = useState(2);
   const [sampleRan, setSampleRan] = useState(false);
 
   return (
@@ -241,22 +241,22 @@ function RoutineQuickQueueGroupsDemo() {
         <div className="rounded-xl border line-color bg-[var(--c-surface)] p-3.5 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <div className="text-xs gray-label">선택한 씬 수</div>
+              <div className="text-xs gray-label">대상 씬의 활성 조합 합계</div>
               <div className="seg-group flex">
-                {[1, 2, 3].map((n) => (
+                {[1, 2, 6].map((n) => (
                   <button
                     key={n}
                     type="button"
-                    className={`seg-item flex-1 text-xs py-1${sceneCount === n ? ' seg-on' : ''}`}
-                    onClick={() => { setSceneCount(n); setSampleRan(false); }}
+                    className={`seg-item flex-1 text-xs py-1${comboTotal === n ? ' seg-on' : ''}`}
+                    onClick={() => { setComboTotal(n); setSampleRan(false); }}
                   >
-                    {n}개 씬
+                    {n}종
                   </button>
                 ))}
               </div>
             </div>
             <div className="space-y-1">
-              <div className="text-xs gray-label">테스트할 시드 수</div>
+              <div className="text-xs gray-label">이미지에서 추출한 시드 수</div>
               <div className="seg-group flex">
                 {[2, 3, 5].map((n) => (
                   <button
@@ -275,11 +275,11 @@ function RoutineQuickQueueGroupsDemo() {
           <div className="rounded-lg border line-color bg-[var(--c-surface-2)] p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
               <div className="font-bold text-default">
-                {sceneCount}개 씬 × {seedCount}개 시드 = 총 <span className="text-link tabular-nums">{sceneCount * seedCount}장</span> 예약
+                활성 조합 {comboTotal}종 × 시드 {seedCount}개 = 총 <span className="text-link tabular-nums">{comboTotal * seedCount}장</span> 예약
               </div>
               <div className="text-sub">
                 {sampleRan
-                  ? `선택한 ${sceneCount}개 씬에 동일한 ${seedCount}개 시드를 짝지어 대기열에 등록했습니다(예제).`
+                  ? `조합마다 시드 ${seedCount}개를 한 번씩 적용했습니다(예제).`
                   : '같은 시드 묶음으로 여러 씬의 구도·표정 일관성을 비교할 때 사용합니다.'}
               </div>
             </div>
