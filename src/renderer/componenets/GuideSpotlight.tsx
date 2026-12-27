@@ -5,7 +5,7 @@
 // - 안내·취소 바 배치: PC 기본은 상단 바 중앙(titlebar-no-drag 필수), 컴팩트(sessionSelectTop)·모바일·상단 대상 강조 시 하단 중앙.
 // - Esc 처리: 위치 보기 진행 중에만 backStackService 등록, 따라하기와 완료 배너는 열린 모달 닫기를 방해하지 않도록 백스택 비점유.
 import { observer } from 'mobx-react-lite';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   FaArrowDown,
   FaArrowLeft,
@@ -36,6 +36,8 @@ import {
   ImportWalkthroughGuardResult,
   ImportWalkthroughStepId,
   OffscreenDirection,
+  pickGuideScene,
+  recentGuideScene,
   resolveGuideTargetPlan,
   resolveImportWalkthroughSubTarget,
   resolveWalkthroughSubTarget,
@@ -56,6 +58,7 @@ interface HighlightBox {
   top: number;
   width: number;
   height: number;
+  barHeight: number;
 }
 
 interface OffscreenIndicator {
@@ -194,6 +197,7 @@ const ActiveGuideSpotlight = observer(() => {
   const [copiedExample, setCopiedExample] = useState<boolean>(false);
   const [sampleBusy, setSampleBusy] = useState<'import' | 'download' | null>(null);
   const activeTargetElRef = useRef<HTMLElement | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const scrolledForElRef = useRef<HTMLElement | null>(null);
   const autoAdvanceTimerRef = useRef<number | null>(null);
   /** 현재 단계에서 하위 모달·편집 창이 한 번 이상 열렸는지 기억(닫힐 때 자동 진행 판정용) */
@@ -566,6 +570,33 @@ const ActiveGuideSpotlight = observer(() => {
   }, [mode, walkthroughSubTarget]);
 
   const effectiveTargetId = mode === 'locate' ? locateTargetId : walkthroughSubTarget;
+  const scope = effectiveTargetId && GUIDE_TARGETS[effectiveTargetId].generationScope;
+  const needsGenerationTab = !!scope && hasSession && appState.curMainTab !== 'scene';
+  const locateCard = mode === 'locate' && (scope === 'card' || scope === 'result');
+  const [chosenScene, setChosenScene] = useState<GenericScene>();
+  const preferResults = locateCard && (scope === 'result' || locateTargetId === 'scene-card-body');
+  useEffect(() => {
+    if (!preferResults) return;
+    const refresh = () => setQueueTick((n) => n + 1);
+    gameService.addEventListener('updated', refresh);
+    return () => gameService.removeEventListener('updated', refresh);
+  }, [preferResults]);
+  const withResults = preferResults && curSession
+    ? scenes.filter((scene) => gameService.getOutputs(curSession, scene).length > 0)
+    : [];
+  const candidates = scope === 'result' || withResults.length ? withResults : scenes;
+  const locatedScene = locateCard && curSession ? pickGuideScene(
+    candidates,
+    appState.selectedScenesType === 'scene' ? appState.selectedScenes : undefined,
+    recentGuideScene.get(curSession),
+    chosenScene,
+  ) : undefined;
+  const locatedName = locatedScene?.name ?? null;
+  const showScenePicker = locateCard && !locateCompleted && !needsGenerationTab &&
+    candidates.length > 1 && !appState.floatViewCount;
+  useLayoutEffect(() => {
+    if (mode === 'locate') guideInteractiveState.setLocateScene(locatedName);
+  }, [mode, locatedName]);
 
   // ── DOM 측정 및 폴백 해석 (S2·S3 공용) ──
   const practiceName = practiceScene?.name;
@@ -623,7 +654,10 @@ const ActiveGuideSpotlight = observer(() => {
       const viewControl = viewMode ? findVisibleBySelector('[data-guide-target="scene-view-mode"]') : null;
       const viewMore = viewMode && !viewControl
         ? findVisibleBySelector('[data-v2-main-row="main"] [data-v2-slot="more"]') : null;
-      if (viewControl) {
+      if (needsGenerationTab) {
+        targetEl = findVisibleBySelector('[data-guide-target="image-generation-tab"]');
+        message = '먼저 이미지생성 탭을 여세요.';
+      } else if (viewControl) {
         targetEl = viewControl;
         reachedFinal = true;
       } else if (plan.kind === 'hidden') {
@@ -673,10 +707,13 @@ const ActiveGuideSpotlight = observer(() => {
             ? '썸네일을 눌러 이미지를 크게 여세요.'
             : '표시할 이미지가 없습니다. 다른 탭이나 결과가 있는 씬을 열어 주세요.';
         }
-      } else if (resultAction && sceneSelectionMode) {
+      } else if ((resultAction || effectiveTargetId === 'scene-card-body') && sceneSelectionMode) {
         message = '씬 선택 모드를 끄고 결과가 있는 씬을 열어 주세요.';
+      } else if (locateCard && !locatedName) {
+        message = candidates.length ? '안내받을 씬을 선택하세요.'
+          : resultAction ? '이 프로젝트에 생성 결과가 있는 씬이 없습니다.' : '먼저 씬을 추가하세요.';
       } else if (resultAction) {
-        targetEl = findVisibleBySelector('[data-guide-has-results]');
+        targetEl = findVisibleBySelector('[data-guide-target="scene-card-body"][data-guide-has-results]');
         message = targetEl ? (meta.fallbackHint ?? meta.hint) : '현재 목록에서 생성 결과가 있는 씬을 찾을 수 없습니다.';
       } else {
         targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
@@ -746,13 +783,15 @@ const ActiveGuideSpotlight = observer(() => {
       setOffscreen(null);
       const pad = 4;
       setBox({
+        barHeight: barRef.current?.offsetHeight ?? 0,
         left: Math.max(2, r.left - pad),
         top: Math.max(2, r.top - pad),
         width: Math.min(window.innerWidth - 4, r.width + pad * 2),
         height: Math.min(window.innerHeight - 4, r.height + pad * 2),
       });
     },
-    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar, companionSlots, practiceName, sceneSelectionMode],
+    [mode, locateCompleted, walkthroughFinished, effectiveTargetId, hasSession, uiToolbar, companionSlots, practiceName, sceneSelectionMode,
+      needsGenerationTab, locateCard, locatedName, candidates.length],
   );
 
   useEffect(() => {
@@ -793,12 +832,13 @@ const ActiveGuideSpotlight = observer(() => {
   const showVisualHighlight =
     !!effectiveTargetId && !!box && (mode === 'locate' ? !locateCompleted : !walkthroughFinished);
   const isWalkthroughCard = mode === 'walkthrough' && !walkthroughFinished;
+  const barSpace = (box?.barHeight ?? 0) + 16;
   const targetNearTop =
-    showVisualHighlight && !!box && box.top < (isWalkthroughCard ? 124 : 72);
+    showVisualHighlight && !!box && box.top < Math.max(barSpace, isWalkthroughCard ? 124 : 72);
   const targetNearBottom =
     showVisualHighlight &&
     !!box &&
-    box.top + box.height > window.innerHeight - (isWalkthroughCard ? 148 : 108);
+    box.top + box.height > window.innerHeight - Math.max(barSpace, isWalkthroughCard ? 148 : 108);
   const preferBottom = isMobile || resolvedLayout.sessionSelectTop || targetNearTop;
   const placeAtBottom = preferBottom && !targetNearBottom;
 
@@ -825,6 +865,7 @@ const ActiveGuideSpotlight = observer(() => {
 
   // ── 따라하기 단계별 안내 문구 및 진행 버튼 핸들러 ──
   const getWalkthroughMessage = (): string => {
+    if (needsGenerationTab) return '먼저 이미지생성 탭을 여세요.';
     if (guard.kind !== 'ok') return guard.message;
     if (walkthroughSubTarget === 'scene-card-body' && statusMessage) return statusMessage;
     switch (currentStep.id) {
@@ -1128,6 +1169,7 @@ const ActiveGuideSpotlight = observer(() => {
         role="status"
         aria-live="polite"
         data-guide-overlay-bar=""
+        ref={barRef}
         data-guide-mode={mode}
         data-guide-bar-pos={placeAtBottom ? 'bottom' : 'top'}
         data-guide-completed={isGreenBar ? '' : undefined}
@@ -1136,7 +1178,8 @@ const ActiveGuideSpotlight = observer(() => {
           'rounded-2xl border-2 bg-[var(--c-surface-2)] text-default shadow-2xl ' +
           (isWalkthroughCard
             ? 'w-[min(94vw,44rem)] px-4 py-2.5 flex flex-col gap-2 '
-            : 'max-w-[min(94vw,46rem)] px-4 py-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5 ') +
+            : 'max-w-[min(94vw,46rem)] px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 ' +
+              (showScenePicker ? 'w-full ' : 'sm:flex-nowrap ')) +
           (isGreenBar
             ? 'border-[var(--c-green-bg)]'
             : isWarnBar
@@ -1162,7 +1205,19 @@ const ActiveGuideSpotlight = observer(() => {
                   <FaCrosshairs size={14} aria-hidden="true" />
                   <span>{activeLabel}</span>
                 </span>
-                <span className="text-[13.5px] font-medium text-default break-keep leading-snug min-w-0 flex-1">
+                {showScenePicker && (
+                  <select
+                    aria-label="안내받을 씬"
+                    className="app-select text-sm min-w-0 max-w-full w-36 shrink-0"
+                    value={locatedName ?? ''}
+                    onChange={(e) => setChosenScene(candidates.find((s) => s.name === e.target.value))}
+                  >
+                    <option value="" disabled>씬 선택</option>
+                    {candidates.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+                  </select>
+                )}
+                <span className="text-[13.5px] font-medium text-default break-keep leading-snug min-w-0 flex-1"
+                  style={showScenePicker ? { flexBasis: '13rem', overflowWrap: 'anywhere' } : undefined}>
                   {statusMessage}
                 </span>
               </>

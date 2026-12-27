@@ -3,6 +3,7 @@
 // 순수 모듈(AppService·백엔드 미의존) — 단위 테스트가 그대로 호출한다.
 import { makeAutoObservable } from 'mobx';
 import type { UiToolbarConfig } from '../../main/config';
+import type { GenericScene, Session } from './types';
 import { numberedName } from './nameInput';
 import {
   projectToolbarRegistry,
@@ -66,11 +67,14 @@ export interface GuideTargetMeta {
   fallbackHint?: string;
   /** PC 호버 전용 씬 카드 버튼 줄을 강조 중 강제 노출해야 하는 대상 */
   revealSceneCardActions?: boolean;
+  /** 이미지생성 탭이 필요하고, 개별 씬 또는 결과가 필요한지 구분한다. */
+  generationScope?: 'tab' | 'card' | 'result';
 }
 
 export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   'scene-editor-combo': {
     id: 'scene-editor-combo',
+    generationScope: 'card',
     label: '조합 에디터',
     hint: '배경과 표정을 서로 다른 열에 넣으세요.',
     requiresSession: true,
@@ -80,6 +84,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'result-variant': {
     id: 'result-variant',
+    generationScope: 'result',
     label: '이미지 변형',
     hint: '이미지 변형 씬 생성을 누른 뒤 원하는 변형 방법을 선택하세요.',
     requiresSession: true,
@@ -87,6 +92,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'result-inpaint': {
     id: 'result-inpaint',
+    generationScope: 'result',
     label: '인페인팅 씬 생성',
     hint: '수정할 영역을 마스크로 지정할 수 있습니다.',
     requiresSession: true,
@@ -165,6 +171,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'scene-quick-edit': {
     id: 'scene-quick-edit',
+    generationScope: 'card',
     label: '퀵 수정',
     hint: '씬의 중간 프롬프트를 빠르게 수정합니다.',
     requiresSession: true,
@@ -201,6 +208,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'batch-queue': {
     id: 'batch-queue',
+    generationScope: 'tab',
     label: '씬 일괄 예약',
     hint: '선택된 씬이 없으면 전체 씬을 예약합니다.',
     requiresSession: true,
@@ -285,6 +293,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'add-scene': {
     id: 'add-scene',
+    generationScope: 'tab',
     label: '씬 추가 / 새 씬',
     hint: '새 씬을 추가해 장면별 프롬프트를 따로 관리하세요.',
     requiresSession: true,
@@ -293,12 +302,14 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'scene-card-body': {
     id: 'scene-card-body',
+    generationScope: 'card',
     label: '씬 카드 본문',
     hint: '누르면 이 씬의 생성 결과 목록이 열립니다.',
     requiresSession: true,
   },
   'scene-card-edit': {
     id: 'scene-card-edit',
+    generationScope: 'card',
     label: '씬 편집',
     hint: '중간 프롬프트와 조합 에디터를 여는 버튼입니다.',
     requiresSession: true,
@@ -306,6 +317,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'scene-card-queue-add': {
     id: 'scene-card-queue-add',
+    generationScope: 'card',
     label: '예약 추가',
     hint: '생성 개수만큼 이 씬을 대기열에 등록합니다.',
     requiresSession: true,
@@ -313,6 +325,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'scene-editor-middle-prompt': {
     id: 'scene-editor-middle-prompt',
+    generationScope: 'card',
     label: '중간 프롬프트',
     hint: '현재 씬에만 적용할 표정·동작 태그를 적으세요.',
     requiresSession: true,
@@ -322,6 +335,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'scene-editor-preview': {
     id: 'scene-editor-preview',
+    generationScope: 'card',
     label: '최종 프롬프트 미리보기',
     hint: '조각이 펼쳐진 실제 프롬프트와 조합 수를 확인하세요.',
     requiresSession: true,
@@ -343,6 +357,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   },
   'result-download-button': {
     id: 'result-download-button',
+    generationScope: 'result',
     label: '다운로드',
     hint: '크게 보고 있는 이미지를 파일로 저장합니다.',
     requiresSession: true,
@@ -885,15 +900,19 @@ class GuideInteractiveState {
     return !!id && !!GUIDE_TARGETS[id]?.revealSceneCardActions;
   }
 
-  /** SceneCell이 data-guide-target / data-guide-reveal 대상인지 판정한다(연습 씬 우선, 없으면 첫 카드). */
-  shouldTargetScene(sceneName: string, isFirstCard: boolean): boolean {
-    if (this.mode === 'walkthrough' && this.practiceSceneName) {
-      return sceneName === this.practiceSceneName;
-    }
-    return isFirstCard;
+  locateSceneName: string | null = null;
+
+  setLocateScene(name: string | null) {
+    this.locateSceneName = name;
+  }
+
+  shouldTargetScene(scene: GenericScene): boolean {
+    if (scene.type !== 'scene' || this.mode === 'idle') return false;
+    return scene.name === (this.mode === 'walkthrough' ? this.practiceSceneName : this.locateSceneName);
   }
 
   startLocate(targetId: GuideTargetId, snapshot?: GuideReturnSnapshot) {
+    this.locateSceneName = null;
     this.mode = 'locate';
     this.targetId = targetId;
     this.completed = false;
@@ -1021,3 +1040,20 @@ class GuideInteractiveState {
 }
 
 export const guideInteractiveState = new GuideInteractiveState();
+
+// 저장하지 않는 작업 문맥. 같은 이름으로 다시 만든 씬이나 다른 프로젝트로 넘기지 않는다.
+export const recentGuideScene = new WeakMap<Session, GenericScene>();
+
+export function pickGuideScene(
+  candidates: GenericScene[],
+  selected: Set<string> | undefined,
+  recent: GenericScene | undefined,
+  chosen: GenericScene | undefined,
+): GenericScene | undefined {
+  if (chosen && candidates.includes(chosen)) return chosen;
+  if (candidates.length === 1) return candidates[0];
+  if (selected?.size) {
+    return selected.size === 1 ? candidates.find((s) => selected.has(s.name)) : undefined;
+  }
+  return recent && candidates.includes(recent) ? recent : undefined;
+}

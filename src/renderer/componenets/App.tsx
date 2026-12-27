@@ -601,6 +601,7 @@ export const App = observer(() => {
   const tabs = [
     {
       label: '이미지생성',
+      guideTarget: 'image-generation-tab',
       content: (isActive: boolean) => <QueueControl type="scene" isActive={isActive} showPannel />,
       emoji: <FaImages />,
       onClick: () => {

@@ -33,7 +33,7 @@ import { observer } from 'mobx-react-lite';
 import { reaction, runInAction } from 'mobx';
 import { FloatView } from './FloatView';
 import { SceneModeHeaderPortal } from './SceneModeHeader';
-import { guideInteractiveState } from '../models/guideInteractive';
+import { guideInteractiveState, recentGuideScene } from '../models/guideInteractive';
 import {
   planCloseEditor,
   planShowImages,
@@ -547,7 +547,7 @@ interface SceneCellProps {
   // anchor = 씬 카드 사각형 (모달을 카드 위에 띄우는 인라인 느낌용)
   onQuickPrompt?: (scene: GenericScene, anchor?: DOMRect) => void;
   onReview?: (scene: GenericScene) => void;
-  guideFirstCard?: boolean;
+  guideMainCard?: boolean;
 }
 
 export const SceneCell = observer(
@@ -569,7 +569,7 @@ export const SceneCell = observer(
     isFocused,
     onQuickPrompt,
     onReview,
-    guideFirstCard,
+    guideMainCard,
   }: SceneCellProps) => {
     const { show, hideAll } = useContextMenu({
       id: ContextMenuType.Scene,
@@ -932,16 +932,16 @@ export const SceneCell = observer(
     };
 
     // 공통 버튼 렌더
-    const isGuideTargetCard = guideInteractiveState.shouldTargetScene(
-      scene.name,
-      !!guideFirstCard,
-    );
+    const isGuideTargetCard = guideMainCard && isActive && guideInteractiveState.shouldTargetScene(scene);
     const renderButtons = (overlay: boolean) => (
       <SceneCardActions
         overlay={overlay}
         guideTarget={isGuideTargetCard}
         bookmarked={isBookmarked}
-        onAdd={() => addToQueue(scene)}
+        onAdd={() => {
+          if (curSession && scene.type === 'scene') recentGuideScene.set(curSession, scene);
+          addToQueue(scene);
+        }}
         onRemove={() => removeFromQueue(scene)}
         onEdit={() => setEditingScene?.(scene)}
         onBookmark={() => onToggleBookmark?.()}
@@ -1340,6 +1340,12 @@ const QueueControl = observer(
     >(undefined);
     // 퀵 수정 팝오버는 FloatView 밖에 있으며 입력은 즉시 반영된다.
     const guiding = guideInteractiveState.mode !== 'idle';
+    useEffect(() => {
+      const current = editingScene ?? quickPromptScene?.scene ?? displayScene;
+      if (current?.type === 'scene' && isActive && showPannel && !filterFunc) {
+        recentGuideScene.set(curSession, current);
+      }
+    }, [curSession, editingScene, quickPromptScene, displayScene, isActive, showPannel, filterFunc]);
     useEffect(() => {
       if (guiding) setQuickPromptScene(undefined);
     }, [guiding]);
@@ -2116,6 +2122,8 @@ const QueueControl = observer(
               curSession.addScene(scene);
               created.push(scene);
             }
+            if (created.length === 1) recentGuideScene.set(curSession, created[0]);
+            else recentGuideScene.delete(curSession);
           } else {
             const menu = await appState.pushDialogAsync({
               type: 'select',
@@ -3687,7 +3695,7 @@ const QueueControl = observer(
                       void toggleSceneBookmarkRecorded(curSession, scene)}
                     disableHover={!!(editingScene || displayScene)}
                     isFocused={focusedSceneIndex === sceneIdx}
-                    guideFirstCard={sceneIdx === 0}
+                    guideMainCard={!!showPannel && !filterFunc}
                   />
                 ))}
                 {/* 그리드 끝의 점선 「새 씬」 카드(2026-09-21, PC·모바일 공통) — 툴바 [씬 추가]와 같은 addScene.
