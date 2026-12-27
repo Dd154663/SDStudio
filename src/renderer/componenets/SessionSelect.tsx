@@ -788,6 +788,7 @@ const SessionSelect = observer(({ variant = 'bar', side = 'left', mobileLead }: 
             type="button"
             aria-label={shelfOpen ? '프로젝트 도구 접기' : '프로젝트 도구 펼치기'}
             aria-expanded={shelfOpen}
+            data-guide-project-shelf=""
             className={`titlebar-no-drag icon-button touch-hit relative flex-none ${shelfOpen ? 'back-sky' : ''}`}
             onClick={() => setShelfOpen(!shelfOpen)}
           >

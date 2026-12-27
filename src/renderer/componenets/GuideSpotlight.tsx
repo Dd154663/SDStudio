@@ -31,6 +31,7 @@ import {
   evaluateWalkthroughGuard,
   GUIDE_TARGETS,
   GuideClipBounds,
+  GuideFallbackContext,
   guideInteractiveState,
   GuideTargetId,
   ImportWalkthroughGuardResult,
@@ -128,6 +129,82 @@ function findVisibleBySelector(selector: string, root: ParentNode = document): H
     const style = window.getComputedStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
     return el;
+  }
+  return null;
+}
+
+const promptTargets = new Set<GuideTargetId>([
+  'preset-select', 'new-preset', 'preset-upper-prompt', 'prompt-syntax',
+  'character-prompt', 'character-reference', 'vibe-editor',
+]);
+
+// 실제 배치에서 먼저 눌러야 하는 버튼만 반환한다. 중간 버튼으로 위치 확인을 완료하지 않는다.
+function guideEntry(
+  id: GuideTargetId, ctx: GuideFallbackContext, needsGenerationTab: boolean,
+  selecting: boolean, hasCardTarget: boolean,
+) {
+  const find = findVisibleBySelector;
+  const entry = (el: HTMLElement | null, message: string) => ({ el, message });
+  const meta = GUIDE_TARGETS[id];
+  const direct = find(`[data-guide-target="${id}"]`);
+  const sheet = find('[data-v2-sheet]');
+  const handle = sheet && find('[data-guide-prompt-handle]', sheet);
+  const toggle = find('[data-guide-open-prompt]');
+  const companion = meta.toolbarId && Object.values(ctx.companionSlots ?? {})
+    .some((ids) => ids.includes(meta.toolbarId!));
+  const prompt = promptTargets.has(id) || companion;
+  if (sheet && sheet.dataset.v2Sheet !== 'peek' && !prompt && !sheet.contains(direct)) {
+    return entry(handle, '프롬프트 시트를 아래로 내려 닫으세요.');
+  }
+  if (!prompt && toggle?.dataset.guideOpenPrompt === 'opened') {
+    return entry(find('[data-guide-back]'), '프롬프트 창을 닫으세요.');
+  }
+  const generationTab = () => entry(find('[data-guide-target="image-generation-tab"]'), '먼저 이미지생성 탭을 여세요.');
+  if (needsGenerationTab) return generationTab();
+  if (prompt && ctx.hasSession && !direct) {
+    if (sheet?.dataset.v2Sheet === 'peek') return entry(handle, '하단 프롬프트 시트를 펼치세요.');
+    if (sheet?.dataset.v2Sheet === 'half') return entry(handle, '손잡이를 한 번 더 눌러 시트를 끝까지 펼치세요.');
+    if (toggle?.dataset.guideOpenPrompt === 'panel') return entry(toggle, '화살표를 눌러 프롬프트 패널을 펼치세요.');
+    if (toggle?.dataset.guideOpenPrompt === 'classic') return entry(toggle, '프롬프트 열기를 누르세요.');
+    if (ctx.isMobile && !sheet && !toggle) return generationTab();
+  }
+  const view = find('[data-guide-scene-view]');
+  const moreFor = (tool: string) => {
+    const container = find(`[data-guide-more-tools~="${tool}"]`);
+    return container?.matches('button') ? container :
+      container && find('[data-v2-main-row="main"] [data-v2-slot="more"]', container);
+  };
+  const exitSelection = () => {
+    const done = find('[data-v2-main-row="select"] [data-v2-slot="select-end"]');
+    const toggleSelection = find('[data-toolbar-toggle="multi-select"]');
+    return entry(done ?? toggleSelection ?? moreFor('multi-select'), done
+      ? '완료를 눌러 다중 선택을 해제하세요.'
+      : toggleSelection ? '선택 버튼을 눌러 다중 선택을 해제하세요.' : '다중 선택을 해제하거나 뒤로 가세요.');
+  };
+  const card = meta.generationScope === 'card' || meta.generationScope === 'result';
+  if (view && view.dataset.guideSceneView !== 'cards' && (card || (id === 'add-scene' && !direct))) {
+    const control = find('[data-guide-target="scene-view-mode"]');
+    if (control) return entry(control, '보기 방식에서 씬 카드를 선택하세요.');
+    const more = moreFor('scene-view-mode');
+    if (more) return entry(more, '더보기를 열고 보기 방식에서 씬 카드를 선택하세요.');
+    const plan = resolveGuideTargetPlan('scene-view-mode', ctx);
+    return entry(null, plan.kind === 'hidden' ? plan.message : '보기 방식을 씬 카드로 바꾸세요.');
+  }
+  if (selecting && (id === 'scene-card-body' || meta.generationScope === 'result' ||
+      (id === 'add-scene' && !direct))) return exitSelection();
+  if ((card && hasCardTarget && !find('[data-guide-target="scene-card-body"]')) ||
+      (id === 'add-scene' && !direct)) {
+    const clear = find('[data-guide-clear-search]');
+    if (clear) return entry(clear, '검색어를 지워 씬 목록을 다시 표시하세요.');
+  }
+  if (direct || !meta.toolbarId) return null;
+  const more = moreFor(meta.toolbarId);
+  if (more) return entry(more, `더보기를 열고 ${meta.label} 버튼을 찾으세요.`);
+  if (selecting && find(`[data-v2-bottom][data-guide-more-tools~="${meta.toolbarId}"]`)) return exitSelection();
+  if (meta.toolbarArea === 'scene' && !view && ctx.hasSession) return generationTab();
+  const shelf = find('[data-guide-project-shelf][aria-expanded="false"]');
+  if (shelf && meta.toolbarArea === 'project' && resolveGuideTargetPlan(id, ctx).kind !== 'hidden') {
+    return entry(shelf, '상단의 프로젝트 도구를 펼치세요.');
   }
   return null;
 }
@@ -542,7 +619,7 @@ const ActiveGuideSpotlight = observer(() => {
   const walkthroughSubTarget: GuideTargetId | null =
     mode === 'walkthrough' && !walkthroughFinished
       ? guard.kind !== 'ok' && guard.kind !== 'no-scenes'
-        ? null
+        ? guard.kind === 'selection-mode' ? 'scene-card-body' : null
         : isImportTrack
           ? resolveImportWalkthroughSubTarget(currentStep.id as ImportWalkthroughStepId, {
               presetCount,
@@ -597,12 +674,16 @@ const ActiveGuideSpotlight = observer(() => {
   useLayoutEffect(() => {
     if (mode === 'locate') guideInteractiveState.setLocateScene(locatedName);
   }, [mode, locatedName]);
+  // 선택 모드를 끝내면 앱이 선택 목록을 비운다. 방금 안내하던 대상은 유지한다.
+  useEffect(() => {
+    if (sceneSelectionMode && locatedScene && !chosenScene) setChosenScene(locatedScene);
+  }, [sceneSelectionMode, locatedScene, chosenScene]);
 
   // ── DOM 측정 및 폴백 해석 (S2·S3 공용) ──
   const practiceName = practiceScene?.name;
   const measure = useCallback(
     (allowScroll: boolean) => {
-      if (mode === 'idle') {
+      if (mode === 'idle' || appState.dialogs.length > 0) {
         activeTargetElRef.current = null;
         scrolledForElRef.current = null;
         setBox(null);
@@ -638,42 +719,28 @@ const ActiveGuideSpotlight = observer(() => {
       const save = resultStep ? findVisibleBySelector('[data-guide-target="result-download-button"]') : null;
       let label = meta.label;
 
-      const plan = resolveGuideTargetPlan(effectiveTargetId, {
-        hasSession,
-        isMobile,
-        uiToolbar,
-        companionSlots,
-      });
+      const ctx = { hasSession, isMobile, uiToolbar, companionSlots };
+      const plan = resolveGuideTargetPlan(effectiveTargetId, ctx);
 
       let targetEl: HTMLElement | null = null;
       let message = meta.hint;
       let reachedFinal = false;
 
-      // 넓은 화면에서는 툴바 사용자 설정과 무관하게 고정 드롭다운을 쓴다.
-      const viewMode = effectiveTargetId === 'scene-view-mode' && hasSession;
-      const viewControl = viewMode ? findVisibleBySelector('[data-guide-target="scene-view-mode"]') : null;
-      const viewMore = viewMode && !viewControl
-        ? findVisibleBySelector('[data-v2-main-row="main"] [data-v2-slot="more"]') : null;
-      if (needsGenerationTab) {
-        targetEl = findVisibleBySelector('[data-guide-target="image-generation-tab"]');
-        message = '먼저 이미지생성 탭을 여세요.';
-      } else if (viewControl) {
-        targetEl = viewControl;
+      const entry = gallery || save || plan.kind === 'prerequisite' ? null :
+        guideEntry(effectiveTargetId, ctx, needsGenerationTab, sceneSelectionMode,
+          !!(mode === 'walkthrough' ? practiceName : locatedName));
+      const toolbarTarget = meta.toolbarId && findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
+      if (entry) {
+        targetEl = entry.el;
+        message = entry.message;
+      } else if (toolbarTarget && plan.kind !== 'prerequisite') {
+        targetEl = toolbarTarget;
         reachedFinal = true;
       } else if (plan.kind === 'hidden') {
         message = plan.message;
-      } else if (viewMore) {
-        targetEl = viewMore;
-        message = '하단 더보기를 열고 보기 방식을 선택하세요.';
-      } else if (viewMode && findVisibleBySelector('[data-v2-main-row="select"]')) {
-        message = '선택 모드를 종료한 뒤 하단 더보기를 여세요.';
       } else if (plan.kind === 'overflow') {
-        targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
-        reachedFinal = !!targetEl;
-        if (!targetEl) {
-          message = plan.message;
-          targetEl = findVisibleBySelector(plan.fallbackSelector);
-        }
+        message = plan.message;
+        targetEl = findVisibleBySelector(plan.fallbackSelector);
       } else if (plan.kind === 'prerequisite') {
         message = plan.message;
         if (plan.fallbackTargetId) {
@@ -707,8 +774,6 @@ const ActiveGuideSpotlight = observer(() => {
             ? '썸네일을 눌러 이미지를 크게 여세요.'
             : '표시할 이미지가 없습니다. 다른 탭이나 결과가 있는 씬을 열어 주세요.';
         }
-      } else if ((resultAction || effectiveTargetId === 'scene-card-body') && sceneSelectionMode) {
-        message = '씬 선택 모드를 끄고 결과가 있는 씬을 열어 주세요.';
       } else if (locateCard && !locatedName) {
         message = candidates.length ? '안내받을 씬을 선택하세요.'
           : resultAction ? '이 프로젝트에 생성 결과가 있는 씬이 없습니다.' : '먼저 씬을 추가하세요.';
@@ -737,10 +802,13 @@ const ActiveGuideSpotlight = observer(() => {
         }
       }
 
+      // 더보기의 글자·여백도 같은 버튼을 실행한다.
+      targetEl = targetEl?.closest<HTMLElement>('[data-v2-tier-cell], [data-guide-toolbar-row]') ?? targetEl;
       activeTargetElRef.current = targetEl;
       setIsFinalTarget(reachedFinal);
       setActiveLabel(label);
-      setStatusMessage(mode === 'walkthrough' && !gallery && !save ? '' : message);
+      const showStepHint = !!entry || (!!gallery && !save) || (!reachedFinal && plan.kind !== 'direct');
+      setStatusMessage(mode === 'locate' || showStepHint ? message : '');
 
       if (!targetEl) {
         scrolledForElRef.current = null;
@@ -867,7 +935,7 @@ const ActiveGuideSpotlight = observer(() => {
   const getWalkthroughMessage = (): string => {
     if (needsGenerationTab) return '먼저 이미지생성 탭을 여세요.';
     if (guard.kind !== 'ok') return guard.message;
-    if (walkthroughSubTarget === 'scene-card-body' && statusMessage) return statusMessage;
+    if (walkthroughSubTarget && statusMessage) return statusMessage;
     switch (currentStep.id) {
       case 'login':
         return loggedIn

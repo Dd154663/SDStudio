@@ -3324,6 +3324,7 @@ const QueueControl = observer(
     return (
       <div
         className={`flex flex-col h-full ${className ?? ''}`}
+        data-guide-scene-view={showPannel && !filterFunc && isActive ? sceneViewMode : undefined}
         onMouseDownCapture={mainDragSurface ? undefined : handleGridMouseDown}
         onClickCapture={mainDragSurface ? undefined : handleGridClick}
       >
@@ -3497,6 +3498,7 @@ const QueueControl = observer(
                         className={`round-button icon-only ${showToolbarMenu ? 'back-sky toggle-on' : 'back-gray'}${toolbarLayout.menu.length === 0 ? ' opacity-40' : ''}`}
                         aria-pressed={showToolbarMenu}
                         data-toolbar-toggle="more"
+                        data-guide-more-tools={toolbarLayout.menu.join(' ')}
                         onClick={() => {
                           if (toolbarLayout.menu.length > 0)
                             setShowToolbarMenu(!showToolbarMenu);
@@ -3615,6 +3617,7 @@ const QueueControl = observer(
             <button
               className="round-button icon-only back-gray"
               aria-label="씬 검색 닫기"
+              data-guide-clear-search={sceneSearchQuery ? '' : undefined}
               onClick={() => {
                 setSceneSearchQuery('');
                 setShowSceneSearch(false);
@@ -3873,7 +3876,7 @@ const QueueControl = observer(
             return (
               <>
                 {/* 메인 줄 래퍼(relative): 더보기 둘째 줄이 bottom-full 로 이 위에 덮어 올라온다 */}
-                <div className="relative flex-none" data-v2-bottom="">
+                <div className="relative flex-none" data-v2-bottom="" data-guide-more-tools={moreIds.join(' ')}>
                   <V2TierRows
                     open={v2Tier && !selecting}
                     onClose={closeV2Tier}
@@ -3904,6 +3907,7 @@ const QueueControl = observer(
                           ref={sceneSearchRef}
                           type="text"
                           aria-label="씬 검색"
+                          data-guide-target="scene-search"
                           className="flex-1 min-w-0 w-0 bg-transparent border-0 outline-none text-[13px] text-default"
                           placeholder="씬 검색"
                           value={sceneSearchQuery}
@@ -3913,6 +3917,7 @@ const QueueControl = observer(
                           <button
                             type="button"
                             aria-label="검색어 지우기"
+                            data-guide-clear-search=""
                             className="flex-none w-6 h-[30px] flex items-center justify-center rounded-md clickable text-muted"
                             onClick={() => setSceneSearchQuery('')}
                           >

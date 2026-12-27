@@ -292,6 +292,7 @@ export const TabComponent: React.FC<TabComponentProps> = ({
             <button
               className="active:brightness-90 hover:brightness-95 select-none h-10 md:hidden text-sm back-llgray px-3 flex-none flex justify-center items-center"
               onClick={() => setToggleViewOpen(!toggleViewOpen)}
+              data-guide-open-prompt={toggleViewOpen ? 'opened' : 'classic'}
             >
               {toggleViewOpen ? '프롬프트 닫기' : '프롬프트 열기'}
             </button>

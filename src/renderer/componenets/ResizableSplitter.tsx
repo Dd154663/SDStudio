@@ -63,6 +63,7 @@ const ResizableSplitter = observer(({ reversed }: { reversed?: boolean }) => {
       {/* 접기/펼치기 버튼 */}
       <Tooltip content={appState.leftPanelCollapsed ? '패널 펼치기' : '패널 접기'}>
       <button
+        data-guide-open-prompt={appState.leftPanelCollapsed ? 'panel' : undefined}
         className="splitter-toggle-btn"
         onClick={toggleCollapse}
         onMouseDown={(e) => e.stopPropagation()}

@@ -168,6 +168,7 @@ const MenuRow = ({
   return (
     <div
       ref={rowRef}
+      data-guide-toolbar-row=""
       title={item.hint}
       onTouchStart={onTouchStart}
       onTouchMove={clearArmTimer}

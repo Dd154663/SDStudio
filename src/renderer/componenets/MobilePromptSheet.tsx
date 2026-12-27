@@ -418,7 +418,7 @@ const MobilePromptSheet: React.FC<{ children: React.ReactNode }> = ({ children }
             {/* 손잡이는 막대+이름+화살표만(안내 문구는 시선을 끌어 제거, 2026-09-22 사용자). 상태 설명은 aria-label 로. */}
             <div className="mx-auto mb-1.5 h-1 w-9 rounded-full bg-[var(--c-line)]" />
             <div className="flex items-center justify-center gap-1.5 text-[12px] text-sub">
-              <span>프롬프트</span>
+              <span data-guide-prompt-handle="">프롬프트</span>
               <FaChevronUp
                 size={10}
                 className="flex-none text-faint transition-transform duration-200"

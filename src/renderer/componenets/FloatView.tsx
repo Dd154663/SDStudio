@@ -86,6 +86,7 @@ const FloatViewPane = ({
             // 위치·크기(.button 패딩·마진 5px)는 그대로, hover 덮개·키보드 포커스 링만(UI 정돈 그룹 2-a)
             className="text-default button rounded hover:bg-[var(--c-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--c-focus-ring)]"
             aria-label="뒤로"
+            data-guide-back=""
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
