@@ -1784,6 +1784,8 @@ const ResultDetailView = observer(
     // 이미지 요소 하나(넓은 폭·좁은 폭·V2 공용) — 우클릭 메뉴·끌어서 밖으로 놓기·불러오는 중·실패 표시 그대로.
     // 넓은 폭은 그려진 크기 그대로의 상자라 체크무늬가 이미지 뒤에만 깔린다(바깥은 화면 바탕).
     const handleImageContextMenu = (e: React.MouseEvent) => {
+      // 길게 눌러 메뉴를 연 뒤 손을 떼도 뒤의 이미지가 넘어가지 않게 한다.
+      touchStart.current = null;
       show({
         event: e,
         props: {
@@ -1845,7 +1847,8 @@ const ResultDetailView = observer(
         >
           <TransformComponent
             wrapperClass="wrapper"
-            contentStyle={{ width: '100%', height: '100%' }}
+            wrapperStyle={{ touchAction: 'none' }}
+            contentStyle={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }}
             contentProps={{ onContextMenu: handleImageContextMenu }}
           >
             {detailImage}
@@ -1890,14 +1893,13 @@ const ResultDetailView = observer(
           y: e.touches[0].clientY,
         };
       },
+      onTouchCancel: () => {
+        touchStart.current = null;
+      },
       onTouchEnd: (e: React.TouchEvent) => {
-        if (zoomScale.current > 1) {
-          touchStart.current = null;
-          return;
-        }
         const start = touchStart.current;
         touchStart.current = null;
-        if (!start || paths.length < 2) return;
+        if (!start || e.touches.length || zoomScale.current > 1 || paths.length < 2) return;
         const t = e.changedTouches[0];
         const dx = t.clientX - start.x;
         const dy = t.clientY - start.y;
