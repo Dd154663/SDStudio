@@ -7,6 +7,7 @@ import { GUIDE_DOC_STYLE as S, GuideDiagramId } from '../models/guideDocSpec';
 import { OVERLAY_CLOSE_BUTTON_CLASS, OVERLAY_CLOSE_ICON_SIZE } from './ModalOverlay';
 import { SAMPLE_COUNT_MIN, SAMPLE_COUNT_MAX, parseSampleCount } from '../models/sampleCount';
 import { platform } from '../models/platform';
+import { GUIDE_SCENE_PROMPT as samplePrompt } from '../models/guideInteractive';
 import sceneSample from '../assets/guideScene.png';
 import { ActionIcon } from './ActionIcon';
 import { SceneCardActions, SceneCardCaption, SceneQueueBadge, SceneQuickEdit } from './SceneCardParts';
@@ -79,7 +80,6 @@ function PromptLayersDiagram() {
 }
 
 const sampleName = '사진 찍기';
-const samplePrompt = 'smile, v, looking at viewer';
 
 function SceneCardAnatomyDiagram() {
   const [queued, setQueued] = useState(1);

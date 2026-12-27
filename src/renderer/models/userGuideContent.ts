@@ -8,7 +8,7 @@ import { IMAGE_RETENTION_DAYS, SCENE_RETENTION_DAYS, PROJECT_RETENTION_DAYS } fr
 import { PROJECT_JSON_TRASH_RETENTION_DAYS } from './projectJsonTrashRetention';
 import { GLOBAL_LIBRARY_TRASH_DAYS } from './globalLibraryTrash';
 import type { GuideDiagramId } from './guideDocSpec';
-import type { GuideTargetId } from './guideInteractive';
+import { GUIDE_SCENE_PROMPT, type GuideTargetId } from './guideInteractive';
 
 export type GuideBlock =
   | { type: 'heading'; text: string }
@@ -126,7 +126,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
                 title: '새 사전 세팅에 필요한 항목만 적용',
                 bullets: [
                   '프리셋 선택 창이 먼저 뜨면 **프롬프트만 추출 (프리셋 저장 안 함)**을 고르세요.',
-                  '메타데이터 적용 창에서 **적용할 프리셋**을 **새 일반 사전설정**으로 두면 기존 설정을 건드리지 않습니다.',
+                  '**새 일반 사전설정**을 고르면 기존 그림체는 유지됩니다. 시드·바이브·캐릭터 레퍼런스는 다른 그림체와 공유하므로 교체할 때만 선택하세요.',
                   '문장만 필요하면 **프롬프트**만 남기고 네거티브·시드·해상도 등을 해제한 뒤 **적용**을 누르세요.',
                 ],
                 note: {
@@ -278,7 +278,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
               {
                 title: '씬 전용 프롬프트 입력',
                 body: '대상 씬 카드의 **씬 편집**을 열고 **중간 프롬프트 (이 씬에만 적용됨)** 칸에 표정·동작 태그를 적은 뒤 창을 닫으세요.',
-                code: 'looking at viewer, smile, v sign',
+                code: GUIDE_SCENE_PROMPT,
                 locate: { targetId: 'scene-card-edit', label: '씬 편집 버튼 위치 보기' },
                 bullets: [
                   '편집 창 안의 **▶** 버튼은 아직 누르지 마세요.',

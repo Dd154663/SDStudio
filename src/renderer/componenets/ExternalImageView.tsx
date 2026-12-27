@@ -48,6 +48,7 @@ interface ImportOptions {
   charactersAppend: boolean;
   vibes: boolean;
   vibesAppend: boolean;
+  characterReferences: boolean;
   settings: boolean;
   seed: boolean;
   resolution: boolean;
@@ -77,18 +78,15 @@ export const ExternalImageView = observer(
       uc: true,
       characters: true,
       charactersAppend: false,
-      vibes: true,
+      vibes: false,
       vibesAppend: false,
+      characterReferences: false,
       settings: true,
-      seed: true,
-      resolution: true,
+      seed: false,
+      resolution: false,
       modelSettings: true,
       sceneMiddle: false,
     });
-    // 씬 교체 기본값은 대상에 따른다 — 현재 사전설정이면 생성 당시 그대로(예전 「정확히 적용」), 새 사전설정이면 씬 유지.
-    useEffect(() => {
-      setOptions((prev) => ({ ...prev, sceneMiddle: target === 'current' }));
-    }, [target]);
 
     useEffect(() => {
       let cancelled = false;
@@ -114,8 +112,6 @@ export const ExternalImageView = observer(
         setOptions((prev) => ({
           ...prev,
           characters: (newJob.characterPrompts?.length ?? 0) > 0,
-          vibes: (newJob.vibes?.length ?? 0) > 0,
-          resolution: !!newJob.resolution,
         }));
       })();
       return () => {
@@ -139,6 +135,18 @@ export const ExternalImageView = observer(
     const skipFixedSampling = skipsFixedSamplingImport(importedModel);
     const currentWorkflowType = appState.curSession?.selectedWorkflow?.workflowType;
     const isGlobalTarget = target.startsWith('new-global');
+    // 새 그림체를 만들 때 프로젝트 공용 값과 씬 설정은 직접 선택한 경우에만 적용한다.
+    useEffect(() => {
+      const current = target === 'current';
+      setOptions((prev) => ({
+        ...prev,
+        sceneMiddle: current,
+        seed: current && job?.seed != null,
+        vibes: current && hasVibes,
+        characterReferences: false,
+        resolution: current && !!job?.resolution && !!scene,
+      }));
+    }, [target, job, hasVibes, scene]);
     // 구획 분배 계획(단일 출처 sdstudioPromptImport) — 메타가 없거나 생성 프리셋이 아니면 통합 프롬프트 → 상위.
     const targetPresetType =
       target === 'new-easy'
@@ -162,14 +170,14 @@ export const ExternalImageView = observer(
     const splitPrompt = !!promptPlan?.split;
 
     const applyImport = async () => {
-      if (!job || !appState.curSession || !promptPlan) return;
+      const session = appState.curSession;
+      if (!job || !session || !promptPlan) return;
       if (options.prompt && promptPlan.split) {
         // 프로젝트·씬 단위로 덮어쓰는 것이 있으면(값이 실제로 바뀔 때만) 확인을 받는다.
         const overwrites: string[] = [];
-        const curExtra = appState.curSession.extraPrompt ?? '';
+        const curExtra = session.extraPrompt ?? '';
         if (
           promptPlan.extraPrompt !== undefined &&
-          curExtra.trim() &&
           promptPlan.extraPrompt !== curExtra
         ) {
           overwrites.push('프로젝트 추가 프롬프트를 생성 당시 값으로 바꿉니다.');
@@ -190,13 +198,12 @@ export const ExternalImageView = observer(
             '정확히 적용',
             { danger: true },
           );
-          if (!ok) return;
+          if (!ok || appState.curSession !== session) return;
         }
       }
       setImporting(true);
 
       try {
-        const session = appState.curSession;
         const isGlobal = target.startsWith('new-global');
         const isNew = target.startsWith('new-') && !isGlobal;
         // 통합 글로벌 프리셋은 풍부한 타입(SDImageGen)으로 저장하고, 적용 시 현재 모드로 변환된다.
@@ -402,7 +409,7 @@ export const ExternalImageView = observer(
             });
           }
 
-          if (hasCharRefs) {
+          if (options.characterReferences && hasCharRefs) {
             const shared = ensureShared();
             const newRefs: ReferenceItem[] = [];
             for (let i = 0; i < job.characterReferences.length; i++) {
@@ -475,6 +482,7 @@ export const ExternalImageView = observer(
         <div className="flex items-center gap-2.5">
           <input
             type="checkbox"
+            aria-label={label}
             checked={checked}
             onChange={(e) => onChange(e.target.checked)}
             disabled={disabled}
@@ -733,7 +741,7 @@ export const ExternalImageView = observer(
                     label={`바이브 트랜스퍼${hasVibes ? ` (${job.vibes.length}개)` : ''}`}
                     checked={options.vibes}
                     onChange={(v) => setOpt('vibes', v)}
-                    disabled={!hasVibes}
+                    disabled={!hasVibes || isGlobalTarget}
                     right={
                       hasVibes && options.vibes && !target.startsWith('new-') ? (
                         <label className="flex items-center gap-1 text-xs text-muted">
@@ -783,35 +791,32 @@ export const ExternalImageView = observer(
                   </CheckboxRow>
 
                   {/* 캐릭터 레퍼런스 */}
-                  {hasCharRefs && (
-                    <div className="mb-2.5 rounded-lg border line-color p-3">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-semibold text-sm text-default">
-                          캐릭터 레퍼런스 ({job.characterReferences.length}개)
-                        </span>
-                      </div>
-                      <div className="mt-2">
-                        {hasRefImages ? (
-                          <div className="flex gap-2 flex-wrap">
-                            {job.referenceImageData!.map((img, i) => (
-                              <div key={i} className="text-center">
-                                <img
-                                  src={`data:image/png;base64,${img}`}
-                                  className="w-16 h-16 object-cover rounded-md border line-color"
-                                />
-                                <div className="text-xs text-muted mt-1">
-                                  S:{job.characterReferences[i]?.strength?.toFixed(2)}
-                                </div>
+                  {hasCharRefs && !isGlobalTarget && (
+                    <CheckboxRow
+                      label={`캐릭터 레퍼런스 (${job.characterReferences.length}개) · 기존 목록 교체`}
+                      checked={options.characterReferences}
+                      onChange={(v) => setOpt('characterReferences', v)}
+                    >
+                      {hasRefImages ? (
+                        <div className="flex gap-2 flex-wrap">
+                          {job.referenceImageData!.map((img, i) => (
+                            <div key={i} className="text-center">
+                              <img
+                                src={`data:image/png;base64,${img}`}
+                                className="w-16 h-16 object-cover rounded-md border line-color"
+                              />
+                              <div className="text-xs text-muted mt-1">
+                                S:{job.characterReferences[i]?.strength?.toFixed(2)}
                               </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-muted">
-                            원본 이미지는 없지만, 인코딩된 레퍼런스 데이터로 적용합니다.
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-muted">
+                          원본 이미지는 없지만, 인코딩된 레퍼런스 데이터로 적용합니다.
+                        </div>
+                      )}
+                    </CheckboxRow>
                   )}
 
                   {/* 파라미터 */}
@@ -843,7 +848,7 @@ export const ExternalImageView = observer(
                     label={`시드${job.seed != null ? ': ' + job.seed : ''}`}
                     checked={options.seed}
                     onChange={(v) => setOpt('seed', v)}
-                    disabled={job.seed == null}
+                    disabled={job.seed == null || isGlobalTarget}
                   />
 
                   {(job.sdstudioMetadata?.generationSettings || importedModel) && (
@@ -866,7 +871,7 @@ export const ExternalImageView = observer(
                     label={`해상도${hasResolution ? `: ${job.resolution!.width} × ${job.resolution!.height}` : ''}`}
                     checked={options.resolution}
                     onChange={(v) => setOpt('resolution', v)}
-                    disabled={!hasResolution}
+                    disabled={!hasResolution || !scene || isGlobalTarget}
                   />
                 </>
               )}

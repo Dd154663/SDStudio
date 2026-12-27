@@ -81,7 +81,7 @@ export const GUIDE_TARGETS: Record<GuideTargetId, GuideTargetMeta> = {
   'result-variant': {
     id: 'result-variant',
     label: '이미지 변형',
-    hint: '이미지 변형 씬 생성에서 이미지 투 이미지를 선택하세요.',
+    hint: '이미지 변형 씬 생성을 누른 뒤 원하는 변형 방법을 선택하세요.',
     requiresSession: true,
     fallbackHint: '결과가 있는 씬 카드를 여세요.',
   },
@@ -493,6 +493,7 @@ export interface WalkthroughStepDef<T extends AnyWalkthroughStepId = AnyWalkthro
 
 export const WALKTHROUGH_BASE_PROJECT_NAME = '튜토리얼 연습';
 export const WALKTHROUGH_BASE_SCENE_NAME = '사진 찍기';
+export const GUIDE_SCENE_PROMPT = 'looking at viewer, smile, v sign';
 
 export const PART1_WALKTHROUGH_STEPS: readonly WalkthroughStepDef<WalkthroughStepId>[] = [
   {
@@ -520,7 +521,7 @@ export const PART1_WALKTHROUGH_STEPS: readonly WalkthroughStepDef<WalkthroughSte
   {
     id: 'scene-edit',
     title: '씬 편집에서 프롬프트 입력',
-    exampleText: 'looking at viewer, smile, v sign',
+    exampleText: GUIDE_SCENE_PROMPT,
     skippableLabel: '다음',
   },
   {
