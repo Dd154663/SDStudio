@@ -147,6 +147,7 @@ function guideEntry(
   const entry = (el: HTMLElement | null, message: string) => ({ el, message });
   const meta = GUIDE_TARGETS[id];
   const direct = find(`[data-guide-target="${id}"]`);
+  if (direct && meta.fallbackTargetId === 'scene-card-edit') return null;
   const sheet = find('[data-v2-sheet]');
   const handle = sheet && find('[data-guide-prompt-handle]', sheet);
   const toggle = find('[data-guide-open-prompt]');
@@ -618,29 +619,24 @@ const ActiveGuideSpotlight = observer(() => {
   ]);
 
   // 현재 따라하기 단계의 서브 타깃 및 안내 문구 계산
-  const walkthroughSubTarget: GuideTargetId | null =
-    mode === 'walkthrough' && !walkthroughFinished
-      ? guard.kind !== 'ok' && guard.kind !== 'no-scenes'
-        ? guard.kind === 'selection-mode' ? 'scene-card-body' : null
-        : isImportTrack
-          ? resolveImportWalkthroughSubTarget(currentStep.id as ImportWalkthroughStepId, {
-              presetCount,
-              hasFrontPrompt: frontPrompt.trim().length > 0,
-              editorOpen,
-              resultViewerOpen,
-              hasAnyScene: scenes.length > 0,
-              samples,
-              sceneQueueCount: targetSceneQueueCount,
-              generatedNewImage,
-            })
-          : resolveWalkthroughSubTarget(currentStep.id as WalkthroughStepId, {
-              editorOpen,
-              resultViewerOpen,
-              hasPracticeScene: !!guideInteractiveState.practiceSceneName,
-              samples,
-              sceneQueueCount: targetSceneQueueCount,
-            })
-      : null;
+  const walkthroughSubTarget = ((): GuideTargetId | null => {
+    if (mode !== 'walkthrough' || walkthroughFinished) return null;
+    if (guard.kind === 'combo-count') {
+      return editorOpen ? 'scene-editor-combo' : 'scene-card-edit';
+    }
+    if (guard.kind === 'selection-mode') return 'scene-card-body';
+    if (guard.kind !== 'ok' && guard.kind !== 'no-scenes') return null;
+    // 한 종으로 맞춰도 편집 창을 닫기 전에는 뒤쪽의 예약·실행 버튼을 가리키지 않는다.
+    if (editorOpen && (currentStep.id === 'queue-generate' || currentStep.id === 'safe-generate')) return null;
+    const env = { editorOpen, resultViewerOpen, samples, sceneQueueCount: targetSceneQueueCount };
+    return isImportTrack
+      ? resolveImportWalkthroughSubTarget(currentStep.id as ImportWalkthroughStepId, {
+          ...env, presetCount, hasFrontPrompt: !!frontPrompt.trim(), hasAnyScene: scenes.length > 0, generatedNewImage,
+        })
+      : resolveWalkthroughSubTarget(currentStep.id as WalkthroughStepId, {
+          ...env, hasPracticeScene: !!guideInteractiveState.practiceSceneName,
+        });
+  })();
 
   useEffect(() => {
     if (mode === 'walkthrough') {
@@ -692,11 +688,11 @@ const ActiveGuideSpotlight = observer(() => {
         setOffscreen(null);
         return;
       }
+      const editor = findVisibleBySelector('[data-guide-modal="scene-editor"]');
       if (mode === 'walkthrough') {
-        const isPracticeWindow = (selector: string) =>
-          practiceName != null && findVisibleBySelector(selector)?.closest<HTMLElement>('[data-guide-scene]')?.dataset.guideScene === practiceName;
-        const isEdOpen = isPracticeWindow('[data-guide-modal="scene-editor"]');
-        const isResOpen = isPracticeWindow('[data-guide-target="result-download-button"]');
+        const isEdOpen = practiceName != null && editor?.dataset.guideScene === practiceName;
+        const isResOpen = practiceName != null && findVisibleBySelector('[data-guide-target="result-download-button"]')
+          ?.closest<HTMLElement>('[data-guide-scene]')?.dataset.guideScene === practiceName;
         setEditorOpen((prev) => (prev === isEdOpen ? prev : isEdOpen));
         setResultViewerOpen((prev) => (prev === isResOpen ? prev : isResOpen));
       }
@@ -728,11 +724,27 @@ const ActiveGuideSpotlight = observer(() => {
       let message = meta.hint;
       let reachedFinal = false;
 
-      const entry = gallery || save || plan.kind === 'prerequisite' ? null :
-        guideEntry(effectiveTargetId, ctx, needsGenerationTab, sceneSelectionMode,
-          !!(mode === 'walkthrough' ? practiceName : locatedName));
+      const sceneName = mode === 'walkthrough' ? practiceName : locatedName;
+      const sceneEditor = meta.generationScope === 'card' || meta.generationScope === 'result' ||
+        effectiveTargetId === 'gen-count-input' || effectiveTargetId === 'gen-start-button' ? editor : null;
+      const entry = sceneEditor || gallery || save || plan.kind === 'prerequisite' ? null :
+        guideEntry(effectiveTargetId, ctx, needsGenerationTab, sceneSelectionMode, !!sceneName);
       const toolbarTarget = meta.toolbarId && findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`);
-      if (entry) {
+      if (sceneEditor) {
+        // 편집 창 안에서만 찾는다. 뒤쪽 보기 방식·검색·다른 씬의 버튼으로 폴백하지 않는다.
+        if (!sceneEditor.dataset.guideScene || (sceneName && sceneEditor.dataset.guideScene !== sceneName)) {
+          message = '다른 씬의 편집 창을 닫고 안내 중인 씬을 여세요.';
+        } else if (meta.fallbackTargetId === 'scene-card-edit') {
+          targetEl = findVisibleBySelector(`[data-guide-target="${effectiveTargetId}"]`, sceneEditor);
+          reachedFinal = !!targetEl;
+          if (!targetEl) {
+            targetEl = findVisibleBySelector('[data-scene-editor-focus-head] button', sceneEditor);
+            message = targetEl ? '완료를 눌러 편집 탭을 표시하세요.' : '편집 창에서 프롬프트 탭을 여세요.';
+          }
+        } else {
+          message = '씬 편집 창을 닫고 계속하세요.';
+        }
+      } else if (entry) {
         targetEl = entry.el;
         message = entry.message;
       } else if (toolbarTarget && plan.kind !== 'prerequisite') {
@@ -809,7 +821,7 @@ const ActiveGuideSpotlight = observer(() => {
       activeTargetElRef.current = targetEl;
       setIsFinalTarget(reachedFinal);
       setActiveLabel(label);
-      const showStepHint = !!entry || (!!gallery && !save) || (!reachedFinal && plan.kind !== 'direct');
+      const showStepHint = !!entry || (!!gallery && !save) || (!reachedFinal && (!!sceneEditor || plan.kind !== 'direct'));
       setStatusMessage(mode === 'locate' || showStepHint ? message : '');
 
       if (!targetEl) {
@@ -936,6 +948,10 @@ const ActiveGuideSpotlight = observer(() => {
   // ── 따라하기 단계별 안내 문구 및 진행 버튼 핸들러 ──
   const getWalkthroughMessage = (): string => {
     if (needsGenerationTab) return '먼저 이미지생성 탭을 여세요.';
+    if (guard.kind === 'combo-count') {
+      if (statusMessage) return statusMessage;
+      return editorOpen ? guard.message : `「${practiceScene?.name}」의 씬 편집을 여세요. ${guard.message}`;
+    }
     if (guard.kind !== 'ok') return guard.message;
     if (walkthroughSubTarget && statusMessage) return statusMessage;
     switch (currentStep.id) {

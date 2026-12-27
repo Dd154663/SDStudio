@@ -794,7 +794,7 @@ function queueWarning(input: WalkthroughGuardInput | ImportWalkthroughGuardInput
     }
     const message = input.targetComboCount === 0
       ? '활성화된 칸이 없는 열이 있어 예약할 수 없습니다. 조합 에디터에서 각 열에 한 칸씩 켜세요.'
-      : `조합이 ${input.targetComboCount}종이라 생성 개수를 1로 설정해도 ${input.targetComboCount}장이 예약됩니다. 한 장만 연습하려면 각 열에 한 칸씩만 켜세요.`;
+      : `조합이 ${input.targetComboCount}종이라 생성 개수가 1이어도 ${input.targetComboCount}장이 예약됩니다. 조합 에디터에서 각 열에 한 칸씩만 켜세요.`;
     return { kind: 'combo-count', message } as const;
   }
 }
