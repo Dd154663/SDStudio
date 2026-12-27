@@ -1,9 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 
 export interface ImageClipboardPlugin {
-  // 절대 경로 또는 file:// URI 의 이미지 파일을 OS 클립보드에 넣는다.
-  // @capacitor/clipboard 의 write({image}) 는 안드로이드에서 텍스트로만 복사되므로
-  // 네이티브 ImageClipboard 플러그인(FileProvider + ClipData.newUri)을 사용한다.
+  // SDStudio 저장소 상대 경로만 전달한다. 네이티브는 캐시 사본의 URI만 공유한다.
   copyImage(options: { path: string }): Promise<void>;
 }
 

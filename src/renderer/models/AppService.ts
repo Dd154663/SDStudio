@@ -1065,6 +1065,15 @@ export class AppState {
     this.pushMessage(paths.length + '장의 이미지가 복사되었습니다.');
   }
 
+  // 앱 안에서 다른 씬에 붙여넣을 목록과 독립적이다. Android 성공 알림은 기기에서 처리한다.
+  async copyImageToSystemClipboard(path: string) {
+    try {
+      await backend.copyImageToClipboard(path);
+    } catch {
+      this.pushMessage('이미지를 클립보드에 복사하지 못했습니다. 원본 파일과 형식을 확인하세요.', 'error');
+    }
+  }
+
   async pasteImagesFromClipboard(session: Session, scene: GenericScene) {
     if (this.imageClipboard.length === 0) {
       this.pushMessage('복사된 이미지가 없습니다.');

@@ -823,9 +823,6 @@ export const AppContextMenu = observer(() => {
       },
     });
   };
-  const clipboardImage = async (ctx: GallaryImageContextAlt) => {
-    await backend.copyImageToClipboard(ctx.path[0]);
-  };
   const favImage = (ctx: GallaryImageContextAlt) => {
     if (!ctx.scene) return;
     // 창 간 동기화 헬퍼(읽기 전용 미러): 소유 창 위임 + 로컬 반영. 한 번의 메뉴 = 되돌리기 1항목(U3a, 단일·선택 여러 장 공용)
@@ -963,7 +960,7 @@ export const AppContextMenu = observer(() => {
     );
     appState.pushMessage(out.message, out.ok ? undefined : 'error');
   };
-  // 그리드에서 고른 이미지 메뉴(여러 장일 수 있음)는 한 장일 때만 이 두 항목을 보인다.
+  // 한 장만 처리하는 메뉴는 다중 선택 시 숨긴다.
   const singleGalleryPath = ({ props }: any): boolean =>
     Array.isArray(props?.ctx?.path) && props.ctx.path.length === 1;
   const handleImageItemClick = ({ id, props }: any) => {
@@ -977,7 +974,7 @@ export const AppContextMenu = observer(() => {
     } else if (id === 'copy') {
       copyImage(ctx2);
     } else if (id === 'clipboard') {
-      clipboardImage(ctx2);
+      void appState.copyImageToSystemClipboard(ctx2.path[0]);
     } else if (id === 'fav') {
       favImage(ctx2);
     } else if (id === 'delete') {
@@ -1011,7 +1008,7 @@ export const AppContextMenu = observer(() => {
     } else if (id === 'copy') {
       copyImage(props.ctx);
     } else if (id === 'clipboard') {
-      clipboardImage(props.ctx);
+      void appState.copyImageToSystemClipboard(props.ctx.path[0]);
     } else if (id === 'fav') {
       favImage(props.ctx);
     } else if (id === 'delete') {
@@ -1323,7 +1320,7 @@ export const AppContextMenu = observer(() => {
         <Item id="copy" onClick={handleImageItemClick2}>
           <MenuItemLabel icon={<FaShareSquare size={I} />}>다른 씬으로 이미지 복사</MenuItemLabel>
         </Item>
-        <Item id="clipboard" onClick={handleImageItemClick2}>
+        <Item id="clipboard" onClick={handleImageItemClick2} hidden={(p) => isMobile && !singleGalleryPath(p)}>
           <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>클립보드로 이미지 복사</MenuItemLabel>
         </Item>
         {!isMobile && (

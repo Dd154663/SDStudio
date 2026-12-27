@@ -88,6 +88,7 @@ import {
 import { FilePicker } from '@capawesome/capacitor-file-picker';
 import { Share } from '@capacitor/share';
 import ImageClipboard from './imageClipboard';
+import { isDragOutImageFile } from '../models/imageFormats';
 import { WordTag } from '../models/Tags';
 import {
   AGENT_UNAVAILABLE_STATUS,
@@ -1791,13 +1792,8 @@ export class AndroidBackend extends Backend {
   }
 
   async copyImageToClipboard(imagePath: string): Promise<void> {
-    // 네이티브 플러그인이 FileProvider content:// URI 로 클립보드에 넣는다.
-    // (@capacitor/clipboard 의 write({image}) 는 안드로이드에서 데이터 URI 를
-    //  텍스트로 복사해버려 사용할 수 없다 — iOS 전용 기능)
-    const { uri } = await Filesystem.getUri({
-      path: `${APP_DIR}/${imagePath}`,
-      directory: Directory.Documents,
-    });
-    await ImageClipboard.copyImage({ path: uri });
+    // PC 파일 끌기와 같은 외부 전달 형식. 저장소 경계와 실제 형식은 네이티브에서도 검사한다.
+    if (!isDragOutImageFile(imagePath)) throw new Error('지원하지 않는 이미지 형식입니다.');
+    await ImageClipboard.copyImage({ path: imagePath });
   }
 }

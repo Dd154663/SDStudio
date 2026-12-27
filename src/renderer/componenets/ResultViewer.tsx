@@ -30,6 +30,7 @@ import ShortcutCheatsheet from './ShortcutCheatsheet';
 import {
   FaArrowLeft,
   FaArrowRight,
+  FaClipboard,
   FaCheck,
   FaDice,
   FaDownload,
@@ -1603,16 +1604,19 @@ const ResultDetailView = observer(
         void toggleImageBookmarkRecorded(curSession!, scene, currentFilename);
       }
     };
-    const actCopyImage = async () => {
-      // 앱 내부 클립보드(다른 씬에 붙여넣기용) + OS 클립보드 둘 다.
-      appState.copyImagesToClipboard([paths[selectedIndex]]);
-      try {
-        await backend.copyImageToClipboard(paths[selectedIndex]);
-        appState.pushMessage('이미지를 클립보드에 복사했습니다');
-      } catch (e: any) {
-        appState.pushMessage('클립보드 복사 실패: ' + (e?.message ?? e));
-      }
+    const actCopyImage = () => {
+      appState.copyImagesToClipboard([currentImagePath]);
     };
+    const clipboardButton = isMobile && (
+      <button
+        className="round-button back-gray"
+        aria-label="클립보드로 이미지 복사"
+        onClick={() => void appState.copyImageToSystemClipboard(currentImagePath)}
+      >
+        <FaClipboard className={v2 ? undefined : 'mr-1'} />
+        {!v2 && '클립보드 복사'}
+      </button>
+    );
     const actLoadSettings = () => {
       if (!image) return;
       appState.openExternalImage(dataUriToBase64(image), scene);
@@ -1756,11 +1760,12 @@ const ResultDetailView = observer(
             id: 'copy',
             label: '복사',
             node: (
-              <button className="round-button back-sky" onClick={actCopyImage} aria-label="복사">
+              <button className="round-button back-sky" onClick={actCopyImage} aria-label="앱 내 복사">
                 <ActionIcon id="copy" />
               </button>
             ),
           },
+          { id: 'clipboard', label: '클립보드', node: clipboardButton },
           {
             id: 'upscale',
             label: '업스케일',
@@ -2060,8 +2065,9 @@ const ResultDetailView = observer(
               )}
               <button className="round-button back-gray" onClick={actCopyImage}>
                 <ActionIcon id="copy" className="mr-1" />
-                이미지 복사
+                {isMobile ? '앱 내 복사' : '이미지 복사'}
               </button>
+              {clipboardButton}
             </div>
           </div>
           {/* 본문 = 접힘 [프롬프트 열 | 이미지 영역] / 펼침 [프롬프트 열 | 상세 열 | 이미지 영역]. 열은 고정 폭·열 안만 세로 스크롤,
@@ -2166,8 +2172,9 @@ const ResultDetailView = observer(
               onClick={actCopyImage}
             >
               <ActionIcon id="copy" className="mr-1" />
-              이미지 복사
+              {isMobile ? '앱 내 복사' : '이미지 복사'}
             </button>
+            {clipboardButton}
             <button
               className="round-button back-gray"
               onClick={actLoadSettings}
