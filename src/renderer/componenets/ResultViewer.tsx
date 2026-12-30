@@ -1848,8 +1848,10 @@ const ResultDetailView = observer(
           velocityDisabled: true,
           // 라이브러리는 이동이 꺼져 있어도 허용된 버튼의 mousedown 을 막는다 —
           // 배율 1 에서는 PC 끌어서 밖으로 놓기가 동작하도록 마우스 이동을 받지 않는다.
-          allowLeftClickPan: isImageZoomed,
-          allowMiddleClickPan: isImageZoomed,
+          // 모바일은 터치로만 이동한다 — 웹뷰가 탭 뒤에 보내는 호환 mousedown 을 이동으로 받으면
+          // 더블탭 확대 애니메이션이 첫 프레임 직후 취소된다.
+          allowLeftClickPan: isImageZoomed && !isMobile,
+          allowMiddleClickPan: isImageZoomed && !isMobile,
           allowRightClickPan: false,
         }}
         onTransformed={(_, state) => {
