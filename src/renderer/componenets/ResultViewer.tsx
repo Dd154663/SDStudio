@@ -1322,7 +1322,7 @@ const ResultDetailView = observer(
     const watchedImages = useRef(new Set<string>());
     // 모바일 좌우 스와이프로 이미지 전환. 시작 좌표를 저장해 끝점과 비교한다.
     const touchStart = useRef<{ x: number; y: number } | null>(null);
-    // 모바일 핀치 줌 배율. 1 보다 크면 스와이프 대신 이동(pan)만 한다.
+    // 상세 이미지 확대 배율(모바일 핀치·더블탭, PC 더블클릭). 1 보다 크면 스와이프 대신 이동(pan)만 한다.
     const zoomScale = useRef(1);
     const [isImageZoomed, setIsImageZoomed] = useState(false);
     // 정보 칸 원료(2026-11-22 개편): 읽어 낸 job 한 벌 + 파일 사실(바이트 수·형식). 참조 이미지 base64 는 job 안 한 벌뿐 —
@@ -1814,7 +1814,8 @@ const ResultDetailView = observer(
       <img
         src={image}
         draggable={false}
-        // PC: 끌어서 다른 프로그램에 원본 파일로 놓기(2026-11-22, 모바일은 속성 없음)
+        // PC: 끌어서 다른 프로그램에 원본 파일로 놓기(2026-11-22, 모바일은 속성 없음).
+        // 확대 중에는 TransformWrapper 가 mousedown 을 막아 끌기가 시작되지 않고 화면 이동이 된다.
         {...imageDragOutProps(paths[selectedIndex])}
         // 모바일은 TransformComponent 가 길게 누르기 메뉴를 받는다.
         onContextMenu={isMobile ? undefined : handleImageContextMenu}
@@ -1828,47 +1829,61 @@ const ResultDetailView = observer(
         style={imageFit ? { width: imageFit.width, height: imageFit.height } : undefined}
       />
     ) : undefined;
-    // 모바일: 핀치 줌(1~4배), 확대 중에만 이동. 배율 1 에서는 좌우 스와이프로 이미지 전환.
+    // 확대 보기 — 모바일: 핀치(1~4배)·더블탭, PC: 더블클릭. 확대 중에만 끌어서 이동하고,
+    // 확대 상태에서 다시 더블클릭/더블탭하면 화면 맞춤으로 돌아간다. 배율 1 에서는 좌우 스와이프로 이미지 전환.
     const imageContent = detailImage ? (
-      isMobile ? (
-        <TransformWrapper
-          key={paths[selectedIndex]}
-          minScale={1}
-          maxScale={4}
-          initialScale={1}
-          centerOnInit
-          centerZoomedOut
-          disablePadding
-          wheel={{ disabled: true }}
-          doubleClick={{ disabled: true }}
-          panning={{
-            disabled: !isImageZoomed,
-            velocityDisabled: true,
-          }}
-          onTransformed={(_, state) => {
-            zoomScale.current = state.scale;
-            setIsImageZoomed(state.scale > 1);
-          }}
-          onPinchingStop={(ref) => {
-            if (ref.state.scale <= 1) {
-              zoomScale.current = 1;
-              setIsImageZoomed(false);
-              ref.resetTransform(0);
-            }
-          }}
+      <TransformWrapper
+        key={paths[selectedIndex]}
+        minScale={1}
+        maxScale={4}
+        initialScale={1}
+        centerOnInit
+        centerZoomedOut
+        disablePadding
+        wheel={{ disabled: true }}
+        // 배율 1: 누른 곳을 중심으로 2배(smooth 배율 = scale·e^step), 확대 중: 맞춤으로 복귀
+        doubleClick={{ mode: isImageZoomed ? 'reset' : 'zoomIn', step: Math.log(2) }}
+        panning={{
+          disabled: !isImageZoomed,
+          velocityDisabled: true,
+          // 라이브러리는 이동이 꺼져 있어도 허용된 버튼의 mousedown 을 막는다 —
+          // 배율 1 에서는 PC 끌어서 밖으로 놓기가 동작하도록 마우스 이동을 받지 않는다.
+          // 모바일은 터치로만 이동한다 — 웹뷰가 탭 뒤에 보내는 호환 mousedown 을 이동으로 받으면
+          // 더블탭 확대 애니메이션이 첫 프레임 직후 취소된다.
+          allowLeftClickPan: isImageZoomed && !isMobile,
+          allowMiddleClickPan: isImageZoomed && !isMobile,
+          allowRightClickPan: false,
+        }}
+        onTransformed={(_, state) => {
+          zoomScale.current = state.scale;
+          setIsImageZoomed(state.scale > 1);
+        }}
+        onPinchingStop={(ref) => {
+          if (ref.state.scale <= 1) {
+            zoomScale.current = 1;
+            setIsImageZoomed(false);
+            ref.resetTransform(0);
+          }
+        }}
+      >
+        <TransformComponent
+          wrapperClass="wrapper"
+          wrapperStyle={{ touchAction: 'none', cursor: isImageZoomed && !isMobile ? 'grab' : undefined }}
+          contentStyle={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }}
+          contentProps={
+            isMobile
+              ? {
+                  onContextMenu: handleImageContextMenu,
+                  // 모바일 더블탭은 라이브러리가 터치로 직접 감지한다. 웹뷰가 뒤이어 보내는 dblclick 까지
+                  // 받으면 한 번 더 처리돼(확대 직후 맞춤 복귀) 캡처 단계에서 막는다.
+                  onDoubleClickCapture: (e: React.MouseEvent) => e.stopPropagation(),
+                }
+              : undefined
+          }
         >
-          <TransformComponent
-            wrapperClass="wrapper"
-            wrapperStyle={{ touchAction: 'none' }}
-            contentStyle={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }}
-            contentProps={{ onContextMenu: handleImageContextMenu }}
-          >
-            {detailImage}
-          </TransformComponent>
-        </TransformWrapper>
-      ) : (
-        detailImage
-      )
+          {detailImage}
+        </TransformComponent>
+      </TransformWrapper>
     ) : imageLoadFailed ? (
       <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-muted">
         <span>이미지를 불러오지 못했습니다.</span>
